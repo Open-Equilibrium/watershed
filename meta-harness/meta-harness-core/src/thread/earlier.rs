@@ -544,7 +544,8 @@ impl Thread {
         };
         let caught_up = async {
             loop {
-                let mut next = std::pin::pin!(moved.notified());
+                let next = moved.notified();
+                tokio::pin!(next);
                 next.as_mut().enable();
                 if !is_ahead() {
                     return;

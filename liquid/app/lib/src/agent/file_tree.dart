@@ -9,7 +9,7 @@ import '../double_tap.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/files.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -36,21 +36,21 @@ String revealLabel(String kind) => switch (kind) {
 
 String baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 
-int _byName(BridgePathEntry a, BridgePathEntry b) {
+int _byName(FileEntry a, FileEntry b) {
   if (a.directory != b.directory) return a.directory ? -1 : 1;
   return baseName(a.path)
       .toLowerCase()
       .compareTo(baseName(b.path).toLowerCase());
 }
 
-typedef TreeRow = ({BridgePathEntry entry, int depth});
+typedef TreeRow = ({FileEntry entry, int depth});
 
 class FolderTree(var SessionBackend _session) extends ChangeNotifier {
   this {
     unawaited(_load(''));
   }
 
-  final _children = <String, List<BridgePathEntry>>{};
+  final _children = <String, List<FileEntry>>{};
   final _open = <String>{};
   var _expandAll = false;
   var _failed = false;
@@ -65,7 +65,7 @@ class FolderTree(var SessionBackend _session) extends ChangeNotifier {
   List<TreeRow> get rows => _under('', 0);
 
   List<TreeRow> _under(String directory, int depth) => [
-    for (final entry in _children[directory] ?? const <BridgePathEntry>[]) ...[
+    for (final entry in _children[directory] ?? const <FileEntry>[]) ...[
       (entry: entry, depth: depth),
       if (entry.directory && _open.contains(entry.path))
         ..._under(entry.path, depth + 1),
@@ -79,7 +79,7 @@ class FolderTree(var SessionBackend _session) extends ChangeNotifier {
     unawaited(_load(''));
   }
 
-  Future<List<BridgePathEntry>> read(String folder) async =>
+  Future<List<FileEntry>> read(String folder) async =>
       (await _session.listFiles(folder.isEmpty ? null : folder)).entries
           .toList()
         ..sort(_byName);
@@ -99,7 +99,7 @@ class FolderTree(var SessionBackend _session) extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _expand(List<BridgePathEntry> entries) {
+  void _expand(List<FileEntry> entries) {
     for (final entry in entries) {
       if (!entry.directory || entry.ignored) continue;
       _open.add(entry.path);
@@ -201,7 +201,7 @@ class _FileTreeState() extends State<FileTree> {
     }
   }
 
-  Future<void> _menu(BridgePathEntry entry, Offset at) async {
+  Future<void> _menu(FileEntry entry, Offset at) async {
     final shell = await _shell;
     final local = widget.links != null;
     final editors = (await widget.links)?.editors ?? const <String>[];
@@ -364,7 +364,7 @@ class _FileTreeState() extends State<FileTree> {
     );
   }
 
-  void _tap(BridgePathEntry entry, List<TreeRow> rows) {
+  void _tap(FileEntry entry, List<TreeRow> rows) {
     final keys = HardwareKeyboard.instance;
     final paths = [for (final row in rows) row.entry.path];
     final from = _anchor == null ? -1 : paths.indexOf(_anchor!);
@@ -397,7 +397,7 @@ class _FileTreeState() extends State<FileTree> {
 
   Widget _row(
     BuildContext context,
-    BridgePathEntry entry,
+    FileEntry entry,
     int depth,
     String name,
     List<TreeRow> rows,

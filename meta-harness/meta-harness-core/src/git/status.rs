@@ -1,9 +1,10 @@
+use crate::shown::ShownName;
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use super::read::{count, list, number, optional, optional_count, text, with};
+use super::read::{count, list, number, optional, optional_count, shown, text, with};
 use super::{Git, next_event};
 use crate::diff::{DiffFile, DiffFiles, DiffSource, FileChange, FilePatch, known_files, readable};
 
@@ -29,11 +30,11 @@ pub struct BranchChanges {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct BranchPullRequest {
     pub number: u64,
-    pub title: String,
+    pub title: ShownName,
     pub url: String,
     pub state: String,
     pub draft: bool,
-    pub base: String,
+    pub base: ShownName,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -65,7 +66,7 @@ impl LineCount {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct BranchCommit {
     pub sha: String,
-    pub subject: String,
+    pub subject: ShownName,
     pub committed_ms: Option<u64>,
 }
 
@@ -105,11 +106,11 @@ impl GitStatus {
             ahead_of_default: optional_count(&remote["aheadOfDefaultCount"]),
             pull_request: pull.is_object().then(|| BranchPullRequest {
                 number: number(&pull["number"]),
-                title: text(&pull["title"]),
+                title: shown(&pull["title"]),
                 url: text(&pull["url"]),
                 state: text(&pull["state"]),
                 draft: pull["isDraft"] == true,
-                base: text(&pull["baseRef"]),
+                base: shown(&pull["baseRef"]),
             }),
         }
     }
@@ -211,7 +212,7 @@ impl Git {
         Ok(BranchCommits {
             commits: list(&result["commits"], |commit| BranchCommit {
                 sha: text(&commit["sha"]),
-                subject: text(&commit["subject"]),
+                subject: shown(&commit["subject"]),
                 committed_ms: crate::t3::millis(&commit["committedAt"]),
             }),
             truncated: result["truncated"] == true,

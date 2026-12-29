@@ -169,7 +169,7 @@ pub(super) fn bound(list: &Value, thread: &str) -> Vec<Value> {
 pub(super) async fn change_automation(
     shared: &Shared,
     thread: &Thread,
-    call: ThreadCall,
+    call: &ThreadCall,
     (id, key, value): (String, &str, Value),
 ) -> Result<Value, String> {
     let agent = || agents::of_thread(&shared.store.db(), &shared.home, thread.id());
@@ -1249,7 +1249,8 @@ pub(crate) async fn until_over(
         full: filled(thread),
         lost: false,
     };
-    let mut gone = std::pin::pin!(thread.gone());
+    let gone = thread.gone();
+    tokio::pin!(gone);
     while !over.full && over.ended.is_none() && !thread.deleted() {
         let event = tokio::select! {
             event = events.recv() => event,

@@ -3,7 +3,7 @@ use crate::api::ThreadCall;
 use serde_json::{Value, json};
 
 impl Thread {
-    pub(crate) async fn forward(&self, call: ThreadCall) -> Result<Value, String> {
+    pub(crate) async fn forward(&self, call: &ThreadCall) -> Result<Value, String> {
         use ThreadCall::*;
         let id = &self.id;
         let (tag, payload) = match call {
@@ -48,6 +48,10 @@ impl Thread {
                 json!({"threadId":id,"turnItemId":request,"answer":{"type":"decline"}}),
             ),
             HandoffAdopt => ("threadHandoff.adopt", json!({"threadId":id})),
+            LinkedThreadEarlier {
+                environment,
+                thread,
+            } => return Ok(json!(self.linked_thread_earlier(environment, thread)?)),
             StopServer { pid, port } => ("preview.stopLocalServer", json!({"pid":pid,"port":port})),
             SetAutomationEnabled { id, enabled } => (
                 "scheduledTasks.setEnabled",
@@ -57,7 +61,7 @@ impl Thread {
                 id: routine,
                 delivery,
             } => {
-                self.set_delivery(&routine, delivery).await?;
+                self.set_delivery(routine, *delivery).await?;
                 return Ok(Value::Null);
             }
             RunAutomationNow(id) => {
@@ -85,7 +89,10 @@ impl Thread {
                 terminal,
                 cols,
                 rows,
-            } => ("terminal.open", self.terminal_launch(&terminal, cols, rows)),
+            } => (
+                "terminal.open",
+                self.terminal_launch(terminal, *cols, *rows),
+            ),
             TerminalWrite { terminal, data } => (
                 "terminal.write",
                 json!({"threadId":id,"terminalId":terminal,"data":data}),

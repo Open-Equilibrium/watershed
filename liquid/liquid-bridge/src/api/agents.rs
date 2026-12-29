@@ -143,9 +143,14 @@ impl AgentHost {
         let rename = rename.map(|title| from_visible(&title));
         let model = model.map(convert::to_model_choice).transpose()?;
         let set = choice.map(|choice| choice.to_core()).transpose()?;
-        run(self
-            .host
-            .agent_update(&name, rename, icon, model, permissions.mirror(), set))
+        run(self.host.agent_update(
+            &name,
+            rename.as_deref(),
+            icon.as_deref(),
+            model.as_ref(),
+            permissions.mirror(),
+            set,
+        ))
         .map(Mirror::mirror)
     }
 

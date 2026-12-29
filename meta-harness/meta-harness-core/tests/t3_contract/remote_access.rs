@@ -43,6 +43,7 @@ async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_b
         .await
         .unwrap();
     device.status().await.unwrap();
+    assert_version_checked(&url, &token).await;
     device.config().await.unwrap();
     propose_rules(&device).await;
     let log = local.log().await.unwrap();
@@ -53,7 +54,7 @@ async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_b
     let docs = local
         .propose(
             "Add docs",
-            vec![Change::McpServer {
+            &[Change::McpServer {
                 name: "docs".to_owned(),
                 server: Some(McpServer::Command {
                     command: "docs-mcp".to_owned(),

@@ -22,6 +22,7 @@ mod resource;
 mod role;
 mod section;
 mod several_rows;
+mod shared;
 pub(crate) mod source;
 mod table_files;
 mod templates;
@@ -46,8 +47,8 @@ pub(crate) trait Mirror<T> {
 }
 
 macro_rules! as_is {
-    ($($kind:ty),*) => {$(
-        impl Mirror<$kind> for $kind {
+    ($($kind:ty),* $(,)?) => {$(
+        impl crate::mirror::Mirror<$kind> for $kind {
             fn mirror(self) -> $kind {
                 self
             }
@@ -74,6 +75,8 @@ macro_rules! as_count {
         }
     )*};
 }
+
+pub(crate) use as_is;
 
 as_is!(String, bool, f64, u8, u16, u32, u64, i64);
 as_count!(u8, u16, u32, u64, usize);

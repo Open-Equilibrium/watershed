@@ -29,8 +29,8 @@ class BridgeColumnMember {
 }
 
 class BridgeConversion {
-  final PlatformInt64 values;
-  final PlatformInt64 fitting;
+  final int values;
+  final int fitting;
   final List<String> kept;
 
   const BridgeConversion({

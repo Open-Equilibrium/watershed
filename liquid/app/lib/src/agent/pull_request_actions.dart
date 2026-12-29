@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -197,7 +198,7 @@ class const PullRequestMoreMenu({
   required final Future<void> Function() refresh,
   final Future<void> Function()? onReload,
   final List<BridgeReviewThread> threads = const [],
-  final List<BridgeTimelineEvent> timeline = const [],
+  final List<TimelineEvent> timeline = const [],
   final BridgeReviewGuide? guide,
   final VoidCallback? onWriteGuide,
 }) extends StatefulWidget {
@@ -234,7 +235,7 @@ class _PullRequestMoreMenuState() extends State<PullRequestMoreMenu> {
       'Could not save maintainer access',
       () => git.updatePullRequest(
         detail.number,
-        BridgePullRequestEdit(maintainerEdits: allowed),
+        PullRequestEdit(maintainerEdits: allowed),
       ),
     );
     if (mounted) {

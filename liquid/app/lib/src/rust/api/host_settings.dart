@@ -4,10 +4,11 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 BridgeHostSettings patchedHostSettings({
   required BridgeHostSettings settings,
@@ -20,16 +21,12 @@ BridgeHostSettings patchedHostSettings({
 List<BridgeSnoozePreset> snoozeDefaults() =>
     RustLib.instance.api.crateApiHostSettingsSnoozeDefaults();
 
-enum BridgeBranchNamingMode { static_, semantic, custom }
-
-enum BridgeDefaultMergeMethod { lastSelected, merge, squash, rebase }
-
 class BridgeHostSettings {
   final bool settleOnMerge;
   final int? settleAfterDays;
   final bool keepPullRequests;
   final bool startFromRemote;
-  final BridgeWritingMode writingMode;
+  final WritingMode writingMode;
   final String customInstructions;
   final bool followTemplates;
   final List<BridgeSnoozePreset> snoozePresets;
@@ -39,11 +36,11 @@ class BridgeHostSettings {
   final bool ghqCloneLayout;
   final String threadTitleInstructions;
   final String worktreesDirectory;
-  final BridgeWorktreeSubmodules worktreeSubmodules;
-  final BridgeBranchNamingMode branchNamingMode;
+  final WorktreeSubmodules worktreeSubmodules;
+  final BranchNamingMode branchNamingMode;
   final String branchNamePrefix;
   final String branchNameInstructions;
-  final BridgeKeepWhen worktreeKeepWhen;
+  final KeepWhen worktreeKeepWhen;
   final BridgeRetention worktreeAfter;
   final BridgeRetention worktreeSettledAfter;
   final bool worktreeOnDelete;
@@ -52,7 +49,7 @@ class BridgeHostSettings {
   final bool worktreePolicyOverrides;
   final bool workflows;
   final bool autoUpdateProviders;
-  final BridgeDefaultMergeMethod mergeMethod;
+  final DefaultMergeMethod mergeMethod;
   final bool removeAgentCredits;
   final int gitFetchSeconds;
   final bool continueAfterRestarts;
@@ -177,7 +174,7 @@ class BridgeHostSettingsPatch {
   final bool settleAfterOff;
   final bool? keepPullRequests;
   final bool? startFromRemote;
-  final BridgeWritingMode? writingMode;
+  final WritingMode? writingMode;
   final String? customInstructions;
   final bool? followTemplates;
   final List<BridgeSnoozePreset>? snoozePresets;
@@ -187,11 +184,11 @@ class BridgeHostSettingsPatch {
   final bool? ghqCloneLayout;
   final String? threadTitleInstructions;
   final String? worktreesDirectory;
-  final BridgeWorktreeSubmodules? worktreeSubmodules;
-  final BridgeBranchNamingMode? branchNamingMode;
+  final WorktreeSubmodules? worktreeSubmodules;
+  final BranchNamingMode? branchNamingMode;
   final String? branchNamePrefix;
   final String? branchNameInstructions;
-  final BridgeKeepWhen? worktreeKeepWhen;
+  final KeepWhen? worktreeKeepWhen;
   final BridgeRetention? worktreeAfter;
   final BridgeRetention? worktreeSettledAfter;
   final bool? worktreeOnDelete;
@@ -199,7 +196,7 @@ class BridgeHostSettingsPatch {
   final bool? worktreeUnchanged;
   final bool? workflows;
   final bool? autoUpdateProviders;
-  final BridgeDefaultMergeMethod? mergeMethod;
+  final DefaultMergeMethod? mergeMethod;
   final bool? removeAgentCredits;
   final int? gitFetchSeconds;
   final bool? continueAfterRestarts;
@@ -321,8 +318,6 @@ class BridgeHostSettingsPatch {
           suggestPrompts == other.suggestPrompts;
 }
 
-enum BridgeKeepWhen { anyLocalFiles, uncommittedChanges, trackedChanges }
-
 class BridgeRetention {
   final bool enabled;
   final int days;
@@ -341,24 +336,12 @@ class BridgeRetention {
           days == other.days;
 }
 
-enum BridgeSnoozeDay {
-  today,
-  tomorrow,
-  monday,
-  tuesday,
-  wednesday,
-  thursday,
-  friday,
-  saturday,
-  sunday,
-}
-
 enum BridgeSnoozeKind { after, at }
 
 class BridgeSnoozePreset {
   final BridgeSnoozeKind kind;
   final int minutes;
-  final BridgeSnoozeDay day;
+  final SnoozeDay day;
   final String time;
 
   const BridgeSnoozePreset({
@@ -382,7 +365,3 @@ class BridgeSnoozePreset {
           day == other.day &&
           time == other.time;
 }
-
-enum BridgeWorktreeSubmodules { inherit, recursive, topLevel, skip }
-
-enum BridgeWritingMode { repoConventions, conventionalCommits, custom }

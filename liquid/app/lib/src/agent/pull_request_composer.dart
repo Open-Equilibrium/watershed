@@ -6,6 +6,7 @@ import '../comment_field.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/review_drafts.dart';
 import '../session/session_state.dart';
@@ -18,9 +19,9 @@ import 'pull_request_actions.dart';
 import 'pull_request_review.dart';
 
 const _verdicts = [
-  (BridgeReviewVerdict.comment, 'Comment', 'comment'),
-  (BridgeReviewVerdict.approve, 'Approve', 'approve'),
-  (BridgeReviewVerdict.requestChanges, 'Request changes', 'request-changes'),
+  (ReviewVerdict.comment, 'Comment', 'comment'),
+  (ReviewVerdict.approve, 'Approve', 'approve'),
+  (ReviewVerdict.requestChanges, 'Request changes', 'request-changes'),
 ];
 
 class const PullRequestComposer({
@@ -43,7 +44,7 @@ class const PullRequestComposer({
 class _PullRequestComposerState()
     extends State<PullRequestComposer>
     with Listening {
-  var _chosen = BridgeReviewVerdict.comment;
+  var _chosen = ReviewVerdict.comment;
   var _busy = false;
 
   late final _drafts = widget.state.reviewDrafts;
@@ -57,19 +58,19 @@ class _PullRequestComposerState()
   List<PendingLineComment> get _pending =>
       _drafts.value[widget.place] ?? const [];
 
-  List<(BridgeReviewVerdict, String)> get _offered {
+  List<(ReviewVerdict, String)> get _offered {
     final may = widget.detail?.may;
     return [
       for (final (verdict, label, name) in _verdicts)
         if (may == null ||
-            (verdict == BridgeReviewVerdict.comment
+            (verdict == ReviewVerdict.comment
                 ? may.comment
                 : may.verdicts.contains(name)))
           (verdict, label),
     ];
   }
 
-  Future<bool> _send(BridgeReviewVerdict verdict, String body) async {
+  Future<bool> _send(ReviewVerdict verdict, String body) async {
     final pending = _pending;
     final review = pending.isNotEmpty || verdict != .comment;
     if (_busy) return false;
@@ -179,7 +180,7 @@ class _PullRequestComposerState()
                 Expanded(
                   child: offered.length < 2
                       ? const SizedBox.shrink()
-                      : Segments<BridgeReviewVerdict>(
+                      : Segments<ReviewVerdict>(
                           dense: true,
                           wrap: true,
                           options: offered,

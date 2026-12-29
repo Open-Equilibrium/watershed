@@ -5,13 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_review.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const _pr = BridgeBranchPullRequest(
+const _pr = BranchPullRequest(
   number: 7,
   title: 'Add a feature',
   url: 'https://github.com/o/r/pull/7',
@@ -20,15 +21,15 @@ const _pr = BridgeBranchPullRequest(
   base: 'main',
 );
 
-BridgeTimelineEvent eventOf(
+TimelineEvent eventOf(
   String kind,
   String author,
   String at, {
   String text = '',
   String? state,
   String? id,
-  List<BridgeReaction>? reactions,
-}) => BridgeTimelineEvent(
+  List<Reaction> reactions = const [],
+}) => TimelineEvent(
   at: '2026-12-${at}T10:00:00.000Z',
   kind: kind,
   author: author,
@@ -50,8 +51,8 @@ void main() {
   Future<FakeGit> pump(
     WidgetTester tester,
     BridgePullRequestDetail detail, {
-    List<BridgeTimelineEvent> timeline = const [],
-    BridgePullRequestStack? stack,
+    List<TimelineEvent> timeline = const [],
+    PullRequestStack? stack,
     bool onPage = false,
     void Function(FakeGit git)? before,
   }) async {
@@ -231,7 +232,7 @@ void main() {
       tester,
       pullRequestDetailOf(
         reviewers: const ['ann'],
-        labels: const [BridgePullRequestLabel(name: 'bug', color: 'd73a4a')],
+        labels: const [PullRequestLabel(name: 'bug', color: 'd73a4a')],
         reviewDecision: 'review-required',
         can: abilitiesOf(requestReviewers: true, label: true),
       ),
@@ -382,7 +383,7 @@ void main() {
   testWidgets('reactions stand on the description, comments and reviews', (
     tester,
   ) async {
-    const heart = BridgeReaction(
+    const heart = Reaction(
       content: 'heart',
       count: 1,
       actors: ['ann'],
@@ -510,44 +511,43 @@ void main() {
     expectOne(find.text('Allow edits from maintainers'));
   });
 
-  BridgePullRequestStack stackOf({bool draft = false}) =>
-      BridgePullRequestStack(
-        number: 3,
-        base: 'main',
-        layers: [
-          const BridgeStackLayer(
-            number: 5,
-            title: 'Ground',
-            head: 'a',
-            headSha: 's5',
-            state: 'merged',
-            draft: false,
-          ),
-          BridgeStackLayer(
-            number: 6,
-            title: 'Walls',
-            head: 'b',
-            headSha: 's6',
-            state: 'open',
-            draft: draft,
-          ),
-          const BridgeStackLayer(
-            number: 7,
-            title: 'Roof',
-            head: 'c',
-            headSha: 's7',
-            state: 'open',
-            draft: false,
-          ),
-          const BridgeStackLayer(
-            number: 8,
-            head: 'd',
-            headSha: 's8',
-            state: 'open',
-            draft: false,
-          ),
-        ],
-      );
+  PullRequestStack stackOf({bool draft = false}) => PullRequestStack(
+    number: 3,
+    base: 'main',
+    layers: [
+      const StackLayer(
+        number: 5,
+        title: 'Ground',
+        head: 'a',
+        headSha: 's5',
+        state: 'merged',
+        draft: false,
+      ),
+      StackLayer(
+        number: 6,
+        title: 'Walls',
+        head: 'b',
+        headSha: 's6',
+        state: 'open',
+        draft: draft,
+      ),
+      const StackLayer(
+        number: 7,
+        title: 'Roof',
+        head: 'c',
+        headSha: 's7',
+        state: 'open',
+        draft: false,
+      ),
+      const StackLayer(
+        number: 8,
+        head: 'd',
+        headSha: 's8',
+        state: 'open',
+        draft: false,
+      ),
+    ],
+  );
 
   testWidgets('a stack merges through the layer shown at the heads shown, '
       'after a confirmation naming them, and rebases as a whole', (
@@ -699,7 +699,8 @@ void main() {
       at('abc1234567'),
       onPage: true,
       timeline: const [
-        BridgeTimelineEvent(
+        TimelineEvent(
+          reactions: [],
           oid: 'c1',
           at: '2026-11-30T08:00:00.000Z',
           kind: 'commit',
@@ -776,10 +777,10 @@ void main() {
 
   test('the viewer’s own review counts only while it is the latest, current '
       'and complete', () {
-    BridgePullRequestActivity read(
-      List<BridgeTimelineEvent> events, {
+    PullRequestActivity read(
+      List<TimelineEvent> events, {
       bool truncated = false,
-    }) => BridgePullRequestActivity(
+    }) => PullRequestActivity(
       events: events,
       reactions: const [],
       truncated: truncated,

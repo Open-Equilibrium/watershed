@@ -1,36 +1,23 @@
 use meta_harness_core::{
-    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, Secret, SetupNeed,
-    SetupOffer, SignInCode, SignInMethod, SignInPhase, SignInStep,
+    PastedBack, ProviderSetup, ProviderSignIn, Secret, SignInCode, SignInMethod, SignInPhase,
+    SignInStep,
 };
 
 use super::visible::Visible;
-use super::{Mirror, fitting, mirrors, same_kinds};
+use super::{Mirror, mirrors, same_kinds};
 use crate::api::provider_setup::{
-    BridgeInstallPhase, BridgePastedBack, BridgeProviderInstall, BridgeProviderSetup,
-    BridgeProviderSignIn, BridgeSetupNeed, BridgeSetupOffer, BridgeSignInCode, BridgeSignInMethod,
-    BridgeSignInPhase, BridgeSignInStep, BridgeSignInStepKind,
+    BridgePastedBack, BridgeProviderSetup, BridgeProviderSignIn, BridgeSignInCode,
+    BridgeSignInMethod, BridgeSignInPhase, BridgeSignInStep, BridgeSignInStepKind,
 };
 
 same_kinds! {
-    BridgeSetupNeed = SetupNeed { Install, SignIn }
     BridgePastedBack = PastedBack { Code, Address }
-    BridgeInstallPhase = InstallPhase {
-        Idle, Downloading, Extracting, Verifying, Succeeded, Failed, Cancelled,
-    }
     BridgeSignInPhase = SignInPhase {
         Idle, Starting, Waiting, Verifying, Succeeded, Failed, Cancelled,
     }
 }
 
 mirrors! {
-    (offer: SetupOffer) -> BridgeSetupOffer {
-        installed, signed_in, can_install, can_sign_in, missing, install_command,
-        sign_in_command, docs: offer.docs.name(), can_sign_out,
-    }
-    (install: ProviderInstall) -> BridgeProviderInstall {
-        phase, operation, downloaded_bytes, total_bytes: fitting(install.total_bytes),
-        message: install.message.lines(),
-    }
     (method: SignInMethod) -> BridgeSignInMethod {
         id, name: method.name.name(), description: method.description.lines(),
     }

@@ -8,6 +8,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/link_address.dart';
 import 'package:liquid/src/rust/api/provider_setup.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/settings/providers_pane.dart';
 import 'package:liquid/src/system_open.dart';
 
@@ -18,15 +19,15 @@ import 'focus_kit.dart';
 const _command = 'npm install -g @openai/codex';
 const _signInPage = 'https://auth.example.com/authorize?state=1';
 
-BridgeSetupOffer _offer({
+SetupOffer _offer({
   bool installed = true,
   bool signedIn = false,
   bool canInstall = true,
   bool canSignIn = true,
   bool canSignOut = true,
-  BridgeSetupNeed? missing,
+  SetupNeed? missing,
   String? installCommand = _command,
-}) => BridgeSetupOffer(
+}) => SetupOffer(
   installed: installed,
   signedIn: signedIn,
   canInstall: canInstall,
@@ -43,7 +44,7 @@ final _signedOut = _offer(missing: .signIn);
 final _signedIn = _offer(signedIn: true);
 
 BridgeProviderStatus _status(
-  BridgeSetupOffer? setup, {
+  SetupOffer? setup, {
   String instance = 'codex',
   String driver = 'codex',
   String name = 'Codex',
@@ -65,12 +66,12 @@ BridgeProviderStatus _status(
 );
 
 BridgeProviderSetup _installs(
-  BridgeInstallPhase phase, {
+  InstallPhase phase, {
   int done = 0,
   int? total,
   String? message,
 }) => BridgeProviderSetup(
-  install: BridgeProviderInstall(
+  install: ProviderInstall(
     phase: phase,
     operation: phase == .idle ? null : 'op-1',
     downloadedBytes: done,
@@ -110,7 +111,7 @@ BridgeSignInStep _browser({
   paste: paste,
 );
 
-const _idleInstall = BridgeInstallPhase.idle;
+const _idleInstall = InstallPhase.idle;
 const _idleSignIn = BridgeSignInPhase.idle;
 
 void main() {
@@ -924,19 +925,18 @@ void main() {
   });
 
   group('the notice above the Chat', () {
-    Future<ChatBench> chat(WidgetTester tester, BridgeSetupOffer setup) =>
-        showChat(
-          tester,
-          transcript: [userMessage(1, 'Go')],
-          prepare: (host) => host.providerStatusList = [
-            _status(
-              setup,
-              instance: choiceOf('claude-opus-5-5').instance,
-              driver: 'claudeAgent',
-              name: 'Claude',
-            ),
-          ],
-        );
+    Future<ChatBench> chat(WidgetTester tester, SetupOffer setup) => showChat(
+      tester,
+      transcript: [userMessage(1, 'Go')],
+      prepare: (host) => host.providerStatusList = [
+        _status(
+          setup,
+          instance: choiceOf('claude-opus-5-5').instance,
+          driver: 'claudeAgent',
+          name: 'Claude',
+        ),
+      ],
+    );
 
     testWidgets('opens the provider without the mouse', (tester) async {
       await chat(tester, _notInstalled);

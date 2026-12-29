@@ -9,7 +9,9 @@ class AppAndCore(unittest.TestCase):
         api = "liquid/liquid-bridge/src/api/terminal.rs"
         sources = {
             api: "impl A {\n    pub fn terminal_open(&self) {}\n    pub async fn terminal_clear() {}\n"
-            "    #[frb(ignore)]\n    pub fn inner_use() {}\n    pub(crate) fn hidden() {}\n}",
+            "    #[frb(ignore)]\n    pub fn inner_use() {}\n    pub(crate) fn hidden() {}\n}\n"
+            '#[frb(rust2dart(dart_type = "String", dart_code = "{}"))]\npub fn encode_name() {}\n'
+            '#[frb(dart2rust(dart_type = "String", dart_code = "{}"))]\npub fn decode_name() {}\n',
             "liquid/app/lib/src/agent/terminal.dart": "void open() => session.terminalOpen();",
             "liquid/app/lib/src/rust/api/terminal.dart": "void terminalClear();",
             "liquid/app/test/terminal_test.dart": "void main() => terminalClear();",

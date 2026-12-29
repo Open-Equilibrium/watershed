@@ -1,6 +1,7 @@
 use meta_harness_core::{
-    NewTask, SignatureEdit, TaskChange, TaskEdit, TaskSetup, TaskWorkspace, WebhookFilter,
-    WebhookSignature, from_visible, remote::answer_lost,
+    NewTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
+    TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookSignature, from_visible,
+    remote::answer_lost,
 };
 
 use crate::api::agents::BridgeAddedRoutine;
@@ -21,13 +22,6 @@ pub struct BridgeScheduledTask {
     pub failure: Option<String>,
     pub setup: Option<BridgeTaskSetup>,
     pub webhook: Option<BridgeWebhookSettings>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeTaskDestination {
-    NewThread,
-    Continue,
-    FreshSession,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +47,7 @@ impl BridgeTaskWorkspace {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTaskSetup {
     pub project: String,
-    pub destination: BridgeTaskDestination,
+    pub destination: TaskDestination,
     pub workspace: BridgeTaskWorkspace,
     pub model: BridgeModelChoice,
     pub permissions: BridgePermissions,
@@ -64,53 +58,21 @@ impl BridgeTaskSetup {
         Ok(TaskSetup {
             workspace: self.workspace.to_core(),
             project: self.project,
-            destination: self.destination.mirror(),
+            destination: self.destination,
             model: convert::to_model_choice(self.model)?,
             permissions: self.permissions.mirror(),
         })
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeTaskProject {
-    pub id: String,
-    pub root: String,
-    pub title: String,
-    pub switched_off: Vec<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeFilterTest {
-    Equals,
-    NotEquals,
-    In,
-    StartsWith,
-    Exists,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWebhookFilter {
-    pub path: String,
-    pub test: BridgeFilterTest,
-    pub values: Vec<String>,
-}
-
-impl BridgeWebhookFilter {
-    fn to_core(&self) -> WebhookFilter {
-        WebhookFilter {
-            path: from_visible(&self.path),
-            test: self.test.mirror(),
-            values: self
-                .values
-                .iter()
-                .map(|value| from_visible(value))
-                .collect(),
-        }
-    }
-}
-
-fn filters(filters: &[BridgeWebhookFilter]) -> Vec<WebhookFilter> {
-    filters.iter().map(BridgeWebhookFilter::to_core).collect()
+fn filters(filters: &[WebhookFilter]) -> Vec<WebhookFilter> {
+    let written = |shown: &str| from_visible(shown).into();
+    let filter = |shown: &WebhookFilter| WebhookFilter {
+        path: written(&shown.path),
+        test: shown.test,
+        values: shown.values.iter().map(|value| written(value)).collect(),
+    };
+    filters.iter().map(filter).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,19 +121,7 @@ fn enters_secret(signature: &Option<BridgeSignatureEdit>) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWebhookSettings {
     pub signature: Option<BridgeWebhookSignature>,
-    pub filters: Vec<BridgeWebhookFilter>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWebhookDelivery {
-    pub id: String,
-    pub received_ms: Option<i64>,
-    pub method: String,
-    pub outcome: String,
-    pub signature_verified: bool,
-    pub pending: bool,
-    pub missing: Vec<String>,
-    pub error: Option<String>,
+    pub filters: Vec<WebhookFilter>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -182,7 +132,7 @@ pub struct BridgeWebhookHeader {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeWebhookRequest {
-    pub delivery: BridgeWebhookDelivery,
+    pub delivery: WebhookDelivery,
     pub query: String,
     pub headers: Vec<BridgeWebhookHeader>,
     pub body: String,
@@ -205,7 +155,7 @@ pub struct BridgeNewTask {
     pub prompt: String,
     pub schedule: BridgeSchedule,
     pub delivery: BridgeDelivery,
-    pub filters: Vec<BridgeWebhookFilter>,
+    pub filters: Vec<WebhookFilter>,
     pub signature: Option<BridgeSignatureEdit>,
     pub setup: BridgeTaskSetup,
 }
@@ -231,10 +181,10 @@ pub struct BridgeTaskEdit {
     pub prompt: Option<String>,
     pub schedule: Option<BridgeSchedule>,
     pub delivery: Option<BridgeDelivery>,
-    pub filters: Option<Vec<BridgeWebhookFilter>>,
+    pub filters: Option<Vec<WebhookFilter>>,
     pub signature: Option<BridgeSignatureEdit>,
     pub project: Option<String>,
-    pub destination: Option<BridgeTaskDestination>,
+    pub destination: Option<TaskDestination>,
     pub workspace: Option<BridgeTaskWorkspace>,
     pub model: Option<BridgeModelChoice>,
     pub permissions: Option<BridgePermissions>,
@@ -254,7 +204,7 @@ impl BridgeTaskEdit {
             filters: self.filters.as_deref().map(filters),
             signature: self.signature.as_ref().map(BridgeSignatureEdit::to_core),
             project: self.project.clone(),
-            destination: self.destination.mirror(),
+            destination: self.destination,
             workspace: self.workspace.as_ref().map(BridgeTaskWorkspace::to_core),
             model: self
                 .model
@@ -348,8 +298,8 @@ impl AgentHost {
             .map_err(|error| told_if_lost(error, secret))
     }
 
-    pub fn scheduled_task_projects(&self) -> Result<Vec<BridgeTaskProject>, String> {
-        run(self.host.task_projects()).map(Mirror::mirror)
+    pub fn scheduled_task_projects(&self) -> Result<Vec<TaskProject>, String> {
+        run(self.host.task_projects())
     }
 
     pub fn scheduled_task_webhook(&self, id: String) -> Result<String, String> {
@@ -360,11 +310,8 @@ impl AgentHost {
         run(self.host.renew_task_webhook(&id)).map(Mirror::mirror)
     }
 
-    pub fn scheduled_task_deliveries(
-        &self,
-        id: String,
-    ) -> Result<Vec<BridgeWebhookDelivery>, String> {
-        run(self.host.task_deliveries(&id)).map(Mirror::mirror)
+    pub fn scheduled_task_deliveries(&self, id: String) -> Result<Vec<WebhookDelivery>, String> {
+        run(self.host.task_deliveries(&id))
     }
 
     pub fn scheduled_task_request(

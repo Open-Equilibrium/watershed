@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/card_automations.dart';
@@ -109,15 +107,11 @@ void main() {
       BridgeSchedule(
         kind: .once,
         runAt: at.toIso8601String(),
-        weekdays: Int64List(0),
+        weekdays: const [],
       ),
     );
     String daily() => scheduleLabel(
-      BridgeSchedule(
-        kind: .fixedTime,
-        timeOfDay: '07:30',
-        weekdays: Int64List(0),
-      ),
+      BridgeSchedule(kind: .fixedTime, timeOfDay: '07:30', weekdays: const []),
     );
     String next() =>
         nextRun(at.millisecondsSinceEpoch, DateTime(2026, 12, 8, 9));

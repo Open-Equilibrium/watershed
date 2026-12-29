@@ -6,11 +6,11 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../rust/api/usage.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import 'usage_data.dart';
@@ -51,7 +51,7 @@ class const _PriceDialog({
 }
 
 class _PriceDialogState() extends State<_PriceDialog> {
-  final _loaded = <String?, BridgeUsagePrices>{};
+  final _loaded = <String?, UsagePrices>{};
   final _environments = <String?, String?>{};
   var _loading = true;
   late Set<String?>? _selected = widget.selected;
@@ -132,7 +132,7 @@ class _PriceDialogState() extends State<_PriceDialog> {
     for (final target in targets)
       for (final bucket
           in widget.data.summary(target.host, widget.days)?.buckets ??
-              const <BridgeUsageBucket>[])
+              const <UsageBucket>[])
         bucket.model,
   }.toList()..sort();
 

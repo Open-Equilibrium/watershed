@@ -10,6 +10,7 @@ use crate::api::scheduled_tasks::{
     BridgeWebhookSettings, told_if_lost,
 };
 use crate::api::session::BridgeSecretValue;
+use crate::api::shown::{decode_name, encode_name};
 use crate::mirror::Mirror;
 
 #[test]
@@ -73,6 +74,13 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
         field: "signature".into(),
         value: "fake<U+200B>secret".into(),
     };
+    let crossed = |filter: WebhookFilter| WebhookFilter {
+        values: (filter.values.into_iter())
+            .map(|value| decode_name(encode_name(value)))
+            .collect(),
+        ..filter
+    };
+    let filters: Vec<_> = filters.into_iter().map(crossed).collect();
     assert_eq!(filters[0].values, ["open<U+200B>ed"]);
     let saved = BridgeTaskEdit {
         title: Some(shown.automation.title),

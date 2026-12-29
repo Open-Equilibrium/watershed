@@ -67,6 +67,8 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
+import 'third_party/meta_harness_core.dart';
+
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustLibApiImplPlatform({
     required super.handler,
@@ -265,7 +267,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Map<String, BigInt> dco_decode_Map_String_u_64_None(dynamic raw);
+  int dco_decode_CastedPrimitive_i_64(dynamic raw);
+
+  @protected
+  int dco_decode_CastedPrimitive_u_64(dynamic raw);
+
+  @protected
+  String
+  dco_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownLines(
+    dynamic raw,
+  );
+
+  @protected
+  String
+  dco_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    dynamic raw,
+  );
+
+  @protected
+  String
+  dco_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
+    dynamic raw,
+  );
+
+  @protected
+  Map<String, int> dco_decode_Map_String_CastedPrimitive_u_64_None(dynamic raw);
 
   @protected
   AgentHost
@@ -417,6 +443,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  ArtifactPage dco_decode_artifact_page(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -426,7 +455,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ArtifactPage dco_decode_box_autoadd_artifact_page(dynamic raw);
+
+  @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
+  BranchNamingMode dco_decode_box_autoadd_branch_naming_mode(dynamic raw);
+
+  @protected
+  BranchPullRequest dco_decode_box_autoadd_branch_pull_request(dynamic raw);
 
   @protected
   BridgeActor dco_decode_box_autoadd_bridge_actor(dynamic raw);
@@ -468,9 +506,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeArtifactHtml dco_decode_box_autoadd_bridge_artifact_html(dynamic raw);
 
   @protected
-  BridgeArtifactPage dco_decode_box_autoadd_bridge_artifact_page(dynamic raw);
-
-  @protected
   BridgeAssign dco_decode_box_autoadd_bridge_assign(dynamic raw);
 
   @protected
@@ -484,16 +519,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAutomationSetup dco_decode_box_autoadd_bridge_automation_setup(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeBranchNamingMode dco_decode_box_autoadd_bridge_branch_naming_mode(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeBranchPullRequest dco_decode_box_autoadd_bridge_branch_pull_request(
     dynamic raw,
   );
 
@@ -514,9 +539,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeCapabilityEdit dco_decode_box_autoadd_bridge_capability_edit(
     dynamic raw,
   );
-
-  @protected
-  BridgeCategoryCost dco_decode_box_autoadd_bridge_category_cost(dynamic raw);
 
   @protected
   BridgeCell dco_decode_box_autoadd_bridge_cell(dynamic raw);
@@ -581,11 +603,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase dco_decode_box_autoadd_bridge_database(dynamic raw);
 
   @protected
-  BridgeDefaultMergeMethod dco_decode_box_autoadd_bridge_default_merge_method(
-    dynamic raw,
-  );
-
-  @protected
   BridgeDelivery dco_decode_box_autoadd_bridge_delivery(dynamic raw);
 
   @protected
@@ -613,9 +630,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeEvent dco_decode_box_autoadd_bridge_event(dynamic raw);
 
   @protected
-  BridgeExternalUsage dco_decode_box_autoadd_bridge_external_usage(dynamic raw);
-
-  @protected
   BridgeFieldKind dco_decode_box_autoadd_bridge_field_kind(dynamic raw);
 
   @protected
@@ -632,11 +646,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFollows dco_decode_box_autoadd_bridge_follows(dynamic raw);
-
-  @protected
-  BridgeGitHubRepository dco_decode_box_autoadd_bridge_git_hub_repository(
-    dynamic raw,
-  );
 
   @protected
   BridgeGroupUnit dco_decode_box_autoadd_bridge_group_unit(dynamic raw);
@@ -688,25 +697,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeImportPlace dco_decode_box_autoadd_bridge_import_place(dynamic raw);
 
   @protected
-  BridgeIssueEdit dco_decode_box_autoadd_bridge_issue_edit(dynamic raw);
-
-  @protected
   BridgeIssueQuery dco_decode_box_autoadd_bridge_issue_query(dynamic raw);
-
-  @protected
-  BridgeIssueRef dco_decode_box_autoadd_bridge_issue_ref(dynamic raw);
-
-  @protected
-  BridgeIssueScope dco_decode_box_autoadd_bridge_issue_scope(dynamic raw);
 
   @protected
   BridgeItem dco_decode_box_autoadd_bridge_item(dynamic raw);
 
   @protected
   BridgeJoinedTables dco_decode_box_autoadd_bridge_joined_tables(dynamic raw);
-
-  @protected
-  BridgeKeepWhen dco_decode_box_autoadd_bridge_keep_when(dynamic raw);
 
   @protected
   BridgeKnownAgents dco_decode_box_autoadd_bridge_known_agents(dynamic raw);
@@ -725,15 +722,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLimitPause dco_decode_box_autoadd_bridge_limit_pause(dynamic raw);
-
-  @protected
-  BridgeLimitSource dco_decode_box_autoadd_bridge_limit_source(dynamic raw);
-
-  @protected
-  BridgeLimitsAccount dco_decode_box_autoadd_bridge_limits_account(dynamic raw);
-
-  @protected
-  BridgeLineCount dco_decode_box_autoadd_bridge_line_count(dynamic raw);
 
   @protected
   BridgeLineSetup dco_decode_box_autoadd_bridge_line_setup(dynamic raw);
@@ -788,6 +776,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeNewProvider dco_decode_box_autoadd_bridge_new_provider(dynamic raw);
 
   @protected
+  BridgeNewSession dco_decode_box_autoadd_bridge_new_session(dynamic raw);
+
+  @protected
   BridgeNewTask dco_decode_box_autoadd_bridge_new_task(dynamic raw);
 
   @protected
@@ -801,6 +792,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeOrigin dco_decode_box_autoadd_bridge_origin(dynamic raw);
+
+  @protected
+  BridgeOutgoing dco_decode_box_autoadd_bridge_outgoing(dynamic raw);
 
   @protected
   BridgeOutside dco_decode_box_autoadd_bridge_outside(dynamic raw);
@@ -833,11 +827,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderInstall dco_decode_box_autoadd_bridge_provider_install(
-    dynamic raw,
-  );
-
-  @protected
   BridgeProviderProblem dco_decode_box_autoadd_bridge_provider_problem(
     dynamic raw,
   );
@@ -848,36 +837,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderUpdate dco_decode_box_autoadd_bridge_provider_update(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestAbilities
-  dco_decode_box_autoadd_bridge_pull_request_abilities(dynamic raw);
-
-  @protected
-  BridgePullRequestEdit dco_decode_box_autoadd_bridge_pull_request_edit(
-    dynamic raw,
-  );
-
-  @protected
   BridgePullRequestFilter dco_decode_box_autoadd_bridge_pull_request_filter(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestKey dco_decode_box_autoadd_bridge_pull_request_key(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestStack dco_decode_box_autoadd_bridge_pull_request_stack(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestSummary dco_decode_box_autoadd_bridge_pull_request_summary(
     dynamic raw,
   );
 
@@ -891,9 +851,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRan dco_decode_box_autoadd_bridge_ran(dynamic raw);
 
   @protected
-  BridgeReadProblem dco_decode_box_autoadd_bridge_read_problem(dynamic raw);
-
-  @protected
   BridgeRegion dco_decode_box_autoadd_bridge_region(dynamic raw);
 
   @protected
@@ -901,9 +858,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRequest dco_decode_box_autoadd_bridge_request(dynamic raw);
-
-  @protected
-  BridgeResetCredits dco_decode_box_autoadd_bridge_reset_credits(dynamic raw);
 
   @protected
   BridgeResource dco_decode_box_autoadd_bridge_resource(dynamic raw);
@@ -959,12 +913,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSetChoice dco_decode_box_autoadd_bridge_set_choice(dynamic raw);
 
   @protected
-  BridgeSetupNeed dco_decode_box_autoadd_bridge_setup_need(dynamic raw);
-
-  @protected
-  BridgeSetupOffer dco_decode_box_autoadd_bridge_setup_offer(dynamic raw);
-
-  @protected
   BridgeSetupScript dco_decode_box_autoadd_bridge_setup_script(dynamic raw);
 
   @protected
@@ -1006,11 +954,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSubagentAsk dco_decode_box_autoadd_bridge_subagent_ask(dynamic raw);
-
-  @protected
-  BridgeTaskDestination dco_decode_box_autoadd_bridge_task_destination(
-    dynamic raw,
-  );
 
   @protected
   BridgeTaskEdit dco_decode_box_autoadd_bridge_task_edit(dynamic raw);
@@ -1079,9 +1022,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUsageLimits dco_decode_box_autoadd_bridge_usage_limits(dynamic raw);
 
   @protected
-  BridgeUsagePeriod dco_decode_box_autoadd_bridge_usage_period(dynamic raw);
-
-  @protected
   BridgeUsagePriceChanges dco_decode_box_autoadd_bridge_usage_price_changes(
     dynamic raw,
   );
@@ -1109,18 +1049,78 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeWorktreeSetup dco_decode_box_autoadd_bridge_worktree_setup(dynamic raw);
 
   @protected
-  BridgeWorktreeSubmodules dco_decode_box_autoadd_bridge_worktree_submodules(
-    dynamic raw,
-  );
+  CategoryCost dco_decode_box_autoadd_category_cost(dynamic raw);
 
   @protected
-  BridgeWritingMode dco_decode_box_autoadd_bridge_writing_mode(dynamic raw);
+  DefaultMergeMethod dco_decode_box_autoadd_default_merge_method(dynamic raw);
+
+  @protected
+  ExternalUsage dco_decode_box_autoadd_external_usage(dynamic raw);
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
-  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+  GitHubRepository dco_decode_box_autoadd_git_hub_repository(dynamic raw);
+
+  @protected
+  IssueEdit dco_decode_box_autoadd_issue_edit(dynamic raw);
+
+  @protected
+  IssueRef dco_decode_box_autoadd_issue_ref(dynamic raw);
+
+  @protected
+  IssueScope dco_decode_box_autoadd_issue_scope(dynamic raw);
+
+  @protected
+  KeepWhen dco_decode_box_autoadd_keep_when(dynamic raw);
+
+  @protected
+  LimitSource dco_decode_box_autoadd_limit_source(dynamic raw);
+
+  @protected
+  LimitsAccount dco_decode_box_autoadd_limits_account(dynamic raw);
+
+  @protected
+  LineCount dco_decode_box_autoadd_line_count(dynamic raw);
+
+  @protected
+  ProviderInstall dco_decode_box_autoadd_provider_install(dynamic raw);
+
+  @protected
+  ProviderUpdate dco_decode_box_autoadd_provider_update(dynamic raw);
+
+  @protected
+  PullRequestAbilities dco_decode_box_autoadd_pull_request_abilities(
+    dynamic raw,
+  );
+
+  @protected
+  PullRequestEdit dco_decode_box_autoadd_pull_request_edit(dynamic raw);
+
+  @protected
+  PullRequestKey dco_decode_box_autoadd_pull_request_key(dynamic raw);
+
+  @protected
+  PullRequestStack dco_decode_box_autoadd_pull_request_stack(dynamic raw);
+
+  @protected
+  PullRequestSummary dco_decode_box_autoadd_pull_request_summary(dynamic raw);
+
+  @protected
+  ReadProblem dco_decode_box_autoadd_read_problem(dynamic raw);
+
+  @protected
+  ResetCredits dco_decode_box_autoadd_reset_credits(dynamic raw);
+
+  @protected
+  SetupNeed dco_decode_box_autoadd_setup_need(dynamic raw);
+
+  @protected
+  SetupOffer dco_decode_box_autoadd_setup_offer(dynamic raw);
+
+  @protected
+  TaskDestination dco_decode_box_autoadd_task_destination(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_16(dynamic raw);
@@ -1130,6 +1130,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  UsagePeriod dco_decode_box_autoadd_usage_period(dynamic raw);
+
+  @protected
+  WorktreeSubmodules dco_decode_box_autoadd_worktree_submodules(dynamic raw);
+
+  @protected
+  WritingMode dco_decode_box_autoadd_writing_mode(dynamic raw);
+
+  @protected
+  BranchCommit dco_decode_branch_commit(dynamic raw);
+
+  @protected
+  BranchCommits dco_decode_branch_commits(dynamic raw);
+
+  @protected
+  BranchNamingMode dco_decode_branch_naming_mode(dynamic raw);
+
+  @protected
+  BranchPullRequest dco_decode_branch_pull_request(dynamic raw);
 
   @protected
   BridgeAccountCandidate dco_decode_bridge_account_candidate(dynamic raw);
@@ -1246,9 +1267,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeArtifactHtml dco_decode_bridge_artifact_html(dynamic raw);
 
   @protected
-  BridgeArtifactPage dco_decode_bridge_artifact_page(dynamic raw);
-
-  @protected
   BridgeAskedBy dco_decode_bridge_asked_by(dynamic raw);
 
   @protected
@@ -1295,18 +1313,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeBlockState dco_decode_bridge_block_state(dynamic raw);
-
-  @protected
-  BridgeBranchCommit dco_decode_bridge_branch_commit(dynamic raw);
-
-  @protected
-  BridgeBranchCommits dco_decode_bridge_branch_commits(dynamic raw);
-
-  @protected
-  BridgeBranchNamingMode dco_decode_bridge_branch_naming_mode(dynamic raw);
-
-  @protected
-  BridgeBranchPullRequest dco_decode_bridge_branch_pull_request(dynamic raw);
 
   @protected
   BridgeBrokenAccount dco_decode_bridge_broken_account(dynamic raw);
@@ -1357,9 +1363,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCatalog dco_decode_bridge_catalog(dynamic raw);
-
-  @protected
-  BridgeCategoryCost dco_decode_bridge_category_cost(dynamic raw);
 
   @protected
   BridgeCell dco_decode_bridge_cell(dynamic raw);
@@ -1518,9 +1521,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabaseTable dco_decode_bridge_database_table(dynamic raw);
 
   @protected
-  BridgeDefaultMergeMethod dco_decode_bridge_default_merge_method(dynamic raw);
-
-  @protected
   BridgeDelivery dco_decode_bridge_delivery(dynamic raw);
 
   @protected
@@ -1599,9 +1599,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeExport dco_decode_bridge_export(dynamic raw);
 
   @protected
-  BridgeExternalUsage dco_decode_bridge_external_usage(dynamic raw);
-
-  @protected
   BridgeField dco_decode_bridge_field(dynamic raw);
 
   @protected
@@ -1665,9 +1662,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFilter dco_decode_bridge_filter(dynamic raw);
 
   @protected
-  BridgeFilterTest dco_decode_bridge_filter_test(dynamic raw);
-
-  @protected
   BridgeFolder dco_decode_bridge_folder(dynamic raw);
 
   @protected
@@ -1683,27 +1677,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeForHost dco_decode_bridge_for_host(dynamic raw);
 
   @protected
-  BridgeForceStop dco_decode_bridge_force_stop(dynamic raw);
-
-  @protected
-  BridgeForceStopEnd dco_decode_bridge_force_stop_end(dynamic raw);
-
-  @protected
   BridgeFound dco_decode_bridge_found(dynamic raw);
 
   @protected
-  BridgeGitAction dco_decode_bridge_git_action(dynamic raw);
-
-  @protected
   BridgeGitHubAccountHost dco_decode_bridge_git_hub_account_host(dynamic raw);
-
-  @protected
-  BridgeGitHubRepository dco_decode_bridge_git_hub_repository(dynamic raw);
-
-  @protected
-  BridgeGitHubRepositoryLookup dco_decode_bridge_git_hub_repository_lookup(
-    dynamic raw,
-  );
 
   @protected
   BridgeGitHubState dco_decode_bridge_git_hub_state(dynamic raw);
@@ -1853,9 +1830,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeImportedTables dco_decode_bridge_imported_tables(dynamic raw);
 
   @protected
-  BridgeInstallPhase dco_decode_bridge_install_phase(dynamic raw);
-
-  @protected
   BridgeInstructionOrigin dco_decode_bridge_instruction_origin(dynamic raw);
 
   @protected
@@ -1868,9 +1842,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIssueChoice dco_decode_bridge_issue_choice(dynamic raw);
 
   @protected
-  BridgeIssueComment dco_decode_bridge_issue_comment(dynamic raw);
-
-  @protected
   BridgeIssueCommentPage dco_decode_bridge_issue_comment_page(dynamic raw);
 
   @protected
@@ -1880,17 +1851,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIssueDetail dco_decode_bridge_issue_detail(dynamic raw);
 
   @protected
-  BridgeIssueEdit dco_decode_bridge_issue_edit(dynamic raw);
-
-  @protected
-  BridgeIssueEvent dco_decode_bridge_issue_event(dynamic raw);
-
-  @protected
-  BridgeIssueLinkedPullRequest dco_decode_bridge_issue_linked_pull_request(
-    dynamic raw,
-  );
-
-  @protected
   BridgeIssueListing dco_decode_bridge_issue_listing(dynamic raw);
 
   @protected
@@ -1898,21 +1858,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIssueQuery dco_decode_bridge_issue_query(dynamic raw);
-
-  @protected
-  BridgeIssueRef dco_decode_bridge_issue_ref(dynamic raw);
-
-  @protected
-  BridgeIssueScope dco_decode_bridge_issue_scope(dynamic raw);
-
-  @protected
-  BridgeIssueSummary dco_decode_bridge_issue_summary(dynamic raw);
-
-  @protected
-  BridgeIssueThread dco_decode_bridge_issue_thread(dynamic raw);
-
-  @protected
-  BridgeIssueTracker dco_decode_bridge_issue_tracker(dynamic raw);
 
   @protected
   BridgeItem dco_decode_bridge_item(dynamic raw);
@@ -1928,9 +1873,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeJoinedTables dco_decode_bridge_joined_tables(dynamic raw);
-
-  @protected
-  BridgeKeepWhen dco_decode_bridge_keep_when(dynamic raw);
 
   @protected
   BridgeKnownAgents dco_decode_bridge_known_agents(dynamic raw);
@@ -1969,22 +1911,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLimitPause dco_decode_bridge_limit_pause(dynamic raw);
 
   @protected
-  BridgeLimitSource dco_decode_bridge_limit_source(dynamic raw);
-
-  @protected
-  BridgeLimitSourceKind dco_decode_bridge_limit_source_kind(dynamic raw);
-
-  @protected
-  BridgeLimitsAccount dco_decode_bridge_limits_account(dynamic raw);
-
-  @protected
   BridgeLine dco_decode_bridge_line(dynamic raw);
 
   @protected
   BridgeLineComment dco_decode_bridge_line_comment(dynamic raw);
-
-  @protected
-  BridgeLineCount dco_decode_bridge_line_count(dynamic raw);
 
   @protected
   BridgeLineSetup dco_decode_bridge_line_setup(dynamic raw);
@@ -2012,12 +1942,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLinkedHost dco_decode_bridge_linked_host(dynamic raw);
-
-  @protected
-  BridgeLinkedIssue dco_decode_bridge_linked_issue(dynamic raw);
-
-  @protected
-  BridgeLinkedPullRequest dco_decode_bridge_linked_pull_request(dynamic raw);
 
   @protected
   BridgeLinkedRow dco_decode_bridge_linked_row(dynamic raw);
@@ -2099,9 +2023,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeModel dco_decode_bridge_model(dynamic raw);
 
   @protected
-  BridgeModelAlias dco_decode_bridge_model_alias(dynamic raw);
-
-  @protected
   BridgeModelChoice dco_decode_bridge_model_choice(dynamic raw);
 
   @protected
@@ -2111,13 +2032,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeModelFavorite dco_decode_bridge_model_favorite(dynamic raw);
 
   @protected
-  BridgeModelLabel dco_decode_bridge_model_label(dynamic raw);
-
-  @protected
   BridgeModelOption dco_decode_bridge_model_option(dynamic raw);
-
-  @protected
-  BridgeModelPrice dco_decode_bridge_model_price(dynamic raw);
 
   @protected
   BridgeModelStage dco_decode_bridge_model_stage(dynamic raw);
@@ -2183,6 +2098,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeNewProvider dco_decode_bridge_new_provider(dynamic raw);
 
   @protected
+  BridgeNewSession dco_decode_bridge_new_session(dynamic raw);
+
+  @protected
   BridgeNewTask dco_decode_bridge_new_task(dynamic raw);
 
   @protected
@@ -2226,6 +2144,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeOtherRow dco_decode_bridge_other_row(dynamic raw);
+
+  @protected
+  BridgeOutgoing dco_decode_bridge_outgoing(dynamic raw);
 
   @protected
   BridgeOutputStyle dco_decode_bridge_output_style(dynamic raw);
@@ -2282,9 +2203,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePastedKind dco_decode_bridge_pasted_kind(dynamic raw);
 
   @protected
-  BridgePathEntry dco_decode_bridge_path_entry(dynamic raw);
-
-  @protected
   BridgePen dco_decode_bridge_pen(dynamic raw);
 
   @protected
@@ -2301,12 +2219,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePressureAgent dco_decode_bridge_pressure_agent(dynamic raw);
-
-  @protected
-  BridgePressureKind dco_decode_bridge_pressure_kind(dynamic raw);
-
-  @protected
-  BridgePressureWarning dco_decode_bridge_pressure_warning(dynamic raw);
 
   @protected
   BridgePreviewAnnotation dco_decode_bridge_preview_annotation(dynamic raw);
@@ -2333,16 +2245,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePrivateText dco_decode_bridge_private_text(dynamic raw);
 
   @protected
-  BridgeProjectAction dco_decode_bridge_project_action(dynamic raw);
-
-  @protected
   BridgeProjectChoice dco_decode_bridge_project_choice(dynamic raw);
 
   @protected
   BridgeProjectFile dco_decode_bridge_project_file(dynamic raw);
-
-  @protected
-  BridgeProjectFileStatus dco_decode_bridge_project_file_status(dynamic raw);
 
   @protected
   BridgeProjectScript dco_decode_bridge_project_script(dynamic raw);
@@ -2368,12 +2274,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeProvider dco_decode_bridge_provider(dynamic raw);
 
   @protected
-  BridgeProviderInstall dco_decode_bridge_provider_install(dynamic raw);
-
-  @protected
-  BridgeProviderLabel dco_decode_bridge_provider_label(dynamic raw);
-
-  @protected
   BridgeProviderLimits dco_decode_bridge_provider_limits(dynamic raw);
 
   @protected
@@ -2395,42 +2295,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeProviderStatusKey dco_decode_bridge_provider_status_key(dynamic raw);
 
   @protected
-  BridgeProviderUpdate dco_decode_bridge_provider_update(dynamic raw);
-
-  @protected
-  BridgePullRequestAbilities dco_decode_bridge_pull_request_abilities(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestActivity dco_decode_bridge_pull_request_activity(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestArtifact dco_decode_bridge_pull_request_artifact(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestArtifacts dco_decode_bridge_pull_request_artifacts(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestAt dco_decode_bridge_pull_request_at(dynamic raw);
-
-  @protected
-  BridgePullRequestCheck dco_decode_bridge_pull_request_check(dynamic raw);
-
-  @protected
   BridgePullRequestDetail dco_decode_bridge_pull_request_detail(dynamic raw);
 
   @protected
   BridgePullRequestDiff dco_decode_bridge_pull_request_diff(dynamic raw);
-
-  @protected
-  BridgePullRequestEdit dco_decode_bridge_pull_request_edit(dynamic raw);
 
   @protected
   BridgePullRequestFile dco_decode_bridge_pull_request_file(dynamic raw);
@@ -2439,22 +2307,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePullRequestFilter dco_decode_bridge_pull_request_filter(dynamic raw);
 
   @protected
-  BridgePullRequestKey dco_decode_bridge_pull_request_key(dynamic raw);
-
-  @protected
-  BridgePullRequestLabel dco_decode_bridge_pull_request_label(dynamic raw);
-
-  @protected
   BridgePullRequestListing dco_decode_bridge_pull_request_listing(dynamic raw);
 
   @protected
-  BridgePullRequestStack dco_decode_bridge_pull_request_stack(dynamic raw);
-
-  @protected
   BridgePullRequestState dco_decode_bridge_pull_request_state(dynamic raw);
-
-  @protected
-  BridgePullRequestSummary dco_decode_bridge_pull_request_summary(dynamic raw);
 
   @protected
   BridgeQuery dco_decode_bridge_query(dynamic raw);
@@ -2490,13 +2346,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeReach dco_decode_bridge_reach(dynamic raw);
 
   @protected
-  BridgeReaction dco_decode_bridge_reaction(dynamic raw);
-
-  @protected
   BridgeRead dco_decode_bridge_read(dynamic raw);
-
-  @protected
-  BridgeReadProblem dco_decode_bridge_read_problem(dynamic raw);
 
   @protected
   BridgeRef dco_decode_bridge_ref(dynamic raw);
@@ -2527,20 +2377,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRequest dco_decode_bridge_request(dynamic raw);
-
-  @protected
-  BridgeResetCreditOption dco_decode_bridge_reset_credit_option(dynamic raw);
-
-  @protected
-  BridgeResetCreditUse dco_decode_bridge_reset_credit_use(dynamic raw);
-
-  @protected
-  BridgeResetCredits dco_decode_bridge_reset_credits(dynamic raw);
-
-  @protected
-  BridgeResolvedPullRequest dco_decode_bridge_resolved_pull_request(
-    dynamic raw,
-  );
 
   @protected
   BridgeResource dco_decode_bridge_resource(dynamic raw);
@@ -2580,9 +2416,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewThread dco_decode_bridge_review_thread(dynamic raw);
-
-  @protected
-  BridgeReviewVerdict dco_decode_bridge_review_verdict(dynamic raw);
 
   @protected
   BridgeReviewer dco_decode_bridge_reviewer(dynamic raw);
@@ -2651,9 +2484,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRunStatus dco_decode_bridge_run_status(dynamic raw);
 
   @protected
-  BridgeSavedLimitSource dco_decode_bridge_saved_limit_source(dynamic raw);
-
-  @protected
   BridgeSchedule dco_decode_bridge_schedule(dynamic raw);
 
   @protected
@@ -2714,12 +2544,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSetLeft dco_decode_bridge_set_left(dynamic raw);
-
-  @protected
-  BridgeSetupNeed dco_decode_bridge_setup_need(dynamic raw);
-
-  @protected
-  BridgeSetupOffer dco_decode_bridge_setup_offer(dynamic raw);
 
   @protected
   BridgeSetupPhase dco_decode_bridge_setup_phase(dynamic raw);
@@ -2788,9 +2612,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSnapshot dco_decode_bridge_snapshot(dynamic raw);
 
   @protected
-  BridgeSnoozeDay dco_decode_bridge_snooze_day(dynamic raw);
-
-  @protected
   BridgeSnoozeKind dco_decode_bridge_snooze_kind(dynamic raw);
 
   @protected
@@ -2831,9 +2652,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStackHeads dco_decode_bridge_stack_heads(dynamic raw);
-
-  @protected
-  BridgeStackLayer dco_decode_bridge_stack_layer(dynamic raw);
 
   @protected
   BridgeStart dco_decode_bridge_start(dynamic raw);
@@ -2911,13 +2729,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTargetKind dco_decode_bridge_target_kind(dynamic raw);
 
   @protected
-  BridgeTaskDestination dco_decode_bridge_task_destination(dynamic raw);
-
-  @protected
   BridgeTaskEdit dco_decode_bridge_task_edit(dynamic raw);
-
-  @protected
-  BridgeTaskProject dco_decode_bridge_task_project(dynamic raw);
 
   @protected
   BridgeTaskSetup dco_decode_bridge_task_setup(dynamic raw);
@@ -2977,9 +2789,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeThreadChanges dco_decode_bridge_thread_changes(dynamic raw);
 
   @protected
-  BridgeThreadComment dco_decode_bridge_thread_comment(dynamic raw);
-
-  @protected
   BridgeThreadFailure dco_decode_bridge_thread_failure(dynamic raw);
 
   @protected
@@ -3020,12 +2829,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTile dco_decode_bridge_tile(dynamic raw);
-
-  @protected
-  BridgeTimelineEvent dco_decode_bridge_timeline_event(dynamic raw);
-
-  @protected
-  BridgeTokenSplit dco_decode_bridge_token_split(dynamic raw);
 
   @protected
   BridgeToolAction dco_decode_bridge_tool_action(dynamic raw);
@@ -3103,9 +2906,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUnusedHome dco_decode_bridge_unused_home(dynamic raw);
 
   @protected
-  BridgeUpdateState dco_decode_bridge_update_state(dynamic raw);
-
-  @protected
   BridgeUpload dco_decode_bridge_upload(dynamic raw);
 
   @protected
@@ -3115,25 +2915,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUsageAccessRequest dco_decode_bridge_usage_access_request(dynamic raw);
 
   @protected
-  BridgeUsageBucket dco_decode_bridge_usage_bucket(dynamic raw);
-
-  @protected
   BridgeUsageLimits dco_decode_bridge_usage_limits(dynamic raw);
-
-  @protected
-  BridgeUsagePeriod dco_decode_bridge_usage_period(dynamic raw);
 
   @protected
   BridgeUsagePriceChanges dco_decode_bridge_usage_price_changes(dynamic raw);
 
   @protected
-  BridgeUsagePrices dco_decode_bridge_usage_prices(dynamic raw);
-
-  @protected
   BridgeUsageProvider dco_decode_bridge_usage_provider(dynamic raw);
-
-  @protected
-  BridgeUsageRead dco_decode_bridge_usage_read(dynamic raw);
 
   @protected
   BridgeUsageSource dco_decode_bridge_usage_source(dynamic raw);
@@ -3170,12 +2958,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeWaiting dco_decode_bridge_waiting(dynamic raw);
-
-  @protected
-  BridgeWebhookDelivery dco_decode_bridge_webhook_delivery(dynamic raw);
-
-  @protected
-  BridgeWebhookFilter dco_decode_bridge_webhook_filter(dynamic raw);
 
   @protected
   BridgeWebhookHeader dco_decode_bridge_webhook_header(dynamic raw);
@@ -3217,19 +2999,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeWorkflowInbox dco_decode_bridge_workflow_inbox(dynamic raw);
 
   @protected
-  BridgeWorkflowProblem dco_decode_bridge_workflow_problem(dynamic raw);
-
-  @protected
   BridgeWorkflowQuestion dco_decode_bridge_workflow_question(dynamic raw);
-
-  @protected
-  BridgeWorkflowRun dco_decode_bridge_workflow_run(dynamic raw);
-
-  @protected
-  BridgeWorkflowStep dco_decode_bridge_workflow_step(dynamic raw);
-
-  @protected
-  BridgeWorkflowWrite dco_decode_bridge_workflow_write(dynamic raw);
 
   @protected
   BridgeWorkspaceAutomation dco_decode_bridge_workspace_automation(dynamic raw);
@@ -3238,16 +3008,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeWorktreeSetup dco_decode_bridge_worktree_setup(dynamic raw);
 
   @protected
-  BridgeWorktreeSubmodules dco_decode_bridge_worktree_submodules(dynamic raw);
-
-  @protected
   BridgeWouldStart dco_decode_bridge_would_start(dynamic raw);
 
   @protected
-  BridgeWritingMode dco_decode_bridge_writing_mode(dynamic raw);
+  CategoryCost dco_decode_category_cost(dynamic raw);
+
+  @protected
+  DefaultMergeMethod dco_decode_default_merge_method(dynamic raw);
+
+  @protected
+  ExternalUsage dco_decode_external_usage(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  FileEntry dco_decode_file_entry(dynamic raw);
+
+  @protected
+  FilterTest dco_decode_filter_test(dynamic raw);
+
+  @protected
+  ForceStop dco_decode_force_stop(dynamic raw);
+
+  @protected
+  ForceStopEnd dco_decode_force_stop_end(dynamic raw);
+
+  @protected
+  GitAction dco_decode_git_action(dynamic raw);
+
+  @protected
+  GitHubRepository dco_decode_git_hub_repository(dynamic raw);
+
+  @protected
+  GitHubRepositoryLookup dco_decode_git_hub_repository_lookup(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -3256,7 +3050,70 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  InstallPhase dco_decode_install_phase(dynamic raw);
+
+  @protected
+  IssueComment dco_decode_issue_comment(dynamic raw);
+
+  @protected
+  IssueEdit dco_decode_issue_edit(dynamic raw);
+
+  @protected
+  IssueEvent dco_decode_issue_event(dynamic raw);
+
+  @protected
+  IssueLinkedPullRequest dco_decode_issue_linked_pull_request(dynamic raw);
+
+  @protected
+  IssueRef dco_decode_issue_ref(dynamic raw);
+
+  @protected
+  IssueScope dco_decode_issue_scope(dynamic raw);
+
+  @protected
+  IssueSummary dco_decode_issue_summary(dynamic raw);
+
+  @protected
+  IssueThread dco_decode_issue_thread(dynamic raw);
+
+  @protected
+  IssueTracker dco_decode_issue_tracker(dynamic raw);
+
+  @protected
+  KeepWhen dco_decode_keep_when(dynamic raw);
+
+  @protected
+  LimitSource dco_decode_limit_source(dynamic raw);
+
+  @protected
+  LimitSourceKind dco_decode_limit_source_kind(dynamic raw);
+
+  @protected
+  LimitsAccount dco_decode_limits_account(dynamic raw);
+
+  @protected
+  LineCount dco_decode_line_count(dynamic raw);
+
+  @protected
+  LinkedIssue dco_decode_linked_issue(dynamic raw);
+
+  @protected
+  LinkedPullRequest dco_decode_linked_pull_request(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_CastedPrimitive_i_64(dynamic raw);
+
+  @protected
+  List<String>
+  dco_decode_list_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    dynamic raw,
+  );
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<BranchCommit> dco_decode_list_branch_commit(dynamic raw);
 
   @protected
   List<BridgeAccountCandidate> dco_decode_list_bridge_account_candidate(
@@ -3333,9 +3190,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeBlockReport> dco_decode_list_bridge_block_report(dynamic raw);
-
-  @protected
-  List<BridgeBranchCommit> dco_decode_list_bridge_branch_commit(dynamic raw);
 
   @protected
   List<BridgeBrokenAccount> dco_decode_list_bridge_broken_account(dynamic raw);
@@ -3544,32 +3398,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeIssueChoice> dco_decode_list_bridge_issue_choice(dynamic raw);
 
   @protected
-  List<BridgeIssueComment> dco_decode_list_bridge_issue_comment(dynamic raw);
-
-  @protected
   List<BridgeIssueCursor> dco_decode_list_bridge_issue_cursor(dynamic raw);
 
   @protected
-  List<BridgeIssueEvent> dco_decode_list_bridge_issue_event(dynamic raw);
-
-  @protected
-  List<BridgeIssueLinkedPullRequest>
-  dco_decode_list_bridge_issue_linked_pull_request(dynamic raw);
-
-  @protected
   List<BridgeIssueProject> dco_decode_list_bridge_issue_project(dynamic raw);
-
-  @protected
-  List<BridgeIssueScope> dco_decode_list_bridge_issue_scope(dynamic raw);
-
-  @protected
-  List<BridgeIssueSummary> dco_decode_list_bridge_issue_summary(dynamic raw);
-
-  @protected
-  List<BridgeIssueThread> dco_decode_list_bridge_issue_thread(dynamic raw);
-
-  @protected
-  List<BridgeIssueTracker> dco_decode_list_bridge_issue_tracker(dynamic raw);
 
   @protected
   List<BridgeJoinedColumn> dco_decode_list_bridge_joined_column(dynamic raw);
@@ -3605,14 +3437,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLinkedHost> dco_decode_list_bridge_linked_host(dynamic raw);
-
-  @protected
-  List<BridgeLinkedIssue> dco_decode_list_bridge_linked_issue(dynamic raw);
-
-  @protected
-  List<BridgeLinkedPullRequest> dco_decode_list_bridge_linked_pull_request(
-    dynamic raw,
-  );
 
   @protected
   List<BridgeLinkedRow> dco_decode_list_bridge_linked_row(dynamic raw);
@@ -3654,19 +3478,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeModel> dco_decode_list_bridge_model(dynamic raw);
 
   @protected
-  List<BridgeModelAlias> dco_decode_list_bridge_model_alias(dynamic raw);
-
-  @protected
   List<BridgeModelFavorite> dco_decode_list_bridge_model_favorite(dynamic raw);
 
   @protected
-  List<BridgeModelLabel> dco_decode_list_bridge_model_label(dynamic raw);
-
-  @protected
   List<BridgeModelOption> dco_decode_list_bridge_model_option(dynamic raw);
-
-  @protected
-  List<BridgeModelPrice> dco_decode_list_bridge_model_price(dynamic raw);
 
   @protected
   List<BridgeModelUsage> dco_decode_list_bridge_model_usage(dynamic raw);
@@ -3732,9 +3547,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePasted> dco_decode_list_bridge_pasted(dynamic raw);
 
   @protected
-  List<BridgePathEntry> dco_decode_list_bridge_path_entry(dynamic raw);
-
-  @protected
   List<BridgePending> dco_decode_list_bridge_pending(dynamic raw);
 
   @protected
@@ -3745,11 +3557,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePressureAgent> dco_decode_list_bridge_pressure_agent(dynamic raw);
-
-  @protected
-  List<BridgePressureWarning> dco_decode_list_bridge_pressure_warning(
-    dynamic raw,
-  );
 
   @protected
   List<BridgePreviewAnnotation> dco_decode_list_bridge_preview_annotation(
@@ -3776,9 +3583,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePreviewView> dco_decode_list_bridge_preview_view(dynamic raw);
 
   @protected
-  List<BridgeProjectAction> dco_decode_list_bridge_project_action(dynamic raw);
-
-  @protected
   List<BridgeProjectChoice> dco_decode_list_bridge_project_choice(dynamic raw);
 
   @protected
@@ -3789,9 +3593,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeProvider> dco_decode_list_bridge_provider(dynamic raw);
-
-  @protected
-  List<BridgeProviderLabel> dco_decode_list_bridge_provider_label(dynamic raw);
 
   @protected
   List<BridgeProviderLimits> dco_decode_list_bridge_provider_limits(
@@ -3807,35 +3608,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeProviderUpdate> dco_decode_list_bridge_provider_update(
-    dynamic raw,
-  );
-
-  @protected
-  List<BridgePullRequestArtifact> dco_decode_list_bridge_pull_request_artifact(
-    dynamic raw,
-  );
-
-  @protected
-  List<BridgePullRequestAt> dco_decode_list_bridge_pull_request_at(dynamic raw);
-
-  @protected
-  List<BridgePullRequestCheck> dco_decode_list_bridge_pull_request_check(
-    dynamic raw,
-  );
-
-  @protected
   List<BridgePullRequestFile> dco_decode_list_bridge_pull_request_file(
-    dynamic raw,
-  );
-
-  @protected
-  List<BridgePullRequestLabel> dco_decode_list_bridge_pull_request_label(
-    dynamic raw,
-  );
-
-  @protected
-  List<BridgePullRequestSummary> dco_decode_list_bridge_pull_request_summary(
     dynamic raw,
   );
 
@@ -3855,9 +3628,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRangeTable> dco_decode_list_bridge_range_table(dynamic raw);
-
-  @protected
-  List<BridgeReaction> dco_decode_list_bridge_reaction(dynamic raw);
 
   @protected
   List<BridgeRef> dco_decode_list_bridge_ref(dynamic raw);
@@ -3881,11 +3651,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRequest> dco_decode_list_bridge_request(dynamic raw);
-
-  @protected
-  List<BridgeResetCreditOption> dco_decode_list_bridge_reset_credit_option(
-    dynamic raw,
-  );
 
   @protected
   List<BridgeResource> dco_decode_list_bridge_resource(dynamic raw);
@@ -3930,11 +3695,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRun> dco_decode_list_bridge_run(dynamic raw);
-
-  @protected
-  List<BridgeSavedLimitSource> dco_decode_list_bridge_saved_limit_source(
-    dynamic raw,
-  );
 
   @protected
   List<BridgeScheduledTask> dco_decode_list_bridge_scheduled_task(dynamic raw);
@@ -4028,9 +3788,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeStackHead> dco_decode_list_bridge_stack_head(dynamic raw);
 
   @protected
-  List<BridgeStackLayer> dco_decode_list_bridge_stack_layer(dynamic raw);
-
-  @protected
   List<BridgeStart> dco_decode_list_bridge_start(dynamic raw);
 
   @protected
@@ -4064,9 +3821,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeTakenOut> dco_decode_list_bridge_taken_out(dynamic raw);
 
   @protected
-  List<BridgeTaskProject> dco_decode_list_bridge_task_project(dynamic raw);
-
-  @protected
   List<BridgeTaskStep> dco_decode_list_bridge_task_step(dynamic raw);
 
   @protected
@@ -4089,9 +3843,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeThreadChanges> dco_decode_list_bridge_thread_changes(dynamic raw);
 
   @protected
-  List<BridgeThreadComment> dco_decode_list_bridge_thread_comment(dynamic raw);
-
-  @protected
   List<BridgeThreadMatch> dco_decode_list_bridge_thread_match(dynamic raw);
 
   @protected
@@ -4101,9 +3852,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeThreadReference> dco_decode_list_bridge_thread_reference(
     dynamic raw,
   );
-
-  @protected
-  List<BridgeTimelineEvent> dco_decode_list_bridge_timeline_event(dynamic raw);
 
   @protected
   List<BridgeToolApproval> dco_decode_list_bridge_tool_approval(dynamic raw);
@@ -4144,9 +3892,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeUsageBucket> dco_decode_list_bridge_usage_bucket(dynamic raw);
-
-  @protected
   List<BridgeUsageProvider> dco_decode_list_bridge_usage_provider(dynamic raw);
 
   @protected
@@ -4174,14 +3919,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeWaiting> dco_decode_list_bridge_waiting(dynamic raw);
 
   @protected
-  List<BridgeWebhookDelivery> dco_decode_list_bridge_webhook_delivery(
-    dynamic raw,
-  );
-
-  @protected
-  List<BridgeWebhookFilter> dco_decode_list_bridge_webhook_filter(dynamic raw);
-
-  @protected
   List<BridgeWebhookHeader> dco_decode_list_bridge_webhook_header(dynamic raw);
 
   @protected
@@ -4199,20 +3936,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeWorkflowFile> dco_decode_list_bridge_workflow_file(dynamic raw);
 
   @protected
-  List<BridgeWorkflowProblem> dco_decode_list_bridge_workflow_problem(
-    dynamic raw,
-  );
-
-  @protected
   List<BridgeWorkflowQuestion> dco_decode_list_bridge_workflow_question(
     dynamic raw,
   );
-
-  @protected
-  List<BridgeWorkflowRun> dco_decode_list_bridge_workflow_run(dynamic raw);
-
-  @protected
-  List<BridgeWorkflowStep> dco_decode_list_bridge_workflow_step(dynamic raw);
 
   @protected
   List<BridgeWorkspaceAutomation> dco_decode_list_bridge_workspace_automation(
@@ -4221,6 +3947,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeWouldStart> dco_decode_list_bridge_would_start(dynamic raw);
+
+  @protected
+  List<FileEntry> dco_decode_list_file_entry(dynamic raw);
+
+  @protected
+  List<IssueComment> dco_decode_list_issue_comment(dynamic raw);
+
+  @protected
+  List<IssueEvent> dco_decode_list_issue_event(dynamic raw);
+
+  @protected
+  List<IssueLinkedPullRequest> dco_decode_list_issue_linked_pull_request(
+    dynamic raw,
+  );
+
+  @protected
+  List<IssueScope> dco_decode_list_issue_scope(dynamic raw);
+
+  @protected
+  List<IssueSummary> dco_decode_list_issue_summary(dynamic raw);
+
+  @protected
+  List<IssueThread> dco_decode_list_issue_thread(dynamic raw);
+
+  @protected
+  List<IssueTracker> dco_decode_list_issue_tracker(dynamic raw);
+
+  @protected
+  List<LinkedIssue> dco_decode_list_linked_issue(dynamic raw);
+
+  @protected
+  List<LinkedPullRequest> dco_decode_list_linked_pull_request(dynamic raw);
 
   @protected
   List<List<String>> dco_decode_list_list_String(dynamic raw);
@@ -4233,6 +3991,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ModelAlias> dco_decode_list_model_alias(dynamic raw);
+
+  @protected
+  List<ModelLabel> dco_decode_list_model_label(dynamic raw);
+
+  @protected
+  List<ModelPrice> dco_decode_list_model_price(dynamic raw);
+
+  @protected
   List<String?> dco_decode_list_opt_String(dynamic raw);
 
   @protected
@@ -4241,15 +4008,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeLineCount?> dco_decode_list_opt_box_autoadd_bridge_line_count(
-    dynamic raw,
-  );
+  List<LineCount?> dco_decode_list_opt_box_autoadd_line_count(dynamic raw);
+
+  @protected
+  List<PressureWarning> dco_decode_list_pressure_warning(dynamic raw);
 
   @protected
   Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
-
-  @protected
-  Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
@@ -4261,7 +4026,105 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  List<(String, BigInt)> dco_decode_list_record_string_u_64(dynamic raw);
+  List<ProjectScriptConfig> dco_decode_list_project_script_config(dynamic raw);
+
+  @protected
+  List<ProviderLabel> dco_decode_list_provider_label(dynamic raw);
+
+  @protected
+  List<ProviderUpdate> dco_decode_list_provider_update(dynamic raw);
+
+  @protected
+  List<PullRequestArtifact> dco_decode_list_pull_request_artifact(dynamic raw);
+
+  @protected
+  List<PullRequestAt> dco_decode_list_pull_request_at(dynamic raw);
+
+  @protected
+  List<PullRequestCheck> dco_decode_list_pull_request_check(dynamic raw);
+
+  @protected
+  List<PullRequestLabel> dco_decode_list_pull_request_label(dynamic raw);
+
+  @protected
+  List<PullRequestSummary> dco_decode_list_pull_request_summary(dynamic raw);
+
+  @protected
+  List<Reaction> dco_decode_list_reaction(dynamic raw);
+
+  @protected
+  List<(String, int)> dco_decode_list_record_string_casted_primitive_u_64(
+    dynamic raw,
+  );
+
+  @protected
+  List<ResetCreditOption> dco_decode_list_reset_credit_option(dynamic raw);
+
+  @protected
+  List<SavedLimitSource> dco_decode_list_saved_limit_source(dynamic raw);
+
+  @protected
+  List<StackLayer> dco_decode_list_stack_layer(dynamic raw);
+
+  @protected
+  List<TaskProject> dco_decode_list_task_project(dynamic raw);
+
+  @protected
+  List<ThreadComment> dco_decode_list_thread_comment(dynamic raw);
+
+  @protected
+  List<TimelineEvent> dco_decode_list_timeline_event(dynamic raw);
+
+  @protected
+  List<UsageBucket> dco_decode_list_usage_bucket(dynamic raw);
+
+  @protected
+  List<WebhookDelivery> dco_decode_list_webhook_delivery(dynamic raw);
+
+  @protected
+  List<WebhookFilter> dco_decode_list_webhook_filter(dynamic raw);
+
+  @protected
+  List<WorkflowProblem> dco_decode_list_workflow_problem(dynamic raw);
+
+  @protected
+  List<WorkflowRunSummary> dco_decode_list_workflow_run_summary(dynamic raw);
+
+  @protected
+  List<WorkflowStepEntry> dco_decode_list_workflow_step_entry(dynamic raw);
+
+  @protected
+  ModelAlias dco_decode_model_alias(dynamic raw);
+
+  @protected
+  ModelLabel dco_decode_model_label(dynamic raw);
+
+  @protected
+  ModelPrice dco_decode_model_price(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_CastedPrimitive_i_64(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_CastedPrimitive_u_64(dynamic raw);
+
+  @protected
+  String?
+  dco_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownLines(
+    dynamic raw,
+  );
+
+  @protected
+  String?
+  dco_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    dynamic raw,
+  );
+
+  @protected
+  String?
+  dco_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
+    dynamic raw,
+  );
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -4274,6 +4137,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  BranchNamingMode? dco_decode_opt_box_autoadd_branch_naming_mode(dynamic raw);
+
+  @protected
+  BranchPullRequest? dco_decode_opt_box_autoadd_branch_pull_request(
+    dynamic raw,
+  );
 
   @protected
   BridgeActor? dco_decode_opt_box_autoadd_bridge_actor(dynamic raw);
@@ -4337,15 +4208,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeBranchNamingMode? dco_decode_opt_box_autoadd_bridge_branch_naming_mode(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeBranchPullRequest?
-  dco_decode_opt_box_autoadd_bridge_branch_pull_request(dynamic raw);
-
-  @protected
   BridgeBrowserDownload? dco_decode_opt_box_autoadd_bridge_browser_download(
     dynamic raw,
   );
@@ -4357,11 +4219,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCapabilityEdit? dco_decode_opt_box_autoadd_bridge_capability_edit(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeCategoryCost? dco_decode_opt_box_autoadd_bridge_category_cost(
     dynamic raw,
   );
 
@@ -4424,10 +4281,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDatabase? dco_decode_opt_box_autoadd_bridge_database(dynamic raw);
 
   @protected
-  BridgeDefaultMergeMethod?
-  dco_decode_opt_box_autoadd_bridge_default_merge_method(dynamic raw);
-
-  @protected
   BridgeDelivery? dco_decode_opt_box_autoadd_bridge_delivery(dynamic raw);
 
   @protected
@@ -4455,11 +4308,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeEvent? dco_decode_opt_box_autoadd_bridge_event(dynamic raw);
 
   @protected
-  BridgeExternalUsage? dco_decode_opt_box_autoadd_bridge_external_usage(
-    dynamic raw,
-  );
-
-  @protected
   BridgeFieldKind? dco_decode_opt_box_autoadd_bridge_field_kind(dynamic raw);
 
   @protected
@@ -4475,11 +4323,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFollows? dco_decode_opt_box_autoadd_bridge_follows(dynamic raw);
-
-  @protected
-  BridgeGitHubRepository? dco_decode_opt_box_autoadd_bridge_git_hub_repository(
-    dynamic raw,
-  );
 
   @protected
   BridgeGroupUnit? dco_decode_opt_box_autoadd_bridge_group_unit(dynamic raw);
@@ -4536,9 +4379,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeKeepWhen? dco_decode_opt_box_autoadd_bridge_keep_when(dynamic raw);
-
-  @protected
   BridgeKnownAgents? dco_decode_opt_box_autoadd_bridge_known_agents(
     dynamic raw,
   );
@@ -4557,19 +4397,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLimitPause? dco_decode_opt_box_autoadd_bridge_limit_pause(dynamic raw);
-
-  @protected
-  BridgeLimitSource? dco_decode_opt_box_autoadd_bridge_limit_source(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeLimitsAccount? dco_decode_opt_box_autoadd_bridge_limits_account(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeLineCount? dco_decode_opt_box_autoadd_bridge_line_count(dynamic raw);
 
   @protected
   BridgeLineSetup? dco_decode_opt_box_autoadd_bridge_line_setup(dynamic raw);
@@ -4660,11 +4487,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderInstall? dco_decode_opt_box_autoadd_bridge_provider_install(
-    dynamic raw,
-  );
-
-  @protected
   BridgeProviderProblem? dco_decode_opt_box_autoadd_bridge_provider_problem(
     dynamic raw,
   );
@@ -4675,24 +4497,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderUpdate? dco_decode_opt_box_autoadd_bridge_provider_update(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestAbilities?
-  dco_decode_opt_box_autoadd_bridge_pull_request_abilities(dynamic raw);
-
-  @protected
-  BridgePullRequestStack? dco_decode_opt_box_autoadd_bridge_pull_request_stack(
-    dynamic raw,
-  );
-
-  @protected
-  BridgePullRequestSummary?
-  dco_decode_opt_box_autoadd_bridge_pull_request_summary(dynamic raw);
-
-  @protected
   BridgeQueuedMessage? dco_decode_opt_box_autoadd_bridge_queued_message(
     dynamic raw,
   );
@@ -4701,20 +4505,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRan? dco_decode_opt_box_autoadd_bridge_ran(dynamic raw);
 
   @protected
-  BridgeReadProblem? dco_decode_opt_box_autoadd_bridge_read_problem(
-    dynamic raw,
-  );
-
-  @protected
   BridgeRegroup? dco_decode_opt_box_autoadd_bridge_regroup(dynamic raw);
 
   @protected
   BridgeRequest? dco_decode_opt_box_autoadd_bridge_request(dynamic raw);
-
-  @protected
-  BridgeResetCredits? dco_decode_opt_box_autoadd_bridge_reset_credits(
-    dynamic raw,
-  );
 
   @protected
   BridgeRetention? dco_decode_opt_box_autoadd_bridge_retention(dynamic raw);
@@ -4759,12 +4553,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSetChoice? dco_decode_opt_box_autoadd_bridge_set_choice(dynamic raw);
 
   @protected
-  BridgeSetupNeed? dco_decode_opt_box_autoadd_bridge_setup_need(dynamic raw);
-
-  @protected
-  BridgeSetupOffer? dco_decode_opt_box_autoadd_bridge_setup_offer(dynamic raw);
-
-  @protected
   BridgeSetupScript? dco_decode_opt_box_autoadd_bridge_setup_script(
     dynamic raw,
   );
@@ -4806,11 +4594,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSubagentAsk? dco_decode_opt_box_autoadd_bridge_subagent_ask(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeTaskDestination? dco_decode_opt_box_autoadd_bridge_task_destination(
     dynamic raw,
   );
 
@@ -4897,19 +4680,67 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeWorktreeSubmodules?
-  dco_decode_opt_box_autoadd_bridge_worktree_submodules(dynamic raw);
+  CategoryCost? dco_decode_opt_box_autoadd_category_cost(dynamic raw);
 
   @protected
-  BridgeWritingMode? dco_decode_opt_box_autoadd_bridge_writing_mode(
+  DefaultMergeMethod? dco_decode_opt_box_autoadd_default_merge_method(
     dynamic raw,
   );
+
+  @protected
+  ExternalUsage? dco_decode_opt_box_autoadd_external_usage(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
-  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+  GitHubRepository? dco_decode_opt_box_autoadd_git_hub_repository(dynamic raw);
+
+  @protected
+  KeepWhen? dco_decode_opt_box_autoadd_keep_when(dynamic raw);
+
+  @protected
+  LimitSource? dco_decode_opt_box_autoadd_limit_source(dynamic raw);
+
+  @protected
+  LimitsAccount? dco_decode_opt_box_autoadd_limits_account(dynamic raw);
+
+  @protected
+  LineCount? dco_decode_opt_box_autoadd_line_count(dynamic raw);
+
+  @protected
+  ProviderInstall? dco_decode_opt_box_autoadd_provider_install(dynamic raw);
+
+  @protected
+  ProviderUpdate? dco_decode_opt_box_autoadd_provider_update(dynamic raw);
+
+  @protected
+  PullRequestAbilities? dco_decode_opt_box_autoadd_pull_request_abilities(
+    dynamic raw,
+  );
+
+  @protected
+  PullRequestStack? dco_decode_opt_box_autoadd_pull_request_stack(dynamic raw);
+
+  @protected
+  PullRequestSummary? dco_decode_opt_box_autoadd_pull_request_summary(
+    dynamic raw,
+  );
+
+  @protected
+  ReadProblem? dco_decode_opt_box_autoadd_read_problem(dynamic raw);
+
+  @protected
+  ResetCredits? dco_decode_opt_box_autoadd_reset_credits(dynamic raw);
+
+  @protected
+  SetupNeed? dco_decode_opt_box_autoadd_setup_need(dynamic raw);
+
+  @protected
+  SetupOffer? dco_decode_opt_box_autoadd_setup_offer(dynamic raw);
+
+  @protected
+  TaskDestination? dco_decode_opt_box_autoadd_task_destination(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
@@ -4921,18 +4752,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
 
   @protected
-  List<String>? dco_decode_opt_list_String(dynamic raw);
-
-  @protected
-  List<BridgeCapabilityText>? dco_decode_opt_list_bridge_capability_text(
+  WorktreeSubmodules? dco_decode_opt_box_autoadd_worktree_submodules(
     dynamic raw,
   );
 
   @protected
-  List<BridgeLinkedIssue>? dco_decode_opt_list_bridge_linked_issue(dynamic raw);
+  WritingMode? dco_decode_opt_box_autoadd_writing_mode(dynamic raw);
 
   @protected
-  List<BridgeLinkedPullRequest>? dco_decode_opt_list_bridge_linked_pull_request(
+  List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  List<BridgeCapabilityText>? dco_decode_opt_list_bridge_capability_text(
     dynamic raw,
   );
 
@@ -4943,24 +4774,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeNamedStart>? dco_decode_opt_list_bridge_named_start(dynamic raw);
 
   @protected
-  List<BridgeProjectAction>? dco_decode_opt_list_bridge_project_action(
-    dynamic raw,
-  );
-
-  @protected
-  List<BridgePullRequestLabel>? dco_decode_opt_list_bridge_pull_request_label(
-    dynamic raw,
-  );
-
-  @protected
-  List<BridgeReaction>? dco_decode_opt_list_bridge_reaction(dynamic raw);
-
-  @protected
-  List<BridgeResetCreditOption>? dco_decode_opt_list_bridge_reset_credit_option(
-    dynamic raw,
-  );
-
-  @protected
   List<BridgeSnoozePreset>? dco_decode_opt_list_bridge_snooze_preset(
     dynamic raw,
   );
@@ -4969,9 +4782,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeTurn>? dco_decode_opt_list_bridge_turn(dynamic raw);
 
   @protected
-  List<BridgeWebhookFilter>? dco_decode_opt_list_bridge_webhook_filter(
-    dynamic raw,
-  );
+  List<LinkedIssue>? dco_decode_opt_list_linked_issue(dynamic raw);
+
+  @protected
+  List<LinkedPullRequest>? dco_decode_opt_list_linked_pull_request(dynamic raw);
 
   @protected
   Uint32List? dco_decode_opt_list_prim_u_32_strict(dynamic raw);
@@ -4980,7 +4794,129 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  (String, BigInt) dco_decode_record_string_u_64(dynamic raw);
+  List<ProjectScriptConfig>? dco_decode_opt_list_project_script_config(
+    dynamic raw,
+  );
+
+  @protected
+  List<PullRequestLabel>? dco_decode_opt_list_pull_request_label(dynamic raw);
+
+  @protected
+  List<Reaction>? dco_decode_opt_list_reaction(dynamic raw);
+
+  @protected
+  List<ResetCreditOption>? dco_decode_opt_list_reset_credit_option(dynamic raw);
+
+  @protected
+  List<WebhookFilter>? dco_decode_opt_list_webhook_filter(dynamic raw);
+
+  @protected
+  PressureKind dco_decode_pressure_kind(dynamic raw);
+
+  @protected
+  PressureWarning dco_decode_pressure_warning(dynamic raw);
+
+  @protected
+  ProjectFileStatus dco_decode_project_file_status(dynamic raw);
+
+  @protected
+  ProjectScriptConfig dco_decode_project_script_config(dynamic raw);
+
+  @protected
+  ProviderInstall dco_decode_provider_install(dynamic raw);
+
+  @protected
+  ProviderLabel dco_decode_provider_label(dynamic raw);
+
+  @protected
+  ProviderUpdate dco_decode_provider_update(dynamic raw);
+
+  @protected
+  PullRequestAbilities dco_decode_pull_request_abilities(dynamic raw);
+
+  @protected
+  PullRequestActivity dco_decode_pull_request_activity(dynamic raw);
+
+  @protected
+  PullRequestArtifact dco_decode_pull_request_artifact(dynamic raw);
+
+  @protected
+  PullRequestArtifacts dco_decode_pull_request_artifacts(dynamic raw);
+
+  @protected
+  PullRequestAt dco_decode_pull_request_at(dynamic raw);
+
+  @protected
+  PullRequestCheck dco_decode_pull_request_check(dynamic raw);
+
+  @protected
+  PullRequestEdit dco_decode_pull_request_edit(dynamic raw);
+
+  @protected
+  PullRequestKey dco_decode_pull_request_key(dynamic raw);
+
+  @protected
+  PullRequestLabel dco_decode_pull_request_label(dynamic raw);
+
+  @protected
+  PullRequestStack dco_decode_pull_request_stack(dynamic raw);
+
+  @protected
+  PullRequestSummary dco_decode_pull_request_summary(dynamic raw);
+
+  @protected
+  Reaction dco_decode_reaction(dynamic raw);
+
+  @protected
+  ReadProblem dco_decode_read_problem(dynamic raw);
+
+  @protected
+  (String, int) dco_decode_record_string_casted_primitive_u_64(dynamic raw);
+
+  @protected
+  ResetCreditOption dco_decode_reset_credit_option(dynamic raw);
+
+  @protected
+  ResetCreditUse dco_decode_reset_credit_use(dynamic raw);
+
+  @protected
+  ResetCredits dco_decode_reset_credits(dynamic raw);
+
+  @protected
+  ResolvedPullRequest dco_decode_resolved_pull_request(dynamic raw);
+
+  @protected
+  ReviewVerdict dco_decode_review_verdict(dynamic raw);
+
+  @protected
+  SavedLimitSource dco_decode_saved_limit_source(dynamic raw);
+
+  @protected
+  SetupNeed dco_decode_setup_need(dynamic raw);
+
+  @protected
+  SetupOffer dco_decode_setup_offer(dynamic raw);
+
+  @protected
+  SnoozeDay dco_decode_snooze_day(dynamic raw);
+
+  @protected
+  StackLayer dco_decode_stack_layer(dynamic raw);
+
+  @protected
+  TaskDestination dco_decode_task_destination(dynamic raw);
+
+  @protected
+  TaskProject dco_decode_task_project(dynamic raw);
+
+  @protected
+  ThreadComment dco_decode_thread_comment(dynamic raw);
+
+  @protected
+  TimelineEvent dco_decode_timeline_event(dynamic raw);
+
+  @protected
+  TokenSplit dco_decode_token_split(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -4998,7 +4934,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UpdateState dco_decode_update_state(dynamic raw);
+
+  @protected
+  UsageBucket dco_decode_usage_bucket(dynamic raw);
+
+  @protected
+  UsagePeriod dco_decode_usage_period(dynamic raw);
+
+  @protected
+  UsagePrices dco_decode_usage_prices(dynamic raw);
+
+  @protected
+  UsageRead dco_decode_usage_read(dynamic raw);
+
+  @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WebhookDelivery dco_decode_webhook_delivery(dynamic raw);
+
+  @protected
+  WebhookFilter dco_decode_webhook_filter(dynamic raw);
+
+  @protected
+  WorkflowProblem dco_decode_workflow_problem(dynamic raw);
+
+  @protected
+  WorkflowRunSummary dco_decode_workflow_run_summary(dynamic raw);
+
+  @protected
+  WorkflowStepEntry dco_decode_workflow_step_entry(dynamic raw);
+
+  @protected
+  WorkflowWrite dco_decode_workflow_write(dynamic raw);
+
+  @protected
+  WorktreeSubmodules dco_decode_worktree_submodules(dynamic raw);
+
+  @protected
+  WritingMode dco_decode_writing_mode(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -5142,7 +5117,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  Map<String, BigInt> sse_decode_Map_String_u_64_None(
+  int sse_decode_CastedPrimitive_i_64(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_CastedPrimitive_u_64(SseDeserializer deserializer);
+
+  @protected
+  String
+  sse_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownLines(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  String
+  sse_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  String
+  sse_decode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<String, int> sse_decode_Map_String_CastedPrimitive_u_64_None(
     SseDeserializer deserializer,
   );
 
@@ -5308,6 +5307,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  ArtifactPage sse_decode_artifact_page(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -5317,7 +5319,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ArtifactPage sse_decode_box_autoadd_artifact_page(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  BranchNamingMode sse_decode_box_autoadd_branch_naming_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BranchPullRequest sse_decode_box_autoadd_branch_pull_request(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeActor sse_decode_box_autoadd_bridge_actor(SseDeserializer deserializer);
@@ -5381,11 +5398,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeArtifactPage sse_decode_box_autoadd_bridge_artifact_page(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeAssign sse_decode_box_autoadd_bridge_assign(
     SseDeserializer deserializer,
   );
@@ -5411,16 +5423,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeBranchNamingMode sse_decode_box_autoadd_bridge_branch_naming_mode(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeBranchPullRequest sse_decode_box_autoadd_bridge_branch_pull_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeBrowserDownload sse_decode_box_autoadd_bridge_browser_download(
     SseDeserializer deserializer,
   );
@@ -5437,11 +5439,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCapabilityEdit sse_decode_box_autoadd_bridge_capability_edit(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeCategoryCost sse_decode_box_autoadd_bridge_category_cost(
     SseDeserializer deserializer,
   );
 
@@ -5542,11 +5539,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeDefaultMergeMethod sse_decode_box_autoadd_bridge_default_merge_method(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeDelivery sse_decode_box_autoadd_bridge_delivery(
     SseDeserializer deserializer,
   );
@@ -5590,11 +5582,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeEvent sse_decode_box_autoadd_bridge_event(SseDeserializer deserializer);
 
   @protected
-  BridgeExternalUsage sse_decode_box_autoadd_bridge_external_usage(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeFieldKind sse_decode_box_autoadd_bridge_field_kind(
     SseDeserializer deserializer,
   );
@@ -5619,11 +5606,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFollows sse_decode_box_autoadd_bridge_follows(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeGitHubRepository sse_decode_box_autoadd_bridge_git_hub_repository(
     SseDeserializer deserializer,
   );
 
@@ -5701,22 +5683,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeIssueEdit sse_decode_box_autoadd_bridge_issue_edit(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeIssueQuery sse_decode_box_autoadd_bridge_issue_query(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeIssueRef sse_decode_box_autoadd_bridge_issue_ref(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeIssueScope sse_decode_box_autoadd_bridge_issue_scope(
     SseDeserializer deserializer,
   );
 
@@ -5725,11 +5692,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeJoinedTables sse_decode_box_autoadd_bridge_joined_tables(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeKeepWhen sse_decode_box_autoadd_bridge_keep_when(
     SseDeserializer deserializer,
   );
 
@@ -5758,21 +5720,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLimitPause sse_decode_box_autoadd_bridge_limit_pause(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLimitSource sse_decode_box_autoadd_bridge_limit_source(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLimitsAccount sse_decode_box_autoadd_bridge_limits_account(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLineCount sse_decode_box_autoadd_bridge_line_count(
     SseDeserializer deserializer,
   );
 
@@ -5853,6 +5800,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeNewSession sse_decode_box_autoadd_bridge_new_session(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeNewTask sse_decode_box_autoadd_bridge_new_task(
     SseDeserializer deserializer,
   );
@@ -5872,6 +5824,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeOrigin sse_decode_box_autoadd_bridge_origin(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeOutgoing sse_decode_box_autoadd_bridge_outgoing(
     SseDeserializer deserializer,
   );
 
@@ -5920,11 +5877,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderInstall sse_decode_box_autoadd_bridge_provider_install(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeProviderProblem sse_decode_box_autoadd_bridge_provider_problem(
     SseDeserializer deserializer,
   );
@@ -5935,38 +5887,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderUpdate sse_decode_box_autoadd_bridge_provider_update(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestAbilities
-  sse_decode_box_autoadd_bridge_pull_request_abilities(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestEdit sse_decode_box_autoadd_bridge_pull_request_edit(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgePullRequestFilter sse_decode_box_autoadd_bridge_pull_request_filter(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestKey sse_decode_box_autoadd_bridge_pull_request_key(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestStack sse_decode_box_autoadd_bridge_pull_request_stack(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestSummary sse_decode_box_autoadd_bridge_pull_request_summary(
     SseDeserializer deserializer,
   );
 
@@ -5982,11 +5903,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRan sse_decode_box_autoadd_bridge_ran(SseDeserializer deserializer);
 
   @protected
-  BridgeReadProblem sse_decode_box_autoadd_bridge_read_problem(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeRegion sse_decode_box_autoadd_bridge_region(
     SseDeserializer deserializer,
   );
@@ -5998,11 +5914,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRequest sse_decode_box_autoadd_bridge_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeResetCredits sse_decode_box_autoadd_bridge_reset_credits(
     SseDeserializer deserializer,
   );
 
@@ -6090,16 +6001,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeSetupNeed sse_decode_box_autoadd_bridge_setup_need(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeSetupOffer sse_decode_box_autoadd_bridge_setup_offer(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeSetupScript sse_decode_box_autoadd_bridge_setup_script(
     SseDeserializer deserializer,
   );
@@ -6159,11 +6060,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSubagentAsk sse_decode_box_autoadd_bridge_subagent_ask(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeTaskDestination sse_decode_box_autoadd_bridge_task_destination(
     SseDeserializer deserializer,
   );
 
@@ -6262,11 +6158,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeUsagePeriod sse_decode_box_autoadd_bridge_usage_period(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeUsagePriceChanges sse_decode_box_autoadd_bridge_usage_price_changes(
     SseDeserializer deserializer,
   );
@@ -6302,12 +6193,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeWorktreeSubmodules sse_decode_box_autoadd_bridge_worktree_submodules(
+  CategoryCost sse_decode_box_autoadd_category_cost(
     SseDeserializer deserializer,
   );
 
   @protected
-  BridgeWritingMode sse_decode_box_autoadd_bridge_writing_mode(
+  DefaultMergeMethod sse_decode_box_autoadd_default_merge_method(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ExternalUsage sse_decode_box_autoadd_external_usage(
     SseDeserializer deserializer,
   );
 
@@ -6315,7 +6211,86 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
-  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+  GitHubRepository sse_decode_box_autoadd_git_hub_repository(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IssueEdit sse_decode_box_autoadd_issue_edit(SseDeserializer deserializer);
+
+  @protected
+  IssueRef sse_decode_box_autoadd_issue_ref(SseDeserializer deserializer);
+
+  @protected
+  IssueScope sse_decode_box_autoadd_issue_scope(SseDeserializer deserializer);
+
+  @protected
+  KeepWhen sse_decode_box_autoadd_keep_when(SseDeserializer deserializer);
+
+  @protected
+  LimitSource sse_decode_box_autoadd_limit_source(SseDeserializer deserializer);
+
+  @protected
+  LimitsAccount sse_decode_box_autoadd_limits_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LineCount sse_decode_box_autoadd_line_count(SseDeserializer deserializer);
+
+  @protected
+  ProviderInstall sse_decode_box_autoadd_provider_install(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderUpdate sse_decode_box_autoadd_provider_update(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestAbilities sse_decode_box_autoadd_pull_request_abilities(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestEdit sse_decode_box_autoadd_pull_request_edit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestKey sse_decode_box_autoadd_pull_request_key(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestStack sse_decode_box_autoadd_pull_request_stack(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestSummary sse_decode_box_autoadd_pull_request_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadProblem sse_decode_box_autoadd_read_problem(SseDeserializer deserializer);
+
+  @protected
+  ResetCredits sse_decode_box_autoadd_reset_credits(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SetupNeed sse_decode_box_autoadd_setup_need(SseDeserializer deserializer);
+
+  @protected
+  SetupOffer sse_decode_box_autoadd_setup_offer(SseDeserializer deserializer);
+
+  @protected
+  TaskDestination sse_decode_box_autoadd_task_destination(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
@@ -6325,6 +6300,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  UsagePeriod sse_decode_box_autoadd_usage_period(SseDeserializer deserializer);
+
+  @protected
+  WorktreeSubmodules sse_decode_box_autoadd_worktree_submodules(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WritingMode sse_decode_box_autoadd_writing_mode(SseDeserializer deserializer);
+
+  @protected
+  BranchCommit sse_decode_branch_commit(SseDeserializer deserializer);
+
+  @protected
+  BranchCommits sse_decode_branch_commits(SseDeserializer deserializer);
+
+  @protected
+  BranchNamingMode sse_decode_branch_naming_mode(SseDeserializer deserializer);
+
+  @protected
+  BranchPullRequest sse_decode_branch_pull_request(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeAccountCandidate sse_decode_bridge_account_candidate(
@@ -6471,11 +6471,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeArtifactPage sse_decode_bridge_artifact_page(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeAskedBy sse_decode_bridge_asked_by(SseDeserializer deserializer);
 
   @protected
@@ -6536,26 +6531,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeBlockState sse_decode_bridge_block_state(SseDeserializer deserializer);
-
-  @protected
-  BridgeBranchCommit sse_decode_bridge_branch_commit(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeBranchCommits sse_decode_bridge_branch_commits(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeBranchNamingMode sse_decode_bridge_branch_naming_mode(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeBranchPullRequest sse_decode_bridge_branch_pull_request(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeBrokenAccount sse_decode_bridge_broken_account(
@@ -6634,11 +6609,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCatalog sse_decode_bridge_catalog(SseDeserializer deserializer);
-
-  @protected
-  BridgeCategoryCost sse_decode_bridge_category_cost(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeCell sse_decode_bridge_cell(SseDeserializer deserializer);
@@ -6835,11 +6805,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeDefaultMergeMethod sse_decode_bridge_default_merge_method(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeDelivery sse_decode_bridge_delivery(SseDeserializer deserializer);
 
   @protected
@@ -6938,11 +6903,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeExport sse_decode_bridge_export(SseDeserializer deserializer);
 
   @protected
-  BridgeExternalUsage sse_decode_bridge_external_usage(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeField sse_decode_bridge_field(SseDeserializer deserializer);
 
   @protected
@@ -7012,9 +6972,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFilter sse_decode_bridge_filter(SseDeserializer deserializer);
 
   @protected
-  BridgeFilterTest sse_decode_bridge_filter_test(SseDeserializer deserializer);
-
-  @protected
   BridgeFolder sse_decode_bridge_folder(SseDeserializer deserializer);
 
   @protected
@@ -7032,31 +6989,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeForHost sse_decode_bridge_for_host(SseDeserializer deserializer);
 
   @protected
-  BridgeForceStop sse_decode_bridge_force_stop(SseDeserializer deserializer);
-
-  @protected
-  BridgeForceStopEnd sse_decode_bridge_force_stop_end(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeFound sse_decode_bridge_found(SseDeserializer deserializer);
 
   @protected
-  BridgeGitAction sse_decode_bridge_git_action(SseDeserializer deserializer);
-
-  @protected
   BridgeGitHubAccountHost sse_decode_bridge_git_hub_account_host(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeGitHubRepository sse_decode_bridge_git_hub_repository(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeGitHubRepositoryLookup sse_decode_bridge_git_hub_repository_lookup(
     SseDeserializer deserializer,
   );
 
@@ -7260,11 +7196,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeInstallPhase sse_decode_bridge_install_phase(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeInstructionOrigin sse_decode_bridge_instruction_origin(
     SseDeserializer deserializer,
   );
@@ -7285,11 +7216,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeIssueComment sse_decode_bridge_issue_comment(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeIssueCommentPage sse_decode_bridge_issue_comment_page(
     SseDeserializer deserializer,
   );
@@ -7305,17 +7231,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeIssueEdit sse_decode_bridge_issue_edit(SseDeserializer deserializer);
-
-  @protected
-  BridgeIssueEvent sse_decode_bridge_issue_event(SseDeserializer deserializer);
-
-  @protected
-  BridgeIssueLinkedPullRequest sse_decode_bridge_issue_linked_pull_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeIssueListing sse_decode_bridge_issue_listing(
     SseDeserializer deserializer,
   );
@@ -7327,27 +7242,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIssueQuery sse_decode_bridge_issue_query(SseDeserializer deserializer);
-
-  @protected
-  BridgeIssueRef sse_decode_bridge_issue_ref(SseDeserializer deserializer);
-
-  @protected
-  BridgeIssueScope sse_decode_bridge_issue_scope(SseDeserializer deserializer);
-
-  @protected
-  BridgeIssueSummary sse_decode_bridge_issue_summary(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeIssueThread sse_decode_bridge_issue_thread(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeIssueTracker sse_decode_bridge_issue_tracker(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeItem sse_decode_bridge_item(SseDeserializer deserializer);
@@ -7369,9 +7263,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeJoinedTables sse_decode_bridge_joined_tables(
     SseDeserializer deserializer,
   );
-
-  @protected
-  BridgeKeepWhen sse_decode_bridge_keep_when(SseDeserializer deserializer);
 
   @protected
   BridgeKnownAgents sse_decode_bridge_known_agents(
@@ -7416,30 +7307,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLimitPause sse_decode_bridge_limit_pause(SseDeserializer deserializer);
 
   @protected
-  BridgeLimitSource sse_decode_bridge_limit_source(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLimitSourceKind sse_decode_bridge_limit_source_kind(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLimitsAccount sse_decode_bridge_limits_account(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeLine sse_decode_bridge_line(SseDeserializer deserializer);
 
   @protected
   BridgeLineComment sse_decode_bridge_line_comment(
     SseDeserializer deserializer,
   );
-
-  @protected
-  BridgeLineCount sse_decode_bridge_line_count(SseDeserializer deserializer);
 
   @protected
   BridgeLineSetup sse_decode_bridge_line_setup(SseDeserializer deserializer);
@@ -7473,16 +7346,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLinkedHost sse_decode_bridge_linked_host(SseDeserializer deserializer);
-
-  @protected
-  BridgeLinkedIssue sse_decode_bridge_linked_issue(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLinkedPullRequest sse_decode_bridge_linked_pull_request(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeLinkedRow sse_decode_bridge_linked_row(SseDeserializer deserializer);
@@ -7576,9 +7439,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeModel sse_decode_bridge_model(SseDeserializer deserializer);
 
   @protected
-  BridgeModelAlias sse_decode_bridge_model_alias(SseDeserializer deserializer);
-
-  @protected
   BridgeModelChoice sse_decode_bridge_model_choice(
     SseDeserializer deserializer,
   );
@@ -7594,15 +7454,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeModelLabel sse_decode_bridge_model_label(SseDeserializer deserializer);
-
-  @protected
   BridgeModelOption sse_decode_bridge_model_option(
     SseDeserializer deserializer,
   );
-
-  @protected
-  BridgeModelPrice sse_decode_bridge_model_price(SseDeserializer deserializer);
 
   @protected
   BridgeModelStage sse_decode_bridge_model_stage(SseDeserializer deserializer);
@@ -7678,6 +7532,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeNewSession sse_decode_bridge_new_session(SseDeserializer deserializer);
+
+  @protected
   BridgeNewTask sse_decode_bridge_new_task(SseDeserializer deserializer);
 
   @protected
@@ -7731,6 +7588,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeOtherRow sse_decode_bridge_other_row(SseDeserializer deserializer);
+
+  @protected
+  BridgeOutgoing sse_decode_bridge_outgoing(SseDeserializer deserializer);
 
   @protected
   BridgeOutputStyle sse_decode_bridge_output_style(
@@ -7803,9 +7663,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePastedKind sse_decode_bridge_pasted_kind(SseDeserializer deserializer);
 
   @protected
-  BridgePathEntry sse_decode_bridge_path_entry(SseDeserializer deserializer);
-
-  @protected
   BridgePen sse_decode_bridge_pen(SseDeserializer deserializer);
 
   @protected
@@ -7824,16 +7681,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePressureAgent sse_decode_bridge_pressure_agent(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePressureKind sse_decode_bridge_pressure_kind(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePressureWarning sse_decode_bridge_pressure_warning(
     SseDeserializer deserializer,
   );
 
@@ -7878,22 +7725,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProjectAction sse_decode_bridge_project_action(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeProjectChoice sse_decode_bridge_project_choice(
     SseDeserializer deserializer,
   );
 
   @protected
   BridgeProjectFile sse_decode_bridge_project_file(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeProjectFileStatus sse_decode_bridge_project_file_status(
     SseDeserializer deserializer,
   );
 
@@ -7927,16 +7764,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeProvider sse_decode_bridge_provider(SseDeserializer deserializer);
-
-  @protected
-  BridgeProviderInstall sse_decode_bridge_provider_install(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeProviderLabel sse_decode_bridge_provider_label(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeProviderLimits sse_decode_bridge_provider_limits(
@@ -7974,52 +7801,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderUpdate sse_decode_bridge_provider_update(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestAbilities sse_decode_bridge_pull_request_abilities(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestActivity sse_decode_bridge_pull_request_activity(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestArtifact sse_decode_bridge_pull_request_artifact(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestArtifacts sse_decode_bridge_pull_request_artifacts(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestAt sse_decode_bridge_pull_request_at(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestCheck sse_decode_bridge_pull_request_check(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgePullRequestDetail sse_decode_bridge_pull_request_detail(
     SseDeserializer deserializer,
   );
 
   @protected
   BridgePullRequestDiff sse_decode_bridge_pull_request_diff(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestEdit sse_decode_bridge_pull_request_edit(
     SseDeserializer deserializer,
   );
 
@@ -8034,32 +7821,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgePullRequestKey sse_decode_bridge_pull_request_key(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestLabel sse_decode_bridge_pull_request_label(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgePullRequestListing sse_decode_bridge_pull_request_listing(
     SseDeserializer deserializer,
   );
 
   @protected
-  BridgePullRequestStack sse_decode_bridge_pull_request_stack(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgePullRequestState sse_decode_bridge_pull_request_state(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestSummary sse_decode_bridge_pull_request_summary(
     SseDeserializer deserializer,
   );
 
@@ -8105,15 +7872,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeReach sse_decode_bridge_reach(SseDeserializer deserializer);
 
   @protected
-  BridgeReaction sse_decode_bridge_reaction(SseDeserializer deserializer);
-
-  @protected
   BridgeRead sse_decode_bridge_read(SseDeserializer deserializer);
-
-  @protected
-  BridgeReadProblem sse_decode_bridge_read_problem(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeRef sse_decode_bridge_ref(SseDeserializer deserializer);
@@ -8152,26 +7911,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRequest sse_decode_bridge_request(SseDeserializer deserializer);
-
-  @protected
-  BridgeResetCreditOption sse_decode_bridge_reset_credit_option(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeResetCreditUse sse_decode_bridge_reset_credit_use(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeResetCredits sse_decode_bridge_reset_credits(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeResolvedPullRequest sse_decode_bridge_resolved_pull_request(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeResource sse_decode_bridge_resource(SseDeserializer deserializer);
@@ -8225,11 +7964,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeReviewThread sse_decode_bridge_review_thread(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeReviewVerdict sse_decode_bridge_review_verdict(
     SseDeserializer deserializer,
   );
 
@@ -8304,11 +8038,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRunStatus sse_decode_bridge_run_status(SseDeserializer deserializer);
-
-  @protected
-  BridgeSavedLimitSource sse_decode_bridge_saved_limit_source(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeSchedule sse_decode_bridge_schedule(SseDeserializer deserializer);
@@ -8393,12 +8122,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSetLeft sse_decode_bridge_set_left(SseDeserializer deserializer);
-
-  @protected
-  BridgeSetupNeed sse_decode_bridge_setup_need(SseDeserializer deserializer);
-
-  @protected
-  BridgeSetupOffer sse_decode_bridge_setup_offer(SseDeserializer deserializer);
 
   @protected
   BridgeSetupPhase sse_decode_bridge_setup_phase(SseDeserializer deserializer);
@@ -8489,9 +8212,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSnapshot sse_decode_bridge_snapshot(SseDeserializer deserializer);
 
   @protected
-  BridgeSnoozeDay sse_decode_bridge_snooze_day(SseDeserializer deserializer);
-
-  @protected
   BridgeSnoozeKind sse_decode_bridge_snooze_kind(SseDeserializer deserializer);
 
   @protected
@@ -8540,9 +8260,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStackHeads sse_decode_bridge_stack_heads(SseDeserializer deserializer);
-
-  @protected
-  BridgeStackLayer sse_decode_bridge_stack_layer(SseDeserializer deserializer);
 
   @protected
   BridgeStart sse_decode_bridge_start(SseDeserializer deserializer);
@@ -8636,17 +8353,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTargetKind sse_decode_bridge_target_kind(SseDeserializer deserializer);
 
   @protected
-  BridgeTaskDestination sse_decode_bridge_task_destination(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeTaskEdit sse_decode_bridge_task_edit(SseDeserializer deserializer);
-
-  @protected
-  BridgeTaskProject sse_decode_bridge_task_project(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeTaskSetup sse_decode_bridge_task_setup(SseDeserializer deserializer);
@@ -8732,11 +8439,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeThreadComment sse_decode_bridge_thread_comment(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeThreadFailure sse_decode_bridge_thread_failure(
     SseDeserializer deserializer,
   );
@@ -8799,14 +8501,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTile sse_decode_bridge_tile(SseDeserializer deserializer);
-
-  @protected
-  BridgeTimelineEvent sse_decode_bridge_timeline_event(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeTokenSplit sse_decode_bridge_token_split(SseDeserializer deserializer);
 
   @protected
   BridgeToolAction sse_decode_bridge_tool_action(SseDeserializer deserializer);
@@ -8898,11 +8592,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUnusedHome sse_decode_bridge_unused_home(SseDeserializer deserializer);
 
   @protected
-  BridgeUpdateState sse_decode_bridge_update_state(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeUpload sse_decode_bridge_upload(SseDeserializer deserializer);
 
   @protected
@@ -8914,17 +8603,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeUsageBucket sse_decode_bridge_usage_bucket(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeUsageLimits sse_decode_bridge_usage_limits(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeUsagePeriod sse_decode_bridge_usage_period(
     SseDeserializer deserializer,
   );
 
@@ -8934,17 +8613,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeUsagePrices sse_decode_bridge_usage_prices(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeUsageProvider sse_decode_bridge_usage_provider(
     SseDeserializer deserializer,
   );
-
-  @protected
-  BridgeUsageRead sse_decode_bridge_usage_read(SseDeserializer deserializer);
 
   @protected
   BridgeUsageSource sse_decode_bridge_usage_source(
@@ -8993,16 +8664,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeWaiting sse_decode_bridge_waiting(SseDeserializer deserializer);
-
-  @protected
-  BridgeWebhookDelivery sse_decode_bridge_webhook_delivery(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeWebhookFilter sse_decode_bridge_webhook_filter(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeWebhookHeader sse_decode_bridge_webhook_header(
@@ -9062,27 +8723,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeWorkflowProblem sse_decode_bridge_workflow_problem(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeWorkflowQuestion sse_decode_bridge_workflow_question(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeWorkflowRun sse_decode_bridge_workflow_run(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeWorkflowStep sse_decode_bridge_workflow_step(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeWorkflowWrite sse_decode_bridge_workflow_write(
     SseDeserializer deserializer,
   );
 
@@ -9097,20 +8738,44 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeWorktreeSubmodules sse_decode_bridge_worktree_submodules(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeWouldStart sse_decode_bridge_would_start(SseDeserializer deserializer);
 
   @protected
-  BridgeWritingMode sse_decode_bridge_writing_mode(
+  CategoryCost sse_decode_category_cost(SseDeserializer deserializer);
+
+  @protected
+  DefaultMergeMethod sse_decode_default_merge_method(
     SseDeserializer deserializer,
   );
 
   @protected
+  ExternalUsage sse_decode_external_usage(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  FileEntry sse_decode_file_entry(SseDeserializer deserializer);
+
+  @protected
+  FilterTest sse_decode_filter_test(SseDeserializer deserializer);
+
+  @protected
+  ForceStop sse_decode_force_stop(SseDeserializer deserializer);
+
+  @protected
+  ForceStopEnd sse_decode_force_stop_end(SseDeserializer deserializer);
+
+  @protected
+  GitAction sse_decode_git_action(SseDeserializer deserializer);
+
+  @protected
+  GitHubRepository sse_decode_git_hub_repository(SseDeserializer deserializer);
+
+  @protected
+  GitHubRepositoryLookup sse_decode_git_hub_repository_lookup(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -9119,7 +8784,76 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  InstallPhase sse_decode_install_phase(SseDeserializer deserializer);
+
+  @protected
+  IssueComment sse_decode_issue_comment(SseDeserializer deserializer);
+
+  @protected
+  IssueEdit sse_decode_issue_edit(SseDeserializer deserializer);
+
+  @protected
+  IssueEvent sse_decode_issue_event(SseDeserializer deserializer);
+
+  @protected
+  IssueLinkedPullRequest sse_decode_issue_linked_pull_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IssueRef sse_decode_issue_ref(SseDeserializer deserializer);
+
+  @protected
+  IssueScope sse_decode_issue_scope(SseDeserializer deserializer);
+
+  @protected
+  IssueSummary sse_decode_issue_summary(SseDeserializer deserializer);
+
+  @protected
+  IssueThread sse_decode_issue_thread(SseDeserializer deserializer);
+
+  @protected
+  IssueTracker sse_decode_issue_tracker(SseDeserializer deserializer);
+
+  @protected
+  KeepWhen sse_decode_keep_when(SseDeserializer deserializer);
+
+  @protected
+  LimitSource sse_decode_limit_source(SseDeserializer deserializer);
+
+  @protected
+  LimitSourceKind sse_decode_limit_source_kind(SseDeserializer deserializer);
+
+  @protected
+  LimitsAccount sse_decode_limits_account(SseDeserializer deserializer);
+
+  @protected
+  LineCount sse_decode_line_count(SseDeserializer deserializer);
+
+  @protected
+  LinkedIssue sse_decode_linked_issue(SseDeserializer deserializer);
+
+  @protected
+  LinkedPullRequest sse_decode_linked_pull_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<int> sse_decode_list_CastedPrimitive_i_64(SseDeserializer deserializer);
+
+  @protected
+  List<String>
+  sse_decode_list_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<BranchCommit> sse_decode_list_branch_commit(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeAccountCandidate> sse_decode_list_bridge_account_candidate(
@@ -9220,11 +8954,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeBlockReport> sse_decode_list_bridge_block_report(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeBranchCommit> sse_decode_list_bridge_branch_commit(
     SseDeserializer deserializer,
   );
 
@@ -9537,48 +9266,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeIssueComment> sse_decode_list_bridge_issue_comment(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeIssueCursor> sse_decode_list_bridge_issue_cursor(
     SseDeserializer deserializer,
   );
 
   @protected
-  List<BridgeIssueEvent> sse_decode_list_bridge_issue_event(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeIssueLinkedPullRequest>
-  sse_decode_list_bridge_issue_linked_pull_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeIssueProject> sse_decode_list_bridge_issue_project(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeIssueScope> sse_decode_list_bridge_issue_scope(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeIssueSummary> sse_decode_list_bridge_issue_summary(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeIssueThread> sse_decode_list_bridge_issue_thread(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeIssueTracker> sse_decode_list_bridge_issue_tracker(
     SseDeserializer deserializer,
   );
 
@@ -9632,16 +9325,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeLinkedHost> sse_decode_list_bridge_linked_host(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeLinkedIssue> sse_decode_list_bridge_linked_issue(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeLinkedPullRequest> sse_decode_list_bridge_linked_pull_request(
     SseDeserializer deserializer,
   );
 
@@ -9703,27 +9386,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeModel> sse_decode_list_bridge_model(SseDeserializer deserializer);
 
   @protected
-  List<BridgeModelAlias> sse_decode_list_bridge_model_alias(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeModelFavorite> sse_decode_list_bridge_model_favorite(
     SseDeserializer deserializer,
   );
 
   @protected
-  List<BridgeModelLabel> sse_decode_list_bridge_model_label(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeModelOption> sse_decode_list_bridge_model_option(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeModelPrice> sse_decode_list_bridge_model_price(
     SseDeserializer deserializer,
   );
 
@@ -9831,11 +9499,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgePathEntry> sse_decode_list_bridge_path_entry(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgePending> sse_decode_list_bridge_pending(
     SseDeserializer deserializer,
   );
@@ -9852,11 +9515,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePressureAgent> sse_decode_list_bridge_pressure_agent(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePressureWarning> sse_decode_list_bridge_pressure_warning(
     SseDeserializer deserializer,
   );
 
@@ -9891,11 +9549,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeProjectAction> sse_decode_list_bridge_project_action(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeProjectChoice> sse_decode_list_bridge_project_choice(
     SseDeserializer deserializer,
   );
@@ -9916,11 +9569,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeProviderLabel> sse_decode_list_bridge_provider_label(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeProviderLimits> sse_decode_list_bridge_provider_limits(
     SseDeserializer deserializer,
   );
@@ -9936,37 +9584,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeProviderUpdate> sse_decode_list_bridge_provider_update(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePullRequestArtifact> sse_decode_list_bridge_pull_request_artifact(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePullRequestAt> sse_decode_list_bridge_pull_request_at(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePullRequestCheck> sse_decode_list_bridge_pull_request_check(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgePullRequestFile> sse_decode_list_bridge_pull_request_file(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePullRequestLabel> sse_decode_list_bridge_pull_request_label(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePullRequestSummary> sse_decode_list_bridge_pull_request_summary(
     SseDeserializer deserializer,
   );
 
@@ -9990,11 +9608,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRangeTable> sse_decode_list_bridge_range_table(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeReaction> sse_decode_list_bridge_reaction(
     SseDeserializer deserializer,
   );
 
@@ -10028,11 +9641,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRequest> sse_decode_list_bridge_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeResetCreditOption> sse_decode_list_bridge_reset_credit_option(
     SseDeserializer deserializer,
   );
 
@@ -10097,11 +9705,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeRun> sse_decode_list_bridge_run(SseDeserializer deserializer);
-
-  @protected
-  List<BridgeSavedLimitSource> sse_decode_list_bridge_saved_limit_source(
-    SseDeserializer deserializer,
-  );
 
   @protected
   List<BridgeScheduledTask> sse_decode_list_bridge_scheduled_task(
@@ -10243,11 +9846,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeStackLayer> sse_decode_list_bridge_stack_layer(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeStart> sse_decode_list_bridge_start(SseDeserializer deserializer);
 
   @protected
@@ -10295,11 +9893,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeTaskProject> sse_decode_list_bridge_task_project(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeTaskStep> sse_decode_list_bridge_task_step(
     SseDeserializer deserializer,
   );
@@ -10330,11 +9923,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeThreadComment> sse_decode_list_bridge_thread_comment(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeThreadMatch> sse_decode_list_bridge_thread_match(
     SseDeserializer deserializer,
   );
@@ -10346,11 +9934,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeThreadReference> sse_decode_list_bridge_thread_reference(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeTimelineEvent> sse_decode_list_bridge_timeline_event(
     SseDeserializer deserializer,
   );
 
@@ -10403,11 +9986,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeUsageBucket> sse_decode_list_bridge_usage_bucket(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeUsageProvider> sse_decode_list_bridge_usage_provider(
     SseDeserializer deserializer,
   );
@@ -10451,16 +10029,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeWebhookDelivery> sse_decode_list_bridge_webhook_delivery(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeWebhookFilter> sse_decode_list_bridge_webhook_filter(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeWebhookHeader> sse_decode_list_bridge_webhook_header(
     SseDeserializer deserializer,
   );
@@ -10484,22 +10052,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeWorkflowProblem> sse_decode_list_bridge_workflow_problem(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeWorkflowQuestion> sse_decode_list_bridge_workflow_question(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeWorkflowRun> sse_decode_list_bridge_workflow_run(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeWorkflowStep> sse_decode_list_bridge_workflow_step(
     SseDeserializer deserializer,
   );
 
@@ -10510,6 +10063,46 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeWouldStart> sse_decode_list_bridge_would_start(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileEntry> sse_decode_list_file_entry(SseDeserializer deserializer);
+
+  @protected
+  List<IssueComment> sse_decode_list_issue_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IssueEvent> sse_decode_list_issue_event(SseDeserializer deserializer);
+
+  @protected
+  List<IssueLinkedPullRequest> sse_decode_list_issue_linked_pull_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IssueScope> sse_decode_list_issue_scope(SseDeserializer deserializer);
+
+  @protected
+  List<IssueSummary> sse_decode_list_issue_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IssueThread> sse_decode_list_issue_thread(SseDeserializer deserializer);
+
+  @protected
+  List<IssueTracker> sse_decode_list_issue_tracker(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LinkedIssue> sse_decode_list_linked_issue(SseDeserializer deserializer);
+
+  @protected
+  List<LinkedPullRequest> sse_decode_list_linked_pull_request(
     SseDeserializer deserializer,
   );
 
@@ -10528,6 +10121,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ModelAlias> sse_decode_list_model_alias(SseDeserializer deserializer);
+
+  @protected
+  List<ModelLabel> sse_decode_list_model_label(SseDeserializer deserializer);
+
+  @protected
+  List<ModelPrice> sse_decode_list_model_price(SseDeserializer deserializer);
+
+  @protected
   List<String?> sse_decode_list_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -10536,15 +10138,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeLineCount?> sse_decode_list_opt_box_autoadd_bridge_line_count(
+  List<LineCount?> sse_decode_list_opt_box_autoadd_line_count(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PressureWarning> sse_decode_list_pressure_warning(
     SseDeserializer deserializer,
   );
 
   @protected
   Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
-
-  @protected
-  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
@@ -10556,7 +10160,137 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
-  List<(String, BigInt)> sse_decode_list_record_string_u_64(
+  List<ProjectScriptConfig> sse_decode_list_project_script_config(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProviderLabel> sse_decode_list_provider_label(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProviderUpdate> sse_decode_list_provider_update(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PullRequestArtifact> sse_decode_list_pull_request_artifact(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PullRequestAt> sse_decode_list_pull_request_at(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PullRequestCheck> sse_decode_list_pull_request_check(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PullRequestLabel> sse_decode_list_pull_request_label(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PullRequestSummary> sse_decode_list_pull_request_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<Reaction> sse_decode_list_reaction(SseDeserializer deserializer);
+
+  @protected
+  List<(String, int)> sse_decode_list_record_string_casted_primitive_u_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ResetCreditOption> sse_decode_list_reset_credit_option(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SavedLimitSource> sse_decode_list_saved_limit_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<StackLayer> sse_decode_list_stack_layer(SseDeserializer deserializer);
+
+  @protected
+  List<TaskProject> sse_decode_list_task_project(SseDeserializer deserializer);
+
+  @protected
+  List<ThreadComment> sse_decode_list_thread_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TimelineEvent> sse_decode_list_timeline_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<UsageBucket> sse_decode_list_usage_bucket(SseDeserializer deserializer);
+
+  @protected
+  List<WebhookDelivery> sse_decode_list_webhook_delivery(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WebhookFilter> sse_decode_list_webhook_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WorkflowProblem> sse_decode_list_workflow_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WorkflowRunSummary> sse_decode_list_workflow_run_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WorkflowStepEntry> sse_decode_list_workflow_step_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ModelAlias sse_decode_model_alias(SseDeserializer deserializer);
+
+  @protected
+  ModelLabel sse_decode_model_label(SseDeserializer deserializer);
+
+  @protected
+  ModelPrice sse_decode_model_price(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_CastedPrimitive_i_64(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_CastedPrimitive_u_64(SseDeserializer deserializer);
+
+  @protected
+  String?
+  sse_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownLines(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  String?
+  sse_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  String?
+  sse_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
     SseDeserializer deserializer,
   );
 
@@ -10571,6 +10305,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  BranchNamingMode? sse_decode_opt_box_autoadd_branch_naming_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BranchPullRequest? sse_decode_opt_box_autoadd_branch_pull_request(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeActor? sse_decode_opt_box_autoadd_bridge_actor(
@@ -10658,17 +10402,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeBranchNamingMode? sse_decode_opt_box_autoadd_bridge_branch_naming_mode(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeBranchPullRequest?
-  sse_decode_opt_box_autoadd_bridge_branch_pull_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeBrowserDownload? sse_decode_opt_box_autoadd_bridge_browser_download(
     SseDeserializer deserializer,
   );
@@ -10680,11 +10413,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCapabilityEdit? sse_decode_opt_box_autoadd_bridge_capability_edit(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeCategoryCost? sse_decode_opt_box_autoadd_bridge_category_cost(
     SseDeserializer deserializer,
   );
 
@@ -10775,12 +10503,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeDefaultMergeMethod?
-  sse_decode_opt_box_autoadd_bridge_default_merge_method(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeDelivery? sse_decode_opt_box_autoadd_bridge_delivery(
     SseDeserializer deserializer,
   );
@@ -10816,11 +10538,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeExternalUsage? sse_decode_opt_box_autoadd_bridge_external_usage(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeFieldKind? sse_decode_opt_box_autoadd_bridge_field_kind(
     SseDeserializer deserializer,
   );
@@ -10842,11 +10559,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFollows? sse_decode_opt_box_autoadd_bridge_follows(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeGitHubRepository? sse_decode_opt_box_autoadd_bridge_git_hub_repository(
     SseDeserializer deserializer,
   );
 
@@ -10921,11 +10633,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeKeepWhen? sse_decode_opt_box_autoadd_bridge_keep_when(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeKnownAgents? sse_decode_opt_box_autoadd_bridge_known_agents(
     SseDeserializer deserializer,
   );
@@ -10952,21 +10659,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeLimitPause? sse_decode_opt_box_autoadd_bridge_limit_pause(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLimitSource? sse_decode_opt_box_autoadd_bridge_limit_source(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLimitsAccount? sse_decode_opt_box_autoadd_bridge_limits_account(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeLineCount? sse_decode_opt_box_autoadd_bridge_line_count(
     SseDeserializer deserializer,
   );
 
@@ -11097,39 +10789,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeProviderInstall? sse_decode_opt_box_autoadd_bridge_provider_install(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeProviderProblem? sse_decode_opt_box_autoadd_bridge_provider_problem(
     SseDeserializer deserializer,
   );
 
   @protected
   BridgeProviderSignIn? sse_decode_opt_box_autoadd_bridge_provider_sign_in(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeProviderUpdate? sse_decode_opt_box_autoadd_bridge_provider_update(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestAbilities?
-  sse_decode_opt_box_autoadd_bridge_pull_request_abilities(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestStack? sse_decode_opt_box_autoadd_bridge_pull_request_stack(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePullRequestSummary?
-  sse_decode_opt_box_autoadd_bridge_pull_request_summary(
     SseDeserializer deserializer,
   );
 
@@ -11144,22 +10809,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeReadProblem? sse_decode_opt_box_autoadd_bridge_read_problem(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeRegroup? sse_decode_opt_box_autoadd_bridge_regroup(
     SseDeserializer deserializer,
   );
 
   @protected
   BridgeRequest? sse_decode_opt_box_autoadd_bridge_request(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeResetCredits? sse_decode_opt_box_autoadd_bridge_reset_credits(
     SseDeserializer deserializer,
   );
 
@@ -11224,16 +10879,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeSetupNeed? sse_decode_opt_box_autoadd_bridge_setup_need(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeSetupOffer? sse_decode_opt_box_autoadd_bridge_setup_offer(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeSetupScript? sse_decode_opt_box_autoadd_bridge_setup_script(
     SseDeserializer deserializer,
   );
@@ -11285,11 +10930,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeSubagentAsk? sse_decode_opt_box_autoadd_bridge_subagent_ask(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeTaskDestination? sse_decode_opt_box_autoadd_bridge_task_destination(
     SseDeserializer deserializer,
   );
 
@@ -11400,13 +11040,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeWorktreeSubmodules?
-  sse_decode_opt_box_autoadd_bridge_worktree_submodules(
+  CategoryCost? sse_decode_opt_box_autoadd_category_cost(
     SseDeserializer deserializer,
   );
 
   @protected
-  BridgeWritingMode? sse_decode_opt_box_autoadd_bridge_writing_mode(
+  DefaultMergeMethod? sse_decode_opt_box_autoadd_default_merge_method(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ExternalUsage? sse_decode_opt_box_autoadd_external_usage(
     SseDeserializer deserializer,
   );
 
@@ -11414,7 +11058,77 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
-  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+  GitHubRepository? sse_decode_opt_box_autoadd_git_hub_repository(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  KeepWhen? sse_decode_opt_box_autoadd_keep_when(SseDeserializer deserializer);
+
+  @protected
+  LimitSource? sse_decode_opt_box_autoadd_limit_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LimitsAccount? sse_decode_opt_box_autoadd_limits_account(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LineCount? sse_decode_opt_box_autoadd_line_count(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderInstall? sse_decode_opt_box_autoadd_provider_install(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderUpdate? sse_decode_opt_box_autoadd_provider_update(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestAbilities? sse_decode_opt_box_autoadd_pull_request_abilities(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestStack? sse_decode_opt_box_autoadd_pull_request_stack(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestSummary? sse_decode_opt_box_autoadd_pull_request_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReadProblem? sse_decode_opt_box_autoadd_read_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ResetCredits? sse_decode_opt_box_autoadd_reset_credits(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SetupNeed? sse_decode_opt_box_autoadd_setup_need(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SetupOffer? sse_decode_opt_box_autoadd_setup_offer(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TaskDestination? sse_decode_opt_box_autoadd_task_destination(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
@@ -11426,20 +11140,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
+  WorktreeSubmodules? sse_decode_opt_box_autoadd_worktree_submodules(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WritingMode? sse_decode_opt_box_autoadd_writing_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
 
   @protected
   List<BridgeCapabilityText>? sse_decode_opt_list_bridge_capability_text(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeLinkedIssue>? sse_decode_opt_list_bridge_linked_issue(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeLinkedPullRequest>? sse_decode_opt_list_bridge_linked_pull_request(
     SseDeserializer deserializer,
   );
 
@@ -11454,26 +11168,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeProjectAction>? sse_decode_opt_list_bridge_project_action(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePullRequestLabel>? sse_decode_opt_list_bridge_pull_request_label(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeReaction>? sse_decode_opt_list_bridge_reaction(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeResetCreditOption>? sse_decode_opt_list_bridge_reset_credit_option(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeSnoozePreset>? sse_decode_opt_list_bridge_snooze_preset(
     SseDeserializer deserializer,
   );
@@ -11484,7 +11178,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeWebhookFilter>? sse_decode_opt_list_bridge_webhook_filter(
+  List<LinkedIssue>? sse_decode_opt_list_linked_issue(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LinkedPullRequest>? sse_decode_opt_list_linked_pull_request(
     SseDeserializer deserializer,
   );
 
@@ -11497,7 +11196,155 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
-  (String, BigInt) sse_decode_record_string_u_64(SseDeserializer deserializer);
+  List<ProjectScriptConfig>? sse_decode_opt_list_project_script_config(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PullRequestLabel>? sse_decode_opt_list_pull_request_label(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<Reaction>? sse_decode_opt_list_reaction(SseDeserializer deserializer);
+
+  @protected
+  List<ResetCreditOption>? sse_decode_opt_list_reset_credit_option(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WebhookFilter>? sse_decode_opt_list_webhook_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PressureKind sse_decode_pressure_kind(SseDeserializer deserializer);
+
+  @protected
+  PressureWarning sse_decode_pressure_warning(SseDeserializer deserializer);
+
+  @protected
+  ProjectFileStatus sse_decode_project_file_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProjectScriptConfig sse_decode_project_script_config(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderInstall sse_decode_provider_install(SseDeserializer deserializer);
+
+  @protected
+  ProviderLabel sse_decode_provider_label(SseDeserializer deserializer);
+
+  @protected
+  ProviderUpdate sse_decode_provider_update(SseDeserializer deserializer);
+
+  @protected
+  PullRequestAbilities sse_decode_pull_request_abilities(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestActivity sse_decode_pull_request_activity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestArtifact sse_decode_pull_request_artifact(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestArtifacts sse_decode_pull_request_artifacts(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PullRequestAt sse_decode_pull_request_at(SseDeserializer deserializer);
+
+  @protected
+  PullRequestCheck sse_decode_pull_request_check(SseDeserializer deserializer);
+
+  @protected
+  PullRequestEdit sse_decode_pull_request_edit(SseDeserializer deserializer);
+
+  @protected
+  PullRequestKey sse_decode_pull_request_key(SseDeserializer deserializer);
+
+  @protected
+  PullRequestLabel sse_decode_pull_request_label(SseDeserializer deserializer);
+
+  @protected
+  PullRequestStack sse_decode_pull_request_stack(SseDeserializer deserializer);
+
+  @protected
+  PullRequestSummary sse_decode_pull_request_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Reaction sse_decode_reaction(SseDeserializer deserializer);
+
+  @protected
+  ReadProblem sse_decode_read_problem(SseDeserializer deserializer);
+
+  @protected
+  (String, int) sse_decode_record_string_casted_primitive_u_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ResetCreditOption sse_decode_reset_credit_option(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ResetCreditUse sse_decode_reset_credit_use(SseDeserializer deserializer);
+
+  @protected
+  ResetCredits sse_decode_reset_credits(SseDeserializer deserializer);
+
+  @protected
+  ResolvedPullRequest sse_decode_resolved_pull_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReviewVerdict sse_decode_review_verdict(SseDeserializer deserializer);
+
+  @protected
+  SavedLimitSource sse_decode_saved_limit_source(SseDeserializer deserializer);
+
+  @protected
+  SetupNeed sse_decode_setup_need(SseDeserializer deserializer);
+
+  @protected
+  SetupOffer sse_decode_setup_offer(SseDeserializer deserializer);
+
+  @protected
+  SnoozeDay sse_decode_snooze_day(SseDeserializer deserializer);
+
+  @protected
+  StackLayer sse_decode_stack_layer(SseDeserializer deserializer);
+
+  @protected
+  TaskDestination sse_decode_task_destination(SseDeserializer deserializer);
+
+  @protected
+  TaskProject sse_decode_task_project(SseDeserializer deserializer);
+
+  @protected
+  ThreadComment sse_decode_thread_comment(SseDeserializer deserializer);
+
+  @protected
+  TimelineEvent sse_decode_timeline_event(SseDeserializer deserializer);
+
+  @protected
+  TokenSplit sse_decode_token_split(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -11515,7 +11362,52 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  UpdateState sse_decode_update_state(SseDeserializer deserializer);
+
+  @protected
+  UsageBucket sse_decode_usage_bucket(SseDeserializer deserializer);
+
+  @protected
+  UsagePeriod sse_decode_usage_period(SseDeserializer deserializer);
+
+  @protected
+  UsagePrices sse_decode_usage_prices(SseDeserializer deserializer);
+
+  @protected
+  UsageRead sse_decode_usage_read(SseDeserializer deserializer);
+
+  @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WebhookDelivery sse_decode_webhook_delivery(SseDeserializer deserializer);
+
+  @protected
+  WebhookFilter sse_decode_webhook_filter(SseDeserializer deserializer);
+
+  @protected
+  WorkflowProblem sse_decode_workflow_problem(SseDeserializer deserializer);
+
+  @protected
+  WorkflowRunSummary sse_decode_workflow_run_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WorkflowStepEntry sse_decode_workflow_step_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WorkflowWrite sse_decode_workflow_write(SseDeserializer deserializer);
+
+  @protected
+  WorktreeSubmodules sse_decode_worktree_submodules(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WritingMode sse_decode_writing_mode(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -11685,8 +11577,35 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_Map_String_u_64_None(
-    Map<String, BigInt> self,
+  void sse_encode_CastedPrimitive_i_64(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_CastedPrimitive_u_64(int self, SseSerializer serializer);
+
+  @protected
+  void
+  sse_encode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownLines(
+    String self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    String self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
+    String self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_CastedPrimitive_u_64_None(
+    Map<String, int> self,
     SseSerializer serializer,
   );
 
@@ -11880,6 +11799,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_artifact_page(ArtifactPage self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -11890,7 +11812,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_artifact_page(
+    ArtifactPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_branch_naming_mode(
+    BranchNamingMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_branch_pull_request(
+    BranchPullRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_bridge_actor(
@@ -11971,12 +11911,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_artifact_page(
-    BridgeArtifactPage self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_assign(
     BridgeAssign self,
     SseSerializer serializer,
@@ -12007,18 +11941,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_branch_naming_mode(
-    BridgeBranchNamingMode self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_branch_pull_request(
-    BridgeBranchPullRequest self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_browser_download(
     BridgeBrowserDownload self,
     SseSerializer serializer,
@@ -12039,12 +11961,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_capability_edit(
     BridgeCapabilityEdit self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_category_cost(
-    BridgeCategoryCost self,
     SseSerializer serializer,
   );
 
@@ -12169,12 +12085,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_default_merge_method(
-    BridgeDefaultMergeMethod self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_delivery(
     BridgeDelivery self,
     SseSerializer serializer,
@@ -12229,12 +12139,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_external_usage(
-    BridgeExternalUsage self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_field_kind(
     BridgeFieldKind self,
     SseSerializer serializer,
@@ -12267,12 +12171,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_follows(
     BridgeFollows self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_git_hub_repository(
-    BridgeGitHubRepository self,
     SseSerializer serializer,
   );
 
@@ -12367,26 +12265,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_issue_edit(
-    BridgeIssueEdit self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_issue_query(
     BridgeIssueQuery self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_issue_ref(
-    BridgeIssueRef self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_issue_scope(
-    BridgeIssueScope self,
     SseSerializer serializer,
   );
 
@@ -12399,12 +12279,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_joined_tables(
     BridgeJoinedTables self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_keep_when(
-    BridgeKeepWhen self,
     SseSerializer serializer,
   );
 
@@ -12441,24 +12315,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_limit_pause(
     BridgeLimitPause self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_limit_source(
-    BridgeLimitSource self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_limits_account(
-    BridgeLimitsAccount self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_line_count(
-    BridgeLineCount self,
     SseSerializer serializer,
   );
 
@@ -12559,6 +12415,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_new_session(
+    BridgeNewSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_new_task(
     BridgeNewTask self,
     SseSerializer serializer,
@@ -12585,6 +12447,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_origin(
     BridgeOrigin self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_outgoing(
+    BridgeOutgoing self,
     SseSerializer serializer,
   );
 
@@ -12643,12 +12511,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_provider_install(
-    BridgeProviderInstall self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_provider_problem(
     BridgeProviderProblem self,
     SseSerializer serializer,
@@ -12661,44 +12523,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_provider_update(
-    BridgeProviderUpdate self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_pull_request_abilities(
-    BridgePullRequestAbilities self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_pull_request_edit(
-    BridgePullRequestEdit self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_pull_request_filter(
     BridgePullRequestFilter self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_pull_request_key(
-    BridgePullRequestKey self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_pull_request_stack(
-    BridgePullRequestStack self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_pull_request_summary(
-    BridgePullRequestSummary self,
     SseSerializer serializer,
   );
 
@@ -12721,12 +12547,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_read_problem(
-    BridgeReadProblem self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_region(
     BridgeRegion self,
     SseSerializer serializer,
@@ -12741,12 +12561,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_request(
     BridgeRequest self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_reset_credits(
-    BridgeResetCredits self,
     SseSerializer serializer,
   );
 
@@ -12853,18 +12667,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_setup_need(
-    BridgeSetupNeed self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_setup_offer(
-    BridgeSetupOffer self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_setup_script(
     BridgeSetupScript self,
     SseSerializer serializer,
@@ -12939,12 +12741,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_subagent_ask(
     BridgeSubagentAsk self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_task_destination(
-    BridgeTaskDestination self,
     SseSerializer serializer,
   );
 
@@ -13069,12 +12865,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_usage_period(
-    BridgeUsagePeriod self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_usage_price_changes(
     BridgeUsagePriceChanges self,
     SseSerializer serializer,
@@ -13117,14 +12907,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_worktree_submodules(
-    BridgeWorktreeSubmodules self,
+  void sse_encode_box_autoadd_category_cost(
+    CategoryCost self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_writing_mode(
-    BridgeWritingMode self,
+  void sse_encode_box_autoadd_default_merge_method(
+    DefaultMergeMethod self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_external_usage(
+    ExternalUsage self,
     SseSerializer serializer,
   );
 
@@ -13132,8 +12928,122 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
-  void sse_encode_box_autoadd_i_64(
-    PlatformInt64 self,
+  void sse_encode_box_autoadd_git_hub_repository(
+    GitHubRepository self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_issue_edit(
+    IssueEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_issue_ref(
+    IssueRef self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_issue_scope(
+    IssueScope self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_keep_when(
+    KeepWhen self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_limit_source(
+    LimitSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_limits_account(
+    LimitsAccount self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_line_count(
+    LineCount self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_provider_install(
+    ProviderInstall self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_provider_update(
+    ProviderUpdate self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pull_request_abilities(
+    PullRequestAbilities self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pull_request_edit(
+    PullRequestEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pull_request_key(
+    PullRequestKey self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pull_request_stack(
+    PullRequestStack self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_pull_request_summary(
+    PullRequestSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_read_problem(
+    ReadProblem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reset_credits(
+    ResetCredits self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_setup_need(
+    SetupNeed self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_setup_offer(
+    SetupOffer self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_task_destination(
+    TaskDestination self,
     SseSerializer serializer,
   );
 
@@ -13145,6 +13055,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_usage_period(
+    UsagePeriod self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_worktree_submodules(
+    WorktreeSubmodules self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_writing_mode(
+    WritingMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_branch_commit(BranchCommit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_branch_commits(BranchCommits self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_branch_naming_mode(
+    BranchNamingMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_branch_pull_request(
+    BranchPullRequest self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_account_candidate(
@@ -13339,12 +13285,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_artifact_page(
-    BridgeArtifactPage self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_asked_by(BridgeAskedBy self, SseSerializer serializer);
 
   @protected
@@ -13425,30 +13365,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_block_state(
     BridgeBlockState self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_branch_commit(
-    BridgeBranchCommit self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_branch_commits(
-    BridgeBranchCommits self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_branch_naming_mode(
-    BridgeBranchNamingMode self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_branch_pull_request(
-    BridgeBranchPullRequest self,
     SseSerializer serializer,
   );
 
@@ -13544,12 +13460,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_catalog(BridgeCatalog self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_category_cost(
-    BridgeCategoryCost self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_cell(BridgeCell self, SseSerializer serializer);
@@ -13837,12 +13747,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_default_merge_method(
-    BridgeDefaultMergeMethod self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_delivery(
     BridgeDelivery self,
     SseSerializer serializer,
@@ -13981,12 +13885,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_export(BridgeExport self, SseSerializer serializer);
 
   @protected
-  void sse_encode_bridge_external_usage(
-    BridgeExternalUsage self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_field(BridgeField self, SseSerializer serializer);
 
   @protected
@@ -14104,12 +14002,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_filter(BridgeFilter self, SseSerializer serializer);
 
   @protected
-  void sse_encode_bridge_filter_test(
-    BridgeFilterTest self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_folder(BridgeFolder self, SseSerializer serializer);
 
   @protected
@@ -14131,41 +14023,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_for_host(BridgeForHost self, SseSerializer serializer);
 
   @protected
-  void sse_encode_bridge_force_stop(
-    BridgeForceStop self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_force_stop_end(
-    BridgeForceStopEnd self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_found(BridgeFound self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_git_action(
-    BridgeGitAction self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_git_hub_account_host(
     BridgeGitHubAccountHost self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_git_hub_repository(
-    BridgeGitHubRepository self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_git_hub_repository_lookup(
-    BridgeGitHubRepositoryLookup self,
     SseSerializer serializer,
   );
 
@@ -14437,12 +14299,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_install_phase(
-    BridgeInstallPhase self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_instruction_origin(
     BridgeInstructionOrigin self,
     SseSerializer serializer,
@@ -14467,12 +14323,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_issue_comment(
-    BridgeIssueComment self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_issue_comment_page(
     BridgeIssueCommentPage self,
     SseSerializer serializer,
@@ -14491,24 +14341,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_issue_edit(
-    BridgeIssueEdit self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_event(
-    BridgeIssueEvent self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_linked_pull_request(
-    BridgeIssueLinkedPullRequest self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_issue_listing(
     BridgeIssueListing self,
     SseSerializer serializer,
@@ -14523,36 +14355,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_issue_query(
     BridgeIssueQuery self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_ref(
-    BridgeIssueRef self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_scope(
-    BridgeIssueScope self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_summary(
-    BridgeIssueSummary self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_thread(
-    BridgeIssueThread self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_issue_tracker(
-    BridgeIssueTracker self,
     SseSerializer serializer,
   );
 
@@ -14580,12 +14382,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_joined_tables(
     BridgeJoinedTables self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_keep_when(
-    BridgeKeepWhen self,
     SseSerializer serializer,
   );
 
@@ -14644,35 +14440,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_limit_source(
-    BridgeLimitSource self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_limit_source_kind(
-    BridgeLimitSourceKind self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_limits_account(
-    BridgeLimitsAccount self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_line(BridgeLine self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_line_comment(
     BridgeLineComment self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_line_count(
-    BridgeLineCount self,
     SseSerializer serializer,
   );
 
@@ -14724,18 +14496,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_linked_host(
     BridgeLinkedHost self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_linked_issue(
-    BridgeLinkedIssue self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_linked_pull_request(
-    BridgeLinkedPullRequest self,
     SseSerializer serializer,
   );
 
@@ -14863,12 +14623,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_model(BridgeModel self, SseSerializer serializer);
 
   @protected
-  void sse_encode_bridge_model_alias(
-    BridgeModelAlias self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_model_choice(
     BridgeModelChoice self,
     SseSerializer serializer,
@@ -14887,20 +14641,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_model_label(
-    BridgeModelLabel self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_model_option(
     BridgeModelOption self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_model_price(
-    BridgeModelPrice self,
     SseSerializer serializer,
   );
 
@@ -15028,6 +14770,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_new_session(
+    BridgeNewSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_new_task(BridgeNewTask self, SseSerializer serializer);
 
   @protected
@@ -15096,6 +14844,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_other_row(
     BridgeOtherRow self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_outgoing(
+    BridgeOutgoing self,
     SseSerializer serializer,
   );
 
@@ -15190,12 +14944,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_path_entry(
-    BridgePathEntry self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_pen(BridgePen self, SseSerializer serializer);
 
   @protected
@@ -15222,18 +14970,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_pressure_agent(
     BridgePressureAgent self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pressure_kind(
-    BridgePressureKind self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pressure_warning(
-    BridgePressureWarning self,
     SseSerializer serializer,
   );
 
@@ -15286,12 +15022,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_project_action(
-    BridgeProjectAction self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_project_choice(
     BridgeProjectChoice self,
     SseSerializer serializer,
@@ -15300,12 +15030,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_project_file(
     BridgeProjectFile self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_project_file_status(
-    BridgeProjectFileStatus self,
     SseSerializer serializer,
   );
 
@@ -15352,18 +15076,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_provider_install(
-    BridgeProviderInstall self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_provider_label(
-    BridgeProviderLabel self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_provider_limits(
     BridgeProviderLimits self,
     SseSerializer serializer,
@@ -15406,48 +15118,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_provider_update(
-    BridgeProviderUpdate self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_abilities(
-    BridgePullRequestAbilities self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_activity(
-    BridgePullRequestActivity self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_artifact(
-    BridgePullRequestArtifact self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_artifacts(
-    BridgePullRequestArtifacts self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_at(
-    BridgePullRequestAt self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_check(
-    BridgePullRequestCheck self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_pull_request_detail(
     BridgePullRequestDetail self,
     SseSerializer serializer,
@@ -15456,12 +15126,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_pull_request_diff(
     BridgePullRequestDiff self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_edit(
-    BridgePullRequestEdit self,
     SseSerializer serializer,
   );
 
@@ -15478,38 +15142,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_pull_request_key(
-    BridgePullRequestKey self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_label(
-    BridgePullRequestLabel self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_pull_request_listing(
     BridgePullRequestListing self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_bridge_pull_request_stack(
-    BridgePullRequestStack self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_pull_request_state(
     BridgePullRequestState self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_pull_request_summary(
-    BridgePullRequestSummary self,
     SseSerializer serializer,
   );
 
@@ -15571,19 +15211,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_reach(BridgeReach self, SseSerializer serializer);
 
   @protected
-  void sse_encode_bridge_reaction(
-    BridgeReaction self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_read(BridgeRead self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_read_problem(
-    BridgeReadProblem self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_ref(BridgeRef self, SseSerializer serializer);
@@ -15629,30 +15257,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_request(BridgeRequest self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_reset_credit_option(
-    BridgeResetCreditOption self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_reset_credit_use(
-    BridgeResetCreditUse self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_reset_credits(
-    BridgeResetCredits self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_resolved_pull_request(
-    BridgeResolvedPullRequest self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_resource(
@@ -15729,12 +15333,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_review_thread(
     BridgeReviewThread self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_review_verdict(
-    BridgeReviewVerdict self,
     SseSerializer serializer,
   );
 
@@ -15853,12 +15451,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_saved_limit_source(
-    BridgeSavedLimitSource self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_schedule(
     BridgeSchedule self,
     SseSerializer serializer,
@@ -15971,18 +15563,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_set_left(BridgeSetLeft self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_setup_need(
-    BridgeSetupNeed self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_setup_offer(
-    BridgeSetupOffer self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_setup_phase(
@@ -16105,12 +15685,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_snooze_day(
-    BridgeSnoozeDay self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_snooze_kind(
     BridgeSnoozeKind self,
     SseSerializer serializer,
@@ -16185,12 +15759,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_stack_heads(
     BridgeStackHeads self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_stack_layer(
-    BridgeStackLayer self,
     SseSerializer serializer,
   );
 
@@ -16327,20 +15895,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_task_destination(
-    BridgeTaskDestination self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_task_edit(
     BridgeTaskEdit self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_task_project(
-    BridgeTaskProject self,
     SseSerializer serializer,
   );
 
@@ -16459,12 +16015,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_thread_comment(
-    BridgeThreadComment self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_thread_failure(
     BridgeThreadFailure self,
     SseSerializer serializer,
@@ -16544,18 +16094,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_tile(BridgeTile self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_timeline_event(
-    BridgeTimelineEvent self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_token_split(
-    BridgeTokenSplit self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_tool_action(
@@ -16687,12 +16225,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_update_state(
-    BridgeUpdateState self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_upload(BridgeUpload self, SseSerializer serializer);
 
   @protected
@@ -16705,20 +16237,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_usage_bucket(
-    BridgeUsageBucket self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_usage_limits(
     BridgeUsageLimits self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_usage_period(
-    BridgeUsagePeriod self,
     SseSerializer serializer,
   );
 
@@ -16729,20 +16249,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_usage_prices(
-    BridgeUsagePrices self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_usage_provider(
     BridgeUsageProvider self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_usage_read(
-    BridgeUsageRead self,
     SseSerializer serializer,
   );
 
@@ -16808,18 +16316,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_waiting(BridgeWaiting self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_webhook_delivery(
-    BridgeWebhookDelivery self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_webhook_filter(
-    BridgeWebhookFilter self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_webhook_header(
@@ -16894,32 +16390,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_workflow_problem(
-    BridgeWorkflowProblem self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_workflow_question(
     BridgeWorkflowQuestion self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_workflow_run(
-    BridgeWorkflowRun self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_workflow_step(
-    BridgeWorkflowStep self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_workflow_write(
-    BridgeWorkflowWrite self,
     SseSerializer serializer,
   );
 
@@ -16936,25 +16408,52 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_worktree_submodules(
-    BridgeWorktreeSubmodules self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_would_start(
     BridgeWouldStart self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_bridge_writing_mode(
-    BridgeWritingMode self,
+  void sse_encode_category_cost(CategoryCost self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_default_merge_method(
+    DefaultMergeMethod self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_external_usage(ExternalUsage self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_file_entry(FileEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_filter_test(FilterTest self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_force_stop(ForceStop self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_force_stop_end(ForceStopEnd self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_action(GitAction self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_git_hub_repository(
+    GitHubRepository self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_git_hub_repository_lookup(
+    GitHubRepositoryLookup self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -16963,7 +16462,86 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_install_phase(InstallPhase self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_comment(IssueComment self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_edit(IssueEdit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_event(IssueEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_linked_pull_request(
+    IssueLinkedPullRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_issue_ref(IssueRef self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_scope(IssueScope self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_summary(IssueSummary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_thread(IssueThread self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_issue_tracker(IssueTracker self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_keep_when(KeepWhen self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_limit_source(LimitSource self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_limit_source_kind(
+    LimitSourceKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_limits_account(LimitsAccount self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_line_count(LineCount self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_linked_issue(LinkedIssue self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_linked_pull_request(
+    LinkedPullRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_CastedPrimitive_i_64(
+    List<int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_list_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    List<String> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_branch_commit(
+    List<BranchCommit> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_bridge_account_candidate(
@@ -17094,12 +16672,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_block_report(
     List<BridgeBlockReport> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_branch_commit(
-    List<BridgeBranchCommit> self,
     SseSerializer serializer,
   );
 
@@ -17488,56 +17060,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_issue_comment(
-    List<BridgeIssueComment> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_issue_cursor(
     List<BridgeIssueCursor> self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_list_bridge_issue_event(
-    List<BridgeIssueEvent> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_issue_linked_pull_request(
-    List<BridgeIssueLinkedPullRequest> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_issue_project(
     List<BridgeIssueProject> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_issue_scope(
-    List<BridgeIssueScope> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_issue_summary(
-    List<BridgeIssueSummary> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_issue_thread(
-    List<BridgeIssueThread> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_issue_tracker(
-    List<BridgeIssueTracker> self,
     SseSerializer serializer,
   );
 
@@ -17604,18 +17134,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_linked_host(
     List<BridgeLinkedHost> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_linked_issue(
-    List<BridgeLinkedIssue> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_linked_pull_request(
-    List<BridgeLinkedPullRequest> self,
     SseSerializer serializer,
   );
 
@@ -17698,32 +17216,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_model_alias(
-    List<BridgeModelAlias> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_model_favorite(
     List<BridgeModelFavorite> self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_list_bridge_model_label(
-    List<BridgeModelLabel> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_model_option(
     List<BridgeModelOption> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_model_price(
-    List<BridgeModelPrice> self,
     SseSerializer serializer,
   );
 
@@ -17854,12 +17354,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_path_entry(
-    List<BridgePathEntry> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_pending(
     List<BridgePending> self,
     SseSerializer serializer,
@@ -17880,12 +17374,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_pressure_agent(
     List<BridgePressureAgent> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_pressure_warning(
-    List<BridgePressureWarning> self,
     SseSerializer serializer,
   );
 
@@ -17926,12 +17414,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_project_action(
-    List<BridgeProjectAction> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_project_choice(
     List<BridgeProjectChoice> self,
     SseSerializer serializer,
@@ -17956,12 +17438,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_provider_label(
-    List<BridgeProviderLabel> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_provider_limits(
     List<BridgeProviderLimits> self,
     SseSerializer serializer,
@@ -17980,44 +17456,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_provider_update(
-    List<BridgeProviderUpdate> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_pull_request_artifact(
-    List<BridgePullRequestArtifact> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_pull_request_at(
-    List<BridgePullRequestAt> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_pull_request_check(
-    List<BridgePullRequestCheck> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_pull_request_file(
     List<BridgePullRequestFile> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_pull_request_label(
-    List<BridgePullRequestLabel> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_pull_request_summary(
-    List<BridgePullRequestSummary> self,
     SseSerializer serializer,
   );
 
@@ -18048,12 +17488,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_range_table(
     List<BridgeRangeTable> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_reaction(
-    List<BridgeReaction> self,
     SseSerializer serializer,
   );
 
@@ -18096,12 +17530,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_request(
     List<BridgeRequest> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_reset_credit_option(
-    List<BridgeResetCreditOption> self,
     SseSerializer serializer,
   );
 
@@ -18186,12 +17614,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_run(
     List<BridgeRun> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_saved_limit_source(
-    List<BridgeSavedLimitSource> self,
     SseSerializer serializer,
   );
 
@@ -18370,12 +17792,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_stack_layer(
-    List<BridgeStackLayer> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_start(
     List<BridgeStart> self,
     SseSerializer serializer,
@@ -18442,12 +17858,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_task_project(
-    List<BridgeTaskProject> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_task_step(
     List<BridgeTaskStep> self,
     SseSerializer serializer,
@@ -18484,12 +17894,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_thread_comment(
-    List<BridgeThreadComment> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_thread_match(
     List<BridgeThreadMatch> self,
     SseSerializer serializer,
@@ -18504,12 +17908,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_thread_reference(
     List<BridgeThreadReference> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_timeline_event(
-    List<BridgeTimelineEvent> self,
     SseSerializer serializer,
   );
 
@@ -18574,12 +17972,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_usage_bucket(
-    List<BridgeUsageBucket> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_usage_provider(
     List<BridgeUsageProvider> self,
     SseSerializer serializer,
@@ -18634,18 +18026,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_webhook_delivery(
-    List<BridgeWebhookDelivery> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_webhook_filter(
-    List<BridgeWebhookFilter> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_webhook_header(
     List<BridgeWebhookHeader> self,
     SseSerializer serializer,
@@ -18676,26 +18056,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_workflow_problem(
-    List<BridgeWorkflowProblem> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_workflow_question(
     List<BridgeWorkflowQuestion> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_workflow_run(
-    List<BridgeWorkflowRun> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_workflow_step(
-    List<BridgeWorkflowStep> self,
     SseSerializer serializer,
   );
 
@@ -18708,6 +18070,66 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_would_start(
     List<BridgeWouldStart> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_entry(
+    List<FileEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_issue_comment(
+    List<IssueComment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_issue_event(
+    List<IssueEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_issue_linked_pull_request(
+    List<IssueLinkedPullRequest> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_issue_scope(
+    List<IssueScope> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_issue_summary(
+    List<IssueSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_issue_thread(
+    List<IssueThread> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_issue_tracker(
+    List<IssueTracker> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_linked_issue(
+    List<LinkedIssue> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_linked_pull_request(
+    List<LinkedPullRequest> self,
     SseSerializer serializer,
   );
 
@@ -18730,6 +18152,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_model_alias(
+    List<ModelAlias> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_model_label(
+    List<ModelLabel> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_model_price(
+    List<ModelPrice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_opt_String(List<String?> self, SseSerializer serializer);
 
   @protected
@@ -18739,20 +18179,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_opt_box_autoadd_bridge_line_count(
-    List<BridgeLineCount?> self,
+  void sse_encode_list_opt_box_autoadd_line_count(
+    List<LineCount?> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pressure_warning(
+    List<PressureWarning> self,
     SseSerializer serializer,
   );
 
   @protected
   void sse_encode_list_prim_f_64_strict(
     Float64List self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_prim_i_64_strict(
-    Int64List self,
     SseSerializer serializer,
   );
 
@@ -18772,8 +18212,167 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_record_string_u_64(
-    List<(String, BigInt)> self,
+  void sse_encode_list_project_script_config(
+    List<ProjectScriptConfig> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_provider_label(
+    List<ProviderLabel> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_provider_update(
+    List<ProviderUpdate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pull_request_artifact(
+    List<PullRequestArtifact> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pull_request_at(
+    List<PullRequestAt> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pull_request_check(
+    List<PullRequestCheck> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pull_request_label(
+    List<PullRequestLabel> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pull_request_summary(
+    List<PullRequestSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_reaction(List<Reaction> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_record_string_casted_primitive_u_64(
+    List<(String, int)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_reset_credit_option(
+    List<ResetCreditOption> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_saved_limit_source(
+    List<SavedLimitSource> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_stack_layer(
+    List<StackLayer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_task_project(
+    List<TaskProject> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_thread_comment(
+    List<ThreadComment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_timeline_event(
+    List<TimelineEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_usage_bucket(
+    List<UsageBucket> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_webhook_delivery(
+    List<WebhookDelivery> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_webhook_filter(
+    List<WebhookFilter> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_workflow_problem(
+    List<WorkflowProblem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_workflow_run_summary(
+    List<WorkflowRunSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_workflow_step_entry(
+    List<WorkflowStepEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_model_alias(ModelAlias self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_model_label(ModelLabel self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_model_price(ModelPrice self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_CastedPrimitive_i_64(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_CastedPrimitive_u_64(int? self, SseSerializer serializer);
+
+  @protected
+  void
+  sse_encode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownLines(
+    String? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownName(
+    String? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
+    String? self,
     SseSerializer serializer,
   );
 
@@ -18789,6 +18388,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_branch_naming_mode(
+    BranchNamingMode? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_branch_pull_request(
+    BranchPullRequest? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_bridge_actor(
@@ -18893,18 +18504,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_branch_naming_mode(
-    BridgeBranchNamingMode? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_branch_pull_request(
-    BridgeBranchPullRequest? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_browser_download(
     BridgeBrowserDownload? self,
     SseSerializer serializer,
@@ -18919,12 +18518,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_capability_edit(
     BridgeCapabilityEdit? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_category_cost(
-    BridgeCategoryCost? self,
     SseSerializer serializer,
   );
 
@@ -19031,12 +18624,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_default_merge_method(
-    BridgeDefaultMergeMethod? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_delivery(
     BridgeDelivery? self,
     SseSerializer serializer,
@@ -19079,12 +18666,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_external_usage(
-    BridgeExternalUsage? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_field_kind(
     BridgeFieldKind? self,
     SseSerializer serializer,
@@ -19111,12 +18692,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_follows(
     BridgeFollows? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_git_hub_repository(
-    BridgeGitHubRepository? self,
     SseSerializer serializer,
   );
 
@@ -19205,12 +18780,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_keep_when(
-    BridgeKeepWhen? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_known_agents(
     BridgeKnownAgents? self,
     SseSerializer serializer,
@@ -19243,24 +18812,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_limit_pause(
     BridgeLimitPause? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_limit_source(
-    BridgeLimitSource? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_limits_account(
-    BridgeLimitsAccount? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_line_count(
-    BridgeLineCount? self,
     SseSerializer serializer,
   );
 
@@ -19415,12 +18966,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_provider_install(
-    BridgeProviderInstall? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_provider_problem(
     BridgeProviderProblem? self,
     SseSerializer serializer,
@@ -19429,30 +18974,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_provider_sign_in(
     BridgeProviderSignIn? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_provider_update(
-    BridgeProviderUpdate? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_pull_request_abilities(
-    BridgePullRequestAbilities? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_pull_request_stack(
-    BridgePullRequestStack? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_pull_request_summary(
-    BridgePullRequestSummary? self,
     SseSerializer serializer,
   );
 
@@ -19469,12 +18990,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_read_problem(
-    BridgeReadProblem? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_regroup(
     BridgeRegroup? self,
     SseSerializer serializer,
@@ -19483,12 +18998,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_request(
     BridgeRequest? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_reset_credits(
-    BridgeResetCredits? self,
     SseSerializer serializer,
   );
 
@@ -19565,18 +19074,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_setup_need(
-    BridgeSetupNeed? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_setup_offer(
-    BridgeSetupOffer? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_setup_script(
     BridgeSetupScript? self,
     SseSerializer serializer,
@@ -19639,12 +19136,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_subagent_ask(
     BridgeSubagentAsk? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_task_destination(
-    BridgeTaskDestination? self,
     SseSerializer serializer,
   );
 
@@ -19775,14 +19266,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_worktree_submodules(
-    BridgeWorktreeSubmodules? self,
+  void sse_encode_opt_box_autoadd_category_cost(
+    CategoryCost? self,
     SseSerializer serializer,
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_writing_mode(
-    BridgeWritingMode? self,
+  void sse_encode_opt_box_autoadd_default_merge_method(
+    DefaultMergeMethod? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_external_usage(
+    ExternalUsage? self,
     SseSerializer serializer,
   );
 
@@ -19790,8 +19287,92 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_opt_box_autoadd_i_64(
-    PlatformInt64? self,
+  void sse_encode_opt_box_autoadd_git_hub_repository(
+    GitHubRepository? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_keep_when(
+    KeepWhen? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_limit_source(
+    LimitSource? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_limits_account(
+    LimitsAccount? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_line_count(
+    LineCount? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_provider_install(
+    ProviderInstall? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_provider_update(
+    ProviderUpdate? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pull_request_abilities(
+    PullRequestAbilities? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pull_request_stack(
+    PullRequestStack? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_pull_request_summary(
+    PullRequestSummary? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_read_problem(
+    ReadProblem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_reset_credits(
+    ResetCredits? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_setup_need(
+    SetupNeed? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_setup_offer(
+    SetupOffer? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_task_destination(
+    TaskDestination? self,
     SseSerializer serializer,
   );
 
@@ -19805,23 +19386,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_worktree_submodules(
+    WorktreeSubmodules? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_writing_mode(
+    WritingMode? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_bridge_capability_text(
     List<BridgeCapabilityText>? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_list_bridge_linked_issue(
-    List<BridgeLinkedIssue>? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_list_bridge_linked_pull_request(
-    List<BridgeLinkedPullRequest>? self,
     SseSerializer serializer,
   );
 
@@ -19838,30 +19419,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_list_bridge_project_action(
-    List<BridgeProjectAction>? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_list_bridge_pull_request_label(
-    List<BridgePullRequestLabel>? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_list_bridge_reaction(
-    List<BridgeReaction>? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_list_bridge_reset_credit_option(
-    List<BridgeResetCreditOption>? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_list_bridge_snooze_preset(
     List<BridgeSnoozePreset>? self,
     SseSerializer serializer,
@@ -19874,8 +19431,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_list_bridge_webhook_filter(
-    List<BridgeWebhookFilter>? self,
+  void sse_encode_opt_list_linked_issue(
+    List<LinkedIssue>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_linked_pull_request(
+    List<LinkedPullRequest>? self,
     SseSerializer serializer,
   );
 
@@ -19892,10 +19455,205 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_record_string_u_64(
-    (String, BigInt) self,
+  void sse_encode_opt_list_project_script_config(
+    List<ProjectScriptConfig>? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_list_pull_request_label(
+    List<PullRequestLabel>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_reaction(
+    List<Reaction>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_reset_credit_option(
+    List<ResetCreditOption>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_webhook_filter(
+    List<WebhookFilter>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pressure_kind(PressureKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pressure_warning(
+    PressureWarning self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_project_file_status(
+    ProjectFileStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_project_script_config(
+    ProjectScriptConfig self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_install(
+    ProviderInstall self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_label(ProviderLabel self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_provider_update(
+    ProviderUpdate self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_abilities(
+    PullRequestAbilities self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_activity(
+    PullRequestActivity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_artifact(
+    PullRequestArtifact self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_artifacts(
+    PullRequestArtifacts self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_at(PullRequestAt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pull_request_check(
+    PullRequestCheck self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_edit(
+    PullRequestEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_key(
+    PullRequestKey self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_label(
+    PullRequestLabel self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_stack(
+    PullRequestStack self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pull_request_summary(
+    PullRequestSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reaction(Reaction self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_read_problem(ReadProblem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_record_string_casted_primitive_u_64(
+    (String, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reset_credit_option(
+    ResetCreditOption self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reset_credit_use(
+    ResetCreditUse self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reset_credits(ResetCredits self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_resolved_pull_request(
+    ResolvedPullRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_review_verdict(ReviewVerdict self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_saved_limit_source(
+    SavedLimitSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_setup_need(SetupNeed self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_setup_offer(SetupOffer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_snooze_day(SnoozeDay self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stack_layer(StackLayer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_task_destination(
+    TaskDestination self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_task_project(TaskProject self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_thread_comment(ThreadComment self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_timeline_event(TimelineEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_token_split(TokenSplit self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
@@ -19913,7 +19671,61 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
+  void sse_encode_update_state(UpdateState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_usage_bucket(UsageBucket self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_usage_period(UsagePeriod self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_usage_prices(UsagePrices self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_usage_read(UsageRead self, SseSerializer serializer);
+
+  @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_webhook_delivery(
+    WebhookDelivery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_webhook_filter(WebhookFilter self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_workflow_problem(
+    WorkflowProblem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_workflow_run_summary(
+    WorkflowRunSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_workflow_step_entry(
+    WorkflowStepEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_workflow_write(WorkflowWrite self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_worktree_submodules(
+    WorktreeSubmodules self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_writing_mode(WritingMode self, SseSerializer serializer);
 }
 
 // Section: wire_class

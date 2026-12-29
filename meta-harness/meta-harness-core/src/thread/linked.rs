@@ -17,6 +17,7 @@ use super::{CommandOutputFrame, CommandOutputKind, Snapshot, State, Thread, Thre
 use super::{Projection, Turn};
 use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::event::{AgentEvent, ItemId};
+use crate::git::{optional, text};
 use crate::t3::{Client, Failure, Subscription, size, unfinished};
 use crate::util::{json_size, lock};
 
@@ -445,7 +446,7 @@ impl Reader {
     }
 
     fn title(&self) -> String {
-        text_at(&self.state.projection.thread, "title").unwrap_or_default()
+        optional(&self.state.projection.thread["title"]).unwrap_or_default()
     }
 
     fn earlier(&self) -> EarlierTurns {
@@ -480,7 +481,7 @@ impl Reader {
         let latest = message["latestLocalTurnOrdinal"].as_u64();
         self.window = Window {
             read: true,
-            hash: text_at(message, "snapshotHash"),
+            hash: optional(&message["snapshotHash"]),
             cursor: next_cursor(message, "historyCursor"),
             floor: lowest(self.state.projection.turn_items.iter())
                 .or(latest.map(|latest| latest + 1))
@@ -501,7 +502,7 @@ impl Reader {
         }
         self.window.hash = None;
         let event = &message["event"];
-        let kind = text_at(event, "type").unwrap_or_default();
+        let kind = text(&event["type"]);
         let id = event["payload"]["id"].clone();
         let name = id.as_str().unwrap_or_default();
         let unloaded = self.unloaded(event);
@@ -639,7 +640,7 @@ impl Reader {
             .turn_items
             .iter()
             .filter(|item| pending(projection, item).is_some())
-            .filter_map(|item| text_at(item, "id"))
+            .filter_map(|item| optional(&item["id"]))
             .collect();
         let stays = projection.fixed_weight() + self.texts().map(String::len).sum::<usize>();
         let room = self.limits.bytes.saturating_sub(stays) / 4 * 3;
@@ -693,7 +694,7 @@ impl Reader {
     fn oldest(&self) -> Option<String> {
         self.missing().cloned().or_else(|| {
             let mut held = self.state.projection.items();
-            held.find_map(|item| text_at(item, "id").filter(|id| self.wanted.contains(id)))
+            held.find_map(|item| optional(&item["id"]).filter(|id| self.wanted.contains(id)))
         })
     }
 
@@ -706,7 +707,7 @@ impl Reader {
 
     fn settle(&mut self) {
         let mut held = self.state.projection.items();
-        let first = held.find_map(|item| text_at(item, "id"));
+        let first = held.find_map(|item| optional(&item["id"]));
         self.wanted = first.into_iter().collect();
     }
 
@@ -825,13 +826,9 @@ fn attended(state: &mut State) -> backlog::Receiver<ThreadEvent> {
     receiver
 }
 
-fn text_at(value: &Value, key: &str) -> Option<String> {
-    value[key].as_str().map(str::to_owned)
-}
-
 fn next_cursor(message: &Value, key: &str) -> Option<String> {
     (message["hasMoreHistory"] == true)
-        .then(|| text_at(message, key))
+        .then(|| optional(&message[key]))
         .flatten()
 }
 
@@ -868,7 +865,7 @@ fn failure_of(told: Option<Failure>) -> LinkedThreadFailure {
         .flatten()
         .unwrap_or(LinkedThreadProblem::Unknown);
     LinkedThreadFailure {
-        label: text_at(&error, "label"),
+        label: optional(&error["label"]),
         ..failure(problem, message)
     }
 }

@@ -26,8 +26,10 @@ mod providers;
 pub mod relay;
 pub mod release;
 pub mod remote;
+mod requests;
 mod review;
 mod service;
+mod shown;
 mod statistics;
 mod store;
 mod t3;
@@ -146,10 +148,10 @@ pub use service::undo::{check_databases, settle, undo};
 pub use service::{
     CONNECTION_FILE, Service, ServiceConfig, Trial, UpdateSteps, Updates, default_home,
 };
+pub use shown::{ShownLines, ShownName, ShownText};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, running_t3, t3_version};
 pub(crate) use thread::Thread;
-pub(crate) use thread::files;
 pub use thread::files::{
     AssetPart, ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media,
     Span,
@@ -189,4 +191,37 @@ pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
     static SPAWNING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _alone = util::lock(&SPAWNING);
     spawn()
+}
+
+pub mod shared_types {
+    pub use crate::git::{
+        ArtifactPage, BranchCommit, BranchCommits, BranchPullRequest, FileEntry, GitAction,
+        GitHubRepository, GitHubRepositoryLookup, IssueComment, IssueEdit, IssueEvent,
+        IssueLinkedPullRequest, IssueRef, IssueScope, IssueSummary, IssueThread, IssueTracker,
+        LineCount, LinkedIssue, LinkedPullRequest, PullRequestAbilities, PullRequestActivity,
+        PullRequestArtifact, PullRequestArtifacts, PullRequestAt, PullRequestCheck,
+        PullRequestEdit, PullRequestKey, PullRequestLabel, PullRequestStack, PullRequestSummary,
+        Reaction, ReadProblem, ResolvedPullRequest, ReviewVerdict, StackLayer, ThreadComment,
+        TimelineEvent,
+    };
+    pub use crate::host::limit_sources::{LimitSource, LimitSourceKind, SavedLimitSource};
+    pub use crate::host::notices::{ForceStop, ForceStopEnd, PressureKind, PressureWarning};
+    pub use crate::host::project_settings::{ProjectFileStatus, ProjectScriptConfig};
+    pub use crate::host::provider_labels::{ModelLabel, ProviderLabel};
+    pub use crate::host::provider_setup::{InstallPhase, ProviderInstall};
+    pub use crate::host::provider_status::{SetupNeed, SetupOffer};
+    pub use crate::host::provider_update::{ProviderUpdate, UpdateState};
+    pub use crate::host::scheduled_tasks::{
+        FilterTest, TaskDestination, TaskProject, WebhookDelivery, WebhookFilter,
+    };
+    pub use crate::host::usage::{
+        CategoryCost, ExternalUsage, LimitsAccount, ModelAlias, ModelPrice, ResetCreditOption,
+        ResetCreditUse, ResetCredits, TokenSplit, UsageBucket, UsagePeriod, UsagePrices, UsageRead,
+    };
+    pub use crate::host::workflows::{
+        WorkflowProblem, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite,
+    };
+    pub use crate::host_settings::{
+        BranchNamingMode, DefaultMergeMethod, KeepWhen, SnoozeDay, WorktreeSubmodules, WritingMode,
+    };
 }

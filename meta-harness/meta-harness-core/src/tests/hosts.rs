@@ -159,6 +159,20 @@ fn a_store_that_an_earlier_version_made_and_main_completed_is_known() {
     }
 }
 
+#[test]
+fn the_remote_port_is_kept_until_remote_access_is_turned_off() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    let kept = |port| {
+        hosts::set_remote_port(&db, port).unwrap();
+        hosts::remote_port(&db).unwrap()
+    };
+    assert_eq!(kept(Some(4100)), Some(4100));
+    assert_eq!(kept(Some(4200)), Some(4200));
+    assert_eq!(kept(None), None);
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn host_listing_uses_the_verified_t3_even_when_path_differs() {

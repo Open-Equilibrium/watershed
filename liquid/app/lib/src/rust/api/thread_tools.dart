@@ -152,7 +152,7 @@ class BridgeServerTools {
   final String server;
   final List<BridgeServerTool> tools;
   final bool signsIn;
-  final PlatformInt64 seenMs;
+  final int seenMs;
 
   const BridgeServerTools({
     required this.server,
@@ -182,8 +182,8 @@ class BridgeServerVersion {
   final String current;
   final String? latest;
   final bool newer;
-  final PlatformInt64? releasedMs;
-  final PlatformInt64? checkedMs;
+  final int? releasedMs;
+  final int? checkedMs;
   final String? error;
 
   const BridgeServerVersion({

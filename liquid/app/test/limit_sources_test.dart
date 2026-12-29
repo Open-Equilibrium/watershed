@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/secret_box.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/settings/limit_sources_section.dart';
 
 import 'fake_backend.dart';
@@ -13,7 +13,7 @@ void main() {
 
   Future<void> show(
     WidgetTester tester, {
-    List<BridgeSavedLimitSource> saved = const [],
+    List<SavedLimitSource> saved = const [],
   }) {
     host = FakeAgentHost()..savedLimitSources.addAll(saved);
     return pumpApp(
@@ -91,7 +91,7 @@ void main() {
     await show(
       tester,
       saved: const [
-        BridgeSavedLimitSource(
+        SavedLimitSource(
           id: 'team',
           kind: .cliProxy,
           label: 'Team hub',

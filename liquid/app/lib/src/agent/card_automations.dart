@@ -37,8 +37,7 @@ String _everyLabel(int ms) => ms % 60000 == 0
     ? 'Every ${ms ~/ 60000} min'
     : 'Every ${(ms / 1000).round()} sec';
 
-String _daysLabel(Iterable<BigInt> weekdays) {
-  final days = [for (final day in weekdays) day.toInt()];
+String _daysLabel(List<int> days) {
   if (days.isEmpty) return 'Daily';
   if (days.length == 5 && days.every((day) => day >= 1 && day <= 5)) {
     return 'Weekdays';

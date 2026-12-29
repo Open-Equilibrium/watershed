@@ -242,7 +242,7 @@ async fn usage_limit_sources_added_at_once_or_again_keep_one_entry_each() {
         let known = saved(&client).await.unwrap();
         let known: Vec<_> = known
             .iter()
-            .map(|source| (source.id.as_str(), source.url.as_str()))
+            .map(|source| (source.id.as_str(), &*source.url))
             .collect();
         assert_eq!(
             known,

@@ -1,7 +1,7 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use liquid_channel::{
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::channel::{Caller, Who, stopped};
 use crate::life::Life;
-use crate::state::Door;
+use crate::state::{Door, locked};
 use crate::turns::Turns;
 
 const RENDER_FLAG: &str = "--render-app";
@@ -174,14 +174,10 @@ struct Ended<'a>(&'a Mutex<Child>, &'a AtomicBool);
 impl Drop for Ended<'_> {
     fn drop(&mut self) {
         self.1.store(true, Ordering::SeqCst);
-        let mut child = held(self.0);
+        let mut child = locked(self.0);
         let _ = child.kill();
         let _ = child.wait();
     }
-}
-
-fn held(child: &Mutex<Child>) -> MutexGuard<'_, Child> {
-    child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn talk(
@@ -229,7 +225,7 @@ pub(crate) fn picture(
         scope.spawn(|| {
             while !ended.load(Ordering::SeqCst) {
                 if cut() {
-                    let _ = held(&child).kill();
+                    let _ = locked(&child).kill();
                     return;
                 }
                 std::thread::sleep(Duration::from_millis(20));

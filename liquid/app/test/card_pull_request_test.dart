@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
@@ -15,7 +15,7 @@ void main() {
       session: FakeSession()
         ..gitBackend = FakeGit(
           status: gitStatusOf(
-            pullRequest: const BridgeBranchPullRequest(
+            pullRequest: const BranchPullRequest(
               number: 7,
               title: 'Add a feature',
               url: 'https://github.com/o/r/pull/7',
@@ -41,7 +41,7 @@ void main() {
       session: FakeSession()
         ..gitBackend = FakeGit(
           status: gitStatusOf(
-            pullRequest: BridgeBranchPullRequest(
+            pullRequest: BranchPullRequest(
               number: 7,
               title: 'Add a feature',
               url: link.pullRequest.url,

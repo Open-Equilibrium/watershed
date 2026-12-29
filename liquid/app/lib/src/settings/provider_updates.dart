@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/host_notices.dart';
 import '../rust/api/host_settings.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/host_notices.dart';
 import '../session/update_rows.dart';
@@ -17,7 +17,7 @@ class const ProviderUpdateLine({
   required final HostNotices notices,
   required final String? address,
   required final HostBackend host,
-  required final BridgeProviderUpdate update,
+  required final ProviderUpdate update,
   required final Future<void> Function() onDone,
 }) extends StatelessWidget {
   Future<void> _update() async {

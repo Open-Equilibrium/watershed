@@ -1,27 +1,6 @@
 use crate::api::session::{AgentHost, run};
 use crate::mirror::Mirror;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWorkflowRun {
-    pub run_id: String,
-    pub workflow: String,
-    pub title: String,
-    pub status: String,
-    pub detail: Option<String>,
-    pub started: String,
-    pub updated: String,
-    pub ended: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWorkflowStep {
-    pub name: String,
-    pub kind: String,
-    pub status: String,
-    pub attempts: i64,
-    pub detail: Option<String>,
-    pub ahead: Option<u32>,
-}
+use meta_harness_core::{WorkflowProblem, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWorkflowChoice {
@@ -42,29 +21,17 @@ pub struct BridgeWorkflowQuestion {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWorkflowInbox {
-    pub runs: Vec<BridgeWorkflowRun>,
+    pub runs: Vec<WorkflowRunSummary>,
     pub questions: Vec<BridgeWorkflowQuestion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWorkflowDetail {
-    pub run: BridgeWorkflowRun,
-    pub steps: Vec<BridgeWorkflowStep>,
+    pub run: WorkflowRunSummary,
+    pub steps: Vec<WorkflowStepEntry>,
     pub questions: Vec<BridgeWorkflowQuestion>,
     pub resumes_at: Option<String>,
     pub retired: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWorkflowProblem {
-    pub message: String,
-    pub line: Option<u32>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWorkflowWrite {
-    pub changed: bool,
-    pub problems: Vec<BridgeWorkflowProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +40,7 @@ pub struct BridgeWorkflowFile {
     pub shown_name: String,
     pub source: String,
     pub workflows: Vec<String>,
-    pub problems: Vec<BridgeWorkflowProblem>,
+    pub problems: Vec<WorkflowProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +48,7 @@ pub struct BridgeWorkflowDefinitions {
     pub directory: String,
     pub single: bool,
     pub files: Vec<BridgeWorkflowFile>,
-    pub problems: Vec<BridgeWorkflowProblem>,
+    pub problems: Vec<WorkflowProblem>,
 }
 
 impl AgentHost {
@@ -121,11 +88,11 @@ impl AgentHost {
         &self,
         name: String,
         source: String,
-    ) -> Result<BridgeWorkflowWrite, String> {
-        run(self.host.save_workflow_definition(&name, &source)).map(Mirror::mirror)
+    ) -> Result<WorkflowWrite, String> {
+        run(self.host.save_workflow_definition(&name, &source))
     }
 
-    pub fn delete_workflow_definition(&self, name: String) -> Result<BridgeWorkflowWrite, String> {
-        run(self.host.delete_workflow_definition(&name)).map(Mirror::mirror)
+    pub fn delete_workflow_definition(&self, name: String) -> Result<WorkflowWrite, String> {
+        run(self.host.delete_workflow_definition(&name))
     }
 }

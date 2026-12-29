@@ -1,4 +1,4 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 use flutter_rust_bridge::frb;
 use liquid_core::{ImportProgress, Imported, Origin, Permission, TableImport};
@@ -10,6 +10,7 @@ use super::workspace::BridgeApplied;
 use crate::given::given;
 use crate::import::table_files;
 use crate::mirror::Mirror;
+use crate::state::locked;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeImportPlace {
@@ -234,7 +235,7 @@ impl LiquidWorkspace {
     ) -> Result<BridgeImportCheck, String> {
         let place = place.map(|place| place.to_core()).transpose()?;
         let (choices, region) = (choices.to_core()?, region.mirror());
-        let mut import = files.import.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut import = locked(&files.import);
         self.ask(|w| w.check_import(&mut import, place.as_ref(), &choices, &region))
             .map(Mirror::mirror)
     }
@@ -249,7 +250,7 @@ impl LiquidWorkspace {
     ) -> Result<BridgeImportedTables, String> {
         let place = place.map(|place| place.to_core()).transpose()?;
         let (choices, region) = (choices.to_core()?, region.mirror());
-        let mut import = files.import.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut import = locked(&files.import);
         self.change_with(|workspace, owner| {
             let imported = workspace.import_tables(
                 (owner.clone(), Origin::Ui),

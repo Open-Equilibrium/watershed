@@ -23,14 +23,6 @@ use crate::service::listener::in_tailscale;
 use crate::util::{TIMEOUT, json_size, lock};
 
 pub(crate) mod account;
-macro_rules! calls {
-    ($($method:ident($($arg:ident: $ty:ty),*) -> $out:ty => $call:expr;)*) => {
-        $(pub async fn $method(&self, $($arg: $ty),*) -> Result<$out, String> {
-            self.call($call).await
-        })*
-    };
-}
-
 mod calls;
 mod device_calls;
 mod handles;
@@ -375,7 +367,10 @@ impl Host {
         }
     }
 
-    async fn call<T: DeserializeOwned>(&self, call: Call) -> Result<T, String> {
+    pub(crate) async fn call<T: DeserializeOwned>(
+        &self,
+        call: impl Into<Call>,
+    ) -> Result<T, String> {
         let link = self.link().await?;
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (answer, answered) = oneshot::channel();
@@ -385,7 +380,7 @@ impl Host {
             Waiter::Call(answer),
             &api::Request::Call {
                 id,
-                call: Box::new(call),
+                call: Box::new(call.into()),
             },
         )?;
         let _waiter = WaiterGuard { link, id };
@@ -577,16 +572,20 @@ fn refusal(response: &Response<Option<Vec<u8>>>) -> String {
     }
 }
 
-fn frame(request: &api::Request) -> Message {
-    Message::Text(
-        serde_json::to_string(request)
-            .expect("requests serialize")
-            .into(),
-    )
+fn frame(request: &api::Request) -> Result<Message, String> {
+    let text = serde_json::to_string(request)
+        .map_err(|error| format!("The request cannot be sent: {error}."))?;
+    Ok(Message::Text(text.into()))
+}
+
+fn tell(out: &mpsc::UnboundedSender<Message>, request: &api::Request) {
+    if let Ok(message) = frame(request) {
+        let _ = out.send(message);
+    }
 }
 
 fn send(link: &Link, id: u64, waiter: Waiter, request: &api::Request) -> Result<(), String> {
-    let message = frame(request);
+    let message = frame(request)?;
     let mut waiters = lock(&link.waiters);
     let waiters = waiters
         .as_mut()
@@ -639,10 +638,8 @@ fn deliver(
                     drop(failed.send(BEHIND.to_owned()));
                 }
                 if let Some(out) = out.upgrade() {
-                    let _ = out.send(frame(&api::Request::Cancel {
-                        cancel: id,
-                        behind: true,
-                    }));
+                    let behind = true;
+                    tell(&out, &api::Request::Cancel { cancel: id, behind });
                 }
             }
         }
@@ -683,10 +680,7 @@ impl<T: DeserializeOwned> Stream<T> {
             };
         };
         if self.credited {
-            let _ = self
-                .link
-                .out
-                .send(frame(&api::Request::Credit { credit: self.id }));
+            tell(&self.link.out, &api::Request::Credit { credit: self.id });
         }
         serde_json::from_value(value)
             .map(Some)
@@ -700,10 +694,8 @@ impl<T> Drop for Stream<T> {
             .as_mut()
             .is_some_and(|w| w.remove(&self.id).is_some());
         if open {
-            let _ = self.link.out.send(frame(&api::Request::Cancel {
-                cancel: self.id,
-                behind: false,
-            }));
+            let (cancel, behind) = (self.id, false);
+            tell(&self.link.out, &api::Request::Cancel { cancel, behind });
         }
     }
 }

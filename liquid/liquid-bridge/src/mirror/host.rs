@@ -1,23 +1,17 @@
 use meta_harness_core::{
-    AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind,
-    BranchNamingMode, CategoryCost, Change, ContentMatch, ContentSearch, DefaultMergeMethod,
-    Delivery, Difference, Direction, ExternalUsage, FileContents, FilterTest, HandoffOption,
-    HostProject, HostSettings, HostSettingsPatch, KeepWhen, LimitSource, LimitSourceKind,
-    LimitsAccount, Listing, Mention, ModelAlias, ModelFallback, ModelPrice, Permissions,
-    ProjectChoice, ProjectFile, ProjectFileStatus, ProjectScriptConfig, ProjectSettings,
-    ProjectSettingsPatch, ProviderLimits, ResetCreditOption, ResetCreditUse, ResetCredits,
-    Retention, SavedLimitSource, Schedule, ScheduleKind, ScheduledTask, Secret, SettleAfter,
-    SnoozeDay, SnoozePreset, Span, TaskDestination, TaskProject, TaskSetup, TaskWorkspace,
-    TokenSplit, UnfinishedMove, UsageAccessRequest, UsageBucket, UsageLimits, UsagePeriod,
-    UsagePrices, UsageRead, UsageSource, UsageSummary, WebhookDelivery, WebhookFilter,
-    WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice, WorkflowDefinitions,
-    WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion, WorkflowRunDetail,
-    WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules, WritingMode,
+    AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind, Change,
+    ContentMatch, ContentSearch, Delivery, Difference, Direction, FileContents, HandoffOption,
+    HostProject, HostSettings, HostSettingsPatch, Listing, Mention, ModelFallback, Permissions,
+    ProjectChoice, ProjectFile, ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention,
+    Schedule, ScheduleKind, ScheduledTask, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span,
+    TaskSetup, TaskWorkspace, UnfinishedMove, UsageAccessRequest, UsageLimits, UsageSource,
+    UsageSummary, WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice,
+    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail,
     WritingStylePatch,
 };
 
 use super::visible::Visible;
-use super::{Mirror, fitting, from_mirror, mirrors, same_fields, same_kinds};
+use super::{Mirror, fitting, from_mirror, mirrors, same_kinds};
 use crate::api::agents::{
     BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind, BridgeMention,
 };
@@ -31,31 +25,23 @@ use crate::api::handoff::{
     BridgeProjectChoice, BridgeUnfinishedMove,
 };
 use crate::api::host_settings::{
-    BridgeBranchNamingMode, BridgeDefaultMergeMethod, BridgeHostSettings, BridgeHostSettingsPatch,
-    BridgeKeepWhen, BridgeRetention, BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset,
-    BridgeWorktreeSubmodules, BridgeWritingMode,
+    BridgeHostSettings, BridgeHostSettingsPatch, BridgeRetention, BridgeSnoozeKind,
+    BridgeSnoozePreset,
 };
 use crate::api::project_settings::{
-    BridgeProjectAction, BridgeProjectFile, BridgeProjectFileStatus, BridgeProjectSettings,
-    BridgeProjectSettingsPatch,
+    BridgeProjectFile, BridgeProjectSettings, BridgeProjectSettingsPatch,
 };
 use crate::api::scheduled_tasks::{
-    BridgeFilterTest, BridgeScheduledTask, BridgeTaskDestination, BridgeTaskProject,
-    BridgeTaskSetup, BridgeTaskWorkspace, BridgeWebhookDelivery, BridgeWebhookFilter,
-    BridgeWebhookHeader, BridgeWebhookRequest, BridgeWebhookSettings, BridgeWebhookSignature,
+    BridgeScheduledTask, BridgeTaskSetup, BridgeTaskWorkspace, BridgeWebhookHeader,
+    BridgeWebhookRequest, BridgeWebhookSettings, BridgeWebhookSignature,
 };
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
-    BridgeCategoryCost, BridgeExternalUsage, BridgeLimitSource, BridgeLimitSourceKind,
-    BridgeLimitsAccount, BridgeModelAlias, BridgeModelPrice, BridgeProviderLimits,
-    BridgeResetCreditOption, BridgeResetCreditUse, BridgeResetCredits, BridgeSavedLimitSource,
-    BridgeTokenSplit, BridgeUsageAccessRequest, BridgeUsageBucket, BridgeUsagePeriod,
-    BridgeUsagePrices, BridgeUsageRead, BridgeUsageSource, BridgeUsageSummary,
+    BridgeProviderLimits, BridgeUsageAccessRequest, BridgeUsageSource, BridgeUsageSummary,
 };
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
-    BridgeWorkflowInbox, BridgeWorkflowProblem, BridgeWorkflowQuestion, BridgeWorkflowRun,
-    BridgeWorkflowStep, BridgeWorkflowWrite,
+    BridgeWorkflowInbox, BridgeWorkflowQuestion,
 };
 use crate::convert;
 use crate::given::each;
@@ -66,39 +52,12 @@ same_kinds! {
         Name, Instructions, RoutineAdded, RoutineRemoved, RoutineChanged,
     }
     BridgeAttachmentKind = AttachmentKind { Image, File }
-    BridgeLimitSourceKind = LimitSourceKind { CliProxy, Http }
     BridgeDirection = Direction { Add, Replace, Remove }
-    BridgeWorktreeSubmodules = WorktreeSubmodules { Inherit, Recursive, TopLevel, Skip }
-    BridgeBranchNamingMode = BranchNamingMode { Static, Semantic, Custom }
-    BridgeDefaultMergeMethod = DefaultMergeMethod { LastSelected, Merge, Squash, Rebase }
-    BridgeKeepWhen = KeepWhen { AnyLocalFiles, UncommittedChanges, TrackedChanges }
-    BridgeSnoozeDay = SnoozeDay {
-        Today, Tomorrow, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
-    }
-    BridgeWritingMode = WritingMode { RepoConventions, ConventionalCommits, Custom }
-    BridgeProjectFileStatus = ProjectFileStatus { Missing, Invalid, Valid }
     BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
     BridgeDelivery = Delivery { Queue, SteerOrStart }
-    BridgeTaskDestination = TaskDestination { NewThread, Continue, FreshSession }
-    BridgeFilterTest = FilterTest { Equals, NotEquals, In, StartsWith, Exists }
-    BridgeUsageRead = UsageRead { Provisional, Complete, Refresh }
-}
-
-same_fields! {
-    BridgeUsagePeriod = UsagePeriod {
-        since_day, until_day, time_zone, since_time, until_time,
-    }
-    BridgeModelPrice = ModelPrice { model, input, output, cache_read, cache_write }
-    BridgeModelAlias = ModelAlias { model, counted_as }
-    BridgeProjectAction = ProjectScriptConfig {
-        id, name, command, icon, run_on_worktree_create, wait_for_setup, run_on_settle,
-        stop_on_settle, preview_url, auto_open_preview,
-    }
 }
 
 from_mirror! {
-    BridgeModelPrice => ModelPrice,
-    BridgeModelAlias => ModelAlias,
     BridgeAttachmentKind => AttachmentKind,
     BridgeAttachment => Attachment,
     Attachment => BridgeAttachment,
@@ -153,29 +112,11 @@ mirrors! {
         model: convert::model_choice(&setup.model),
         permissions,
     }
-    (project: TaskProject) -> BridgeTaskProject {
-        id, root, title: project.title.name(), switched_off,
-    }
     (settings: WebhookSettings) -> BridgeWebhookSettings { signature, filters }
     (signature: WebhookSignature) -> BridgeWebhookSignature {
         header: signature.header.name(),
         encoding,
         prefix: signature.prefix.name(),
-    }
-    (filter: WebhookFilter) -> BridgeWebhookFilter {
-        path: filter.path.name(),
-        test,
-        values: filter.values.into_iter().map(Visible::name).collect(),
-    }
-    (delivery: WebhookDelivery) -> BridgeWebhookDelivery {
-        id,
-        received_ms: fitting(delivery.received_ms),
-        method: delivery.method.name(),
-        outcome: delivery.outcome.name(),
-        signature_verified,
-        pending,
-        missing: delivery.missing.into_iter().map(Visible::name).collect(),
-        error: delivery.error.text(),
     }
     (request: WebhookRequest) -> BridgeWebhookRequest {
         delivery,
@@ -225,11 +166,11 @@ mirrors! {
         reason: moved.reason.text(),
     }
     (settings: ProjectSettings) -> BridgeProjectSettings {
-        actions: settings.scripts.mirror(), auto_pull, file,
+        actions: settings.scripts, auto_pull, file,
     }
-    (file: ProjectFile) -> BridgeProjectFile { status, actions: file.scripts.mirror() }
+    (file: ProjectFile) -> BridgeProjectFile { status, actions: file.scripts }
     (patch: BridgeProjectSettingsPatch) -> ProjectSettingsPatch {
-        scripts: patch.actions.mirror(), auto_pull,
+        scripts: patch.actions, auto_pull,
     }
     (fallback: ModelFallback) -> BridgeModelFallback {
         choice: convert::model_choice(&fallback.choice),
@@ -244,7 +185,7 @@ mirrors! {
         },
         keep_pull_requests,
         start_from_remote,
-        writing_mode: settings.writing.mode.mirror(),
+        writing_mode: settings.writing.mode,
         custom_instructions: settings.writing.custom_instructions,
         follow_templates: settings.writing.follow_templates,
         snooze_presets, auto_resume_limited_threads, snooze_limited_threads,
@@ -265,7 +206,7 @@ mirrors! {
         keep_pull_requests,
         start_from_remote,
         writing: WritingStylePatch {
-            mode: patch.writing_mode.mirror(),
+            mode: patch.writing_mode,
             custom_instructions: patch.custom_instructions,
             follow_templates: patch.follow_templates,
         },
@@ -285,66 +226,17 @@ mirrors! {
     (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
         instance, driver: request.driver.name(), name: request.name.name(),
     }
-    (bucket: UsageBucket) -> BridgeUsageBucket {
-        day, hour_start, provider: bucket.provider.name(), model: bucket.model.name(),
-        source_path, split, reasoning, cost_usd, cache_savings_usd, category_cost, fast_cost_usd,
-        ultrafast_cost_usd, speed_premium_usd, records, unpriced_records, unpriced_tokens,
-    }
-    (split: TokenSplit) -> BridgeTokenSplit { uncached, cached, cache_creation, output }
-    (cost: CategoryCost) -> BridgeCategoryCost { input, cache_read, cache_write, output }
     (source: UsageSource) -> BridgeUsageSource {
         host_id, provider: source.provider.name(), shown_path: source.home_path.clone().name(),
         home_path, volume_id, physical_source_id, status, malformed_records, distinct_sessions,
         message: source.message.name(), refreshing,
     }
-    (prices: UsagePrices) -> BridgeUsagePrices { models, aliases }
-    (used: ResetCreditUse) -> BridgeResetCreditUse { outcome, warning: used.warning.text() }
     (limits: ProviderLimits) -> BridgeProviderLimits {
         provider: limits.provider.name(), limits, account: Some(limits.account.mirror()), source,
-    }
-    (source: LimitSource) -> BridgeLimitSource {
-        id, kind, label: source.label.name(), origin, endpoint, failed, account, instance,
-        models,
-    }
-    (source: SavedLimitSource) -> BridgeSavedLimitSource {
-        id, kind, label: source.label.name(), url: source.url.text(), enabled,
-    }
-    (account: LimitsAccount) -> BridgeLimitsAccount {
-        instance, driver: account.driver.name(), name: account.name.name(),
-        email: account.email.name(), plan: account.plan.name(), workspace_id, accent_color,
-        credential_fingerprint, endpoint, checked_at_ms, quiet, zero_spend_cap, external, reset_credits,
-    }
-    (usage: ExternalUsage) -> BridgeExternalUsage {
-        label: usage.label.name(), url, message: usage.message.text(),
-    }
-    (credits: ResetCredits) -> BridgeResetCredits {
-        available, next_expires_at_ms, next_credit_id, options,
-    }
-    (option: ResetCreditOption) -> BridgeResetCreditOption {
-        credit_id, label: option.label.name(), description: option.description.text(), available,
-        expires_at_ms,
     }
     (inbox: WorkflowInbox) -> BridgeWorkflowInbox { runs, questions }
     (detail: WorkflowRunDetail) -> BridgeWorkflowDetail {
         run, steps, questions, resumes_at: detail.resumes_at.name(), retired,
-    }
-    (run: WorkflowRunSummary) -> BridgeWorkflowRun {
-        run_id,
-        workflow: run.workflow.name(),
-        title: run.title.text(),
-        status: run.status.name(),
-        detail: run.detail.text(),
-        started: run.started.name(),
-        updated: run.updated.name(),
-        ended: run.ended.name(),
-    }
-    (step: WorkflowStepEntry) -> BridgeWorkflowStep {
-        name: step.name.text(),
-        kind: step.kind.name(),
-        status: step.status.name(),
-        attempts,
-        detail: step.detail.text(),
-        ahead,
     }
     (question: WorkflowQuestion) -> BridgeWorkflowQuestion {
         run_id, name, title: question.title.text(), choices, asked: question.asked.name(),
@@ -355,8 +247,6 @@ mirrors! {
         description: choice.description.text(),
         require_reason,
     }
-    (problem: WorkflowProblem) -> BridgeWorkflowProblem { message: problem.message.text(), line }
-    (write: WorkflowWrite) -> BridgeWorkflowWrite { changed, problems }
     (file: WorkflowFile) -> BridgeWorkflowFile {
         shown_name: file.name.clone().name(), name, source, workflows: file.workflows.name(),
         problems,
@@ -427,7 +317,7 @@ impl Mirror<BridgeSnoozePreset> for SnoozePreset {
         BridgeSnoozePreset {
             kind,
             minutes,
-            day: day.mirror(),
+            day,
             time,
         }
     }
@@ -440,7 +330,7 @@ impl Mirror<SnoozePreset> for BridgeSnoozePreset {
                 minutes: self.minutes,
             },
             BridgeSnoozeKind::At => SnoozePreset::At {
-                day: self.day.mirror(),
+                day: self.day,
                 time: self.time,
             },
         }

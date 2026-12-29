@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart' as core;
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -23,7 +24,7 @@ class const PullRequestSummary({
   required final GitBackend git,
   required final BridgePullRequestDetail detail,
   required final PullRequestEdit edit,
-  required final BridgePullRequestActivity? activity,
+  required final core.PullRequestActivity? activity,
   required final Future<void> Function() onChanged,
   required final Future<void> Function() onReacted,
 }) extends StatelessWidget {
@@ -55,7 +56,7 @@ class const PullRequestSummary({
             failure: 'Could not save the description',
             write: (text) => git.updatePullRequest(
               detail.number,
-              BridgePullRequestEdit(body: text),
+              core.PullRequestEdit(body: text),
             ),
             onSaved: onChanged,
             shown: detail.body.trim().isEmpty

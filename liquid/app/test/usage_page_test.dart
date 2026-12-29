@@ -13,6 +13,7 @@ import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
@@ -82,7 +83,7 @@ void main() {
     BridgeUsageSummary? followUp,
     List<BridgeProviderLimits> limits = const [],
     Map<String, Object> failures = const {},
-    BridgeUsagePrices? prices,
+    UsagePrices? prices,
   }) async {
     final host = FakeAgentHost()..limitsList = limits;
     host.failures.addAll(failures);
@@ -721,8 +722,8 @@ void main() {
     final host = await pumpPage(
       tester,
       summary: _twoProviders(),
-      prices: const BridgeUsagePrices(
-        models: [BridgeModelPrice(model: 'opus', input: 1, output: 2)],
+      prices: const UsagePrices(
+        models: [ModelPrice(model: 'opus', input: 1, output: 2)],
         aliases: [],
       ),
     );

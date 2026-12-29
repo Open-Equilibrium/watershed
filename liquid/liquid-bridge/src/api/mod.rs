@@ -43,6 +43,7 @@ pub mod scheduled_tasks;
 pub mod section;
 pub mod session;
 pub mod several_rows;
+pub mod shown;
 pub mod skills;
 pub mod source;
 pub mod table_files;

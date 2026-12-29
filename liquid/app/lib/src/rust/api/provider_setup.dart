@@ -4,21 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `provider_setup_with`
-
-enum BridgeInstallPhase {
-  idle,
-  downloading,
-  extracting,
-  verifying,
-  succeeded,
-  failed,
-  cancelled,
-}
 
 class BridgeNewProvider {
   final String instance;
@@ -57,43 +48,8 @@ class BridgeNewProvider {
 
 enum BridgePastedBack { code, address }
 
-class BridgeProviderInstall {
-  final BridgeInstallPhase phase;
-  final String? operation;
-  final PlatformInt64 downloadedBytes;
-  final PlatformInt64? totalBytes;
-  final String? message;
-
-  const BridgeProviderInstall({
-    required this.phase,
-    this.operation,
-    required this.downloadedBytes,
-    this.totalBytes,
-    this.message,
-  });
-
-  @override
-  int get hashCode =>
-      phase.hashCode ^
-      operation.hashCode ^
-      downloadedBytes.hashCode ^
-      totalBytes.hashCode ^
-      message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeProviderInstall &&
-          runtimeType == other.runtimeType &&
-          phase == other.phase &&
-          operation == other.operation &&
-          downloadedBytes == other.downloadedBytes &&
-          totalBytes == other.totalBytes &&
-          message == other.message;
-}
-
 class BridgeProviderSetup {
-  final BridgeProviderInstall? install;
+  final ProviderInstall? install;
   final BridgeProviderSignIn? signIn;
 
   const BridgeProviderSetup({this.install, this.signIn});
@@ -143,59 +99,6 @@ class BridgeProviderSignIn {
           message == other.message &&
           methods == other.methods &&
           step == other.step;
-}
-
-enum BridgeSetupNeed { install, signIn }
-
-class BridgeSetupOffer {
-  final bool installed;
-  final bool signedIn;
-  final bool canInstall;
-  final bool canSignIn;
-  final BridgeSetupNeed? missing;
-  final String? installCommand;
-  final String? signInCommand;
-  final String? docs;
-  final bool canSignOut;
-
-  const BridgeSetupOffer({
-    required this.installed,
-    required this.signedIn,
-    required this.canInstall,
-    required this.canSignIn,
-    this.missing,
-    this.installCommand,
-    this.signInCommand,
-    this.docs,
-    required this.canSignOut,
-  });
-
-  @override
-  int get hashCode =>
-      installed.hashCode ^
-      signedIn.hashCode ^
-      canInstall.hashCode ^
-      canSignIn.hashCode ^
-      missing.hashCode ^
-      installCommand.hashCode ^
-      signInCommand.hashCode ^
-      docs.hashCode ^
-      canSignOut.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSetupOffer &&
-          runtimeType == other.runtimeType &&
-          installed == other.installed &&
-          signedIn == other.signedIn &&
-          canInstall == other.canInstall &&
-          canSignIn == other.canSignIn &&
-          missing == other.missing &&
-          installCommand == other.installCommand &&
-          signInCommand == other.signInCommand &&
-          docs == other.docs &&
-          canSignOut == other.canSignOut;
 }
 
 class BridgeSignInCode {

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/update_all_dialog.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
@@ -28,7 +29,7 @@ class _Cli(final String driver, final String instance, final String name) {
   int version = 1;
   int latest = 1;
   bool enabled = true;
-  BridgeUpdateState state = .idle;
+  UpdateState state = .idle;
   int? at;
   final asked = <Completer<void>>[];
 
@@ -36,7 +37,7 @@ class _Cli(final String driver, final String instance, final String name) {
   bool get behind => version < latest;
   (String, int, int) get group => (driver, version, latest);
 
-  BridgeProviderUpdate get report => BridgeProviderUpdate(
+  ProviderUpdate get report => ProviderUpdate(
     instance: instance,
     driver: driver,
     name: name,

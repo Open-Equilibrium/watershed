@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart' as core;
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -42,11 +43,11 @@ class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
   int? _open;
   var _reads = 0;
   DateTime? _readAt;
-  BridgePullRequestArtifacts? _read;
+  core.PullRequestArtifacts? _read;
   Object? _error;
 
-  BridgeArtifactPage get _place =>
-      BridgeArtifactPage(number: widget.number, head: widget.head, page: _page);
+  core.ArtifactPage get _place =>
+      core.ArtifactPage(number: widget.number, head: widget.head, page: _page);
 
   @override
   void initState() {
@@ -85,7 +86,7 @@ class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
 
   Future<void> _refresh() async {
     final read = ++_reads;
-    BridgePullRequestArtifacts? found;
+    core.PullRequestArtifacts? found;
     Object? error;
     try {
       found = await widget.git.pullRequestArtifacts(_place);
@@ -125,7 +126,7 @@ class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
               ),
             ],
           ),
-        for (final item in read?.items ?? const <BridgePullRequestArtifact>[])
+        for (final item in read?.items ?? const <core.PullRequestArtifact>[])
           _row(item),
         if (_page > 1 || more)
           Padding(
@@ -154,7 +155,7 @@ class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
     );
   }
 
-  Widget _row(BridgePullRequestArtifact item) {
+  Widget _row(core.PullRequestArtifact item) {
     final ws = context.ws;
     final muted = smallStyle(ws.textMuted);
     final html = item.htmlUpdated;

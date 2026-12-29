@@ -4,8 +4,7 @@ use meta_harness_core::{
 };
 
 use crate::api::provider_setup::{
-    BridgeInstallPhase, BridgePastedBack, BridgeProviderSetup, BridgeSetupNeed, BridgeSetupOffer,
-    BridgeSignInPhase, BridgeSignInStepKind,
+    BridgePastedBack, BridgeProviderSetup, BridgeSignInPhase, BridgeSignInStepKind,
 };
 use crate::mirror::Mirror;
 
@@ -40,12 +39,12 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
     })
     .mirror();
     let install = shown.install.unwrap();
-    assert!(install.phase == BridgeInstallPhase::Failed);
+    assert!(install.phase == InstallPhase::Failed);
     assert_eq!(
         (install.downloaded_bytes, install.total_bytes),
         (5, Some(9))
     );
-    assert_eq!(install.message.as_deref(), Some("No<U+202E> network"));
+    assert_eq!(install.message.unwrap().spelled(), "No<U+202E> network");
     let sign_in = shown.sign_in.unwrap();
     assert!(sign_in.phase == BridgeSignInPhase::Waiting);
     assert_eq!(sign_in.methods[0].name, "Single<U+202E> sign-on");
@@ -90,7 +89,7 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
 
 #[test]
 fn a_provider_says_what_its_setup_lacks() {
-    let offer: BridgeSetupOffer = SetupOffer {
+    let offer = SetupOffer {
         installed: false,
         signed_in: false,
         can_install: true,
@@ -100,9 +99,17 @@ fn a_provider_says_what_its_setup_lacks() {
         sign_in_command: None,
         docs: Some("https://docs.example/".into()),
         can_sign_out: true,
-    }
-    .mirror();
-    assert!(offer.can_sign_out && !offer.signed_in);
-    assert_eq!(offer.missing, Some(BridgeSetupNeed::Install));
-    assert_eq!(offer.install_command.as_deref(), Some("install it"));
+    };
+    assert_wire!(
+        offer,
+        false,
+        false,
+        true,
+        true,
+        Some(SetupNeed::Install),
+        Some("install it".to_owned()),
+        None::<String>,
+        Some("https://docs.example/".to_owned()),
+        true
+    );
 }

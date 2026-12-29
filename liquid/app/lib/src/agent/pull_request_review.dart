@@ -1,6 +1,15 @@
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 
-const _unknownAbilities = BridgePullRequestAbilities(
+const _unknownAbilities = PullRequestAbilities(
+  actions: [],
+  artifacts: false,
+  editComment: false,
+  inlineComment: false,
+  rangeComment: false,
+  reply: false,
+  resolve: false,
+  updateMethods: [],
   edit: false,
   searchReviewers: false,
   react: false,
@@ -19,7 +28,7 @@ const approvalNote =
     'required reviews.';
 
 extension PullRequestReviews on BridgePullRequestDetail {
-  BridgePullRequestAbilities get may => can ?? _unknownAbilities;
+  PullRequestAbilities get may => can ?? _unknownAbilities;
 }
 
 enum ReviewOutcome() {
@@ -51,7 +60,7 @@ bool _after(String a, String b) => switch ((_instant(a), _instant(b))) {
   _ => false,
 };
 
-List<ReviewerOutcome> latestReviewOutcomes(List<BridgeTimelineEvent> events) {
+List<ReviewerOutcome> latestReviewOutcomes(List<TimelineEvent> events) {
   String? newest;
   for (final event in events) {
     if (event.kind != 'commit') continue;
@@ -85,7 +94,7 @@ enum ViewerReview() {
 
 ViewerReview? viewerReview(
   BridgePullRequestDetail detail,
-  BridgePullRequestActivity? activity,
+  PullRequestActivity? activity,
 ) {
   final viewer = detail.viewer?.toLowerCase();
   if (activity == null ||

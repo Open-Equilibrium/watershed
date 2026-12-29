@@ -45,7 +45,7 @@ class BridgeLanding {
   final String name;
   final String shown;
   final String left;
-  final PlatformInt64 lost;
+  final int lost;
 
   const BridgeLanding({
     required this.field,
@@ -105,8 +105,8 @@ class BridgeMoveOffer {
   final String name;
   final BridgeOfferedTitle title;
   final List<BridgeOfferedField> fields;
-  final PlatformInt64 linking;
-  final PlatformInt64 comments;
+  final int linking;
+  final int comments;
   final String? leavesArea;
   final String? entersArea;
   final List<BridgeWorker> workers;
@@ -206,7 +206,7 @@ class BridgeOfferedField {
   final BridgeFieldKind kind;
   final BridgeAddressKind? address;
   final String shown;
-  final PlatformInt64 filled;
+  final int filled;
   final BridgeFieldMove how;
   final List<BridgeLanding> into;
 
@@ -249,7 +249,7 @@ class BridgeOfferedTitle {
   final String shown;
   final String into;
   final String left;
-  final PlatformInt64 lost;
+  final int lost;
 
   const BridgeOfferedTitle({
     required this.name,
@@ -283,7 +283,7 @@ enum BridgeSince { changed, pageChanged, deleted, movedOn, noWayBack }
 
 class BridgeStaysBehind {
   final String? table;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeStaysBehind({this.table, required this.rows});
 

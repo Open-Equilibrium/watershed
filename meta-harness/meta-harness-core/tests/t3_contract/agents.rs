@@ -309,7 +309,7 @@ async fn an_agent_changes_by_hand_and_by_its_routines_without_losing_an_edit() {
     let agent = host.agent_create(news_bot(&repo)).await.unwrap();
     announced(&mut announcements).await;
     assert!(
-        host.agent_update("news-bot", None, None, Some(invalid.model), None, None)
+        host.agent_update("news-bot", None, None, Some(&invalid.model), None, None)
             .await
             .is_err()
     );
@@ -318,8 +318,8 @@ async fn an_agent_changes_by_hand_and_by_its_routines_without_losing_an_edit() {
     let rejected = host
         .agent_update(
             "news-bot",
-            Some("Avalon".to_owned()),
-            Some("x".repeat(201)),
+            Some("Avalon"),
+            Some(&"x".repeat(201)),
             None,
             None,
             None,

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/git.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import 'repository_reads.dart';
 
@@ -24,7 +25,7 @@ sealed class const RepositoryRow() {
   String get url;
 }
 
-final class const PullRequestRow(final BridgePullRequestSummary summary)
+final class const PullRequestRow(final PullRequestSummary summary)
     extends RepositoryRow {
   @override
   String get key => '${summary.number}';
@@ -34,8 +35,7 @@ final class const PullRequestRow(final BridgePullRequestSummary summary)
   String get url => summary.url;
 }
 
-final class const IssueRow(final BridgeIssueSummary summary)
-    extends RepositoryRow {
+final class const IssueRow(final IssueSummary summary) extends RepositoryRow {
   @override
   String get key => summary.reference.key;
   @override
@@ -100,7 +100,7 @@ class RepositoryList({
   void Function()? _onNotFound;
 
   RepositoryCheckout? _checkout;
-  final _issueThreads = <String, List<BridgeIssueThread>>{};
+  final _issueThreads = <String, List<IssueThread>>{};
   final _threadReads = <String>{};
   int _threadsGeneration = 0;
 
@@ -169,7 +169,7 @@ class RepositoryList({
     notifyListeners();
   }
 
-  List<BridgeIssueThread> threadsOf(IssueRow issue) {
+  List<IssueThread> threadsOf(IssueRow issue) {
     if (_issueThreads[issue.key] case final known?) return known;
     final checkout = _checkout;
     if (checkout != null && _threadReads.add(issue.key)) {
@@ -189,7 +189,7 @@ class RepositoryList({
     IssueRow issue,
     int generation,
   ) async {
-    List<BridgeIssueThread> threads;
+    List<IssueThread> threads;
     try {
       threads = await checkout.git.issueThreads(issue.summary.reference);
     } on Object {
@@ -390,7 +390,7 @@ class RepositoryList({
   }
 
   _Read _result(
-    BridgeReadProblem? reason,
+    ReadProblem? reason,
     List<String> problems, {
     required List<RepositoryRow> rows,
     required Object? next,

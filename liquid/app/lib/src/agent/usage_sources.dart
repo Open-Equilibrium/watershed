@@ -1,4 +1,5 @@
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 
 bool ofHub(BridgeProviderLimits entry) => entry.source?.kind == .cliProxy;
 
@@ -14,7 +15,7 @@ bool _local(String endpoint) {
       ).hasMatch(host);
 }
 
-String sourceIdentity(String? host, BridgeLimitSource source) =>
+String sourceIdentity(String? host, LimitSource source) =>
     switch (source.endpoint) {
       final endpoint? when !_local(endpoint) => endpoint,
       _ => '$host:${source.id}',

@@ -15,7 +15,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 class BridgeHeldRow {
   final String row;
-  final PlatformInt64 at;
+  final int at;
   final bool checked;
   final bool harmless;
   final bool readable;
@@ -62,16 +62,16 @@ class BridgeLocalModel {
   final String license;
   final String licenseUrl;
   final String source;
-  final PlatformInt64 bytes;
-  final PlatformInt64 memory;
-  final PlatformInt64? update;
-  final PlatformInt64? millisPerRow;
+  final int bytes;
+  final int memory;
+  final int? update;
+  final int? millisPerRow;
   final BridgeModelStage stage;
-  final PlatformInt64 loaded;
-  final PlatformInt64 total;
-  final PlatformInt64? secondsLeft;
-  final PlatformInt64 needs;
-  final PlatformInt64 has;
+  final int loaded;
+  final int total;
+  final int? secondsLeft;
+  final int needs;
+  final int has;
 
   const BridgeLocalModel({
     required this.name,
@@ -221,7 +221,7 @@ class BridgeOpenRow {
 
 class BridgeRowsWaiting {
   final String computer;
-  final PlatformInt64 rows;
+  final int rows;
 
   const BridgeRowsWaiting({required this.computer, required this.rows});
 
@@ -238,8 +238,8 @@ class BridgeRowsWaiting {
 }
 
 class BridgeTrialCount {
-  final PlatformInt64 filled;
-  final PlatformInt64 wrong;
+  final int filled;
+  final int wrong;
 
   const BridgeTrialCount({required this.filled, required this.wrong});
 

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -35,7 +35,7 @@ String _list(List<String> names) => switch (names) {
   _ => '${names.sublist(0, names.length - 1).join(', ')}, and ${names.last}',
 };
 
-String reactionTooltip(BridgeReaction reaction) {
+String reactionTooltip(Reaction reaction) {
   final named = [
     if (reaction.mine && reaction.actors.length < reaction.count) 'You',
     ...reaction.actors,
@@ -50,7 +50,7 @@ String reactionTooltip(BridgeReaction reaction) {
 
 class const ReactionBar({
   super.key,
-  required final List<BridgeReaction> reactions,
+  required final List<Reaction> reactions,
   required final Future<bool> Function(String content, bool reacted)? onReact,
 }) extends StatefulWidget {
   @override
@@ -71,7 +71,7 @@ class _ReactionBarState() extends State<ReactionBar> {
     );
   }
 
-  List<BridgeReaction> get _shown {
+  List<Reaction> get _shown {
     final held = {
       for (final reaction in widget.reactions) reaction.content: reaction,
     };
@@ -82,7 +82,7 @@ class _ReactionBarState() extends State<ReactionBar> {
       if (count <= 0) {
         held.remove(content);
       } else {
-        held[content] = BridgeReaction(
+        held[content] = Reaction(
           content: content,
           count: count,
           actors: reaction?.actors ?? const [],

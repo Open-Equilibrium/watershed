@@ -4,69 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
-
-class BridgeProjectAction {
-  final String id;
-  final String name;
-  final String command;
-  final String icon;
-  final bool runOnWorktreeCreate;
-  final bool waitForSetup;
-  final bool runOnSettle;
-  final bool stopOnSettle;
-  final String? previewUrl;
-  final bool autoOpenPreview;
-
-  const BridgeProjectAction({
-    required this.id,
-    required this.name,
-    required this.command,
-    required this.icon,
-    required this.runOnWorktreeCreate,
-    required this.waitForSetup,
-    required this.runOnSettle,
-    required this.stopOnSettle,
-    this.previewUrl,
-    required this.autoOpenPreview,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      name.hashCode ^
-      command.hashCode ^
-      icon.hashCode ^
-      runOnWorktreeCreate.hashCode ^
-      waitForSetup.hashCode ^
-      runOnSettle.hashCode ^
-      stopOnSettle.hashCode ^
-      previewUrl.hashCode ^
-      autoOpenPreview.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeProjectAction &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          name == other.name &&
-          command == other.command &&
-          icon == other.icon &&
-          runOnWorktreeCreate == other.runOnWorktreeCreate &&
-          waitForSetup == other.waitForSetup &&
-          runOnSettle == other.runOnSettle &&
-          stopOnSettle == other.stopOnSettle &&
-          previewUrl == other.previewUrl &&
-          autoOpenPreview == other.autoOpenPreview;
-}
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 class BridgeProjectFile {
-  final BridgeProjectFileStatus status;
-  final List<BridgeProjectAction> actions;
+  final ProjectFileStatus status;
+  final List<ProjectScriptConfig> actions;
 
   const BridgeProjectFile({required this.status, required this.actions});
 
@@ -82,10 +28,8 @@ class BridgeProjectFile {
           actions == other.actions;
 }
 
-enum BridgeProjectFileStatus { missing, invalid, valid }
-
 class BridgeProjectSettings {
-  final List<BridgeProjectAction> actions;
+  final List<ProjectScriptConfig> actions;
   final bool autoPull;
   final BridgeProjectFile file;
 
@@ -109,7 +53,7 @@ class BridgeProjectSettings {
 }
 
 class BridgeProjectSettingsPatch {
-  final List<BridgeProjectAction>? actions;
+  final List<ProjectScriptConfig>? actions;
   final bool? autoPull;
 
   const BridgeProjectSettingsPatch({this.actions, this.autoPull});

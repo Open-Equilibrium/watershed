@@ -556,9 +556,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                 final linked = thread.linked;
                 final activity = thread.activity.value;
                 final limit = linked == null ? activity.limit : null;
-                final limited = {
-                  for (final id in limit?.items ?? const <BigInt>[]) id.toInt(),
-                };
+                final limited = {...?limit?.items};
                 final shown = _shown = .read(
                   _shown,
                   spans: thread.items.value.parts,

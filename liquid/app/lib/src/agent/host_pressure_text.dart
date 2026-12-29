@@ -1,5 +1,6 @@
 import '../format.dart';
 import '../rust/api/host_notices.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/sidebar_settings.dart';
 
 typedef StrainedHost = ({
@@ -7,7 +8,7 @@ typedef StrainedHost = ({
   String environment,
   String name,
   BridgeHostPressure pressure,
-  List<BridgePressureWarning> warnings,
+  List<PressureWarning> warnings,
 });
 
 enum PressureHideFor() {
@@ -16,7 +17,7 @@ enum PressureHideFor() {
   tomorrow,
 }
 
-List<BridgePressureWarning> shownWarnings(
+List<PressureWarning> shownWarnings(
   String environment,
   BridgeHostPressure pressure,
   List<PressureHide> hidden,
@@ -48,7 +49,7 @@ List<PressureHide> hidePressure(
   final at = now.millisecondsSinceEpoch;
   final added = [
     for (final host in strained)
-      for (final BridgePressureWarning(:kind, :sinceMs) in host.warnings)
+      for (final PressureWarning(:kind, :sinceMs) in host.warnings)
         (
           environment: host.environment,
           kind: kind.name,
@@ -77,7 +78,7 @@ List<PressureHide> hidePressure(
   ];
 }
 
-String pressureTitle(BridgePressureKind kind, String? name) => switch (kind) {
+String pressureTitle(PressureKind kind, String? name) => switch (kind) {
   .memory => name == null ? 'Low on memory' : '$name is low on memory',
   .disk =>
     name == null
@@ -103,7 +104,7 @@ String pressureSummary(List<StrainedHost> strained) {
 }
 
 String pressureExplanation(
-  BridgePressureKind kind,
+  PressureKind kind,
   BridgeHostPressure? pressure,
 ) => switch (kind) {
   .memory =>

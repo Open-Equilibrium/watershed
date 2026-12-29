@@ -6,6 +6,7 @@ import '../rust/api/git.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../agent_hosts/agent_hosts.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'model_favorites.dart';
 import 'scheduled_tasks.dart';
 import 'session_state.dart';
@@ -18,7 +19,7 @@ enum TaskPlace() {
 
 typedef TaskSetupChanges = ({
   String? project,
-  BridgeTaskDestination? destination,
+  TaskDestination? destination,
   BridgeTaskWorkspace? workspace,
   BridgeModelChoice? model,
   BridgePermissions? permissions,
@@ -51,13 +52,13 @@ class TaskSetupDraft(
 
   final BridgeTaskSetup? _saved;
   final String? _thread;
-  List<BridgeTaskProject>? _projects;
+  List<TaskProject>? _projects;
   List<BridgeProvider> _offered = const [];
   List<BridgeModelFavorite> _favorites = const [];
   List<BridgeRef> _refs = const [];
   String? _problem;
   String? _projectId;
-  var _destination = BridgeTaskDestination.newThread;
+  var _destination = TaskDestination.newThread;
   var _place = TaskPlace.newWorktree;
   String? _base;
   var _fromOrigin = true;
@@ -71,9 +72,9 @@ class TaskSetupDraft(
 
   bool get isNew => _saved == null;
   HostTasks get on => _on;
-  List<BridgeTaskProject>? get projects => _projects;
+  List<TaskProject>? get projects => _projects;
   String? get problem => _problem;
-  BridgeTaskDestination get destination => _destination;
+  TaskDestination get destination => _destination;
   TaskPlace get place => _place;
   String? get base => _base;
   bool get fromOrigin => _fromOrigin;
@@ -83,7 +84,7 @@ class TaskSetupDraft(
   BridgePermissions get permissions =>
       _permissions ?? _state.defaultPermissionsFor(project?.root);
 
-  BridgeTaskProject? get project =>
+  TaskProject? get project =>
       _projects?.where((project) => project.id == _projectId).firstOrNull;
 
   List<BridgeProvider> get providers {
@@ -97,9 +98,7 @@ class TaskSetupDraft(
   bool get _moved => _projectId != _saved?.project;
 
   bool get usesThread =>
-      _thread != null &&
-      _destination != BridgeTaskDestination.newThread &&
-      !_moved;
+      _thread != null && _destination != TaskDestination.newThread && !_moved;
 
   String hostName(HostTasks host) => _state.hostNameOf(host.address);
 
@@ -131,7 +130,7 @@ class TaskSetupDraft(
     await _projectShown();
   }
 
-  BridgeTaskProject? _firstProject() {
+  TaskProject? _firstProject() {
     final started = _state.startHostAddress == _on.address
         ? _state.startRoot.value
         : null;
@@ -203,7 +202,7 @@ class TaskSetupDraft(
     unawaited(load());
   }
 
-  void chooseProject(BridgeTaskProject project) {
+  void chooseProject(TaskProject project) {
     if (project.id == _projectId) return;
     _leaveThread(() {
       _projectId = project.id;
@@ -212,7 +211,7 @@ class TaskSetupDraft(
     unawaited(_projectShown());
   }
 
-  void chooseDestination(BridgeTaskDestination destination) =>
+  void chooseDestination(TaskDestination destination) =>
       _leaveThread(() => _destination = destination);
 
   void choosePlace(TaskPlace place) {

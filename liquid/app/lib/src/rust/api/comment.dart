@@ -19,7 +19,7 @@ class BridgeComment {
   final BridgeActor author;
   final String? host;
   final String? thread;
-  final PlatformInt64 at;
+  final int at;
   final String text;
   final bool edited;
   final String? answers;
@@ -70,8 +70,8 @@ class BridgeComment {
 }
 
 class BridgeComments {
-  final PlatformInt64 open;
-  final PlatformInt64 resolved;
+  final int open;
+  final int resolved;
   final List<BridgeComment> comments;
 
   const BridgeComments({

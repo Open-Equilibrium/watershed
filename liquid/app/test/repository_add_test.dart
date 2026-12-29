@@ -6,6 +6,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_add_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -20,14 +21,14 @@ const siteProject = BridgeHostProject(
   remoteUrl: 'https://github.com/acme/site.git',
 );
 
-const brand = BridgeGitHubRepository(
+const brand = GitHubRepository(
   nameWithOwner: 'studio-north/brand',
   url: 'https://github.com/studio-north/brand',
   sshUrl: 'git@github.com:studio-north/brand.git',
   renamed: false,
 );
 
-const brandLookup = BridgeGitHubRepositoryLookup(repository: brand);
+const brandLookup = GitHubRepositoryLookup(repository: brand);
 
 const noCheckoutNote = 'No checkout here · Clone';
 

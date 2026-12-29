@@ -8,8 +8,8 @@ import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/diff/diff_view.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:flutter/material.dart';
 
@@ -102,7 +102,7 @@ void main() {
     final chat = await showChat(tester);
     await chat.setGit(
       gitStatusOf(
-        pullRequest: const BridgeBranchPullRequest(
+        pullRequest: const BranchPullRequest(
           number: 7,
           title: 'Add a feature',
           url: 'https://github.com/o/r/pull/7',

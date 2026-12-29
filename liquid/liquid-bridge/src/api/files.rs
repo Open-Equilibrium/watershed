@@ -1,9 +1,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::visible_name;
-
-use crate::api::git::BridgePathEntry;
+use meta_harness_core::{FileEntry, visible_name};
 
 pub(crate) fn save_contents(
     downloads: &Path,
@@ -136,7 +134,7 @@ pub(crate) fn first_free<T>(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeFileListing {
-    pub entries: Vec<BridgePathEntry>,
+    pub entries: Vec<FileEntry>,
     pub truncated: bool,
 }
 
