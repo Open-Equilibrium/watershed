@@ -152,6 +152,37 @@ class Distribution(unittest.TestCase):
         self.assertTrue(result.returncode and "SHA-256" in result.stderr, result.stderr)
         self.assertEqual(snapshot(self.out), {})
 
+    @unittest.skipUnless(HOST, "supported installer host")
+    def test_t3_is_unpacked_under_its_pin_whatever_folder_the_archive_names(self):
+        repository = self.root / "repository"
+        for script in ["install-t3.mjs", "locked-download.mjs"]:
+            (repository / "scripts").mkdir(parents=True, exist_ok=True)
+            shutil.copy(Path("scripts") / script, repository / "scripts")
+        (repository / "meta-harness").mkdir()
+        script = f"""globalThis.fetch = async () => new Response(readFileSync({str(self.root / "archive")!r}));
+            import {{ readFileSync }} from 'node:fs';
+            await import({str(repository / "scripts/install-t3.mjs")!r});"""
+        name = f"t3-{T3}-{HOST}"
+        for top, program in [(name, "t3"), (f"t3-{HOST}", "t3"), (name, "moved")]:
+            content = self.root / f"{top}-{program}" / top
+            (content / "lib").mkdir(parents=True)
+            (content / "lib/library").write_bytes(b"library")
+            shutil.copy(self.meta, content / program)
+            with tarfile.open(self.root / "archive", "w:gz") as archive:
+                archive.add(content, top)
+            digest = hashlib.sha256((self.root / "archive").read_bytes()).hexdigest()
+            (repository / "meta-harness/t3.lock").write_text(f"version {T3}\n{HOST} {digest}\n")
+            folder = content.parent / "installed"
+            result = subprocess.run(["node", "--input-type=module", "-e", script, "--", "install", folder],
+                                    text=True, capture_output=True)
+            if program == "t3":
+                self.assertEqual((result.returncode, result.stdout), (0, str(folder / name / "t3")), result.stderr)
+                self.assertTrue(os.access(result.stdout, os.X_OK))
+                self.assertEqual((folder / name / "lib/library").read_bytes(), b"library")
+            else:
+                self.assertEqual((result.returncode, result.stdout), (1, ""))
+                self.assertIn(f"{name} has no ", result.stderr)
+
     def test_installer_rejects_pin_selection_before_download(self):
         script = """globalThis.fetch = () => { throw new Error('unexpected download'); };
             await import('./scripts/install-t3.mjs');"""

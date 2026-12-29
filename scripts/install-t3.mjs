@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempDisposableSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempDisposableSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { downloadLocked, lockLines } from "./locked-download.mjs";
 
@@ -24,5 +24,9 @@ await downloadLocked({ name, url, file: archive, algorithm: "sha-256", encoding:
 const file = join(folder, name + "." + extension);
 renameSync(archive, file);
 const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-execFileSync(tar, ["-xf", file, "-C", folder]);
-process.stdout.write(join(folder, name, process.platform === "win32" ? "t3.exe" : "t3"));
+const target = join(folder, name);
+mkdirSync(target, { recursive: true });
+execFileSync(tar, ["-xf", file, "-C", target, "--strip-components=1"]);
+const program = join(target, process.platform === "win32" ? "t3.exe" : "t3");
+if (!existsSync(program)) throw new Error(`the archive ${name} has no ${program}`);
+process.stdout.write(program);
