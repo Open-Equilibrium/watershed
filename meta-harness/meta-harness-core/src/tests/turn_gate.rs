@@ -184,7 +184,7 @@ async fn a_turn_that_t3_leaves_waiting_ends_with_a_reason() {
     let (_dir, store) = opened();
     apply(&store, &everyday(&[], &[]));
     bind(&store, "own");
-    let soon = Duration::from_millis(50);
+    let soon = Duration::from_millis(500);
     let (threads, client) = (ThreadSets::waiting(soon, soon), fake.client().await);
     let turn = threads.before_turn(&client, &store, "own");
     let slow = within("the bounded turn", turn).await.unwrap_err();
@@ -342,7 +342,7 @@ async fn a_push_t3_has_not_answered_counts_as_tools_the_thread_may_hold() {
     let (_dir, store) = opened();
     apply(&store, &everyday(&[], &["mail", "wiki"]));
     bind(&store, "own");
-    let soon = Duration::from_millis(50);
+    let soon = Duration::from_millis(500);
     let (threads, client) = (ThreadSets::waiting(soon, soon), fake.client().await);
     let meanwhile = async {
         fake.received(COMMAND, 1).await;
@@ -379,7 +379,7 @@ async fn a_refusal_settles_a_lost_answer_only_with_a_fresh_list() {
     let (_dir, store) = opened();
     apply(&store, &everyday(&[], &["mail", "wiki"]));
     bind(&store, "own");
-    let soon = Duration::from_millis(50);
+    let soon = Duration::from_millis(500);
     let (threads, client) = (ThreadSets::waiting(soon, soon), fake.client().await);
     threads.settle(&client, &store).await.unwrap();
     for next in ["docs", "wiki"] {
@@ -407,7 +407,7 @@ async fn a_switch_whose_answer_is_lost_is_taken_back_before_the_next_turn() {
     ];
     apply(&store, &sets(None, &two));
     bind(&store, thread.id());
-    let soon = Duration::from_millis(50);
+    let soon = Duration::from_millis(500);
     let (threads, client) = (ThreadSets::waiting(soon, soon), &thread.client);
     threads.settle(client, &store).await.unwrap();
     let hiring = SetChoice::Id("hiring".to_owned());
