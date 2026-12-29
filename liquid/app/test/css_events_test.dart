@@ -70,6 +70,46 @@ Future<_Ends?> _pasted(CssKit kit, _Ends answers) async {
 }
 
 void main() {
+  for (final moves in [false, true]) {
+    testWidgets('keys after Tab to what only just shows '
+        '${moves ? 'end with a new focus' : 'wait for it'}', (tester) async {
+      final kit = CssKit(tester);
+      Map<String, Object?> tree(int to) => el('div', 1, 0, [
+        el('button', 2, 0, [], _on({'onKeyDown': 1, 'onClick': 2})),
+        el('button', 3, to, [], {
+          'key': 'late',
+          ..._on({'onClick': 3}),
+        }),
+        el('button', 4, 0),
+      ]);
+      const styles = [
+        {'display': 'block', 'height': 20},
+        {'display': 'none'},
+      ];
+      await kit.show(tree(1), styles);
+      FocusNode node(int id) => kit.state.input.focusOf(
+        kit.state.scene.root!.all.singleWhere((box) => box.id == id),
+      );
+      node(2).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(.tab);
+      final seq = _sent(kit.events('onKeyDown').last)['seq'];
+      kit.answer(tree(0), styles, state: {'heard': seq});
+      await tester.sendKeyEvent(.enter);
+      if (moves) node(4).requestFocus();
+      await tester.pump();
+      await tester.pump();
+      expect(node(moves ? 4 : 3).hasPrimaryFocus, isTrue);
+      expect(
+        [
+          for (final (handler, _) in kit.workspace.sent)
+            if (handler > 0) handler,
+        ],
+        [1, if (!moves) 3],
+      );
+    });
+  }
+
   testWidgets('a press climbs to every listener with its place in each', (
     tester,
   ) async {

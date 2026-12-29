@@ -47,6 +47,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   var _strays = false;
   List<Box> movers = [];
   final _unboxed = <Box>[];
+  final _turned = <TableGrid>{};
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
   List<Box> containers = [];
@@ -129,20 +130,18 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     }
     kept.hold(all);
     final numbers = numbersOf(tree);
+    for (final bare in all.expand((box) => box.unboxed)) {
+      bare.id = numbers[bare.origin];
+      _move(bare..direct = []);
+      if (bare.parent!.tag == unboxedTag) bare.parent!.direct.add(bare);
+      _unboxed.add(bare);
+    }
     for (final box in all) {
       box.id = numbers[box.origin];
       final before = box.style;
       _move(box);
-      if (before.hidden != box.style.hidden && isTablePart(box.base)) {
-        _reseat(box);
-      }
+      if (before.hidden != box.style.hidden) _turn(box);
       box.through?.direct.add(box);
-      for (final bare in box.unboxed) {
-        bare.id = numbers[bare.origin];
-        _move(bare..direct = []);
-        if (bare.parent!.tag == unboxedTag) bare.parent!.direct.add(bare);
-        _unboxed.add(bare);
-      }
       anew |=
           !identical(before, box.style) &&
           (!same(before.layout, box.style.layout) ||
@@ -158,6 +157,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           const {'fixed', 'sticky'}.contains(box.base.position) ||
           box.base.list('background-attachment').contains('fixed');
     }
+    _reseat();
     arrange(next);
     if (_strays || _straying) _handDown();
     if (anew) {
@@ -241,8 +241,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       null => box.base,
     };
     final around = box.tag == unboxedTag ? box.parent! : box.through;
-    if (around == null || around.tag != unboxedTag) return style;
-    return around.style.hidden ? style.away : style;
+    final inside = around?.tag == unboxedTag && around!.style.hidden;
+    return box.crowded || inside ? style.away : style;
   }
 
   bool get _straying => movers.any((box) => box.lent != null);
@@ -252,20 +252,14 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     for (var turned = true; turned;) {
       turned = false;
       for (final box in boxes) {
-        final given = box.tag == wordsTag
-            ? box.through!.visible
-            : box.base.owns
-            ? null
-            : box.giver?.lent;
-        if (box.isText || given == box.given) continue;
+        final given = box.base.owns ? null : box.giver?.lent;
+        if (box.isText || box.tag == wordsTag || given == box.given) continue;
         final seen = box.visible;
         box.given = given;
         if (box.motion != null) box.style = _styleOf(box);
         if (box.visible == seen) continue;
         turned = true;
-        if (box.tag == unboxedTag) continue;
-        _hiding = true;
-        _blot(box);
+        _shift(box);
       }
     }
     _strays = _straying;
@@ -309,6 +303,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       final shifted = box.visible != seen;
       handed |= shifted;
       if (box.tag == unboxedTag) {
+        if (shifted) _shift(box);
         return box.direct.forEach(show);
       }
       final turned = before.hidden != next.hidden;
@@ -323,7 +318,9 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           before.positioned != next.positioned;
       final touched = box.motion?.touched ?? const {};
       final deep =
-          touched.isEmpty || touched.any((name) => !compositing.contains(name));
+          turned ||
+          touched.isEmpty ||
+          touched.any((name) => !compositing.contains(name));
       if (deep || box.shape) _blot(box);
       if (deep && !box.shape && !same(before.layout, next.layout)) {
         if (box.flat || box.atomic && turned) {
@@ -342,7 +339,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           _unsettle(box);
           relayout = true;
         }
-        if (turned && isTablePart(box.base)) _reseat(box);
+        if (turned) _turn(box);
       }
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
@@ -350,18 +347,42 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     for (final box in movers) {
       show(box, _along(box));
     }
+    _reseat();
     if (handed) _handDown();
     if (arranged) arrange(root!);
   }
 
-  void _reseat(Box part) {
-    final table = part.chain.skip(1).firstWhere((up) => up.grid != null);
-    final grid = table.grid!..seat();
-    for (final box in [table, for (final cell in grid.cells) cell.box]) {
-      box.layout?.restyle(box);
+  void _shift(Box box) {
+    _hiding = true;
+    if (box.tag != unboxedTag) return _blot(box);
+    box.direct.where((inner) => inner.tag == wordsTag).forEach(_blot);
+  }
+
+  void _turn(Box box) {
+    if (!isTablePart(box.base)) return;
+    final around = box.chain.skipWhile((up) => isTablePart(up.base));
+    if (around.firstOrNull?.grid case final grid?) _turned.add(grid);
+  }
+
+  void _reseat() {
+    for (final grid in _turned) {
+      for (final box in grid.crowd) {
+        box
+          ..crowded = false
+          ..style = _styleOf(box);
+      }
+      grid.seat();
+      for (final box in grid.crowd) {
+        box.style = box.style.away;
+      }
+      final cells = [for (final cell in grid.cells) cell.box];
+      for (final box in [grid.table, ...cells, ...grid.crowd]) {
+        box.layout?.restyle(box);
+      }
+      _unsettle(grid.table);
+      relayout = true;
     }
-    _unsettle(table);
-    relayout = true;
+    _turned.clear();
   }
 
   void _blot(Box box) {

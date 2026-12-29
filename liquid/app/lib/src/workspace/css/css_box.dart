@@ -123,6 +123,7 @@ final class Box(
   GridCell? cell;
   ColumnStrip? columns;
   Json? tabled;
+  bool crowded = false;
   Json? placedBefore;
   ({Json node, bool standing})? source;
 
@@ -287,8 +288,9 @@ final class Box(
       (through?.vanishes ?? false) ||
       parent?.tag == unboxedTag && parent!.vanishes;
 
-  bool get visible =>
-      given == null || (motion?.touched.contains('visibility') ?? false)
+  bool get visible => tag == wordsTag
+      ? through!.visible
+      : given == null || (motion?.touched.contains('visibility') ?? false)
       ? style.visible
       : given!;
 
@@ -308,6 +310,8 @@ final class Box(
     atomic = false;
     _within = null;
     room = null;
+    if (crowded) style = base;
+    crowded = false;
     if (grid != null) return;
     placedBefore = tabled;
     tabled = cell = null;

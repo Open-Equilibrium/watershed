@@ -109,7 +109,8 @@ final class Fragments._(final Box strip, final double height) {
             : _whole(box)
             ? box.size.height
             : 0.0;
-        return [most, if (box.node >= 0) own, least(box)].reduce(math.max);
+        final inner = math.max(most, least(box));
+        return box.node >= 0 ? math.max(inner, own) : inner;
       });
 
   static const _open = {'visible', 'clip'};

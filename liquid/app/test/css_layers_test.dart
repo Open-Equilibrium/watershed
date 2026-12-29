@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_layers.dart';
 
@@ -45,17 +46,42 @@ void main() {
       '<button className="c"><span>send it</span></button></form>'
       '<p className="d" onClick={(event) => say(event.target.id)}><span id="own">who</span></p>'
       '<p className="e" onClick={(event) => say(event.target.id)}><div><div id="inner">who</div></div></p>'
+      '<p className="f"><div onClick={() => say("heard")}>who</div></p>'
       '<p className="said">{said}</p></main>',
-      css: 'span, .e div { display: contents; } span { transition: all 1s; color: red; }',
+      css: 'span, .f div, .e div { display: contents; } span { transition: all 1s; color: red; }',
     );
     await app.press('b');
     expect(app.prop('more', 'open'), isTrue);
     await app.press('c');
     expect(app.text('said'), 'sent');
-    for (final (name, id) in [('d', 'own'), ('e', 'inner')]) {
+    for (final (name, id) in [('d', 'own'), ('e', 'inner'), ('f', 'heard')]) {
       await app.tapAt(app.rect(app.box(name)).centerLeft + const Offset(5, 0));
       expect(app.text('said'), id);
     }
+  });
+
+  testWidgets('words of an element without a box hide whenever it does', (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<main><p>a<span>b<b className={said || "late"}><i className="over">x</i>word</b></span></p>'
+      '<button className="next" onClick={() => say("dark")}>x</button></main>',
+      css:
+          'b { display: contents; } .over { position: absolute; } .dark { visibility: hidden; }'
+          ' .late { animation: hide 1s; } @keyframes hide { from, to { visibility: hidden; } }',
+    );
+    final scene = app.page.input.scene;
+    final seen = <bool>[];
+    void look() => seen.add(
+      scene.root!.all.singleWhere((box) => box.tag == wordsTag).visible,
+    );
+    look();
+    scene.step(scene.now + 2);
+    look();
+    await app.press('next');
+    look();
+    expect(seen, [false, true, false]);
   });
 
   testWidgets('a modal dialog shows in a hidden box unless it inherits', (

@@ -113,6 +113,22 @@ final _restyles = <String, Restyle>{
     '<div>one<span className="move"><i className="in edged"><i className="in edged"><button>x</button><input /></i></i></span>two</div>',
     'inline',
   ),
+  'cell that hides in a flex box': hides(
+    '<div className="flexed"><div className="move">two</div>$bar</div>',
+    'table-cell',
+  ),
+  'element without a box that hides around a faded block': hides(
+    '<div><div className="move"><p className="dim bar" /></div>$bar</div>',
+    'contents',
+  ),
+  'first column that hides in a coloured group': hides(
+    '<table className="roomy"><colgroup className="blend"><col className="move" /><col /></colgroup>$table</table>',
+    'table-column',
+  ),
+  'row that hides under a cell as wide as a table may be': hides(
+    '<table><tbody><tr><td rowSpan={2} colSpan={1000}>x</td></tr><tr className="move" /><tr><td>word</td></tr></tbody></table>',
+    'table-row',
+  ),
   'span around an inline block': hides(
     '<div>one<span className="move"><i className="bar in" /></span>two</div>',
     'inline',
@@ -121,6 +137,8 @@ final _restyles = <String, Restyle>{
 
 const _hiding =
     ' .shrunk { float: left; background: lime; } .kept { white-space: pre-wrap; }'
+    ' .flexed { display: flex; } .roomy td { padding: 4px; } .blend { background: linear-gradient(90deg, red, blue); }'
+    ' .dim { animation: dim 9s infinite; } @keyframes dim { from, to { opacity: 0.6; } }'
     ' .end { text-align: right; } .in { display: inline-block; }'
     ' @keyframes gone { 0%, 30% { display: block; } 31%, 70% { display: none; } 71%, 100% { display: block; } }'
     ' .gone { animation: gone 1s linear infinite; }';
