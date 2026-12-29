@@ -180,7 +180,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         let home = update.home.clone();
         let home_lock = self.hold_home(&home).await?;
         self.installation.reserve(&home, &[])?;
-        let copy = move || copies::copy(&home, &folders).map(|copied| (copied, home_lock));
+        let copy = move || copies::copy(&folders).map(|copied| (copied, home_lock));
         let (copied, home_lock) = holding(held, copy).await?;
         update.copied = copied;
         update.phase = Phase::Trying;
@@ -191,8 +191,9 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         let tried = async {
             version.until(&FromVersion::Prepared).await?;
             let update = state.update.as_ref().ok_or(INTERRUPTED)?;
-            if copies::cancel_unverified(&update.home)? {
-                return Err("The trial did not verify its database backup.".to_owned());
+            let reservation = self.installation.reserved(&update.home)?;
+            if reservation.is_none_or(|reservation| reservation.makes.is_empty()) {
+                return Err("it did not say which databases it changes.".to_owned());
             }
             enter(held, state, Phase::Begun)?;
             version.say(&ToVersion::Open).await;
@@ -217,7 +218,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
     ) -> Result<(), String> {
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let failed = Some(update.failed.get_or_insert(failed).clone());
-        let Some(reservation) = self.installation.reserved(&update.home)? else {
+        let Some(mut reservation) = self.installation.reserved(&update.home)? else {
             let failed = failed.map(|failed| match update.phase {
                 Phase::Copying => failed,
                 _ => format!(
@@ -229,11 +230,18 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             });
             return end(held, state, false, failed);
         };
-        if update.phase == Phase::Trying && copies::cancel_unverified(&update.home)? {
-            enter(held, state, Phase::Copying)?;
+        let update = update.clone();
+        let mut opened = update.phase != Phase::Copying;
+        let mut home_lock = None;
+        if update.phase == Phase::Trying {
+            home_lock = Some(self.hold_home(&update.home).await?);
+            reservation = self
+                .installation
+                .reserved(&update.home)?
+                .unwrap_or(reservation);
+            opened = !reservation.makes.is_empty();
         }
-        let update = state.update.clone().ok_or(INTERRUPTED)?;
-        if update.phase == Phase::Copying {
+        if !opened {
             for folder in &update.databases {
                 let _ = copies::discard(folder);
             }
@@ -252,6 +260,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             copies::check_whole(&copied, 0)?;
             enter(held, state, Phase::GoingBack)?;
         }
+        drop(home_lock);
         self.settle(state).await?;
         let home = update.home.clone();
         let home_lock = self.hold_home(&home).await?;

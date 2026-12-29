@@ -22,7 +22,6 @@ pub(super) const DATABASE: &str = "home/meta-harness.sqlite";
 pub(super) const LOG: &str = "home/meta-harness.sqlite-wal";
 pub(super) const T3_DATABASE: &str = "home/t3/userdata/statev2.sqlite";
 pub(super) const T3_LOG: &str = "home/t3/userdata/statev2.sqlite-wal";
-pub(super) const OWNER: &str = "home/t3/userdata/server-owner.sqlite";
 pub(super) const NEW_DATABASE: &str = "home/t3/userdata/statev3.sqlite";
 
 pub(super) struct Root(pub PathBuf);
@@ -279,29 +278,21 @@ fn a_version() {
         std::process::exit(i32::from(refuses));
     }
     if verb == "try" {
-        if does("backup mismatch") {
-            fake.root.put(OWNER, "new database");
-            fake.root.put(T3_LOG, "new work");
-        }
-        if does("changes existing WAL") {
+        if does("fails before it opens") || does("skips the check") {
             fake.root.put(T3_LOG, "latest");
-            fake.note("changed WAL");
         }
-        if does("skips verification") {
+        if does("skips the check") {
             fake.say(&FromVersion::Prepared);
-            if heard() == Some(ToVersion::Open) {
-                fake.note("opened");
-            }
+            heard();
             std::process::exit(1);
         }
-        if let Err(reason) = fake.root.check_trial() {
-            fake.note("refused backup");
-            if does("hangs") {
-                while heard().is_some() {}
-            }
-            fake.say(&FromVersion::Failed { reason });
+        if does("fails before it opens") {
+            fake.say(&FromVersion::Failed {
+                reason: "no room.".to_owned(),
+            });
             std::process::exit(1);
         }
+        fake.root.check_trial().unwrap();
     }
     if does("changes the databases") {
         fake.root.put(DATABASE, "after");

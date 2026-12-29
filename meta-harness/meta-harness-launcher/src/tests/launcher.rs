@@ -136,102 +136,18 @@ async fn a_reason_is_heard_though_the_version_has_ended_since() {
 }
 
 #[tokio::test]
-async fn a_refused_trial_keeps_unbacked_databases_and_live_work_across_restart() {
-    for interrupted in [false, true] {
-        let root = updating(
-            "",
-            if interrupted {
-                "backup mismatch\nhangs"
-            } else {
-                "backup mismatch"
-            },
-        );
-        if interrupted {
-            assert_eq!(
-                root.launch(root.noted("1.5.0 refused backup", 1)).await,
-                Ok(0)
-            );
-            root.does("1.4.0", "ends");
-            super::disk::fail_once(
-                &root.0,
-                |step| matches!(step, crate::files::Step::Write { file, .. } if file.ends_with("state.next")),
-            );
-            assert!(root.run().await.unwrap_err().contains("injected failure"));
-            assert_eq!(root.run().await, Ok(7));
-        } else {
-            assert_eq!(
-                root.launch(root.said("1.5.0 refused backup", "1.4.0 serve"))
-                    .await,
-                Ok(0)
-            );
-        }
-        assert_eq!(
-            root.read(super::fake::OWNER).as_deref(),
-            Some("new database")
-        );
-        assert_eq!(root.read(T3_LOG).as_deref(), Some("new work"));
-        assert_eq!(root.state().current, "1.4.0_1");
-        assert!(root.state().update.is_none());
-        assert!(!failure(&root).is_empty());
+async fn data_that_the_tried_version_never_opened_stays_as_it_is() {
+    for (does, reason) in [
+        ("fails before it opens", "no room."),
+        ("skips the check", "it did not say which databases"),
+    ] {
+        let root = updating("", does);
+        let stop = root.said("1.5.0 try", "1.4.0 serve");
+        assert_eq!(root.launch(stop).await, Ok(0));
+        assert!(failure(&root).contains(reason), "{}", failure(&root));
+        assert_eq!(root.read(T3_LOG).as_deref(), Some("latest"));
+        assert_eq!(home_files(&root), HOME_FILES);
     }
-}
-
-#[tokio::test]
-async fn a_failed_trial_preserves_work_written_to_an_existing_wal_after_copy() {
-    changed_wal(false).await;
-}
-
-#[tokio::test]
-async fn recovery_preserves_work_written_to_an_existing_wal_after_copy() {
-    changed_wal(true).await;
-}
-
-async fn changed_wal(restart: bool) {
-    let fate = if restart { "hangs" } else { "fails" };
-    let root = updating("", &format!("changes existing WAL\n{fate}"));
-    if restart {
-        assert_eq!(root.launch(root.noted("1.5.0 changed WAL", 1)).await, Ok(0));
-        root.does("1.4.0", "ends");
-        assert_eq!(root.run().await, Ok(7));
-    } else {
-        assert_eq!(
-            root.launch(root.said("1.5.0 try", "1.4.0 serve")).await,
-            Ok(0)
-        );
-    }
-    assert_eq!(root.read(T3_LOG).as_deref(), Some("latest"));
-    assert!(root.log().contains(&"1.5.0 refused backup".to_owned()));
-    assert_eq!(root.state().current, "1.4.0_1");
-    assert!(root.state().update.is_none());
-}
-
-#[tokio::test]
-async fn announcing_preparation_cannot_replace_backup_verification() {
-    let root = updating("", "backup mismatch\nskips verification");
-    assert_eq!(
-        root.launch(root.said("1.5.0 try", "1.4.0 serve")).await,
-        Ok(0)
-    );
-    assert!(!root.log().contains(&"1.5.0 opened".to_owned()));
-    assert_eq!(
-        root.read(super::fake::OWNER).as_deref(),
-        Some("new database")
-    );
-    assert_eq!(root.read(T3_LOG).as_deref(), Some("new work"));
-}
-
-#[tokio::test]
-async fn uncertain_backup_verification_preserves_live_files_and_stops_recovery() {
-    let root = updating("ends", "");
-    root.interrupted(Phase::Trying, 0);
-    root.put("home/before-update/copied-by-meta-harness", "");
-    root.put("home/before-update/meta-harness.sqlite", "copy");
-    root.put("home/before-update/meta-harness.sqlite-wal", "copy");
-    root.put("home/notes.sqlite", "theirs");
-    assert!(root.run().await.unwrap_err().contains("inconclusive"));
-    assert!(root.log().is_empty());
-    assert_eq!(root.read("home/notes.sqlite").as_deref(), Some("theirs"));
-    assert_eq!(root.read(DATABASE).as_deref(), Some("before"));
 }
 
 #[tokio::test]
@@ -343,7 +259,6 @@ async fn a_version_never_starts_while_the_databases_are_not_back() {
             root.put("home/before-update/meta-harness.sqlite", "copy");
         }
         root.put("home/before-update/copied-by-meta-harness", "");
-        fs::create_dir(root.path("home/before-update/verified")).unwrap();
         root.interrupted(phase, 0);
         for _ in 0..2 {
             let error = root.run().await.unwrap_err();
@@ -367,6 +282,20 @@ async fn a_file_counts_as_back_only_when_its_return_was_recorded() {
     assert_eq!(root.read(LOG).as_deref(), Some("before"));
     assert_eq!(root.read(DATABASE).as_deref(), Some("copy"));
     assert_eq!(root.state().update, None);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_database_is_refused_before_anything_stops() {
+    let root = updating("", "");
+    fs::rename(root.path(DATABASE), root.path("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(root.path("elsewhere"), root.path(DATABASE)).unwrap();
+    assert_eq!(root.run().await, Ok(7));
+    let log = root.log();
+    assert!(
+        log.len() == 2 && log[1].contains("not a plain file"),
+        "{log:?}"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -520,93 +449,26 @@ async fn the_copies_are_as_private_as_their_folder() {
 }
 
 #[test]
-fn trial_requires_every_copied_file_to_still_match_in_full() {
+fn only_the_live_trial_of_this_version_may_open_the_data() {
     let root = updating("", "");
     let installation = root.installation();
-    let target = installation.program("1.5.0_1", "meta").unwrap();
-    let home = root.path(HOME);
-    let check = || installation.check_trial(&target, &home, &[&home], &DATABASES);
-    let db = root.path(DATABASE);
-    let log = root.path(LOG);
-    let mut bytes = vec![0_u8; 131_073];
-    fs::write(&db, &bytes).unwrap();
+    let program = |folder| installation.program(folder, "meta").unwrap();
+    let (new, old) = (program("1.5.0_1"), program("1.4.0_1"));
+    let (home, other) = (root.path(HOME), root.path("home/t3/userdata"));
+    let check = |program: &_, home: &_, databases: &[&_]| {
+        installation.check_trial(program, home, databases, &DATABASES)
+    };
     root.interrupted(Phase::Trying, 0);
-    crate::copies::copy(&home, std::slice::from_ref(&home)).unwrap();
-    let _held = root.held();
-    fs::remove_file(&log).unwrap();
-    assert!(check().is_err(), "a vanished WAL would be resurrected");
-    fs::write(&log, "before").unwrap();
-    *bytes.last_mut().unwrap() = 1;
-    fs::write(&db, &bytes).unwrap();
-    assert!(check().is_err(), "a change beyond the first buffer");
-    *bytes.last_mut().unwrap() = 0;
-    fs::write(&db, bytes).unwrap();
-    fs::write(&log, "before+").unwrap();
-    assert!(check().is_err(), "an appended WAL frame");
-    fs::write(&log, "before").unwrap();
-    assert_eq!(check(), Ok(()));
-}
-
-#[test]
-fn only_the_live_trial_target_can_use_complete_copies_of_its_home() {
-    let root = updating("", "");
-    let installation = root.installation();
-    let target = installation.program("1.5.0_1", "meta").unwrap();
-    let old = installation.program("1.4.0_1", "meta").unwrap();
-    let home = root.path(HOME);
-    let check = || installation.check_trial(&target, &home, &[&home], &DATABASES);
-    root.interrupted(Phase::Trying, 0);
-    crate::copies::copy(&home, std::slice::from_ref(&home)).unwrap();
-    assert!(check().is_err());
+    assert!(check(&new, &home, &[&home]).is_err());
     let held = root.held();
-    assert!(
-        installation
-            .check_trial(&old, &home, &[&home], &DATABASES)
-            .is_err()
-    );
-    assert!(
-        installation
-            .check_trial(&target, &root.path("other"), &[&home], &DATABASES)
-            .is_err()
-    );
-    assert!(
-        installation
-            .check_trial(
-                &target,
-                &home,
-                &[&home, &root.path("home/t3/userdata")],
-                &DATABASES
-            )
-            .is_err()
-    );
-    root.put("home/another.sqlite", "new");
-    assert!(check().is_err());
-    fs::remove_file(root.path("home/another.sqlite")).unwrap();
-    #[cfg(unix)]
-    {
-        let copies = home.join(crate::COPIES);
-        fs::rename(&copies, root.path("saved")).unwrap();
-        std::os::unix::fs::symlink(&home, &copies).unwrap();
-        assert!(check().is_err(), "the live files cannot back themselves up");
-        fs::remove_file(&copies).unwrap();
-        fs::rename(root.path("saved"), &copies).unwrap();
-        let linked = root.path(DATABASE);
-        fs::rename(&linked, root.path("outside")).unwrap();
-        std::os::unix::fs::symlink(root.path("outside"), &linked).unwrap();
-        assert!(
-            check().is_err(),
-            "SQLite would follow the link outside the backup"
-        );
-        fs::remove_file(&linked).unwrap();
-        fs::rename(root.path("outside"), &linked).unwrap();
-    }
-    assert_eq!(check(), Ok(()));
-    assert!(check().is_err());
+    assert!(check(&old, &home, &[&home]).is_err());
+    assert!(check(&new, &other, &[&home]).is_err());
+    assert!(check(&new, &home, &[&home, &other]).is_err());
+    assert_eq!(check(&new, &home, &[&home]), Ok(()));
     drop(held);
-    crate::copies::copy(&home, std::slice::from_ref(&home)).unwrap();
     root.interrupted(Phase::Begun, 0);
     let _held = root.held();
-    assert!(check().is_err());
+    assert!(check(&new, &home, &[&home]).is_err());
 }
 
 impl Root {
@@ -646,34 +508,17 @@ impl Root {
 }
 
 #[test]
-fn mixed_case_databases_and_sidecars_require_copies_and_roll_back() {
-    let root = updating("", "");
-    let data = root.path("other/t3/userdata");
-    fs::create_dir_all(&data).unwrap();
-    let folders = [data.clone()];
+fn a_database_named_in_other_letters_is_copied_and_put_back() {
+    let root = Root::new();
+    let home = root.path("other");
+    let folders = [home.join("t3/userdata")];
+    fs::create_dir_all(&folders[0]).unwrap();
+    let path = folders[0].join("statev2.SQLITE-wal");
+    fs::write(&path, "before").unwrap();
+    let copied = crate::copies::copy(&folders).unwrap();
+    assert_eq!(copied, std::slice::from_ref(&path));
+    fs::write(&path, "after").unwrap();
     let makes = DATABASES.map(str::to_owned);
-    for suffix in ["", "-wal", "-shm", "-journal"] {
-        let path = data.join(format!("statev2.SQLITE{suffix}"));
-        fs::write(&path, "before").unwrap();
-        assert!(!crate::copies::covered(&data, &[]), "{suffix}");
-        let copied = crate::copies::copy(&data, &folders).unwrap();
-        assert_eq!(copied, std::slice::from_ref(&path));
-        assert!(
-            !crate::copies::covered(&data, &[]),
-            "missing rollback entry"
-        );
-        assert!(crate::copies::covered(&data, &copied));
-        fs::write(&path, "after").unwrap();
-        crate::copies::put_back(
-            &root.path("other"),
-            &folders,
-            &copied,
-            &makes,
-            0,
-            |_| Ok(()),
-        )
-        .unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "before");
-        fs::remove_file(path).unwrap();
-    }
+    crate::copies::put_back(&home, &folders, &copied, &makes, 0, |_| Ok(())).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "before");
 }

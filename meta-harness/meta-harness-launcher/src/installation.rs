@@ -206,19 +206,15 @@ impl Installation {
             || update.home != home
             || !databases.contains(&home)
             || update.databases.len() != databases.len()
+            || !update
+                .databases
+                .iter()
+                .all(|folder| databases.contains(&&**folder))
             || self.program(&update.to, "meta")? != program
         {
             return Err(refused.to_owned());
         }
-        for folder in &update.databases {
-            if !databases.contains(&folder.as_path())
-                || !crate::copies::covered(folder, &update.copied)
-            {
-                return Err(refused.to_owned());
-            }
-        }
-        self.reserve(home, makes)?;
-        crate::copies::verify(home, &update.databases, &update.copied)
+        self.reserve(home, makes)
     }
 
     pub fn may_serve(&self, program: &Path) -> Result<(), String> {
