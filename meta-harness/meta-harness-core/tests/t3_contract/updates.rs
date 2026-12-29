@@ -62,6 +62,11 @@ impl Stopped {
         self.count("", CLAIMS) - self.count(COPIES, CLAIMS)
     }
 
+    fn could_not_publish(&self) -> bool {
+        let trace = std::fs::read(self.data().join("logs/server.trace.ndjson")).unwrap_or_default();
+        String::from_utf8_lossy(&trace).contains("Failed to persist server runtime state")
+    }
+
     async fn undo(&self) -> Result<(), String> {
         undo(&self.home, COPIES).await
     }
@@ -197,12 +202,29 @@ async fn a_t3_that_ends_before_its_go_leaves_nothing_behind() {
     assert_eq!(stopped.undo().await, Ok(()));
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test]
 async fn a_t3_that_cannot_publish_itself_may_have_gone_on() {
     let stopped = Stopped::with_a_running_thread().await;
     std::fs::create_dir_all(stopped.published().join("in the way")).unwrap();
-    let (service, started) = stopped.start(t3(), async { Ok(()) }).await;
-    assert!(service.is_err() && !started);
+    assert!(!stopped.could_not_publish());
+    let (migrated, serves) = tokio::sync::oneshot::channel();
+    let prepared = async move { migrated.send(()).map_err(|()| "nobody waits".to_owned()) };
+    let goes_on = async {
+        serves.await.unwrap();
+        settle("T3 went on without publishing itself", async || {
+            (stopped.could_not_publish() && stopped.claims() > 0).then_some(())
+        })
+        .await;
+        tokio::time::pause();
+    };
+    let ((service, started), ()) = tokio::join!(stopped.start(t3(), prepared), goes_on);
+    tokio::time::resume();
+    let error = service.err().unwrap();
+    assert!(
+        error.contains("did not start listening within 30 s"),
+        "{error}"
+    );
+    assert!(!started);
     std::fs::remove_dir_all(stopped.published()).unwrap();
     assert!(stopped.undo().await.is_err());
 }

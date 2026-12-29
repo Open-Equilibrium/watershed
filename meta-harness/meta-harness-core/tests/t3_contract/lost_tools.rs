@@ -1,6 +1,22 @@
 use super::*;
 
-#[tokio::test(flavor = "multi_thread")]
+async fn within_the_next_tries(what: &str, mut done: impl AsyncFnMut() -> bool) {
+    let began = std::time::Instant::now();
+    let mut skipped = 0;
+    while !done().await {
+        let waited = began.elapsed();
+        assert!(waited < Duration::from_secs(60), "{what}");
+        if skipped < 5 && waited > Duration::from_secs(skipped + 1) {
+            skipped += 1;
+            tokio::time::pause();
+            tokio::time::advance(Duration::from_secs(10)).await;
+            tokio::time::resume();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test]
 async fn a_stopped_thread_without_its_queue_has_only_its_new_tools() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
@@ -53,6 +69,11 @@ async fn a_stopped_thread_without_its_queue_has_only_its_new_tools() {
         for message in messages {
             thread.cancel_queued(message).await.unwrap();
         }
+        within_the_next_tries(&format!("{work}: the tools arrive"), async || {
+            let tools = thread.snapshot().await.unwrap().tools.unwrap();
+            !tools.reaches_lost && !tools.pending
+        })
+        .await;
         let everyday = ThreadSet::Id("everyday".to_owned());
         on_set(&thread, everyday, &["alpha"]).await;
         settle("the mark goes", async || (!listed().await).then_some(())).await;
