@@ -97,8 +97,8 @@ usage: meta <command>
   update                    install the newest release and start it on trial; if it does not
                             start, this version and its data come back
   update VERSION            the same with this version, which must be newer
-  update back               go back to the version and data from before the last update; what
-                            happened since then is lost, so it asks first
+  update back               go back to the version and the databases from before the last update;
+                            what they got since then is lost, so it asks first
   service install           start the login service, also after each login and crash
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays

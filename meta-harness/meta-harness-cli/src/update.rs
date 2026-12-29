@@ -7,22 +7,41 @@ use std::time::Duration;
 use meta_harness_core::release::{ReleaseSource, Version};
 use meta_harness_core::{UpdateStep, UpdateSteps, UpdateTo, Updates, remote};
 use meta_harness_launcher::{
-    FromVersion, Installation, State, check_space, size_of_databases, this_program,
+    FromVersion, Installation, State, check_space, size_of_databases, this_program, version_of,
 };
 use tokio::sync::{Mutex, mpsc};
 use tokio::time::{sleep, timeout};
 
-use crate::install::this_platform;
-use crate::{USAGE, guard, launched};
+use crate::install::{check_served, this_platform};
+use crate::{USAGE, guard, launched, login};
 
 const BACK: &str = "back";
-const GO_BACK: &str = "meta update back";
+const WAY_BACK: &str = "`meta update back` returns to the version and the databases from before; \
+     what they got since the update is then lost.";
 const FIRST_START: Duration = Duration::from_secs(60);
 const ANSWER: Duration = Duration::from_secs(60);
+const BEGINS_TRIAL: &str = "Asking the service launcher to start it on trial. That interrupts running threads; they \
+     continue afterwards.";
+const BEGINS_BACK: &str =
+    "Asking the service launcher to go back. That interrupts running threads.";
 const LOOK: Duration = Duration::from_millis(500);
 const LONGEST: Duration = Duration::from_secs(20 * 60);
 
 pub(crate) type Refusals = mpsc::UnboundedReceiver<String>;
+
+struct Downloads(PathBuf);
+
+impl Downloads {
+    fn of(home: &Path) -> Self {
+        Self(home.join("update"))
+    }
+}
+
+impl Drop for Downloads {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 struct Updater {
     installation: Installation,
@@ -31,6 +50,7 @@ struct Updater {
 }
 
 pub(crate) fn updates(home: PathBuf, refusals: Refusals) -> Result<Updates, String> {
+    drop(Downloads::of(&home));
     let updater = Arc::new(Updater {
         installation: Installation::of_version(&this_program()?)?,
         home,
@@ -51,6 +71,12 @@ impl Updater {
             .refusals
             .try_lock()
             .map_err(|_| "Another update runs already. Wait until it has ended.")?;
+        let (installation, home) = (self.installation.clone(), self.home.clone());
+        tokio::task::spawn_blocking(move || {
+            check_served(&login::Manager::current()?, &installation, &home)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         let wanted = match to {
             UpdateTo::Newest => None,
             UpdateTo::Version(version) => Some(version.parse()?),
@@ -62,7 +88,10 @@ impl Updater {
                         running.version()
                     ));
                 }
-                return hand_over(FromVersion::Back, &steps, &mut refusals).await;
+                let back = FromVersion::Back {
+                    home: self.home.clone(),
+                };
+                return hand_over(back, BEGINS_BACK, &steps, &mut refusals).await;
             }
         };
         let Some(folder) = self.place(wanted, &steps).await? else {
@@ -73,7 +102,7 @@ impl Updater {
             home: self.home.clone(),
             databases: self.databases().into(),
         };
-        let refused = hand_over(update, &steps, &mut refusals).await;
+        let refused = hand_over(update, BEGINS_TRIAL, &steps, &mut refusals).await;
         self.discard(&folder);
         refused
     }
@@ -99,14 +128,8 @@ impl Updater {
         steps: &UpdateSteps,
     ) -> Result<Option<String>, String> {
         let source = ReleaseSource::built_in()?;
-        if self.installation.is_managed() {
-            return Err(format!(
-                "Nothing was changed: you cannot write to {}, so your organization updates this \
-                 Meta-Harness.",
-                self.installation.prefix().display()
-            ));
-        }
         let held = self.installation.hold()?;
+        held.clear("");
         let installed: Version = self.state()?.version().parse()?;
         let statement = source.statement(&self.home, wanted).await?;
         let version = statement.version;
@@ -132,23 +155,19 @@ impl Updater {
             steps,
             format!("Downloading Meta-Harness {version} ({size} MB)."),
         );
-        let downloads = self.home.join("update");
-        let placed = async {
-            let mut archive = source.download(version, &file, &downloads).await?;
-            says(steps, "Checking and unpacking it.".to_owned());
-            let unpack = move || {
-                let name = version.to_string();
-                held.place_with(&name, |place| {
-                    statement.unpack(platform, &mut archive, &place.join("unpacked"))
-                })
-            };
-            tokio::task::spawn_blocking(unpack)
-                .await
-                .map_err(|e| e.to_string())?
-        }
-        .await;
-        let _ = std::fs::remove_dir_all(&downloads);
-        let folder = placed?;
+        let downloads = Downloads::of(&self.home);
+        let mut archive = source.download(version, &file, &downloads.0).await?;
+        says(steps, "Checking and unpacking it.".to_owned());
+        let unpack = move || {
+            let placed = held.place_with(&version.to_string(), |place| {
+                statement.unpack(platform, &mut archive, &place.join("unpacked"))
+            });
+            drop((archive, downloads));
+            placed
+        };
+        let folder = tokio::task::spawn_blocking(unpack)
+            .await
+            .map_err(|e| e.to_string())??;
         if let Err(error) = self.starts(&folder, version).await {
             self.discard(&folder);
             return Err(error);
@@ -186,15 +205,12 @@ fn says(steps: &UpdateSteps, text: String) {
 
 async fn hand_over(
     message: FromVersion,
+    begins: &str,
     steps: &UpdateSteps,
     refusals: &mut Refusals,
 ) -> Result<(), String> {
     while refusals.try_recv().is_ok() {}
-    says(
-        steps,
-        "Stopping Meta-Harness. Running threads are interrupted and continue afterwards."
-            .to_owned(),
-    );
+    says(steps, begins.to_owned());
     launched::say(&message);
     match timeout(ANSWER, refusals.recv()).await {
         Ok(Some(reason)) => Err(reason),
@@ -228,11 +244,14 @@ async fn back(home: &Path) -> Result<(), String> {
     };
     let installation = Installation::of_version(&this_program()?)?;
     let state = installation.state()?.unwrap_or_default();
-    let (version, before) = (state.version(), state.way_back()?);
+    let (version, before) = (state.version(), version_of(state.way_back(home)?.1));
     print!(
-        "This goes back from Meta-Harness {version} to {before} and puts its data back as it was \
-         before the update.\nEverything since then is lost: threads, messages, tasks and settings. \
-         Files in your projects stay as they are.\nType yes to go back: "
+        "This goes back from Meta-Harness {version} to {before} and puts the databases in {} back \
+         as they were before the update.\nWhat they got since then is lost: threads, messages, \
+         tasks and the configuration of Meta-Harness. Settings files of T3 and of your providers, \
+         the memory of agents and your projects are files, so they stay as they are now.\nType \
+         yes to go back: ",
+        home.display()
     );
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
@@ -244,10 +263,11 @@ async fn back(home: &Path) -> Result<(), String> {
         let to = UpdateTo::BackFrom(version.to_owned());
         return follow(&host, to, Some(state)).await;
     }
-    installation.go_back_at_the_next_start()?;
+    check_served(&login::Manager::current()?, &installation, home)?;
+    installation.go_back_at_the_next_start(home)?;
     println!(
-        "Meta-Harness goes back to {before} at its next start. The login service starts it by \
-         itself; without that service, run `meta serve`."
+        "Meta-Harness goes back to {before} at its next start. If the login service does not start \
+         it by itself, run `meta serve`."
     );
     Ok(())
 }
@@ -263,7 +283,7 @@ async fn follow(host: &remote::Host, to: UpdateTo, shown: Option<State>) -> Resu
             Ok(Some(UpdateStep::Says(text))) => println!("{text}"),
             Ok(Some(UpdateStep::Refused(reason))) => return Err(reason),
             Ok(None) => break Ok(()),
-            Err(error) => break Err(format!("{error}. Nothing was changed. Update again.")),
+            Err(error) => break Err(format!("{error}. Nothing was changed. Try again.")),
         }
     };
     if state()? == before {
@@ -272,6 +292,9 @@ async fn follow(host: &remote::Host, to: UpdateTo, shown: Option<State>) -> Resu
     let settled = async {
         loop {
             let state = state()?;
+            if let Some(reason) = state.stuck() {
+                return Err(reason.to_owned());
+            }
             if !state.is_updating() {
                 return Ok::<_, String>(state);
             }
@@ -292,23 +315,21 @@ fn told(state: &State, goes_back: bool) -> Result<(), String> {
     };
     let version = last.to;
     let reason = last.failed.unwrap_or_default();
-    if goes_back && !last.kept {
-        println!("Meta-Harness {current} runs again, with its data from before the update.");
-    } else if !last.kept {
-        return Err(format!(
-            "{reason} Meta-Harness {current} runs again with its data, and nothing was lost. \
-             Version {version} is not tried again unless you ask for it."
-        ));
+    if !last.kept {
+        let ended = format!("{reason} Meta-Harness {current} is in use again and starts now.");
+        if !goes_back {
+            return Err(format!(
+                "{ended} Version {version} is not tried again unless you ask for it."
+            ));
+        }
+        println!("{ended}");
     } else if !reason.is_empty() {
         return Err(format!(
             "{reason} Its threads may already have begun, so Meta-Harness {version} and its data \
-             stay. `{GO_BACK}` returns to the version before and loses everything since the update."
+             stay. {WAY_BACK}"
         ));
     } else {
-        println!(
-            "Meta-Harness {version} runs. `{GO_BACK}` returns to the version before and loses \
-             everything since this update."
-        );
+        println!("Meta-Harness {version} runs. {WAY_BACK}");
     }
     Ok(())
 }

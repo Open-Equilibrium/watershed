@@ -7,7 +7,7 @@ use tokio::process::Command;
 
 use super::fake::{DATABASE, HOME, LOG, NEW_DATABASE, Root, T3_DATABASE, T3_LOG, files};
 use crate::installation::{Phase, Update};
-use crate::launcher::{Running, holding};
+use crate::launcher::{AS_BEFORE, Running, holding};
 use crate::{DATABASES, FromVersion, Installation, Outcome, open_home};
 
 const HOME_FILES: [&str; 3] = ["meta-harness.sqlite", "meta-harness.sqlite-wal", "t3"];
@@ -41,7 +41,8 @@ fn assert_put_back(root: &Root, database: &str) {
 fn failure(root: &Root) -> String {
     let Outcome { to, kept, failed } = root.state().last.unwrap();
     assert_eq!((to.as_str(), kept), ("1.5.0", false));
-    failed.unwrap()
+    let failed = failed.unwrap();
+    failed.replace(AS_BEFORE, "")
 }
 
 #[tokio::test]
@@ -133,7 +134,10 @@ async fn a_person_goes_back_from_an_update_that_was_kept_once() {
     for asks_the_service in [true, false] {
         let root = updating("", "changes the databases\nends");
         assert_eq!(root.run().await, Ok(7));
-        assert_eq!(root.state().way_back(), Ok("1.4.0"));
+        assert_eq!(
+            root.state().way_back(&root.path(HOME)).unwrap().1,
+            "1.4.0_1"
+        );
         root.put(DATABASE, "work since the update");
         root.does("1.4.0", "ends");
         root.does("1.5.0", "");
@@ -141,16 +145,25 @@ async fn a_person_goes_back_from_an_update_that_was_kept_once() {
             root.put("ask", "back");
         } else {
             let service = crate::home::hold(&root.path(HOME)).unwrap().unwrap();
-            let refused = root.installation().go_back_at_the_next_start();
+            let refused = root
+                .installation()
+                .go_back_at_the_next_start(&root.path(HOME));
             assert!(refused.unwrap_err().contains("does not answer"));
             drop(service);
-            assert_eq!(root.installation().go_back_at_the_next_start(), Ok(()));
+            assert_eq!(
+                root.installation()
+                    .go_back_at_the_next_start(&root.path(HOME)),
+                Ok(())
+            );
         }
         assert_eq!(root.run().await, Ok(7));
         assert_put_back(&root, "before");
-        assert_eq!(failure(&root), "A person went back.");
+        let told = root.state().last.unwrap().failed.unwrap();
+        assert_eq!(told, format!("A person went back.{AS_BEFORE}"));
         assert!(!root.path("prefix/versions/1.5.0_1").exists());
-        let again = root.installation().go_back_at_the_next_start();
+        let again = root
+            .installation()
+            .go_back_at_the_next_start(&root.path(HOME));
         assert!(again.unwrap_err().contains("no update to go back from"));
     }
 }
@@ -265,7 +278,7 @@ async fn nothing_is_tried_when_the_databases_cannot_be_copied_safely() {
     assert_eq!(unsettled.launch(stop).await, Ok(0));
     assert_eq!(
         failure(&unsettled),
-        "Meta-Harness 1.4.0 did not stop completely."
+        "Meta-Harness 1.4.0 did not stop completely. End its T3 or restart the computer."
     );
     assert_put_back(&unsettled, "before");
 
@@ -548,6 +561,7 @@ impl Root {
             copied: vec![self.path(LOG), self.path(DATABASE)],
             returning,
             failed: None,
+            stuck: None,
         });
         held.record(&state).unwrap();
         let home = self.path(HOME);
@@ -580,10 +594,119 @@ fn a_database_named_in_other_letters_is_copied_and_put_back() {
     fs::create_dir_all(&folders[0]).unwrap();
     let path = folders[0].join("statev2.SQLITE-wal");
     fs::write(&path, "before").unwrap();
-    let copied = crate::copies::copy(&folders).unwrap();
+    let copied = crate::copies::copy(&folders, &home).unwrap();
     assert_eq!(copied, std::slice::from_ref(&path));
     fs::write(&path, "after").unwrap();
     let makes = DATABASES.map(str::to_owned);
     crate::copies::put_back(&home, &folders, &copied, &makes, 0, |_| Ok(())).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "before");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_return_never_takes_the_copies_of_another_installation() {
+    let root = updating("", "changes the databases\nends");
+    for log in [LOG, T3_LOG] {
+        fs::remove_file(root.path(log)).unwrap();
+    }
+    assert_eq!(root.run().await, Ok(7));
+    let other = Root::new();
+    fs::remove_dir_all(other.path(HOME)).unwrap();
+    std::os::unix::fs::symlink(root.path(HOME), other.path(HOME)).unwrap();
+    other.install("1.5.0", "").unwrap();
+    let to = other.place("1.6.0", "changes the databases\nends");
+    other.put("ask", &to);
+    assert_eq!(other.run().await, Ok(7));
+    root.put(DATABASE, "work since then");
+    let before = root.state();
+    let refused = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert!(refused.unwrap_err().contains("Another update of this"));
+    assert_eq!(root.state(), before);
+    assert_eq!(root.read(DATABASE).as_deref(), Some("work since then"));
+    assert_eq!(
+        other
+            .installation()
+            .go_back_at_the_next_start(&other.path(HOME)),
+        Ok(())
+    );
+}
+
+#[tokio::test]
+async fn a_return_asked_for_another_data_folder_changes_nothing() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    root.put(DATABASE, "work since the update");
+    let before = root.state();
+    root.does("1.5.0", "serves another folder");
+    root.put("ask", "back");
+    assert_eq!(root.run().await, Ok(7));
+    let refused = root.log().pop().unwrap();
+    for folder in [HOME, "elsewhere"] {
+        let named = root.path(folder).display().to_string();
+        assert!(refused.contains(&named), "{refused}");
+    }
+    assert_eq!(root.state(), before);
+    assert_eq!(
+        root.read(DATABASE).as_deref(),
+        Some("work since the update")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_return_leaves_a_linked_file_that_no_version_made() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    let link = root.path("home/old.sqlite");
+    std::os::unix::fs::symlink("/nowhere", &link).unwrap();
+    root.does("1.4.0", "ends");
+    root.does("1.5.0", "");
+    root.put("ask", "back");
+    assert_eq!(root.run().await, Ok(7));
+    assert!(link.is_symlink());
+    fs::remove_file(link).unwrap();
+    assert_put_back(&root, "before");
+}
+
+#[tokio::test]
+async fn a_return_that_cannot_go_on_says_what_to_do_and_then_starts() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    root.does("1.4.0", "ends");
+    let begun = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert_eq!(begun, Ok(()));
+    fs::remove_file(root.path("home/before-update/meta-harness.sqlite")).unwrap();
+    let error = root.run().await.unwrap_err();
+    assert_eq!(root.state().stuck(), Some(&*error));
+    let again = root.state().way_back(&root.path(HOME)).unwrap_err();
+    assert!(again.contains(&error), "{again}");
+    let record = root.path("home/trial.json");
+    let way_out = format!("delete {}", record.display());
+    assert!(
+        error.contains("is missing") && error.contains(&way_out),
+        "{error}"
+    );
+    fs::remove_file(record).unwrap();
+    assert_eq!(root.run().await, Ok(7));
+    assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
+    let last = root.state().last.unwrap().failed.unwrap();
+    assert!(last.contains("the databases stay as they are"), "{last}");
+}
+
+#[tokio::test]
+async fn a_return_with_a_folder_in_the_way_is_refused_before_it_begins() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    let before = root.state();
+    fs::remove_file(root.path(DATABASE)).unwrap();
+    fs::create_dir(root.path(DATABASE)).unwrap();
+    let refused = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert!(refused.unwrap_err().contains("is a folder now"));
+    assert_eq!(root.state(), before);
 }

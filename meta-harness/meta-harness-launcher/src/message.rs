@@ -15,7 +15,9 @@ pub enum FromVersion {
         home: PathBuf,
         databases: Vec<PathBuf>,
     },
-    Back,
+    Back {
+        home: PathBuf,
+    },
     #[serde(other)]
     Unknown,
 }

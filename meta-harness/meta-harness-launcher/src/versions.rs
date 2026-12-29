@@ -331,7 +331,7 @@ impl Held {
         check_executables(&self.installation.versions().join(folder))
     }
 
-    pub(crate) fn clear(&self, replaced: &str) {
+    pub fn clear(&self, replaced: &str) {
         let Ok(state) = self.installation.state() else {
             return;
         };

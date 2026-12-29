@@ -358,9 +358,11 @@ fn an_installation_that_only_others_may_write_is_managed_by_them() {
     let root = Root::new();
     root.install("1.0.0", "").unwrap();
     let installation = root.installation();
-    assert!(!installation.is_managed());
     let lock = installation.versions().join(".lock");
     fs::set_permissions(&lock, fs::Permissions::from_mode(0o444)).unwrap();
-    let writes = fs::File::options().write(true).open(&lock).is_ok();
-    assert_eq!(installation.is_managed(), !writes);
+    if let Err(refused) = fs::File::options().write(true).open(&lock) {
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+        let refused = installation.hold().err().unwrap();
+        assert!(refused.contains("your organization"), "{refused}");
+    }
 }

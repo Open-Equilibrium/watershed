@@ -85,18 +85,39 @@ fn not_ours(copies: &Path) -> String {
     )
 }
 
-pub(crate) fn copy(folders: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+fn owner(installation: &Path) -> Vec<u8> {
+    real_place(installation)
+        .into_os_string()
+        .into_encoded_bytes()
+}
+
+pub(crate) fn check_owner(folders: &[PathBuf], installation: &Path) -> Result<(), String> {
+    for folder in folders {
+        let copies = folder.join(COPIES);
+        let theirs = fs::read(copies.join(MARK)).is_ok_and(|mark| mark == owner(installation));
+        if !theirs {
+            return Err(format!(
+                "{} no longer holds the copies this installation made. Another update of this \
+                 data, or somebody, replaced them.",
+                copies.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn copy(folders: &[PathBuf], installation: &Path) -> Result<Vec<PathBuf>, String> {
     let mut copied = Vec::new();
     for folder in folders {
         let files = databases(folder)?;
-        copy_files(folder, &files)
+        copy_files(folder, &files, &owner(installation))
             .map_err(|e| format!("Could not copy the databases in {}: {e}", folder.display()))?;
         copied.extend(files);
     }
     Ok(copied)
 }
 
-fn copy_files(folder: &Path, files: &[PathBuf]) -> io::Result<()> {
+fn copy_files(folder: &Path, files: &[PathBuf], owner: &[u8]) -> io::Result<()> {
     discard(folder)?;
     let copies = folder.join(COPIES);
     Step::CreateFolder(&copies).take()?;
@@ -104,7 +125,7 @@ fn copy_files(folder: &Path, files: &[PathBuf]) -> io::Result<()> {
     let mark = copies.join(MARK);
     Step::Write {
         file: &mark,
-        bytes: b"",
+        bytes: owner,
     }
     .take()?;
     Step::Flush(&mark).take()?;
@@ -139,9 +160,17 @@ pub(crate) fn check_whole(copied: &[PathBuf], returning: usize) -> Result<(), St
         let is_back = index < returning && is_file(file).map_err(failed)?;
         if !is_back && !is_file(&copy).map_err(failed)? {
             return Err(format!(
-                "The copy {} from before the update is missing, so its data \
-                 cannot be put back and nothing was changed.",
+                "The copy {} from before the update is missing.",
                 copy.display()
+            ));
+        }
+        if there(file)
+            .map_err(failed)?
+            .is_some_and(|there| there.is_dir())
+        {
+            return Err(format!(
+                "{} is a folder now, so the database cannot go back there. Move it elsewhere.",
+                file.display()
             ));
         }
     }
@@ -162,8 +191,10 @@ pub(crate) fn put_back(
     };
     check_whole(copied, returning)?;
     for folder in folders {
-        for file in databases(folder)? {
-            if !copied.contains(&file) && is_made(home, &file, makes) {
+        for entry in entries(folder).map_err(failed(folder))? {
+            let file = entry.path();
+            let is_folder = entry.file_type().map_err(failed(&file))?.is_dir();
+            if !is_folder && !copied.contains(&file) && is_made(home, &file, makes) {
                 Step::RemoveFile(&file).take().map_err(failed(&file))?;
             }
         }
@@ -184,10 +215,8 @@ pub(crate) fn put_back(
         .map_err(failed(file))?;
     }
     for folder in folders {
-        Step::Flush(folder)
-            .take()
-            .and_then(|()| discard(folder))
-            .map_err(failed(folder))?;
+        Step::Flush(folder).take().map_err(failed(folder))?;
+        let _ = discard(folder);
     }
     Ok(())
 }

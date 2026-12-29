@@ -79,6 +79,25 @@ pub(crate) fn may_serve(home: &Path) -> Result<(), String> {
     open_home(home)
 }
 
+pub(crate) fn check_served(
+    manager: &login::Manager,
+    installation: &Installation,
+    home: &Path,
+) -> Result<(), String> {
+    let launcher = manager.launcher()?;
+    let ours = launcher.is_some_and(|program| login::starts(&program, &installation.launcher()));
+    match manager.recorded_home()?.filter(|_| ours) {
+        Some(served) if real_place(&served) != real_place(home) => Err(format!(
+            "Nothing was changed: the login service of this installation uses the data in {}, but \
+             this is about {}. A change of version reaches both, but backs up only one. Set \
+             META_HARNESS_HOME to the first.",
+            served.display(),
+            home.display()
+        )),
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn lasting_liq(program: &Path) -> PathBuf {
     Installation::of_version(program).map_or_else(
         |_| program.with_file_name(format!("liq{}", std::env::consts::EXE_SUFFIX)),
@@ -769,6 +788,28 @@ mod tests {
             .unwrap();
         assert!(!prefix.exists() && !manager.file.exists());
         assert!(outside.join("meta-harness.sqlite").exists());
+    }
+
+    #[test]
+    fn a_change_of_version_keeps_to_the_data_folder_of_its_login_service() {
+        let root = Dir::new();
+        let installation = Installation::at(root.join("prefix"));
+        let manager = login::Manager::systemd(&root.join("config"));
+        let check = |home: &str| check_served(&manager, &installation, &root.join(home));
+        assert_eq!(check("other"), Ok(()));
+        let install = |launcher: PathBuf| {
+            let plan = login::Plan::new(launcher, root.join("data"), |_| None).unwrap();
+            manager.install(&plan, |_| Ok(())).unwrap();
+        };
+        install(root.join("elsewhere/bin/meta"));
+        assert_eq!(check("other"), Ok(()));
+        install(installation.launcher());
+        assert_eq!(check("data"), Ok(()));
+        let refused = check("other").unwrap_err();
+        for folder in ["data", "other"] {
+            let named = root.join(folder).display().to_string();
+            assert!(refused.contains(&named), "{refused}");
+        }
     }
 
     #[tokio::test]

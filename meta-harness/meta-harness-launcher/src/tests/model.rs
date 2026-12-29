@@ -124,7 +124,7 @@ impl Model {
         self.install(false);
         for _ in 0..ROUNDS {
             let state = self.root.state();
-            let kept = state.way_back().is_ok() && !state.is_updating();
+            let kept = state.way_back(&self.root.path(HOME)).is_ok() && !state.is_updating();
             match self.random.below(8) {
                 _ if kept && self.random.one_in(2) => self.go_back(),
                 0 => self.install(false),
@@ -280,7 +280,10 @@ impl Model {
             .root
             .read("home/t3/userdata/before-update/statev2.sqlite");
         let cut = self.random.one_in(2).then(|| self.cut(12, 3));
-        let begun = self.root.installation().go_back_at_the_next_start();
+        let begun = self
+            .root
+            .installation()
+            .go_back_at_the_next_start(&self.root.path(HOME));
         self.told(&format!("go back cut after {cut:?}: {begun:?}"));
         if cut.is_some() {
             self.power_on();

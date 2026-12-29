@@ -11,7 +11,7 @@ mod versions;
 pub use copies::{COPIES, DATABASES};
 pub use files::{is_program, real_place, rename_durably, this_program, write_record};
 pub use home::{check_home, open_home, release_home};
-pub use installation::{Held, Installation, LAUNCH, Outcome, State};
+pub use installation::{Before, Held, Installation, LAUNCH, Outcome, State, version_of};
 pub use launcher::{Launcher, Limits};
 pub use message::{FromVersion, ToVersion};
 pub use space::{check_space, size_of_databases};

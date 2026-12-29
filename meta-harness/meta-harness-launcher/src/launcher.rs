@@ -16,6 +16,7 @@ use crate::installation::{
 use crate::message::{FromVersion, ToVersion};
 
 const INTERRUPTED: &str = "The update was interrupted.";
+pub(crate) const AS_BEFORE: &str = " The databases are as they were before the update.";
 const HOME_TRIES: Duration = Duration::from_millis(50);
 const LAST_WORDS: Duration = Duration::from_secs(1);
 
@@ -63,7 +64,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
                     home,
                     databases,
                 }) => self.begin(to, home, databases),
-                Heard::Said(FromVersion::Back) => self.begin_back(),
+                Heard::Said(FromVersion::Back { home }) => self.begin_back(&home),
                 Heard::Said(_) => continue,
                 Heard::Ended(code) => return Ok(code),
             };
@@ -132,6 +133,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             copied: Vec::new(),
             returning: 0,
             failed: None,
+            stuck: None,
         });
         state.last = None;
         state.before = None;
@@ -139,9 +141,9 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         Ok((Arc::new(held), state))
     }
 
-    fn begin_back(&self) -> Result<(Arc<Held>, State), String> {
+    fn begin_back(&self, home: &Path) -> Result<(Arc<Held>, State), String> {
         let held = self.installation.hold()?;
-        let state = held.begin_back()?;
+        let state = held.begin_back(home)?;
         Ok((Arc::new(held), state))
     }
 
@@ -194,7 +196,8 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         let home = update.home.clone();
         let home_lock = self.hold_home(&home).await?;
         self.installation.reserve(&home, &[])?;
-        let copy = move || copies::copy(&folders).map(|copied| (copied, home_lock));
+        let prefix = self.installation.prefix().to_owned();
+        let copy = move || copies::copy(&folders, &prefix).map(|copied| (copied, home_lock));
         let (copied, home_lock) = holding(held, copy).await?;
         update.copied = copied;
         update.phase = Phase::Trying;
@@ -232,21 +235,50 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         state: &mut State,
         failed: String,
     ) -> Result<(), String> {
+        let back = self.put_back(held, state, failed).await;
+        if let Err(reason) = &back
+            && let Ok(mut noted) = self.state()
+            && let Some(update) = &mut noted.update
+        {
+            update.stuck = Some(reason.clone());
+            let _ = held.record(&noted);
+        }
+        back
+    }
+
+    async fn put_back(
+        &self,
+        held: &Arc<Held>,
+        state: &mut State,
+        failed: String,
+    ) -> Result<(), String> {
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let failed = Some(update.failed.get_or_insert(failed).clone());
         let Some(mut reservation) = self.installation.reserved(&update.home)? else {
             let failed = failed.map(|failed| match update.phase {
-                Phase::Copying => failed,
+                Phase::Copying => format!("{failed}{AS_BEFORE}"),
                 _ => format!(
-                    "{failed} {} was given to another installation, so its databases stay as \
-                     they are. The copies from before the update are in {}.",
-                    update.home.display(),
+                    "{failed} {} no longer names this installation, so nothing was put back and \
+                     the databases stay as they are. Copies from before the update may still be \
+                     in {}.",
+                    home::reservation_file(&update.home).display(),
                     copies::COPIES
                 ),
             });
             return end(held, state, None, failed);
         };
+        let returned = failed.as_ref().map(|failed| format!("{failed}{AS_BEFORE}"));
         let update = update.clone();
+        let trial = home::reservation_file(&update.home);
+        let current = version_of(&state.current).to_owned();
+        let advise = |reason| {
+            format!(
+                "{reason} Nothing starts until the data is back, and each start tries again. If \
+                 this cannot be solved, delete {}: the databases then stay as they are, and \
+                 Meta-Harness {current} starts if it can read them.",
+                trial.display()
+            )
+        };
         let mut opened = update.phase != Phase::Copying;
         let mut home_lock = None;
         if update.phase == Phase::Trying {
@@ -262,7 +294,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
                 let _ = copies::discard(folder);
             }
             home::release(&update.home)?;
-            return end(held, state, None, failed);
+            return end(held, state, None, returned);
         }
         if update.phase == Phase::Begun {
             held.record(state)?;
@@ -273,7 +305,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         let mut copied = update.copied.clone();
         copied.retain(|file| copies::is_made(&update.home, file, &reservation.makes));
         if update.phase != Phase::GoingBack {
-            copies::check_whole(&copied, 0)?;
+            copies::check_whole(&copied, 0).map_err(advise)?;
             enter(held, state, Phase::GoingBack)?;
         }
         drop(home_lock);
@@ -295,8 +327,9 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             )
             .map(|()| home_lock)
         })
-        .await?;
-        end(held, state, None, failed)?;
+        .await
+        .map_err(advise)?;
+        end(held, state, None, returned)?;
         home::release(&home)
     }
 
@@ -321,7 +354,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         let home = &state.update.as_ref().ok_or(INTERRUPTED)?.home;
         self.ask(folder, "settle", home).await.map_err(|()| {
             format!(
-                "Meta-Harness {} did not stop completely.",
+                "Meta-Harness {} did not stop completely. End its T3 or restart the computer.",
                 version_of(folder)
             )
         })

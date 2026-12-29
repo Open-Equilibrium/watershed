@@ -351,7 +351,11 @@ fn a_version() {
             },
             databases: fake.root.databases(),
         };
-        fake.say(if back { &FromVersion::Back } else { &update });
+        let served = does("serves another folder").then_some("elsewhere");
+        let back_in = FromVersion::Back {
+            home: fake.root.path(served.unwrap_or(HOME)),
+        };
+        fake.say(if back { &back_in } else { &update });
         if let Some(ToVersion::Refused { reason }) = heard() {
             fake.note(&format!("refused: {reason}"));
             std::process::exit(7);

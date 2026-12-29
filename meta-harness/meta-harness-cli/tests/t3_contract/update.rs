@@ -245,6 +245,8 @@ async fn a_person_updates_from_a_signed_release_and_goes_back() {
         let (done, said) = host.told(&mut command, "yes\n").await;
         assert!(!done && said.contains("inside an agent"), "{said}");
     }
+    let interrupted = host.installation.versions().join("1.0.9_2/bundle-info");
+    put(&interrupted, b"1.0.9\n", 0o644);
     host.refuses(&["update"], "There is no release").await;
     host.refuses(&["update", "back"], "no update to go back from")
         .await;
@@ -290,12 +292,13 @@ async fn a_person_updates_from_a_signed_release_and_goes_back() {
     while host.installation.hold().is_err() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    assert!(!host.path("home/update").exists());
 
     let fails = "#!/bin/sh\n[ \"$1\" = serve ] && exit 1\nexec \"$PIN\" \"$@\"\n";
     let fails = fails.replace("$PIN", t3().to_str().unwrap());
     put(&host.path("fails"), fails.as_bytes(), 0o755);
     let (done, said) = host.meta(&["update"], "").await;
-    assert!(!done && said.contains("1.0.0 runs again"), "{said}");
+    assert!(!done && said.contains("1.0.0 is in use again"), "{said}");
     assert_eq!(host.current(), "1.0.0_1");
     fs::remove_file(host.path("fails")).unwrap();
     host.runs().await;
@@ -309,15 +312,13 @@ async fn a_person_updates_from_a_signed_release_and_goes_back() {
 
     let (done, said) = host.meta(&["update", "back"], "no\n").await;
     assert!(
-        !done && said.contains("Everything since then is lost"),
+        !done && said.contains("What they got since then is lost"),
         "{said}"
     );
+    assert!(said.contains("Settings files"), "{said}");
     assert!(said.contains("Nothing was changed"), "{said}");
     let (done, said) = host.meta(&["update", "back"], "yes\n").await;
-    assert!(
-        done && said.contains("Meta-Harness 1.0.0 runs again"),
-        "{said}"
-    );
+    assert!(done && said.contains("1.0.0 is in use again"), "{said}");
     host.runs().await;
     assert_eq!(host.marked("before_it"), [true; 2]);
     assert_eq!(host.marked("since_then"), [false; 2]);

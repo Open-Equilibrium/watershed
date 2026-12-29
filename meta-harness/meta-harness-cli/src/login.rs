@@ -253,7 +253,7 @@ impl Manager {
         match self.decode(&bytes).and_then(|text| service_program(&text)) {
             Some(program) => Ok(Some(PathBuf::from(program))),
             None => Err(format!(
-                "The login service file {} does not name its launcher, so nothing was removed.",
+                "The login service file {} does not name its launcher, so nothing was changed.",
                 self.file.display()
             )),
         }
@@ -458,7 +458,7 @@ impl Manager {
         match self.decode(&bytes).and_then(|text| (self.home_of)(&text)) {
             Some(home) => Ok(Some(PathBuf::from(home))),
             None => Err(format!(
-                "The login service file {} does not name its data folder, so nothing was removed.",
+                "The login service file {} does not name its data folder, so nothing was changed.",
                 self.file.display()
             )),
         }
