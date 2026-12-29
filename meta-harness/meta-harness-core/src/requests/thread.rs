@@ -5,12 +5,12 @@ use serde_json::Value;
 
 use crate::requests::Begins::{self, *};
 use crate::{
-    AssetPart, BrowserAdjust, BrowserFile, BrowserLook, BrowserViewport, CommandOutputFrame,
-    ContentQuery, ContentSearch, Context, Delivery, EarlierItems, FileAsset, FileContents,
-    FilePatch, FileShell, Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing,
-    McpSignInPage, Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript,
-    ProviderLimits, Reach, Repository, RequestId, Secret, ServerBrowserTab, SetChoice, Snapshot,
-    Statistics, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits,
+    BrowserAdjust, BrowserFile, BrowserLook, BrowserViewport, CommandOutputFrame, ContentQuery,
+    ContentSearch, Context, Delivery, EarlierItems, FileAsset, FileContents, FilePatch, FileShell,
+    Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing, McpSignInPage, Media,
+    ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits, Reach,
+    Repository, RequestId, Secret, ServerBrowserTab, SetChoice, Snapshot, Statistics, ToolChanges,
+    Turn, TurnDiff, TurnFile, UsageLimits,
 };
 
 requests! {
@@ -95,8 +95,6 @@ requests! {
             => html_render_page -> String;
         [Nothing] OpenPath { path: String, editor: String, reveal: bool } => open_path -> ();
         [Nothing] ReadAsset(path: String) => read_asset -> FileAsset;
-        [Nothing] ReadAssetPart { path: String, offset: u64, length: u32 }
-            => read_asset_part -> AssetPart;
         [Nothing] ReadMedia(media: Media) => read_media -> FileAsset;
         [if *resume == Some(true) { Turn(thread.id()) } else { Nothing }]
         RecoverFromLimit { resume: Option<bool>, snooze: Option<bool> } => recover_from_limit -> ();

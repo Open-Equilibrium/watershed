@@ -151,8 +151,7 @@ pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, running_t3, t3_version};
 pub(crate) use thread::Thread;
 pub use thread::files::{
-    AssetPart, ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media,
-    Span,
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
