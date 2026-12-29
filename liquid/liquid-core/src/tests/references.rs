@@ -196,7 +196,6 @@ const PLAIN: &[&str] = &[
     "SetWorkspaceIcon",
     "SkipVersion",
     "StartCapabilities",
-    "StartPagesAgain",
     "SwitchSetEntry",
     "TakeOver",
     "TurnIntoCode",

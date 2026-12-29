@@ -353,14 +353,8 @@ impl<S: Store> Workspace<S> {
         actor: Actor,
         origin: Origin,
         permission: Permission,
-        mut mutation: Mutation,
+        mutation: Mutation,
     ) -> Result<Applied, Error> {
-        if let Mutation::StartPagesAgain {
-            block, template, ..
-        } = &mut mutation
-        {
-            *template = self.table_shows(block)?;
-        }
         let bytes = match &mutation {
             Mutation::ImportMarkdown { files, .. } => {
                 files.iter().map(|file| file.text.len()).sum()

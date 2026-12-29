@@ -10,7 +10,6 @@ use crate::inverse::Gone;
 use crate::joined;
 use crate::model::{self, Earlier};
 use crate::order::Order;
-use crate::page_begun;
 use crate::revision::{HISTORY_BATCH, Parts, RowPage, SAVE_POINT_GAP_MS, Version};
 use crate::row_move::{self, Landing, RowAt};
 use crate::store::Store;
@@ -454,20 +453,6 @@ impl<S: Store> Workspace<S> {
         documents: &[Document],
         to: &Action,
     ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
-        let mut told = self.stored_at(documents, to)?;
-        for (document, heads) in &mut told {
-            if matches!(document, Document::Page(_)) {
-                *heads = page_begun::once_begun(self.doc(document)?, std::mem::take(heads))?;
-            }
-        }
-        Ok(told)
-    }
-
-    pub(crate) fn stored_at(
-        &mut self,
-        documents: &[Document],
-        to: &Action,
-    ) -> Result<Vec<(Document, Vec<ChangeHash>)>, Error> {
         let mut held = Vec::new();
         for document in documents {
             if self.held(document)?.is_some() {
@@ -700,7 +685,6 @@ impl<S: Store> Workspace<S> {
     fn restoring(&mut self, actor: &Actor, page: &PageId, to: &ActionId) -> Result<Applied, Error> {
         self.readable_after(std::slice::from_ref(to))?;
         let action = self.target(to)?;
-        self.hold_as_stored(page)?;
         let shown = Document::Page(page.clone());
         let then = self.page_then(page, &action)?;
         let documents = if self.row_of(page)?.is_some() {

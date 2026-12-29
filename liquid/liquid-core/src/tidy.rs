@@ -77,7 +77,7 @@ impl Loaded {
     }
 
     fn is_as_stored(&self) -> bool {
-        self.added.is_empty() && !self.follows.holds_unstored()
+        self.added.is_empty()
     }
 
     pub(crate) fn packs_in_the_edit(&self) -> bool {

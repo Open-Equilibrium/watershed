@@ -243,7 +243,7 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
     ) -> Result<Option<String>, Error> {
         let role = self.agent_role(&AgentProfileId::new(&agent.id))?;
-        let scope = self.place_scope(page)?;
+        let scope = Scope::Page(page.clone());
         let allows = known(self.permission_allows(&Permission::Role(role), &scope))?;
         let missing = match allows {
             None => return Ok(Some("its Role was deleted".into())),
