@@ -25,7 +25,7 @@ class const WorkflowDefinitionsView({
   required final HostBackend host,
   required final String? file,
   required final ValueChanged<String?> onOpen,
-  required final Map<String, String> drafts,
+  required final Map<String, ({String text, String? baseline})> drafts,
 }) extends StatefulWidget {
   @override
   State<WorkflowDefinitionsView> createState() =>
@@ -67,6 +67,13 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
     }
   }
 
+  Future<String?> _readAgain(String name) async {
+    final files = await widget.host.workflowDefinitions();
+    _reads++;
+    if (mounted) setState(() => _files = files);
+    return files.files.where((file) => file.name == name).firstOrNull?.source;
+  }
+
   void _open(String? file) {
     setState(() => _refusal = null);
     widget.onOpen(file);
@@ -85,7 +92,10 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
     return saved;
   }
 
-  Future<bool> _delete(BridgeWorkflowFile file) async {
+  Future<bool> _delete(
+    BridgeWorkflowFile file,
+    Future<bool> Function() asRead,
+  ) async {
     final confirmed =
         await showDialog<bool>(
           context: context,
@@ -99,6 +109,7 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
         false;
     if (!confirmed || !mounted) return false;
     try {
+      if (!await asRead()) return false;
       final deleted = await widget.host.deleteWorkflowDefinition(file.name);
       if (!mounted) return false;
       setState(
@@ -173,14 +184,16 @@ class _WorkflowDefinitionsViewState() extends State<WorkflowDefinitionsView> {
             child: _Editor(
               key: ValueKey(name),
               name: name,
-              source: shown?.source ?? '',
+              source: shown?.source,
               onDisk: shown?.problems ?? const [],
               drafts: widget.drafts,
+              onRead: () => _readAgain(name),
               onSave: (source) => _save(name, source),
+              onClose: () => widget.onOpen(null),
               onDelete: files.single || shown == null
                   ? null
-                  : () async {
-                      final gone = await _delete(shown);
+                  : (asRead) async {
+                      final gone = await _delete(shown, asRead);
                       if (gone && mounted) widget.onOpen(null);
                     },
             ),
@@ -325,24 +338,29 @@ class const _FileRow({
 class const _Editor({
   super.key,
   required final String name,
-  required final String source,
+  required final String? source,
   required final List<WorkflowProblem> onDisk,
+  required final Future<String?> Function() onRead,
   required final Future<WorkflowWrite> Function(String source) onSave,
-  required final Future<void> Function()? onDelete,
-  required final Map<String, String> drafts,
+  required final VoidCallback onClose,
+  required final Future<void> Function(Future<bool> Function() asRead)?
+  onDelete,
+  required final Map<String, ({String text, String? baseline})> drafts,
 }) extends StatefulWidget {
   @override
   State<_Editor> createState() => _EditorState();
 }
 
 class _EditorState() extends State<_Editor> {
-  late final _text = TextEditingController(
-    text: widget.drafts[widget.name] ?? widget.source,
-  );
+  late final _draft =
+      widget.drafts[widget.name] ??
+      (text: widget.source ?? '', baseline: widget.source);
+  late final _text = TextEditingController(text: _draft.text);
   late final _colours = LineColours(languageOf(widget.name));
   final _focus = FocusNode(debugLabel: 'Workflow source');
-  late String _baseline = widget.source;
-  late bool _dirty = _text.text != _baseline;
+  late String? _baseline = _draft.baseline;
+  late bool _dirty = _text.text != (_baseline ?? '');
+  ({String? source})? _found;
   bool _saving = false;
   bool _deleting = false;
   bool _savedOnce = false;
@@ -357,9 +375,9 @@ class _EditorState() extends State<_Editor> {
   }
 
   void _changed() {
-    final dirty = _text.text != _baseline;
+    final dirty = _text.text != (_baseline ?? '');
     if (dirty) {
-      widget.drafts[widget.name] = _text.text;
+      widget.drafts[widget.name] = (text: _text.text, baseline: _baseline);
     } else {
       widget.drafts.remove(widget.name);
     }
@@ -373,6 +391,29 @@ class _EditorState() extends State<_Editor> {
     super.dispose();
   }
 
+  Future<bool> _asRead() async {
+    final source = await widget.onRead();
+    final same = source == _baseline || source == _text.text;
+    if (mounted) {
+      setState(() {
+        _found = same ? null : (source: source);
+        _problems = const [];
+      });
+    }
+    return same;
+  }
+
+  void _settle(String? source, {required bool mine}) {
+    setState(() {
+      _found = null;
+      _savedOnce = false;
+      _baseline = source;
+    });
+    if (!mine) _text.text = source ?? '';
+    _changed();
+    if (!mine && source == null) widget.onClose();
+  }
+
   Future<void> _save() async {
     if (!_dirty || _saving || _deleting) return;
     final edited = _text.text;
@@ -381,6 +422,7 @@ class _EditorState() extends State<_Editor> {
       _failure = null;
     });
     try {
+      if (!await _asRead()) return;
       final saved = await widget.onSave(edited);
       if (!mounted) return;
       setState(() {
@@ -403,7 +445,7 @@ class _EditorState() extends State<_Editor> {
     final delete = widget.onDelete;
     if (delete == null || _saving || _deleting) return;
     setState(() => _deleting = true);
-    await delete();
+    await delete(_asRead);
     if (mounted) setState(() => _deleting = false);
   }
 
@@ -469,6 +511,22 @@ class _EditorState() extends State<_Editor> {
               title: 'Could not save',
               problems: [WorkflowProblem(message: failure)],
             ),
+          if (_found case (:final source)?)
+            ProblemList(
+              title:
+                  'The file ${source == null ? 'was deleted' : 'changed'} on disk since you opened it. Nothing was written, and your text is still here.',
+              problems: const [],
+              actions: [
+                SecondaryButton(
+                  label: 'Keep mine',
+                  onPressed: () => _settle(source, mine: true),
+                ),
+                SecondaryButton(
+                  label: source == null ? 'Discard mine' : 'Show new version',
+                  onPressed: () => _settle(source, mine: false),
+                ),
+              ],
+            ),
           Expanded(
             child: LineField(
               key: const ValueKey('workflow source'),
@@ -492,6 +550,7 @@ class const ProblemList({
   super.key,
   required final String title,
   required final List<WorkflowProblem> problems,
+  final List<Widget> actions = const [],
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -516,6 +575,8 @@ class const ProblemList({
                   : 'Line ${problem.line}: ${problem.message}',
               style: style,
             ),
+          if (actions.isNotEmpty)
+            Wrap(spacing: WsMetrics.space2, children: actions),
         ],
       ),
     );

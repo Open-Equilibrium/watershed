@@ -463,6 +463,71 @@ void main() {
       expectNone(find.text('Unsaved changes'));
     });
 
+    testWidgets(
+      'a file that changed on disk is neither overwritten nor deleted '
+      'until a person chose one of the two',
+      (tester) async {
+        final host = await pumpPage(tester)
+          ..workflowFiles = files;
+        void onDisk(String? text) =>
+            host.workflowFiles = BridgeWorkflowDefinitions(
+              directory: files.directory,
+              single: false,
+              files: [
+                if (text != null)
+                  BridgeWorkflowFile(
+                    name: 'ship.ts',
+                    shownName: 'ship.ts',
+                    source: text,
+                    workflows: const [],
+                    problems: const [],
+                  ),
+              ],
+              problems: const [],
+            );
+        void refused(String state) {
+          expectOne(find.textContaining('The file $state on disk'));
+          expect(host.calls.join(), isNot(contains(RegExp('(save|delete) '))));
+        }
+
+        await tap(tester, find.text('Definitions'));
+        await tap(tester, find.text('ship.ts'));
+        await enterCode(tester, source, 'mine');
+        await tester.pumpAndSettle();
+        onDisk('theirs');
+        await tap(tester, find.text('Save'));
+        refused('changed');
+        await tap(tester, find.text('Definitions'));
+        await tap(tester, find.text('ship.ts'));
+        expect(codeIn(tester, source).text, 'mine');
+        await tap(tester, find.text('Save'));
+        refused('changed');
+        await tap(tester, find.text('Keep mine'));
+        await tap(tester, find.text('Save'));
+        expect(host.calls, contains('save workflow ship.ts'));
+        expectOne(find.text('Saved and running'));
+
+        host.calls.clear();
+        onDisk('newer');
+        await tap(tester, find.text('Delete'));
+        await tap(tester, find.text('Delete file'));
+        refused('changed');
+        expect(codeIn(tester, source).text, 'mine');
+        await tap(tester, find.text('Show new version'));
+        expect(codeIn(tester, source).text, 'newer');
+        expectNone(find.text('Unsaved changes'));
+
+        await enterCode(tester, source, 'mine');
+        await tester.pumpAndSettle();
+        onDisk(null);
+        await tap(tester, find.text('Save'));
+        refused('was deleted');
+        expect(codeIn(tester, source).text, 'mine');
+        await tap(tester, find.text('Discard mine'));
+        expectOne(find.text('New file'));
+      },
+    );
+
     testWidgets('an edited file keeps its draft after leaving it', (
       tester,
     ) async {
