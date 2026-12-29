@@ -170,8 +170,60 @@ void main() {
     expectOne(find.text('1 selected'));
     await chord(tester, .metaLeft, .keyA);
     expectOne(find.text('3 selected'));
+    await key(tester, .tab);
+    await key(tester, .enter);
+    expectOne(find.byKey(const Key('set field menu')));
+    await tap(tester, find.byKey(ValueKey('set field ${kit.id('date')}')));
+    await key(tester, .tab);
+    expectNone(find.byKey(ValueKey('value menu ${kit.id('date')}')));
+    expectOne(find.text('3 selected'));
+    await tap(tester, cell('r2'));
+    await shifted(tester, () => tester.sendKeyEvent(.space));
+    expectOne(find.text('1 selected'));
+    await key(tester, .tab);
     await key(tester, .escape);
     expectNone(bar);
+    await key(tester, .enter);
+    expectOne(find.byKey(const Key('cell editor')));
+  }, variant: _mac);
+
+  testWidgets('＋ beside a row adds one below, with ⌥ above', (tester) async {
+    await show(tester);
+    final insert = find.byKey(const Key('insert row'));
+    List<String?> now() => [
+      for (final row in kit.core.rowsOf(table())) kit.nameOf(row.id) ?? 'new',
+    ];
+    await hover(tester, cell('r2'));
+    await tap(tester, insert);
+    expect(now().take(3), ['r1', 'r2', isNot('r3')]);
+    await key(tester, .escape);
+    await hover(tester, cell('r1'));
+    await tester.sendKeyDownEvent(.altLeft);
+    await tap(tester, insert);
+    await tester.sendKeyUpEvent(.altLeft);
+    expect(now().take(2), [isNot('r1'), 'r1']);
+  }, variant: _mac);
+
+  testWidgets('one change to selected rows is read once', (tester) async {
+    await show(tester);
+    await tick(tester, 'r1');
+    await tick(tester, 'r2');
+    int reads(String of) => kit.core.called(of).length;
+    final before = (reads('held_in_rows'), reads('row_ids'));
+    kit.change(
+      mutation(
+        .setCell,
+        block: table(),
+        row: kit.id('r1'),
+        field: kit.id('name'),
+        cell: textValue(.text, 'Bread'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      (reads('held_in_rows'), reads('row_ids')),
+      (before.$1 + 1, before.$2 + 1),
+    );
   }, variant: _mac);
 
   testWidgets('Set field shows what the rows hold and changes all of them in '
@@ -325,22 +377,48 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> showOnly(WidgetTester tester, String category) => setTab(
+    tester,
+    .setTabFilter,
+    filters: [
+      BridgeFilter(
+        field: kit.id('category'),
+        matches: .is_,
+        value: textValue(.select, kit.id(category)),
+      ),
+    ],
+  );
+
+  testWidgets('a row the View hides while the question is open stays', (
+    tester,
+  ) async {
+    await show(tester);
+    final written = kit.core
+        .ask(.rowPage, block: table(), row: kit.id('r1'))
+        .rowPage!
+        .page;
+    kit.change(mutation(.addSection, page: written, text: 'Bread'));
+    await tester.pumpAndSettle();
+    await tick(tester, 'r1');
+    await tick(tester, 'r2');
+    await tap(tester, find.byKey(const Key('delete picked')));
+    await showOnly(tester, 'home');
+    await tap(tester, find.text('Delete 2 rows'));
+    expect(order(), ['r1', 'r3']);
+    expectOne(
+      find.text(
+        'Deleted 1 row. 1 row left the View in the meantime and stayed as it '
+        'was',
+      ),
+    );
+  }, variant: _mac);
+
   testWidgets('a Table that was a Board selects only the rows it shows', (
     tester,
   ) async {
     await show(tester, layout: .board);
     await setTab(tester, .setTabLayout, layout: .table);
-    await setTab(
-      tester,
-      .setTabFilter,
-      filters: [
-        BridgeFilter(
-          field: kit.id('category'),
-          matches: .is_,
-          value: textValue(.select, kit.id('home')),
-        ),
-      ],
-    );
+    await showOnly(tester, 'home');
     await tick(tester, 'r2');
     await tap(tester, find.byKey(const Key('pick all')));
     expectOne(find.text('2 selected'));
@@ -566,6 +644,18 @@ void main() {
     expectOne(find.text('Assign 7 rows at once?'));
     expectOne(find.textContaining('This reaches 7 rows of Archive.'));
     expect(kit.core.rowsOf(archive), isEmpty);
+    expect(starts(), isEmpty);
+    kit.change(
+      mutation(
+        .setCell,
+        block: table(),
+        row: kit.id('r1'),
+        field: kit.id('name'),
+        cell: textValue(.text, 'Replacement'),
+      ),
+    );
+    await tap(tester, find.text('Assign the first 5'));
+    expectOne(find.textContaining('Replacement\nElectricity'));
     expect(starts(), isEmpty);
     await tap(tester, find.text('Assign the first 5'));
     expectOne(find.text('Moved 7 rows to Archive'));

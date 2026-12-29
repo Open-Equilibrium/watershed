@@ -79,47 +79,29 @@ extension _BoardPicks on _BoardLayoutState {
         keys.isControlPressed) {
       return null;
     }
-    final (shift, meta) = (keys.isShiftPressed, keys.isMetaPressed);
-    final repeated = event is KeyRepeatEvent;
     final (:cell, :at) = place;
-    if (event.logicalKey == .space && shift && !meta) {
-      if (!repeated) picks.toggle(_pickedAs(cell.rows[at]), card);
+    if (event.logicalKey == .space &&
+        keys.isShiftPressed &&
+        !keys.isMetaPressed) {
+      if (event is! KeyRepeatEvent) {
+        picks.toggle(_pickedAs(cell.rows[at]), card);
+      }
       return .handled;
     }
     if (!picks.active) return null;
     final last = cell.rows.length - 1;
-    switch (event.logicalKey) {
-      case .escape when !shift && !meta:
-        picks.clear();
-      case .arrowUp when shift:
-        _pickTo(cell, meta ? 0 : math.max(0, at - 1));
-      case .arrowDown when shift:
-        _pickTo(cell, meta ? last : math.min(last, at + 1));
-      case .keyA when meta && !shift:
-        if (!repeated) {
-          unawaited(
-            picks.all().then<void>(
-              (_) {},
-              onError: widget.data.views.state.readFailed,
-            ),
-          );
-        }
-      default:
-        if (!deletesPicked(context, event)) {
-          return keyWhilePicked(event, inCells: false);
-        }
-        if (!repeated) {
-          unawaited(
-            deletePicked(
-              context,
-              widget.data.views.state,
-              widget.data.block,
-              picks,
-            ),
-          );
-        }
-    }
-    return .handled;
+    final state = widget.data.views.state;
+    return keyWhilePicked(
+      context,
+      event,
+      picks,
+      inCells: false,
+      reach: (by, {required far}) =>
+          _pickTo(cell, far ? (by > 0 ? last : 0) : (at + by).clamp(0, last)),
+      onError: state.readFailed,
+      delete: () =>
+          unawaited(deletePicked(context, state, widget.data.block, picks)),
+    );
   }
 
   Widget? _corner(BridgeRow row, _Cell cell, String card) {

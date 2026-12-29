@@ -30591,13 +30591,11 @@ impl SseDecode for crate::api::several_rows::BridgeAskedBy {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_to = <crate::api::automation::BridgeAssign>::sse_decode(deserializer);
         let mut var_rows = <i64>::sse_decode(deserializer);
-        let mut var_titles = <Vec<String>>::sse_decode(deserializer);
         return crate::api::several_rows::BridgeAskedBy {
             automation: var_automation,
             name: var_name,
             to: var_to,
             rows: var_rows,
-            titles: var_titles,
         };
     }
 }
@@ -36273,10 +36271,12 @@ impl SseDecode for crate::api::several_rows::BridgeNamedStart {
         let mut var_automation = <String>::sse_decode(deserializer);
         let mut var_setup = <String>::sse_decode(deserializer);
         let mut var_row = <String>::sse_decode(deserializer);
+        let mut var_title = <Option<String>>::sse_decode(deserializer);
         return crate::api::several_rows::BridgeNamedStart {
             automation: var_automation,
             setup: var_setup,
             row: var_row,
+            title: var_title,
         };
     }
 }
@@ -36773,10 +36773,11 @@ impl SseDecode for crate::api::cells::BridgePasteMisfit {
             3 => crate::api::cells::BridgePasteMisfit::NoCheck,
             4 => crate::api::cells::BridgePasteMisfit::TooManyOptions,
             5 => crate::api::cells::BridgePasteMisfit::TooManyValues,
-            6 => crate::api::cells::BridgePasteMisfit::NoTable,
-            7 => crate::api::cells::BridgePasteMisfit::NoFile,
-            8 => crate::api::cells::BridgePasteMisfit::Missing,
-            9 => crate::api::cells::BridgePasteMisfit::Several,
+            6 => crate::api::cells::BridgePasteMisfit::FromOutside,
+            7 => crate::api::cells::BridgePasteMisfit::NoTable,
+            8 => crate::api::cells::BridgePasteMisfit::NoFile,
+            9 => crate::api::cells::BridgePasteMisfit::Missing,
+            10 => crate::api::cells::BridgePasteMisfit::Several,
             _ => unreachable!("Invalid variant for BridgePasteMisfit: {}", inner),
         };
     }
@@ -38969,12 +38970,14 @@ impl SseDecode for crate::api::several_rows::BridgeRowsDone {
         let mut var_applied =
             <Option<crate::api::workspace::BridgeApplied>>::sse_decode(deserializer);
         let mut var_ran = <Vec<crate::api::automation::BridgeRan>>::sse_decode(deserializer);
+        let mut var_ranOn = <i64>::sse_decode(deserializer);
         let mut var_leftOut = <i64>::sse_decode(deserializer);
         let mut var_asked =
             <Option<crate::api::several_rows::BridgeAgentsAsked>>::sse_decode(deserializer);
         return crate::api::several_rows::BridgeRowsDone {
             applied: var_applied,
             ran: var_ran,
+            ran_on: var_ranOn,
             left_out: var_leftOut,
             asked: var_asked,
         };
@@ -53402,7 +53405,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::several_rows::BridgeAskedBy {
             self.name.into_into_dart().into_dart(),
             self.to.into_into_dart().into_dart(),
             self.rows.into_into_dart().into_dart(),
-            self.titles.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -60892,6 +60894,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::several_rows::BridgeNamedStar
             self.automation.into_into_dart().into_dart(),
             self.setup.into_into_dart().into_dart(),
             self.row.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -61577,10 +61580,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::cells::BridgePasteMisfit {
             Self::NoCheck => 3.into_dart(),
             Self::TooManyOptions => 4.into_dart(),
             Self::TooManyValues => 5.into_dart(),
-            Self::NoTable => 6.into_dart(),
-            Self::NoFile => 7.into_dart(),
-            Self::Missing => 8.into_dart(),
-            Self::Several => 9.into_dart(),
+            Self::FromOutside => 6.into_dart(),
+            Self::NoTable => 7.into_dart(),
+            Self::NoFile => 8.into_dart(),
+            Self::Missing => 9.into_dart(),
+            Self::Several => 10.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -64456,6 +64460,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::several_rows::BridgeRowsDone 
         [
             self.applied.into_into_dart().into_dart(),
             self.ran.into_into_dart().into_dart(),
+            self.ran_on.into_into_dart().into_dart(),
             self.left_out.into_into_dart().into_dart(),
             self.asked.into_into_dart().into_dart(),
         ]
@@ -70386,7 +70391,6 @@ impl SseEncode for crate::api::several_rows::BridgeAskedBy {
         <String>::sse_encode(self.name, serializer);
         <crate::api::automation::BridgeAssign>::sse_encode(self.to, serializer);
         <i64>::sse_encode(self.rows, serializer);
-        <Vec<String>>::sse_encode(self.titles, serializer);
     }
 }
 
@@ -74563,6 +74567,7 @@ impl SseEncode for crate::api::several_rows::BridgeNamedStart {
         <String>::sse_encode(self.automation, serializer);
         <String>::sse_encode(self.setup, serializer);
         <String>::sse_encode(self.row, serializer);
+        <Option<String>>::sse_encode(self.title, serializer);
     }
 }
 
@@ -74927,10 +74932,11 @@ impl SseEncode for crate::api::cells::BridgePasteMisfit {
                 crate::api::cells::BridgePasteMisfit::NoCheck => 3,
                 crate::api::cells::BridgePasteMisfit::TooManyOptions => 4,
                 crate::api::cells::BridgePasteMisfit::TooManyValues => 5,
-                crate::api::cells::BridgePasteMisfit::NoTable => 6,
-                crate::api::cells::BridgePasteMisfit::NoFile => 7,
-                crate::api::cells::BridgePasteMisfit::Missing => 8,
-                crate::api::cells::BridgePasteMisfit::Several => 9,
+                crate::api::cells::BridgePasteMisfit::FromOutside => 6,
+                crate::api::cells::BridgePasteMisfit::NoTable => 7,
+                crate::api::cells::BridgePasteMisfit::NoFile => 8,
+                crate::api::cells::BridgePasteMisfit::Missing => 9,
+                crate::api::cells::BridgePasteMisfit::Several => 10,
                 _ => {
                     unimplemented!("");
                 }
@@ -76463,6 +76469,7 @@ impl SseEncode for crate::api::several_rows::BridgeRowsDone {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<crate::api::workspace::BridgeApplied>>::sse_encode(self.applied, serializer);
         <Vec<crate::api::automation::BridgeRan>>::sse_encode(self.ran, serializer);
+        <i64>::sse_encode(self.ran_on, serializer);
         <i64>::sse_encode(self.left_out, serializer);
         <Option<crate::api::several_rows::BridgeAgentsAsked>>::sse_encode(self.asked, serializer);
     }

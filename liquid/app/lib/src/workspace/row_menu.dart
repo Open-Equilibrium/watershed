@@ -10,12 +10,13 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-const rowHandleWidth = 46.0;
+const _handleWidth = 50.0;
 
 class const RowHandle({
   super.key,
   required final double height,
   required final Widget? box,
+  required final ValueChanged<bool> onInsert,
   required final LayerLink menu,
   required final bool menuOpen,
   required final VoidCallback onMenu,
@@ -24,34 +25,39 @@ class const RowHandle({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    Widget button(Key key, IconData icon, VoidCallback onTap, bool on) =>
-        GestureDetector(
-          key: key,
-          behavior: .opaque,
-          onTap: onTap,
-          child: Container(
-            width: 20,
-            height: 24,
-            alignment: .center,
-            decoration: roundedBox(on ? ws.hover : null),
-            child: Icon(
-              icon,
-              size: 14,
-              color: on ? ws.textMuted : ws.textFaint,
-            ),
-          ),
-        );
+    Widget button(
+      Key key,
+      IconData icon,
+      VoidCallback onTap, {
+      double width = 14,
+      bool on = false,
+    }) => GestureDetector(
+      key: key,
+      behavior: .opaque,
+      onTap: onTap,
+      child: Container(
+        width: width,
+        height: 24,
+        alignment: .center,
+        decoration: roundedBox(on ? ws.hover : null),
+        child: Icon(icon, size: 14, color: on ? ws.textMuted : ws.textFaint),
+      ),
+    );
     return Container(
       key: const Key('row handle'),
-      width: rowHandleWidth,
+      width: _handleWidth,
       height: height,
       padding: const .only(right: WsMetrics.space1),
       alignment: .centerRight,
       color: Colors.transparent,
       child: Row(
         mainAxisSize: .min,
-        spacing: 2,
         children: [
+          button(
+            const Key('insert row'),
+            LucideIcons.plus,
+            () => onInsert(HardwareKeyboard.instance.isAltPressed),
+          ),
           CompositedTransformTarget(
             link: menu,
             child: Draggable<String>(
@@ -74,7 +80,8 @@ class const RowHandle({
                 const Key('row menu button'),
                 LucideIcons.gripVertical,
                 onMenu,
-                menuOpen,
+                width: 12,
+                on: menuOpen,
               ),
             ),
           ),
@@ -308,6 +315,7 @@ class RowHandles({
             child: RowHandle(
               height: WsMetrics.rowTable,
               box: box(row),
+              onInsert: (above) => unawaited(insertNext(row, above: above)),
               menu: menuAnchor,
               menuOpen: menuRow != null,
               onMenu: toggleMenu,

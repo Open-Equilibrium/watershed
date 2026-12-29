@@ -6,9 +6,9 @@ import '../controls.dart';
 import '../format.dart';
 import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
-import '../rust/api/several_rows.dart';
 import '../rust/api/workspace.dart';
 import 'lookup.dart';
+import 'row_picks.dart' show NowShown;
 import 'table_data.dart';
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
@@ -75,7 +75,7 @@ Future<bool> deleteRows(
   String table,
   List<String> rows, {
   required int pages,
-  required BridgeRowsShown shown,
+  required NowShown shown,
 }) => removeRows(
   context,
   state,
@@ -103,7 +103,7 @@ Future<bool> removeRows(
   required bool reads,
   required String? note,
   required Future<BridgeCellRange> Function() range,
-  ({String table, BridgeRowsShown shown})? picked,
+  ({String table, NowShown shown})? picked,
 }) async {
   final named = counted(count, 'row');
   void failed(Object error) =>
@@ -156,7 +156,7 @@ Future<bool> removeRows(
         (workspace) => workspace.removePicked(
           table: picked.table,
           rows: [for (final row in cells.rows) row.row],
-          shown: picked.shown,
+          shown: picked.shown(),
         ),
         (done) => done.applied,
       );

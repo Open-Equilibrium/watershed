@@ -64,23 +64,17 @@ class BridgeAskedBy {
   final String name;
   final BridgeAssign to;
   final PlatformInt64 rows;
-  final List<String> titles;
 
   const BridgeAskedBy({
     required this.automation,
     required this.name,
     required this.to,
     required this.rows,
-    required this.titles,
   });
 
   @override
   int get hashCode =>
-      automation.hashCode ^
-      name.hashCode ^
-      to.hashCode ^
-      rows.hashCode ^
-      titles.hashCode;
+      automation.hashCode ^ name.hashCode ^ to.hashCode ^ rows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -90,8 +84,7 @@ class BridgeAskedBy {
           automation == other.automation &&
           name == other.name &&
           to == other.to &&
-          rows == other.rows &&
-          titles == other.titles;
+          rows == other.rows;
 }
 
 class BridgeGroupsShown {
@@ -199,15 +192,18 @@ class BridgeNamedStart {
   final String automation;
   final String setup;
   final String row;
+  final String? title;
 
   const BridgeNamedStart({
     required this.automation,
     required this.setup,
     required this.row,
+    this.title,
   });
 
   @override
-  int get hashCode => automation.hashCode ^ setup.hashCode ^ row.hashCode;
+  int get hashCode =>
+      automation.hashCode ^ setup.hashCode ^ row.hashCode ^ title.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -216,7 +212,8 @@ class BridgeNamedStart {
           runtimeType == other.runtimeType &&
           automation == other.automation &&
           setup == other.setup &&
-          row == other.row;
+          row == other.row &&
+          title == other.title;
 }
 
 class BridgeRowWorker {
@@ -258,19 +255,25 @@ class BridgeRowsChange {
 class BridgeRowsDone {
   final BridgeApplied? applied;
   final List<BridgeRan> ran;
+  final PlatformInt64 ranOn;
   final PlatformInt64 leftOut;
   final BridgeAgentsAsked? asked;
 
   const BridgeRowsDone({
     this.applied,
     required this.ran,
+    required this.ranOn,
     required this.leftOut,
     this.asked,
   });
 
   @override
   int get hashCode =>
-      applied.hashCode ^ ran.hashCode ^ leftOut.hashCode ^ asked.hashCode;
+      applied.hashCode ^
+      ran.hashCode ^
+      ranOn.hashCode ^
+      leftOut.hashCode ^
+      asked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -279,6 +282,7 @@ class BridgeRowsDone {
           runtimeType == other.runtimeType &&
           applied == other.applied &&
           ran == other.ran &&
+          ranOn == other.ranOn &&
           leftOut == other.leftOut &&
           asked == other.asked;
 }

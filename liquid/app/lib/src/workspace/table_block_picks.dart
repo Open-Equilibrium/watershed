@@ -145,39 +145,31 @@ extension _TableBlockPicks on _TableBlockState {
   KeyEventResult? _pickKey(KeyEvent event) {
     if (!_mayPick || _cells.editing || _cells.picking) return null;
     final keys = HardwareKeyboard.instance;
-    final (shift, meta) = (keys.isShiftPressed, keys.isMetaPressed);
-    if (keys.isAltPressed || keys.isControlPressed) {
-      return _picks.active ? keyWhilePicked(event, inCells: true) : null;
-    }
-    final repeated = event is KeyRepeatEvent;
-    if (event.logicalKey == .space && shift && !meta) {
+    if (event.logicalKey == .space &&
+        keys.isShiftPressed &&
+        !keys.isAltPressed &&
+        !keys.isControlPressed &&
+        !keys.isMetaPressed) {
       if (_cells.selected == null) return null;
-      if (!repeated) _pickRange();
+      if (event is! KeyRepeatEvent) _pickRange();
       return .handled;
     }
     if (!_picks.active) return null;
-    switch (event.logicalKey) {
-      case .escape when !shift && !meta:
-        _picks.clear();
-      case .arrowUp when shift:
-        unawaited(_reach(-1, far: meta));
-      case .arrowDown when shift:
-        unawaited(_reach(1, far: meta));
-      case .keyA when meta && !shift:
-        if (!repeated) _pickAll();
-      default:
-        if (!deletesPicked(context, event)) {
-          return keyWhilePicked(event, inCells: true);
-        }
-        if (!repeated) unawaited(_deletePicked());
-    }
-    return .handled;
+    return keyWhilePicked(
+      context,
+      event,
+      _picks,
+      inCells: true,
+      reach: (by, {required far}) => unawaited(_reach(by, far: far)),
+      onError: _report,
+      delete: () => unawaited(_deletePicked()),
+    );
   }
 
   Widget _picksBar(TableData data) => RowPicksBar(
     data: data,
     picks: _picks,
-    revision: _revision + _rows.reads,
+    revision: _showsTable ? _rows.reads : _revision,
     owner: context,
   );
 

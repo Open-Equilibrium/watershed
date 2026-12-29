@@ -6,6 +6,7 @@ import 'assign_dialogs.dart';
 import 'automations.dart' show tableName;
 import 'lookup.dart';
 import 'row_agents.dart';
+import 'row_picks.dart' show NowShown;
 import 'workspace_state.dart';
 
 Future<BridgeRowsDone?> _together(
@@ -51,7 +52,7 @@ Future<void> editRows(
   BuildContext context,
   WorkspaceState state,
   BridgeRowsEdit edit,
-  BridgeRowsShown shown, {
+  NowShown shown, {
   required String Function(String rows) told,
 }) async {
   try {
@@ -60,7 +61,7 @@ Future<void> editRows(
       state,
       edit.table,
       (workspace, agents) =>
-          workspace.editRows(edit: edit, shown: shown, agents: agents),
+          workspace.editRows(edit: edit, shown: shown(), agents: agents),
       changes: true,
     );
     if (done == null) return;
@@ -80,7 +81,7 @@ Future<void> moveTogether(
   BuildContext context,
   WorkspaceState state,
   BridgeRowsMove moved,
-  BridgeRowsShown shown,
+  NowShown shown,
 ) async {
   final to = tableName(state, moved.to);
   try {
@@ -89,7 +90,7 @@ Future<void> moveTogether(
       state,
       moved.to,
       (workspace, agents) =>
-          workspace.movePicked(moved: moved, shown: shown, agents: agents),
+          workspace.movePicked(moved: moved, shown: shown(), agents: agents),
       changes: true,
     );
     if (done == null) return;
@@ -108,7 +109,7 @@ Future<void> pressRows(
   BuildContext context,
   WorkspaceState state,
   BridgeRowsPress press,
-  BridgeRowsShown shown, {
+  NowShown shown, {
   required String button,
 }) async {
   if (state.switchedOff(press.table, press.field) case final off?) {
@@ -121,15 +122,18 @@ Future<void> pressRows(
       state,
       press.table,
       (workspace, agents) =>
-          workspace.pressRows(press: press, shown: shown, agents: agents),
+          workspace.pressRows(press: press, shown: shown(), agents: agents),
       changes: false,
     );
     if (done == null) return;
     state.ran(done.ran);
-    final failed = done.ran.where((run) => run.failure != null).length;
+    final rows = done.ranOn.toInt();
+    if (rows == 0 && done.leftOut == 0 && done.ran.isEmpty) {
+      state.inform('“${titled(button)}” had nothing to run on these rows');
+    }
     state.tellRows(
       (rows) => '“${titled(button)}” ran on $rows',
-      rows: press.rows.length - done.leftOut - failed,
+      rows: rows,
       left: done.leftOut,
       actions: [for (final run in done.ran) ?run.action],
     );

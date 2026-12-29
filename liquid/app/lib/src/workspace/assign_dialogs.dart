@@ -14,10 +14,15 @@ import 'row_agents.dart';
 import 'shared_threads.dart';
 import 'test_plan.dart';
 
-String assignedTo(BridgeAssign to, {int threads = 1}) => switch (to) {
+String assignedTo(
+  BridgeAssign to, {
+  int threads = 1,
+  bool perRow = false,
+}) => switch (to) {
   BridgeAssign(:final agent?) => '${agent.name} on ${to.hostName}',
   BridgeAssign(:final thread?) =>
-    '${threads == 1 ? 'a new thread' : '$threads new threads'} in ${thread.project.isEmpty ? 'no project yet' : thread.project} '
+    '${threads == 1 ? 'a new thread' : '$threads new threads'}'
+        '${perRow ? ' per row' : ''} in ${thread.project.isEmpty ? 'no project yet' : thread.project} '
         'on ${to.hostName} with ${thread.model.model} and '
         '${permissionsText(thread.permissions).$1} permissions',
   _ => 'nobody',
@@ -105,7 +110,7 @@ String _assigns(_AssignedBy by, {bool alone = false}) {
   return [
     if (!alone) plural(by.rows, 'row') else shared ? 'them' : 'each',
     if (shared && by.threads == 1) 'together',
-    'to ${assignedTo(by.to, threads: shared ? by.threads : 1)}'
+    'to ${assignedTo(by.to, threads: shared ? by.threads : 1, perRow: !shared && !alone && by.rows > 1)}'
         '${shared ? ', up to ${mostRowsTogether()} rows in one thread' : ''}',
   ].join(' ');
 }
@@ -127,15 +132,27 @@ List<_AssignedBy> _byAutomation(List<BridgeStart> starts) {
   ];
 }
 
-Future<int?> askManyRows(BuildContext context, ManyRows many, String table) =>
-    _askToAssign(
-      context,
-      by: _byAutomation(many.starts),
-      reached:
-          'One change of yours reached ${plural(many.starts.length, 'row')} '
-          'of $table.',
-      standing: 'Nothing has started yet. Your change itself is saved.',
-    );
+Future<int?> askManyRows(
+  BuildContext context,
+  ManyRows many,
+  String Function(String table) nameOf,
+) {
+  final rows = <String, int>{};
+  for (final start in many.starts) {
+    final table = start.row!.table;
+    rows[table] = (rows[table] ?? 0) + 1;
+  }
+  final reached = [
+    for (final MapEntry(key: table, value: count) in rows.entries)
+      '${plural(count, 'row')} of ${nameOf(table)}',
+  ].join(' and ');
+  return _askToAssign(
+    context,
+    by: _byAutomation(many.starts),
+    reached: 'One change of yours reached $reached.',
+    standing: 'Nothing has started yet. Your change itself is saved.',
+  );
+}
 
 Future<int?> askBeforeAssigning(
   BuildContext context,
@@ -151,7 +168,10 @@ Future<int?> askBeforeAssigning(
         to: by.to,
         threads: threadsFor(by.to, by.rows),
         rows: by.rows,
-        titles: by.titles,
+        titles: [
+          for (final start in asked.starts)
+            if (start.automation == by.automation) ?start.title,
+        ],
       ),
   ],
   reached: 'This reaches ${plural(asked.starts.length, 'row')} of $table.',

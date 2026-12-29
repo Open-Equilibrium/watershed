@@ -3030,6 +3030,20 @@ pub(crate) fn release(doc: &mut AutoCommit, block: &BlockId, row_id: &RowId) -> 
     Ok(doc.delete(&entry, HELD)?)
 }
 
+pub(crate) fn is_origin(key: &str) -> bool {
+    key == OUTSIDE || key.starts_with(COPY_ORIGIN)
+}
+
+pub(crate) fn put_origin(
+    doc: &mut AutoCommit,
+    row: &ObjId,
+    outside: &Outside,
+) -> Result<(), Error> {
+    let key = format!("{COPY_ORIGIN}{}", crate::id::fresh()?);
+    let stored = serde_json::to_string(outside).map_err(|_| Error::WrongKind)?;
+    Ok(doc.put(row, key, stored)?)
+}
+
 pub(crate) fn mark_copy(
     doc: &mut AutoCommit,
     index: &mut Index,
@@ -3038,13 +3052,11 @@ pub(crate) fn mark_copy(
     origin: &Outside,
 ) -> Result<(), Error> {
     let entry = row(doc, block, row_id)?;
-    let key = format!("{COPY_ORIGIN}{}", crate::id::fresh()?);
     let mut outside = origin.clone();
     if outside.state.withheld() {
         outside.state = OutsideState::Passed;
     }
-    let stored = serde_json::to_string(&outside).map_err(|_| Error::WrongKind)?;
-    doc.put(&entry, key, stored)?;
+    put_origin(doc, &entry, &outside)?;
     if index.outside(row_id).is_none() {
         index.place_outside(row_id, outside.state);
     }

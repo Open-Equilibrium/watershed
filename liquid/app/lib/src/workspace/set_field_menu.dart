@@ -312,7 +312,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> {
     },
     onClear: () => _set(field, emptyValue),
     onClose: widget.onClose,
-    onTab: (_) {},
+    onTab: (_) => widget.onClose(),
   );
 
   @override

@@ -228,7 +228,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<Option<Outside>, Error> {
-        let Some(state) = self.outside_state(table, row)?.filter(|it| !it.withheld()) else {
+        let Some(state) = self.outside_state(table, row)? else {
             return Ok(None);
         };
         let (stamp, _) = database::held(self.table_doc(table)?, table, row)?;

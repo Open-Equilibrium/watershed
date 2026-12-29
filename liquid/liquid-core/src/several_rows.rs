@@ -13,7 +13,7 @@ use crate::{
     database, database_query,
 };
 
-const MAX_PARTS: usize = 200;
+const MAX_PARTS: usize = 1_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RowsEdit {

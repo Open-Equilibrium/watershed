@@ -231,7 +231,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     final count = await askManyRows(
       context,
       many,
-      tableName(widget.workspace!, many.starts.first.row!.table),
+      (table) => tableName(widget.workspace!, table),
     );
     if (mounted) many.assign(count ?? 0);
   }

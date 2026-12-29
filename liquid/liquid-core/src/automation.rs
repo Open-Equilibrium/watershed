@@ -189,6 +189,7 @@ pub(crate) struct Told {
 }
 
 pub(crate) struct Assigned {
+    pub(crate) id: ActionId,
     pub(crate) grant: Option<crate::AgentProfileId>,
     pub(crate) over: Option<HostLink>,
     pub(crate) pairing: Option<String>,
@@ -1420,11 +1421,16 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
     ) -> Result<Vec<Ran>, Error> {
         self.permit(actor)?;
-        self.press_rows(table, slice::from_ref(row), field)
+        Ok(self.press_rows(table, slice::from_ref(row), field)?.0)
     }
 
-    pub(crate) fn run_pressed(&mut self, pressed: &Trigger, rows: &[RowId]) -> Vec<Ran> {
+    pub(crate) fn run_pressed(
+        &mut self,
+        pressed: &Trigger,
+        rows: &[RowId],
+    ) -> (Vec<Ran>, HashMap<RowId, bool>) {
         let mut ran = Vec::new();
+        let mut reached = HashMap::new();
         for mut automation in self.triggered(pressed) {
             let top = self.broken_condition(&automation);
             if let Some(stopped) = self.stopped(&automation, None, top) {
@@ -1432,7 +1438,9 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let mut course = Course::default();
-            if (automation.setup.assigns()).is_some_and(crate::Assign::shares) {
+            if let Some(assign) = automation.setup.assigns()
+                && (rows.len() > 1 || assign.shares())
+            {
                 match ActionId::new() {
                     Ok(press) => course.press = Some(press),
                     Err(error) => {
@@ -1465,13 +1473,16 @@ impl<S: Store> Workspace<S> {
                 {
                     course.run.get_or_insert_with(|| id.clone());
                 }
+                for wrote in here.iter().filter_map(|ran| ran.outcome.as_ref().ok()) {
+                    *reached.entry(row.clone()).or_default() |= wrote.is_some();
+                }
                 ran.extend(here);
                 if let Ok(current) = self.automation(&automation.id) {
                     automation = current;
                 }
             }
         }
-        ran
+        (ran, reached)
     }
 
     pub fn test(&mut self, actor: &Actor, automation: &AutomationId) -> Result<Ran, Error> {
@@ -1572,7 +1583,10 @@ impl<S: Store> Workspace<S> {
         let mut run = Run::new(automation, table.clone(), row, given, course);
         let until = course.until.unwrap_or(automation.setup.steps.len());
         let halt = self.take_steps(&mut run, course.from..until)?;
-        let id = ActionId::new()?;
+        let id = match given {
+            Given::Worker(assigned) => assigned.id.clone(),
+            _ => ActionId::new()?,
+        };
         let first = course.run.clone().unwrap_or_else(|| id.clone());
         let mut refused = None;
         let mut idle = false;
@@ -1863,6 +1877,7 @@ impl<S: Store> Workspace<S> {
                 }
                 Step::Assign(assign) => {
                     let Assigned {
+                        id: _,
                         grant,
                         over,
                         pairing,
@@ -1940,7 +1955,7 @@ impl<S: Store> Workspace<S> {
         mut run: Run,
         (id, first, cause): (ActionId, ActionId, Option<ActionId>),
     ) -> Result<(ActionId, Vec<String>, Vec<Changed>), Error> {
-        run.last.run = run.automation.setup.fills().then(|| first.clone());
+        run.last.run = Some(first.clone());
         let mut writes = Vec::new();
         for (mutation, written) in &run.made {
             writes.extend(self.index_writes(mutation, written, None)?);

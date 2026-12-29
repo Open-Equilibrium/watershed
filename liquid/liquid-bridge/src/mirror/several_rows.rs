@@ -13,10 +13,10 @@ use crate::api::several_rows::{
 use crate::given::{each, each_given, given, place, units};
 
 mirrors! {
-    (by: AskedBy) -> BridgeAskedBy { automation, name, to, rows, titles }
-    (named: NamedStart) -> BridgeNamedStart { automation, setup, row }
+    (by: AskedBy) -> BridgeAskedBy { automation, name, to, rows }
+    (named: NamedStart) -> BridgeNamedStart { automation, setup, row, title }
     (asked: AgentsAsked) -> BridgeAgentsAsked { starts, by }
-    (done: RowsDone) -> BridgeRowsDone { applied, ran, left_out, asked }
+    (done: RowsDone) -> BridgeRowsDone { applied, ran, ran_on, left_out, asked }
     (part: HeldPart) -> BridgeHeldPart { id, rows, linked }
     (held: HeldInField) -> BridgeHeldInField {
         same: held.same.map(|same| match same {
@@ -55,6 +55,7 @@ impl BridgeAgentsAnswer {
                         automation: given(&named.automation, "Automation")?,
                         setup: named.setup.clone(),
                         row: given(&named.row, "row")?,
+                        title: named.title.clone(),
                     })
                 })?,
                 confirmed: units(self.confirmed, "confirmed")?,

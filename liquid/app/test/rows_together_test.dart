@@ -5,8 +5,6 @@ import 'package:liquid/src/agent/row_message.dart';
 import 'package:liquid/src/menu.dart' show touchTarget;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/workspace/agent_cell.dart';
-import 'package:liquid/src/workspace/assign_dialogs.dart';
 import 'package:liquid/src/workspace/automation_editor.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
 
@@ -55,6 +53,16 @@ Future<void> _phone(WidgetTester tester, Widget shown) async {
     ),
   );
   await tester.pumpAndSettle();
+}
+
+List<String> _announced(AgentsBench bench) {
+  final heard = <String>[];
+  bench.agents.announce = heard.add;
+  for (final row in _five) {
+    final (table, id) = (bench.table.table, bench.table.rowOf(row));
+    bench.agents.follow(table, id, bench.table.workerOf(row), 'Ticket $row');
+  }
+  return heard;
 }
 
 void main() {
@@ -159,10 +167,13 @@ void main() {
     final bench = await agentsBench(tester, together: true);
     bench.host.openError = 'acme-api is no longer on This Mac.';
     bench.pressTogether(_five);
+    final heard = _announced(bench);
     await settleStarts(tester);
     for (final row in _five) {
       expect(bench.of(row)!.stage, RowStage.refused);
     }
+    expect(heard, ['“Ticket r1 and 4 more”: Didn’t start']);
+    expect(bench.notice.openLabel, 'Try again for all 5 rows');
     bench.host.openError = null;
     bench.notice.open!();
     await settleStarts(tester);
@@ -252,18 +263,9 @@ void main() {
 
   testWidgets('the end of a shared thread is announced once', (tester) async {
     final bench = await agentsBench(tester, together: true);
-    final heard = <String>[];
-    bench.agents.announce = heard.add;
     bench.pressTogether(_five);
     final thread = await _working(tester, bench);
-    for (final row in _five) {
-      bench.agents.follow(
-        bench.table.table,
-        bench.table.rowOf(row),
-        bench.table.workerOf(row),
-        'Ticket $row',
-      );
-    }
+    final heard = _announced(bench);
     bench.host.threadList = [threadOf(thread, state: .completed)];
     await bench.session.loadThreads();
     await tester.pumpAndSettle();
@@ -335,41 +337,5 @@ void main() {
       matching: find.byType(InkWell),
     );
     expect(tester.getSize(last.first).height, touchTarget);
-  });
-
-  testWidgets('at 360 px the question names the threads, and a row says how '
-      'many share its thread', (tester) async {
-    final bench = await agentsBench(tester, together: true);
-    bench.pressTogether(_names(25));
-    final many = ManyRows(bench.table.starts, (_) {});
-    await _phone(
-      tester,
-      Builder(
-        builder: (context) => TextButton(
-          onPressed: () => askManyRows(context, many, 'Tickets'),
-          child: const Text('ask'),
-        ),
-      ),
-    );
-    await tap(tester, find.text('ask'));
-    expectOne(find.textContaining('to 2 new threads'));
-    expectOne(find.text('Assign all 25'));
-    await tap(tester, find.text('Cancel'));
-
-    await settleStarts(tester);
-    bench.agents.asking.value!.assign(5);
-    await _working(tester, bench);
-    await _phone(
-      tester,
-      AgentCell(
-        state: bench.workspace,
-        table: bench.table.table,
-        row: bench.table.rowOf('r1'),
-        title: 'Ticket r1',
-        worker: bench.table.workerOf('r1'),
-        fields: const [],
-      ),
-    );
-    expectOne(find.textContaining('5 rows'));
   });
 }

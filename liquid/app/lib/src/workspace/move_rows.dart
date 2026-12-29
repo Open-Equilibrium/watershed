@@ -21,6 +21,7 @@ import 'joined_dialogs.dart' show framedDialog;
 import 'lookup.dart';
 import 'moved_rows.dart';
 import 'page_icon.dart';
+import 'row_picks.dart' show NowShown;
 import 'several_rows.dart';
 import 'table_cells.dart';
 import 'workspace_state.dart';
@@ -38,7 +39,7 @@ Future<void> moveRows(
   String from,
   List<String> rows, {
   String? to,
-  BridgeRowsShown? shown,
+  NowShown? shown,
 }) async {
   final into = to ?? await pickTarget(context, state, from);
   if (into == null || !context.mounted) return;
@@ -55,7 +56,7 @@ Future<void> moveRows(
     state,
     moved,
     shown ??
-        BridgeRowsShown(
+        () => BridgeRowsShown(
           query: query(.rows, block: from),
           groups: const [],
         ),

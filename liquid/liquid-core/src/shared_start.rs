@@ -243,7 +243,11 @@ impl<S: Store> Workspace<S> {
         Ok(order)
     }
 
-    pub(crate) fn settled_group(&mut self, group: &[Kept]) -> Result<Vec<Write>, Error> {
+    pub(crate) fn settled_group(
+        &mut self,
+        group: &[Kept],
+        run: &ActionId,
+    ) -> Result<Vec<Write>, Error> {
         let mut writes = Vec::new();
         let first = group.first().ok_or(Error::NotFound)?;
         let mut places = Vec::new();
@@ -254,24 +258,24 @@ impl<S: Store> Workspace<S> {
         let Some(row) = first.row() else {
             return Ok(writes);
         };
-        if row.together.is_some() {
-            for mut other in self.kept_starts()? {
-                let same = other
-                    .row()
-                    .is_some_and(|other| other.together == row.together);
-                if !same
-                    || other.thread != first.thread
-                    || group.iter().any(|kept| kept.id == other.id)
-                {
-                    continue;
-                }
-                if other.state == StartState::Canceled {
-                    places.extend(place_of(&other));
-                    writes.push(other.removal());
-                } else {
-                    (other.thread, other.link, other.calls) = (None, None, false);
-                    writes.push(other.write()?);
-                }
+        for mut other in self.kept_starts()? {
+            if group.iter().any(|kept| kept.id == other.id) {
+                continue;
+            }
+            let left = row.together.is_some()
+                && other.thread == first.thread
+                && (other.row()).is_some_and(|other| other.together == row.together);
+            if left && other.state == StartState::Canceled {
+                places.extend(place_of(&other));
+                writes.push(other.removal());
+                continue;
+            }
+            let goes_on = other.goes_on(row, run);
+            if left {
+                (other.thread, other.link, other.calls) = (None, None, false);
+            }
+            if left || goes_on {
+                writes.push(other.write()?);
             }
         }
         let assigned = AssignedRow {
@@ -334,13 +338,14 @@ impl<S: Store> Workspace<S> {
         let mut each = Vec::with_capacity(group.len());
         for kept in group {
             each.push(Assigned {
+                id: assigned.id.clone(),
                 grant: assigned.grant.clone(),
                 over: assigned.over.clone(),
                 pairing: assigned.pairing.clone(),
                 worker: kept.worker().map_err(whole)?,
             });
         }
-        let id = ActionId::new().map_err(whole)?;
+        let id = assigned.id.clone();
         let run_id = common_run(group);
         let first = run_id.unwrap_or_else(|| id.clone());
         let given = Given::Worker(&each[0]);

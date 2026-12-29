@@ -723,17 +723,21 @@ class WorkspaceState(
   static const _mostNotices = 3;
 
   void ran(List<BridgeRan> ran) {
-    final named = <String, List<BridgeRan>>{};
+    final by = <String, List<BridgeRan>>{};
     for (final run in ran) {
-      (named[run.name] ??= []).add(run);
+      (by[run.automation] ??= []).add(run);
     }
-    for (final MapEntry(key: name, value: runs) in named.entries) {
-      final failed = [for (final run in runs) ?run.failure];
-      if (failed case [final first, ...]) {
-        final often = failed.length == 1
-            ? ''
-            : ' on ${counted(failed.length, 'row')}';
-        _notify(.error, '“$name” did not run$often: $first');
+    for (final runs in by.values) {
+      final name = runs.first.name;
+      final failed = <String, int>{};
+      for (final run in runs) {
+        if (run.failure case final reason?) {
+          failed[reason] = (failed[reason] ?? 0) + 1;
+        }
+      }
+      for (final MapEntry(key: reason, value: rows) in failed.entries) {
+        final often = rows == 1 ? '' : ' on ${counted(rows, 'row')}';
+        _notify(.error, '“$name” did not run$often: $reason');
       }
       final notices = [
         for (final run in runs)

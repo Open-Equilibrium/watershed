@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../agent/thread_word.dart';
+import '../format.dart' show forAll;
 import '../rust/api/automation.dart';
 import '../rust/api/hosts.dart';
 import '../rust/api/session.dart';
@@ -1205,7 +1206,7 @@ class RowAgents(
         null => '${start.to.agent!.name} was not asked: $told.',
       },
       open: () => retry(start),
-      openLabel: 'Try again',
+      openLabel: forAll('Try again', group.length),
     );
   }
 
@@ -1293,10 +1294,19 @@ class RowAgents(
         news: news,
       );
       if (known.news == null || news == .nothing) continue;
-      final worker = known.worker;
-      final shared = worker != null && worker.shared && work.start == null;
-      if (shared && !told.add((worker.host, worker.thread))) continue;
-      final title = andMore(titled(known.title), shared ? worker.rows : 1);
+      final (thread, rows) = switch ((work.start, known.worker)) {
+        (final start?, _) when start.together != null => (
+          (start.to.host, start.together!),
+          startsWith(start).length,
+        ),
+        (null, final worker?) when worker.shared => (
+          (worker.host, worker.thread),
+          worker.rows,
+        ),
+        _ => (null, 1),
+      };
+      if (thread != null && !told.add(thread)) continue;
+      final title = andMore(titled(known.title), rows);
       announce?.call('“$title”: ${news.word}');
     }
   }

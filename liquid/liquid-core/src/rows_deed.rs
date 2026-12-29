@@ -51,11 +51,12 @@ pub struct AgentsAnswer {
     pub agreed: Option<AgentsAgreed>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NamedStart {
     pub automation: AutomationId,
     pub setup: String,
     pub row: RowId,
+    pub title: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,13 +77,13 @@ pub struct AskedBy {
     pub name: String,
     pub to: Assign,
     pub rows: usize,
-    pub titles: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RowsDone {
     pub applied: Option<Applied>,
     pub ran: Vec<Ran>,
+    pub ran_on: usize,
     pub left_out: usize,
     pub asked: Option<AgentsAsked>,
 }
@@ -188,9 +189,10 @@ impl<S: Store> Workspace<S> {
                 left_out,
                 ..RowsDone::default()
             };
+            let mut reached = HashMap::new();
             match deed {
                 RowsDeed::Press { table, rows, field } => {
-                    done.ran = w.press_rows(&table, &rows, &field)?;
+                    (done.ran, reached) = w.press_rows(&table, &rows, &field)?;
                 }
                 deed => {
                     done.applied = match w.apply_rows(actor.clone(), origin, deed) {
@@ -207,6 +209,13 @@ impl<S: Store> Workspace<S> {
                 Some(agreed) => w.settle_agreed(&fresh, agreed)?,
             };
             if !asked {
+                let kept: HashSet<String> = w.kept_starts()?.into_iter().map(|it| it.id).collect();
+                for one in fresh.iter().filter(|one| !kept.contains(&one.id)) {
+                    if reached.get(&one.row) == Some(&false) {
+                        reached.remove(&one.row);
+                    }
+                }
+                done.ran_on = reached.len();
                 return Ok((done, true));
             }
             let asked = Some(w.agents_asked(fresh)?);
@@ -262,7 +271,7 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         rows: &[RowId],
         field: &FieldId,
-    ) -> Result<Vec<Ran>, Error> {
+    ) -> Result<(Vec<Ran>, HashMap<RowId, bool>), Error> {
         if database::field_kind(self.table_doc(table)?, table, field)? != FieldKind::Button {
             return Err(Error::NotFound);
         }
@@ -303,10 +312,25 @@ impl<S: Store> Workspace<S> {
     }
 
     fn settle_agreed(&mut self, fresh: &[AskedRow], agreed: &AgentsAgreed) -> Result<bool, Error> {
-        let places: HashMap<&NamedStart, usize> = agreed.starts.iter().zip(0..).collect();
+        let known = |named: &NamedStart| {
+            (
+                named.automation.clone(),
+                named.setup.clone(),
+                named.row.clone(),
+            )
+        };
+        let places: HashMap<_, _> = agreed.starts.iter().map(known).zip(0..).collect();
         let (mut confirmed, mut declined) = (Vec::new(), Vec::new());
         for one in fresh {
-            match places.get(&one.named) {
+            let place = places.get(&known(&one.named));
+            if agreed.confirmed > 0
+                && !one.outside
+                && let Some(shown) = place.and_then(|at| agreed.starts[*at].title.as_ref())
+                && *shown != self.row_title(&one.table, &one.row)?
+            {
+                return Ok(true);
+            }
+            match place {
                 _ if agreed.confirmed == 0 => declined.push(one.id.clone()),
                 _ if one.outside => {}
                 None => return Ok(true),
@@ -320,7 +344,7 @@ impl<S: Store> Workspace<S> {
 
     fn agents_asked(&mut self, fresh: Vec<AskedRow>) -> Result<AgentsAsked, Error> {
         let (mut starts, mut by) = (Vec::new(), Vec::<AskedBy>::new());
-        for one in fresh.into_iter().filter(|one| !one.outside) {
+        for mut one in fresh.into_iter().filter(|one| !one.outside) {
             let known = by
                 .iter()
                 .position(|known| known.automation == one.named.automation);
@@ -331,13 +355,11 @@ impl<S: Store> Workspace<S> {
                     name: one.name,
                     to: one.to,
                     rows: 0,
-                    titles: Vec::new(),
                 });
             }
             by[at].rows += 1;
-            if by[at].titles.len() < MAX_TITLES {
-                let title = self.row_title(&one.table, &one.row)?;
-                by[at].titles.push(title);
+            if by[at].rows <= MAX_TITLES {
+                one.named.title = Some(self.row_title(&one.table, &one.row)?);
             }
             starts.push(one.named);
         }

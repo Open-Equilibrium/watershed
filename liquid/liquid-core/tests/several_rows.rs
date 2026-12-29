@@ -227,6 +227,14 @@ fn named(asked: &AgentsAsked) -> Vec<RowId> {
     asked.starts.iter().map(|start| start.row.clone()).collect()
 }
 
+fn titles(asked: &AgentsAsked) -> Vec<&str> {
+    let titles = asked
+        .starts
+        .iter()
+        .filter_map(|start| start.title.as_deref());
+    titles.collect()
+}
+
 fn answer(asked: &AgentsAsked, confirmed: usize) -> Option<AgentsAgreed> {
     Some(AgentsAgreed {
         starts: asked.starts.clone(),
@@ -639,7 +647,7 @@ fn many_agents_are_asked_for_before_anything_is_written() {
         panic!("one Automation")
     };
     assert_eq!((&by.automation, by.rows), (&automation, 7));
-    assert_eq!(by.titles, ["Row 1", "Row 2", "Row 3"]);
+    assert_eq!(titles(&asked), ["Row 1", "Row 2", "Row 3"]);
     assert_eq!(now(&mut b), before, "asking writes nothing");
     let done = b.act(edit, answer(&asked, 5)).unwrap();
     assert_eq!((done.applied.is_some(), done.asked), (true, None));
@@ -696,6 +704,25 @@ fn an_answer_does_not_cover_agents_it_did_not_name() {
     assert_eq!(b.held(&status), vec![Empty; 8]);
     b.act(edit, answer(&six, 0)).unwrap();
     assert_eq!(b.w.starts().unwrap(), [], "none is none");
+}
+
+#[test]
+fn an_answer_covers_only_the_titles_it_showed() {
+    let mut b = Board::new(7);
+    let (_, _, press) = b.button("Assign", assign());
+    let asked = b.asked(&press);
+    let name = b.name.clone();
+    b.set(3, &name, Text("Not shown".into()));
+    let gone = b.rows[4].clone();
+    deleted(&mut b, &gone);
+    b.set(1, &name, Text("Another task".into()));
+    let again = b.act(press.clone(), answer(&asked, 7)).unwrap();
+    assert_eq!(b.started(), []);
+    let again = again.asked.unwrap();
+    assert_eq!(titles(&again), ["Row 0", "Another task", "Row 2"]);
+    b.set(6, &name, Text("Not shown either".into()));
+    let done = b.act(press, answer(&again, 7)).unwrap();
+    assert_eq!((done.asked, done.ran_on), (None, 6));
 }
 
 #[test]
@@ -784,37 +811,48 @@ fn rows_dropped_below_a_row_that_is_gone_take_its_place() {
 
 #[test]
 fn moving_many_rows_asks_before_it_starts_agents_in_the_other_table() {
-    let mut b = Board::new(7);
-    let from = b.table.clone();
-    let area = area(&mut b.w, "Work");
-    let page = page(&mut b.w, &area, "Plan");
-    let onto = table(&mut b.w, &page, "Tasks").0;
-    b.automation(Trigger::RowAdded(onto.clone()), vec![assign()]);
-    let database = b.w.database(&from).unwrap().unwrap();
-    let fields = database.fields.iter().skip(1);
-    let deed = RowsDeed::Move {
-        table: from.clone(),
-        rows: b.rows.clone(),
-        to: onto.clone(),
-        fields: fields
-            .map(|field| (field.id.clone(), FieldMove::LeaveOut))
-            .collect(),
-        apart: false,
-    };
-    let count = |b: &mut Board, table: &BlockId| b.w.rows(table, &all()).unwrap().rows.len();
-    let before = entries(&mut b.w)[0].actions.clone();
-    let asking = b.act(deed.clone(), None).unwrap();
-    assert_eq!(asking.applied, None);
-    let asked = asking.asked.unwrap();
-    assert_eq!(named(&asked), b.rows, "the rows the person picked");
-    assert_eq!(asked.by[0].titles, ["Row 0", "Row 1", "Row 2"]);
-    assert_eq!((count(&mut b, &from), count(&mut b, &onto)), (7, 0));
-    assert_eq!(entries(&mut b.w)[0].actions, before);
-    assert_eq!(b.started(), []);
-    let done = b.act(deed, answer(&asked, 5)).unwrap();
-    assert_eq!((done.applied.is_some(), done.asked), (true, None));
-    assert_eq!((count(&mut b, &from), count(&mut b, &onto)), (0, 7));
-    assert_eq!(b.started(), ready(0..5));
+    for together in [false, true] {
+        let mut b = Board::new(7);
+        let from = b.table.clone();
+        let area = area(&mut b.w, "Work");
+        let page = page(&mut b.w, &area, "Plan");
+        let onto = table(&mut b.w, &page, "Tasks").0;
+        let mut step = assign();
+        if let Step::Assign(assign) = &mut step
+            && let Assignee::Thread(thread) = &mut assign.to
+        {
+            thread.together = together;
+        }
+        b.automation(Trigger::RowAdded(onto.clone()), vec![step]);
+        let database = b.w.database(&from).unwrap().unwrap();
+        let fields = database.fields.iter().skip(1);
+        let deed = RowsDeed::Move {
+            table: from.clone(),
+            rows: b.rows.clone(),
+            to: onto.clone(),
+            fields: fields
+                .map(|field| (field.id.clone(), FieldMove::LeaveOut))
+                .collect(),
+            apart: false,
+        };
+        let count = |b: &mut Board, table: &BlockId| b.w.rows(table, &all()).unwrap().rows.len();
+        let before = entries(&mut b.w)[0].actions.clone();
+        let asking = b.act(deed.clone(), None).unwrap();
+        assert_eq!(asking.applied, None);
+        let asked = asking.asked.unwrap();
+        assert_eq!(named(&asked), b.rows, "the rows the person picked");
+        assert_eq!(titles(&asked), ["Row 0", "Row 1", "Row 2"]);
+        assert_eq!((count(&mut b, &from), count(&mut b, &onto)), (7, 0));
+        assert_eq!(entries(&mut b.w)[0].actions, before);
+        assert_eq!(b.started(), []);
+        let done = b.act(deed, answer(&asked, 5)).unwrap();
+        assert_eq!((done.applied.is_some(), done.asked), (true, None));
+        assert_eq!((count(&mut b, &from), count(&mut b, &onto)), (0, 7));
+        assert_eq!(b.started(), ready(0..5));
+        let threads = b.w.starts().unwrap().into_iter();
+        let threads: std::collections::HashSet<_> = threads.map(|start| start.together).collect();
+        assert_eq!((threads.len(), threads.contains(&None)), (1, !together));
+    }
 }
 
 #[test]
@@ -880,8 +918,9 @@ fn a_button_pressed_on_many_rows_is_one_entry_and_one_undo() {
     };
     let (_, _, press) = b.button("Close", close);
     let before = entries(&mut b.w)[0].actions.clone();
-    let ran = b.act(press, None).unwrap().ran;
-    assert!(ran.iter().all(|ran| ran.outcome.is_ok()));
+    let pressed = b.act(press, None).unwrap();
+    assert!(pressed.ran.iter().all(|ran| ran.outcome.is_ok()));
+    assert_eq!(pressed.ran_on, 3);
     let done = Select(done);
     assert_eq!(b.held(&status), [done.clone(), done.clone(), done]);
     let listed = entries(&mut b.w);
@@ -897,9 +936,22 @@ fn a_button_asks_before_it_starts_many_agents() {
     let asked = b.asked(&deed);
     assert_eq!(named(&asked), b.rows);
     assert_eq!(asked.by[0].automation, automation);
-    let ran = b.act(deed, answer(&asked, 7)).unwrap().ran;
-    assert!(ran.iter().all(|ran| ran.outcome.is_ok()));
-    assert_eq!(b.started(), ready(0..7));
+    let done = b.act(deed, answer(&asked, 5)).unwrap();
+    assert!(done.ran.iter().all(|ran| ran.outcome.is_ok()));
+    assert_eq!((done.ran_on, b.started()), (5, ready(0..5)));
+}
+
+#[test]
+fn every_option_the_rows_hold_is_counted() {
+    let mut b = Board::new(210);
+    let (table, status) = (b.table.clone(), b.status.clone());
+    for row in 0..210 {
+        let own = option(&mut b.w, &table, &status, &format!("Own {row}"));
+        b.set(row, &status, Select(own));
+    }
+    let held = b.w.held_in_rows(&table, &b.rows).unwrap();
+    let held = held.fields.iter().find(|held| held.field == status);
+    assert_eq!(held.unwrap().parts.len(), 210);
 }
 
 #[test]

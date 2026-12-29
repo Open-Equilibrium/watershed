@@ -199,6 +199,20 @@ impl Kept {
         }
     }
 
+    pub(crate) fn goes_on(&mut self, first: &ForRow, run: &ActionId) -> bool {
+        let What::Row(row) = &mut self.what else {
+            return false;
+        };
+        let goes_on = row.run.is_none()
+            && (row.press.is_some() || row.together.is_some())
+            && row.brought().is_some_and(|by| Some(by) == first.brought())
+            && (&row.automation, &row.setup) == (&first.automation, &first.setup);
+        if goes_on {
+            row.run = Some(run.clone());
+        }
+        goes_on
+    }
+
     fn outside(&self) -> bool {
         self.row().is_some_and(|row| row.outside)
     }
@@ -410,6 +424,7 @@ impl<S: Store> Workspace<S> {
                     automation: row.automation,
                     setup: row.setup,
                     row: row.row,
+                    title: None,
                 },
                 outside: row.outside,
             })
@@ -1007,7 +1022,9 @@ impl<S: Store> Workspace<S> {
             (Some(_), Some(broken)) => Err(self.broken_text(broken)?),
             (Some(automation), None) => Ok(automation),
         };
-        let settled = self.settled_group(&group)?;
+        let id = ActionId::new()?;
+        let run = common_run(&group).unwrap_or_else(|| id.clone());
+        let settled = self.settled_group(&group, &run)?;
         let mut ran = match ready {
             Ok(automation) => {
                 let link = match over.filter(|_| kept.calls && kept.link.as_deref() == over) {
@@ -1019,6 +1036,7 @@ impl<S: Store> Workspace<S> {
                     .as_ref()
                     .or(grant.filter(|_| kept.link.is_none() && over.is_none()));
                 let assigned = Assigned {
+                    id,
                     grant: grant.cloned(),
                     over: link,
                     pairing: over.map(str::to_owned),
@@ -1047,7 +1065,7 @@ impl<S: Store> Workspace<S> {
             }
             let stopped = current.as_ref().zip(broken.as_ref());
             ran.changed
-                .extend(self.record_workers(&group, settled, stopped)?);
+                .extend(self.record_workers(&group, settled, stopped, run)?);
         }
         ran.changed.push(Changed::Starts);
         Ok(Some(ran))
@@ -1070,10 +1088,11 @@ impl<S: Store> Workspace<S> {
         group: &[Kept],
         settled: Vec<Write>,
         stopped: Option<(&Automation, &Broken)>,
+        run: ActionId,
     ) -> Result<Vec<Changed>, Error> {
         self.pending.clone_from(&settled);
         let mut changed = Vec::new();
-        match self.write_workers(group, stopped, &mut changed) {
+        match self.write_workers(group, stopped, run, &mut changed) {
             Ok(()) => Ok(changed),
             Err(error) => {
                 self.rollback();
@@ -1090,6 +1109,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         group: &[Kept],
         stopped: Option<(&Automation, &Broken)>,
+        run: ActionId,
         changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
         let rows: Vec<&ForRow> = group.iter().filter_map(Kept::row).collect();
@@ -1113,6 +1133,7 @@ impl<S: Store> Workspace<S> {
         };
         let told = Told {
             cause: row.cause.clone(),
+            id: (common_run(group).as_ref() != Some(&run)).then(|| run.clone()),
             run: common_run(group),
             ..told
         };

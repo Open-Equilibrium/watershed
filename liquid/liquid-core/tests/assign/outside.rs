@@ -6,8 +6,8 @@ use super::*;
 use liquid_core::{
     ActionId, Answer, Answers, Asking, CellChange, CellFill, CellInput, CellRange, ChangeRows,
     Clipboard, Copied, CopiedPart, FieldMove, Fill, Filter, Match, Origin, OutsideState, PageId,
-    Paste, PasteAnswer, PasteTarget, Pasted, RangeRow, RangeTable, Region, RowsDeed, RowsShown,
-    Start, StartFor, Unsure, cells_for_table,
+    Paste, PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, Region, RowsDeed,
+    RowsShown, Start, StartFor, Unsure, cells_for_table,
 };
 
 const STRANGER: &str = "STRANGER";
@@ -151,7 +151,7 @@ impl Desk {
 
     fn spread(&mut self, from: &RowId) -> Option<ActionId> {
         let (table, button) = (self.table.clone(), self.spread.clone());
-        let ran = self.w.press(&owner(), &table, from, &button).unwrap();
+        let ran = self.w.press(&owner(), &table, from, &button).ok()?;
         ran.into_iter().next()?.outcome.ok()?
     }
 
@@ -596,6 +596,72 @@ fn reverting_one_of_two_runs_keeps_the_mark_for_the_other() {
     assert_eq!(own.outside, None, "both copies were taken back");
 }
 
+#[test]
+fn text_from_outside_names_no_new_option() {
+    let mut d = Desk::new(true, false);
+    let own = d.own("own");
+    let from = d.stranger("Guest");
+    let (table, notes) = (d.table.clone(), d.notes.clone());
+    let kind = field(&mut d.w, &table, "Kind", Kind::Select);
+    let paste = |d: &mut Desk| {
+        let range = d.range(&[&from], &[&notes]);
+        let paste = Paste {
+            clipboard: d.w.copy_cells(&range, None, &region()).unwrap(),
+            target: PasteTarget {
+                range: d.range(&[&own], &[&kind]),
+                height: 1,
+                width: 1,
+                grows: false,
+                fill: Vec::new(),
+            },
+            region: region(),
+            answers: None,
+        };
+        d.w.paste_cells(owner(), Origin::Ui, &paste).unwrap()
+    };
+    let Pasted::Asked { questions, .. } = paste(&mut d) else {
+        panic!("a question")
+    };
+    assert_eq!(questions[0].problem, PasteMisfit::FromOutside);
+    let known = option(&mut d.w, &table, &kind, &format!("{STRANGER} Guest"));
+    assert!(matches!(paste(&mut d), Pasted::Written(_)));
+    let rows = d.w.rows(&table, &all()).unwrap().rows;
+    let row = rows.iter().find(|row| row.id == own).unwrap();
+    assert_eq!(row.cell(&kind), Some(&Select(known)));
+    assert!(row.outside.is_some());
+}
+
+#[test]
+fn overwritten_text_from_outside_returns_with_its_mark_once_its_run_was_reverted_elsewhere() {
+    let mut d = Desk::new(true, false);
+    let own = d.own("own");
+    let from = d.stranger("Guest");
+    let run = d.spread(&from).unwrap();
+    let mut other = d.other_device();
+    d.write(&own, "mine");
+    other.w.revert(&owner(), &[run]).unwrap();
+    let table = Document::Table(d.table.clone());
+    receive(&mut d.w, &mut other.w, &table);
+    d.w.undo(&owner()).unwrap();
+    let table = d.table.clone();
+    assert_eq!(d.marked(&table), [(true, true), (true, true)]);
+}
+
+#[test]
+fn text_shown_by_a_row_held_back_elsewhere_is_copied_with_its_mark() {
+    let mut d = Desk::new(true, false);
+    let own = d.own("own");
+    let from = d.stranger("Guest");
+    let mut other = d.other_device();
+    d.w.undo(&owner()).unwrap();
+    other.write(&from, STRANGER);
+    let table = Document::Table(d.table.clone());
+    receive(&mut d.w, &mut other.w, &table);
+    d.fill(&from, &[&own], 0);
+    let table = d.table.clone();
+    assert_eq!(d.marked(&table), [(true, true), (true, true)]);
+}
+
 struct Dice(u64);
 
 impl Dice {
@@ -909,5 +975,98 @@ fn no_message_holds_a_row_with_text_from_outside_beside_another_row() {
         "take back",
     ] {
         assert!(seen.contains_key(what), "{what} never happened: {seen:?}");
+    }
+}
+
+impl Desk {
+    fn other_device(&mut self) -> Self {
+        let store = self.w.replace_store(MemoryStore::default());
+        self.w = Workspace::open(store.clone()).unwrap();
+        Self {
+            w: Workspace::open(store).unwrap(),
+            area: self.area.clone(),
+            page: self.page.clone(),
+            table: self.table.clone(),
+            title: self.title.clone(),
+            notes: self.notes.clone(),
+            assign: self.assign.clone(),
+            spread: self.spread.clone(),
+        }
+    }
+
+    fn step(&mut self, rows: &[RowId], dice: &mut Dice) -> String {
+        let table = self.table.clone();
+        let held = self.w.rows(&table, &all()).unwrap().rows;
+        let mut rows = rows.to_vec();
+        rows.retain(|row| held.iter().any(|now| now.id == *row));
+        if rows.len() < 2 {
+            return format!("undo {}", self.w.undo(&owner()).is_ok());
+        }
+        let at = dice.roll(rows.len());
+        let row = rows[at].clone();
+        let history = self.w.history(None, 1_000).unwrap();
+        let recent = dice.roll(history.len().min(10));
+        let id = history[recent].id.clone();
+        match dice.roll(9) {
+            0 | 1 => {
+                self.spread(&row);
+                format!("spread {at}")
+            }
+            2 => {
+                let onto = (at + 1 + dice.roll(rows.len() - 1)) % rows.len();
+                self.fill(&row, &[&rows[onto].clone()], 0);
+                format!("fill {at} into {onto}")
+            }
+            3 | 4 => {
+                let notes = format!("own {}", dice.roll(usize::MAX));
+                self.write(&row, &notes);
+                format!("write {at}")
+            }
+            5 => format!("undo {}", self.w.undo(&owner()).is_ok()),
+            6 => format!("redo {}", self.w.redo(&owner()).is_ok()),
+            7 => format!("revert {recent} {}", self.w.revert(&owner(), &[id]).is_ok()),
+            _ => {
+                let page = self.page.clone();
+                let restored = self.w.restore(&owner(), &page, &id);
+                format!("restore {recent} {}", restored.is_ok())
+            }
+        }
+    }
+}
+
+#[test]
+fn text_from_outside_that_returns_to_a_row_has_its_mark() {
+    for seed in 0..60 {
+        let mut dice = Dice(seed);
+        let mut desk = Desk::new(true, false);
+        let mut rows: Vec<RowId> = (0..2).map(|at| desk.own(&format!("own {at}"))).collect();
+        rows.push(desk.stranger("Guest"));
+        let mut said = Vec::new();
+        for _ in 0..dice.roll(4) {
+            said.push(desk.step(&rows, &mut dice));
+        }
+        let mut desks = match seed % 3 {
+            0 => vec![desk],
+            _ => vec![desk.other_device(), desk],
+        };
+        for _ in 0..14 {
+            let at = dice.roll(desks.len());
+            if let ([one, other], 0) = (&mut desks[..], dice.roll(5)) {
+                let document = Document::Table(one.table.clone());
+                receive(&mut one.w, &mut other.w, &document);
+                receive(&mut other.w, &mut one.w, &document);
+                said.push("merge".into());
+            } else {
+                said.push(format!("{at}: {}", desks[at].step(&rows, &mut dice)));
+            }
+            for desk in &mut desks {
+                let table = desk.table.clone();
+                let marked = desk.marked(&table);
+                assert!(
+                    marked.iter().all(|(holds, marked)| *marked || !holds),
+                    "seed {seed}: text from outside has no mark: {said:#?}"
+                );
+            }
+        }
     }
 }

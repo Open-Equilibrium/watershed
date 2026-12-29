@@ -98,6 +98,7 @@ pub enum BridgePasteMisfit {
     NoCheck,
     TooManyOptions,
     TooManyValues,
+    FromOutside,
     NoTable,
     NoFile,
     Missing,

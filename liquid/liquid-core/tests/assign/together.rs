@@ -1,9 +1,6 @@
 use super::remote::{LINK, pair};
 use super::*;
-use liquid_core::{
-    AgentsAgreed, AgentsAnswer, FieldMove, Filter, Match, Origin, Ran, RowsDeed, RowsShown,
-    SharedThreads, TakenOut,
-};
+use liquid_core::{Filter, Match, Ran, SharedThreads, TakenOut};
 
 const MANY: usize = 5;
 
@@ -222,66 +219,49 @@ fn only_the_rows_of_one_change_share_a_thread() {
 }
 
 #[test]
-fn rows_moved_together_share_a_thread_in_the_table_they_reach() {
-    let mut group = Group::of(7);
-    let area = group.t.area.clone();
-    let from = group.t.table.clone();
-    let onto = table_in_area(&mut group.t.w, &area, "Later");
-    let mut setup = group.setup();
-    setup.trigger = Some(Trigger::RowAdded(onto.clone()));
-    setup.steps.truncate(1);
-    if let Step::Assign(assign) = &mut setup.steps[0].act {
-        assign.task = "Fix it.".into();
-    }
-    let setup = Box::new(setup);
-    let Created::Automation(automation) = created(&mut group.t.w, CreateAutomation { setup })
-    else {
-        panic!("an Automation")
-    };
-    let on = SetAutomationOn {
-        automation,
-        on: true,
-    };
-    apply(&mut group.t.w, on).unwrap();
-    let status = group.t.status.clone();
-    let deed = RowsDeed::Move {
-        table: from,
-        rows: group.rows.clone(),
-        to: onto,
-        fields: vec![(status, FieldMove::LeaveOut)],
-        apart: false,
-    };
-    let shown = RowsShown {
-        query: all(),
-        groups: Vec::new(),
-    };
-    let mut act = |agreed: Option<AgentsAgreed>| {
-        let (deed, agents) = (
-            deed.clone(),
-            AgentsAnswer {
-                ask_above: MANY,
-                agreed,
-            },
-        );
-        let w = &mut group.t.w;
-        let done = w.change_together(&owner(), Origin::Ui, deed, &shown, &agents);
-        done.unwrap().asked
-    };
-    let asked = act(None).unwrap();
-    assert_eq!(asked.starts.len(), 7);
-    let agreed = AgentsAgreed {
-        starts: asked.starts,
-        confirmed: 5,
-    };
-    assert_eq!(act(Some(agreed)), None);
-    assert_eq!(threads(&group.starts()), [5]);
-}
-
-#[test]
 fn a_thread_gets_at_most_twenty_rows() {
     let mut g = Group::of(45);
     g.press();
     assert_eq!(threads(&g.starts()), [5, 20, 20]);
+}
+
+#[test]
+fn one_press_on_more_rows_than_a_thread_takes_is_one_entry_and_one_revert() {
+    for (together, rows) in [(true, 45), (false, 3)] {
+        let mut g = Group::of(rows);
+        let mut setup = g.setup();
+        if let Step::Assign(assign) = &mut setup.steps[0].act
+            && let Assignee::Thread(thread) = &mut assign.to
+            && !together
+        {
+            thread.together = false;
+            g.t.change(setup);
+        }
+        let before = entries(&mut g.t.w)[0].actions.clone();
+        g.ready();
+        for thread in 1..=3 {
+            let first = g.starts().remove(0).id;
+            let sent = g.order(&first).rows.into_iter().map(|row| row.id);
+            let ids = match together {
+                true => sent.collect(),
+                false => vec![first],
+            };
+            let thread = format!("t{thread}");
+            assert!(g.t.w.send_starts(&ids, &thread, None).unwrap());
+            assert!(g.accept(&ids[0]).outcome.is_ok());
+        }
+        assert_eq!((g.starts(), g.assigned()), (Vec::new(), rows));
+        let last = g.t.stored().last.unwrap();
+        let shared = if together { 3 } else { 0 };
+        assert_eq!(
+            (last.assigned, last.threads, last.set),
+            (rows, shared, rows)
+        );
+        let entries = entries(&mut g.t.w);
+        assert_eq!(entries[1].actions, before, "one entry");
+        g.t.w.revert(&owner(), &entries[0].actions).unwrap();
+        assert_eq!((g.assigned(), g.doing()), (0, 0));
+    }
 }
 
 #[test]

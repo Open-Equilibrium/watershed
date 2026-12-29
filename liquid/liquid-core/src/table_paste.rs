@@ -97,6 +97,7 @@ pub enum PasteMisfit {
     NoCheck,
     TooManyOptions,
     TooManyValues,
+    FromOutside,
     NoTable,
     NoFile,
     Missing {

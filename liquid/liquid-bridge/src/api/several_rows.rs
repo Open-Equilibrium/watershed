@@ -59,7 +59,6 @@ pub struct BridgeAskedBy {
     pub name: String,
     pub to: BridgeAssign,
     pub rows: i64,
-    pub titles: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +66,7 @@ pub struct BridgeNamedStart {
     pub automation: String,
     pub setup: String,
     pub row: String,
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +86,7 @@ pub struct BridgeAgentsAnswer {
 pub struct BridgeRowsDone {
     pub applied: Option<BridgeApplied>,
     pub ran: Vec<BridgeRan>,
+    pub ran_on: i64,
     pub left_out: i64,
     pub asked: Option<BridgeAgentsAsked>,
 }

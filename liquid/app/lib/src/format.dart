@@ -175,6 +175,9 @@ String grouped(int count) => _grouped.format(count);
 String counted(int count, String noun, [String? nouns]) =>
     '${grouped(count)} ${count == 1 ? noun : nouns ?? '${noun}s'}';
 
+String forAll(String label, int rows) =>
+    rows > 1 ? '$label for all $rows rows' : label;
+
 String plural(int count, String noun, [String? nouns]) =>
     '$count ${count == 1 ? noun : nouns ?? '${noun}s'}';
 

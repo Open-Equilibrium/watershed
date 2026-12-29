@@ -473,7 +473,7 @@ impl<S: Store> Workspace<S> {
         let mut column = Column::of(0, known, false);
         let mut cells = Vec::with_capacity(said.len());
         for (row, given) in said {
-            match column.select(&given)? {
+            match column.select(&given, true)? {
                 Fit::Cell(cell) => cells.push(converted(&field.id, row, cell, given.outside)),
                 _ => return Err(Error::TooMany),
             }

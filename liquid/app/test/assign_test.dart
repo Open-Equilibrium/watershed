@@ -726,7 +726,7 @@ void main() {
     await tap(tester, find.text('Assign the first 5'));
     expectOne(
       find.text(
-        '“Assign” ran on 5 rows. 1 row left the View in the meantime and '
+        '“Assign” ran on 4 rows. 1 row left the View in the meantime and '
         'stayed as it was',
       ),
     );
@@ -734,6 +734,12 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(find.textContaining('rows at once?'));
     expect(desk.host.startThreads, hasLength(4));
+
+    final automation = desk.core.ask(.automations).automations.first.id;
+    desk.kit.change(mutation(.removeAutomation, automation: automation));
+    await tester.pumpAndSettle();
+    await tap(tester, button);
+    expectOne(find.text('“Assign” had nothing to run on these rows'));
   });
 
   testWidgets('one question names every Automation that would assign', (
@@ -753,7 +759,10 @@ void main() {
     await tester.pump(RowAgents.burst);
     await tester.pumpAndSettle();
     expectOne(find.text('Assign 7 rows at once?'));
-    expectOne(find.textContaining('would assign 4 rows to a new thread'));
+    expectOne(find.textContaining('One change of yours reached 7 rows of '));
+    expectOne(
+      find.textContaining('would assign 4 rows to a new thread per row in'),
+    );
     expectOne(find.textContaining('would assign 3 rows to Builder'));
     await key(tester, .escape);
     expect(desk.tickets.starts, isEmpty);

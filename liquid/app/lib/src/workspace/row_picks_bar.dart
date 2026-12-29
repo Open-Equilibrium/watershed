@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
+import '../rust/api/automation.dart' show BridgeWorker;
 import '../rust/api/database.dart';
 import '../rust/api/several_rows.dart';
 import '../theme/icons.dart';
@@ -83,6 +84,8 @@ class _RowPicksBarState() extends State<RowPicksBar> {
   static const _afterTicks = Duration(milliseconds: 600);
 
   BridgeHeldInRows? _held;
+  var _workers = const <String, BridgeWorker>{};
+  Object? _readFor;
   late final _read = Reread(_readHeld);
   final _sheet = OverlayPortalController();
   var _stage = _Sheet.actions;
@@ -116,7 +119,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
   void _changed() {
     if (!mounted) return;
     setState(() {});
-    unawaited(_read());
+    if (!identical(_readFor, _picks.rows)) unawaited(_read());
     _announce();
   }
 
@@ -136,6 +139,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
   }
 
   Future<void> _readHeld() async {
+    _readFor = _picks.rows;
     final rows = [
       for (final row in _picks.rows)
         if (row.table == _table) row.row,
@@ -143,14 +147,18 @@ class _RowPicksBarState() extends State<RowPicksBar> {
     if (rows.isEmpty) return;
     try {
       final held = await _state.workspace.heldInRows(table: _table, rows: rows);
-      if (mounted) setState(() => _held = held);
+      if (!mounted) return;
+      setState(() {
+        _held = held;
+        _workers = {for (final on in held.workers) on.row: on.worker};
+      });
     } on Object catch (error) {
       _state.readFailed(error);
     }
   }
 
   Future<void> _act(
-    Future<void> Function(List<String> rows, BridgeRowsShown shown) run, {
+    Future<void> Function(List<String> rows, NowShown shown) run, {
     Object? once,
   }) async {
     final state = _state;
@@ -182,7 +190,6 @@ class _RowPicksBarState() extends State<RowPicksBar> {
           shown,
           told: (rows) => '${set.told} on $rows',
         );
-        if (mounted) await _read();
       }),
     );
   }
@@ -197,17 +204,8 @@ class _RowPicksBarState() extends State<RowPicksBar> {
   );
 
   Set<String> get _busy => {
-    for (final (:row, :worker) in [
-      for (final id in _picks.rows)
-        (
-          row: id.row,
-          worker: _held?.workers
-              .where((kept) => kept.row == id.row)
-              .firstOrNull
-              ?.worker,
-        ),
-    ])
-      if (_state.rowAgents?.of(_table, row, worker)?.busy ?? false) row,
+    for (final (table: _, :row) in _picks.rows)
+      if (_state.rowAgents?.of(_table, row, _workers[row])?.busy ?? false) row,
   };
 
   Future<void> _press(BridgeField button) {
@@ -231,12 +229,12 @@ class _RowPicksBarState() extends State<RowPicksBar> {
     );
   }
 
-  String? _refusal(BridgeField button) {
+  String? _refusal(BridgeField button, int busy) {
     if (_held?.withheld.toInt() case final held? when held > 0) {
       return '${plural(held, 'row')} from outside '
           '${held == 1 ? 'is' : 'are'} held back';
     }
-    if (_assigns(button) && _busy.length == _picks.count) {
+    if (busy == _picks.count && _assigns(button)) {
       return _picks.count == 1
           ? 'An agent already works on it'
           : 'Agents already work on all of them';
@@ -255,10 +253,14 @@ class _RowPicksBarState() extends State<RowPicksBar> {
 
   Future<void> _delete() => deletePicked(widget.owner, _state, _table, _picks);
 
-  List<_Action> get _buttons => [
-    for (final field in widget.data.database.fields)
-      if (field.kind == .button)
-        switch (_refusal(field)) {
+  List<_Action> get _buttons {
+    final buttons = widget.data.database.fields.where(
+      (field) => field.kind == .button,
+    );
+    final busy = buttons.any(_assigns) ? _busy.length : 0;
+    return [
+      for (final field in buttons)
+        switch (_refusal(field, busy)) {
           final reason => (
             key: ValueKey('press ${field.id}'),
             icon: LucideIcons.mousePointerClick,
@@ -268,7 +270,8 @@ class _RowPicksBarState() extends State<RowPicksBar> {
             danger: false,
           ),
         },
-  ];
+    ];
+  }
 
   _Action get _moving => (
     key: const Key('move picked'),
@@ -323,7 +326,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
 
   Widget _wide(double room) {
     final buttons = _buttons;
-    final style = compactStyle(context.ws.text);
+    final style = compactStyle(context.ws.text, WsMetrics.fwMedium);
     double widthOf(String text, [TextStyle? set]) => (TextPainter(
       text: TextSpan(text: text, style: set ?? style),
       textDirection: Directionality.of(context),
@@ -331,7 +334,10 @@ class _RowPicksBarState() extends State<RowPicksBar> {
       maxLines: 1,
     )..layout()).width;
     double action(String label) =>
-        widthOf(label) + 14 + WsMetrics.space2 + 2 * WsMetrics.space3;
+        widthOf(label) +
+        WsMetrics.iconMd +
+        WsMetrics.space2 +
+        2 * buttonPadding;
     var left =
         room -
         widthOf(
@@ -363,7 +369,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
               const SizedBox(width: WsMetrics.space3),
               QueryAnchor(
                 group: _sheet,
-                anchor: (toggle, open) => _ActionButton((
+                anchor: (toggle, open) => _button((
                   key: const Key('set field'),
                   icon: LucideIcons.pencil,
                   label: 'Set field',
@@ -373,9 +379,9 @@ class _RowPicksBarState() extends State<RowPicksBar> {
                 ), open: open),
                 menu: _setField,
               ),
-              for (final button in shown) _ActionButton(button),
-              if (moves) _ActionButton(_moving),
-              if (deletes) _ActionButton(_deleting),
+              for (final button in shown) _button(button),
+              if (moves) _button(_moving),
+              if (deletes) _button(_deleting),
               if (rest.isNotEmpty)
                 MenuButton<VoidCallback>(
                   key: const Key('more for picked'),
@@ -393,6 +399,19 @@ class _RowPicksBarState() extends State<RowPicksBar> {
       ],
     );
   }
+
+  Widget _button(_Action action, {bool open = false, bool tall = false}) =>
+      SecondaryButton(
+        key: action.key,
+        label: action.label,
+        icon: action.icon,
+        color: action.danger ? context.ws.danger : context.ws.text,
+        background: open ? context.ws.accentSubtle : null,
+        height: tall ? touchTarget : WsMetrics.sizeButton,
+        onPressed: action.onTap,
+        disabledReason: action.reason,
+        focusable: true,
+      );
 
   Widget _count() => Text(
     _picks.text,
@@ -486,7 +505,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
           child: Row(
             children: [
               Flexible(
-                child: _ActionButton((
+                child: _button((
                   key: const Key('set field'),
                   icon: LucideIcons.pencil,
                   label: 'Set field',
@@ -496,7 +515,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
                 ), tall: true),
               ),
               if (_buttons.firstOrNull case final button?)
-                Flexible(child: _ActionButton(button, tall: true)),
+                Flexible(child: _button(button, tall: true)),
             ],
           ),
         ),
@@ -528,72 +547,18 @@ class _RowPicksBarState() extends State<RowPicksBar> {
         builder: (context, _) => OverlayPortal(
           controller: _sheet,
           overlayChildBuilder: _sheetView,
-          child: SizedBox(
-            key: const Key('row picks'),
-            height: _barHeight,
-            child: compact ? _compact() : _wide(room.maxWidth),
+          child: Focus(
+            focusNode: _picks.tools,
+            canRequestFocus: false,
+            onKeyEvent: _picks.inTools,
+            child: SizedBox(
+              key: const Key('row picks'),
+              height: _barHeight,
+              child: compact ? _compact() : _wide(room.maxWidth),
+            ),
           ),
         ),
       );
     },
   );
-}
-
-class const _ActionButton(
-  final _Action action, {
-  final bool open = false,
-  final bool tall = false,
-}) extends StatelessWidget {
-  this : super(key: null);
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final enabled = action.onTap != null;
-    final color = action.danger ? ws.danger : ws.text;
-    final shown = Semantics(
-      button: true,
-      enabled: enabled,
-      label: action.label,
-      hint: action.reason,
-      onTap: action.onTap,
-      excludeSemantics: true,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.45,
-        child: InkWell(
-          key: action.key,
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: action.onTap,
-          child: Container(
-            height: tall ? touchTarget : 26,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            decoration: roundedBox(open ? ws.accentSubtle : null),
-            child: Row(
-              mainAxisSize: .min,
-              spacing: WsMetrics.space2,
-              children: [
-                Icon(
-                  action.icon,
-                  size: tall ? WsMetrics.iconMd : 14,
-                  color: action.danger ? ws.danger : ws.textMuted,
-                ),
-                Flexible(
-                  child: Text(
-                    action.label,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: tall ? uiStyle(color) : compactStyle(color),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    return switch (action.reason) {
-      final reason? when !enabled => Tooltip(message: reason, child: shown),
-      _ => shown,
-    };
-  }
 }

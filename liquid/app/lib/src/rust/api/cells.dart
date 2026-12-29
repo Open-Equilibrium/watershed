@@ -268,6 +268,7 @@ enum BridgePasteMisfit {
   noCheck,
   tooManyOptions,
   tooManyValues,
+  fromOutside,
   noTable,
   noFile,
   missing,

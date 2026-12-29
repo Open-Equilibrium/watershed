@@ -16,10 +16,12 @@ const mostPicked = 1000;
 
 class const PickSource({
   required final Future<List<PickedRow>> Function() rows,
-  required final BridgeRowsShown Function() shown,
+  required final NowShown shown,
 });
 
-typedef PickedRows = ({List<PickedRow> rows, BridgeRowsShown shown});
+typedef NowShown = BridgeRowsShown Function();
+
+typedef PickedRows = ({List<PickedRow> rows, NowShown shown});
 
 class PicksOnPage() {
   RowPicks? _now;
@@ -42,6 +44,9 @@ class RowPicks({
   int _turn = 0;
   Future<void> _acting = Future.value();
   final _once = <Object>{};
+  final tools = FocusNode(debugLabel: 'Selection tools', skipTraversal: true);
+  FocusNode? _left;
+  var _disposed = false;
 
   late final recheck = Reread(_recheck);
 
@@ -131,7 +136,12 @@ class RowPicks({
             for (final row in {...await listed})
               if (rows.contains(row)) row,
           ];
-          if (picked.isNotEmpty) await run((rows: picked, shown: shown));
+          if (picked.isNotEmpty) {
+            await run((
+              rows: picked,
+              shown: () => _disposed ? shown : _from.shown(),
+            ));
+          }
         })
         .whenComplete(() => _once.remove(once));
     _acting = done.then((_) {}, onError: (_) {});
@@ -155,8 +165,25 @@ class RowPicks({
     _set(rows.intersection(shown));
   }
 
+  bool toTools() {
+    final first = tools.traversalDescendants.firstOrNull;
+    if (first == null) return false;
+    _left = FocusManager.instance.primaryFocus;
+    first.requestFocus();
+    return true;
+  }
+
+  KeyEventResult inTools(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != .escape) return .ignored;
+    if (_left case final left? when left.context != null) left.requestFocus();
+    clear();
+    return .handled;
+  }
+
   @override
   void dispose() {
+    _disposed = true;
+    tools.dispose();
     _turn++;
     _rows = const {};
     if (page._now == this) page._now = null;
@@ -174,7 +201,44 @@ bool deletesPicked(BuildContext context, KeyEvent event) {
   };
 }
 
-KeyEventResult? keyWhilePicked(KeyEvent event, {required bool inCells}) {
+KeyEventResult? keyWhilePicked(
+  BuildContext context,
+  KeyEvent event,
+  RowPicks picks, {
+  required bool inCells,
+  required void Function(int by, {required bool far}) reach,
+  required void Function(Object error) onError,
+  required VoidCallback delete,
+}) {
+  final keys = HardwareKeyboard.instance;
+  final (shift, meta) = (keys.isShiftPressed, keys.isMetaPressed);
+  if (keys.isAltPressed || keys.isControlPressed) {
+    return _stopped(event, inCells: inCells);
+  }
+  final repeated = event is KeyRepeatEvent;
+  switch (event.logicalKey) {
+    case .escape when !shift && !meta:
+      picks.clear();
+    case .tab when !shift && !meta && picks.toTools():
+      break;
+    case .arrowUp when shift:
+      reach(-1, far: meta);
+    case .arrowDown when shift:
+      reach(1, far: meta);
+    case .keyA when meta && !shift:
+      if (!repeated) {
+        unawaited(picks.all().then<void>((_) {}, onError: onError));
+      }
+    default:
+      if (!deletesPicked(context, event)) {
+        return _stopped(event, inCells: inCells);
+      }
+      if (!repeated) delete();
+  }
+  return .handled;
+}
+
+KeyEventResult? _stopped(KeyEvent event, {required bool inCells}) {
   final keys = HardwareKeyboard.instance;
   final chord =
       keys.isMetaPressed || keys.isControlPressed || keys.isAltPressed;

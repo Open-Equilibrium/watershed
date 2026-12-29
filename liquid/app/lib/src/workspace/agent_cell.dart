@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../agent/agents_section.dart' show AgentIcon, agentFace;
 import '../agent/thread_word.dart';
 import '../agent/ticking.dart';
+import '../format.dart' show forAll;
 import '../menu.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
@@ -85,9 +86,6 @@ String _tip(RowWork work) => switch (work) {
     'Open the thread “${titled(listed.thread.title)}” on ${work.hostName}',
   _ => 'Open the thread on ${work.hostName}',
 };
-
-String _forAll(String label, int rows) =>
-    rows > 1 ? '$label for all $rows rows' : label;
 
 class const AgentCell({
   super.key,
@@ -259,7 +257,7 @@ class const AgentCell({
               entry('Open thread', () => unawaited(agents.openWorker(worker))),
             if (work case RowWork(stage: .refused, :final start?))
               entry(
-                _forAll('Try again', agents.startsWith(start).length),
+                forAll('Try again', agents.startsWith(start).length),
                 () => agents.retry(start),
               ),
             if (work case RowWork(stage: .starting || .waiting, :final start?))
@@ -270,7 +268,7 @@ class const AgentCell({
                 case RowWork(stage: .working, :final worker?, :final listed?)
                 when listed.thread.running)
               entry(
-                _forAll('Stop', work.rows),
+                forAll('Stop', work.rows),
                 () => unawaited(agents.stop(worker)),
               ),
             if (work case RowWork(stage: .refused || .canceling, :final start?))
