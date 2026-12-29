@@ -515,7 +515,7 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn held_of(
+    fn held_of(
         &mut self,
         block: &BlockId,
         row: &RowId,
@@ -537,8 +537,9 @@ impl<S: Store> Workspace<S> {
         row: &RowId,
         change: &ValueChange,
         by_person: bool,
-    ) -> Result<Written, Error> {
+    ) -> Result<bool, Error> {
         let field = &change.field;
+        let again = self.held_of(block, row, change)?;
         let mut add = change.add.clone();
         if let Cell::Links(rows) = &mut add
             && let Some(target) = self.link_target(block, field)?
@@ -563,16 +564,38 @@ impl<S: Store> Workspace<S> {
         }
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
         let mut value = values::changed(holds, now, &add, &change.remove);
-        if let Cell::Links(linked) = &mut value {
-            let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
-            let doc = self.table_doc(&target)?;
-            let added = values::ids(&add);
-            linked.retain(|known| {
-                added.contains(&known.as_str()) || database::linkable(doc, &target, known).is_ok()
-            });
-        }
+        self.drop_gone_links(block, field, &mut value, &add)?;
         let seen = values::ids(&change.remove);
-        self.write_seen(block, row, field, (&value, by_person), &seen)
+        let before = self.table_doc(block)?.pending_ops();
+        self.write_seen(block, row, field, (&value, by_person), &seen)?;
+        let doc = self.table_doc(block)?;
+        let changed = doc.pending_ops() > before;
+        if again != Cell::Empty {
+            database::add_again(doc, block, row, field, &again)?;
+        }
+        Ok(changed)
+    }
+
+    pub(crate) fn drop_gone_links(
+        &mut self,
+        block: &BlockId,
+        field: &FieldId,
+        value: &mut Cell,
+        added: &Cell,
+    ) -> Result<(), Error> {
+        let Cell::Links(linked) = value else {
+            return Ok(());
+        };
+        let target = self.link_target(block, field)?.ok_or(Error::WrongKind)?;
+        let doc = self.table_doc(&target)?;
+        let added = values::ids(added);
+        linked.retain(|known| {
+            added.contains(&known.as_str()) || database::linkable(doc, &target, known).is_ok()
+        });
+        if linked.is_empty() {
+            *value = Cell::Empty;
+        }
+        Ok(())
     }
 
     pub(crate) fn write_drag(
@@ -589,7 +612,8 @@ impl<S: Store> Workspace<S> {
             return self.write_set_cell(block, row, field, to, by_person);
         };
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
-        let left = values::changed(holds, now, to, from);
+        let mut left = values::changed(holds, now, to, from);
+        self.drop_gone_links(block, field, &mut left, to)?;
         if *to == Cell::Empty && left != Cell::Empty {
             return Err(Error::Refused("The row has other values.".into()));
         }

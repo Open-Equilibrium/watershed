@@ -84,6 +84,23 @@ pub(crate) fn at(
     }
 }
 
+pub(crate) fn spread(
+    near: &mut Vec<Gone>,
+    gone: &[Gone],
+    place: Place<&str>,
+    ids: &[&str],
+) -> Result<(), Error> {
+    let middle = ids.len() / 2;
+    let Some(id) = ids.get(middle) else {
+        return Ok(());
+    };
+    let placed = (at(near, gone, place.clone())?, (*id).to_owned());
+    let index = near.partition_point(|known| order(known, &placed).is_lt());
+    near.insert(index, placed);
+    spread(near, gone, place, &ids[..middle])?;
+    spread(near, gone, Place::After(*id), &ids[middle + 1..])
+}
+
 fn beside(living: &[impl Ordered], gone: &[Gone], place: &Place<&str>) -> Result<String, Error> {
     let unusable = |item: &Spot<'_>| usable(item.0).is_none();
     let index = match place {

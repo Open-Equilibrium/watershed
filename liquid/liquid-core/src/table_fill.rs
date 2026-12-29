@@ -5,7 +5,7 @@ use crate::database::valid_date;
 use crate::database_query::{civil, civil_from_days, days_from_civil};
 use crate::paste_fit::Orders;
 use crate::store::Store;
-use crate::table_range::{OwnColumn, Shown, own_given, writable};
+use crate::table_range::{OwnColumn, Shown, writable};
 use crate::{
     Actor, Answers, Cell, CellRange, Error, Field, FieldId, FieldKind, Given, Origin, PasteTarget,
     Pasted, RangeRow, RangeTable, Region, Workspace,
@@ -312,7 +312,7 @@ impl<S: Store> Workspace<S> {
 
     fn fill_sources(&mut self, fill: &CellFill, region: &Region) -> Result<Vec<Source>, Error> {
         let range = &fill.from;
-        let shown = self.range_shown(range, Some(&crate::Permission::Owner))?;
+        let shown = self.copied_range(range)?;
         let rows = range.distinct();
         let sources = (0..range.width()).map(|at| {
             let field = |table: usize| -> Option<&Field> {
@@ -327,7 +327,7 @@ impl<S: Store> Workspace<S> {
                 let Some(field) = field(*table) else {
                     return Given::default();
                 };
-                own_given(field, &shown[*table].rows[row], region)
+                shown[*table].given(field, row, region)
             });
             let cells: Vec<Given> = cells.collect();
             let alike = rows.iter().all(|row| {

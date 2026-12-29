@@ -18,8 +18,8 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
-    Field, FieldId, FieldKind, FieldMove, MemoryStore, Mutation, Operation, Origin, PageId,
-    Permission, Purge, RowId, chart, database, inverse, root_map, section, source,
+    Field, FieldId, FieldKind, FieldMove, MemoryStore, Mutation, Operation, Origin, Outside,
+    PageId, Permission, Purge, RowId, chart, database, inverse, root_map, section, source,
 };
 
 fn all_gone(
@@ -217,7 +217,7 @@ fn cell_of(row: &database::Indexed, field: &FieldId) -> Cell {
     held.cloned().unwrap_or(Cell::Empty)
 }
 
-type RowThen = (BlockId, RowId, Vec<Landing>);
+type RowThen = (BlockId, RowId, Vec<Landing>, Option<Outside>);
 
 fn hide(doc: &mut AutoCommit, views: Vec<String>) -> Result<Vec<String>, Error> {
     let mut hidden = Vec::new();
@@ -618,13 +618,14 @@ impl<S: Store> Workspace<S> {
                 Err(error) => return Err(error),
             }
         }
-        Ok((at.0, at.1, changed))
+        let (origin, _) = database::held(&then, &place.0, &place.1)?;
+        Ok((at.0, at.1, changed, origin))
     }
 
     pub fn row_version(&mut self, page: &PageId, to: &ActionId) -> Result<RowVersion, Error> {
         self.readable_after(std::slice::from_ref(to))?;
         let fields = match self.row_at(page, to) {
-            Ok((_, _, fields)) => fields,
+            Ok((_, _, fields, _)) => fields,
             Err(Error::NotFound | Error::Purged) => Vec::new(),
             Err(error) => return Err(error),
         };
@@ -651,7 +652,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
         self.readable_after(std::slice::from_ref(to))?;
-        let (block, row, landings) = self.row_at(page, to)?;
+        let (block, row, landings, origin) = self.row_at(page, to)?;
         if landings.is_empty() {
             return Err(Error::NoChange);
         }
@@ -669,13 +670,16 @@ impl<S: Store> Workspace<S> {
             },
             prelude: Written::default(),
         };
-        self.commit_with(turn, None, |this| {
+        self.commit_with(turn, None, |this, _| {
             for landing in &landings {
                 let (doc, index) = this.table_index(&block)?;
                 let writer = (&landing.by_ai[..], landing.mark.as_ref());
                 database::keep_writer(doc, index, (&block, &row, &landing.field), writer)?;
             }
-            Ok(())
+            match origin.filter(|_| landings.iter().any(|it| it.cell != Cell::Empty)) {
+                Some(origin) => this.mark_origin((&block, &row), &origin),
+                None => Ok(()),
+            }
         })
     }
 

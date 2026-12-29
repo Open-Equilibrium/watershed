@@ -101,6 +101,9 @@ extension _TableBlockTabs on _TableBlockState {
   void _compareShown() {
     final (before, now) = (_shownTab, _tab);
     _shownTab = now;
+    if (before.id != now.id || before.layout != now.layout) {
+      afterBuild(_picks.clear);
+    }
     if (!sameContent(before.totals, now.totals)) unawaited(_totalsChanged());
     if (!sameSetup(before, now)) _tabChanged();
   }

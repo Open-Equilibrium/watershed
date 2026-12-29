@@ -187,9 +187,19 @@ impl AgentHost {
     }
 }
 
+pub fn saved_pairing(address: String) -> Result<Option<String>, String> {
+    saved_pairing_with(&DeviceTokens {}, &address)
+}
+
+pub(crate) fn saved_pairing_with(
+    tokens: &dyn Tokens,
+    address: &str,
+) -> Result<Option<String>, String> {
+    Ok(tokens.read(address)?.as_deref().map(liquid_core::link_of))
+}
+
 fn holds(tokens: &dyn Tokens, held: &HeldLink) -> Result<bool, String> {
-    let token = tokens.read(&held.address)?;
-    Ok(token.is_some_and(|token| liquid_core::link_of(&token) == held.link))
+    Ok(saved_pairing_with(tokens, &held.address)?.as_ref() == Some(&held.link))
 }
 
 impl LiquidWorkspace {

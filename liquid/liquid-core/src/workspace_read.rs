@@ -565,6 +565,9 @@ impl<S: Store> Workspace<S> {
             }
         }
         self.tell_own_waits(rows)?;
+        if *reader == Permission::Owner {
+            self.count_shared(table, rows)?;
+        }
         self.was_about(table);
         Ok(())
     }

@@ -49,7 +49,7 @@ Future<void> Function(BridgeClipboard copied) writeCells = (copied) async {
 BridgeClipboard cellsOf(Pasted pasted, {bool plain = false}) => BridgeClipboard(
   text: pasted.text,
   html: plain ? null : pasted.html,
-  own: plain ? null : pasted.cells,
+  own: pasted.cells,
 );
 
 Future<Pasted> Function() readClipboard = () async {

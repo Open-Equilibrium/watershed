@@ -75,7 +75,7 @@ pub(crate) struct Copied {
 }
 
 pub fn read_cells(clipboard: &Clipboard) -> Result<Vec<Vec<Given>>, Error> {
-    Ok(copied(clipboard)?.rows)
+    Ok(copied(clipboard, false)?.rows)
 }
 
 pub struct TableCells(pub(crate) Copied);
@@ -119,12 +119,14 @@ fn own_cells(clipboard: &Clipboard) -> Result<Option<Copied>, Error> {
         return Ok(None);
     };
     let mut sheet = Sheet::default();
-    for row in read.rows {
+    for (at, row) in read.rows.into_iter().enumerate() {
+        let outside = read.outside.get(&at);
         let cells = row.into_iter().map(|cell| Given {
             text: cell.text,
             exact: None,
             own: cell.cell,
             currency: cell.currency,
+            outside: cell.outside.or_else(|| outside.cloned()),
         });
         sheet.row(cells.collect())?;
     }
@@ -145,16 +147,37 @@ fn page_cells(clipboard: &Clipboard) -> Result<Option<HtmlCells>, Error> {
     Ok(Some(html_cells(html)?).filter(|page| !page.rows.is_empty()))
 }
 
-pub(crate) fn copied(clipboard: &Clipboard) -> Result<Copied, Error> {
-    if let Some(own) = own_cells(clipboard)? {
-        return Ok(own);
-    }
-    if let Some(page) = page_cells(clipboard)? {
-        return Ok(plain_rows(page.rows));
+pub(crate) fn copied(clipboard: &Clipboard, plain: bool) -> Result<Copied, Error> {
+    let own = own_cells(clipboard)?;
+    if !plain {
+        if let Some(own) = own {
+            return Ok(own);
+        }
+        if let Some(page) = page_cells(clipboard)? {
+            return Ok(plain_rows(page.rows));
+        }
     }
     let text = clipboard.text.as_deref().unwrap_or_default();
     few_bytes(text)?;
-    Ok(plain_rows(text_cells(text)?.even()))
+    let mut plain = plain_rows(text_cells(text)?.even());
+    if let Some(own) = own {
+        if let (Some(first), Some(source)) = (plain.rows.first(), own.rows.first())
+            && first
+                .iter()
+                .map(|cell| &cell.text)
+                .eq(source.iter().map(|cell| &cell.text))
+        {
+            plain.named = own.named;
+        }
+        for (row, copied) in plain.rows.iter_mut().zip(own.rows) {
+            for (cell, source) in row.iter_mut().zip(copied) {
+                if cell.text == source.text {
+                    cell.outside = source.outside;
+                }
+            }
+        }
+    }
+    Ok(plain)
 }
 
 fn text_cells(text: &str) -> Result<Sheet, Error> {

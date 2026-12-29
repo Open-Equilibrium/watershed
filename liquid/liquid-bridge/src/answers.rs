@@ -2,8 +2,8 @@ use std::path::Path;
 
 use liquid_core::{
     Actor, AreaId, BlockId, Chart, ChartRead, CommentId, Error, FieldId, Found, GrantState,
-    GroupUnit, Hit, OverTime, PageId, Permission, RowId, RowPlace, RowQuery, SubGrouping,
-    SubGroups, Used, ViewId, Workspace,
+    GroupUnit, GroupsShown, Hit, OverTime, PageId, Permission, RowId, RowPlace, RowQuery,
+    RowsShown, SubGrouping, SubGroups, Used, ViewId, Workspace,
 };
 
 use crate::api::cells::BridgeRowId;
@@ -12,12 +12,13 @@ use crate::api::database::{BridgeMatch, BridgeRow};
 use crate::api::joined::{BridgeConversion, BridgeJoinedTable, BridgeJoinedTables};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::BridgeRoleAllows;
+use crate::api::several_rows::BridgeRowsShown;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeAnswer, BridgeChange, BridgeFound, BridgeHit, BridgeQuery,
     BridgeQueryKind as Kind, BridgeResource, BridgeShown,
 };
 use crate::charts::Settled;
-use crate::given::{each_given, given, units, window};
+use crate::given::{each, each_given, given, units, window};
 use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::database::{filters, sorts, totals};
@@ -134,6 +135,28 @@ impl<'a> Asked<'a> {
     ) -> Result<RowQuery, Unread> {
         let page: Option<PageId> = given(&self.query.page, "page")?;
         Ok(workspace.on_page(page.as_ref(), table, self.asked_rows()?)?)
+    }
+
+    pub(crate) fn rows_shown(
+        &self,
+        workspace: &mut Workspace<Replica>,
+        shown: &BridgeRowsShown,
+    ) -> Result<(BlockId, RowsShown), String> {
+        let table = self.block()?;
+        let query = self.rows(workspace, &table);
+        let query = query.map_err(|Unread(refusal)| refusal)?;
+        let groups = each(&shown.groups, |groups| {
+            Ok(GroupsShown {
+                shown: filters(&groups.shown)?,
+                hidden: filters(&groups.hidden)?,
+            })
+        })?;
+        let query = RowQuery {
+            start: 0,
+            limit: usize::MAX,
+            ..query
+        };
+        Ok((table, RowsShown { query, groups }))
     }
 
     pub(crate) fn row_ids(

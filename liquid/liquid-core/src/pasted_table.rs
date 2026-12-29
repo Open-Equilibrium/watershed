@@ -78,8 +78,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
             let (mut column, values) = whole.ok_or(Error::WrongKind)?;
-            for (row, value) in made.iter_mut().zip(values) {
+            for ((row, value), given) in made.iter_mut().zip(values).zip(&cells) {
                 if value != Cell::Empty {
+                    if given.outside.is_some() && value.keeps_copied_text() {
+                        row.outside.clone_from(&given.outside);
+                    }
                     row.cells.push((column.field.id.clone(), value));
                 }
             }

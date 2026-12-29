@@ -73,7 +73,7 @@ impl Column {
         Ok(option)
     }
 
-    pub(crate) fn select(&mut self, given: &Given) -> Result<Fit, Error> {
+    pub(crate) fn select(&mut self, given: &Given, names_new: bool) -> Result<Fit, Error> {
         let Some(text) = given.filled() else {
             return Ok(Fit::Cell(Cell::Empty));
         };
@@ -88,6 +88,9 @@ impl Column {
         }
         if !self.has_room(&names) {
             return Ok(Fit::Not(PasteMisfit::TooManyOptions));
+        }
+        if !names_new && names.iter().any(|name| self.named(name).is_none()) {
+            return Ok(Fit::Not(PasteMisfit::FromOutside));
         }
         let mut held = Vec::with_capacity(names.len());
         for name in names {
@@ -306,7 +309,7 @@ impl<S: Store> Workspace<S> {
                     Fit::Cell,
                 )
             }
-            FieldKind::Select => return column.select(given),
+            FieldKind::Select => return column.select(given, given.outside.is_none()),
             FieldKind::Link => {
                 let Some(names) = field.link.as_ref().and_then(|table| links.get(table)) else {
                     return Ok(Fit::Not(PasteMisfit::NoTable));

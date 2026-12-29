@@ -98,6 +98,7 @@ pub enum BridgePasteMisfit {
     NoCheck,
     TooManyOptions,
     TooManyValues,
+    FromOutside,
     NoTable,
     NoFile,
     Missing,
@@ -277,6 +278,7 @@ impl LiquidWorkspace {
         target: BridgePasteTarget,
         region: BridgeRegion,
         answers: Option<BridgeAnswers>,
+        plain: bool,
     ) -> Result<BridgePastedCells, String> {
         let paste = liquid_core::Paste {
             clipboard: clipboard.mirror(),
@@ -285,7 +287,7 @@ impl LiquidWorkspace {
             answers: answers.map(|answers| answers.to_core()).transpose()?,
         };
         self.change_with(|workspace, owner| {
-            let pasted = workspace.paste_cells(owner.clone(), Origin::Ui, &paste)?;
+            let pasted = workspace.paste_cells_as(owner.clone(), Origin::Ui, &paste, plain)?;
             Ok((applied(&pasted), pasted.mirror()))
         })
     }

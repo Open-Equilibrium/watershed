@@ -1,15 +1,17 @@
 use liquid_core::{Attention, Dependent};
 
+use super::several_rows::{asks, every};
 use super::space::{Space, all_of, cell, every_entry, mutation, number, query, written};
 use crate::api::automation::{
     BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
     BridgeNamedAgent, BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell,
-    BridgeStepKind, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
+    BridgeStepKind, BridgeThreadPlace, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
+use crate::api::several_rows::BridgeRowsPress;
 use crate::api::workspace::{BridgeDependent, BridgeDependentKind, BridgeResourceKind};
 use crate::mirror::Mirror;
 
@@ -438,6 +440,7 @@ pub(super) fn new_thread(space: &Space) -> BridgeAssign {
             role: Some(liquid_core::Template::CanEdit.id().to_string()),
             area: Some(space.area.clone()),
             ask_access: false,
+            together: false,
         }),
         task: "Fix the ticket".into(),
     }
@@ -499,10 +502,19 @@ fn a_row_is_assigned_once_the_host_took_it() {
         (BridgeStartState::Ready, None)
     );
     let id = || start.id.clone();
-    assert_eq!(space.send_start(id(), "thread-6".into(), None), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(false));
+    assert_eq!(
+        space.send_starts(vec![id()], "thread-6".into(), None, None),
+        Ok(true)
+    );
+    assert_eq!(
+        space.send_starts(vec![id()], "thread-7".into(), None, None),
+        Ok(false)
+    );
     assert_eq!(space.unsend_start(id(), "thread-6".into()), Ok(true));
-    assert_eq!(space.send_start(id(), "thread-7".into(), None), Ok(true));
+    assert_eq!(
+        space.send_starts(vec![id()], "thread-7".into(), None, None),
+        Ok(true)
+    );
     let ran = space.accept_start(start.id.clone(), None).unwrap().unwrap();
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
@@ -512,9 +524,69 @@ fn a_row_is_assigned_once_the_host_took_it() {
     assert_eq!(last.unwrap().assigned, 1);
     assert_eq!(space.accept_start(start.id.clone(), None), Ok(None));
     assert_eq!(
-        space.send_start(start.id, "thread-8".into(), None),
+        space.send_starts(vec![start.id], "thread-8".into(), None, None),
         Ok(false)
     );
+}
+
+#[test]
+fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
+    let space = Space::new("together");
+    let table = space.table("Tickets");
+    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let rows: Vec<String> = (0..3).map(|_| space.row(&table)).collect();
+    let mut to = new_thread(&space);
+    to.thread.as_mut().unwrap().together = true;
+    let assign = BridgeStep {
+        assign: Some(to),
+        ..step(BridgeStepKind::Assign)
+    };
+    let clicked = BridgeTriggerKind::Clicked;
+    let setup = when(clicked, &table, Some(&button), vec![assign]);
+    let create = mutation!(CreateAutomation, automation_setup = setup);
+    let automation = space.make(create).automation.unwrap();
+    let on = mutation!(SetAutomationOn, automation = &automation, on = true);
+    space.make(on);
+    let press = BridgeRowsPress {
+        table: table.clone(),
+        rows: rows.clone(),
+        field: button,
+    };
+    space
+        .press_rows(press, every(&table), asks(None, 0))
+        .unwrap();
+    let starts = space.starts().unwrap();
+    assert_eq!(starts.len(), 3);
+    let mut shared = starts.iter().map(|start| &start.together);
+    assert!(starts[0].together.is_some() && shared.all(|id| *id == starts[0].together));
+    assert!(starts.iter().all(|start| !start.gathers));
+    let ids: Vec<String> = starts.into_iter().map(|start| start.id).collect();
+    space.confirm_starts(ids.clone(), Vec::new()).unwrap();
+    let order = space.start_order(ids[0].clone(), None).unwrap().unwrap();
+    let ordered: Vec<String> = order.rows.into_iter().map(|row| row.start).collect();
+    assert_eq!((ordered.len(), order.left), (3, Vec::new()));
+    let sent = space.send_starts(ordered, "thread-1".into(), None, Some(order.message));
+    assert_eq!(sent, Ok(true));
+    space.accept_start(ids[0].clone(), None).unwrap().unwrap();
+    let last = space.find(query!(Automations)).automations.remove(0).last;
+    let last = last.unwrap();
+    assert_eq!((last.assigned, last.threads), (3, 1));
+    let on = |thread: &str| BridgeThreadPlace {
+        host: "studio".into(),
+        thread: thread.into(),
+    };
+    let known = || space.shared_threads(vec![on("thread-0"), on("thread-1")]);
+    assert_eq!(known().unwrap().tables, std::slice::from_ref(&table));
+    space.make(mutation!(RemoveRow, block = &table, row = &rows[1]));
+    let taken = known().unwrap().taken_out.remove(0);
+    assert_eq!((&*taken.thread, &taken.rows[..]), ("thread-1", &rows[1..2]));
+    assert!(taken.message.contains(&rows[1]));
+    space
+        .forget_taken_out(taken.host, taken.thread, taken.rows)
+        .unwrap();
+    assert!(known().unwrap().taken_out.is_empty());
+    let left = space.row_of_thread("studio".into(), "thread-1".into());
+    assert_eq!(left.unwrap().unwrap().others.len(), 1);
 }
 
 #[test]

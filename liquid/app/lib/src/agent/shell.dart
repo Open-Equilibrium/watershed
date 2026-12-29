@@ -18,6 +18,7 @@ import '../capabilities/dialogs.dart' show newSkillAsked;
 import '../capabilities/sidebar.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
+import '../rust/api/hosts.dart' show savedPairing;
 import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/replica.dart' show BridgeUnopened;
 import '../rust/api/thread_tools.dart';
@@ -230,7 +231,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     final count = await askManyRows(
       context,
       many,
-      tableName(widget.workspace!, many.starts.first.row!.table),
+      (table) => tableName(widget.workspace!, table),
     );
     if (mounted) many.assign(count ?? 0);
   }
@@ -374,8 +375,12 @@ class _AgentShellState() extends State<AgentShell> with Listening {
       state.hostLabel = _hostName;
       state.openProvider = _showProviders;
       if (widget.workspace case final workspace?) {
-        workspace.rowAgents = _rowAgents = RowAgents(workspace, state)
-          ..announce = _announce;
+        workspace.rowAgents = _rowAgents = RowAgents(
+          workspace,
+          state,
+          savedHosts: () => widget.agentHosts?.addresses ?? state.hostAddresses,
+          pairingAt: (address) => savedPairing(address: address),
+        )..announce = _announce;
         listen(_rowAgents!.asking, _askManyRows);
       }
       state

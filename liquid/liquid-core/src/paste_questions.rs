@@ -5,8 +5,8 @@ use sha2::{Digest, Sha256};
 use crate::paste_fit::{Column, Fit, Linked, Names};
 use crate::store::Store;
 use crate::{
-    BlockId, Error, FieldId, PasteMisfit, PasteQuestion, PasteReport, Permission, RangeRow, Region,
-    RowId, Workspace, database,
+    BlockId, Error, FieldId, Outside, PasteMisfit, PasteQuestion, PasteReport, Permission,
+    RangeRow, Region, RowId, Workspace, database,
 };
 
 const EXAMPLES: usize = 3;
@@ -26,6 +26,7 @@ pub(crate) struct Placed {
     pub(crate) row: usize,
     pub(crate) fit: Fit,
     pub(crate) text: String,
+    pub(crate) outside: Option<Outside>,
 }
 
 pub(crate) struct Misses {
@@ -77,7 +78,8 @@ impl Plan {
                         PasteMisfit::NoCheck => 3,
                         PasteMisfit::TooManyOptions => 4,
                         PasteMisfit::TooManyValues => 5,
-                        _ => 6,
+                        PasteMisfit::FromOutside => 6,
+                        _ => 7,
                     };
                     let text = placed.text.trim();
                     miss(placed.column, (order, None), text, &|| problem.clone());
@@ -92,7 +94,7 @@ impl Plan {
                         match linked {
                             Linked::Row(_) => {}
                             Linked::Missing(name) => {
-                                miss(placed.column, (7, None), name, &|| PasteMisfit::Missing {
+                                miss(placed.column, (8, None), name, &|| PasteMisfit::Missing {
                                     table: table(),
                                     may_add: names.title.is_some(),
                                 });
@@ -102,7 +104,7 @@ impl Plan {
                                     let rows = names.find(name).iter();
                                     rows.map(|row| (row.clone(), String::new())).collect()
                                 };
-                                miss(placed.column, (8, Some(name)), name, &|| {
+                                miss(placed.column, (9, Some(name)), name, &|| {
                                     PasteMisfit::Several {
                                         table: table(),
                                         rows: rows(),

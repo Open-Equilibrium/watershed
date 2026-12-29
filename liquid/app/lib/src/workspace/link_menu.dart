@@ -10,6 +10,31 @@ import 'pending_setup.dart';
 import 'table_data.dart';
 import 'workspace_state.dart';
 
+Future<List<LinkChoice>> linkChoices(
+  TableData data,
+  String table,
+  String search,
+) async {
+  final database = (await data.read(query(.database, block: table))).database;
+  final rows = (await data.read(
+    query(
+      .rows,
+      block: table,
+      limit: 200,
+      search: search.isEmpty ? null : search,
+    ),
+  )).rows;
+  final title = database?.fields.title?.id;
+  return [
+    for (final row in rows)
+      (
+        id: row.id,
+        name: title == null ? '' : cellOf(row, title)?.text ?? '',
+        shownId: shownIdOf(row),
+      ),
+  ];
+}
+
 class const LinkMenu({
   super.key,
   required final TableData data,
@@ -48,7 +73,7 @@ class _LinkMenuState() extends State<LinkMenu> {
             ))
               (id: known.id, name: known.name, shownId: null),
           ]
-        : await _rows(table);
+        : await linkChoices(widget.data, table, _search);
     for (final choice in choices) {
       _known[choice.id] = choice;
     }
@@ -60,28 +85,6 @@ class _LinkMenuState() extends State<LinkMenu> {
     return tables.where(
       (known) => known.template == null || known.template == own,
     );
-  }
-
-  Future<List<LinkChoice>> _rows(String table) async {
-    final database = (await widget.data.read(query(.database, block: table)))
-        .database;
-    final rows = (await widget.data.read(
-      query(
-        .rows,
-        block: table,
-        limit: 200,
-        search: _search.isEmpty ? null : _search,
-      ),
-    )).rows;
-    final title = database?.fields.title?.id;
-    return [
-      for (final row in rows)
-        (
-          id: row.id,
-          name: title == null ? '' : cellOf(row, title)?.text ?? '',
-          shownId: shownIdOf(row),
-        ),
-    ];
   }
 
   void _chooseTable(String table) {

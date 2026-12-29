@@ -9,7 +9,7 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockKind, Cell, Changed, ChartSource, Content, Created, Document, Error, Mutation, Used,
+    BlockKind, Changed, ChartSource, Content, Created, Document, Error, Mutation, Used,
     calculation, chart, conversation, database, drawing, tab,
 };
 
@@ -687,11 +687,19 @@ impl<S: Store> Workspace<S> {
                 self.write_cells(block, row, (cells, by_person))?;
                 Ok(table_changed(block, None))
             }
-            Mutation::SetRows { block, sets } => {
+            Mutation::SetRows {
+                block,
+                sets,
+                placed,
+            } => {
                 for (rows, cells) in sets {
                     for row in rows {
                         self.write_cells(block, row, (cells, by_person))?;
                     }
+                }
+                if let Some((rows, place)) = placed {
+                    let (doc, index) = self.table_index(block)?;
+                    database::move_rows(doc, index, block, (rows, place.as_ref()))?;
                 }
                 Ok(table_changed(block, None))
             }
@@ -713,12 +721,7 @@ impl<S: Store> Workspace<S> {
                     written.absorb(self.write_set_cell(block, row, field, value, by_person)?);
                 }
                 for change in values {
-                    let again = self.held_of(block, row, change)?;
-                    written.absorb(self.write_change_values(block, row, change, by_person)?);
-                    if again != Cell::Empty {
-                        let doc = self.table_doc(block)?;
-                        database::add_again(doc, block, row, &change.field, &again)?;
-                    }
+                    self.write_change_values(block, row, change, by_person)?;
                 }
                 Ok(written)
             }

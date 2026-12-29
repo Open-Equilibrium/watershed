@@ -66,13 +66,13 @@ final class MenuRow extends MenuEntry {
     this.trailing,
     this.checked = false,
     this.disabledReason,
+    this.wrap = false,
   }) : label = null,
        lead = null,
        icon = null,
        detail = null,
        description = null,
        danger = false,
-       wrap = false,
        pin = null,
        submenuLabel = null,
        submenu = null;
@@ -114,6 +114,7 @@ class const Menu({
   final bool fromChecked = false,
   final VoidCallback? onLeave,
   final Object? resetOn,
+  final bool tall = false,
 }) extends StatefulWidget {
   static const _headingHeight =
       WsMetrics.space3 + WsMetrics.lhSmallDense + WsMetrics.space1;
@@ -169,6 +170,7 @@ class _MenuState() extends State<Menu> {
     ],
   ];
 
+  double get _rowHeight => widget.tall ? touchTarget : WsMetrics.rowMenu;
   bool get _owned => widget.highlight == null;
   bool get _keyed => widget.keys ?? _owned;
   int? get _at => widget.highlight ?? _highlight;
@@ -283,9 +285,9 @@ class _MenuState() extends State<Menu> {
     if (sliver is! RenderSliver || !_scroll.hasClients) return;
     final top =
         sliver.constraints.precedingScrollExtent +
-        (index - run.first) * WsMetrics.rowMenu;
+        (index - run.first) * _rowHeight;
     final room = _scroll.position;
-    final lowest = top + WsMetrics.rowMenu - room.viewportDimension;
+    final lowest = top + _rowHeight - room.viewportDimension;
     if (top < room.pixels) {
       _scroll.jumpTo(top);
     } else if (lowest > room.pixels) {
@@ -436,9 +438,9 @@ class _MenuState() extends State<Menu> {
           opacity: enabled ? 1 : 0.45,
           child: Container(
             key: row.key,
-            height: row.wrap ? null : WsMetrics.rowMenu,
+            height: row.wrap ? null : _rowHeight,
             constraints: row.wrap
-                ? const BoxConstraints(minHeight: WsMetrics.rowMenu)
+                ? BoxConstraints(minHeight: _rowHeight)
                 : null,
             padding: .only(
               left: menuInset + (child ? WsMetrics.space5 : 0),
@@ -653,7 +655,7 @@ class _MenuState() extends State<Menu> {
       slivers.add(
         SliverFixedExtentList(
           key: run.key,
-          itemExtent: WsMetrics.rowMenu,
+          itemExtent: _rowHeight,
           delegate: SliverChildBuilderDelegate(
             (context, at) => _entry(first + at),
             childCount: index - first,
@@ -1039,6 +1041,10 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
 }
 
 const menuInset = 10.0;
+const touchTarget = 44.0;
+
+bool narrowWindow(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 480;
 const _labelShare = 0.6;
 
 final class const Picker({
@@ -1128,6 +1134,7 @@ class const ChoiceList({
   final Widget? header,
   final int initial = 0,
   final Object? resetOn,
+  final bool wrap = false,
 }) extends StatefulWidget {
   @override
   State<ChoiceList> createState() => _ChoiceListState();
@@ -1184,8 +1191,11 @@ class _ChoiceListState() extends State<ChoiceList> {
         ?widget.header,
         Flexible(
           child: _picker.menu(
-            (index, take) =>
-                .custom(child: widget.itemBuilder(context, index), onTap: take),
+            (index, take) => .custom(
+              child: widget.itemBuilder(context, index),
+              onTap: take,
+              wrap: widget.wrap,
+            ),
             resetOn: (widget.count, widget.resetOn),
           ),
         ),
@@ -1194,13 +1204,17 @@ class _ChoiceListState() extends State<ChoiceList> {
   );
 }
 
-Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
+Widget choiceMenu(
+  List<(String, bool, VoidCallback)> choices, {
+  List<String> means = const [],
+}) => FloatingPanel(
   width: WsMetrics.widthMenu,
   child: ConstrainedBox(
     constraints: const BoxConstraints(maxHeight: 320),
     child: ChoiceList(
       count: choices.length,
       onChoose: (index) => choices[index].$3(),
+      wrap: means.isNotEmpty,
       itemBuilder: (context, index) {
         final (label, checked, _) = choices[index];
         final ws = context.ws;
@@ -1208,11 +1222,19 @@ Widget choiceMenu(List<(String, bool, VoidCallback)> choices) => FloatingPanel(
           spacing: WsMetrics.space2,
           children: [
             Expanded(
-              child: AddressedText(
-                label,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              child: Column(
+                crossAxisAlignment: .start,
+                mainAxisSize: .min,
+                children: [
+                  AddressedText(
+                    label,
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                  ),
+                  if (means.elementAtOrNull(index) case final meaning?)
+                    Text(meaning, style: smallStyle(ws.textMuted)),
+                ],
               ),
             ),
             if (checked)

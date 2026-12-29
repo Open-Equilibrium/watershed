@@ -102,6 +102,7 @@ pub(super) fn misfit(misfit: &PasteMisfit) -> (BridgePasteMisfit, Option<String>
         PasteMisfit::NoCheck => plain(BridgePasteMisfit::NoCheck),
         PasteMisfit::TooManyOptions => plain(BridgePasteMisfit::TooManyOptions),
         PasteMisfit::TooManyValues => plain(BridgePasteMisfit::TooManyValues),
+        PasteMisfit::FromOutside => plain(BridgePasteMisfit::FromOutside),
         PasteMisfit::NoTable => plain(BridgePasteMisfit::NoTable),
         PasteMisfit::NoFile => plain(BridgePasteMisfit::NoFile),
         PasteMisfit::Missing { table, .. } => (BridgePasteMisfit::Missing, Some(table.clone())),

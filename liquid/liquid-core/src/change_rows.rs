@@ -94,7 +94,9 @@ impl Wanted<'_> {
     }
 
     fn copies(&self) -> bool {
-        self.parts.iter().any(|(how, _)| how.from().is_some())
+        self.parts
+            .iter()
+            .any(|(how, value)| how.input().copies_text(value))
     }
 
     fn known<'a>(&'a self, id: &'a str) -> &'a str {

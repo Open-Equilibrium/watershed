@@ -37,7 +37,7 @@ impl<'a> Chosen<'a> {
     }
 }
 
-pub(crate) fn shown_in(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
+pub(crate) fn path_to(doc: &AutoCommit, map: &ObjId, heads: Heads) -> Option<Vec<Step>> {
     let parents = match heads {
         Some(heads) => doc.parents_at(map, heads),
         None => doc.parents(map),
@@ -50,6 +50,11 @@ pub(crate) fn shown_in(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -
         path.push(Step::Key(key));
     }
     path.reverse();
+    Some(path)
+}
+
+pub(crate) fn shown_in(doc: &AutoCommit, map: &ObjId, key: &str, heads: Heads) -> Option<Held> {
+    let path = path_to(doc, map, heads)?;
     shown(&Moment::of(doc, heads), (map, &path), key)
 }
 
@@ -78,7 +83,7 @@ pub(crate) fn hidden(
     (!chosen.made(&by) && is_older).then_some(hidden)
 }
 
-fn row_of(path: &[Step]) -> Option<&[Step]> {
+pub(crate) fn row_of(path: &[Step]) -> Option<&[Step]> {
     match path {
         [row @ .., Step::Key(cells)] if row.len() == 4 && cells == database::CELLS => Some(row),
         _ => None,

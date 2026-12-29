@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../rust/api/database.dart';
+import '../rust/api/several_rows.dart';
 import '../rust/api/workspace.dart';
+import '../format.dart';
+import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -14,13 +18,21 @@ import 'board_column.dart';
 import 'card_layout.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
+import 'move_rows.dart';
 import 'new_row_entry.dart';
+import 'row_delete.dart';
+import 'row_menu.dart' show moveToRow;
+import 'row_picks.dart';
+import 'row_picks_bar.dart' show deletePicked;
 import 'same_content.dart';
+import 'several_rows.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
 import 'table_tabs.dart';
 import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart';
+
+part 'board_picks.dart';
 
 const _cardsShown = 50;
 const _cardsPerCell = 10;
@@ -45,6 +57,7 @@ class const BoardLayout({
   formula,
   required super.inputs,
   super.height,
+  required final RowPicks? picks,
 }) extends CardLayout {
   @override
   BridgeField? get field => group;
@@ -92,15 +105,22 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   final _entered = ValueNotifier<String?>(null);
   final _across = ScrollController();
   Timer? _overMore;
+  final _hovered = ValueNotifier<String?>(null);
+  late final _source = PickSource(rows: _shownRows, shown: _rowsShown);
 
   @override
   void initState() {
     super.initState();
+    widget.picks?.layout = _source;
     unawaited(load());
   }
 
   @override
   void dispose() {
+    if (widget.picks case final picks? when identical(picks.layout, _source)) {
+      picks.layout = null;
+    }
+    _hovered.dispose();
     _overMore?.cancel();
     _entered.dispose();
     _across.dispose();
@@ -238,6 +258,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         );
         showAdded();
       });
+      unawaited(widget.picks?.recheck());
     } on Object {
       return;
     }
@@ -245,6 +266,9 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
 
   Iterable<_Cell> get _cells =>
       _shown?.lanes.expand((lane) => lane.cells) ?? const [];
+
+  @override
+  KeyEventResult? pickKey(String card, KeyEvent event) => _pickKey(card, event);
 
   @override
   bool shows(String id) =>
@@ -297,6 +321,9 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
 
   void _dropped(_Carried carried, _Cell onto, BridgeRow? before) {
     _entered.value = null;
+    if (_carriesPicked(carried.row)) {
+      return _droppedPicked(carried, onto, before);
+    }
     final row = carried.row;
     final changes = _changes(carried, onto);
     if (widget.data.refusalOf(row, changes) != null) return;
@@ -358,6 +385,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     final card = _cardKey(row, cell);
     final carried = (row: row, from: cell.at);
     final elsewhere = _elsewhere(row, cell);
+    final many = _carriesPicked(row);
     Widget face({bool lifted = false}) => BoardCard(
       data: data,
       row: row,
@@ -367,17 +395,25 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
         _ => null,
       },
       lifted: lifted,
+      corner: lifted ? null : _corner(row, cell, card),
     );
     Widget shown = GestureDetector(
       key: const Key('board card'),
       behavior: .opaque,
-      onTap: () => showRow(card),
+      onTap: () => _tapTicks ? _tick(row, cell, card) : showRow(card),
+      onSecondaryTapUp: (details) =>
+          unawaited(_cardMenu(row, cell, card, details.globalPosition)),
+      onLongPressStart: touchFirst && !_tapTicks
+          ? (details) =>
+                unawaited(_cardMenu(row, cell, card, details.globalPosition))
+          : null,
       child: focusable(
         row,
         reviewedCard(context, row.table ?? data.block, row.id, face()),
         card: card,
         note: elsewhere.isEmpty ? null : 'Also in ${elsewhere.join(', ')}',
         echoed: _focused == rowKey(row),
+        picked: _pickedNow(row),
         onFocus: elsewhere.isEmpty
             ? null
             : (focused) => setState(() {
@@ -389,6 +425,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               }),
       ),
     );
+    if (widget.picks != null) shown = _pickable(row, cell, card, shown);
     if (openRow == card) {
       shown = withPopover(row, shown, key: ValueKey('open $card'));
     }
@@ -409,18 +446,18 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
               ),
             Draggable<_Carried>(
               data: carried,
-              onDragStarted: _refuses
+              onDragStarted: _refuses || many
                   ? () => setState(() => _dragged = carried)
                   : null,
-              onDragEnd: _refuses
+              onDragEnd: _refuses || many
                   ? (_) => setState(() => _dragged = null)
                   : null,
               feedback: Material(
                 color: Colors.transparent,
-                child: face(lifted: true),
+                child: many ? _stacked(face(lifted: true)) : face(lifted: true),
               ),
               childWhenDragging: Opacity(opacity: 0.4, child: face()),
-              child: shown,
+              child: _leaves(row) ? Opacity(opacity: 0.4, child: shown) : shown,
             ),
           ],
         ),
@@ -544,19 +581,15 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       DragTarget<_Carried>(
         onWillAcceptWithDetails: (offered) =>
             _refusal(offered.data, cell) == null,
-        onAcceptWithDetails: (dropped) => widget.data
-            .regroupUnseen(
-              dropped.data.row,
-              _changes(dropped.data, cell),
-              groupName(
-                widget.group!,
-                group.value,
-                days: widget.data.dayFormat,
-                numbers: widget.data.numbers,
-                unit: groupUnitOf(widget.tab),
-              ),
-            )
-            .ignore(),
+        onAcceptWithDetails: (dropped) => _carriesPicked(dropped.data.row)
+            ? _droppedPicked(dropped.data, cell, null)
+            : widget.data
+                  .regroupUnseen(
+                    dropped.data.row,
+                    _changes(dropped.data, cell),
+                    _named(widget.group!, group.value),
+                  )
+                  .ignore(),
         builder: (context, offered, refused) =>
             shown(offered.isNotEmpty, switch (refused.firstOrNull) {
               final _Carried carried => _refusal(carried, cell),

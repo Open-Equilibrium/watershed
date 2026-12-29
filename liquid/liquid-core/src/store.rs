@@ -12,6 +12,7 @@ pub struct Commit<'a> {
     pub redact: Vec<Action>,
 }
 
+#[derive(Clone)]
 pub enum Write {
     Append {
         document: Document,
@@ -189,6 +190,8 @@ pub const MAX_LOOSE_BYTES: usize = 1024 * 1024;
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
+    fn begin_trial(&mut self) -> Result<(), Error>;
+    fn end_trial(&mut self, keeps: bool) -> Result<(), Error>;
     fn clear_log(&mut self) -> Result<(), Error>;
     fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error> {
@@ -287,6 +290,7 @@ pub struct MemoryStore {
     hosts: HashMap<SourceId, String>,
     search: Vec<(Found, String, IndexEntry)>,
     version: u32,
+    before: Option<Box<MemoryStore>>,
 }
 
 impl MemoryStore {
@@ -448,6 +452,18 @@ impl Store for MemoryStore {
             self.reviews.push((commit.action.id.clone(), false));
         }
         self.write_index(&commit.index);
+        Ok(())
+    }
+
+    fn begin_trial(&mut self) -> Result<(), Error> {
+        self.before = Some(Box::new(self.clone()));
+        Ok(())
+    }
+
+    fn end_trial(&mut self, keeps: bool) -> Result<(), Error> {
+        if let Some(before) = self.before.take().filter(|_| !keeps) {
+            *self = *before;
+        }
         Ok(())
     }
 
