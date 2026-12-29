@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../browser/browser_address.dart' show browserIsLoopback;
 import '../controls.dart';
 import '../height_handle.dart';
 import '../listening.dart';
@@ -19,6 +20,7 @@ import '../workspace/conversation_reference.dart';
 import '../workspace/media_block.dart';
 import '../workspace/page_block.dart';
 import '../workspace/page_views.dart';
+import '../workspace/section/section_links.dart' show Links, linkModifierHeld;
 import '../workspace/wheel_latch.dart';
 import '../workspace/workspace_state.dart';
 import 'beside_chat.dart';
@@ -255,6 +257,7 @@ class _ConversationBlockState()
           cards: conversations.cards,
           chatSettings: conversations.chatSettings,
           openCode: conversations.openCode,
+          tookLink: _tookLink,
         ),
       ),
     );
@@ -263,6 +266,20 @@ class _ConversationBlockState()
   Future<void> _run(String command) async {
     final onRun = widget.conversations.onRun;
     if (await _held.openInMain()) onRun(command);
+  }
+
+  bool _tookLink(String url) {
+    final address = Uri.tryParse(url);
+    if (address == null || !browserIsLoopback(address)) return false;
+    unawaited(_openLocal(url));
+    return true;
+  }
+
+  Future<void> _openLocal(String url) async {
+    if (linkModifierHeld && _held.session?.thread.address == null) {
+      return Links.browse(url);
+    }
+    if (await _held.openInMain()) await Links.open(url);
   }
 
   Future<void> _openTerminal(String id) async {

@@ -127,9 +127,9 @@ void main() {
     addTearDown(tabs.dispose);
     await tabs.start();
 
-    await tabs.close('t1', failure: serverMoveFailed);
+    await tabs.close('t1');
     expect(tabs.tabs.map((tab) => tab.tab), ['t1']);
-    expect(errors, ['Unable to move the browser tab: gone']);
+    expect(errors, ['Unable to close the browser tab: gone']);
   });
 
   test('opening a page here adds its tab before T3 lists it', () async {

@@ -27,7 +27,7 @@ const _local = 'http://localhost:3000/';
 final _miniPlayer = find.byKey(const Key('browser mini player'));
 final _serverStatus = find.byKey(const Key('server browser status'));
 
-BridgePasted _linkTo(String url, String text) => BridgePasted(
+BridgePasted linkTo(String url, String text) => BridgePasted(
   kind: .paragraph,
   paragraph: BridgeParagraph(
     id: '',
@@ -270,8 +270,8 @@ void main() {
       'address in the agent host’s, unless ⌘ is held', (tester) async {
     final browsed = _recordBrowse();
     ChatMarkdown.read = (text) => [
-      _linkTo(_page, 'Docs'),
-      _linkTo(_local, 'App'),
+      linkTo(_page, 'Docs'),
+      linkTo(_local, 'App'),
     ];
     final chat = await showChat(
       tester,

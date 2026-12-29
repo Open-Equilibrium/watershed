@@ -24,6 +24,7 @@ class const BesideChat({
   final AgentCards? cards,
   final ChatSettingsController? chatSettings,
   final ValueChanged<String>? openCode,
+  final bool Function(String url)? tookLink,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OwnedSubtree(
@@ -37,6 +38,7 @@ class const BesideChat({
           wrap: diffSettings.value.wordWrap,
           onRun: onRun,
           onError: (text) => session.notify(.error, text),
+          tookLink: tookLink,
           child: chat!,
         ),
         child: ChatView(

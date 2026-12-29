@@ -19,12 +19,13 @@ func removeOldBrowserData(marks: UserDefaults = .standard) async {
       if files.fileExists(atPath: kept.path) { complete = false }
     }
   }
+  let first = WKWebsiteDataStore.default()
   if #available(macOS 14, *) {
     for profile in await WKWebsiteDataStore.allDataStoreIdentifiers {
       do { try await WKWebsiteDataStore.remove(forIdentifier: profile) } catch { complete = false }
     }
   }
-  await WKWebsiteDataStore.default().removeData(
+  await first.removeData(
     ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
   marks.set(complete, forKey: removed)
 }

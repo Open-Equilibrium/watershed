@@ -320,6 +320,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
         if (source != null && openSource != null) {
           return openSource(source.source, source.list, source.tab);
         }
+        if (ChatCodeScope.of(context)?.tookLink?.call(url) ?? false) return;
         unawaited(Links.open(url));
       };
     block.taps.add(tap);

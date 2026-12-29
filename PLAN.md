@@ -17,7 +17,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Only Liquid's own scheduled tasks (ADR-0425).** Limit and label Scheduled tasks, thread routines, their Run now and an agent's next run, and add the text for a task Liquid cannot open. Leave tasks created directly in T3 alone when an agent is removed, with the approved dialog text, and when it [moves or gets another thread](docs/concept/V-Spec_MetaHarness.html#outside-tasks), with the [warning](docs/design/guidelines.md#patterns) before it ([mockup](docs/design/mockups/liquid-outside-tasks.html)). A change to the agent then reaches them only to cut their permissions.
 - **Agents ask Liquid for their own routines (ADR-0429).** Build the [rule](docs/concept/V-Spec_MetaHarness.html#self-scheduling) and its [card](docs/design/guidelines.md#patterns), [mockup](docs/design/mockups/liquid-routine-requests.html), and add the rule with its accepted risk to SECURITY.md.
 - **Neutral Chat notices for outside tasks (ADR-0428).** Detect changes to tasks Liquid does not manage for every agent, and show them as the [rule](docs/design/guidelines.md#patterns) says ([mockup](docs/design/mockups/liquid-outside-tasks.html)). Move [open reviews](docs/concept/V-Spec_MetaHarness.html#open-reviews) with the agent and record how each was closed. Build the confirmation of [routines that came with a move](docs/design/mockups/liquid-moved-routines.html) on the new host and add its limits and accepted risk to SECURITY.md.
-- **Routines across threads and hosts (ADR-0430).** Keep the Destination, check ID and creation time (API version 56), limit [routines without Full access](docs/concept/V-Spec_MetaHarness.html#restricted-routines) ([mockup](docs/design/mockups/liquid-moved-routines.html)) and report [missing ones](docs/concept/V-Spec_MetaHarness.html#missing-routines) ([mockup](docs/design/mockups/liquid-missing-routines.html)). Add the gap between T3's check and change to SECURITY.md.
+- **Routines across threads and hosts (ADR-0430).** Keep the Destination, check ID and creation time (API version 57), limit [routines without Full access](docs/concept/V-Spec_MetaHarness.html#restricted-routines) ([mockup](docs/design/mockups/liquid-moved-routines.html)) and report [missing ones](docs/concept/V-Spec_MetaHarness.html#missing-routines) ([mockup](docs/design/mockups/liquid-missing-routines.html)). Add the gap between T3's check and change to SECURITY.md.
 - **Voice and files.** Add T3's microphone and speech models to the composer. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
@@ -64,7 +64,7 @@ Core features before platforms and sync (maintainer, 2026-12-25). Approval dates
    - [Created and Last edited](docs/design/mockups/liquid-created-and-edited.html).
    - [Dates with a time of day](docs/design/mockups/liquid-time-of-day.html), date formulas and Automations at a time.
    - [PDF export](docs/design/mockups/liquid-pdf-export.html), after the one-day trial of Typst and a new decision on that dependency.
-   - [Web embeds](docs/design/mockups/liquid-web-embeds.html), after the decision how Apps are drawn.
+   - [Web embeds](docs/design/mockups/liquid-web-embeds.html), after the decision how Apps are drawn. Condition before a web view gets a store of its own: `removeOldBrowserData` can no longer delete it. Test: with `oldBrowserDataRemoved` unset and one old file that cannot be deleted, the view's cookie is still there after two starts.
    - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).
 5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
 6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first. Its stabilization phase includes [Excel](#after-m3a).
@@ -134,7 +134,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 #### M3b — Apps and agent actions
 
 1. Confine workers with Linux and Windows clients.
-2. Load [pasted embeds](docs/design/mockups/liquid-web-embeds.html) on demand in the built-in browser.
+2. Load [pasted embeds](docs/design/mockups/liquid-web-embeds.html) on demand.
 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
 

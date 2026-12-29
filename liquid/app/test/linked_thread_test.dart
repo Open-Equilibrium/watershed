@@ -10,11 +10,13 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/document_find.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart' hide agentOf;
 import 'focus_kit.dart';
 import 'subagents_panel_test.dart' show agentOf;
+import 'thread_browser_test.dart' show linkTo;
 
 final _pane = find.byType(LinkedThreadPane);
 
@@ -134,6 +136,20 @@ void main() {
       ),
     );
     expectOne(_in(find.text('The disk is full.')));
+  });
+
+  testWidgets('a local address in the tab never opens on the host of the '
+      'Chat beside it', (tester) async {
+    ChatMarkdown.read = (text) => [linkTo('http://localhost:3000/', 'App')];
+    final chat = await open(tester);
+    await tell(tester, chat, _view([reply(1, 'Built.')]));
+    await tester.tapOnText(find.textRange.ofSubstring('App'));
+    await tester.pumpAndSettle();
+    expect(
+      chat.state.notices.value.last.text,
+      startsWith('localhost:3000 runs on studio.'),
+    );
+    expect(chat.session.calls, isNot(contains(startsWith('browser open'))));
   });
 
   testWidgets('a host that stops answering is named while what was read '

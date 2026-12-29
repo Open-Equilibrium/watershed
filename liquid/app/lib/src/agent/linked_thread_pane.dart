@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../browser/browser_address.dart' show browserHostOf, browserIsLoopback;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/linked_thread.dart';
@@ -197,6 +198,17 @@ class _LinkedThreadPaneState() extends State<LinkedThreadPane> {
     ),
   );
 
+  bool _tookLink(String url) {
+    final address = Uri.tryParse(url);
+    if (address == null || !browserIsLoopback(address)) return false;
+    _linked.state.notify(
+      .info,
+      '${browserHostOf(address)} runs on $_label. This tab only reads the '
+      'thread; open the thread itself to follow the link.',
+    );
+    return true;
+  }
+
   Widget _chat() => CallbackShortcuts(
     bindings: Keymap.of(context)
         .bind({.findInThread: () => _finding.value = true}),
@@ -205,6 +217,7 @@ class _LinkedThreadPaneState() extends State<LinkedThreadPane> {
       builder: (context, chat) => ChatCodeScope(
         wrap: widget.diffSettings.value.wordWrap,
         onError: (text) => _linked.state.notify(.error, text),
+        tookLink: _tookLink,
         child: chat!,
       ),
       child: ChatView(
