@@ -157,8 +157,9 @@ void main() {
     pressLife = const Duration(seconds: 5);
 
     await tester.tapAt(link(tester));
-    kit.state.input.events.release();
-    await tester.pumpAndSettle();
+    kit.reopen(el('html', 0, 0), const [{}]);
+    await tester.pump();
+    await answered(kit);
     expect(find.text(_question), findsNothing);
     await tester.pumpWidget(const SizedBox());
 

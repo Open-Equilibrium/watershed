@@ -95,6 +95,60 @@ fn app_with_ui(name: &str, ui: &str) -> (Folder, LiquidWorkspace, String, String
     (folder, workspace, page, app)
 }
 
+fn reader_of(workspace: &LiquidWorkspace, app: &str) -> String {
+    workspace
+        .apply(BridgeMutation {
+            role_setup: Some(BridgeRoleSetup {
+                name: "Reader".into(),
+                sensitive: every_kind(),
+                grants: vec![BridgeGrant {
+                    kind: BridgeTargetKind::App,
+                    id: Some(app.into()),
+                    allows: READ_ONLY,
+                    actions: None,
+                }],
+            }),
+            ..mutation(BridgeMutationKind::CreateRole)
+        })
+        .unwrap()
+        .role
+        .unwrap()
+}
+
+fn apply_ui(workspace: &LiquidWorkspace, page: &str, app: &str, ui: String) {
+    let (page_id, app_id) = (PageId::parse(page).unwrap(), BlockId::parse(app).unwrap());
+    workspace
+        .done(Mutation::SetAppDraftFile {
+            page: page_id.clone(),
+            block: app_id.clone(),
+            path: "ui.tsx".into(),
+            text: ui,
+        })
+        .unwrap();
+    workspace
+        .done(Mutation::SetAppDraftSummary {
+            page: page_id.clone(),
+            block: app_id.clone(),
+            summary: "Saves instead of adds".into(),
+        })
+        .unwrap();
+    workspace
+        .done(Mutation::SetAppDraftCheck {
+            page: page_id.clone(),
+            block: app_id.clone(),
+            summary: "Checked".into(),
+        })
+        .unwrap();
+    workspace
+        .done(Mutation::ApplyAppDraft {
+            page: page_id,
+            block: app_id,
+            number: 2,
+            confirm: false,
+        })
+        .unwrap();
+}
+
 fn watch(
     workspace: &LiquidWorkspace,
     view: i64,
@@ -173,6 +227,18 @@ fn handler(tree: &Value, kind: &str, prop: &str) -> i64 {
         .unwrap_or_else(|| panic!("no {kind} with a {prop} handler in {tree}"))
 }
 
+fn send(workspace: &LiquidWorkspace, view: i64, tree: &Value, handler: i64, mut value: Value) {
+    value["opened"] = tree["css"]["opened"].clone();
+    workspace
+        .send_app_event(view, handler, value.to_string())
+        .unwrap();
+}
+
+fn press(workspace: &LiquidWorkspace, view: i64, tree: &Value) {
+    let clicked = handler(tree, "button", "onClick");
+    send(workspace, view, tree, clicked, json!({}));
+}
+
 fn find_node<'a>(tree: &'a Value, kind: &str) -> Option<&'a Value> {
     if tree["type"] == kind {
         return Some(tree);
@@ -205,20 +271,13 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
         "the view never showed Loading before its rows"
     );
 
-    workspace
-        .send_app_event(
-            1,
-            handler(&tree, "input", "onChange"),
-            json!("Walk").to_string(),
-        )
-        .unwrap();
+    let changed = handler(&tree, "input", "onChange");
+    send(&workspace, 1, &tree, changed, json!({"value": "Walk"}));
     let typed = wait_for(&workspace, 1, &seen, |tree| {
         field_value(tree) == Some("Walk")
     });
 
-    workspace
-        .send_app_event(1, handler(&typed, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 1, &typed);
     wait_for(&workspace, 1, &seen, |tree| {
         shows_text(tree, "Walk") && field_value(tree) == Some("")
     });
@@ -228,28 +287,10 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
 #[test]
 fn a_viewer_whose_role_only_reads_gets_the_refusal_of_its_action() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-reader");
-    let reader = workspace
-        .apply(BridgeMutation {
-            role_setup: Some(BridgeRoleSetup {
-                name: "Reader".into(),
-                sensitive: every_kind(),
-                grants: vec![BridgeGrant {
-                    kind: BridgeTargetKind::App,
-                    id: Some(app.clone()),
-                    allows: READ_ONLY,
-                    actions: None,
-                }],
-            }),
-            ..mutation(BridgeMutationKind::CreateRole)
-        })
-        .unwrap()
-        .role
-        .unwrap();
+    let reader = reader_of(&workspace, &app);
     let seen = watch(&workspace, 2, &page, &app, Some(reader));
     let tree = wait_for(&workspace, 2, &seen, |tree| !shows_text(tree, "Loading"));
-    workspace
-        .send_app_event(2, handler(&tree, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 2, &tree);
     wait_for(&workspace, 2, &seen, |tree| {
         shows_text(tree, "the caller's Role does not allow running addTask")
     });
@@ -273,9 +314,7 @@ fn a_view_that_starts_too_many_actions_at_once_keeps_its_first_64_and_stays_open
     let (_folder, workspace, page, app) = app_with_ui("app-view-eager", EAGER_UI);
     let seen = watch(&workspace, 3, &page, &app, None);
     let tree = wait_for(&workspace, 3, &seen, |tree| shows_text(tree, "0 rows"));
-    workspace
-        .send_app_event(3, handler(&tree, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 3, &tree);
     let limit = "App starts more than 64 actions in one call; \
                  one action can change up to 500 rows";
     wait_for(&workspace, 3, &seen, |tree| {
@@ -310,9 +349,7 @@ fn a_view_shows_the_rows_of_all_its_actions_once_they_are_done() {
     let tree = wait_for(&workspace, 10, &seen, |tree| shows_text(tree, "0 rows"));
     let started = || std::fs::read(&starts).unwrap().len();
     let before = started();
-    workspace
-        .send_app_event(10, handler(&tree, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 10, &tree);
     wait_for(&workspace, 10, &seen, |tree| shows_text(tree, "64 rows"));
     let started = started() - before;
     assert!(started <= 2, "{started} App workers started for one call");
@@ -376,9 +413,7 @@ fn a_view_ends_with_the_rows_the_workspace_has_however_its_actions_end() {
         if let Some(after) = crash {
             workspace.crash_app_view_worker(11, after);
         }
-        workspace
-            .send_app_event(11, handler(&tree, "button", "onClick"), "null".into())
-            .unwrap();
+        press(&workspace, 11, &tree);
         let rows = if name == "too-many" { 64 } else { 3 };
         shown(rows);
         workspace.run_app_action(&page, &app, "addTask", json!({"title": "Later"}));
@@ -406,9 +441,7 @@ fn a_view_whose_worker_stops_opens_again_and_still_says_why_and_what_was_done() 
     let seen = watch(&workspace, 5, &page, &app, None);
     let tree = wait_for(&workspace, 5, &seen, |tree| shows_text(tree, "0 rows"));
     workspace.crash_app_view_worker(5, 3);
-    workspace
-        .send_app_event(5, handler(&tree, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 5, &tree);
     let tree = wait_for(&workspace, 5, &seen, |tree| shows_text(tree, "3 rows"));
     let told = tree["css"]["asks"].to_string();
     assert!(
@@ -427,9 +460,7 @@ fn a_view_that_reaches_its_limit_keeps_saying_what_was_done_when_its_rows_change
     let (_folder, workspace, page, app) = app_with_ui("app-view-limit", &endless);
     let seen = watch(&workspace, 6, &page, &app, None);
     let tree = wait_for(&workspace, 6, &seen, |tree| shows_text(tree, "0 rows"));
-    workspace
-        .send_app_event(6, handler(&tree, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 6, &tree);
     let crashed = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(_));
     let mut progress = Progress::from(0);
     let mut confirmed = || {
@@ -465,32 +496,336 @@ fn a_view_that_loses_its_worker_twice_still_says_why_until_the_person_has_seen_i
         })
     };
     let tree = shows(0, 0, "0 rows");
-    shows(1, 0, "0 rows");
+    let mut other = shows(1, 0, "0 rows");
     workspace.crash_app_view_worker(7, 3);
-    workspace
-        .send_app_event(7, handler(&tree, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 7, &tree);
     let told = |tree: &Value| {
         let asks = tree["css"]["asks"].to_string();
         asks.contains("the App worker stopped; actions done before: 3")
     };
-    let step = |view: i64, ran: u64| {
-        let step = json!({"op": "read", "ran": ran}).to_string();
-        workspace.send_app_event(view, 0, step).unwrap();
+    let step = |view: i64, tree: &Value, ran: u64| {
+        let step = json!({"op": "read", "ran": ran});
+        send(&workspace, view, tree, 0, step);
     };
-    let lose_it_again = || {
-        shows(1, 0, "3 rows");
+    let mut lose_it_again = || {
+        other = wait_for(&workspace, 8, &seen[1], |tree| {
+            shows_text(tree, "3 rows") && tree["css"]["opened"] != other["css"]["opened"]
+        });
         let after = seen[0].lock().unwrap().len();
         workspace.crash_app_view_worker(7, 0);
-        step(8, 0);
+        step(8, &other, 0);
         shows(0, after, "3 rows")
     };
     assert!(told(&shows(0, 0, "3 rows")));
-    assert!(told(&lose_it_again()));
-    step(7, 1);
+    let tree = lose_it_again();
+    assert!(told(&tree));
+    step(7, &tree, 1);
     assert!(!told(&lose_it_again()));
     for view in [7, 8] {
         workspace.close_app_view(view);
+    }
+}
+
+#[test]
+fn a_view_that_keeps_ending_its_worker_stops_until_its_app_changes_while_the_others_go_on() {
+    let ui = EAGER_UI
+        .replace("useQuery }", "useEffect, useQuery }")
+        .replace(
+            "  return <main>",
+            "  useEffect(() => { addTask({ title: \"More\" }).catch(() => {}); }, []);\n  return <main>",
+        );
+    let (_folder, workspace, page, app) = app_with_ui("app-view-ending", &ui);
+    let reader = reader_of(&workspace, &app);
+    let sound = watch(&workspace, 13, &page, &app, Some(reader));
+    wait_for(&workspace, 13, &sound, |tree| shows_text(tree, "0 rows"));
+    workspace.crash_app_view_worker(13, 1);
+    let workspace = Arc::new(workspace);
+    let ending: Seen = Arc::default();
+    let sink = ending.clone();
+    let over = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(told) if told.contains("This view stopped 3 times in a row"));
+    let (held, at) = (Arc::downgrade(&workspace), (page.clone(), app.clone()));
+    workspace
+        .watch_app_view(14, page.clone(), app.clone(), None, move |item| {
+            if over(&item) {
+                let workspace = held.upgrade().unwrap();
+                apply_ui(&workspace, &at.0, &at.1, EAGER_UI.replace("Add<", "Save<"));
+            }
+            sink.lock().unwrap().push(item);
+            true
+        })
+        .unwrap();
+    workspace.confirm_app_view(14, i64::MAX);
+    let style = json!({"op": "style", "turn": 1, "version": 1, "around": {}});
+    let mut answered = 0;
+    let mut progress = Progress::from(0);
+    while !ending.lock().unwrap().iter().any(over) {
+        let shown = ending.lock().unwrap().len();
+        if shown > answered {
+            answered = shown;
+            if let Some(tree) = tree_of(&ending) {
+                send(&workspace, 14, &tree, 0, style.clone());
+            }
+        }
+        assert!(!progress.stopped(|| 0), "{shown} shown: {ending:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for (view, seen) in [(13, &sound), (14, &ending)] {
+        wait_for(&workspace, view, seen, |tree| {
+            shows_text(tree, "Save") && shows_text(tree, "3 rows")
+        });
+        workspace.close_app_view(view);
+    }
+}
+
+#[test]
+fn an_app_that_ends_its_worker_before_it_opened_is_not_loaded_without_end() {
+    for loaded in ["", r#"{"status":"loaded","declaration":null,"notes":[]}"#] {
+        never_opens(loaded);
+    }
+}
+
+fn never_opens(loaded: &str) {
+    let (folder, workspace, page, app) = todo_fixture("app-view-loading");
+    let starts = folder.0.join("starts");
+    let program = folder.0.join("worker");
+    let reply = match loaded.len() {
+        0 => String::new(),
+        size => format!("printf '\\000\\000\\000\\{size:03o}%s' '{loaded}'\n"),
+    };
+    let script = format!(
+        "#!/bin/sh\nprintf s >> '{}'\nhead -c 1 >/dev/null\n{reply}",
+        starts.display()
+    );
+    std::fs::write(&program, script).unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
+    let confinement = Confinement::UnconfinedForTests;
+    let runtime = AppRuntime {
+        program,
+        confinement,
+    };
+    workspace
+        .with_core(|core| core.set_app_runtime(runtime))
+        .unwrap();
+    let seen = watch(&workspace, 18, &page, &app, None);
+    let over = |item: &ViewOutcome| matches!(item, ViewOutcome::Crashed(told) if told.contains("3 times in a row"));
+    let mut progress = Progress::from(0);
+    while !seen.lock().unwrap().iter().any(over) {
+        assert!(!progress.stopped(|| 0), "{seen:?}");
+        let ended = || std::thread::sleep(Duration::from_millis(20));
+        workspace.with_core(|_| ended()).unwrap();
+    }
+    let started = std::fs::read(&starts).unwrap().len();
+    assert!((3..=6).contains(&started), "{started} for {loaded:?}");
+    workspace.close_app_view(18);
+}
+
+#[test]
+fn what_was_sent_to_a_replaced_view_never_reaches_the_one_that_took_its_place() {
+    let ui = EAGER_UI.replace(
+        "for (let i = 0; i < 65; i++) await addTask({ title: \"More\" });",
+        "await addTask({ title: \"More\" });",
+    );
+    let (_folder, workspace, page, app) = app_with_ui("app-view-late", &ui);
+    let seen = watch(&workspace, 15, &page, &app, None);
+    let shows = |rows: &str| wait_for(&workspace, 15, &seen, |tree| shows_text(tree, rows));
+    let replaced = shows("0 rows");
+    let press = |tree: &Value| press(&workspace, 15, tree);
+    let read = |tree: &Value, ran: u64| {
+        let read = json!({"op": "read", "ran": ran});
+        send(&workspace, 15, tree, 0, read);
+    };
+    workspace.crash_app_view_worker(15, 1);
+    press(&replaced);
+    press(&replaced);
+    let tree = shows("1 rows");
+    press(&replaced);
+    let unnumbered = handler(&tree, "button", "onClick");
+    workspace
+        .send_app_event(15, unnumbered, "{}".into())
+        .unwrap();
+    read(&replaced, 1);
+    assert_ne!(tree["css"]["opened"], replaced["css"]["opened"]);
+    workspace.crash_app_view_worker(15, 0);
+    read(&tree, 0);
+    let tree = wait_for(&workspace, 15, &seen, |next| {
+        next["css"]["opened"] != tree["css"]["opened"] && shows_text(next, "1 rows")
+    });
+    let told = tree["css"]["asks"].to_string();
+    assert!(told.contains("actions done before: 1"), "{told}");
+    press(&tree);
+    shows("2 rows");
+    workspace.close_app_view(15);
+}
+
+#[test]
+fn a_worker_lost_between_requests_counts_against_no_view_and_a_close_comes_before_the_next_try() {
+    let (_folder, workspace, page, app) = todo_fixture("app-view-idle");
+    let workspace = Arc::new(workspace);
+    let (first, second): (Seen, Seen) = Default::default();
+    let held = Arc::downgrade(&workspace);
+    let closing = Arc::new(Mutex::new(false));
+    let (sink, close) = (first.clone(), closing.clone());
+    workspace
+        .watch_app_view(16, page.clone(), app.clone(), None, move |item| {
+            sink.lock().unwrap().push(item);
+            if std::mem::take(&mut *close.lock().unwrap()) {
+                held.upgrade().unwrap().close_app_view(17);
+            }
+            true
+        })
+        .unwrap();
+    let sink = second.clone();
+    workspace
+        .watch_app_view(17, page.clone(), app.clone(), None, move |item| {
+            sink.lock().unwrap().push(item);
+            true
+        })
+        .unwrap();
+    let ready = |tree: &Value| !shows_text(tree, "Loading");
+    let mut shown =
+        [(16, &first), (17, &second)].map(|(view, seen)| wait_for(&workspace, view, seen, ready));
+    let again = |at: usize, view: i64, seen: &Seen, shown: &mut [Value; 2]| {
+        let before = shown[at]["css"]["opened"].clone();
+        shown[at] = wait_for(&workspace, view, seen, |tree| {
+            tree["css"]["opened"] != before && ready(tree)
+        });
+    };
+    for lost in 0..4 {
+        let before = second.lock().unwrap().len();
+        *closing.lock().unwrap() = lost == 3;
+        let read = |tree: &Value| {
+            send(&workspace, 16, tree, 0, json!({"op": "read", "ran": 0}));
+        };
+        read(&shown[0]);
+        workspace.crash_app_view_worker(16, 0);
+        read(&shown[0]);
+        again(0, 16, &first, &mut shown);
+        if lost < 3 {
+            again(1, 17, &second, &mut shown);
+        } else {
+            assert_eq!(second.lock().unwrap().len(), before);
+        }
+    }
+    workspace.crash_app_view_worker(16, 0);
+    let third = watch(&workspace, 18, &page, &app, None);
+    again(0, 16, &first, &mut shown);
+    wait_for(&workspace, 18, &third, ready);
+    assert_eq!(first_error(&first), None);
+    for view in [16, 18] {
+        workspace.close_app_view(view);
+    }
+}
+
+type Reply = Box<dyn FnMut(&LiquidWorkspace, i64, &Value) + Send>;
+
+fn watch_and(
+    workspace: &Arc<LiquidWorkspace>,
+    view: i64,
+    (page, app): (&str, &str),
+    mut reply: Reply,
+) -> Seen {
+    let seen: Seen = Arc::default();
+    let (sink, held) = (seen.clone(), Arc::downgrade(workspace));
+    workspace
+        .watch_app_view(view, page.into(), app.into(), None, move |item| {
+            if let (ViewOutcome::Tree(tree), Some(workspace)) = (&item, held.upgrade()) {
+                reply(&workspace, view, tree);
+            }
+            sink.lock().unwrap().push(item);
+            true
+        })
+        .unwrap();
+    workspace.confirm_app_view(view, i64::MAX);
+    seen
+}
+
+fn styled(workspace: &LiquidWorkspace, view: i64, tree: &Value, turn: usize) {
+    let around = json!({"width": 100 + turn});
+    let style = json!({"op": "style", "turn": turn, "version": 1, "around": around});
+    send(workspace, view, tree, 0, style);
+}
+
+#[test]
+fn a_view_that_is_always_busy_lets_another_view_of_its_app_open() {
+    let (_folder, workspace, page, app) = app_with_ui("app-view-busy", STATIC_UI);
+    let workspace = Arc::new(workspace);
+    let other: Seen = Arc::default();
+    let before = Arc::new(Mutex::new(0));
+    let waited = before.clone();
+    let (sink, at, mut turn) = (other.clone(), (page.clone(), app.clone()), 0);
+    let busy = watch_and(
+        &workspace,
+        20,
+        (&page, &app),
+        Box::new(move |workspace, view, tree| {
+            if turn == 0 {
+                let (sink, page, app) = (sink.clone(), at.0.clone(), at.1.clone());
+                let deliver = move |item| {
+                    sink.lock().unwrap().push(item);
+                    true
+                };
+                workspace
+                    .watch_app_view(21, page, app, None, deliver)
+                    .unwrap();
+            }
+            turn += 1;
+            if turn < 24 {
+                styled(workspace, view, tree, turn);
+            }
+            if sink.lock().unwrap().is_empty() {
+                *waited.lock().unwrap() += 1;
+            }
+        }),
+    );
+    let mut progress = Progress::from(0);
+    while busy.lock().unwrap().len() < 24 || other.lock().unwrap().is_empty() {
+        assert!(!progress.stopped(|| busy.lock().unwrap().len()), "{busy:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let waited = *before.lock().unwrap();
+    assert!(waited <= 3, "{waited} replies came first");
+    for view in [20, 21] {
+        workspace.close_app_view(view);
+    }
+}
+
+#[test]
+fn an_app_whose_worker_is_lost_after_each_opening_stops_until_it_is_opened_or_changed() {
+    for (name, views, styles) in [("one", &[22][..], true), ("two", &[22, 23][..], false)] {
+        let named = format!("app-view-lost-{name}");
+        let (_folder, workspace, page, app) = app_with_ui(&named, STATIC_UI);
+        let workspace = Arc::new(workspace);
+        let losses = Arc::new(Mutex::new(0));
+        let shown = views.iter().map(|view| {
+            let losses = losses.clone();
+            let reply: Reply = Box::new(move |workspace, view, tree| {
+                let mut losses = losses.lock().unwrap();
+                if *losses < 12 {
+                    *losses += 1;
+                    workspace.crash_app_view_worker(view, 0);
+                    if styles {
+                        styled(workspace, view, tree, 1);
+                    }
+                }
+            });
+            (*view, watch_and(&workspace, *view, (&page, &app), reply))
+        });
+        let shown: Vec<_> = shown.collect();
+        for (_, seen) in &shown {
+            outcome_where(
+                seen,
+                |item| matches!(item, ViewOutcome::Crashed(told) if told.contains("3 times in a row")),
+            );
+        }
+        let lost = std::mem::replace(&mut *losses.lock().unwrap(), 12);
+        assert!(lost <= 4, "{name}: {lost} losses");
+        let again = watch(&workspace, 24, &page, &app, None);
+        wait_for(&workspace, 24, &again, |tree| shows_text(tree, "Ready"));
+        apply_ui(&workspace, &page, &app, STATIC_UI.replace("Ready", "New"));
+        for (view, seen) in shown.iter().chain([&(24, again)]) {
+            wait_for(&workspace, *view, seen, |tree| shows_text(tree, "New"));
+            workspace.close_app_view(*view);
+        }
     }
 }
 
@@ -503,9 +838,7 @@ fn a_view_that_adds_many_rows_in_one_action_adds_them_all_and_one_undo_takes_the
     let (_folder, workspace, page, app) = app_with_ui("app-view-many", &at_once);
     let seen = watch(&workspace, 4, &page, &app, None);
     let tree = wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "0 rows"));
-    workspace
-        .send_app_event(4, handler(&tree, "button", "onClick"), "null".into())
-        .unwrap();
+    press(&workspace, 4, &tree);
     let tree = wait_for(&workspace, 4, &seen, |tree| shows_text(tree, "65 rows"));
     assert_eq!(tree["css"]["asks"], json!([]));
     assert!(workspace.undo().unwrap().is_some());
@@ -587,62 +920,22 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     let (_folder, workspace, page, app) = todo_fixture("app-view-reopen");
     let seen = watch(&workspace, 5, &page, &app, None);
     let initial = wait_for(&workspace, 5, &seen, |tree| !shows_text(tree, "Loading"));
-    workspace
-        .send_app_event(
-            5,
-            handler(&initial, "input", "onChange"),
-            json!("Before").to_string(),
-        )
-        .unwrap();
+    let changed = handler(&initial, "input", "onChange");
+    send(&workspace, 5, &initial, changed, json!({"value": "Before"}));
     wait_for(&workspace, 5, &seen, |tree| {
         field_value(tree) == Some("Before")
     });
 
     let ui = TODO_UI.replace("Add</button>", "Save</button>");
-    let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
-    workspace
-        .done(Mutation::SetAppDraftFile {
-            page: page_id.clone(),
-            block: app_id.clone(),
-            path: "ui.tsx".into(),
-            text: ui,
-        })
-        .unwrap();
-    workspace
-        .done(Mutation::SetAppDraftSummary {
-            page: page_id.clone(),
-            block: app_id.clone(),
-            summary: "Saves instead of adds".into(),
-        })
-        .unwrap();
-    workspace
-        .done(Mutation::SetAppDraftCheck {
-            page: page_id.clone(),
-            block: app_id.clone(),
-            summary: "Checked".into(),
-        })
-        .unwrap();
-    workspace
-        .done(Mutation::ApplyAppDraft {
-            page: page_id,
-            block: app_id,
-            number: 2,
-            confirm: false,
-        })
-        .unwrap();
+    apply_ui(&workspace, &page, &app, ui);
     let tree = wait_for(&workspace, 5, &seen, |tree| {
         shows_text(tree, "Save") && !shows_text(tree, "Loading")
     });
     assert_eq!(first_error(&seen), None, "the view failed on the change");
     assert_eq!(field_value(&tree), Some(""));
 
-    workspace
-        .send_app_event(
-            5,
-            handler(&tree, "input", "onChange"),
-            json!("Walk").to_string(),
-        )
-        .unwrap();
+    let changed = handler(&tree, "input", "onChange");
+    send(&workspace, 5, &tree, changed, json!({"value": "Walk"}));
     wait_for(&workspace, 5, &seen, |tree| {
         field_value(tree) == Some("Walk")
     });

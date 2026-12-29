@@ -413,7 +413,7 @@ final class CssInput({
     final details = value ?? pointAt(at);
     final field = labelled(box);
     final href = box.address;
-    final (life, since) = (events.life, DateTime.now());
+    final since = DateTime.now();
     events.send(
       [CssStep('onClick', box, at: at, value: details)],
       then: field == null && href == null
@@ -421,7 +421,7 @@ final class CssInput({
           : ({required refused}) {
               if (refused) return;
               if (field != null) focusOf(now(field)).requestFocus();
-              if (href == null || events.life != life) return;
+              if (href == null) return;
               if (DateTime.now().difference(since) < pressLife) visit(href);
             },
     );

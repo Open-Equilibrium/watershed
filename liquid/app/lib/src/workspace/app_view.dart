@@ -22,6 +22,31 @@ TextStyle appType(
   fontFeatures: features,
 );
 
+final class AppOpening(final AppView app) {
+  Object? number;
+  int events = 0;
+  int ran = 0;
+  int drew = 0;
+  var shown = false;
+
+  bool get current => identical(this, app.opening);
+
+  Map<String, Object?> get done => {'ran': ran, 'drew': drew};
+
+  void send(int handler, Map<String, Object?> value) {
+    if (app._closed || !current) return;
+    unawaited(
+      app._workspace
+          .sendAppEvent(
+            view: app.view,
+            handlerId: handler,
+            value: jsonEncode({...value, 'opened': number}),
+          )
+          .catchError((Object error) => app.fail('$error')),
+    );
+  }
+}
+
 class AppView(
   final LiquidWorkspace _workspace, {
   required final String page,
@@ -40,11 +65,8 @@ class AppView(
   StreamSubscription<BridgeAppView>? _stream;
   int _received = 0;
   var _closed = false;
-  int events = 0;
-  int ran = 0;
-  int drew = 0;
-
-  Map<String, Object?> get done => {'ran': ran, 'drew': drew};
+  late var opening = AppOpening(this);
+  AppOpening? pictured;
 
   void Function(Map<String, Object?> frame)? onFrame;
 
@@ -58,19 +80,6 @@ class AppView(
     _stream ??= _workspace
         .openAppView(view: view, page: page, block: block)
         .listen(_arrived, onError: _failed);
-  }
-
-  void send(int handler, Object? value) {
-    if (_closed) return;
-    unawaited(
-      _workspace
-          .sendAppEvent(
-            view: view,
-            handlerId: handler,
-            value: jsonEncode(value),
-          )
-          .catchError((Object error) => fail('$error')),
-    );
   }
 
   void _arrived(BridgeAppView event) {
@@ -94,7 +103,10 @@ class AppView(
     final sent = jsonDecode(text) as Map<String, Object?>;
     final framed = sent['type'] == 'frame';
     if (framed ? sent['tree'] : sent case final Map<String, Object?> next) {
-      if (next['css'] case {'turn': null}) ran = drew = 0;
+      final number = (next['css'] as Map<String, Object?>?)?['opened'];
+      if ((opening.number ??= number) != number) {
+        opening = AppOpening(this)..number = number;
+      }
       tree = _sent.take(next);
       error = null;
       notifyListeners();
@@ -110,7 +122,7 @@ class AppView(
 
   void fail(String message) {
     if (_closed) return;
-    tree = null;
+    tree = pictured = null;
     error = message;
     notifyListeners();
   }

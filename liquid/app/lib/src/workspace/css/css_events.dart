@@ -19,14 +19,13 @@ final class const CssStep(
 
 final class CssEvents({
   required final Scene scene,
-  required final AppView app,
+  required final AppOpening opening,
   required final List<Object> Function() fresh,
   required final Box Function(Box box) now,
 }) {
   final _waiting = <int, Settled>{};
   final answered = ValueNotifier(0);
   int version = 0;
-  int life = 0;
 
   static const _always = {
     'onInput',
@@ -99,14 +98,14 @@ final class CssEvents({
     ];
     if (heard.isEmpty) {
       then?.call(refused: false);
-      return app.events;
+      return opening.events;
     }
-    final seq = ++app.events;
+    final seq = ++opening.events;
     final path = heard.first['path']! as List<List<Object?>>;
     final value = heard.first['value']! as Json;
     final [handler, ...at] = path.firstOrNull ?? const [0];
     if (then != null) _waiting[seq] = then;
-    app.send(handler! as int, {
+    opening.send(handler! as int, {
       if (path.isEmpty) 'op': 'event',
       if (at case [final x, final y, final width, final height]) ...{
         'x': x,
@@ -137,16 +136,6 @@ final class CssEvents({
     final refused = (css['held'] as List?) ?? const [];
     for (final seq in _waiting.keys.where((seq) => seq <= heard).toList()) {
       _waiting.remove(seq)!(refused: refused.contains(seq));
-    }
-  }
-
-  void release() {
-    life++;
-    answered.value = app.events;
-    final waiting = _waiting.values.toList();
-    _waiting.clear();
-    for (final then in waiting) {
-      then(refused: false);
     }
   }
 

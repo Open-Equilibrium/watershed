@@ -68,6 +68,8 @@ pub struct AppWorker {
     app: Option<(String, AppSource)>,
     ready: bool,
     views: BTreeSet<u64>,
+    #[cfg(test)]
+    ends_when_seen: bool,
 }
 
 pub(crate) struct Process {
@@ -118,7 +120,6 @@ impl Process {
     }
 
     pub(crate) fn exchange(&self, frame: Vec<u8>, deadline: Instant) -> Result<Vec<u8>, AppError> {
-        let stopped = || worker("the App worker stopped");
         self.requests.send(frame).map_err(|_| stopped())?;
         match self
             .responses
@@ -147,6 +148,8 @@ impl AppWorker {
             app: None,
             ready: false,
             views: BTreeSet::new(),
+            #[cfg(test)]
+            ends_when_seen: false,
         };
         this.start()?;
         Ok(this)
@@ -159,6 +162,7 @@ impl AppWorker {
     pub fn load(&mut self, entry: &str, app: impl Into<AppSource>) -> Result<LoadReport, AppError> {
         let previous = self.app.replace((entry.to_owned(), app.into()));
         self.ready = false;
+        self.views.clear();
         self.reload(&own_time())
             .inspect_err(|_| self.app = previous)
     }
@@ -239,7 +243,11 @@ impl AppWorker {
     }
 
     pub fn lost_views(&mut self) -> bool {
-        !self.views.is_empty() && (!self.ready || !self.running())
+        !self.views.is_empty() && !self.alive()
+    }
+
+    pub fn alive(&mut self) -> bool {
+        self.ready && self.running()
     }
 
     fn render(
@@ -255,7 +263,10 @@ impl AppWorker {
 
     fn request(&mut self, request: Request, host: &mut dyn Host) -> Result<Value, AppError> {
         let mut time = own_time();
-        if !self.ready || !self.running() {
+        if !self.alive() {
+            if !self.views.is_empty() {
+                return Err(stopped());
+            }
             self.reload(&time)?;
         }
         let is_call = matches!(request, Request::Call { .. });
@@ -302,7 +313,15 @@ impl AppWorker {
 
     fn running(&mut self) -> bool {
         let process = self.process.as_mut();
-        process.is_some_and(|process| matches!(process.child.try_wait(), Ok(None)))
+        let running = process.is_some_and(|process| matches!(process.child.try_wait(), Ok(None)));
+        #[cfg(test)]
+        if std::mem::take(&mut self.ends_when_seen)
+            && let Some(process) = &mut self.process
+        {
+            process.child.kill().unwrap();
+            process.child.wait().unwrap();
+        }
+        running
     }
 
     fn start(&mut self) -> Result<(), AppError> {
@@ -335,7 +354,7 @@ impl AppWorker {
         }
         let frame = frame(request, MAX_WORKER_REQUEST_BYTES)?;
         let process = self.process.as_ref();
-        let process = process.ok_or_else(|| worker("the App worker stopped"))?;
+        let process = process.ok_or_else(stopped)?;
         let payload = process.exchange(frame, deadline)?;
         serde_json::from_slice(&payload).map_err(|_| worker(UNEXPECTED))
     }
@@ -375,6 +394,10 @@ pub fn worker_program(executable: &Path) -> Result<PathBuf, AppError> {
     Ok(profile.unwrap_or(directory).join(WORKER))
 }
 
+fn stopped() -> AppError {
+    worker("the App worker stopped")
+}
+
 fn own_time() -> OwnTime {
     OwnTime::start(Duration::from_millis(WALL_CLOCK_LIMIT_MS))
 }
@@ -387,6 +410,41 @@ fn wall_clock_limit() -> AppError {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn a_worker_that_ends_right_after_it_was_seen_alive_never_leaves_its_views_behind() {
+        let script = std::env::temp_dir().join(format!("liquid-app-gap-{}", std::process::id()));
+        let framed =
+            [LOADED, VALUE].map(|reply| format!("\\0000\\0000\\0000\\0{:03o}{reply}", reply.len()));
+        let body = format!(
+            "#!/bin/sh\nhead -c 1 >/dev/null\nprintf '%b' '{}'\nexec cat >/dev/null\n",
+            framed.concat()
+        );
+        std::fs::write(&script, body).unwrap();
+        let run = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&script, run).unwrap();
+        let mut worker = AppWorker::spawn(&script, Confinement::UnconfinedForTests).unwrap();
+        worker.app = Some(("app.ts".into(), AppSource::default()));
+        worker.views.insert(1);
+        (worker.ready, worker.ends_when_seen) = (true, true);
+        struct Silent;
+        impl Host for Silent {
+            fn request(&mut self, _: &Value) -> Result<Value, AppError> {
+                Ok(Value::Null)
+            }
+        }
+        for _ in 0..2 {
+            let opened = worker.open_view(2, &mut Silent);
+            assert_eq!(opened, Err(stopped()));
+            assert!(worker.lost_views());
+        }
+        std::fs::remove_file(&script).unwrap();
+    }
+
+    const LOADED: &str = r#"{"status":"loaded","declaration":null,"notes":[]}"#;
+    const VALUE: &str = r#"{"status":"value","value":1}"#;
+
     #[test]
     fn the_worker_is_found_beside_a_bundled_app_or_in_the_cargo_profile_and_never_falls_back() {
         let root = std::env::temp_dir().join(format!("liquid-app-locate-{}", std::process::id()));

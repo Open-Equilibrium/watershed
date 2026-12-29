@@ -255,6 +255,23 @@ void main() {
     expect(field.kit.asked('read'), hasLength(5));
   });
 
+  testWidgets('an App that opens again asks nothing more for the one before', (
+    tester,
+  ) async {
+    final field = _Field(tester);
+    await field.show();
+    await field.press(0);
+    field.kit.tell({
+      'asks': [
+        [1, 7, 'choose', false, ''],
+      ],
+    });
+    field.kit.reopen(el('main', 0, 0), [_block]);
+    await tester.pump();
+    await tester.pump();
+    expect(field.dialog.asked, isEmpty);
+  });
+
   testWidgets('a reopened or closed App has lost its files', (tester) async {
     final field = _Field(tester);
     await field.show();
@@ -262,17 +279,7 @@ void main() {
       field.file('a.txt', [1]),
     ]);
     final id = _idOf(field.given.single);
-    field.kit.arrive(
-      jsonEncode({
-        ...el('main', 0, 0),
-        'css': {
-          'styles': [_block],
-          'fonts': <Object?>[],
-          'version': 1,
-          'turn': null,
-        },
-      }),
-    );
+    field.kit.reopen(el('main', 0, 0), [_block]);
     await tester.pump();
     field.kit.answer(
       el('main', 0, 0, [

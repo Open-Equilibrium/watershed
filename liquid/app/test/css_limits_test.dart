@@ -267,7 +267,7 @@ void main() {
     await kit.show(el('p', 0, 0), [_block]);
     kit.arrive(
       '{"type":"p","id":0,"s":0,"props":{},"children":[],"css":{"styles":'
-      '[{"display":"block","height":1e999}],"fonts":[],"turn":1}}',
+      '[{"display":"block","height":1e999}],"fonts":[],"turn":1,"opened":0}}',
     );
     await tester.pump();
     expect(find.byKey(const Key('refused')), findsOneWidget);

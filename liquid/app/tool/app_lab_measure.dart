@@ -31,14 +31,14 @@ Future<String> measure(
   final app = view.widget.app;
   final restyles = await _answers(
     workspace,
-    (_) => app.send(0, workspace.style),
+    (_) => app.opening.send(0, workspace.style),
   );
   final presses = _clickable(view) < 2
       ? const <double>[]
       : await _answers(workspace, (turn) {
           final boxes = view.scene.root!.all;
           final handlers = boxes.map((box) => box.handler('onClick')).nonNulls;
-          app.send(handlers.elementAt(turn.isEven ? 1 : 0), const {});
+          app.opening.send(handlers.elementAt(turn.isEven ? 1 : 0), const {});
         }, drawn: true);
   double ms(Duration duration) => duration.inMicroseconds / 1000;
   return jsonEncode({
