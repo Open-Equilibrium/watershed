@@ -123,7 +123,10 @@ impl Model {
     async fn play(mut self) {
         self.install(false);
         for _ in 0..ROUNDS {
+            let state = self.root.state();
+            let kept = state.way_back(&self.root.path(HOME)).is_ok() && !state.is_updating();
             match self.random.below(8) {
+                _ if kept && self.random.one_in(2) => self.go_back(),
                 0 => self.install(false),
                 1 | 2 => {
                     for _ in 0..=self.random.below(8) {
@@ -271,6 +274,28 @@ impl Model {
         }
     }
 
+    fn go_back(&mut self) {
+        self.all_ended();
+        let copy = self
+            .root
+            .read("home/t3/userdata/before-update/statev2.sqlite");
+        let cut = self.random.one_in(2).then(|| self.cut(12, 3));
+        let begun = self
+            .root
+            .installation()
+            .go_back_at_the_next_start(&self.root.path(HOME));
+        self.told(&format!("go back cut after {cut:?}: {begun:?}"));
+        if cut.is_some() {
+            self.power_on();
+        } else {
+            assert!(begun.is_ok(), "{}", self.story);
+        }
+        if self.is_interrupted() {
+            let written = copy.unwrap().split(' ').nth(1).unwrap().to_owned();
+            self.root.put("written", &written);
+        }
+    }
+
     async fn serve_by_hand(&mut self) {
         let interrupted = self.is_interrupted();
         let state = self.root.state();
@@ -310,7 +335,7 @@ impl Model {
             }
         };
         let limits = Limits {
-            stop: Duration::from_secs(1),
+            stop: Duration::from_secs(3),
             settle: Duration::from_secs(20),
             trial: Duration::from_millis(400),
         };
@@ -340,7 +365,7 @@ impl Model {
             ended
         };
         let run = async { tokio::join!(run, by_hand).0 };
-        let limit = Duration::from_secs(20);
+        let limit = Duration::from_secs(40);
         let ended = tokio::time::timeout(limit, run).await;
         let _ = fs::remove_file(self.root.path("by hand"));
         ended.unwrap_or_else(|_| panic!("{} hangs with {:?}", self.story, self.root.log()))

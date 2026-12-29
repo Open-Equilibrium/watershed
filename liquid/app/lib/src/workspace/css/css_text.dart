@@ -94,7 +94,7 @@ final class TextInk(final TextShaper shaper) {
   void outlines(Canvas canvas, Offset at, Box text, Box owner) {
     final pieces = text.drawn;
     for (final MapEntry(key: box, value: row) in _fragments(text).entries) {
-      if (!identical(box.owner, owner)) continue;
+      if (!box.visible || !identical(box.owner, owner)) continue;
       for (final part in row.parts) {
         assert(identical(pieces[part.piece].host, box), 'a part of its box');
         paintOutline(canvas, ink, _snapped(at, text, part.place), box);

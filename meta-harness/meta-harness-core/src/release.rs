@@ -1,4 +1,8 @@
 pub(crate) mod archive;
+mod source;
+#[cfg(any(test, feature = "test-harness"))]
+#[allow(clippy::unwrap_used)]
+pub mod testing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -14,6 +18,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use crate::util::hex;
+pub use source::ReleaseSource;
 
 const PRODUCT: &str = "meta-harness";
 const NOTICE_FILE: &str = "recovery-notice.json";

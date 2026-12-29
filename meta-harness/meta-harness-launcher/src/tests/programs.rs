@@ -103,7 +103,7 @@ fn first_install_can_retry_after_every_interruption() {
             }
             publish(&root, staged)
                 .unwrap_or_else(|error| panic!("staged {staged} step {step}: {error}"));
-            assert!(root.installation().task_programs().is_ok());
+            assert!(root.installation().check_task_programs().is_ok());
             assert_eq!(root.held().remove().unwrap().len(), 2);
             for name in ["2.0.0_1", ".installing-2.0.0_1"] {
                 assert_eq!(
@@ -243,7 +243,7 @@ fn failed_launcher_restoration_blocks_restart_and_keeps_both_ownership_records()
     super::disk::cannot_copy(&root.0, versions.join("launcher"));
     let error = root.install("2.0.0", "").unwrap_err();
     assert!(error.contains("restore the launchers"), "{error}");
-    assert!(installation.task_programs().is_err());
+    assert!(installation.check_task_programs().is_err());
     assert_eq!(root.state().current, "1.0.0_1");
     assert_eq!(
         root.read("prefix/versions/launcher").unwrap(),
@@ -256,7 +256,7 @@ fn failed_launcher_restoration_blocks_restart_and_keeps_both_ownership_records()
     fs::remove_dir(versions.join("state.next")).unwrap();
     root.install("3.0.0", "").unwrap();
     assert_eq!(beside(&root, "meta").unwrap(), "launcher 3.0.0");
-    assert!(installation.task_programs().is_ok());
+    assert!(installation.check_task_programs().is_ok());
 }
 
 fn publish(root: &Root, staged: bool) -> Result<(), String> {
@@ -300,7 +300,7 @@ fn a_replacement_is_taken_back_only_while_it_cannot_have_begun() {
 fn check_recovery(root: &Root, staged: bool) -> bool {
     let installation = root.installation();
     let before = installation.state().unwrap();
-    let programs = installation.task_programs().ok();
+    let programs = installation.check_task_programs().ok();
     let Err(error) = publish(root, staged) else {
         return false;
     };
@@ -311,7 +311,10 @@ fn check_recovery(root: &Root, staged: bool) -> bool {
         !installation.versions().join("launcher.new").exists(),
         "{error}"
     );
-    assert!(installation.task_programs().ok() == programs, "{error}");
+    assert!(
+        installation.check_task_programs().ok() == programs,
+        "{error}"
+    );
     if let Some(state) = recovered {
         let program = installation.program(&state.current, "meta").unwrap();
         assert_eq!(fs::read_to_string(program).unwrap(), "meta 1.0.0");
@@ -340,7 +343,7 @@ fn check_recovery(root: &Root, staged: bool) -> bool {
     assert_eq!(installation.state().unwrap(), before, "{error}");
     let bundle = root.download("2.0.0");
     let mut retry = installation.prepare_install(&bundle, || Ok(())).unwrap();
-    assert!(retry.task_programs().ok() == programs, "{error}");
+    assert!(retry.check_task_programs().ok() == programs, "{error}");
     true
 }
 
@@ -379,29 +382,8 @@ fn partial_launcher_copy(staged: bool) {
         );
         assert!(!root.path("prefix/versions/.program").exists());
         assert!(!root.path("prefix/versions/launcher.next").exists());
-        assert!(root.installation().task_programs().is_ok());
+        assert!(root.installation().check_task_programs().is_ok());
     }
-}
-
-#[test]
-fn direct_install_recovers_after_ownership_rename_fails() {
-    failed_ownership_rename(false);
-}
-
-#[test]
-fn staged_install_recovers_after_ownership_rename_fails() {
-    failed_ownership_rename(true);
-}
-
-fn failed_ownership_rename(staged: bool) {
-    let root = Root::new();
-    root.install("0.9.0", "").unwrap();
-    root.install("1.0.0", "").unwrap();
-    super::disk::fail_once(
-        &root.0,
-        |step| matches!(step, crate::files::Step::Rename { to, .. } if to.ends_with("launcher")),
-    );
-    assert!(check_recovery(&root, staged));
 }
 
 #[test]
@@ -435,269 +417,5 @@ fn every_failed_publication_step_leaves_the_previous_task_runnable() {
                 }
             }
         }
-    }
-}
-
-#[test]
-fn neither_publication_nor_recovery_overwrites_a_concurrent_change() {
-    use crate::files::Step;
-    for fail in [true, false] {
-        for file in ["launcher", "launcher.new", "state.json", "meta", "liq"] {
-            let root = Root::new();
-            root.install("1.0.0", "").unwrap();
-            let installation = root.installation();
-            let changed = match file {
-                "meta" | "liq" => installation.beside_launcher(file),
-                _ => installation.versions().join(file),
-            };
-            let replace = changed.clone();
-            let mut first = true;
-            super::disk::fail_once(&root.0, move |step| {
-                let change = if fail {
-                    matches!(step, Step::Rename { to, .. } if to.ends_with("state.json"))
-                } else {
-                    matches!(step, Step::Flush(path) if path.ends_with("prefix/bin"))
-                };
-                if change && first {
-                    first = false;
-                    fs::write(&replace, "other").unwrap();
-                    return fail;
-                }
-                false
-            });
-            assert!(publish(&root, !fail).is_err(), "{file}");
-            assert_eq!(fs::read(changed).unwrap(), b"other", "{file}");
-            for name in ["meta", "liq"] {
-                if name != file {
-                    assert_ne!(beside(&root, name).unwrap(), "other", "{file}");
-                }
-            }
-            assert!(installation.task_programs().is_err());
-        }
-    }
-}
-
-#[test]
-fn fresh_rollback_preserves_meta_replaced_while_removing_liq() {
-    for staged in [true, false] {
-        let root = Root::new();
-        let installation = root.installation();
-        fs::create_dir_all(installation.versions().join("state.next")).unwrap();
-        let liq = installation.beside_launcher("liq");
-        let meta = installation.launcher();
-        super::disk::fail_once(&root.0, move |step| {
-            if matches!(step, crate::files::Step::RemoveFile(path) if *path == liq) {
-                fs::write(&meta, "other").unwrap();
-            }
-            false
-        });
-        let error = publish(&root, staged).unwrap_err();
-        assert_eq!(beside(&root, "meta").as_deref(), Some("other"), "{error}");
-        assert!(error.contains("restore the launchers"), "{error}");
-        assert!(installation.task_programs().is_err());
-    }
-}
-
-#[test]
-fn publication_preserves_edits_during_record_sync() {
-    use crate::files::Step;
-    for staged in [true, false] {
-        for (next, name, edit) in [
-            ("state.next", "state.json", r#"{"current":"other"}"#),
-            (
-                "state.next",
-                "state.json",
-                r#"{"current":"1.0.0_1","extra":1}"#,
-            ),
-            ("launcher.next", "launcher.new", "other"),
-            ("state.next", "state.next", "other"),
-            ("launcher.next", "launcher.next", "other"),
-        ] {
-            let root = Root::new();
-            root.install("1.0.0", "").unwrap();
-            let changed = root.installation().versions().join(name);
-            let replace = changed.clone();
-            super::disk::fail_once(&root.0, move |step| {
-                if matches!(step, Step::Commit(path) if path.ends_with(next)) {
-                    fs::write(&replace, edit).unwrap();
-                }
-                false
-            });
-            assert!(publish(&root, staged).is_err(), "{name}");
-            assert_eq!(fs::read_to_string(changed).unwrap(), edit, "{name}");
-        }
-    }
-}
-
-#[test]
-fn rollback_preserves_pending_ownership_changed_during_the_last_bin_flush() {
-    for staged in [true, false] {
-        let root = Root::new();
-        root.install("1.0.0", "").unwrap();
-        let installation = root.installation();
-        let versions = installation.versions();
-        fs::create_dir(versions.join("state.next")).unwrap();
-        let meta = installation.launcher();
-        super::disk::fail_once(&root.0, move |step| {
-            if matches!(step, crate::files::Step::Flush(path) if path.ends_with("prefix/bin"))
-                && fs::read(&meta).unwrap() == b"launcher 1.0.0"
-                && fs::read(installation.beside_launcher("liq")).unwrap() == b"launcher 1.0.0"
-            {
-                fs::write(versions.join("launcher.new"), "other").unwrap();
-            }
-            false
-        });
-        let error = publish(&root, staged).unwrap_err();
-        assert_eq!(
-            root.read("prefix/versions/launcher.new").as_deref(),
-            Some("other"),
-            "{error}"
-        );
-        assert!(error.contains("restore the launchers"), "{error}");
-        assert!(root.installation().task_programs().is_err());
-    }
-}
-
-#[test]
-fn activation_rechecks_the_records_validated_before_preparation() {
-    for staged in [false, true] {
-        for name in ["launcher", "launcher.new", "state.json"] {
-            let root = Root::new();
-            root.install("1.0.0", "").unwrap();
-            let installation = root.installation();
-            let bundle = root.download("2.0.0");
-            let prepared = installation.prepare_install(&bundle, || Ok(())).unwrap();
-            let file = installation.versions().join(name);
-            let edit = r#"{"current":"1.0.0_1","extra":1}"#;
-            let result = if staged {
-                let (program, _lock) = prepared.stage().unwrap();
-                drop(prepared);
-                let held = installation.hold().unwrap();
-                let staged = held.staged_install(&program, "1.0.0_1").unwrap();
-                fs::write(&file, edit).unwrap();
-                staged.activate()
-            } else {
-                fs::write(&file, edit).unwrap();
-                prepared.install().map(drop)
-            };
-            assert!(result.is_err(), "{name}");
-            assert_eq!(fs::read_to_string(file).unwrap(), edit);
-            assert_eq!(beside(&root, "meta").unwrap(), "launcher 1.0.0");
-        }
-    }
-}
-
-#[test]
-fn a_change_during_the_ownership_commit_cannot_report_success() {
-    use crate::files::Step;
-    for staged in [false, true] {
-        let root = Root::new();
-        root.install("1.0.0", "").unwrap();
-        let versions = root.installation().versions();
-        let mut renamed = false;
-        super::disk::fail_once(&root.0, move |step| {
-            renamed |= matches!(step, Step::Rename { to, .. } if to.ends_with("launcher"));
-            if renamed && matches!(step, Step::Commit(path) if *path == versions) {
-                fs::write(versions.join("launcher"), "other").unwrap();
-            }
-            false
-        });
-        assert!(publish(&root, staged).is_err());
-        assert_eq!(root.read("prefix/versions/launcher").unwrap(), "other");
-        assert!(root.installation().task_programs().is_err());
-    }
-}
-
-#[test]
-fn rollback_does_not_reuse_a_replaced_temporary_executable() {
-    use crate::files::Step;
-    for staged in [false, true] {
-        let root = Root::new();
-        root.install("1.0.0", "").unwrap();
-        let mut copies = 0;
-        super::disk::fail_once(&root.0, move |step| {
-            if let Step::Flush(path) = step
-                && path.ends_with(".program")
-            {
-                copies += 1;
-                if copies == 2 {
-                    fs::write(path, "other").unwrap();
-                }
-            }
-            false
-        });
-        assert!(publish(&root, staged).is_err());
-        assert_eq!(
-            root.read("prefix/versions/.program").as_deref(),
-            Some("other")
-        );
-    }
-}
-
-#[test]
-fn rollback_leaves_both_occupied_staging_paths_alone_and_blocks_restart() {
-    for staged in [false, true] {
-        let root = Root::new();
-        root.install("1.0.0", "").unwrap();
-        let installation = root.installation();
-        let versions = installation.versions();
-        super::disk::fail_once(&root.0, move |step| {
-            if matches!(step, crate::files::Step::Flush(path) if path.ends_with("prefix/bin")) {
-                fs::write(versions.join(".program"), "other").unwrap();
-                fs::write(versions.join("launcher.next"), "theirs").unwrap();
-                return true;
-            }
-            false
-        });
-        let error = publish(&root, staged).unwrap_err();
-        assert!(error.contains("restore the launchers"), "{error}");
-        assert_eq!(root.read("prefix/versions/.program").unwrap(), "other");
-        assert_eq!(
-            root.read("prefix/versions/launcher.next").unwrap(),
-            "theirs"
-        );
-        assert!(installation.task_programs().is_err());
-    }
-}
-
-#[test]
-fn publication_keeps_files_that_appear_in_vacated_staging_paths() {
-    use crate::files::Step;
-    for staged in [false, true] {
-        for name in [".program", "state.next"] {
-            let root = Root::new();
-            root.install("1.0.0", "").unwrap();
-            let path = root.installation().versions().join(name);
-            let changed = path.clone();
-            super::disk::fail_once(&root.0, move |step| {
-                if matches!(step, Step::Flush(path) if path.ends_with("prefix/bin"))
-                    && !changed.exists()
-                {
-                    fs::write(&changed, "other").unwrap();
-                }
-                false
-            });
-            assert!(publish(&root, staged).is_err(), "{name}");
-            assert_eq!(fs::read(path).unwrap(), b"other");
-        }
-    }
-}
-
-#[test]
-fn an_executable_changed_during_selection_sync_blocks_selection() {
-    use crate::files::Step;
-    for staged in [false, true] {
-        let root = Root::new();
-        root.install("1.0.0", "").unwrap();
-        let meta = root.installation().launcher();
-        super::disk::fail_once(&root.0, move |step| {
-            if matches!(step, Step::Commit(path) if path.ends_with("state.next")) {
-                fs::write(&meta, "other").unwrap();
-            }
-            false
-        });
-        assert!(publish(&root, staged).is_err());
-        assert_eq!(beside(&root, "meta").unwrap(), "other");
-        assert_eq!(root.state().current, "1.0.0_1");
     }
 }

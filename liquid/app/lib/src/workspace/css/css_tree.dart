@@ -254,8 +254,9 @@ final class _Builder(
 
   void _columns(Box box, List<Object?> children) {
     var group = <Object?>[];
-    void close() {
-      if (group.any((child) => child is Json || '$child'.trim().isNotEmpty)) {
+    void close({bool last = false}) {
+      if (box.children.isEmpty && last ||
+          group.any((child) => child is Json || '$child'.trim().isNotEmpty)) {
         final look = box.base.inherited;
         final outer = Box(
           columnsTag,
@@ -282,7 +283,7 @@ final class _Builder(
         group.add(child);
       }
     }
-    close();
+    close(last: true);
   }
 
   void _shapes(Box box, List<Object?> children) {
@@ -320,10 +321,7 @@ final class _Builder(
   ]) sync* {
     for (final child in children) {
       if (through != null && child is Json) _through[child] = through;
-      if (through != null &&
-          child is! Json &&
-          '$child'.trim().isNotEmpty &&
-          !_alike(owner, through)) {
+      if (through != null && child is! Json && '$child'.trim().isNotEmpty) {
         yield _worded('$child', through);
         continue;
       }
@@ -348,22 +346,14 @@ final class _Builder(
   }
 
   Box _unboxed(Box owner, Json node, Box? through) {
-    final box = Box(
-      unboxedTag,
-      node['props']! as Json,
-      _style(node),
-      origin: node,
-    )..parent = through ?? owner;
+    final box =
+        Box(unboxedTag, node['props']! as Json, _style(node), origin: node)
+          ..glide = _glide(node)
+          ..parent = through ?? owner;
     if (owner.unboxed.isEmpty) owner.unboxed = [];
     owner.unboxed.add(box);
     return box;
   }
-
-  static bool _alike(Box owner, Box through) =>
-      same(through.base.inherited, owner.base.inherited) &&
-      !through.chain
-          .takeWhile((up) => !identical(up, owner))
-          .any((up) => up.base.owns || up.base.lends);
 
   Json _worded(String text, Box through) {
     final node = <String, Object?>{
@@ -372,7 +362,7 @@ final class _Builder(
       's': styles.length,
       'children': [text],
     };
-    styles.add(CssStyle(through.base.inherited));
+    styles.add(through.base.bare);
     _through[node] = through;
     return node;
   }
@@ -505,7 +495,7 @@ final class _Run(final _Builder builder, final Box box) {
   bool _mayPart(Box host) =>
       _spacer?.chain
           .takeWhile((up) => !host.within(up))
-          .any((up) => up.base.vanishes) ??
+          .any((up) => up.vanishes) ??
       false;
 
   void marker() {

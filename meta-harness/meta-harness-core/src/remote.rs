@@ -387,6 +387,13 @@ impl Host {
         answer_value(answered).await
     }
 
+    pub async fn update(
+        &self,
+        to: api::UpdateTo,
+    ) -> Result<(PathBuf, Stream<api::UpdateStep>), String> {
+        self.stream(api::Stream::Update(to)).await
+    }
+
     async fn items<T: DeserializeOwned>(&self, stream: api::Stream) -> Result<Stream<T>, String> {
         let ((), items) = self.stream(stream).await?;
         Ok(items)

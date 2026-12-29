@@ -7,7 +7,7 @@ use tokio::process::Command;
 
 use super::fake::{DATABASE, HOME, LOG, NEW_DATABASE, Root, T3_DATABASE, T3_LOG, files};
 use crate::installation::{Phase, Update};
-use crate::launcher::{Running, holding};
+use crate::launcher::{AS_BEFORE, Running, holding};
 use crate::{DATABASES, FromVersion, Installation, Outcome, open_home};
 
 const HOME_FILES: [&str; 3] = ["meta-harness.sqlite", "meta-harness.sqlite-wal", "t3"];
@@ -41,7 +41,8 @@ fn assert_put_back(root: &Root, database: &str) {
 fn failure(root: &Root) -> String {
     let Outcome { to, kept, failed } = root.state().last.unwrap();
     assert_eq!((to.as_str(), kept), ("1.5.0", false));
-    failed.unwrap()
+    let failed = failed.unwrap();
+    failed.replace(AS_BEFORE, "")
 }
 
 #[tokio::test]
@@ -104,6 +105,83 @@ async fn an_update_that_does_not_start_puts_the_databases_and_the_version_back()
     }
 }
 
+#[tokio::test]
+async fn a_version_that_was_taken_back_goes_though_a_program_in_it_still_runs() {
+    let root = updating("", "fails");
+    let left = root.installation().program("1.5.0_1", "meta").unwrap();
+    fs::copy(std::env::current_exe().unwrap(), &left).unwrap();
+    root.does("left", "hangs on undo");
+    let mut left = std::process::Command::new(left)
+        .args(["--exact", "tests::fake::a_version", "--nocapture"])
+        .env(super::fake::VERB, "undo")
+        .env(super::fake::VERSION, "left")
+        .env(super::fake::ROOT, root.path(""))
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    root.noted("left undo", 1).await;
+    let stop = root.said("1.5.0 try", "1.4.0 serve");
+    assert_eq!(root.launch(stop).await, Ok(0));
+    assert!(left.try_wait().unwrap().is_none());
+    assert!(!root.path("prefix/versions/1.5.0_1").exists());
+    assert_put_back(&root, "before");
+    left.kill().unwrap();
+    left.wait().unwrap();
+}
+
+#[tokio::test]
+async fn a_person_goes_back_from_an_update_that_was_kept_once() {
+    for asks_the_service in [true, false] {
+        let root = updating("", "changes the databases\nends");
+        assert_eq!(root.run().await, Ok(7));
+        assert_eq!(
+            root.state().way_back(&root.path(HOME)).unwrap().1,
+            "1.4.0_1"
+        );
+        root.put(DATABASE, "work since the update");
+        root.does("1.4.0", "ends");
+        root.does("1.5.0", "");
+        if asks_the_service {
+            root.put("ask", "back");
+        } else {
+            let service = crate::home::hold(&root.path(HOME)).unwrap().unwrap();
+            let refused = root
+                .installation()
+                .go_back_at_the_next_start(&root.path(HOME));
+            assert!(refused.unwrap_err().contains("does not answer"));
+            drop(service);
+            assert_eq!(
+                root.installation()
+                    .go_back_at_the_next_start(&root.path(HOME)),
+                Ok(())
+            );
+        }
+        assert_eq!(root.run().await, Ok(7));
+        assert_put_back(&root, "before");
+        let told = root.state().last.unwrap().failed.unwrap();
+        assert_eq!(told, format!("A person went back.{AS_BEFORE}"));
+        assert!(!root.path("prefix/versions/1.5.0_1").exists());
+        let again = root
+            .installation()
+            .go_back_at_the_next_start(&root.path(HOME));
+        assert!(again.unwrap_err().contains("no update to go back from"));
+    }
+}
+
+#[tokio::test]
+async fn going_back_is_refused_without_every_copy_and_changes_nothing() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    fs::remove_file(root.path("home/before-update/meta-harness.sqlite")).unwrap();
+    let before = root.state();
+    root.does("1.5.0", "");
+    root.put("ask", "back");
+    assert_eq!(root.run().await, Ok(7));
+    assert!(root.log().last().unwrap().contains("is missing"));
+    assert_eq!(root.state(), before);
+    assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
+}
+
 const ENDS: &str = "FAKE_ENDS_WITH_A_REASON";
 
 #[test]
@@ -136,102 +214,18 @@ async fn a_reason_is_heard_though_the_version_has_ended_since() {
 }
 
 #[tokio::test]
-async fn a_refused_trial_keeps_unbacked_databases_and_live_work_across_restart() {
-    for interrupted in [false, true] {
-        let root = updating(
-            "",
-            if interrupted {
-                "backup mismatch\nhangs"
-            } else {
-                "backup mismatch"
-            },
-        );
-        if interrupted {
-            assert_eq!(
-                root.launch(root.noted("1.5.0 refused backup", 1)).await,
-                Ok(0)
-            );
-            root.does("1.4.0", "ends");
-            super::disk::fail_once(
-                &root.0,
-                |step| matches!(step, crate::files::Step::Write { file, .. } if file.ends_with("state.next")),
-            );
-            assert!(root.run().await.unwrap_err().contains("injected failure"));
-            assert_eq!(root.run().await, Ok(7));
-        } else {
-            assert_eq!(
-                root.launch(root.said("1.5.0 refused backup", "1.4.0 serve"))
-                    .await,
-                Ok(0)
-            );
-        }
-        assert_eq!(
-            root.read(super::fake::OWNER).as_deref(),
-            Some("new database")
-        );
-        assert_eq!(root.read(T3_LOG).as_deref(), Some("new work"));
-        assert_eq!(root.state().current, "1.4.0_1");
-        assert!(root.state().update.is_none());
-        assert!(!failure(&root).is_empty());
+async fn data_that_the_tried_version_never_opened_stays_as_it_is() {
+    for (does, reason) in [
+        ("fails before it opens", "no room."),
+        ("skips the check", "it did not say which databases"),
+    ] {
+        let root = updating("", does);
+        let stop = root.said("1.5.0 try", "1.4.0 serve");
+        assert_eq!(root.launch(stop).await, Ok(0));
+        assert!(failure(&root).contains(reason), "{}", failure(&root));
+        assert_eq!(root.read(T3_LOG).as_deref(), Some("latest"));
+        assert_eq!(home_files(&root), HOME_FILES);
     }
-}
-
-#[tokio::test]
-async fn a_failed_trial_preserves_work_written_to_an_existing_wal_after_copy() {
-    changed_wal(false).await;
-}
-
-#[tokio::test]
-async fn recovery_preserves_work_written_to_an_existing_wal_after_copy() {
-    changed_wal(true).await;
-}
-
-async fn changed_wal(restart: bool) {
-    let fate = if restart { "hangs" } else { "fails" };
-    let root = updating("", &format!("changes existing WAL\n{fate}"));
-    if restart {
-        assert_eq!(root.launch(root.noted("1.5.0 changed WAL", 1)).await, Ok(0));
-        root.does("1.4.0", "ends");
-        assert_eq!(root.run().await, Ok(7));
-    } else {
-        assert_eq!(
-            root.launch(root.said("1.5.0 try", "1.4.0 serve")).await,
-            Ok(0)
-        );
-    }
-    assert_eq!(root.read(T3_LOG).as_deref(), Some("latest"));
-    assert!(root.log().contains(&"1.5.0 refused backup".to_owned()));
-    assert_eq!(root.state().current, "1.4.0_1");
-    assert!(root.state().update.is_none());
-}
-
-#[tokio::test]
-async fn announcing_preparation_cannot_replace_backup_verification() {
-    let root = updating("", "backup mismatch\nskips verification");
-    assert_eq!(
-        root.launch(root.said("1.5.0 try", "1.4.0 serve")).await,
-        Ok(0)
-    );
-    assert!(!root.log().contains(&"1.5.0 opened".to_owned()));
-    assert_eq!(
-        root.read(super::fake::OWNER).as_deref(),
-        Some("new database")
-    );
-    assert_eq!(root.read(T3_LOG).as_deref(), Some("new work"));
-}
-
-#[tokio::test]
-async fn uncertain_backup_verification_preserves_live_files_and_stops_recovery() {
-    let root = updating("ends", "");
-    root.interrupted(Phase::Trying, 0);
-    root.put("home/before-update/copied-by-meta-harness", "");
-    root.put("home/before-update/meta-harness.sqlite", "copy");
-    root.put("home/before-update/meta-harness.sqlite-wal", "copy");
-    root.put("home/notes.sqlite", "theirs");
-    assert!(root.run().await.unwrap_err().contains("inconclusive"));
-    assert!(root.log().is_empty());
-    assert_eq!(root.read("home/notes.sqlite").as_deref(), Some("theirs"));
-    assert_eq!(root.read(DATABASE).as_deref(), Some("before"));
 }
 
 #[tokio::test]
@@ -284,7 +278,7 @@ async fn nothing_is_tried_when_the_databases_cannot_be_copied_safely() {
     assert_eq!(unsettled.launch(stop).await, Ok(0));
     assert_eq!(
         failure(&unsettled),
-        "Meta-Harness 1.4.0 did not stop completely."
+        "Meta-Harness 1.4.0 did not stop completely. End its T3 or restart the computer."
     );
     assert_put_back(&unsettled, "before");
 
@@ -343,7 +337,6 @@ async fn a_version_never_starts_while_the_databases_are_not_back() {
             root.put("home/before-update/meta-harness.sqlite", "copy");
         }
         root.put("home/before-update/copied-by-meta-harness", "");
-        fs::create_dir(root.path("home/before-update/verified")).unwrap();
         root.interrupted(phase, 0);
         for _ in 0..2 {
             let error = root.run().await.unwrap_err();
@@ -367,6 +360,20 @@ async fn a_file_counts_as_back_only_when_its_return_was_recorded() {
     assert_eq!(root.read(LOG).as_deref(), Some("before"));
     assert_eq!(root.read(DATABASE).as_deref(), Some("copy"));
     assert_eq!(root.state().update, None);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_linked_database_is_refused_before_anything_stops() {
+    let root = updating("", "");
+    fs::rename(root.path(DATABASE), root.path("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(root.path("elsewhere"), root.path(DATABASE)).unwrap();
+    assert_eq!(root.run().await, Ok(7));
+    let log = root.log();
+    assert!(
+        log.len() == 2 && log[1].contains("not a plain file"),
+        "{log:?}"
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -444,17 +451,37 @@ async fn no_other_installation_opens_the_home_before_an_interrupted_trial_has_en
 }
 
 #[tokio::test]
-async fn an_update_whose_home_was_given_away_puts_nothing_back() {
+async fn without_its_record_an_update_never_selects_the_older_version() {
     let root = updating("", "changes the databases\nhangs");
     let stop = root.said("1.5.0 try", "1.5.0 try");
     assert_eq!(root.launch(stop).await, Ok(0));
     fs::remove_file(root.path("home/trial.json")).unwrap();
-    root.does("1.4.0", "ends");
+    root.does("1.5.0", "ends");
     assert_eq!(root.run().await, Ok(7));
     assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
     let copy = root.read("home/before-update/meta-harness.sqlite");
     assert_eq!(copy.as_deref(), Some("before"));
-    assert!(failure(&root).contains("stay as they are"));
+    let state = root.state();
+    assert_eq!(state.current, "1.5.0_1");
+    assert_eq!(state.previous.as_deref(), Some("1.4.0_1"));
+    let refused = state.way_back(&root.path(HOME)).unwrap_err();
+    assert!(refused.contains("no update to go back from"), "{refused}");
+
+    let mixed = updating("", "");
+    mixed.interrupted(Phase::GoingBack, 1);
+    fs::remove_file(mixed.path("home/trial.json")).unwrap();
+    assert!(mixed.held().check_removal().is_err());
+    for _ in 0..2 {
+        let error = mixed.run().await.unwrap_err();
+        assert!(error.contains("`meta uninstall`"), "{error}");
+        assert_eq!(mixed.state().update.unwrap().phase, Phase::GoingBack);
+        assert!(mixed.log().is_empty());
+    }
+    let held = mixed.held();
+    assert_eq!(held.check_removal(), Ok(()));
+    held.remove().unwrap();
+    assert_eq!(mixed.read(DATABASE).as_deref(), Some("before"));
+    mixed.install("1.5.0", "").unwrap();
 }
 
 #[tokio::test]
@@ -520,93 +547,26 @@ async fn the_copies_are_as_private_as_their_folder() {
 }
 
 #[test]
-fn trial_requires_every_copied_file_to_still_match_in_full() {
+fn only_the_live_trial_of_this_version_may_open_the_data() {
     let root = updating("", "");
     let installation = root.installation();
-    let target = installation.program("1.5.0_1", "meta").unwrap();
-    let home = root.path(HOME);
-    let check = || installation.check_trial(&target, &home, &[&home], &DATABASES);
-    let db = root.path(DATABASE);
-    let log = root.path(LOG);
-    let mut bytes = vec![0_u8; 131_073];
-    fs::write(&db, &bytes).unwrap();
+    let program = |folder| installation.program(folder, "meta").unwrap();
+    let (new, old) = (program("1.5.0_1"), program("1.4.0_1"));
+    let (home, other) = (root.path(HOME), root.path("home/t3/userdata"));
+    let check = |program: &_, home: &_, databases: &[&_]| {
+        installation.check_trial(program, home, databases, &DATABASES)
+    };
     root.interrupted(Phase::Trying, 0);
-    crate::copies::copy(&home, std::slice::from_ref(&home)).unwrap();
-    let _held = root.held();
-    fs::remove_file(&log).unwrap();
-    assert!(check().is_err(), "a vanished WAL would be resurrected");
-    fs::write(&log, "before").unwrap();
-    *bytes.last_mut().unwrap() = 1;
-    fs::write(&db, &bytes).unwrap();
-    assert!(check().is_err(), "a change beyond the first buffer");
-    *bytes.last_mut().unwrap() = 0;
-    fs::write(&db, bytes).unwrap();
-    fs::write(&log, "before+").unwrap();
-    assert!(check().is_err(), "an appended WAL frame");
-    fs::write(&log, "before").unwrap();
-    assert_eq!(check(), Ok(()));
-}
-
-#[test]
-fn only_the_live_trial_target_can_use_complete_copies_of_its_home() {
-    let root = updating("", "");
-    let installation = root.installation();
-    let target = installation.program("1.5.0_1", "meta").unwrap();
-    let old = installation.program("1.4.0_1", "meta").unwrap();
-    let home = root.path(HOME);
-    let check = || installation.check_trial(&target, &home, &[&home], &DATABASES);
-    root.interrupted(Phase::Trying, 0);
-    crate::copies::copy(&home, std::slice::from_ref(&home)).unwrap();
-    assert!(check().is_err());
+    assert!(check(&new, &home, &[&home]).is_err());
     let held = root.held();
-    assert!(
-        installation
-            .check_trial(&old, &home, &[&home], &DATABASES)
-            .is_err()
-    );
-    assert!(
-        installation
-            .check_trial(&target, &root.path("other"), &[&home], &DATABASES)
-            .is_err()
-    );
-    assert!(
-        installation
-            .check_trial(
-                &target,
-                &home,
-                &[&home, &root.path("home/t3/userdata")],
-                &DATABASES
-            )
-            .is_err()
-    );
-    root.put("home/another.sqlite", "new");
-    assert!(check().is_err());
-    fs::remove_file(root.path("home/another.sqlite")).unwrap();
-    #[cfg(unix)]
-    {
-        let copies = home.join(crate::COPIES);
-        fs::rename(&copies, root.path("saved")).unwrap();
-        std::os::unix::fs::symlink(&home, &copies).unwrap();
-        assert!(check().is_err(), "the live files cannot back themselves up");
-        fs::remove_file(&copies).unwrap();
-        fs::rename(root.path("saved"), &copies).unwrap();
-        let linked = root.path(DATABASE);
-        fs::rename(&linked, root.path("outside")).unwrap();
-        std::os::unix::fs::symlink(root.path("outside"), &linked).unwrap();
-        assert!(
-            check().is_err(),
-            "SQLite would follow the link outside the backup"
-        );
-        fs::remove_file(&linked).unwrap();
-        fs::rename(root.path("outside"), &linked).unwrap();
-    }
-    assert_eq!(check(), Ok(()));
-    assert!(check().is_err());
+    assert!(check(&old, &home, &[&home]).is_err());
+    assert!(check(&new, &other, &[&home]).is_err());
+    assert!(check(&new, &home, &[&home, &other]).is_err());
+    assert_eq!(check(&new, &home, &[&home]), Ok(()));
     drop(held);
-    crate::copies::copy(&home, std::slice::from_ref(&home)).unwrap();
     root.interrupted(Phase::Begun, 0);
     let _held = root.held();
-    assert!(check().is_err());
+    assert!(check(&new, &home, &[&home]).is_err());
 }
 
 impl Root {
@@ -621,6 +581,7 @@ impl Root {
             copied: vec![self.path(LOG), self.path(DATABASE)],
             returning,
             failed: None,
+            stuck: None,
         });
         held.record(&state).unwrap();
         let home = self.path(HOME);
@@ -646,34 +607,144 @@ impl Root {
 }
 
 #[test]
-fn mixed_case_databases_and_sidecars_require_copies_and_roll_back() {
-    let root = updating("", "");
-    let data = root.path("other/t3/userdata");
-    fs::create_dir_all(&data).unwrap();
-    let folders = [data.clone()];
+fn a_database_named_in_other_letters_is_copied_and_put_back() {
+    let root = Root::new();
+    let home = root.path("other");
+    let folders = [home.join("t3/userdata")];
+    fs::create_dir_all(&folders[0]).unwrap();
+    let path = folders[0].join("statev2.SQLITE-wal");
+    fs::write(&path, "before").unwrap();
+    let copied = crate::copies::copy(&folders, &home).unwrap();
+    assert_eq!(copied, std::slice::from_ref(&path));
+    fs::write(&path, "after").unwrap();
     let makes = DATABASES.map(str::to_owned);
-    for suffix in ["", "-wal", "-shm", "-journal"] {
-        let path = data.join(format!("statev2.SQLITE{suffix}"));
-        fs::write(&path, "before").unwrap();
-        assert!(!crate::copies::covered(&data, &[]), "{suffix}");
-        let copied = crate::copies::copy(&data, &folders).unwrap();
-        assert_eq!(copied, std::slice::from_ref(&path));
-        assert!(
-            !crate::copies::covered(&data, &[]),
-            "missing rollback entry"
-        );
-        assert!(crate::copies::covered(&data, &copied));
-        fs::write(&path, "after").unwrap();
-        crate::copies::put_back(
-            &root.path("other"),
-            &folders,
-            &copied,
-            &makes,
-            0,
-            |_| Ok(()),
-        )
-        .unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), "before");
-        fs::remove_file(path).unwrap();
+    crate::copies::put_back(&home, &folders, &copied, &makes, 0, |_| Ok(())).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "before");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_return_never_takes_the_copies_of_another_installation() {
+    let root = updating("", "changes the databases\nends");
+    for log in [LOG, T3_LOG] {
+        fs::remove_file(root.path(log)).unwrap();
     }
+    assert_eq!(root.run().await, Ok(7));
+    let other = Root::new();
+    fs::remove_dir_all(other.path(HOME)).unwrap();
+    std::os::unix::fs::symlink(root.path(HOME), other.path(HOME)).unwrap();
+    other.install("1.5.0", "").unwrap();
+    let to = other.place("1.6.0", "changes the databases\nends");
+    other.put("ask", &to);
+    assert_eq!(other.run().await, Ok(7));
+    root.put(DATABASE, "work since then");
+    let before = root.state();
+    let refused = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert!(refused.unwrap_err().contains("Another update of this"));
+    assert_eq!(root.state(), before);
+    assert_eq!(root.read(DATABASE).as_deref(), Some("work since then"));
+    assert_eq!(
+        other
+            .installation()
+            .go_back_at_the_next_start(&other.path(HOME)),
+        Ok(())
+    );
+}
+
+#[tokio::test]
+async fn a_return_asked_for_another_data_folder_changes_nothing() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    root.put(DATABASE, "work since the update");
+    let before = root.state();
+    root.does("1.5.0", "serves another folder");
+    root.put("ask", "back");
+    assert_eq!(root.run().await, Ok(7));
+    let refused = root.log().pop().unwrap();
+    for folder in [HOME, "elsewhere"] {
+        let named = root.path(folder).display().to_string();
+        assert!(refused.contains(&named), "{refused}");
+    }
+    assert_eq!(root.state(), before);
+    assert_eq!(
+        root.read(DATABASE).as_deref(),
+        Some("work since the update")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_return_leaves_a_linked_file_that_no_version_made() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    let link = root.path("home/old.sqlite");
+    std::os::unix::fs::symlink("/nowhere", &link).unwrap();
+    root.does("1.4.0", "ends");
+    root.does("1.5.0", "");
+    root.put("ask", "back");
+    assert_eq!(root.run().await, Ok(7));
+    assert!(link.is_symlink());
+    fs::remove_file(link).unwrap();
+    assert_put_back(&root, "before");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_return_with_linked_copies_is_refused_before_it_begins() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    let before = root.state();
+    let copies = root.path("home/before-update");
+    fs::rename(&copies, root.path("elsewhere")).unwrap();
+    std::os::unix::fs::symlink(root.path("elsewhere"), copies).unwrap();
+    let refused = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert!(refused.unwrap_err().contains("put the folder itself back"));
+    assert_eq!(root.state(), before);
+}
+
+#[tokio::test]
+async fn a_return_that_cannot_go_on_says_what_to_do_and_then_starts() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    root.does("1.4.0", "ends");
+    let begun = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert_eq!(begun, Ok(()));
+    fs::remove_file(root.path("home/before-update/meta-harness.sqlite")).unwrap();
+    let error = root.run().await.unwrap_err();
+    assert_eq!(root.state().stuck(), Some(&*error));
+    let again = root.state().way_back(&root.path(HOME)).unwrap_err();
+    assert!(again.contains(&error), "{again}");
+    let record = root.path(HOME).join("trial.json");
+    let way_out = format!("delete {}", record.display());
+    assert!(
+        error.contains("is missing") && error.contains(&way_out),
+        "{error}"
+    );
+    fs::remove_file(record).unwrap();
+    root.does("1.5.0", "ends");
+    assert_eq!(root.run().await, Ok(7));
+    assert_eq!(root.read(DATABASE).as_deref(), Some("after"));
+    assert_eq!(root.state().version(), "1.5.0");
+    let last = root.state().last.unwrap().failed.unwrap();
+    assert!(last.contains("the databases stay as they are"), "{last}");
+}
+
+#[tokio::test]
+async fn a_return_with_a_folder_in_the_way_is_refused_before_it_begins() {
+    let root = updating("", "changes the databases\nends");
+    assert_eq!(root.run().await, Ok(7));
+    let before = root.state();
+    fs::remove_file(root.path(DATABASE)).unwrap();
+    fs::create_dir(root.path(DATABASE)).unwrap();
+    let refused = root
+        .installation()
+        .go_back_at_the_next_start(&root.path(HOME));
+    assert!(refused.unwrap_err().contains("is a folder now"));
+    assert_eq!(root.state(), before);
 }

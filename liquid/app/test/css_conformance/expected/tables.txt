@@ -3068,3 +3068,95 @@ div.page 0 0 400 96
    tr 2 54 74 40
     td.tiny 2 54 20 40 | 2 69 20 20
     td.down 24 54 20 40 | 24 69 20 20
+=== parts-that-hide 0e115b63
+# 400 at=500
+div.page 0 4 400 114
+ table 4 4 72 38
+  colgroup 8 8 20 30
+   col 8 8 20 30
+   col.wide.gone -
+  thead.gone -
+   tr -
+    td -
+  tbody 8 8 64 30
+   tr 8 8 64 30
+    td 8 8 20 30 | 8 13 20 20
+    td 32 8 40 30 | 32 13 40 20
+ table.joint 4 46 160 72
+  tbody 6 48 156 68
+   tr 6 48 156 34
+    td 6 48 64 68 | 8 72 60 20
+    td.gone -
+    td 70 48 44 34 | 72 55 40 20
+   tr.gone -
+    td -
+   tr 6 82 156 34
+    td 70 82 44 34 | 72 89 20 20
+    td 114 82 24 34 | 116 89 20 20
+    td 138 82 24 34 | 140 89 20 20
+:
+2x fff
+1x fff*2 0a0*5 fff 0a0*10
+5x fff - 000*5 - 000*10
+1x fff*2 0a0*5 fff 0a0*10
+1x fff*2 -*5 fff -*10
+1x fff
+1x fff -*28
+1x fff f00 -*15 f00 -*10 f00
+1x fff f00 0a0*15 -*11 f00
+3x fff f00 0a0*15 - 000*10 f00
+1x fff f00 -*16 000*10 f00
+1x fff - 000*15 -*11 f00
+1x fff - 000*15 f00 0a0*10 f00
+1x fff - 000*15 f00*24
+1x fff - 000*15 f00 0a0*10 f00 0a0*5 f00 0a0*5 f00
+1x fff - 000*15 - 000*5 0a0*5 - 000*5 - 000*5 f00
+4x fff f00 0a0*15 - 000*5 0a0*5 - 000*5 - 000*5 f00
+1x fff f00 0a0*15 f00 0a0*10 f00 0a0*5 f00 0a0*5 f00
+1x fff f00 -*15 f00 -*10 f00 -*5 f00 -*5 f00
+1x fff -*40
+# 400 2x at=500
+div.page 0 4 400 114
+ table 4 4 72 38
+  colgroup 8 8 20 30
+   col 8 8 20 30
+   col.wide.gone -
+  thead.gone -
+   tr -
+    td -
+  tbody 8 8 64 30
+   tr 8 8 64 30
+    td 8 8 20 30 | 8 13 20 20
+    td 32 8 40 30 | 32 13 40 20
+ table.joint 4 46 160 72
+  tbody 6 48 156 68
+   tr 6 48 156 34
+    td 6 48 64 68 | 8 72 60 20
+    td.gone -
+    td 70 48 44 34 | 72 55 40 20
+   tr.gone -
+    td -
+   tr 6 82 156 34
+    td 70 82 44 34 | 72 89 20 20
+    td 114 82 24 34 | 116 89 20 20
+    td 138 82 24 34 | 140 89 20 20
+:
+2x fff
+1x fff*2 0a0*5 fff 0a0*10
+5x fff*2 000*5 fff 000*10
+1x fff*2 0a0*5 fff 0a0*10
+1x fff*2 -*5 fff -*10
+1x fff
+1x fff -*28
+1x fff f00 -*15 f00 -*10 f00
+1x fff f00 0a0*15 f00 -*10 f00
+4x fff f00 0a0*15 f00 000*10 f00
+1x fff f00 000*15 f00 000*10 f00
+1x fff f00 000*15 f00 0a0*10 f00
+1x fff f00 000*15 f00*24
+1x fff f00 000*15 f00 0a0*10 f00 0a0*5 f00 0a0*5 f00
+1x fff f00 000*15 f00 000*5 0a0*5 f00 000*5 f00 000*5 f00
+4x fff f00 0a0*15 f00 000*5 0a0*5 f00 000*5 f00 000*5 f00
+1x fff f00 0a0*15 f00 0a0*10 f00 0a0*5 f00 0a0*5 f00
+1x fff f00 -*15 f00 -*10 f00 -*5 f00 -*5 f00
+1x fff -*40

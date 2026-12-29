@@ -46,6 +46,8 @@ mod queue;
 #[cfg(unix)]
 mod relay;
 mod release;
+#[cfg(unix)]
+mod release_source;
 mod remote;
 mod repositories;
 mod repository;

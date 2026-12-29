@@ -6,10 +6,10 @@ import 'css_motion.dart';
 import 'css_svg_shape.dart';
 import 'css_value.dart';
 
-typedef Matches = List<(Box, Box)>;
+typedef Matches = ({List<(Box, Box)> pairs, List<Box> moved});
 
 Matches matchesOf(Box old, Box next) {
-  final made = <(Box, Box)>[];
+  final (made, moved) = (<(Box, Box)>[], <Box>[]);
   final taken = Set<Box>.identity();
   Object? number(Box box) => box.props['key'];
   late final elsewhere = {
@@ -30,8 +30,11 @@ Matches matchesOf(Box old, Box next) {
       final beside = {for (final box in old) name(box): box};
       counts.clear();
       for (final box in next) {
-        final found = beside[name(box)] ?? elsewhere[(box.tag, number(box))];
-        match(found != null && taken.add(found) ? found : null, box);
+        final near = beside[name(box)];
+        final found = near ?? elsewhere[(box.tag, number(box))];
+        final free = found != null && taken.add(found);
+        if (free && near == null) moved.add(found);
+        match(free ? found : null, box);
       }
     }
 
@@ -41,11 +44,11 @@ Matches matchesOf(Box old, Box next) {
   }
 
   match(old, next);
-  return made;
+  return (pairs: made, moved: moved);
 }
 
 void adopt(Matches matches, double now) {
-  for (final (old, next) in matches) {
+  for (final (old, next) in matches.pairs) {
     if (!identical(old, next)) _adopt(old, next, now);
   }
 }
@@ -77,8 +80,9 @@ void _adopt(Box old, Box next, double now) {
 }
 
 bool keeps(Matches matches, Set<Box> reused) {
+  if (matches.moved.any((old) => old.chain.any(reused.contains))) return false;
   var found = 0;
-  for (final (old, next) in matches) {
+  for (final (old, next) in matches.pairs) {
     if (identical(old, next)) {
       found++;
     } else if (reused.contains(old) || reused.contains(next)) {

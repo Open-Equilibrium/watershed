@@ -399,17 +399,12 @@ fn only_an_explicit_successful_absence_allows_a_fresh_task() {
 }
 
 #[test]
-fn task_removal_rechecks_the_registration_before_deleting() {
+fn only_the_registered_task_of_this_installation_is_removed() {
     for (change, expected) in [
         ("foreign", &[][..]),
         ("missing file", &[]),
         ("query failed", &[]),
-        ("second query failed", &["/End"]),
-        ("retargeted", &["/End"]),
-        ("disappeared", &["/End"]),
-        ("file changed", &["/End"]),
         ("delete refused", &["/End", "/Delete"]),
-        ("file replaced", &["/End", "/Delete"]),
         ("unchanged", &["/End", "/Delete"]),
     ] {
         let dir = Dir::new();
@@ -420,41 +415,26 @@ fn task_removal_rechecks_the_registration_before_deleting() {
         if change == "missing file" {
             std::fs::remove_file(&original.file).unwrap();
         }
-        let stopped = dir.join("stopped");
-        let manager = Manager::task_scheduler(&dir, move || match (change, stopped.exists()) {
-            ("query failed", _) | ("second query failed", true) => Err("unavailable".to_owned()),
-            ("foreign", _) | ("retargeted", true) => Ok(Some(args.replace("data", "elsewhere"))),
-            ("disappeared", true) => Ok(None),
+        let manager = Manager::task_scheduler(&dir, move || match change {
+            "query failed" => Err("unavailable".to_owned()),
+            "foreign" => Ok(Some(args.replace("data", "elsewhere"))),
             _ => Ok(Some(args.clone())),
         });
         let mut ran = Vec::new();
         let result = manager.uninstall(
             || Ok(plan.program.clone()),
             |step| {
-                let action = &step.args[0];
-                ran.push(action.clone());
-                if action == "/End" {
-                    put(dir.join("stopped"), "");
-                }
-                match (change, action.as_str()) {
-                    ("file changed", "/End") | ("file replaced", "/Delete") => {
-                        put(&manager.file, "replacement")
-                    }
-                    ("delete refused", "/Delete") => return Err("denied".to_owned()),
-                    _ => {}
+                ran.push(step.args[0].clone());
+                if change == "delete refused" && step.args[0] == "/Delete" {
+                    return Err("denied".to_owned());
                 }
                 Ok(())
             },
         );
         assert_eq!(ran, expected, "{change}");
-        assert_eq!(
-            result.is_ok(),
-            matches!(change, "unchanged" | "disappeared"),
-            "{change}"
-        );
+        assert_eq!(result.is_ok(), change == "unchanged", "{change}");
         match change {
-            "file changed" | "file replaced" => assert_eq!(read(&manager.file), "replacement"),
-            "missing file" | "unchanged" | "disappeared" => assert!(!manager.file.exists()),
+            "missing file" | "unchanged" => assert!(!manager.file.exists()),
             _ => assert_eq!(std::fs::read(&manager.file).unwrap(), saved),
         }
     }

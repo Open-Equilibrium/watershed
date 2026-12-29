@@ -25,6 +25,7 @@ import 'css_stacking.dart';
 import 'css_style.dart';
 import 'css_svg.dart';
 import 'css_svg_shape.dart';
+import 'css_table.dart';
 import 'css_timeline.dart';
 import 'css_tree.dart';
 import 'css_value.dart';
@@ -46,6 +47,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   var _strays = false;
   List<Box> movers = [];
   final _unboxed = <Box>[];
+  final _turned = <TableGrid>{};
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
   List<Box> containers = [];
@@ -94,7 +96,8 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     ];
     kept.reused.clear();
     var next = boxesOf(tree, styles, kept);
-    Matches matched() => old == null ? [] : matchesOf(old, next);
+    Matches matched() =>
+        old == null ? (pairs: [], moved: []) : matchesOf(old, next);
     var matches = matched();
     var anew = old != null && !keeps(matches, kept.reused);
     if (anew) {
@@ -128,10 +131,20 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     kept.hold(all);
     final numbers = numbersOf(tree);
     for (final box in all) {
+      if (box.unboxed.isEmpty) continue;
+      for (final bare in box.unboxed) {
+        bare.id = numbers[bare.origin];
+        _move(bare..direct = []);
+        if (bare.parent!.tag == unboxedTag) bare.parent!.direct.add(bare);
+        _unboxed.add(bare);
+      }
+    }
+    for (final box in all) {
       box.id = numbers[box.origin];
       final before = box.style;
       _move(box);
-      if (box.unboxed.isNotEmpty) _unboxed.addAll(box.unboxed);
+      if (before.hidden != box.style.hidden) _turn(box);
+      box.through?.direct.add(box);
       anew |=
           !identical(before, box.style) &&
           (!same(before.layout, box.style.layout) ||
@@ -147,10 +160,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           const {'fixed', 'sticky'}.contains(box.base.position) ||
           box.base.list('background-attachment').contains('fixed');
     }
-    for (final box in _unboxed) {
-      box.id = numbers[box.origin];
-      _move(box);
-    }
+    _reseat();
     arrange(next);
     if (_strays || _straying) _handDown();
     if (anew) {
@@ -210,26 +220,33 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     if (box.glide == null &&
         style.list('animation-name').isEmpty &&
         style.list('transition-property').isEmpty) {
-      box
-        ..motion = null
-        ..style = style;
-      return;
+      box.motion = null;
+    } else {
+      movers.add(box);
+      box.motion ??= Motion();
+      if (style.list('animation-timeline').any((held) => held is List)) {
+        _followers.add(box);
+      }
     }
-    movers.add(box);
-    box.motion ??= Motion();
-    if (style.list('animation-timeline').any((held) => held is List)) {
-      _followers.add(box);
-    }
-    box.style = _next(box);
+    box.style = _styleOf(box);
   }
 
-  CssStyle _next(Box box, [Along? along]) => box.motion!.sample(
-    box.base,
-    now,
-    still: still,
-    along: along,
-    given: box.given,
-  );
+  CssStyle _styleOf(Box box, [Along? along]) {
+    final style = switch (box.motion) {
+      final motion? => motion.sample(
+        box.base,
+        now,
+        still: still,
+        along: along,
+        given: box.given,
+      ),
+      null when box.tag == wordsTag => box.through!.style.bare,
+      null => box.base,
+    };
+    final around = box.tag == unboxedTag ? box.parent! : box.through;
+    final inside = around?.tag == unboxedTag && around!.style.hidden;
+    return box.crowded || inside ? style.away : style;
+  }
 
   bool get _straying => movers.any((box) => box.lent != null);
 
@@ -239,15 +256,13 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       turned = false;
       for (final box in boxes) {
         final given = box.base.owns ? null : box.giver?.lent;
-        if (box.isText || given == box.given) continue;
+        if (box.isText || box.tag == wordsTag || given == box.given) continue;
         final seen = box.visible;
         box.given = given;
-        if (box.motion != null) box.style = _next(box);
+        if (box.motion != null) box.style = _styleOf(box);
         if (box.visible == seen) continue;
         turned = true;
-        if (box.tag == unboxedTag) continue;
-        _hiding = true;
-        _blot(box);
+        _shift(box);
       }
     }
     _strays = _straying;
@@ -283,14 +298,17 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
 
   void _sample(List<Box> movers) {
     var (arranged, handed) = (false, false);
-    for (final box in movers) {
+    void show(Box box, [Along? along]) {
       final (before, seen) = (box.style, box.visible);
-      final next = _next(box, _along(box));
-      if (identical(before, next)) continue;
+      final next = _styleOf(box, along);
+      if (identical(before, next)) return;
       box.style = next;
       final shifted = box.visible != seen;
       handed |= shifted;
-      if (box.tag == unboxedTag) continue;
+      if (box.tag == unboxedTag) {
+        if (shifted) _shift(box);
+        return box.direct.forEach(show);
+      }
       final turned = before.hidden != next.hidden;
       _hiding |= turned || shifted;
       for (final child in box.children) {
@@ -301,13 +319,18 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           before.stacks != next.stacks ||
           before.z != next.z ||
           before.positioned != next.positioned;
-      final touched = box.motion!.touched;
+      final touched = box.motion?.touched ?? const {};
       final deep =
-          touched.isEmpty || touched.any((name) => !compositing.contains(name));
+          turned ||
+          touched.isEmpty ||
+          touched.any((name) => !compositing.contains(name));
       if (deep || box.shape) _blot(box);
       if (deep && !box.shape && !same(before.layout, next.layout)) {
         if (box.flat || box.atomic && turned) {
-          _linesOf(box).forEach(_unword);
+          for (final line in _linesOf(box)) {
+            _unword(line);
+            line.layout?.restyle(line);
+          }
           for (final inner in turned ? root!.all : const <Box>[]) {
             if (inner.within(box)) inner.layout?.restyle(inner);
           }
@@ -319,11 +342,53 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           _unsettle(box);
           relayout = true;
         }
+        if (turned) _turn(box);
       }
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
+
+    for (final box in movers) {
+      show(box, _along(box));
+    }
+    _reseat();
     if (handed) _handDown();
     if (arranged) arrange(root!);
+  }
+
+  void _shift(Box box) {
+    _hiding = true;
+    if (box.tag != unboxedTag) return _blot(box);
+    box.direct.where((inner) => inner.tag == wordsTag).forEach(_blot);
+  }
+
+  void _turn(Box box) {
+    if (!isTablePart(box.base)) return;
+    final around = box.chain.skipWhile((up) => isTablePart(up.base));
+    if (around.firstOrNull?.grid case final grid?) _turned.add(grid);
+  }
+
+  void _reseat() {
+    for (final grid in _turned) {
+      for (final box in grid.crowd) {
+        box
+          ..crowded = false
+          ..style = _styleOf(box);
+      }
+      grid.seat();
+      for (final box in grid.crowd) {
+        box.style = box.style.away;
+      }
+      for (final box in [
+        grid.table,
+        for (final cell in grid.cells) cell.box,
+        ...grid.crowd,
+      ]) {
+        box.layout?.restyle(box);
+      }
+      _unsettle(grid.table);
+      relayout = true;
+    }
+    _turned.clear();
   }
 
   void _blot(Box box) {
