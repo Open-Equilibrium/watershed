@@ -1,32 +1,25 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::{
-    LAUNCHER, NEW_LAUNCHER, NEXT_PROGRAM, PROGRAMS, TEMPORARY, could_not_remove, is_free,
-    read_program, remove,
+    LAUNCHER, NEW_LAUNCHER, NEXT_PROGRAM, PROGRAMS, TEMPORARY, could_not_remove, read_program,
+    remove,
 };
-use crate::files::{Step, create_folders, rename_durably, unless_missing, write_durably};
+use crate::files::{Step, create_folders, rename_durably, unless_missing, write_record};
 use crate::installation::{Held, Installation, STATE, State};
 
 impl Held {
     pub(crate) fn check_programs(&self) -> Result<Checked, String> {
         let (before, state) = self.installation.settled_file()?;
         let versions = self.installation.versions();
-        let mut leftovers = Vec::new();
-        for path in TEMPORARY.map(|name| versions.join(name)) {
-            if let Some(bytes) = read_program(&path)? {
-                leftovers.push((path, bytes));
-            }
-        }
         let checked = Checked {
-            leftovers,
             before,
             state,
             owner: read_program(&versions.join(LAUNCHER))?,
             pending: read_program(&versions.join(NEW_LAUNCHER))?,
         };
         for program in PROGRAMS.map(|name| self.installation.beside_launcher(name)) {
-            if !checked.publication(&self.installation).owns(&program)? {
+            if !self.owns(&program)? {
                 return Err(format!(
                     "Meta-Harness did not install {}, so nothing was changed. Move it elsewhere \
                      or pass another --prefix.",
@@ -38,30 +31,14 @@ impl Held {
     }
 }
 
-const CHANGED: &str = "The installation changed during publication.";
-
 pub(crate) struct Checked {
     pub(crate) before: State,
-    leftovers: Vec<(PathBuf, Vec<u8>)>,
     state: Option<Vec<u8>>,
     pub(crate) owner: Option<Vec<u8>>,
     pending: Option<Vec<u8>>,
 }
 
 impl Checked {
-    fn publication<'a>(&'a self, installation: &'a Installation) -> Publication<'a> {
-        Publication {
-            installation,
-            state: self.state.as_deref(),
-            owner: self.owner.as_deref(),
-            pending: self.pending.as_deref(),
-        }
-    }
-
-    pub(crate) fn verify(&self, installation: &Installation) -> Result<(), String> {
-        self.publication(installation).verify()
-    }
-
     pub(crate) fn finish_interrupted(&self, installation: &Installation) -> Result<bool, String> {
         let interrupted = self.state.is_some() && self.pending.is_some();
         if interrupted {
@@ -70,16 +47,23 @@ impl Checked {
         Ok(interrupted)
     }
 
-    fn recover<'a>(&'a self, installation: &'a Installation) -> Result<Publication<'a>, String> {
-        let initial = self.publication(installation);
-        initial.verify()?;
-        for (path, bytes) in &self.leftovers {
-            if !matches_record(path, Some(bytes))? {
-                return Err(CHANGED.to_owned());
+    fn recover(&self, installation: &Installation) -> Result<Option<&[u8]>, String> {
+        let owner = self.owner.as_deref();
+        for path in TEMPORARY.map(|name| installation.versions().join(name)) {
+            if path.is_file() {
+                remove(&path)?;
             }
-            remove(path)?;
         }
-        initial.recover()
+        let Some(pending) = self.pending.as_deref() else {
+            return Ok(owner);
+        };
+        if owner.is_some() && read_program(&installation.launcher())?.as_deref() != Some(pending) {
+            restore_programs(installation, owner)?;
+            return Ok(owner);
+        }
+        renew_programs(installation, NEW_LAUNCHER, pending)?;
+        own_programs(installation)?;
+        Ok(Some(pending))
     }
 
     pub(crate) fn place_programs(
@@ -88,264 +72,96 @@ impl Checked {
         incoming: &[u8],
         selection: &State,
     ) -> Result<(), String> {
-        let before = self.recover(installation)?;
-        let selection = serde_json::to_vec(selection).map_err(|e| e.to_string())?;
-        let mut published = None;
-        let Err(error) = before.publish(incoming, &selection, &mut published) else {
-            return Ok(());
+        let owner = self.recover(installation)?;
+        let publish = || {
+            let selection = serde_json::to_vec(selection).map_err(|e| e.to_string())?;
+            write(installation, NEW_LAUNCHER, incoming)?;
+            renew_programs(installation, NEW_LAUNCHER, incoming)?;
+            write(installation, STATE, &selection)?;
+            own_programs(installation)
         };
-        if let Some(current) = published
-            && let Err(failure) = current.restore(before)
-        {
-            return Err(format!(
-                "{error}. Could not restore the launchers: {failure}"
-            ));
-        }
-        Err(error)
-    }
-}
-
-#[derive(Clone, Copy)]
-struct Publication<'a> {
-    installation: &'a Installation,
-    state: Option<&'a [u8]>,
-    owner: Option<&'a [u8]>,
-    pending: Option<&'a [u8]>,
-}
-
-impl<'a> Publication<'a> {
-    fn verify(&self) -> Result<(), String> {
-        self.check_state()?;
-        self.check_ownership()
+        publish().map_err(|error: String| match self.restore(installation, owner) {
+            Ok(()) => error,
+            Err(failure) => format!("{error}. Could not restore the launchers: {failure}"),
+        })
     }
 
-    fn check_state(&self) -> Result<(), String> {
-        if !matches_record(&self.installation.versions().join(STATE), self.state)? {
-            return Err(CHANGED.to_owned());
-        }
-        Ok(())
-    }
-
-    fn check_ownership(&self) -> Result<(), String> {
-        let versions = self.installation.versions();
-        if !matches_record(&versions.join(LAUNCHER), self.owner)?
-            || !matches_record(&versions.join(NEW_LAUNCHER), self.pending)?
-        {
-            return Err(CHANGED.to_owned());
-        }
-        Ok(())
-    }
-
-    fn owns(&self, program: &Path) -> Result<bool, String> {
-        match read_program(program)? {
-            Some(bytes) => Ok([self.owner, self.pending].contains(&Some(bytes.as_slice()))),
-            None => is_free(program),
-        }
-    }
-
-    fn check_program(&self, program: &Path) -> Result<(), String> {
-        if !self.owns(program)? {
-            return Err(CHANGED.to_owned());
-        }
-        Ok(())
-    }
-
-    fn check_result(&self, expected: Option<&[u8]>) -> Result<(), String> {
-        self.check_state()?;
-        self.check_executables(expected)
-    }
-
-    fn check_executables(&self, expected: Option<&[u8]>) -> Result<(), String> {
-        for name in PROGRAMS {
-            let program = self.installation.beside_launcher(name);
-            if !matches_record(&program, expected)? || expected.is_some() && !runs_for_all(&program)
-            {
-                return Err(CHANGED.to_owned());
-            }
-        }
-        self.check_ownership()
-    }
-
-    fn recover(self) -> Result<Self, String> {
-        let Some(pending) = self.pending else {
-            return Ok(self);
-        };
-        if self.owner.is_none() || matches_record(&self.installation.launcher(), Some(pending))? {
-            self.renew_programs(NEW_LAUNCHER, pending)?;
-            self.finish_programs(|| {})?;
-            Ok(Self {
-                owner: Some(pending),
-                pending: None,
-                ..self
-            })
-        } else {
-            self.restore_programs()?;
-            Ok(Self {
-                pending: None,
-                ..self
-            })
-        }
-    }
-
-    fn publish(
-        self,
-        incoming: &'a [u8],
-        selection: &'a [u8],
-        published: &mut Option<Self>,
-    ) -> Result<(), String> {
-        let pending = Self {
-            pending: Some(incoming),
-            ..self
-        };
-        self.write(NEW_LAUNCHER, incoming, || *published = Some(pending))?;
-        pending.renew_programs(NEW_LAUNCHER, incoming)?;
-        let selected = Self {
-            state: Some(selection),
-            ..pending
-        };
-        pending.write(STATE, selection, || *published = Some(selected))?;
-        let committed = Self {
-            owner: Some(incoming),
-            pending: None,
-            ..selected
-        };
-        selected.finish_programs(|| *published = Some(committed))?;
-        committed.check_result(committed.owner)
-    }
-
-    fn write(&self, name: &str, bytes: &[u8], renamed: impl FnOnce()) -> Result<(), String> {
-        let path = self.installation.versions().join(name);
-        if !is_free(&path.with_extension("next"))? {
-            return Err(could_not_install(&path, &io::Error::other(CHANGED)));
-        }
-        let check = |next: &Path| {
-            if !matches_record(next, Some(bytes)).map_err(io::Error::other)? {
-                return Err(io::Error::other(CHANGED));
-            }
-            if name == STATE {
-                self.check_executables(self.pending)
-                    .and_then(|()| self.check_state())
-            } else {
-                self.verify()
-            }
-            .map_err(io::Error::other)
-        };
-        write_durably(&path, bytes, check, renamed).map_err(|e| could_not_install(&path, &e))
-    }
-
-    fn finish_programs(&self, renamed: impl FnOnce()) -> Result<(), String> {
-        let versions = self.installation.versions();
-        let new = versions.join(NEW_LAUNCHER);
-        self.check_result(self.pending)?;
-        rename_durably(&new, &versions.join(LAUNCHER), renamed)
-            .map_err(|e| could_not_install(&new, &e))
-    }
-
-    fn restore(mut self, before: Self) -> Result<(), String> {
-        for name in PROGRAMS {
-            self.check_program(&self.installation.beside_launcher(name))?;
-        }
-        self.verify()?;
-        let versions = self.installation.versions();
-        if self.pending.is_none() {
-            let old = versions.join(LAUNCHER);
+    fn restore(&self, installation: &Installation, owner: Option<&[u8]>) -> Result<(), String> {
+        let versions = installation.versions();
+        let launcher = versions.join(LAUNCHER);
+        if read_program(&launcher)?.as_deref() != owner {
             let new = versions.join(NEW_LAUNCHER);
-            rename_durably(&old, &new, || {}).map_err(|e| could_not_install(&new, &e))?;
-            self.pending = self.owner.take();
-            if let Some(bytes) = before.owner {
-                self.write(LAUNCHER, bytes, || {})?;
-                self.owner = Some(bytes);
+            rename_durably(&launcher, &new).map_err(|e| could_not_install(&new, &e))?;
+            if let Some(owner) = owner {
+                write(installation, LAUNCHER, owner)?;
             }
         }
-        if self.state != before.state {
-            if let Some(bytes) = before.state {
-                self.write(STATE, bytes, || {})?;
-            } else {
-                self.check_executables(self.pending)?;
-                self.check_state()?;
-                remove(&versions.join(STATE))?;
-            }
-            self.state = before.state;
-        }
-        self.restore_programs()
-    }
-
-    fn restore_programs(&self) -> Result<(), String> {
-        let versions = self.installation.versions();
-        if let Some(bytes) = self.owner {
-            self.renew_programs(LAUNCHER, bytes)?;
-        } else {
-            for name in PROGRAMS {
-                let program = self.installation.beside_launcher(name);
-                self.verify()?;
-                self.check_program(&program)?;
-                remove(&program)?;
-            }
-            let bin = self.installation.prefix().join("bin");
-            unless_missing(Step::Flush(&bin).take()).map_err(|e| could_not_remove(&bin, &e))?;
-        }
-        self.check_result(self.owner)?;
-        remove(&versions.join(NEW_LAUNCHER))?;
-        Step::Commit(&versions)
-            .take()
-            .map_err(|e| could_not_install(&versions, &e))
-    }
-
-    fn renew_programs(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
-        let noted = self.installation.versions().join(name);
-        for name in PROGRAMS {
-            let program = self.installation.beside_launcher(name);
-            self.renew(&noted, &program, bytes)
-                .map_err(|e| could_not_install(&program, &e))?;
-        }
-        Ok(())
-    }
-
-    fn renew(&self, noted: &Path, program: &Path, bytes: &[u8]) -> io::Result<()> {
-        if runs_for_all(program) && std::fs::read(program)? == bytes {
-            return Ok(());
-        }
-        let folder = program.parent().unwrap_or(program);
-        create_folders(folder)?;
-        let mut next = self.installation.versions().join(NEXT_PROGRAM);
-        if !is_free(&next).map_err(io::Error::other)? {
-            if !noted.ends_with(LAUNCHER) {
-                return Err(io::Error::other(CHANGED));
-            }
-            next = noted.with_extension("next");
-            if !is_free(&next).map_err(io::Error::other)? {
-                return Err(io::Error::other(CHANGED));
+        let state = versions.join(STATE);
+        if read_program(&state)? != self.state {
+            match &self.state {
+                Some(state) => write(installation, STATE, state)?,
+                None => remove(&state)?,
             }
         }
-        Step::Copy {
-            from: noted,
-            to: &next,
-        }
-        .take()?;
-        if !matches_record(&next, Some(bytes)).map_err(io::Error::other)? {
-            return Err(io::Error::other(CHANGED));
-        }
-        make_program(&next)?;
-        Step::Flush(&next).take()?;
-        if !matches_record(&next, Some(bytes)).map_err(io::Error::other)? || !runs_for_all(&next) {
-            return Err(io::Error::other(CHANGED));
-        }
-        self.verify().map_err(io::Error::other)?;
-        self.check_program(program).map_err(io::Error::other)?;
-        Step::Rename {
-            from: &next,
-            to: program,
-        }
-        .take()?;
-        Step::Flush(folder).take()
+        restore_programs(installation, owner)
     }
 }
 
-fn matches_record(path: &Path, expected: Option<&[u8]>) -> Result<bool, String> {
-    match expected {
-        Some(bytes) => Ok(read_program(path)?.as_deref() == Some(bytes)),
-        None => is_free(path),
+fn write(installation: &Installation, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let path = installation.versions().join(name);
+    write_record(&path, bytes).map_err(|e| could_not_install(&path, &e))
+}
+
+fn own_programs(installation: &Installation) -> Result<(), String> {
+    let new = installation.versions().join(NEW_LAUNCHER);
+    rename_durably(&new, &new.with_file_name(LAUNCHER)).map_err(|e| could_not_install(&new, &e))
+}
+
+fn restore_programs(installation: &Installation, owner: Option<&[u8]>) -> Result<(), String> {
+    let versions = installation.versions();
+    if let Some(owner) = owner {
+        renew_programs(installation, LAUNCHER, owner)?;
+    } else {
+        for name in PROGRAMS {
+            remove(&installation.beside_launcher(name))?;
+        }
+        let bin = installation.prefix().join("bin");
+        unless_missing(Step::Flush(&bin).take()).map_err(|e| could_not_remove(&bin, &e))?;
     }
+    remove(&versions.join(NEW_LAUNCHER))?;
+    Step::Commit(&versions)
+        .take()
+        .map_err(|e| could_not_install(&versions, &e))
+}
+
+fn renew_programs(installation: &Installation, noted: &str, bytes: &[u8]) -> Result<(), String> {
+    let noted = installation.versions().join(noted);
+    for program in PROGRAMS.map(|name| installation.beside_launcher(name)) {
+        renew(&noted, &program, bytes).map_err(|e| could_not_install(&program, &e))?;
+    }
+    Ok(())
+}
+
+fn renew(noted: &Path, program: &Path, bytes: &[u8]) -> io::Result<()> {
+    if runs_for_all(program) && std::fs::read(program)? == bytes {
+        return Ok(());
+    }
+    let folder = program.parent().unwrap_or(program);
+    create_folders(folder)?;
+    let next = noted.with_file_name(NEXT_PROGRAM);
+    Step::Copy {
+        from: noted,
+        to: &next,
+    }
+    .take()?;
+    make_program(&next)?;
+    Step::Flush(&next).take()?;
+    Step::Rename {
+        from: &next,
+        to: program,
+    }
+    .take()?;
+    Step::Flush(folder).take()
 }
 
 pub(crate) fn could_not_install(path: &Path, error: &io::Error) -> String {

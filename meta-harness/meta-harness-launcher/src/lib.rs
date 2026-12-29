@@ -13,7 +13,6 @@ pub use home::{check_home, open_home, release_home};
 pub use installation::{Held, Installation, LAUNCH, Outcome, State};
 pub use launcher::{Launcher, Limits};
 pub use message::{FromVersion, ToVersion};
-pub use programs::TaskPrograms;
 pub use versions::{Prepared, Staged, bundle_info};
 
 #[cfg(test)]

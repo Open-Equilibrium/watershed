@@ -368,7 +368,7 @@ impl Manager {
         let untouched = activated.is_err();
         let Err(mut error) = activated.and_then(|()| run_all(start, &mut run)) else {
             if let Some(next) = &self.next {
-                let _ = rename_durably(next, &self.file, || {});
+                let _ = rename_durably(next, &self.file);
             }
             return Ok(());
         };
@@ -418,7 +418,7 @@ impl Manager {
             return Ok(());
         };
         let settled = if self.registered_next()?.is_some() {
-            rename_durably(next, &self.file, || {})
+            rename_durably(next, &self.file)
         } else {
             std::fs::remove_file(next)
         };
@@ -470,69 +470,51 @@ impl Manager {
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<Vec<String>, String> {
         self.settle_next()?;
-        let task = if let Some(query) = &self.task {
-            let Some(saved) = self.read_service()? else {
-                if query()?.is_some() {
-                    return Err(MISMATCH.to_owned());
-                }
-                return Ok(Vec::new());
-            };
-            let args = self
-                .decode(&saved)
-                .and_then(|text| {
-                    let arguments = text
-                        .split_once("<Arguments>")?
-                        .1
-                        .split_once("</Arguments>")?
-                        .0;
-                    Some(unxml(arguments))
-                })
-                .ok_or("Could not read the saved login task.")?;
-            Some((query, args, launcher()?))
-        } else {
-            if let Some(program) = self.launcher()? {
-                task_at(&launcher()?, Some(program))?;
-            }
-            None
+        let live = self.task.as_ref().map(|query| query()).transpose()?;
+        let program = match &live {
+            None => self.launcher()?,
+            Some(live) => self.checked_task(live.clone().or(self.saved_arguments()?).as_deref())?,
         };
+        match program {
+            Some(program) => drop(task_at(&launcher()?, Some(program))?),
+            None if live.is_some() => return Ok(Vec::new()),
+            None => {}
+        }
         let stop = match &self.stop_without_file {
             Some(steps) if !self.file.exists() => steps,
+            _ if live == Some(None) => &Vec::new(),
             _ => &self.stop,
         };
         let mut failures = Vec::new();
         for step in stop {
-            if let Some((query, args, launcher)) = &task {
-                let registered = query()?;
-                task_at(launcher, self.checked_task(Some(args))?)?;
-                let Some(registered) = registered else { break };
-                if &registered != args {
-                    return Err(MISMATCH.to_owned());
+            let Err(failure) = run(step) else { continue };
+            if let Some(query) = &self.task
+                && step.args[0] == "/Delete"
+            {
+                let registered = query().map_err(|error| {
+                    format!("Could not confirm removal of the login task ({failure}): {error}")
+                })?;
+                if registered.is_some() {
+                    return Err(format!("The login task is still registered ({failure})."));
                 }
+            } else if !not_loaded(&failure) {
+                return Err(format!(
+                    "The login service could not be stopped ({failure}), so nothing was removed. Stop it, then run uninstall again."
+                ));
             }
-            if let Err(failure) = run(step) {
-                if let Some((query, _, _)) = &task
-                    && step.args[0] == "/Delete"
-                {
-                    let registered = query().map_err(|error| {
-                        format!("Could not confirm removal of the login task ({failure}): {error}")
-                    })?;
-                    if registered.is_some() {
-                        return Err(format!("The login task is still registered ({failure})."));
-                    }
-                } else if !not_loaded(&failure) {
-                    return Err(format!(
-                        "The login service could not be stopped ({failure}), so nothing was removed. Stop it, then run uninstall again."
-                    ));
-                }
-                failures.push(failure);
-            }
-        }
-        if let Some((_, args, _)) = &task {
-            self.checked_task(Some(args))?;
+            failures.push(failure);
         }
         ignore_missing(std::fs::remove_file(&self.file))
             .map_err(|e| format!("Could not remove {}: {e}", self.file.display()))?;
         Ok(failures)
+    }
+
+    fn saved_arguments(&self) -> Result<Option<String>, String> {
+        let saved = self.read_service()?.and_then(|bytes| self.decode(&bytes));
+        Ok(saved.and_then(|text| {
+            let (_, rest) = text.split_once("<Arguments>")?;
+            Some(unxml(rest.split_once("</Arguments>")?.0))
+        }))
     }
 }
 

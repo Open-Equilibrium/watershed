@@ -9,7 +9,7 @@ use crate::files::{
     remove_tree, rename_durably, there,
 };
 use crate::installation::{Held, Installation, Locked, State, program_in, version_of};
-use crate::programs::{Checked, TaskPrograms, could_not_install};
+use crate::programs::{Checked, could_not_install};
 
 const INSTALLING: &str = ".installing-";
 const REMOVING: &str = ".removing-";
@@ -64,7 +64,6 @@ impl Prepared<'_> {
         let lock = File::open(info).map_err(|e| e.to_string())?;
         let lock = Locked::exclusive(lock).map_err(|e| e.to_string())?;
         let program = installation.program(&folder, "meta")?;
-        self.checked.verify(installation)?;
         Ok((program, lock))
     }
 
@@ -72,11 +71,11 @@ impl Prepared<'_> {
         self.held.install_checked(self.bundle, &self.checked)
     }
 
-    pub fn task_programs(&mut self) -> Result<TaskPrograms, String> {
+    pub fn check_task_programs(&mut self) -> Result<(), String> {
         if self.checked.finish_interrupted(&self.held.installation)? {
             self.checked = self.held.check_install(self.bundle)?;
         }
-        self.held.installation.task_programs()
+        self.held.installation.check_task_programs()
     }
 }
 
@@ -271,18 +270,15 @@ impl Held {
                 .map_err(failed)?,
         );
         Step::CreateFolder(&place).take().map_err(failed)?;
-        let mut published = false;
-        let placed = copy_bundle(bundle, &place)
+        copy_bundle(bundle, &place)
             .map_err(failed)
             .and_then(|()| check_executables(&place))
             .and_then(|()| bundled_t3(&place))
-            .and_then(|_| {
-                rename_durably(&place, &versions.join(&folder), || published = true).map_err(failed)
-            });
-        if !published {
-            let _ = remove_tree(&place, BUNDLE_INFO);
-        }
-        placed.map(|()| folder)
+            .and_then(|_| rename_durably(&place, &versions.join(&folder)).map_err(failed))
+            .inspect_err(|_| {
+                let _ = remove_tree(&place, BUNDLE_INFO);
+            })?;
+        Ok(folder)
     }
 
     fn vacant(&self, version: &str) -> io::Result<String> {
@@ -307,7 +303,7 @@ impl Held {
         }
         let removing = self.vacant(&format!("{REMOVING}{}", version_of(name)))?;
         let removing = folder.with_file_name(removing);
-        rename_durably(folder, &removing, || {})?;
+        rename_durably(folder, &removing)?;
         remove_tree(&removing, BUNDLE_INFO)
     }
 

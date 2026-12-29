@@ -13,14 +13,8 @@ const NEW_LAUNCHER: &str = "launcher.new";
 const NEXT_PROGRAM: &str = ".program";
 const TEMPORARY: [&str; 3] = [NEXT_PROGRAM, "state.next", "launcher.next"];
 
-#[derive(PartialEq)]
-pub struct TaskPrograms {
-    launcher: Vec<u8>,
-    selected: Vec<u8>,
-}
-
 impl Installation {
-    pub fn task_programs(&self) -> Result<TaskPrograms, String> {
+    pub fn check_task_programs(&self) -> Result<(), String> {
         let versions = self.versions();
         let launcher = self.launcher();
         let liq = self.beside_launcher("liq");
@@ -46,10 +40,7 @@ impl Installation {
         {
             return Err(refused());
         }
-        Ok(TaskPrograms {
-            launcher,
-            selected: executable(&self.program(&state.current, "meta")?)?,
-        })
+        executable(&self.program(&state.current, "meta")?).map(drop)
     }
 }
 

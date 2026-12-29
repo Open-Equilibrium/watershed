@@ -225,11 +225,10 @@ fn install_with(
     let installation = Installation::at(prefix);
     let before = installation.state()?;
     let has_task = || login::task_at(&installation.launcher(), task()?);
-    let previous = if platform == "win32-x64" && has_task()? {
-        Some(prepared.task_programs()?)
-    } else {
-        None
-    };
+    let runs = platform == "win32-x64" && has_task()?;
+    if runs {
+        prepared.check_task_programs()?;
+    }
     let restart = |run: &mut _| {
         if !has_task()? {
             return Err("The previous login task is missing.".to_owned());
@@ -237,14 +236,14 @@ fn install_with(
         restart_task(run)
     };
     let check_previous = || {
-        if installation.state()? != before || Some(installation.task_programs()?) != previous {
+        if installation.state()? != before {
             return Err("The previous installation changed.".to_owned());
         }
+        installation.check_task_programs()?;
         check_homes(prefix, &homes()?)
     };
     let schtasks = Path::new("schtasks");
-    let ended = previous.is_some()
-        && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false);
+    let ended = runs && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false);
     let replaced = before.as_ref().map(|state| state.current.as_str());
     let staged = replaced.filter(|current| service && !current.is_empty());
     let installed = if staged.is_some() {

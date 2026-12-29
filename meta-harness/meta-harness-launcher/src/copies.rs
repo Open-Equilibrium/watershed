@@ -215,7 +215,7 @@ pub(crate) fn verify(home: &Path, folders: &[PathBuf], copied: &[PathBuf]) -> Re
         return Err("The databases changed during backup, so the trial was refused.".to_owned());
     }
     let copies = home.join(COPIES);
-    rename_durably(&copies.join(CHECKING), &copies.join(VERIFIED), || {})
+    rename_durably(&copies.join(CHECKING), &copies.join(VERIFIED))
         .map_err(|e| format!("Could not confirm the database backup: {e}"))
 }
 
@@ -228,7 +228,7 @@ pub(crate) fn cancel_unverified(home: &Path) -> Result<bool, String> {
         let checking = copies.join(CHECKING);
         let cancelled = copies.join(CANCELLED);
         if there(&checking)?.is_some() {
-            unless_missing(rename_durably(&checking, &cancelled, || {}))?;
+            unless_missing(rename_durably(&checking, &cancelled))?;
         }
         let marked = |path: &Path| -> io::Result<bool> {
             Ok(there(path)?.is_some_and(|kind| kind.is_dir()))
