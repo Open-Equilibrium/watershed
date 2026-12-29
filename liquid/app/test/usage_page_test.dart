@@ -13,9 +13,9 @@ import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
-import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
+import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'usage_kit.dart';
@@ -83,13 +83,11 @@ void main() {
     BridgeUsageSummary? followUp,
     List<BridgeProviderLimits> limits = const [],
     Map<String, Object> failures = const {},
-    UsagePrices? prices,
   }) async {
     final host = FakeAgentHost()..limitsList = limits;
     host.failures.addAll(failures);
     if (summary != null) host.usageSummary = summary;
     host.usageFollowUp = followUp;
-    if (prices != null) host.prices = prices;
     state = SessionState(host);
     addTearDown(state.dispose);
     await pumpApp(tester, page(), size: const Size(1000, 1400));
@@ -558,9 +556,10 @@ void main() {
     expect(limitCalls(host).skip(1), ['use reset claude null', 'limits true']);
   });
 
-  testWidgets('the filters, a model price and saving it are reached with the '
+  testWidgets('the filters and the command for a price are reached with the '
       'keyboard', (tester) async {
-    final host = await pumpPage(tester, summary: _twoProviders());
+    final copied = recordClipboard(tester);
+    await pumpPage(tester, summary: _twoProviders());
     const enter = LogicalKeyboardKey.enter;
     await key(tester, .keyC);
     await tabTo(tester, find.widgetWithText(GhostButton, 'All agent hosts'));
@@ -573,13 +572,9 @@ void main() {
       find.ancestor(of: find.text('gpt'), matching: find.byType(InkWell)),
     );
     await key(tester, enter);
-    await tabTo(tester, find.widgetWithText(PrimaryButton, 'Set price'));
+    await tabTo(tester, find.byTooltip('Copy command'));
     await key(tester, enter);
-    await typeInto(tester, find.byKey(const Key('Input price for gpt')), '1');
-    await typeInto(tester, find.byKey(const Key('Output price for gpt')), '6');
-    await tabTo(tester, find.widgetWithText(PrimaryButton, 'Save changes'));
-    await key(tester, enter);
-    expect(host.priceChanges, hasLength(1));
+    expect(copied(), startsWith('meta price set gpt '));
   });
 
   testWidgets('an agent host whose refresh failed is Unavailable, not Ready', (
@@ -696,50 +691,37 @@ void main() {
     expectOne(find.textContaining('Could not read usage.'));
   });
 
-  testWidgets('a model opens with its figures, and an unpriced one takes a '
-      'price that is saved to the host and read again', (tester) async {
-    final host = await pumpPage(tester, summary: _twoProviders());
-    await tap(tester, find.text('Cost'));
-    await tap(tester, find.text('gpt'));
-    expectOne(find.text('7 tokens have no known price'));
-    await tap(tester, find.text('Set price'));
-    expectOne(find.text('Custom model prices'));
-    expectOne(find.text('Changes apply to This Mac'));
-    await typeInto(tester, find.byKey(const Key('Input price for gpt')), '1,5');
-    expectOne(find.text('Output is required on This Mac.'));
-    await typeInto(tester, find.byKey(const Key('Output price for gpt')), '6');
-    await tap(tester, find.text('Save changes'));
-    final sent = host.priceChanges.single.prices.single;
-    expect((sent.model, sent.input, sent.output), ('gpt', 1.5, 6));
-    expectOne(find.text('Saved'));
-    await tap(tester, find.text('Close').last);
-    expect(host.calls.last, 'usage 30 refresh');
-  });
-
-  testWidgets('a price that was not saved stays staged and can be retried', (
-    tester,
-  ) async {
-    final host = await pumpPage(
-      tester,
-      summary: _twoProviders(),
-      prices: const UsagePrices(
-        models: [ModelPrice(model: 'opus', input: 1, output: 2)],
-        aliases: [],
-      ),
-    );
-    await tap(tester, find.text('Cost'));
-    await tap(tester, find.text('All agent hosts'));
-    await tap(tester, find.text('Model prices'));
-    host.failures['setUsagePrices'] = StateError('read only');
-    await tap(tester, find.byTooltip('Reset to automatic'));
-    expectOne(find.text('Automatic pricing after saving'));
-    await tap(tester, find.text('Save changes'));
-    expectOne(find.textContaining('Not saved · '));
-    host.failures.remove('setUsagePrices');
-    await tap(tester, find.text('Retry failed saves'));
-    expect(host.priceChanges.single.removedPrices, ['opus']);
-    expectOne(find.text('Saved'));
-  });
+  for (final (model, named) in [
+    ('gpt', 'gpt'),
+    ('opus [1m]', "'opus [1m]'"),
+    ("gpt'; rm x; '", 'MODEL'),
+    ('--input', 'MODEL'),
+  ]) {
+    testWidgets('$model without a price says so and names the command that '
+        'sets one', (tester) async {
+      await pumpPage(
+        tester,
+        summary: summaryOf(
+          buckets: [
+            bucketOf(day: _day(0), model: model, unpriced: 1, output: 7),
+          ],
+        ),
+      );
+      await tap(tester, find.text('Cost'));
+      await tap(tester, find.text(model));
+      expectOne(
+        find.text(
+          'The cost of 7 tokens is unknown. To set a price, run this on each '
+          'agent host that uses this model:',
+        ),
+      );
+      final command = 'meta price set $named --input USD --output USD';
+      expectOne(find.text(command));
+      final copied = recordClipboard(tester);
+      await tap(tester, find.byTooltip('Copy command'));
+      expect(copied(), command);
+    });
+  }
 
   for (final (window, interval, separators) in [
     ('7 days', 'Daily', 6),

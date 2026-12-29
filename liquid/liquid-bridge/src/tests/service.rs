@@ -201,7 +201,6 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     let period = host.usage_period(7).unwrap();
     let usage = host.usage(period, UsageRead::Complete).unwrap();
     assert!(usage.buckets.is_empty());
-    assert!(host.usage_prices().unwrap().models.is_empty());
     stop(service);
 }
 
