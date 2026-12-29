@@ -4,7 +4,7 @@ const PAGE_TAGS = new Set(
 );
 const PAGE_ATTRIBUTES = new Set(
   ('src alt colspan rowspan start value type data-odf-whitespace data-odf-normal-weight data-odf-normal-style ' +
-    'data-odf-unmarked data-odf-prefix data-odf-suffix data-odf-format data-rtf-whitespace').split(' '),
+    'data-odf-unmarked data-odf-prefix data-odf-suffix data-odf-format').split(' '),
 );
 const PAGE_PICTURE = /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z\d+/]*={0,2}$/i;
 
@@ -28,7 +28,7 @@ function startDocument({ kind, bytes, name, look }, tell) {
 
   const open = (password) => {
     try {
-      opened = kind === 'rtf' ? openRichText(bytes) : openDocument(bytes, kind, password);
+      opened = openDocument(bytes, kind, password);
     } catch (cause) {
       const lock = cause.code === 'password-required' || cause.code === 'password-incorrect';
       tell(lock ? { type: 'password', incorrect: cause.code === 'password-incorrect' } : { type: 'failed', code: cause.code ?? 'parse-failed' });
@@ -91,7 +91,7 @@ img{max-width:100%;height:auto}
 table{border-collapse:collapse;min-width:100%;max-width:100%}
 td{border:1px solid var(--border);padding:6px 12px;text-align:left}
 tr:nth-child(even){background:var(--surface)}
-span[data-odf-whitespace],p[data-rtf-whitespace]{white-space:pre-wrap}
+span[data-odf-whitespace]{white-space:pre-wrap}
 [data-odf-normal-weight]{font-weight:400}
 [data-odf-normal-style]{font-style:normal}
 ul[data-odf-unmarked]>li{list-style:none}

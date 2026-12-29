@@ -9,17 +9,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PREVIEWS = ROOT / "liquid/app/assets/previews"
-SCRIPTS = "unpack crypt xml external_url image_size document_xml open_document_lock open_document rich_text workbook word_parts office_lock office_archive"
+SCRIPTS = "unpack crypt xml external_url image_size document_xml open_document_lock open_document workbook word_parts office_lock office_archive"
 LOCKED = ROOT / "tests/fixtures/locked"
 PROGRAM = """
 import { readFileSync } from 'node:fs';
 const source = process.argv.slice(1).map((path) => readFileSync(path, 'utf8')).join('\\n');
-const { prepareOffice, openDocument, openRichText, readZip } =
-  new Function(`${source};return { prepareOffice, openDocument, openRichText, readZip }`)();
+const { prepareOffice, openDocument, readZip } =
+  new Function(`${source};return { prepareOffice, openDocument, readZip }`)();
 const results = JSON.parse(readFileSync(0, 'utf8')).map(({ kind, data, password }) => {
   const bytes = new Uint8Array(Buffer.from(data, 'base64'));
   try {
-    if (kind === 'rtf') return openRichText(bytes);
     if (kind.startsWith('od')) return openDocument(bytes, kind, password);
     const { bytes: prepared, truncated, view } = prepareOffice(bytes, kind, password);
     const parts = readZip(prepared).map((entry) => [entry.path, new TextDecoder().decode(entry.read(null, 1e8, 1e8))]);
@@ -159,16 +158,6 @@ class OfficePreviewTests(unittest.TestCase):
         self.assertEqual(opened(*cases), [
             "xml-invalid", "xml-too-deep", "xml-too-much-content", "rendered-too-large", "repeated-content-invalid", "ods-too-much-text",
             "ods-sheet-count", "odf-page-count", "odf-no-content", "office-too-large-expanded", "zip-unreadable"])
-
-    def test_rich_text_shows_text_marks_pages_and_notes(self):
-        text = (r"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0 Arial;}}{\*\generator hidden}Caf\'e9 \b bold\b0  <x> \u8364?{\footnote\chftn  note}"
-                r"\par{\pict 89504e47}\cell\row\page{\field{\*\fldinst HYPERLINK}{\fldrslt link}}}")
-        self.assertEqual(pages({"kind": "rtf", "data": text.encode()}), [[
-            "<p data-rtf-whitespace>Café <strong>bold</strong> &lt;x&gt; €<br>\t<br></p><hr><p data-rtf-whitespace><sup>0</sup> note</p>",
-            "<p data-rtf-whitespace>link</p>"]])
-        self.assertEqual(opened(*({"kind": "rtf", "data": data} for data in (
-            b"plain", rb"{\rtf1 open", b"{\\rtf1 " + b"{" * 200, b"{\\rtf1 " + rb"\page" * 600 + b"}", rb"{\rtf1 \bin99999999 x}"))),
-            ["rtf-invalid", "rtf-damaged", "rtf-too-deep", "rtf-too-many-pages", "rtf-binary-data"])
 
     def test_a_document_with_a_stray_byte_behind_it_opens_as_the_document_alone(self):
         clean = word("<w:p/>")

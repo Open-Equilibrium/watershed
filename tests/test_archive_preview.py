@@ -13,10 +13,9 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = [ROOT / f"liquid/app/assets/previews/{name}.js" for name in ("unpack", "disk", "image_size", "archive")]
+SCRIPTS = [ROOT / f"liquid/app/assets/previews/{name}.js" for name in ("unpack", "image_size", "archive")]
 REFUSALS = set(re.findall("'([a-z0-9-]+)':", (ROOT / "liquid/app/lib/src/agent/preview_failure.dart").read_text()))
 REFUSALS |= {"password-required", "password-incorrect"}
-DISK_IMAGE = (ROOT / "tests/fixtures/small.dmg").read_bytes()
 CRYPTO_ZIP = base64.b64decode(
     "UEsDBAoACQAAACmLll3tsXESGAAAAAwAAAAHAAAAaGlkLnR4dCNF9jkP+YhDLxrlRvSIBP52a3NVne2NaVBLBwjtsXESGAAAAAwAAABQSwECHgMKAAkA"
     "AAApi5Zd7bFxEhgAAAAMAAAABwAAAAAAAAABAAAApIEAAAAAaGlkLnR4dFBLBQYAAAAAAQABADUAAABNAAAAAAA=")
@@ -30,40 +29,22 @@ import { createContext, runInContext } from 'node:vm';
 const page = { body: { append() {} }, createElement: () => ({ decode: async () => {}, replaceChildren() {} }) };
 const world = createContext({ TextDecoder, TextEncoder, atob, btoa, document: page, Blob, URL });
 const source = process.argv.slice(1).map((path) => readFileSync(path, 'utf8')).join('\\n');
-runInContext(source + ';Object.assign(globalThis, { startArchive, listing })', world);
+runInContext(source + ';Object.assign(globalThis, { startArchive })', world);
 const cases = JSON.parse(readFileSync(0, 'utf8'));
-if (cases.listed) {
-  const [count, length] = cases.listed;
-  const entries = Array.from({ length: count }, (_, at) => ({ path: `${at}`.padEnd(length), size: 1, directory: false }));
-  try {
-    console.log(world.listing(entries).length);
-  } catch (cause) {
-    console.log(cause.code);
-  }
-  process.exit(0);
-}
 const results = [];
-for (const { name, data, ranged, reads } of cases) {
+for (const { name, data, reads } of cases) {
   const file = new Uint8Array(Buffer.from(data, 'base64'));
   const told = [], waiting = [];
-  let fetched = 0;
-  let engine;
-  const tell = (message) => {
-    if (message.type === 'fetch') {
-      fetched += message.length;
-      const part = file.subarray(message.offset, message.offset + message.length);
-      setTimeout(() => engine.fetched(message.id, ranged === 'lost' ? null : Buffer.from(part).toString('base64')));
-    } else waiting.length ? waiting.shift()(message) : told.push(message);
-  };
+  const tell = (message) => (waiting.length ? waiting.shift()(message) : told.push(message));
   const next = () => (told.length ? told.shift() : new Promise((resolve) => waiting.push(resolve)));
-  engine = world.startArchive({ name, size: file.length, bytes: ranged ? null : file }, tell);
+  const engine = world.startArchive({ name, bytes: file }, tell);
   const opened = await next();
   const contents = [];
   for (const [at, password] of opened.failed ? [] : reads ?? opened.entries.flatMap((entry, at) => (entry.directory ? [] : [[at, null]]))) {
     engine.read(at, password);
     contents.push(await next());
   }
-  results.push({ ...opened, contents, fetched });
+  results.push({ ...opened, contents });
 }
 console.log(JSON.stringify(results));
 """
@@ -185,12 +166,6 @@ class ArchivePreview(unittest.TestCase):
         self.assertEqual(read(ratio), {"ratio": "archive-expanded-too-large"})
         self.assertEqual(read(lied), {"small.txt": "archive-expanded-too-large"})
 
-    def test_the_names_of_a_listing_have_a_total_size(self):
-        for listed, said in (((100_000, 80), "100000"), ((2_049, 4_096), "archive-names-too-long")):
-            done = subprocess.run(["node", "--input-type=module", "-e", PROGRAM, *map(str, SCRIPTS)], check=True, encoding="utf-8",
-                                  capture_output=True, input=json.dumps({"listed": listed}))
-            self.assertEqual(done.stdout.strip(), said)
-
     def test_a_long_text_arrives_only_as_its_start(self):
         sample = random.Random(3).randbytes(2_000_000)
         [result] = preview({"name": "a.gz", "data": gzip.compress(sample)})
@@ -205,25 +180,11 @@ class ArchivePreview(unittest.TestCase):
             self.assertEqual({base64.b64decode(told["content"]) for told in (right, again)}, {b"hidden text\n"})
             self.assertEqual({told["at"] for told in result["contents"]}, {0})
 
-    def test_a_disk_image_reads_whole_and_in_parts(self):
-        contents = {"Docs/long.txt": b"line\n" * 20_000, "Read & me.txt": b"read me\n", "again.txt": b"read me\n"}
-        for ranged in (False, True):
-            [result] = preview({"name": "a.dmg", "data": DISK_IMAGE, "ranged": ranged})
-            files = read(result)
-            self.assertEqual({name: files[name] for name in contents}, contents)
-            self.assertEqual(result["volume"], "Small & Co")
-            links = {entry["path"]: entry["link"] for entry in result["entries"] if entry.get("link")}
-            self.assertEqual(links, {"link": "Docs/long.txt"})
-            self.assertEqual(result["fetched"] > 0, ranged)
-        [lost] = preview({"name": "a.dmg", "data": DISK_IMAGE, "ranged": "lost"})
-        self.assertEqual(lost["failed"], "file-load-failed")
-
     def test_damage_ends_in_a_named_refusal_or_readable_content(self):
         chance = random.Random(2026)
         files = [("a.txt", b"plain"), ("dir/b.log", b"line\n" * 2_000)]
         cases = []
-        for name, data in (("a.zip", packed(files)), ("a.tar", tarred(files)), ("a.tar.gz", gzip.compress(tarred(files))),
-                           ("a.dmg", DISK_IMAGE)):
+        for name, data in (("a.zip", packed(files)), ("a.tar", tarred(files)), ("a.tar.gz", gzip.compress(tarred(files)))):
             for _ in range(150):
                 damaged = bytearray(data[:chance.randrange(len(data))] if chance.random() < 0.2 else data)
                 for _ in range(chance.randrange(1, 12)):

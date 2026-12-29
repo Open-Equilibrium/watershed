@@ -20,24 +20,20 @@ import 'preview_failure.dart';
 import 'sealed_engine.dart';
 import 'sealed_preview.dart';
 
-const _kinds = ['.zip', '.jar', '.tar', '.gz', '.tgz', '.dmg'];
+const _kinds = ['.zip', '.jar', '.tar', '.gz', '.tgz'];
 const _textBytes = 1024 * 1024;
 const _openLimit = Duration(seconds: 30);
 const _entryLimit = Duration(seconds: 15);
-const _headBytes = 512;
 const _policy = "img-src blob:; style-src 'unsafe-inline'; ";
 const _style = 'main{padding:12px}img{display:block;max-width:100%}';
 
 bool isArchive(String path) => _kinds.any(path.toLowerCase().endsWith);
-
-bool _isDiskImage(String path) => path.toLowerCase().endsWith('.dmg');
 
 class ArchiveRow(final String name, {required final bool directory}) {
   late final _sorted = name.toLowerCase();
   int size = 0;
   int? at;
   String? modified;
-  String? link;
 }
 
 class _Entry(final int at, EngineMessage read) {
@@ -45,14 +41,12 @@ class _Entry(final int at, EngineMessage read) {
     : path = read['path']! as String,
       size = (read['size']! as num).toInt(),
       directory = read['directory'] == true,
-      modified = read['modified'] as String?,
-      link = read['link'] as String?;
+      modified = read['modified'] as String?;
 
   final String path;
   final int size;
   final bool directory;
   final String? modified;
-  final String? link;
 }
 
 int _after(String text, int at, {required int most}) {
@@ -103,7 +97,6 @@ class const ArchivePreview({
 class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
   int? _size;
   List<_Entry>? _entries;
-  String? _volume;
   final _listed = <String, List<ArchiveRow>>{};
   var _folder = '';
   _Entry? _shown;
@@ -117,32 +110,17 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
     _open();
   }
 
-  Future<({int size, Uint8List? bytes})> _read() async {
-    if (_isDiskImage(widget.path)) {
-      try {
-        final head = await widget.session.readAssetPart(
-          widget.path,
-          0,
-          _headBytes,
-        );
-        return (size: head.size, bytes: null);
-      } on Object {
-        if (!mounted) rethrow;
-      }
-    }
-    final BridgeFileAsset(:bytes) = await widget.session.readAsset(widget.path);
-    return (size: bytes.length, bytes: bytes);
-  }
-
   Future<void> _open() async {
     try {
-      final (:size, :bytes) = await _read();
-      _size = size;
+      final BridgeFileAsset(:bytes) = await widget.session.readAsset(
+        widget.path,
+      );
+      _size = bytes.length;
       await begin(
         sealedEngineDocument(
-          scripts: ['unpack', 'disk', 'image_size', 'archive'],
+          scripts: ['unpack', 'image_size', 'archive'],
           start: 'startArchive',
-          options: {'name': baseName(widget.path), 'size': size},
+          options: {'name': baseName(widget.path)},
           bytes: bytes,
           policy: _policy,
           style: _style,
@@ -154,38 +132,8 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
     }
   }
 
-  Future<void> _fetch(int id, int offset, int length) async {
-    String? content;
-    try {
-      final part = await widget.session.readAssetPart(
-        widget.path,
-        offset,
-        length,
-      );
-      content = base64Encode(part.bytes);
-    } on Object {
-      content = null;
-    }
-    engine?.call('fetched', [id, content]);
-  }
-
   @override
   void answered(EngineMessage message) {
-    if (message['type'] == 'fetch') {
-      if (_entries == null) {
-        within(_openLimit);
-      } else if (_awaited) {
-        within(_entryLimit);
-      }
-      unawaited(
-        _fetch(
-          (message['id']! as num).toInt(),
-          (message['offset']! as num).toInt(),
-          (message['length']! as num).toInt(),
-        ),
-      );
-      return;
-    }
     if (message['type'] == 'entry' &&
         (!_awaited || message['at'] != _shown!.at)) {
       return;
@@ -204,7 +152,6 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
         case _ when message['type'] == 'entry':
           _content = base64Decode(message['content']! as String);
         case _:
-          _volume = message['volume'] as String?;
           _entries = [
             for (final (at, entry) in (message['entries']! as List).indexed)
               _Entry(at, entry as EngineMessage),
@@ -267,8 +214,7 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
       if (slash >= 0) continue;
       row
         ..at = entry.at
-        ..modified = entry.modified
-        ..link = entry.link;
+        ..modified = entry.modified;
     }
     return rows.values.toList()..sort((a, b) {
       if (a.directory != b.directory) return a.directory ? -1 : 1;
@@ -287,8 +233,7 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
     }
     final shown = _shown;
     final heading =
-        shown?.path ??
-        (_folder.isNotEmpty ? _folder : _volume ?? 'Archive contents');
+        shown?.path ?? (_folder.isEmpty ? 'Archive contents' : _folder);
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -422,20 +367,7 @@ class const _ArchiveFolder({
                 size: WsMetrics.iconMd,
                 color: ws.textMuted,
               ),
-              Flexible(
-                child: Text.rich(
-                  TextSpan(
-                    text: row.name,
-                    children: [
-                      if (row.link case final link?)
-                        TextSpan(text: ' → $link', style: muted),
-                    ],
-                  ),
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: smallStyle(ws.text),
-                ),
-              ),
+              Flexible(child: OneLine(row.name, smallStyle(ws.text))),
             ],
           ),
           formatBytes(row.size),
