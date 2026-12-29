@@ -1058,6 +1058,7 @@ class ProviderUpdate {
 
 class PullRequestAbilities {
   final List<String> actions;
+  final List<String> denied;
   final bool editComment;
   final List<String> updateMethods;
   final int? behindBy;
@@ -1084,6 +1085,7 @@ class PullRequestAbilities {
 
   const PullRequestAbilities({
     required this.actions,
+    required this.denied,
     required this.editComment,
     required this.updateMethods,
     this.behindBy,
@@ -1112,6 +1114,7 @@ class PullRequestAbilities {
   @override
   int get hashCode =>
       actions.hashCode ^
+      denied.hashCode ^
       editComment.hashCode ^
       updateMethods.hashCode ^
       behindBy.hashCode ^
@@ -1142,6 +1145,7 @@ class PullRequestAbilities {
       other is PullRequestAbilities &&
           runtimeType == other.runtimeType &&
           actions == other.actions &&
+          denied == other.denied &&
           editComment == other.editComment &&
           updateMethods == other.updateMethods &&
           behindBy == other.behindBy &&

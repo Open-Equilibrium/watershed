@@ -12,7 +12,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 54;
+pub const API_VERSION: u32 = 55;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -106,6 +106,10 @@ pub(crate) fn socket_config() -> tokio_tungstenite::tungstenite::protocol::WebSo
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Checkout {
     Project(String),
+    Listed {
+        root: String,
+        remote: String,
+    },
     Thread {
         root: String,
         id: String,

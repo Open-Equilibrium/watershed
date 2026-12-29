@@ -51,7 +51,8 @@ pub(super) fn shell_on(host: &str, provider: &str) -> Reply {
         json!({"id": id, "title": "repo", "workspaceRoot": "/repo", "deletedAt": deleted,
             "repositoryIdentity": {"canonicalKey": format!("{host}/owner/repo"),
                 "provider": provider, "owner": "owner", "name": "repo",
-                "locator": {"remoteName": "origin"}}})
+                "locator": {"remoteName": "origin",
+                    "remoteUrl": "https://github.com/owner/repo.git"}}})
     };
     Reply::Items(vec![json!({"snapshot": {
         "projects": [project("project-0", json!("2026-11-01")), project("project-1", Value::Null)],

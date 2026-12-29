@@ -803,6 +803,7 @@ impl Session {
     async fn git(&self, checkout: &Checkout) -> Result<crate::Git, String> {
         Ok(match checkout {
             Checkout::Project(root) => self.host().git(root),
+            Checkout::Listed { root, remote } => self.host().git(root).listed(remote.clone()),
             Checkout::Thread { root, id } => self.thread(root, id).await?.git(),
             Checkout::Repository {
                 root,

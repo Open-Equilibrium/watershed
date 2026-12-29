@@ -54,6 +54,7 @@ pub struct PullRequestDetail {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PullRequestAbilities {
     pub actions: Vec<String>,
+    pub denied: Vec<String>,
     pub edit_comment: bool,
     pub update_methods: Vec<String>,
     pub behind_by: Option<u32>,
@@ -179,8 +180,11 @@ impl PullRequestAbilities {
         if offered["deleteBranch"] != true {
             actions.retain(|action| action != "delete-branch");
         }
+        let mut denied: Vec<String> = strings(&offered["actions"]);
+        denied.retain(|action| !strings(&viewer["actions"]).contains(action));
         Self {
             actions,
+            denied,
             edit_comment: offered["edit"]["comment"] == true,
             update_methods: match behind {
                 true => granted("updateMethods"),

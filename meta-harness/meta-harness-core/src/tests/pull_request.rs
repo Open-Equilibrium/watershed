@@ -92,7 +92,7 @@ async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do()
     let build = json!({"name": "build", "status": "failure", "description": "exit 1", "url": "ci"});
     listed["checks"][0] = build.clone();
     let (fake, pull) = read(detail(json!({})), listed).await;
-    let can = json!({"actions": ["merge", "ready"], "edit_comment": true, "update_methods": [],
+    let can = json!({"actions": ["merge", "ready"], "denied": ["close"], "edit_comment": true, "update_methods": [],
         "behind_by": null, "viewed_files": "host", "inline_comment": true,
         "range_comment": false, "reply": true, "resolve": true, "edit": false,
         "maintainer_edits": null, "label": null, "request_reviewers": null,
@@ -477,6 +477,33 @@ async fn the_prompts_bound_what_the_pull_request_says_and_count_the_checks_they_
     let prompt = pull.fix_prompt();
     assert!(prompt.starts_with("Fix the actionable findings on MR #42"));
     assert!(prompt.contains("\nNo unresolved review findings were returned"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_request_of_a_project_with_another_remote_is_read_but_not_changed() {
+    let nothing = || Reply::Value(json!({}));
+    let answers = vec![
+        (SHELL, shell()),
+        ("pullRequests.activity", nothing()),
+        ("pullRequests.comment", nothing()),
+        ("pullRequests.setFilesViewed", nothing()),
+    ];
+    let (fake, git) = checkout(answers).await;
+    let same = git
+        .clone()
+        .listed("https://github.com/owner/repo.git".to_owned());
+    same.comment_on_pull_request(42, "Thanks").await.unwrap();
+    let respelled = git.listed("git@github.com:owner/repo.git".to_owned());
+    respelled.pull_request_activity(42).await.unwrap();
+    let marks = vec![("a.rs".to_owned(), true)];
+    for refused in [
+        respelled.comment_on_pull_request(42, "Thanks").await,
+        respelled.set_pull_request_viewed(42, &marks).await,
+    ] {
+        assert!(refused.unwrap_err().contains("Refresh the list"));
+    }
+    assert_eq!(fake.payloads("pullRequests.comment").len(), 1);
+    assert!(fake.payloads("pullRequests.setFilesViewed").is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

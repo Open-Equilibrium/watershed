@@ -34,6 +34,8 @@ pub use stack::{PullRequestStack, StackHeads, StackLayer};
 #[cfg(test)]
 pub(crate) use {diff::files_of, review::timeline_of};
 
+const MOVED: &str = "The Git remote of this project changed since the pull request was listed. Refresh the list and open the pull request again.";
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum PullRequestState {
@@ -230,12 +232,27 @@ impl Git {
         call: &str,
         fields: Value,
     ) -> Result<(), String> {
-        self.on_pull_request(number, call, fields).await.map(drop)
+        let payload = with(self.pull_request_to_change(number).await?, fields);
+        let tag = format!("pullRequests.{call}");
+        self.client.call(&tag, payload).await.map(drop)
     }
 
     async fn pull_request_reference(&self, number: u64) -> Result<Value, String> {
+        self.pull_request_in(&*shell_snapshot(&self.client).await?, number)
+    }
+
+    async fn pull_request_to_change(&self, number: u64) -> Result<Value, String> {
         let shell = shell_snapshot(&self.client).await?;
-        let (project, repository) = self.pull_request_project(&shell)?;
+        let project = self.project_in(&shell).unwrap_or(&Value::Null);
+        let now = &project["repositoryIdentity"]["locator"]["remoteUrl"];
+        if self.remote.as_ref().is_some_and(|listed| now != listed) {
+            return Err(MOVED.to_owned());
+        }
+        self.pull_request_in(&shell, number)
+    }
+
+    fn pull_request_in(&self, shell: &Value, number: u64) -> Result<Value, String> {
+        let (project, repository) = self.pull_request_project(shell)?;
         Ok(json!({"projectId": project, "repository": repository, "number": number}))
     }
 

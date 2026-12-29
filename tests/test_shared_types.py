@@ -31,7 +31,8 @@ PLAIN = {
     "one of T3's own words, which the app translates": """
         BranchPullRequest.state IssueEvent.kind IssueLinkedPullRequest.state LinkedIssue.source
         LinkedPullRequest.source ProjectScriptConfig.icon PullRequestAbilities.actions
-        PullRequestAbilities.update_methods PullRequestAbilities.verdicts
+        PullRequestAbilities.denied PullRequestAbilities.update_methods
+        PullRequestAbilities.verdicts
         PullRequestAbilities.viewed_files PullRequestCheck.status
         PullRequestSummary.checks_state PullRequestSummary.review_decision
         PullRequestSummary.state Reaction.content ResetCreditUse.outcome

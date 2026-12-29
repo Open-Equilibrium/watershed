@@ -3,6 +3,7 @@ import '../rust/third_party/meta_harness_core.dart';
 
 const _unknownAbilities = PullRequestAbilities(
   actions: [],
+  denied: [],
   artifacts: false,
   editComment: false,
   inlineComment: false,

@@ -244,7 +244,7 @@ impl Git {
         number: u64,
         files: &[(String, bool)],
     ) -> Result<(), String> {
-        let reference = self.pull_request_reference(number).await?;
+        let reference = self.pull_request_to_change(number).await?;
         for batch in files.chunks(VIEWED_BATCH) {
             let marks: Value = batch
                 .iter()

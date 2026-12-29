@@ -565,7 +565,12 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       );
   GitBackend git(String root) =>
       ._(_projects.use(root, (project) => project.git()), within: _live);
-  GitBackend listedGit(String root) => ._(_host.git(root: root), within: _live);
+  GitBackend listedGit(String root, {String? remote}) => ._(
+    remote == null
+        ? _host.git(root: root)
+        : _host.listedGit(root: root, remote: remote),
+    within: _live,
+  );
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();

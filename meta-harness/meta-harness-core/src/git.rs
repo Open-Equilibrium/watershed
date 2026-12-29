@@ -54,6 +54,7 @@ pub struct Git {
     client: Client,
     cwd: String,
     thread: Option<String>,
+    remote: Option<String>,
 }
 
 impl Git {
@@ -62,6 +63,14 @@ impl Git {
             client,
             cwd,
             thread,
+            remote: None,
+        }
+    }
+
+    pub(crate) fn listed(self, remote: String) -> Self {
+        Self {
+            remote: Some(remote),
+            ..self
         }
     }
 
