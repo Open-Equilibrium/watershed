@@ -76,6 +76,8 @@ final class CssInput({
   var _held = false;
   DateTime? _touchedAt;
   VoidCallback? _move;
+  var _tabbing = false;
+  final _ignored = <PhysicalKeyboardKey>{};
   var _moving = false;
   MouseCursor cursor = .defer;
 
@@ -111,7 +113,7 @@ final class CssInput({
     if (gone.isEmpty) return;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _nodes.removeWhere((token, node) {
-        if (_boxes.containsKey(token) || node.context != null) return false;
+        if (_boxes.containsKey(token) || _built(node)) return false;
         node.dispose();
         return true;
       });
@@ -517,9 +519,14 @@ final class CssInput({
     return (turn == 0 ? _lastTurn + 1 : turn) * (maxNodes + 1) + (box.id ?? 0);
   }
 
+  bool _built(FocusNode node) => node.context?.mounted ?? false;
+
+  void _reach(FocusNode node) =>
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(node);
+
   void leave(Box given, {required bool back}) {
     final box = now(given);
-    if (!focusOf(box).hasFocus) return;
+    if (_tabbing || !focusOf(box).hasFocus) return;
     final modal = box.layer;
     final id = box.id ?? 0;
     final stops = [
@@ -540,7 +547,18 @@ final class CssInput({
     final edge = back ? stops.lastOrNull : stops.firstOrNull;
     final to = next ?? (modal == null ? null : edge ?? modal);
     if (to != null) {
-      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(focusOf(to));
+      final node = focusOf(to);
+      if (_built(node)) return _reach(node);
+      final from = focusOf(box);
+      _tabbing = true;
+      SchedulerBinding.instance
+        ..ensureVisualUpdate()
+        ..addPostFrameCallback((_) {
+          _tabbing = false;
+          final now = FocusManager.instance.primaryFocus;
+          final left = now is FocusScopeNode? || identical(now, from);
+          if (left && _built(node) && node.canRequestFocus) _reach(node);
+        });
     } else if (back) {
       focusOf(box).previousFocus();
     } else {
@@ -549,6 +567,12 @@ final class CssInput({
   }
 
   KeyEventResult key(Box box, KeyEvent event) {
+    final pressed = event.physicalKey;
+    if (_tabbing && event is! KeyUpEvent) {
+      if (event is KeyDownEvent) _ignored.add(pressed);
+      return .handled;
+    }
+    if (_ignored.remove(pressed) && event is KeyUpEvent) return .handled;
     _flushMove();
     return keyed(this, box, event);
   }

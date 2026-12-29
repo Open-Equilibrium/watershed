@@ -372,8 +372,6 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> setTextGenerationModel({required BridgeModelChoice choice});
 
-  Future<void> setUsagePrices({required BridgeUsagePriceChanges changes});
-
   Future<void> signOut({required String instance});
 
   Future<BridgeModelChoice?> sourceControlWriterModel();
@@ -423,8 +421,6 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<List<BridgeProviderLimits>> usageLimitsOfHost({required bool fresh});
 
   UsagePeriod usagePeriod({required int days});
-
-  Future<UsagePrices> usagePrices();
 
   Future<ResetCreditUse> useResetCredit({
     required String instance,

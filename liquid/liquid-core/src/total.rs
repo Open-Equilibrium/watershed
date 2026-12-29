@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::database::Database;
+use crate::database::{Database, ID_BYTES};
 use crate::database_query::{QueryRow, is_formula};
 use crate::mean::mean;
 use crate::{
@@ -30,6 +30,13 @@ impl Total {
 pub struct FieldTotal {
     pub field: FieldId,
     pub total: Total,
+}
+
+pub(crate) type Totalled = Vec<(FieldId, Value)>;
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SUMMED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 pub(crate) fn fields(totals: &[FieldTotal]) -> Vec<FieldId> {
@@ -67,11 +74,21 @@ pub(crate) fn over_formula(database: &Database, totals: &[FieldTotal]) -> bool {
         .any(|field| is_formula(database, field))
 }
 
+pub(crate) fn memory((_, value): &(FieldId, Value)) -> usize {
+    let text = match value {
+        Value::Text(text) => text.len(),
+        _ => 0,
+    };
+    size_of::<(FieldId, Value)>() + ID_BYTES + text
+}
+
 pub(crate) fn compute<R: QueryRow>(
     rows: &[R],
     fields: &[Field],
     totals: &[FieldTotal],
-) -> Vec<(FieldId, Value)> {
+) -> Totalled {
+    #[cfg(test)]
+    SUMMED.set(SUMMED.get() + rows.len() * totals.len());
     totals
         .iter()
         .map(|FieldTotal { field, total }| {

@@ -14,8 +14,7 @@ PLAIN = {
         IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
         IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
         IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
-        LimitSource.id LimitSource.instance LimitsAccount.instance ModelAlias.counted_as
-        ModelAlias.model ModelLabel.id ModelPrice.model ProjectScriptConfig.id
+        LimitSource.id LimitSource.instance LimitsAccount.instance ModelLabel.id ProjectScriptConfig.id
         ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
         ProviderUpdate.driver ProviderUpdate.instance PullRequestArtifact.commit
         PullRequestAt.project PullRequestAt.repository PullRequestKey.host

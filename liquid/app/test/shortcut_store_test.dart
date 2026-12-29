@@ -1,21 +1,16 @@
-import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
-
-import 'fake_host.dart';
 
 void main() {
   late Directory temp;
   late File file;
   late ShortcutStore store;
   final told = <String>[];
-
-  final denied = PlatformException(code: 'approval', message: 'denied');
 
   setUp(() {
     temp = .systemTemp.createTempSync('shortcuts');
@@ -37,38 +32,53 @@ void main() {
     await file.writeAsString('{"version":2}');
     expect(await store.load(), isNull);
     expect(told.single, startsWith('Could not read shortcuts.json: '));
-    await store.save(.liquidKey());
+    await store.save(.standard());
     expect(await store.load(), isNotNull);
     expect(await File('${file.path}.unread').readAsString(), '{"version":2}');
   });
 
-  test('a queued change leaves a failed Liquid key off', () async {
-    final host = FakeHost()
-      ..failure = denied
-      ..gate = Completer();
-    final shortcuts = await ShortcutController.load(store, host);
+  test('settings kept with the Liquid key open with ordinary keys', () async {
+    Future<ShortcutSettings> opened(Map<String, Object?> json) async {
+      await store.save(.standard());
+      await file.writeAsString(jsonEncode({'version': 1, ...json}));
+      return (await store.load())!;
+    }
 
-    final first = shortcuts.change(.liquidKey());
-    final second = shortcuts.change(
-      .liquidKey().change(.diff, const Keys(.keyE, liquid: true)),
-    );
-    host.gate!.complete();
-    await Future.wait([first, second]);
-    expect(shortcuts.value.liquidKey, isFalse);
-    expect((await store.load())!.liquidKey, isFalse);
-    expect(
-      shortcuts.value.changed(.diff),
-      isTrue,
-      reason: 'the change itself stays',
-    );
-  });
+    Map<String, Object?> custom(Map<Command, List<String>> changes) => {
+      'base': 'liquidKey',
+      'liquidKey': true,
+      'changes': {
+        for (final MapEntry(:key, :value) in changes.entries) key.name: value,
+      },
+    };
+    final e = const Keys(.keyE, meta: true);
+    final d = Command.diff.keys!;
+    final n = Command.newSession.keys!;
+    final kept = custom({
+      .diff: ['liquid+0x65', d.encode()],
+      .usage: [e.encode(), 'liquid+0x75'],
+      .terminal: ['liquid+0x6a'],
+      .focusInput: [n.encode()],
+      .newSession: ['liquid+0x6e'],
+      .browser: [],
+    });
 
-  test('the Liquid key needs macOS 13 for its login item', () {
-    expect(liquidKeySupported(.macOS, 'Version 27.0 (Build 26A428)'), isTrue);
-    expect(
-      liquidKeySupported(.macOS, 'Version 12.7.6 (Build 21H1320)'),
-      isFalse,
-    );
-    expect(liquidKeySupported(.linux, '6.8.0'), isFalse);
+    final own = await opened({'profile': 'custom', 'custom': kept});
+    expect(own.profile, Profile.custom);
+    expect(own.changes, {
+      Command.usage: [e],
+      Command.focusInput: [n],
+      Command.newSession: isEmpty,
+      Command.browser: isEmpty,
+    });
+    expect(own.bindings(.terminal), [Command.terminal.keys]);
+
+    final chosen = await opened({'profile': 'liquidKey', 'custom': kept});
+    expect(chosen.profile, Profile.standard);
+    expect(chosen.choose(.custom), own);
+    expect(told, isEmpty);
+
+    await (await ShortcutController.load(store)).change(own);
+    expect(await store.load(), own);
   });
 }

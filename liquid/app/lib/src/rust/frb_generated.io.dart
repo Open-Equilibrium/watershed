@@ -1022,11 +1022,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUsageLimits dco_decode_box_autoadd_bridge_usage_limits(dynamic raw);
 
   @protected
-  BridgeUsagePriceChanges dco_decode_box_autoadd_bridge_usage_price_changes(
-    dynamic raw,
-  );
-
-  @protected
   BridgeValueKeys dco_decode_box_autoadd_bridge_value_keys(dynamic raw);
 
   @protected
@@ -2909,9 +2904,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeUsageLimits dco_decode_bridge_usage_limits(dynamic raw);
 
   @protected
-  BridgeUsagePriceChanges dco_decode_bridge_usage_price_changes(dynamic raw);
-
-  @protected
   BridgeUsageProvider dco_decode_bridge_usage_provider(dynamic raw);
 
   @protected
@@ -3971,13 +3963,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
 
   @protected
-  List<ModelAlias> dco_decode_list_model_alias(dynamic raw);
-
-  @protected
   List<ModelLabel> dco_decode_list_model_label(dynamic raw);
-
-  @protected
-  List<ModelPrice> dco_decode_list_model_price(dynamic raw);
 
   @protected
   List<String?> dco_decode_list_opt_String(dynamic raw);
@@ -4074,13 +4060,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WorkflowStepEntry> dco_decode_list_workflow_step_entry(dynamic raw);
 
   @protected
-  ModelAlias dco_decode_model_alias(dynamic raw);
-
-  @protected
   ModelLabel dco_decode_model_label(dynamic raw);
-
-  @protected
-  ModelPrice dco_decode_model_price(dynamic raw);
 
   @protected
   int? dco_decode_opt_CastedPrimitive_i_64(dynamic raw);
@@ -4921,9 +4901,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UsagePeriod dco_decode_usage_period(dynamic raw);
-
-  @protected
-  UsagePrices dco_decode_usage_prices(dynamic raw);
 
   @protected
   UsageRead dco_decode_usage_read(dynamic raw);
@@ -6134,11 +6111,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeUsageLimits sse_decode_box_autoadd_bridge_usage_limits(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeUsagePriceChanges sse_decode_box_autoadd_bridge_usage_price_changes(
     SseDeserializer deserializer,
   );
 
@@ -8577,11 +8549,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeUsagePriceChanges sse_decode_bridge_usage_price_changes(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeUsageProvider sse_decode_bridge_usage_provider(
     SseDeserializer deserializer,
   );
@@ -10075,13 +10042,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<ModelAlias> sse_decode_list_model_alias(SseDeserializer deserializer);
-
-  @protected
   List<ModelLabel> sse_decode_list_model_label(SseDeserializer deserializer);
-
-  @protected
-  List<ModelPrice> sse_decode_list_model_price(SseDeserializer deserializer);
 
   @protected
   List<String?> sse_decode_list_opt_String(SseDeserializer deserializer);
@@ -10216,13 +10177,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ModelAlias sse_decode_model_alias(SseDeserializer deserializer);
-
-  @protected
   ModelLabel sse_decode_model_label(SseDeserializer deserializer);
-
-  @protected
-  ModelPrice sse_decode_model_price(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_CastedPrimitive_i_64(SseDeserializer deserializer);
@@ -11323,9 +11278,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   UsagePeriod sse_decode_usage_period(SseDeserializer deserializer);
-
-  @protected
-  UsagePrices sse_decode_usage_prices(SseDeserializer deserializer);
 
   @protected
   UsageRead sse_decode_usage_read(SseDeserializer deserializer);
@@ -12815,12 +12767,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_usage_limits(
     BridgeUsageLimits self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_usage_price_changes(
-    BridgeUsagePriceChanges self,
     SseSerializer serializer,
   );
 
@@ -16179,12 +16125,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_usage_price_changes(
-    BridgeUsagePriceChanges self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_usage_provider(
     BridgeUsageProvider self,
     SseSerializer serializer,
@@ -18070,20 +18010,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_model_alias(
-    List<ModelAlias> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_model_label(
     List<ModelLabel> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_model_price(
-    List<ModelPrice> self,
     SseSerializer serializer,
   );
 
@@ -18259,13 +18187,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_model_alias(ModelAlias self, SseSerializer serializer);
-
-  @protected
   void sse_encode_model_label(ModelLabel self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_model_price(ModelPrice self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_CastedPrimitive_i_64(int? self, SseSerializer serializer);
@@ -19596,9 +19518,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usage_period(UsagePeriod self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_usage_prices(UsagePrices self, SseSerializer serializer);
 
   @protected
   void sse_encode_usage_read(UsageRead self, SseSerializer serializer);

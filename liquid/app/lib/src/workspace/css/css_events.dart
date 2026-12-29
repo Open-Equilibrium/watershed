@@ -149,7 +149,7 @@ final class CssEvents({
 
   List<List<Object?>>? _path(CssStep step) {
     final path = <List<Object?>>[];
-    for (var up = step.box; up != null; up = up.parent) {
+    for (var up = step.box; up != null; up = up.giver) {
       if (up.inert) return null;
       if (up.handler(step.on) ?? up.handler(_twins[step.on] ?? '')
           case final handler?) {
@@ -161,7 +161,7 @@ final class CssEvents({
   }
 
   List<double> _place(Box box, Offset at) {
-    final local = scene.toLocal(box, at);
+    final local = box.tag == unboxedTag ? at : scene.toLocal(box, at);
     return [
       local.dx,
       local.dy,

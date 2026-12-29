@@ -580,6 +580,10 @@ impl<S: Store> Workspace<S> {
                     let (doc, index) = self.table_index(block)?;
                     index.show_ids(doc, block)?;
                 }
+                let loaded = self.docs.get_mut(&Document::Table(block.clone()));
+                if let Some(index) = loaded.and_then(|it| it.databases.get_mut(block)) {
+                    index.forget(field);
+                }
                 self.relink_table(block)?;
                 Ok(written.also(vec![Document::Workspace]))
             }

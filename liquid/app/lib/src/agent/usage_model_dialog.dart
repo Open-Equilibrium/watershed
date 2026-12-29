@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../copied.dart';
 import '../format.dart';
 import '../owned_subtree.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -13,25 +14,35 @@ import 'usage_preferences.dart';
 import 'usage_providers.dart';
 import 'usage_share_bar.dart';
 
-Future<bool> showUsageModel(
+Future<void> showUsageModel(
   BuildContext context, {
   required ModelUsage model,
   required UsageMetric metric,
   required UsagePeriod period,
   required MergedUsage usage,
   required double? share,
-}) async =>
-    await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => _ModelDialog(
-        model: model,
-        metric: metric,
-        period: period,
-        usage: usage,
-        share: share,
-      ),
-    ) ??
-    false;
+}) => showOwnedDialog<void>(
+  context: context,
+  builder: (context) => _ModelDialog(
+    model: model,
+    metric: metric,
+    period: period,
+    usage: usage,
+    share: share,
+  ),
+);
+
+final _plainName = RegExp(r'^[\w.:/][\w.:/-]*$');
+final _quotableName = RegExp(r'^[\w.:/][\w.:/@+=,()\[\] -]*$');
+
+String _priceCommand(String model) {
+  final named = _plainName.hasMatch(model)
+      ? model
+      : _quotableName.hasMatch(model)
+      ? "'$model'"
+      : 'MODEL';
+  return 'meta price set $named --input USD --output USD';
+}
 
 class const _ModelDialog({
   required final ModelUsage model,
@@ -137,31 +148,22 @@ class const _ModelDialog({
                   ),
                 ),
               ),
-              Row(
-                spacing: WsMetrics.space3,
-                children: [
-                  Expanded(
-                    child: unpriced > 0
-                        ? Text(
-                            '${formatTokens(unpriced)} '
-                            '${unpriced == 1 ? 'token has' : 'tokens have'} '
-                            'no known price',
-                            style: muted,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  if (unpriced > 0)
-                    PrimaryButton(
-                      focusable: true,
-                      label: 'Set price',
-                      onPressed: () => Navigator.of(context).pop(true),
-                    ),
-                  SecondaryButton(
-                    focusable: true,
-                    label: 'Close',
-                    onPressed: () => Navigator.of(context).pop(false),
-                  ),
-                ],
+              if (unpriced > 0) ...[
+                Text(
+                  'The cost of ${formatTokens(unpriced)} '
+                  '${unpriced == 1 ? 'token' : 'tokens'} is unknown. To set a '
+                  'price, run this on each agent host that uses this model:',
+                  style: muted,
+                ),
+                CommandLine(_priceCommand(model.model)),
+              ],
+              Align(
+                alignment: .centerRight,
+                child: SecondaryButton(
+                  focusable: true,
+                  label: 'Close',
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
               ),
             ],
           ),

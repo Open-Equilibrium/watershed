@@ -14,15 +14,17 @@ use serde::{Deserialize, Serialize};
 use crate::ai_mark::{
     AiMark, MARK, MarkState, NOT_SORTED, beside_cell, choices, mark_key, not_sorted_key,
 };
+use crate::distinct::Distinct;
 use crate::loss::Altered;
 use crate::model::{self, BLOCKS, KIND, NAME, SORT, Siblings, WRITTEN};
 use crate::numbering::{self, GIVEN, NUMBER, PREFIX};
 use crate::outside_row::{Outside, OutsideState, names_each_once};
 use crate::row_move::{self, Kept, RowAt};
-use crate::row_order::Orders;
+use crate::row_order::Remembered;
 use crate::shown_id::{self, MAX_NUMBER, NumberedId};
 use crate::sort_key::{Gone, Ordered, Spot, order};
 use crate::template::{self, Names};
+use crate::total::Totalled;
 use crate::typed_text::exact_number;
 use crate::values::{self, Held, Shape};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
@@ -271,7 +273,11 @@ pub(crate) struct Index {
     pub(crate) gone: Vec<Gone>,
     pub(crate) moved: HashMap<RowId, RowAt>,
     pub(crate) away: HashMap<FieldId, Away>,
-    pub(crate) orders: Orders,
+    pub(crate) placed: u64,
+    pub(crate) changed: HashMap<String, u64>,
+    pub(crate) orders: Remembered<Arc<[usize]>>,
+    pub(crate) totals: Remembered<Vec<Totalled>>,
+    pub(crate) distinct: Vec<(String, Option<Arc<Distinct>>)>,
 }
 
 pub(crate) struct Away {
@@ -318,7 +324,10 @@ impl Index {
         let step = self.rows.len().div_ceil(SAMPLED_ROWS).max(1);
         let sampled = self.rows.iter().step_by(step).map(Indexed::memory);
         let (count, bytes) = sampled.fold((0, 0), |(count, all), row| (count + 1, all + row));
-        self.rows.len() * bytes / count.max(1) + self.values + self.orders.memory()
+        let distinct = self.distinct.iter().filter_map(|(_, known)| known.as_ref());
+        let distinct: usize = distinct.map(|known| known.memory()).sum();
+        let kept = self.orders.memory() + self.totals.memory() + distinct;
+        self.rows.len() * bytes / count.max(1) + self.values + kept
     }
 
     pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Result<Self, Error> {
@@ -341,7 +350,11 @@ impl Index {
             marked,
             moved: row_move::all_moved(doc, block).into_iter().collect(),
             away: HashMap::new(),
-            orders: Orders::default(),
+            placed: 0,
+            changed: HashMap::new(),
+            orders: Remembered::default(),
+            totals: Remembered::default(),
+            distinct: Vec::new(),
         };
         index.reposition(0);
         index.show_ids(doc, block)?;
@@ -360,7 +373,9 @@ impl Index {
         let number_key = numbering::number_key(doc, &entry);
         let mut renumbered = false;
         let mut placed: HashMap<&RowId, Indexed> = HashMap::new();
-        let mut from = self.rows.len();
+        let before = self.rows.len();
+        let mut from = before;
+        self.stamp = stamp();
         let beside = rows.iter().filter(|row| !self.positions.contains_key(row));
         let beside: HashSet<&str> = beside.map(RowId::as_str).collect();
         if !beside.is_empty() {
@@ -387,8 +402,7 @@ impl Index {
             renumbered |= known.map(|row| row.number) != read.as_ref().map(|row| row.number);
             match (self.positions.get(row), read) {
                 (Some(&at), Some(read)) if self.rows[at].sort == read.sort => {
-                    self.values += read.values();
-                    self.values -= std::mem::replace(&mut self.rows[at], read).values();
+                    self.replace(at, read);
                 }
                 (_, read) => {
                     if let Some(at) = self.positions.remove(row) {
@@ -414,11 +428,11 @@ impl Index {
             self.values += row.values();
             from = from.min(self.spot(row));
         }
-        if !placed.is_empty() {
+        if from < before || !placed.is_empty() {
             self.rows.extend(placed.into_values());
             self.rows[from..].sort_by(order);
+            self.reposition(from);
         }
-        self.reposition(from);
         self.links = self.stamp;
         self.members = self.stamp;
         if renumbered {
@@ -435,6 +449,9 @@ impl Index {
 
     fn fill_ids(&mut self) {
         self.stamp = stamp();
+        for (field, _) in self.ids.clone() {
+            self.renew(field.as_str());
+        }
         self.unnumbered = self.rows.iter().any(Indexed::awaits_number);
         if self.ids.is_empty() {
             return;
@@ -544,8 +561,64 @@ impl Index {
 
     fn reposition(&mut self, from: usize) {
         self.stamp = stamp();
+        self.placed = self.stamp;
+        let mut was = Vec::new();
         for (at, row) in self.rows.iter().enumerate().skip(from) {
-            self.positions.insert(row.id.clone(), at);
+            let before = self.positions.insert(row.id.clone(), at);
+            if !self.distinct.is_empty() {
+                was.push(before);
+            }
+        }
+        for (field, known) in &mut self.distinct {
+            let cells = self.rows[from..].iter().map(|row| row.cells.get(field));
+            if let Some(known) = known {
+                Arc::make_mut(known).place(from, was.iter().copied().zip(cells));
+            }
+        }
+        self.keep_lasting();
+    }
+
+    fn keep_lasting(&mut self) {
+        let lasts = |known: &Arc<Distinct>| known.lasts();
+        self.distinct
+            .retain(|(_, known)| known.as_ref().is_none_or(lasts));
+        self.drop_outdated();
+    }
+
+    fn renew(&mut self, field: &str) {
+        self.stamp = stamp();
+        self.changed.insert(field.to_owned(), self.stamp);
+        self.distinct.retain(|(known, _)| known != field);
+        self.drop_outdated();
+    }
+
+    pub(crate) fn forget(&mut self, field: &FieldId) {
+        self.renew(field.as_str());
+        self.changed.remove(field.as_str());
+        self.placed = self.stamp;
+    }
+
+    fn touch(&mut self, at: usize, field: &str) {
+        match self.changed.get_mut(field) {
+            Some(changed) => *changed = self.stamp,
+            None => drop(self.changed.insert(field.to_owned(), self.stamp)),
+        }
+        let mut known = self.distinct.iter_mut();
+        if let Some((_, Some(known))) = known.find(|(known, _)| known == field) {
+            Arc::make_mut(known).set(at, self.rows[at].cells.get(field));
+        }
+        self.keep_lasting();
+    }
+
+    fn replace(&mut self, at: usize, read: Indexed) {
+        self.values += read.values();
+        let was = std::mem::replace(&mut self.rows[at], read);
+        self.values -= was.values();
+        let now = &self.rows[at].cells;
+        let fields = was.cells.keys().chain(now.keys());
+        let changed = fields.filter(|field| was.cells.get(*field) != now.get(*field));
+        for field in changed.cloned().collect::<Vec<_>>() {
+            self.touch(at, &field);
         }
     }
 
@@ -663,6 +736,7 @@ impl Index {
             let gone = self.rows.remove(index);
             self.values -= gone.values();
             self.reposition(index);
+            self.unlinked.retain(|_, known| !known.rows.contains(row));
             self.members = self.stamp;
             let shared = gone.shares_id();
             if !gone.sort.is_empty() {
@@ -687,7 +761,11 @@ impl Index {
             }
             self.values += cell.held_bytes();
             self.values -= held.map_or(0, Cell::held_bytes);
+            let same = held.unwrap_or(&Cell::Empty) == cell;
             self.rows[index].set(field, cell.clone());
+            if !same {
+                self.touch(index, field.as_str());
+            }
         }
     }
 }
@@ -1268,7 +1346,7 @@ fn replace_kind(
         doc.put(&field_entry, SEVERAL, several)?;
     }
     let rows = map(doc, &entry(doc, block)?, ROWS)?;
-    index.stamp = stamp();
+    index.renew(id.as_str());
     for row in &mut index.rows {
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
         drop_key(doc, &entry, &mark_key(id))?;
@@ -1475,7 +1553,7 @@ pub(crate) fn set_kind(
         by_name.insert(name, option.to_string());
     }
     let shape = shape(doc, block, field_id)?;
-    index.stamp = stamp();
+    index.renew(key);
     for row in &mut index.rows {
         let noted = row.noted(field_id);
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;

@@ -233,7 +233,7 @@ final class ContentPainter(final BoxMeasure measure) {
   void bars(Canvas canvas, Offset at, Box box) {
     final style = box.style;
     final width = style.str('scrollbar-width');
-    if (width == 'none' || box.bar <= 0) return;
+    if (width == 'none' || box.bar <= 0 || !box.visible) return;
     final range = box.scrollRange;
     final inner = box.inner.shift(at);
     final own = colourOf(style.list('scrollbar-color').firstOrNull);

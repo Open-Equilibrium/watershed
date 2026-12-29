@@ -15,7 +15,6 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
 import 'fake_backend.dart';
-import 'fake_host.dart';
 import 'focus_kit.dart';
 
 const _studio = 'ws://studio.local:3774';
@@ -91,10 +90,7 @@ void main() {
     state = SessionState(mac, sidebar: sidebar);
     await state.openThread('thread-1', root: acmeRoot);
     await state.addHost(_studio, studio);
-    final shortcuts = await ShortcutController.load(
-      MemoryStore(.standard()),
-      FakeHost(),
-    );
+    final shortcuts = ShortcutController();
     SavedAgentHost saved(String name, String address) => SavedAgentHost(
       name: name,
       address: address,

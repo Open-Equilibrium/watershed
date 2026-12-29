@@ -594,26 +594,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   BridgeUsageSummary usageSummary = summaryOf();
   BridgeUsageSummary? usageFollowUp;
-  UsagePrices prices = const UsagePrices(models: [], aliases: []);
-  final priceChanges = <BridgeUsagePriceChanges>[];
   ResetCreditUse resetCreditUse = const ResetCreditUse(outcome: 'reset');
 
   @override
   UsagePeriod usagePeriod(int days) => usagePeriodOf(days);
-
-  @override
-  Future<UsagePrices> usagePrices() async {
-    calls.add('prices');
-    await hook('usagePrices');
-    return prices;
-  }
-
-  @override
-  Future<void> setUsagePrices(BridgeUsagePriceChanges changes) async {
-    calls.add('set prices');
-    await hook('setUsagePrices');
-    priceChanges.add(changes);
-  }
 
   final usageAnsweredElsewhere = <String>{};
 

@@ -125,6 +125,7 @@ mod past;
 mod people_moves;
 mod people_work;
 mod references;
+mod remembered_reads;
 mod review_marks;
 mod review_reads;
 mod root_map;

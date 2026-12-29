@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,6 +113,22 @@ final _restyles = <String, Restyle>{
     '<div>one<span className="move"><i className="in edged"><i className="in edged"><button>x</button><input /></i></i></span>two</div>',
     'inline',
   ),
+  'cell that hides in a flex box': hides(
+    '<div className="flexed"><div className="move">two</div>$bar</div>',
+    'table-cell',
+  ),
+  'element without a box that hides around a faded block': hides(
+    '<div><div className="move"><p className="dim bar" /></div>$bar</div>',
+    'contents',
+  ),
+  'first column that hides in a coloured group': hides(
+    '<table className="roomy"><colgroup className="blend"><col className="move" /><col /></colgroup>$table</table>',
+    'table-column',
+  ),
+  'row that hides under a cell as wide as a table may be': hides(
+    '<table><tbody><tr><td rowSpan={2} colSpan={1000}>x</td></tr><tr className="move" /><tr><td>word</td></tr></tbody></table>',
+    'table-row',
+  ),
   'span around an inline block': hides(
     '<div>one<span className="move"><i className="bar in" /></span>two</div>',
     'inline',
@@ -119,15 +137,120 @@ final _restyles = <String, Restyle>{
 
 const _hiding =
     ' .shrunk { float: left; background: lime; } .kept { white-space: pre-wrap; }'
+    ' .flexed { display: flex; } .roomy td { padding: 4px; } .blend { background: linear-gradient(90deg, red, blue); }'
+    ' .dim { animation: dim 9s infinite; } @keyframes dim { from, to { opacity: 0.6; } }'
     ' .end { text-align: right; } .in { display: inline-block; }'
     ' @keyframes gone { 0%, 30% { display: block; } 31%, 70% { display: none; } 71%, 100% { display: block; } }'
     ' .gone { animation: gone 1s linear infinite; }';
+
+const _random =
+    ' .page { width: 300px; } .c0 { background: #fcc; } .c1 { background: #cfc; } .c2 { background: #ccf; }'
+    ' .cols { column-count: 3; column-gap: 6px; } .gaps { border-spacing: 5px 3px; } .joint { border-collapse: collapse; }'
+    ' .joint td { border: 2px solid red; } .brk { break-after: column; } .avoid { break-inside: avoid; }'
+    ' .open { display: contents; } .tall { height: 35px; } .flex { display: flex; gap: 4px; }';
+
+final class _Page(int seed, final int hidden) {
+  final _chance = Random(seed);
+  var boxes = 0;
+  late String display;
+
+  String _pick(List<String> looks) => looks[_chance.nextInt(looks.length)];
+
+  bool _once(int often) => _chance.nextInt(often) == 0;
+
+  String _box(
+    String tag,
+    String shown,
+    String inside, {
+    String look = '',
+    String more = '',
+  }) {
+    final hides = boxes++ == hidden;
+    if (hides) display = shown;
+    return '<$tag className="$look c${_chance.nextInt(4)}${hides ? ' move' : ''}"$more>$inside</$tag>';
+  }
+
+  String _some(int most, String Function() one) =>
+      [for (var n = _chance.nextInt(most); n >= 0; n--) one()].join();
+
+  String _words() => _some(9, () => 'word ');
+
+  String _cell(int depth) => _box(
+    'td',
+    'table-cell',
+    _once(5) ? _block(depth) : 'ab',
+    more: ' colSpan={${_once(6) ? 2 : 1}} rowSpan={${_once(6) ? 2 : 1}}',
+  );
+
+  String _row(int depth) =>
+      _box('tr', 'table-row', _some(4, () => _cell(depth)));
+
+  String _col(int width) =>
+      _box('col', 'table-column', '', more: ' style={{ width: $width }}');
+
+  String _table(int depth) => _box(
+    'table',
+    'table',
+    [
+      if (_once(4)) _box('caption', 'table-caption', 'cap'),
+      if (_once(3)) '<colgroup>${_col(50)}${_col(20)}</colgroup>',
+      if (_once(3)) _box('thead', 'table-header-group', _row(depth)),
+      _box('tbody', 'table-row-group', _some(4, () => _row(depth))),
+    ].join(),
+    look: _pick(['', 'gaps', 'joint']),
+  );
+
+  String _block(int depth) {
+    if (depth == 0) return _box('p', 'block', _words());
+    String some([int most = 3]) => _some(most, () => _block(depth - 1));
+    return switch (_chance.nextInt(9)) {
+      0 || 1 => _box('div', 'block', some(5), look: 'cols'),
+      2 || 3 => _table(depth - 1),
+      4 => _box('div', 'flex', some(), look: 'flex'),
+      5 => _box('div', 'contents', '${_words()}${some()}', look: 'open'),
+      6 => _box(
+        'p',
+        'block',
+        [
+          _words(),
+          _box('span', 'inline', _words(), look: 'edged'),
+          _words(),
+          _box('i', 'inline-block', '', look: 'bar'),
+          _words(),
+        ].join(),
+      ),
+      _ => _box(
+        'div',
+        'block',
+        some(),
+        look: _pick(['', 'tall', 'brk', 'avoid']),
+      ),
+    };
+  }
+
+  late final view =
+      '<div className="${_once(3) ? 'cols' : ''}">${_block(2)}${_block(1)}</div>';
+}
+
+Restyle _randomly(int seed) {
+  final boxes = (_Page(seed, -1)..view).boxes;
+  final page = _Page(seed, Random(seed).nextInt(boxes));
+  return hides(page.view, page.display);
+}
 
 void main() {
   final apps = LiveApps()..start();
   for (final MapEntry(key: name, value: item) in _restyles.entries) {
     testWidgets('a $name looks as if it never moved', (tester) async {
       await looksUnmoved(apps, tester, item, more: _hiding);
+    });
+  }
+
+  for (var seed = 0; seed < 12; seed++) {
+    testWidgets('a random box that hides looks as if it never moved: $seed', (
+      tester,
+    ) async {
+      await looksUnmoved(apps, tester, _randomly(seed), more: _random);
     });
   }
 
@@ -142,6 +265,31 @@ void main() {
     for (final (at, pixels) in alone.indexed) {
       expect(listEquals(drawn[at], pixels), isTrue, reason: '${times[at]}');
     }
+  });
+
+  testWidgets('a box in a row that hides keeps its scroll place', (
+    tester,
+  ) async {
+    final item = hides(
+      '<table><tbody><tr className="move"><td><div className="port"><p className="deep" /></div></td></tr></tbody></table>',
+      'table-row',
+    );
+    final app = await apps.open(
+      tester,
+      item.view,
+      css:
+          '.port { width: 60px; height: 30px; overflow: auto; } .deep { height: 200px; }'
+          ' .move { animation: gone 1s linear infinite; }'
+          ' @keyframes gone { 0%, 30% { display: table-row; } 31%, 70% { display: none; } 71%, 100% { display: table-row; } }',
+    );
+    app.page.input.scrolls.to(app.box('port'), null, 80, smooth: false);
+    final scene = sceneOf(tester);
+    final start = scene.now;
+    for (final time in times) {
+      scene.step(start + time);
+      await tester.pump();
+    }
+    expect(app.box('port').scroll.dy, 80);
   });
 
   testWidgets('an inline block in a hidden span has no size', (tester) async {

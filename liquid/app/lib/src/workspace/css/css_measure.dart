@@ -10,6 +10,7 @@ import 'css_crossed.dart';
 import 'css_fitting.dart';
 import 'css_flow.dart';
 import 'css_ink.dart';
+import 'css_kinds.dart';
 import 'css_layout.dart';
 import 'css_layout_native.dart';
 import 'css_lines.dart';
@@ -132,6 +133,9 @@ final class BoxMeasure(final AppInk ink) implements LayoutHost {
 
   @override
   void settle(Box box) {
+    if (!box.isText && box.chain.any((up) => up.style.hidden)) {
+      return box.children.forEach(_Around._nothing);
+    }
     if (box.tag == columnsTag) {
       layColumns(box, this, box.size.width, box.size.height);
       return;
@@ -262,7 +266,10 @@ final class _Around(
     for (final inner in box.all) {
       inner
         ..unlay()
+        ..anchor = null
+        ..pos = .zero
         ..size = .zero
+        ..content = .zero
         ..border = .zero
         ..padding = .zero;
     }

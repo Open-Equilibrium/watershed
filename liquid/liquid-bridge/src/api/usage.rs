@@ -1,9 +1,9 @@
 use std::fmt;
 
 use meta_harness_core::{
-    LimitSource, LimitSourceKind, LimitsAccount, ModelAlias, ModelPrice, NAMED_WINDOWS,
-    NewLimitSource, PROVIDERS, ResetCreditUse, SavedLimitSource, Secret, UsageAnswer, UsageBucket,
-    UsagePeriod, UsagePriceChange, UsagePrices, UsageRead, current_period,
+    LimitSource, LimitSourceKind, LimitsAccount, NAMED_WINDOWS, NewLimitSource, PROVIDERS,
+    ResetCreditUse, SavedLimitSource, Secret, UsageAnswer, UsageBucket, UsagePeriod, UsageRead,
+    current_period,
 };
 
 use crate::api::details::BridgeUsageLimits;
@@ -100,34 +100,6 @@ pub struct BridgeUsageSource {
     pub refreshing: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct BridgeUsagePriceChanges {
-    pub prices: Vec<ModelPrice>,
-    pub removed_prices: Vec<String>,
-    pub aliases: Vec<ModelAlias>,
-    pub removed_aliases: Vec<String>,
-}
-
-impl BridgeUsagePriceChanges {
-    pub(crate) fn changes(self) -> Vec<UsagePriceChange> {
-        let prices = self.prices.into_iter().map(UsagePriceChange::Price);
-        let aliases = self.aliases.into_iter().map(UsagePriceChange::Alias);
-        prices
-            .chain(
-                self.removed_prices
-                    .into_iter()
-                    .map(UsagePriceChange::RemovePrice),
-            )
-            .chain(aliases)
-            .chain(
-                self.removed_aliases
-                    .into_iter()
-                    .map(UsagePriceChange::RemoveAlias),
-            )
-            .collect()
-    }
-}
-
 #[derive(Clone, PartialEq)]
 pub struct BridgeProviderLimits {
     pub provider: String,
@@ -156,14 +128,6 @@ impl AgentHost {
 
     pub fn usage_limits_of_host(&self, fresh: bool) -> Result<Vec<BridgeProviderLimits>, String> {
         run(self.host.usage_limits(fresh)).map(Mirror::mirror)
-    }
-
-    pub fn usage_prices(&self) -> Result<UsagePrices, String> {
-        run(self.host.usage_prices())
-    }
-
-    pub fn set_usage_prices(&self, changes: BridgeUsagePriceChanges) -> Result<(), String> {
-        run(self.host.set_usage_prices(&changes.changes()))
     }
 
     pub fn answer_usage_access(&self, instance: String, allowed: bool) -> Result<bool, String> {

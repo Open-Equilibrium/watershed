@@ -63,6 +63,7 @@ mod copies;
 mod csv_file;
 mod database;
 mod database_query;
+mod distinct;
 mod drawing;
 mod dry_run;
 mod entry_map;
