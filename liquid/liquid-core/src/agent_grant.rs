@@ -3,7 +3,7 @@ use automerge::transaction::Transactable;
 
 use crate::clock::now_ms;
 use crate::model::{self, Entry};
-use crate::store::{Store, Write};
+use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, Changed, Document, Error, Mutation, Origin, Request, RoleId,
@@ -75,7 +75,6 @@ pub struct AgentGrant {
 impl AgentGrant {
     pub(crate) fn live(&self, now: i64) -> bool {
         self.state == GrantState::Allowed
-            && !self.host.is_empty()
             && self.role.is_some()
             && self.expires.is_none_or(|at| at > now)
     }
@@ -120,7 +119,7 @@ fn time_or_past(text: &str) -> i64 {
 fn read(entry: &Entry) -> Option<AgentGrant> {
     let text = |key| entry.get(key).filter(|text| !text.is_empty());
     Some(AgentGrant {
-        host: text(HOST).unwrap_or_default().to_owned(),
+        host: text(HOST)?.to_owned(),
         host_name: text(HOST_NAME).unwrap_or_default().to_owned(),
         link: text(LINK).map(str::to_owned),
         thread: text(THREAD)?.to_owned(),
@@ -153,25 +152,6 @@ impl<S: Store> Workspace<S> {
             grant.state == GrantState::Allowed && grant.link.as_deref() == Some(link)
         });
         Ok(grants)
-    }
-
-    pub(crate) fn drop_hostless_agent_grants(&mut self) -> Result<(), Error> {
-        let document = Document::Workspace;
-        let doc = self.doc(&document)?;
-        let hostless: Vec<_> = model::sorted(doc, GRANTS)
-            .into_iter()
-            .filter(|entry| entry.get(HOST).is_none_or(str::is_empty))
-            .filter_map(|entry| model::live(doc, GRANTS, &entry.id))
-            .collect();
-        if hostless.is_empty() {
-            return Ok(());
-        }
-        for entry in &hostless {
-            model::mark_deleted(doc, entry)?;
-        }
-        let snapshot = doc.save();
-        self.docs.remove(&document);
-        self.store.migrate(&[Write::Replace { document, snapshot }])
     }
 
     pub fn end_ended_agent_grants(
@@ -243,6 +223,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             None if !create => return Err(Error::NotFound),
+            None if host.is_empty() || thread.is_empty() => return Err(Error::WrongKind),
             None => {
                 if doc.length(&map) >= MAX_AGENT_GRANTS {
                     let listed = model::sorted_in(doc, &map);

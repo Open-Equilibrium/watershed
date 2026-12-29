@@ -55,13 +55,9 @@ pub struct SourceFilter {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceTabSetup {
-    #[serde(default)]
     pub filters: Vec<SourceFilter>,
-    #[serde(default)]
     pub sort: Option<String>,
-    #[serde(default)]
     pub hidden: Vec<String>,
-    #[serde(default)]
     pub order: Vec<String>,
 }
 
@@ -189,7 +185,10 @@ fn tab_of(entry: &Entry) -> Result<SourceTab, Error> {
         id: SourceTabId::stored(&entry.id),
         list: list_of(entry.get(LIST))?,
         name: entry.get(NAME).unwrap_or_default().to_string(),
-        setup: serde_json::from_str(entry.get(SETUP).unwrap_or("{}")).map_err(unreadable)?,
+        setup: entry
+            .get(SETUP)
+            .ok_or_else(|| unreadable("a View tab without a setup"))
+            .and_then(|setup| serde_json::from_str(setup).map_err(unreadable))?,
     })
 }
 

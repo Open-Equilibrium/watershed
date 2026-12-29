@@ -1062,12 +1062,13 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         "asset": {
             "attachment": "0".repeat(64), "size": 1, "facts": {"picture": {"width": 1, "height": 1}},
         },
-        "with": {"tables": [{"part": other, "rows": true}]},
+        "with": {"pages": false, "tables": [{"part": other, "rows": true}], "apps": []},
+        "sorts": [], "filters": [], "several": false, "confirm": false,
     });
     let setup = json!({
         "kind": "Bar", "source": null, "group": null, "value": "Count", "label": "L",
         "formula": "1", "style": "Plain", "name": "T", "layout": "Table", "group_unit": "Day",
-        "date": null, "cards": null, "sorts": [], "filters": [], "folded": [],
+        "date": null, "week": false, "totals": [], "cards": null, "sorts": [], "filters": [], "folded": [],
     });
     let fields = given.as_object_mut().unwrap();
     fields.extend(more.as_object().unwrap().clone());

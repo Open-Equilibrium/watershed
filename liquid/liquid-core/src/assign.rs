@@ -80,7 +80,6 @@ pub struct Assign {
     pub host_name: String,
     pub to: Assignee,
     pub task: String,
-    #[serde(default)]
     pub field: Option<FieldId>,
 }
 
@@ -89,9 +88,7 @@ pub struct Worker {
     pub host: String,
     pub host_name: String,
     pub thread: String,
-    #[serde(default)]
     pub agent: Option<NamedAgent>,
-    #[serde(default)]
     pub message: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared: bool,

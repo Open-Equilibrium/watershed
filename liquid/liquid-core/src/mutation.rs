@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, AutomationSetup, BlockId,
@@ -14,7 +14,6 @@ pub enum Actor {
     Agent {
         profile: AgentProfileId,
         for_person: PersonId,
-        #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
         #[serde(default, skip_serializing_if = "String::is_empty")]
         host_name: String,
@@ -199,23 +198,6 @@ pub enum Place<T> {
     First,
     After(T),
     Last,
-}
-
-fn stored_place<'de, D, T>(deserializer: D) -> Result<Place<T>, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Stored<T> {
-        Place(Place<T>),
-        After(Option<T>),
-    }
-    Ok(match Stored::deserialize(deserializer)? {
-        Stored::Place(place) => place,
-        Stored::After(after) => after.map_or(Place::First, Place::After),
-    })
 }
 
 impl<T> Place<T> {
@@ -435,22 +417,16 @@ pub enum Mutation {
         tab: TabId,
         date: Option<FieldId>,
     },
-    #[serde(alias = "SetViewSort")]
     SetTabSort {
         page: PageId,
         view: ViewId,
-        #[serde(default)]
         tab: TabId,
-        #[serde(default)]
         sorts: Vec<crate::Sort>,
     },
-    #[serde(alias = "SetViewFilter")]
     SetTabFilter {
         page: PageId,
         view: ViewId,
-        #[serde(default)]
         tab: TabId,
-        #[serde(default)]
         filters: Vec<crate::Filter>,
     },
     SetTabTotal {
@@ -533,7 +509,6 @@ pub enum Mutation {
     DuplicatePage {
         page: PageId,
         template: bool,
-        #[serde(default)]
         with: crate::Copied,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
@@ -570,7 +545,6 @@ pub enum Mutation {
         page: PageId,
         view: ViewId,
         at: usize,
-        #[serde(default)]
         delete: usize,
         text: String,
     },
@@ -658,13 +632,11 @@ pub enum Mutation {
         block: BlockId,
         line: crate::LineId,
     },
-    #[serde(alias = "SetWhiteboardStyle")]
     SetDrawingStyle {
         page: PageId,
         block: BlockId,
         style: crate::DrawingStyle,
     },
-    #[serde(alias = "EditWhiteboard")]
     EditDrawing {
         page: PageId,
         block: BlockId,
@@ -720,14 +692,12 @@ pub enum Mutation {
         page: PageId,
         block: BlockId,
         number: u32,
-        #[serde(default)]
         confirm: bool,
     },
     RestoreAppVersion {
         page: PageId,
         block: BlockId,
         number: u32,
-        #[serde(default)]
         confirm: bool,
     },
     BindAppConnection {
@@ -756,7 +726,6 @@ pub enum Mutation {
         page: PageId,
         after: Option<ViewId>,
         name: String,
-        #[serde(default)]
         layout: Layout,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<ViewId>,
@@ -804,7 +773,6 @@ pub enum Mutation {
         after: Option<ViewId>,
         table: BlockId,
         title: String,
-        #[serde(default)]
         tabs: Vec<TabSetup>,
     },
     RenameView {
@@ -860,7 +828,6 @@ pub enum Mutation {
         tables: Vec<BlockId>,
         name: String,
         kind: FieldKind,
-        #[serde(default)]
         column: Option<FieldId>,
     },
     AddViewRow {
@@ -877,7 +844,6 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
         place: Place<crate::ViewRow>,
-        #[serde(default)]
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
@@ -901,7 +867,6 @@ pub enum Mutation {
     },
     AddField {
         block: BlockId,
-        #[serde(alias = "after", deserialize_with = "stored_place")]
         place: Place<FieldId>,
         name: String,
         kind: FieldKind,
@@ -959,7 +924,6 @@ pub enum Mutation {
         block: BlockId,
         field: FieldId,
         kind: FieldKind,
-        #[serde(default)]
         several: bool,
     },
     SetFieldSeveral {
@@ -981,7 +945,6 @@ pub enum Mutation {
     },
     AddRow {
         block: BlockId,
-        #[serde(alias = "after", deserialize_with = "stored_place")]
         place: Place<RowId>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         cells: Vec<(FieldId, Cell)>,
@@ -1002,7 +965,6 @@ pub enum Mutation {
         from: BlockId,
         rows: Vec<RowId>,
         to: BlockId,
-        #[serde(default)]
         fields: Vec<(FieldId, crate::FieldMove)>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         apart: bool,
@@ -1011,7 +973,6 @@ pub enum Mutation {
         block: BlockId,
         row: RowId,
         place: Place<RowId>,
-        #[serde(default)]
         group: Option<(FieldId, Cell)>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from: Option<Cell>,
@@ -1162,13 +1123,11 @@ pub enum Mutation {
         source: crate::SourceId,
     },
     RequestAgentGrant {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
         thread: String,
         profile: AgentProfileId,
     },
     AllowAgentGrant {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
         thread: String,
         profile: AgentProfileId,
@@ -1177,12 +1136,10 @@ pub enum Mutation {
         expires: Option<i64>,
     },
     DenyAgentGrant {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
         thread: String,
     },
     RevokeAgentGrant {
-        #[serde(default, skip_serializing_if = "String::is_empty")]
         host: String,
         thread: String,
     },
@@ -1302,7 +1259,6 @@ pub enum Mutation {
         instructions: BTreeMap<String, Option<String>>,
         skills: BTreeMap<String, Option<BTreeMap<String, String>>>,
         mcp_servers: BTreeMap<String, Option<String>>,
-        #[serde(default)]
         sets: crate::TakenSets,
     },
 }
@@ -1724,6 +1680,7 @@ pub struct Limit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unopened {
     Newer { version: i64 },
+    Older,
     Held,
     WrongKey,
 }
@@ -1734,6 +1691,10 @@ impl std::fmt::Display for Unopened {
             Self::Newer { version } => {
                 write!(f, "schema version {version} is newer than this Liquid")
             }
+            Self::Older => f.write_str(
+                "This Workspace comes from an older version of Liquid, and this version cannot open \
+                 it. You can make a new Workspace.",
+            ),
             Self::Held => f.write_str("another Liquid session holds this replica"),
             Self::WrongKey => f.write_str("wrong key, or not a Liquid database"),
         }

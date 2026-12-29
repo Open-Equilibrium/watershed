@@ -1,10 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use automerge::iter::{ListRangeItem, MapRangeItem};
+use automerge::iter::MapRangeItem;
 use automerge::transaction::Transactable;
-use automerge::{
-    AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef,
-};
+use automerge::{AutoCommit, ObjId, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef};
 
 use crate::{Cell, Error, Field, FieldKind, OptionId, RowId};
 
@@ -186,13 +184,6 @@ fn rank_of(value: &ScalarValueRef<'_>) -> i64 {
     }
 }
 
-fn listed(doc: &AutoCommit, list: &ObjId) -> Vec<(i64, String)> {
-    let items = doc.list_range(list, ..).enumerate();
-    items
-        .filter_map(|(at, item)| Some((at as i64, text(&item.value.into_value())?)))
-        .collect()
-}
-
 pub(crate) fn field_of(key: &str) -> &str {
     key.split_once('/').map_or(key, |(field, _)| field)
 }
@@ -209,12 +200,6 @@ fn held_of<'a>(held: &'a mut Vec<Held>, field: &str) -> &'a mut Vec<(i64, String
     &mut held[at].ids
 }
 
-pub(crate) fn add(held: &mut Vec<Held>, field: &str, item: &ListRangeItem<'_>) {
-    if let ValueRef::Scalar(ScalarValueRef::Str(id)) = &item.value {
-        held_of(held, field).push((item.index as i64, id.to_string()));
-    }
-}
-
 pub(crate) fn hold(doc: &AutoCommit, cells: &ObjId, item: &MapRangeItem<'_>, held: &mut Vec<Held>) {
     if let Some((field, id)) = item.key.split_once('/') {
         if let ValueRef::Scalar(rank) = &item.value {
@@ -224,7 +209,6 @@ pub(crate) fn hold(doc: &AutoCommit, cells: &ObjId, item: &MapRangeItem<'_>, hel
     }
     let found = held_of(held, &item.key);
     match &item.value {
-        ValueRef::Object(ObjType::List) => found.extend(listed(doc, &item.id())),
         _ if item.conflict => {
             let all = doc.get_all(cells, &*item.key).unwrap_or_default();
             found.extend(all.iter().filter_map(|(value, _)| Some((0, text(value)?))));
@@ -275,14 +259,8 @@ pub(crate) fn stored(
     field: &str,
 ) -> Result<Vec<(i64, String)>, Error> {
     let mut found = keyed(doc, cells, field);
-    match doc.get(cells, field)? {
-        Some((Value::Object(ObjType::List), list)) => found.extend(listed(doc, &list)),
-        Some(_) => {
-            let all = doc.get_all(cells, field)?;
-            found.extend(all.iter().filter_map(|(value, _)| Some((0, text(value)?))));
-        }
-        None => {}
-    }
+    let all = doc.get_all(cells, field)?;
+    found.extend(all.iter().filter_map(|(value, _)| Some((0, text(value)?))));
     found.sort();
     let mut seen = HashSet::new();
     found.retain(|(_, id)| seen.insert(id.clone()));
@@ -330,25 +308,13 @@ fn take_out(
             doc.delete(cells, format!("{field}/{id}"))?;
         }
     }
-    match doc.get(cells, field)? {
-        Some((Value::Object(ObjType::List), list)) => {
-            for (at, id) in listed(doc, &list).into_iter().rev() {
-                if !stays(&id) {
-                    doc.delete(&list, at as usize)?;
-                }
-            }
+    let all = doc.get_all(cells, field)?;
+    let old: Vec<Option<String>> = all.iter().map(|(value, _)| text(value)).collect();
+    if !old.iter().all(|id| id.as_deref().is_some_and(&stays)) {
+        doc.delete(cells, field)?;
+        for id in old.iter().flatten().filter(|id| stays(id)) {
+            doc.put(cells, format!("{field}/{id}"), true)?;
         }
-        Some(_) => {
-            let all = doc.get_all(cells, field)?;
-            let old: Vec<Option<String>> = all.iter().map(|(value, _)| text(value)).collect();
-            if !old.iter().all(|id| id.as_deref().is_some_and(&stays)) {
-                doc.delete(cells, field)?;
-                for id in old.iter().flatten().filter(|id| stays(id)) {
-                    doc.put(cells, format!("{field}/{id}"), true)?;
-                }
-            }
-        }
-        None => {}
     }
     Ok(())
 }

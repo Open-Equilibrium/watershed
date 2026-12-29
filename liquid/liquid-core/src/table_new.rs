@@ -14,7 +14,6 @@ const COLORS: usize = 8;
 pub struct FieldSetup {
     pub name: String,
     pub kind: FieldKind,
-    #[serde(default)]
     pub several: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub options: Vec<String>,

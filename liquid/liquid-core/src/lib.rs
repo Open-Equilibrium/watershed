@@ -66,7 +66,6 @@ mod database_query;
 mod distinct;
 mod drawing;
 mod dry_run;
-mod entry_map;
 mod fill;
 mod fill_queue;
 mod fill_run;
