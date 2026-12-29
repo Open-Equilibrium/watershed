@@ -1271,7 +1271,7 @@ fn a_found_field_of_any_kind_keeps_or_reads_what_each_cell_says() {
             FieldKind::Number if held.number.is_some() => {
                 vec![Cell::Number(held.number.unwrap()); held.cells.len()]
             }
-            FieldKind::Text | FieldKind::Select => s.said(&held.texts, FieldKind::Text),
+            FieldKind::Select => s.said(&held.texts, FieldKind::Text),
             _ => {
                 let raw = |text: &String| match from == FieldKind::Select && held.several {
                     true => text.trim_matches('"').to_owned(),
@@ -1280,7 +1280,7 @@ fn a_found_field_of_any_kind_keeps_or_reads_what_each_cell_says() {
                 let read = s.said(&held.texts.iter().map(raw).collect::<Vec<_>>(), to);
                 let kept = read.into_iter().zip(&held.texts);
                 let kept = kept.map(|(cell, text)| match cell {
-                    Cell::Text(_) => Cell::Text(text.clone()),
+                    Cell::Text(_) if to != FieldKind::Text || typed => Cell::Text(text.clone()),
                     cell => cell,
                 });
                 kept.collect()
