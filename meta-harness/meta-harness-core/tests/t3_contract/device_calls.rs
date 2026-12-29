@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::{DeviceCall, DeviceCallRefusal, DeviceLine};
+use meta_harness_core::{DeviceCall, DeviceCallRefusal, DeviceLine, UpdateTo};
 
 const SOON: Duration = Duration::from_secs(10);
 const LONG: usize = 3 * 1024 * 1024;
@@ -204,6 +204,10 @@ async fn only_the_device_that_started_a_thread_gets_its_calls() {
     assert!(linked.call_device(&laptops).await.is_err());
     assert!(laptop.device.call_device(&laptops).await.is_err());
     assert!(local.device_calls().await.is_err());
+    for remote in [&linked, &laptop.device] {
+        let refused = remote.update(UpdateTo::Newest).await.err().unwrap();
+        assert!(refused.contains("may not make that call"), "{refused}");
+    }
 
     drop((laptop, again, linked, local));
     service.stop().await;

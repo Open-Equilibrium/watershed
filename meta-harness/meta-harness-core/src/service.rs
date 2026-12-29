@@ -133,9 +133,11 @@ struct Shared {
 
 pub struct Updates {
     pub installation: PathBuf,
-    pub run:
-        Box<dyn Fn(UpdateTo, UpdateSteps) -> BoxFuture<'static, Result<(), String>> + Send + Sync>,
+    pub run: Box<RunUpdate>,
 }
+
+type RunUpdate =
+    dyn Fn(UpdateTo, UpdateSteps) -> BoxFuture<'static, Result<(), String>> + Send + Sync;
 
 pub type UpdateSteps = tokio::sync::mpsc::UnboundedSender<UpdateStep>;
 

@@ -1,59 +1,10 @@
-use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
+use aws_lc_rs::signature::Ed25519KeyPair;
 use serde_json::{Value, json};
 use sha2::Digest;
 
-use crate::release::{RecoveryNotice, ReleaseKeys, ReleaseStatement, Version};
+use crate::release::testing::{Keys, key, public, recovery, signed};
+use crate::release::{ReleaseKeys, ReleaseStatement, Version};
 use crate::util::hex;
-
-pub(super) struct Keys {
-    pub release: Ed25519KeyPair,
-    pub recovery: Ed25519KeyPair,
-}
-
-impl Keys {
-    pub(super) fn new() -> Self {
-        Self {
-            release: key(),
-            recovery: key(),
-        }
-    }
-
-    pub(super) fn built_in(&self) -> ReleaseKeys {
-        ReleaseKeys {
-            release: public(&self.release),
-            recovery: public(&self.recovery),
-        }
-    }
-
-    pub(super) fn release(&self, statement: &Value) -> Result<ReleaseStatement, String> {
-        self.built_in()
-            .release_statement(&signed(statement, &self.release), None)
-    }
-
-    fn notice(&self, statement: &Value) -> RecoveryNotice {
-        self.built_in()
-            .recovery_notice(&signed(statement, &self.recovery))
-            .unwrap()
-    }
-}
-
-fn key() -> Ed25519KeyPair {
-    Ed25519KeyPair::generate().unwrap()
-}
-
-fn public(key: &Ed25519KeyPair) -> [u8; 32] {
-    key.public_key().as_ref().try_into().unwrap()
-}
-
-pub(super) fn signed(statement: &Value, key: &Ed25519KeyPair) -> Vec<u8> {
-    let statement = statement.to_string();
-    let signature = STANDARD.encode(key.sign(statement.as_bytes()));
-    json!({"statement": statement, "signature": signature})
-        .to_string()
-        .into_bytes()
-}
 
 pub(super) fn statement(version: &str) -> Value {
     json!({
@@ -67,15 +18,6 @@ pub(super) fn statement(version: &str) -> Value {
             "unpacked": 7,
             "sha256": hex(&sha2::Sha256::digest(b"archive")),
         }},
-    })
-}
-
-pub(super) fn recovery(number: u64, release: &Ed25519KeyPair) -> Value {
-    json!({
-        "format": "watershed-recovery-1",
-        "number": number,
-        "release_key": STANDARD.encode(public(release)),
-        "withdrawn": [],
     })
 }
 

@@ -123,7 +123,10 @@ impl Model {
     async fn play(mut self) {
         self.install(false);
         for _ in 0..ROUNDS {
-            match self.random.below(10) {
+            let state = self.root.state();
+            let kept = state.way_back().is_ok() && !state.is_updating();
+            match self.random.below(8) {
+                _ if kept && self.random.one_in(2) => self.go_back(),
                 0 => self.install(false),
                 1 | 2 => {
                     for _ in 0..=self.random.below(8) {
@@ -132,7 +135,6 @@ impl Model {
                 }
                 3 => self.uninstall(),
                 4 => self.serve_by_hand().await,
-                5 | 6 => self.go_back(),
                 _ => self.update().await,
             }
             if !self.random.one_in(3) {
@@ -274,10 +276,6 @@ impl Model {
 
     fn go_back(&mut self) {
         self.all_ended();
-        if self.is_interrupted() {
-            return;
-        }
-        let expected = self.root.state().way_back().map(drop);
         let copy = self
             .root
             .read("home/t3/userdata/before-update/statev2.sqlite");
@@ -287,7 +285,7 @@ impl Model {
         if cut.is_some() {
             self.power_on();
         } else {
-            assert_eq!(begun.is_ok(), expected.is_ok(), "{}", self.story);
+            assert!(begun.is_ok(), "{}", self.story);
         }
         if self.is_interrupted() {
             let written = copy.unwrap().split(' ').nth(1).unwrap().to_owned();

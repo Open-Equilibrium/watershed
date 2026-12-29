@@ -2,11 +2,11 @@ use std::io::{BufRead as _, BufReader, Read as _, Seek as _};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
-use reqwest::Certificate;
-use serde_json::{Value, json};
+use serde_json::json;
 use sha2::Digest;
 
-use super::release::{Keys, recovery, signed, statement};
+use super::release::statement;
+use crate::release::testing::{Keys, recovery, signed, source};
 use crate::release::{ReleaseSource, ReleaseStatement, Version};
 use crate::util::hex;
 
@@ -36,14 +36,11 @@ impl Server {
         let mut told = String::new();
         let output = process.stdout.take().unwrap();
         BufReader::new(output).read_line(&mut told).unwrap();
-        let told: Value = serde_json::from_str(&told).unwrap();
-        let text = |name: &str| told[name].as_str().unwrap().to_owned();
-        let certificate = Certificate::from_pem(text("certificate").as_bytes()).unwrap();
         let keys = Keys::new();
-        let source = ReleaseSource::new(&text("address"), keys.built_in(), Some(certificate));
+        let source = source(&keys.releases(&told)).unwrap();
         Self {
             process,
-            source: source.unwrap(),
+            source,
             keys,
         }
     }

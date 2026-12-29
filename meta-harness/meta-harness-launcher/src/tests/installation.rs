@@ -350,3 +350,17 @@ fn missing_space_is_named_for_everything_on_one_disk() {
     assert!(missing.contains("needs 2000000000000 MB"), "{missing}");
     assert!(missing.contains("Nothing was"), "{missing}");
 }
+
+#[cfg(unix)]
+#[test]
+fn an_installation_that_only_others_may_write_is_managed_by_them() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = Root::new();
+    root.install("1.0.0", "").unwrap();
+    let installation = root.installation();
+    assert!(!installation.is_managed());
+    let lock = installation.versions().join(".lock");
+    fs::set_permissions(&lock, fs::Permissions::from_mode(0o444)).unwrap();
+    let writes = fs::File::options().write(true).open(&lock).is_ok();
+    assert_eq!(installation.is_managed(), !writes);
+}

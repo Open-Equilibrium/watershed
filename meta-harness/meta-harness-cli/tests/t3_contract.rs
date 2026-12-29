@@ -19,6 +19,8 @@ use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 mod common;
 use common::*;
 
+#[path = "t3_contract/update.rs"]
+mod update;
 #[path = "t3_contract/upgrade.rs"]
 mod upgrade;
 

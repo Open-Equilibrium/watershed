@@ -90,6 +90,19 @@ fn installation() -> Result<Installation, String> {
     Installation::of_version(&this_program()?)
 }
 
+pub(crate) fn version() -> Result<String, String> {
+    let program = this_program()?;
+    let installed = program.ancestors().nth(2).map(bundle_info);
+    Ok(match installed {
+        Some(Ok((version, _))) => version,
+        _ => env!("CARGO_PKG_VERSION").to_owned(),
+    })
+}
+
+pub(crate) fn this_platform() -> Result<&'static str, String> {
+    t3_platform(std::env::consts::OS, std::env::consts::ARCH)
+}
+
 fn t3_platform(os: &str, arch: &str) -> Result<&'static str, String> {
     match (os, arch) {
         ("macos", "aarch64") => Ok("darwin-arm64"),
@@ -107,7 +120,7 @@ fn t3_in(version: &Path, platform: &str) -> PathBuf {
 }
 
 pub(crate) fn installed_t3() -> Result<PathBuf, String> {
-    let platform = t3_platform(std::env::consts::OS, std::env::consts::ARCH)?;
+    let platform = this_platform()?;
     let program = this_program()?;
     let version = program
         .ancestors()
@@ -154,7 +167,7 @@ fn usual_prefix() -> Result<PathBuf, String> {
 
 pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
     let (prefix, service) = download_options(args, usual_prefix())?;
-    let platform = t3_platform(std::env::consts::OS, std::env::consts::ARCH)?;
+    let platform = this_platform()?;
     let bundle = std::env::current_exe()
         .map_err(|e| format!("Could not find this program: {e}"))?
         .parent()

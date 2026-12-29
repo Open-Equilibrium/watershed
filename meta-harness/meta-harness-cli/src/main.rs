@@ -11,6 +11,7 @@ mod pairing;
 mod runs;
 mod schedule;
 mod sessions;
+mod update;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -24,6 +25,7 @@ const USAGE: &str = "\
 usage: meta <command>
 
   help                      show this usage
+  --version                 show the version of this program
   serve                     run Meta-Harness in the foreground, without the login service
   status                    show whether Meta-Harness runs, its T3 Code release and revision
   config show               print the current configuration revision as JSON
@@ -92,12 +94,17 @@ usage: meta <command>
   metrics [--days N]        print the tokens, cost and limits of the last 30 or N days
   install [--prefix PATH] [--no-service]
                             install this download and start the login service
+  update                    install the newest release and start it on trial; if it does not
+                            start, this version and its data come back
+  update VERSION            the same with this version, which must be newer
+  update back               go back to the version and data from before the last update; what
+                            happened since then is lost, so it asks first
   service install           start the login service, also after each login and crash
   service uninstall         stop and remove the login service
   uninstall                 remove the login service and this installation; data stays
 
-run, attach, sessions, schedule and metrics take --json for scripts and refuse to run inside an
-agent's session or a thread's terminal.
+run, attach, sessions, schedule and metrics take --json for scripts. They and update refuse to run
+inside an agent's session or a thread's terminal.
 Meta-Harness keeps its data in META_HARNESS_HOME, else ~/.meta-harness.";
 
 const CLIENT: &str = "meta";
@@ -150,6 +157,10 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         println!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }
+    if matches!(args, ["--version"]) {
+        println!("meta {}", install::version()?);
+        return Ok(ExitCode::SUCCESS);
+    }
     if let ["install", rest @ ..] = args {
         install::install_download(rest)?;
         return Ok(ExitCode::SUCCESS);
@@ -175,6 +186,7 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
             say(&schedule::schedule(&guard::person(&home).await?, rest).await?)
         }
         ["metrics", rest @ ..] => say(&metrics::metrics(&guard::person(&home).await?, rest).await?),
+        ["update", rest @ ..] => update::update(&home, rest).await,
         ["serve"] => serve(home).await,
         [
             LAUNCH,

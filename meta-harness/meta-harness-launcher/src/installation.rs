@@ -185,6 +185,16 @@ impl Installation {
         }
     }
 
+    pub fn is_managed(&self) -> bool {
+        use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.versions().join(LOCK));
+        lock.is_err_and(|e| [PermissionDenied, ReadOnlyFilesystem].contains(&e.kind()))
+    }
+
     pub fn state(&self) -> Result<Option<State>, String> {
         Ok(self.state_file()?.map(|(state, _)| state))
     }

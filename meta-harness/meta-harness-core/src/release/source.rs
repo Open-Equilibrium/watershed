@@ -24,9 +24,9 @@ pub struct ReleaseSource {
 
 impl ReleaseSource {
     pub fn built_in() -> Result<Self, String> {
-        #[cfg(feature = "test-harness")]
-        if let Some(file) = std::env::var_os(testing::RELEASES) {
-            return testing::source(Path::new(&file));
+        #[cfg(any(test, feature = "test-harness"))]
+        if let Some(named) = super::testing::named() {
+            return named;
         }
         let keys = KEYS.ok_or_else(|| {
             format!(
@@ -55,7 +55,7 @@ impl ReleaseSource {
         Ok(Self {
             address: address.to_owned(),
             keys,
-            client: client.build().map_err(|e| self::failed(address, &e))?,
+            client: client.build().map_err(|e| failed(address, &e))?,
         })
     }
 
@@ -157,29 +157,3 @@ fn failed(address: &str, error: &reqwest::Error) -> String {
 
 #[cfg(all(feature = "test-harness", not(debug_assertions)))]
 compile_error!("test-harness lets a file name the release keys and never ships");
-
-#[cfg(feature = "test-harness")]
-mod testing {
-    use super::*;
-
-    pub const RELEASES: &str = "META_HARNESS_TEST_RELEASES";
-
-    #[derive(serde::Deserialize)]
-    struct Releases {
-        address: String,
-        release: super::super::PublicKey,
-        recovery: super::super::PublicKey,
-        certificate: String,
-    }
-
-    pub fn source(file: &Path) -> Result<ReleaseSource, String> {
-        let text = std::fs::read(file).map_err(|e| e.to_string())?;
-        let named: Releases = serde_json::from_slice(&text).map_err(|e| e.to_string())?;
-        let keys = ReleaseKeys {
-            release: named.release,
-            recovery: named.recovery,
-        };
-        let only = Certificate::from_pem(named.certificate.as_bytes());
-        ReleaseSource::new(&named.address, keys, Some(only.map_err(|e| e.to_string())?))
-    }
-}

@@ -1,5 +1,8 @@
 pub(crate) mod archive;
 mod source;
+#[cfg(any(test, feature = "test-harness"))]
+#[allow(clippy::unwrap_used)]
+pub mod testing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
