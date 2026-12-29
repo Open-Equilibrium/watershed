@@ -215,11 +215,7 @@ impl<S: Store> Workspace<S> {
         };
         let mut order = Order {
             title: self.mentioned_title(page)?.unwrap_or_default(),
-            message: String::new(),
-            previous: None,
-            calls: false,
-            fresh: false,
-            stale: None,
+            ..Order::default()
         };
         let Some(said) = known(self.comment(page, comment))?.flatten() else {
             order.stale = Some("the comment was deleted".into());

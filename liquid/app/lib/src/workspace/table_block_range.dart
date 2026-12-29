@@ -171,51 +171,18 @@ extension _TableBlockRange on _TableBlockState {
     final range = _range.range;
     if (range == null) return;
     final picked = _picked(range);
-    final removed = counted(range.height, 'row');
-    void failed(Object error) =>
-        _state.report('Liquid did not delete the rows: $error');
-    final paged = [
-      for (var row = range.top; row <= range.bottom; row++)
-        _rows.at(row)?.page ?? true,
-    ].contains(true);
-    final load = paged ? _removable(picked) : null;
-    if (load != null) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (_) => LoadedDialog(
-          title: 'Delete $removed?',
-          load: load,
-          onError: failed,
-          settle: (read) => read.dependents.isEmpty ? true : null,
-          builder: (context, read) => DangerDialog(
-            title: 'Delete $removed?',
-            action: 'Delete $removed',
-            children: [
-              Text(
-                'Their Pages go with them.',
-                style: DangerDialog.text(context),
-              ),
-              DependentsList(read.dependents, deleting: 'the rows'),
-            ],
-          ),
-        ),
-      );
-      if (!(confirmed ?? false)) return;
-    }
-    try {
-      final cells = await _state.inTurn('Deleting…', (write) async {
-        final cells = (await load)?.cells ?? await _cellsIn(picked);
-        await write(
-          (workspace) => workspace.removeRows(range: cells),
-          (applied) => applied,
-        );
-        return cells;
-      });
-      final rows = {for (final row in cells.rows) (row.table, row.row)}.length;
-      _undoable('Deleted ${counted(rows, 'row')}');
-    } on Object catch (error) {
-      failed(error);
-    }
+    await removeRows(
+      context,
+      _state,
+      count: range.height,
+      asks: false,
+      reads: [
+        for (var row = range.top; row <= range.bottom; row++)
+          _rows.at(row)?.page ?? true,
+      ].contains(true),
+      note: 'Their Pages go with them.',
+      range: () => _cellsIn(picked),
+    );
   }
 
   Future<void> _startPagesAgain() async {
@@ -229,14 +196,6 @@ extension _TableBlockRange on _TableBlockState {
     } on Object catch (error) {
       _state.report('Liquid did not start the Pages again: $error');
     }
-  }
-
-  Future<({BridgeCellRange cells, List<BridgeDependent> dependents})>
-  _removable(_Picked picked) async {
-    await _state.settled;
-    final cells = await _cellsIn(picked);
-    final dependents = await _state.workspace.rowsDependents(range: cells);
-    return (cells: cells, dependents: dependents);
   }
 
   List<BridgeFieldCell> _newRowCells() {
@@ -285,6 +244,7 @@ extension _TableBlockRange on _TableBlockState {
         );
         return (LiquidWorkspace workspace, BridgeAnswers? answers) =>
             workspace.pasteCells(
+              plain: plain,
               clipboard: clipboard,
               target: target,
               region: _region,
@@ -355,8 +315,10 @@ extension _TableBlockRange on _TableBlockState {
     if (seen == _range.range) _range.select(written);
   }
 
-  KeyEventResult _rangeKey(KeyEvent event) {
-    if (_cells.selected == null || _naming != null) return .ignored;
+  KeyEventResult? _rangeKey(KeyEvent event) {
+    if (_naming != null) return null;
+    if (_pickKey(event) case final done?) return done;
+    if (_cells.selected == null) return null;
     final keys = HardwareKeyboard.instance;
     final alone = !keys.isControlPressed && !keys.isAltPressed;
     final meta = alone && keys.isMetaPressed && !keys.isShiftPressed;
@@ -381,7 +343,7 @@ extension _TableBlockRange on _TableBlockState {
           run = _removeRows;
         }
     }
-    if (run == null) return _range.key(event);
+    if (run == null) return _range.key(event) == .handled ? .handled : null;
     if (event is! KeyRepeatEvent) unawaited(run());
     return .handled;
   }
@@ -415,6 +377,15 @@ extension _TableBlockRange on _TableBlockState {
     );
     final (field, address) = _addressIn(range);
     return [
+      if (!short && _mayPick) ...[
+        row(
+          LucideIcons.squareCheck,
+          range.height == 1 ? 'Select row' : 'Select ${range.height} rows',
+          () async => _pickRange(),
+          keys: '⇧Space',
+        ),
+        const MenuDivider(),
+      ],
       if (address != null)
         row(
           field.shown.icon,
@@ -469,6 +440,7 @@ extension _TableBlockRange on _TableBlockState {
 
   void _cellTapped(int row, int field) {
     _held = _filling = false;
+    _picks.clear();
     if (HardwareKeyboard.instance.isShiftPressed &&
         _cells.selected != null &&
         !_cells.editing) {
@@ -479,6 +451,7 @@ extension _TableBlockRange on _TableBlockState {
   }
 
   void _cellHeld(int row, int field) {
+    if (_tapTicks) return;
     _cells.select(row, field);
     if (_cells.editing) return;
     _cells.cellsFocus.requestFocus();
@@ -614,8 +587,9 @@ extension _TableBlockRange on _TableBlockState {
 
   void _selectFrom(Offset at) {
     final place = _cellAt(at);
-    if (place == null) return;
+    if (place == null || _tapTicks) return;
     final (row, field) = place;
+    _picks.clear();
     if (HardwareKeyboard.instance.isShiftPressed && _cells.selected != null) {
       _range.to(row, field, reveal: false);
     } else {
@@ -739,6 +713,7 @@ extension _TableBlockRange on _TableBlockState {
         scrollDirection: .horizontal,
         child: Row(
           children: [
+            if (_mayPick) GhostButton(label: 'Select', onPressed: _pickRange),
             GhostButton(
               label: 'Copy',
               onPressed: () => unawaited(_copyCells()),

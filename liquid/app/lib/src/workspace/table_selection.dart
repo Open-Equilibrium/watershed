@@ -99,7 +99,7 @@ class CellSelection({
 
   KeyEventResult Function(KeyEvent event)? pickKeys;
 
-  KeyEventResult Function(KeyEvent event)? rangeKeys;
+  KeyEventResult? Function(KeyEvent event)? rangeKeys;
 
   VoidCallback? onPlaced;
 
@@ -739,7 +739,7 @@ class CellSelection({
       return .handled;
     }
     if (!cellsFocus.hasPrimaryFocus) return .ignored;
-    if (rangeKeys?.call(event) == .handled) return .handled;
+    if (rangeKeys?.call(event) case final done?) return done;
     final row = _selectedRow;
     if (row == null || fields().isEmpty) return .ignored;
     final target = this.target;

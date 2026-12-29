@@ -61,7 +61,7 @@ pub(crate) fn trigger(
             .zip(rows)
             .flat_map(|(row, cells)| added(block, row, cells))
             .collect(),
-        (Mutation::SetRows { block, sets }, _) => sets
+        (Mutation::SetRows { block, sets, .. }, _) => sets
             .iter()
             .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
             .collect(),
@@ -232,14 +232,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn commit(&mut self, turn: Turn) -> Result<Applied, Error> {
-        self.commit_with(turn, None, |_| Ok(()))
+        self.commit_with(turn, None, |_, _| Ok(()))
     }
 
     pub(crate) fn commit_with(
         &mut self,
         turn: Turn,
         stamp: Option<Stamp>,
-        settle: impl FnOnce(&mut Self) -> Result<(), Error>,
+        settle: impl FnOnce(&mut Self, &mut Mutation) -> Result<(), Error>,
     ) -> Result<Applied, Error> {
         self.on_one_day(|w| w.commit_now(turn, stamp, settle))
     }
@@ -248,14 +248,14 @@ impl<S: Store> Workspace<S> {
         &mut self,
         turn: Turn,
         stamp: Option<Stamp>,
-        settle: impl FnOnce(&mut Self) -> Result<(), Error>,
+        settle: impl FnOnce(&mut Self, &mut Mutation) -> Result<(), Error>,
     ) -> Result<Applied, Error> {
         let Turn {
             actor,
             origin,
             permission,
             approver,
-            mutation,
+            mut mutation,
             prelude,
         } = turn;
         if let Err(error) = self
@@ -286,13 +286,14 @@ impl<S: Store> Workspace<S> {
         let Stamp { id, began, at } = stamp;
         let leaving = self.leaving(&mutation);
         let written = self.write(&mutation, by_person);
-        let mut written = match written.and_then(|written| settle(self).map(|()| written)) {
-            Ok(written) => written,
-            Err(error) => {
-                self.rollback();
-                return Err(error);
-            }
-        };
+        let mut written =
+            match written.and_then(|written| settle(self, &mut mutation).map(|()| written)) {
+                Ok(written) => written,
+                Err(error) => {
+                    self.rollback();
+                    return Err(error);
+                }
+            };
         written.absorb(prelude);
         if !written.changed.contains(&Changed::Capabilities)
             && self.touches_capabilities(&written.touched)

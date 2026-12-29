@@ -151,6 +151,13 @@ impl<S: Store> Workspace<S> {
         Ok(Some((Chosen { host, link }, kept)))
     }
 
+    pub(crate) fn link_now(&mut self, automation: &AutomationId) -> Result<String, Error> {
+        let stored = self.automation(automation)?;
+        let now = self.pairings(&stored)?;
+        let link = now.map(|(now, _)| now.link).unwrap_or_default();
+        Ok(format!("{:?} {link}", stored.pairing))
+    }
+
     pub(crate) fn chosen_pairing(
         &mut self,
         automation: &Automation,

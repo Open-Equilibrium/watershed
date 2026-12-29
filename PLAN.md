@@ -93,7 +93,6 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 #### Liquid agent surface — early slice
 
 - **Full Access only (approved 2026-12-26, [mockup](docs/design/mockups/liquid-agent-host-isolation.html)).** Remove the mode selectors, tell the operator once to isolate the agent host, say in Assign who can provide text to the agent, and leave threads with restricted access unchanged and blocked in Liquid.
-- **Stop local tracking (approved 2026-12-26, [mockup](docs/design/mockups/liquid-stop-local-tracking.html)).** Offer it only after a pairing was removed for good. It cancels nothing and sends nothing again.
 - **MCP credentials (approved 2026-12-26).** Only T3's secret tool takes and keeps them; `meta config mcp set-env` and `set-header` stop storing values.
 - **Tide (approved 2026-12-15).** A first conversation that sets up the app, a memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
 - **Harness manager (approved 2026-12-16, ADR-0360).** An agent that changes other agents' configuration, except what applies to itself or widens a capability. Security review first.
@@ -125,8 +124,9 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Left from the Tables concept (ADR-0244), next: more field kinds (person with sync, created and edited time and by whom) and layouts (list, gallery, timeline).
 - **Excel, in the Linux stabilization phase:** .xlsx import and export, formulas translated where Excel has the function, and URL, Email and Phone cells clickable. The decided rules and what is built stay.
 
-- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message.
-- **Left from “Move to…” (ADR-0404).** Selecting several rows in a Table or Board; core, dialog and `liq row move` already take several.
+- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message. Access to only the assigned rows as a third choice, for one row too; every way in (cells, Pages, search, links, formulas, copies, Apps, new rows) must check it and refuse by default. Trusting a Source, so that rows showing its text start by themselves; today its text counts as from outside.
+- **Left from selecting rows (ADR-0413).** Selecting rows in a View over several Tables and in a Calendar; dragging several rows onto a group of a Table.
+- **Large changes beside the Workspace.** One change that starts agents on 1,000 selected rows holds the Workspace for 3 to 5 s until its question and as long after the answer: the core makes the change twice, and each start reads all starts that wait; taking back a button pressed on 1,000 rows holds it for 2.7 s (50,000 rows, release build). Such changes should run beside the Workspace, so people go on working meanwhile.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
 - **Decided, to build.** Select options stored by themselves from the first write, older values readable (ADR-0388), [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426, [mockup](docs/design/mockups/liquid-import-in-doubt.html); the .xlsx parts with Excel) and [versions Liquid no longer reads](docs/concept/V-Spec_Liquid.html#history) (ADR-0427, [mockup](docs/design/mockups/liquid-history-old-versions.html)).
 - **Later.** Mail in Messages and cloud storage in the Library (names chosen for them 2026-12-16), and uploaded pictures as Page icons.

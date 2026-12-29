@@ -719,7 +719,7 @@ impl<S: Store> Workspace<S> {
                     );
                 }
             }
-            (Mutation::SetRows { block, sets }, _) => {
+            (Mutation::SetRows { block, sets, .. }, _) => {
                 for (rows, set) in sets {
                     cells.extend(rows.iter().flat_map(|row| {
                         set.iter()

@@ -6,6 +6,9 @@ import 'explorer.dart' show untitled;
 
 String titled(String? name) => name == null || name.isEmpty ? untitled : name;
 
+String andMore(String title, int rows) =>
+    rows < 2 ? title : '$title and ${rows - 1} more';
+
 extension OptionLookup on Iterable<BridgeOption> {
   BridgeOption? byId(String? id) =>
       where((option) => option.id == id).firstOrNull;

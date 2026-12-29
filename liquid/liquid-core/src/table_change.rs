@@ -7,8 +7,8 @@ use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
 use crate::{
-    BlockId, Cell, Document, Error, FieldId, FieldKind, NumberFormat, OptionId, RowId, Used, chart,
-    database,
+    BlockId, Cell, Document, Error, FieldId, FieldKind, NumberFormat, OptionId, Outside, RowId,
+    Used, chart, database,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +68,8 @@ pub struct RowChange {
     pub cells: Vec<(FieldId, Cell)>,
     #[serde(skip)]
     pub(crate) kept: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside: Option<Outside>,
 }
 
 impl RowChange {
@@ -77,6 +79,7 @@ impl RowChange {
             added: false,
             cells,
             kept: false,
+            outside: None,
         }
     }
 
@@ -255,6 +258,9 @@ impl<S: Store> Workspace<S> {
             }
             for (field, value, by_person) in linked {
                 self.write_set_cell(table, &row.row, field, value, by_person)?;
+            }
+            if let Some(origin) = &row.outside {
+                self.mark_origin((table, &row.row), origin)?;
             }
         }
         Ok(())

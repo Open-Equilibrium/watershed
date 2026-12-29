@@ -10,7 +10,7 @@ double _width(BridgeFieldKind kind) => switch (kind) {
   .formula => 120,
   .button => 120,
   .link => 180,
-  .agent => 180,
+  .agent => 240,
   .id => 104,
 };
 
@@ -484,8 +484,8 @@ extension _TableBlockGrid on _TableBlockState {
               'header',
               (width, _headerHovered),
               (context) => MouseRegion(
-                onEnter: (_) => _point(() => _headerHovered = true),
-                onExit: (_) => _point(() => _headerHovered = false),
+                onEnter: (_) => _hoverHeader(true),
+                onExit: (_) => _hoverHeader(false),
                 child: DecoratedBox(
                   position: .foreground,
                   decoration: ruledBox(ws),
@@ -646,11 +646,14 @@ extension _TableBlockGrid on _TableBlockState {
                     final row = _rows.at(rowIndex);
                     final key = _rows.keyAt(rowIndex);
                     final hovered = key != null && key == _rowHandles.handleRow;
+                    final picked = _isPicked(row);
                     final range = _range.range;
                     final look = (
                       row,
                       key,
                       width,
+                      picked,
+                      _picks.active,
                       hovered,
                       hovered && _rowHandles.handle.isShowing,
                       _cells.selected?.$1 == rowIndex
@@ -670,7 +673,9 @@ extension _TableBlockGrid on _TableBlockState {
                         decoration: ruledBox(ws),
                         child: line(
                           height: WsMetrics.rowTable,
-                          color: hovered && _rowHandles.handle.isShowing
+                          color: picked
+                              ? ws.accentSubtle
+                              : hovered && _rowHandles.handle.isShowing
                               ? ws.hover
                               : ws.card,
                           handle: hovered ? _rowHandles.handleAnchor : null,
@@ -868,7 +873,12 @@ extension _TableBlockGrid on _TableBlockState {
                               unawaited(_rowDropped(dropped.data, rowIndex)),
                           builder: (context, offered, refused) => Stack(
                             children: [
-                              shown,
+                              Semantics(
+                                container: _picks.active,
+                                selected: _picks.active ? picked : null,
+                                child: shown,
+                              ),
+                              ?_tickTarget(rowIndex),
                               if (reviewedRow(
                                     context,
                                     row.table ?? _block,

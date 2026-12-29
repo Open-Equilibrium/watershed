@@ -68,6 +68,10 @@ pub trait Resolve {
     }
 
     fn leave(&mut self) {}
+
+    fn outside(&mut self) -> Option<&mut bool> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -562,6 +566,7 @@ impl Eval<'_> {
     }
 
     fn value(&self, expr: &Expr) -> Value {
+        let before = self.resolver.borrow_mut().outside().copied();
         let value = if !matches!(
             expr,
             Expr::Chain(..) | Expr::Call(..) | Expr::Sign { .. } | Expr::Percent { .. }
@@ -574,6 +579,11 @@ impl Eval<'_> {
         } else {
             Value::Error(Failure::Ref)
         };
+        if !matches!(value, Value::Text(_))
+            && let Some(outside) = self.resolver.borrow_mut().outside()
+        {
+            *outside = before == Some(true);
+        }
         match value {
             Value::Number(n) if !n.is_finite() => Value::Error(Failure::Num),
             value => value,

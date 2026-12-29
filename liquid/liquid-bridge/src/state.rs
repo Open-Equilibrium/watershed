@@ -5,7 +5,7 @@ use std::thread::JoinHandle;
 
 use liquid_core::{
     Actor, AppCall, Applied, BlockId, Changed, Error, Lister, Mutation, Origin, PageId, Permission,
-    Ran, Request, Workspace,
+    Ran, Request, RowsDone, Workspace,
 };
 
 use crate::api::replica::LiquidWorkspace;
@@ -177,6 +177,13 @@ impl<T> Settles for (Option<Applied>, T) {
 impl Settles for Vec<Ran> {
     fn changes(&self) -> Vec<Changed> {
         self.iter().flat_map(Settles::changes).collect()
+    }
+}
+
+impl Settles for RowsDone {
+    fn changes(&self) -> Vec<Changed> {
+        let applied = self.applied.iter().flat_map(Settles::changes);
+        applied.chain(self.ran.changes()).collect()
     }
 }
 

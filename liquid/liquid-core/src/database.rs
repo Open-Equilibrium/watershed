@@ -31,7 +31,8 @@ const DATABASE: &str = "database";
 pub(crate) const FIELDS: &str = "fields";
 pub(crate) const ROWS: &str = "rows";
 pub(crate) const CELLS: &str = "cells";
-const OUTSIDE: &str = "outside";
+pub(crate) const OUTSIDE: &str = "outside";
+pub(crate) const COPY_ORIGIN: &str = "outside:";
 const HELD: &str = "held";
 pub(crate) const OPTIONS: &str = "options";
 const COLOR: &str = "color";
@@ -595,6 +596,62 @@ impl Index {
         self.rows.insert(index, moved);
         self.reposition(at.min(index));
         Ok(sort)
+    }
+
+    pub(crate) fn place_left(&self, place: &Place<RowId>, moving: &[RowId]) -> Place<RowId> {
+        let after = match place {
+            Place::After(after) if !self.positions.contains_key(after) => after,
+            place => return place.clone(),
+        };
+        let Some(gone) = self.gone.iter().find(|(_, id)| id == after.as_str()) else {
+            return Place::Last;
+        };
+        let above = self.rows.partition_point(|row| order(row, gone).is_lt());
+        let mut staying = self.rows[..above].iter().rev();
+        let above = staying.find(|row| !moving.contains(&row.id));
+        above.map_or(Place::First, |row| Place::After(row.id.clone()))
+    }
+
+    fn move_all(
+        &mut self,
+        rows: &[RowId],
+        place: Place<&RowId>,
+    ) -> Result<Vec<(RowId, String)>, Error> {
+        let moving: HashSet<&RowId> = rows.iter().collect();
+        if moving.len() < rows.len() || rows.iter().any(|row| !self.positions.contains_key(row)) {
+            return Err(Error::NotFound);
+        }
+        let mut staying = self.rows.iter().filter(|row| !moving.contains(&row.id));
+        let place = match place {
+            Place::Last => staying
+                .next_back()
+                .map_or(Place::First, |last| Place::After(&last.id)),
+            place => place,
+        };
+        let staying = self.rows.iter().filter(|row| !moving.contains(&row.id));
+        let after = |row: &&Indexed| matches!(place, Place::After(after) if row.id != *after);
+        let mut near: Vec<Gone> = Vec::new();
+        for row in staying.skip_while(after) {
+            let (sort, id) = row.spot();
+            let usable = crate::sort_key::usable(sort).is_some();
+            near.push((row.sort.clone(), id.to_owned()));
+            if usable && !matches!(place, Place::After(after) if row.id == *after) {
+                break;
+            }
+        }
+        let ids: Vec<&str> = rows.iter().map(RowId::as_str).collect();
+        crate::sort_key::spread(&mut near, &self.gone, place.map(RowId::as_str), &ids)?;
+        let sorts: HashMap<String, String> =
+            near.into_iter().map(|(sort, id)| (id, sort)).collect();
+        let mut moved = Vec::with_capacity(rows.len());
+        for row in rows {
+            let sort = sorts.get(row.as_str()).ok_or(Error::NotFound)?;
+            self.rows[self.positions[row]].sort.clone_from(sort);
+            moved.push((row.clone(), sort.clone()));
+        }
+        self.rows.sort_by(order);
+        self.reposition(0);
+        Ok(moved)
     }
 
     pub(crate) fn holds(&self, row: &RowId, away: Option<&HashMap<RowId, usize>>) -> bool {
@@ -1996,6 +2053,19 @@ pub(crate) fn move_row(
     Ok(doc.put(&entry, SORT, sort)?)
 }
 
+pub(crate) fn move_rows(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    (rows, place): (&[RowId], Place<&RowId>),
+) -> Result<(), Error> {
+    for (id, sort) in index.move_all(rows, place)? {
+        let entry = row(doc, block, &id)?;
+        doc.put(&entry, SORT, sort)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn remove_row(
     doc: &mut AutoCommit,
     index: &mut Index,
@@ -2720,7 +2790,7 @@ pub(crate) fn copy(
         for (field, choice) in not_sorted(&row) {
             to.put(&entry, not_sorted_key(&field, &choice), "1")?;
         }
-        if let Some(outside) = row.get(OUTSIDE) {
+        if let Some(outside) = origin(&row) {
             to.put(&entry, OUTSIDE, outside)?;
         }
     }
@@ -2905,8 +2975,13 @@ fn held_cells(stored: &str) -> Option<Vec<(FieldId, Cell)>> {
     names_each_once(&cells).then_some(cells)
 }
 
+fn origin(row: &model::Entry) -> Option<&str> {
+    row.get(OUTSIDE)
+        .or_else(|| row.under(COPY_ORIGIN).next().map(|(_, value)| value))
+}
+
 fn outside_state(row: &model::Entry) -> Option<OutsideState> {
-    let stored = row.get(OUTSIDE);
+    let stored = origin(row);
     let read = stored.and_then(|stored| serde_json::from_str::<Outside>(stored).ok());
     let held = row.get(HELD);
     match (held.is_some(), read.map(|outside| outside.state)) {
@@ -2925,8 +3000,13 @@ type HeldRow = (Option<Outside>, Option<Vec<(FieldId, Cell)>>);
 
 pub(crate) fn held(doc: &AutoCommit, block: &BlockId, row_id: &RowId) -> Result<HeldRow, Error> {
     let entry = row(doc, block, row_id)?;
-    let stored = |key| model::string(doc, &entry, key);
-    let outside = stored(OUTSIDE).and_then(|stored| serde_json::from_str(&stored).ok());
+    let stored = |key: &str| model::string(doc, &entry, key);
+    let outside = stored(OUTSIDE)
+        .or_else(|| {
+            let copy = doc.keys(&entry).find(|key| key.starts_with(COPY_ORIGIN))?;
+            stored(&copy)
+        })
+        .and_then(|stored| serde_json::from_str(&stored).ok());
     let cells = stored(HELD).and_then(|stored| held_cells(&stored));
     Ok((outside, cells))
 }
@@ -2948,6 +3028,39 @@ pub(crate) fn hold(
 pub(crate) fn release(doc: &mut AutoCommit, block: &BlockId, row_id: &RowId) -> Result<(), Error> {
     let entry = row(doc, block, row_id)?;
     Ok(doc.delete(&entry, HELD)?)
+}
+
+pub(crate) fn is_origin(key: &str) -> bool {
+    key == OUTSIDE || key.starts_with(COPY_ORIGIN)
+}
+
+pub(crate) fn put_origin(
+    doc: &mut AutoCommit,
+    row: &ObjId,
+    outside: &Outside,
+) -> Result<(), Error> {
+    let key = format!("{COPY_ORIGIN}{}", crate::id::fresh()?);
+    let stored = serde_json::to_string(outside).map_err(|_| Error::WrongKind)?;
+    Ok(doc.put(row, key, stored)?)
+}
+
+pub(crate) fn mark_copy(
+    doc: &mut AutoCommit,
+    index: &mut Index,
+    block: &BlockId,
+    row_id: &RowId,
+    origin: &Outside,
+) -> Result<(), Error> {
+    let entry = row(doc, block, row_id)?;
+    let mut outside = origin.clone();
+    if outside.state.withheld() {
+        outside.state = OutsideState::Passed;
+    }
+    put_origin(doc, &entry, &outside)?;
+    if index.outside(row_id).is_none() {
+        index.place_outside(row_id, outside.state);
+    }
+    Ok(())
 }
 
 pub(crate) fn set_outside(

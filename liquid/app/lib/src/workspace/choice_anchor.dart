@@ -36,6 +36,7 @@ class _QueryAnchorState() extends State<QueryAnchor> {
 Widget Function(VoidCallback close) choosing(
   List<Choice> choices, {
   bool again = true,
+  List<String> means = const [],
 }) =>
     (close) => choiceMenu([
       for (final (label, chosen, onTap) in choices)
@@ -47,4 +48,4 @@ Widget Function(VoidCallback close) choosing(
             if (again || !chosen) onTap();
           },
         ),
-    ]);
+    ], means: means);

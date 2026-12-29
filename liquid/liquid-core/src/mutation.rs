@@ -1027,6 +1027,8 @@ pub enum Mutation {
     SetRows {
         block: BlockId,
         sets: Vec<(Vec<RowId>, Cells)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        placed: Option<(Vec<RowId>, Place<RowId>)>,
     },
     SetFirstCell {
         block: BlockId,
@@ -1461,8 +1463,14 @@ impl Mutation {
             | Self::MoveRow { block, row, .. }
             | Self::MoveViewRow { block, row, .. }
             | Self::RemoveRow { block, row } => Some((block, vec![row])),
-            Self::SetRows { block, sets } => {
-                Some((block, sets.iter().flat_map(|(rows, _)| rows).collect()))
+            Self::SetRows {
+                block,
+                sets,
+                placed,
+            } => {
+                let set = sets.iter().flat_map(|(rows, _)| rows);
+                let placed = placed.iter().flat_map(|(rows, _)| rows);
+                Some((block, set.chain(placed).collect()))
             }
             Self::RemoveRows { block, rows }
             | Self::StartPagesAgain { block, rows, .. }

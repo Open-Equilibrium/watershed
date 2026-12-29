@@ -20,6 +20,7 @@ import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/local_model.dart';
 import '../rust/api/joined.dart';
+import '../rust/api/several_rows.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../rust/api/replica.dart' show LiquidWorkspace;
@@ -55,6 +56,9 @@ import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_id.dart';
 import 'row_menu.dart';
+import 'row_picks.dart';
+import 'row_picks_bar.dart';
+import 'page_rect.dart';
 import 'link_menu.dart';
 import 'row_delete.dart';
 import 'row_page_mark.dart';
@@ -95,6 +99,7 @@ part 'table_block_joined.dart';
 part 'table_block_fill.dart';
 part 'table_block_new_field.dart';
 part 'table_block_range.dart';
+part 'table_block_picks.dart';
 part 'table_block_title.dart';
 
 const _headerHeight = 32.0;
@@ -302,6 +307,16 @@ class _TableBlockState()
   bool _hovered = false;
   bool _headerHovered = false;
 
+  late final _picks = RowPicks(
+    table: PickSource(rows: _listedRows, shown: _rowsShown),
+    page: widget.views.picks,
+  )..addListener(_picksChanged);
+  final _margin = OverlayPortalController();
+  final _marginAnchor = LayerLink();
+  bool _marginHovered = false;
+  int? _reaching;
+  int _rowReads = 0;
+
   StreamSubscription<String>? _settled;
 
   int _reads = 0;
@@ -339,6 +354,10 @@ class _TableBlockState()
     _range.relocate(_indexOf);
     _findPendingRow();
     _rowHandles.read();
+    if (_rows.reads != _rowReads) {
+      _rowReads = _rows.reads;
+      if (_showsTable) unawaited(_picks.recheck());
+    }
     redraw(() {});
   }
 
@@ -481,12 +500,12 @@ class _TableBlockState()
     _searchText.dispose();
     _searchFocus.dispose();
     _fieldMenus.renameTyped();
-    _newNameFocus.removeListener(_newNameFocused);
     _endNaming();
     _newName.dispose();
     _newNameFocus.dispose();
     _fieldMenus.dispose();
     _rowHandles.dispose();
+    _picks.dispose();
     _announcing?.cancel();
     _grip.dispose();
     _dragEnded();
@@ -519,6 +538,7 @@ class _TableBlockState()
     remove: _removeRow,
     open: _openRow,
     select: _selectRow,
+    box: _handleBox,
   )..addListener(_rowPointed);
 
   final _linkedFields = <String, List<Suggestion>>{};
@@ -613,170 +633,194 @@ class _TableBlockState()
         child: OverlayPortal(
           controller: _fillTipShown,
           overlayChildBuilder: _fillTip,
-          child: Padding(
-            padding: const .symmetric(vertical: WsMetrics.space3),
-            child: Column(
-              crossAxisAlignment: .stretch,
-              children: [
-                if (widget.fullPage)
-                  Padding(
-                    padding: const .only(bottom: WsMetrics.space3),
-                    child: Wrap(
-                      alignment: .spaceBetween,
-                      crossAxisAlignment: .center,
-                      spacing: WsMetrics.space3,
-                      runSpacing: WsMetrics.space2,
-                      children: [
-                        _looks(
-                          'search',
-                          0,
-                          (_) => SizedBox(
-                            width: 260,
-                            child: _searchField(boxed: true),
+          child: OverlayPortal(
+            controller: _margin,
+            overlayChildBuilder: _marginView,
+            child: Padding(
+              padding: const .symmetric(vertical: WsMetrics.space3),
+              child: Column(
+                crossAxisAlignment: .stretch,
+                children: [
+                  if (widget.fullPage && _picks.active)
+                    Padding(
+                      padding: const .only(bottom: WsMetrics.space3),
+                      child: _picksBar(data!),
+                    )
+                  else if (widget.fullPage)
+                    Padding(
+                      padding: const .only(bottom: WsMetrics.space3),
+                      child: Wrap(
+                        alignment: .spaceBetween,
+                        crossAxisAlignment: .center,
+                        spacing: WsMetrics.space3,
+                        runSpacing: WsMetrics.space2,
+                        children: [
+                          _looks(
+                            'search',
+                            0,
+                            (_) => SizedBox(
+                              width: 260,
+                              child: _searchField(boxed: true),
+                            ),
+                          ),
+                          if (database != null)
+                            _looks('model', 0, (_) => _modelLine(database)),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    _looks('title', _hovered, (_) => _titleLine(database)),
+                    _looks('tabs', 0, (_) => _tabStrip()),
+                    if (_picks.active && data != null)
+                      Padding(
+                        padding: const .only(
+                          top: WsMetrics.space1,
+                          bottom: WsMetrics.space2,
+                        ),
+                        child: _picksBar(data),
+                      )
+                    else if (database != null && database.fields.isNotEmpty)
+                      _looks(
+                        'setup',
+                        0,
+                        (_) => _setupLine(
+                          database,
+                          sorts,
+                          filters,
+                          numberFormat,
+                          days,
+                        ),
+                      ),
+                    if (_rows.incomplete || (_joined?.incomplete ?? false))
+                      const ClosedTablesNote(),
+                    if (database == null && _read1)
+                      TablePlaceholder(
+                        !_tableDeleted
+                            ? 'Liquid could not read this Table.'
+                            : widget.view.tables.length > 1
+                            ? 'The Tables of this View were deleted.'
+                            : 'This Table was deleted.',
+                        action: _tableDeleted
+                            ? GhostButton(
+                                label: 'Delete View',
+                                onPressed: () => unawaited(_deleteView()),
+                              )
+                            : null,
+                      ),
+                  ],
+                  if (database != null &&
+                      !widget.fullPage &&
+                      _tab.layout == .board)
+                    BoardLayout(
+                      data: data!,
+                      tab: _tab,
+                      group: _groupOf(database),
+                      subGroup: _subGroupOf(database),
+                      search: _search.isEmpty ? null : _search,
+                      revision: _revision,
+                      onAddGroup: () => unawaited(_addGroupField()),
+                      onHide: (group, hidden) =>
+                          _setHidden(_groupOf(database)!, group, hidden),
+                      onFold: _toggleSubFold,
+                      onLimit: (group, rows) =>
+                          _setLimit(_groupOf(database)!.id, group, rows),
+                      onTotal: _setTotal,
+                      formula: _totalFormula,
+                      inputs: _state.pendingPlacementsDropped,
+                      height: _fixedHeight,
+                      picks: _overTables ? null : _picks,
+                    )
+                  else if (database != null &&
+                      !widget.fullPage &&
+                      _tab.layout == .calendar)
+                    CalendarLayout(
+                      data: data!,
+                      tab: _tab,
+                      date: _dateOf(database),
+                      month: _month,
+                      revision: _revision,
+                      onAddDate: () => unawaited(_addDateField()),
+                      inputs: _state.pendingPlacementsDropped,
+                      height: _fixedHeight,
+                    )
+                  else if (database != null)
+                    Focus(
+                      key: const Key('table grid'),
+                      focusNode: _cells.cellsFocus,
+                      includeSemantics: false,
+                      child: CompositedTransformTarget(
+                        link: _marginAnchor,
+                        child: ClipRRect(
+                          borderRadius: .circular(WsMetrics.radius),
+                          child: Container(
+                            foregroundDecoration: roundedBox(
+                              null,
+                              border: ws.border,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: .stretch,
+                              children: [
+                                if (fields.isEmpty)
+                                  Container(
+                                    height: _headerHeight,
+                                    color: ws.subtle,
+                                    alignment: .centerRight,
+                                    child: SizedBox(
+                                      width: _addWidth,
+                                      child: AddField(
+                                        onTap: () => unawaited(_addField()),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  LayoutBuilder(
+                                    builder: (context, constraints) => _grid(
+                                      data!,
+                                      fields,
+                                      constraints.maxWidth,
+                                      footer: held > 0 || filters.isNotEmpty,
+                                      counted: _rowCount(
+                                        numberFormat,
+                                        held,
+                                        filters,
+                                      ),
+                                    ),
+                                  ),
+                                if (fields.isEmpty)
+                                  _NewRow(onTap: () => unawaited(_addRow())),
+                                if (fields.isEmpty &&
+                                    (held > 0 || filters.isNotEmpty))
+                                  Container(
+                                    height: _footerHeight,
+                                    color: ws.subtle,
+                                    padding: const .symmetric(horizontal: 10),
+                                    alignment: .centerLeft,
+                                    child: Text(
+                                      _rowCount(numberFormat, held, filters),
+                                      style: compactStyle(ws.textFaint),
+                                    ),
+                                  ),
+                                for (final table
+                                    in _overTables
+                                        ? widget.view.tables
+                                        : [_block])
+                                  ReviewRemoved(table: table),
+                              ],
+                            ),
                           ),
                         ),
-                        if (database != null)
-                          _looks('model', 0, (_) => _modelLine(database)),
-                      ],
-                    ),
-                  )
-                else ...[
-                  _looks('title', _hovered, (_) => _titleLine(database)),
-                  _looks('tabs', 0, (_) => _tabStrip()),
-                  if (database != null && database.fields.isNotEmpty)
-                    _looks(
-                      'setup',
-                      0,
-                      (_) => _setupLine(
-                        database,
-                        sorts,
-                        filters,
-                        numberFormat,
-                        days,
                       ),
                     ),
-                  if (_rows.incomplete || (_joined?.incomplete ?? false))
-                    const ClosedTablesNote(),
-                  if (database == null && _read1)
-                    TablePlaceholder(
-                      !_tableDeleted
-                          ? 'Liquid could not read this Table.'
-                          : widget.view.tables.length > 1
-                          ? 'The Tables of this View were deleted.'
-                          : 'This Table was deleted.',
-                      action: _tableDeleted
-                          ? GhostButton(
-                              label: 'Delete View',
-                              onPressed: () => unawaited(_deleteView()),
-                            )
-                          : null,
+                  _belowCells(),
+                  _foundChip(),
+                  _pastedChip(),
+                  if (_cells.error case final error?)
+                    Padding(
+                      padding: const .only(top: WsMetrics.space2),
+                      child: Text(error, style: smallStyle(ws.danger)),
                     ),
                 ],
-                if (database != null &&
-                    !widget.fullPage &&
-                    _tab.layout == .board)
-                  BoardLayout(
-                    data: data!,
-                    tab: _tab,
-                    group: _groupOf(database),
-                    subGroup: _subGroupOf(database),
-                    search: _search.isEmpty ? null : _search,
-                    revision: _revision,
-                    onAddGroup: () => unawaited(_addGroupField()),
-                    onHide: (group, hidden) =>
-                        _setHidden(_groupOf(database)!, group, hidden),
-                    onFold: _toggleSubFold,
-                    onLimit: (group, rows) =>
-                        _setLimit(_groupOf(database)!.id, group, rows),
-                    onTotal: _setTotal,
-                    formula: _totalFormula,
-                    inputs: _state.pendingPlacementsDropped,
-                    height: _fixedHeight,
-                  )
-                else if (database != null &&
-                    !widget.fullPage &&
-                    _tab.layout == .calendar)
-                  CalendarLayout(
-                    data: data!,
-                    tab: _tab,
-                    date: _dateOf(database),
-                    month: _month,
-                    revision: _revision,
-                    onAddDate: () => unawaited(_addDateField()),
-                    inputs: _state.pendingPlacementsDropped,
-                    height: _fixedHeight,
-                  )
-                else if (database != null)
-                  Focus(
-                    focusNode: _cells.cellsFocus,
-                    includeSemantics: false,
-                    child: ClipRRect(
-                      borderRadius: .circular(WsMetrics.radius),
-                      child: Container(
-                        foregroundDecoration: roundedBox(
-                          null,
-                          border: ws.border,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: .stretch,
-                          children: [
-                            if (fields.isEmpty)
-                              Container(
-                                height: _headerHeight,
-                                color: ws.subtle,
-                                alignment: .centerRight,
-                                child: SizedBox(
-                                  width: _addWidth,
-                                  child: AddField(
-                                    onTap: () => unawaited(_addField()),
-                                  ),
-                                ),
-                              )
-                            else
-                              LayoutBuilder(
-                                builder: (context, constraints) => _grid(
-                                  data!,
-                                  fields,
-                                  constraints.maxWidth,
-                                  footer: held > 0 || filters.isNotEmpty,
-                                  counted: _rowCount(
-                                    numberFormat,
-                                    held,
-                                    filters,
-                                  ),
-                                ),
-                              ),
-                            if (fields.isEmpty)
-                              _NewRow(onTap: () => unawaited(_addRow())),
-                            if (fields.isEmpty &&
-                                (held > 0 || filters.isNotEmpty))
-                              Container(
-                                height: _footerHeight,
-                                color: ws.subtle,
-                                padding: const .symmetric(horizontal: 10),
-                                alignment: .centerLeft,
-                                child: Text(
-                                  _rowCount(numberFormat, held, filters),
-                                  style: compactStyle(ws.textFaint),
-                                ),
-                              ),
-                            for (final table
-                                in _overTables ? widget.view.tables : [_block])
-                              ReviewRemoved(table: table),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                _belowCells(),
-                _foundChip(),
-                _pastedChip(),
-                if (_cells.error case final error?)
-                  Padding(
-                    padding: const .only(top: WsMetrics.space2),
-                    child: Text(error, style: smallStyle(ws.danger)),
-                  ),
-              ],
+              ),
             ),
           ),
         ),

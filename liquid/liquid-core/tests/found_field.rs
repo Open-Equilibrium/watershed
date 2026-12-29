@@ -544,6 +544,48 @@ fn found(kind: FieldKind, several: bool) -> Sheet {
 }
 
 #[test]
+fn materializing_a_suggested_link_marks_only_the_row_that_copied_outside_text() {
+    for to in [FieldKind::Text, FieldKind::Select] {
+        let mut s = found(FieldKind::Link, false);
+        let table = s.read().link.unwrap();
+        let name = s.w.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let cells = [(name, Cell::Text("Guest".into()))];
+        let (guest, _) = s.w.receive_row(&table, &cells).unwrap();
+        let release = Mutation::SetOutsideRow {
+            block: table,
+            row: guest.clone(),
+            state: liquid_core::OutsideState::LetThrough,
+            left_out: vec![],
+        };
+        apply(&mut s.w, release).unwrap();
+        set_cell(
+            &mut s.w,
+            &s.table,
+            &s.rows[1],
+            &s.field,
+            Cell::Links(vec![guest]),
+        );
+        s.w.choose_found_kind(
+            owner(),
+            Origin::Ui,
+            &s.table,
+            &s.field,
+            (to, None),
+            &region(),
+        )
+        .unwrap();
+        assert_eq!(s.shown(1), "Guest");
+        let rows = s.w.rows(&s.table, &all()).unwrap().rows;
+        let outside: Vec<_> = rows
+            .iter()
+            .filter(|row| row.outside.is_some())
+            .map(|row| &row.id)
+            .collect();
+        assert_eq!(outside, [&s.rows[1]]);
+    }
+}
+
+#[test]
 fn every_found_kind_turns_into_every_kind_a_person_chooses() {
     let more = [(FieldKind::Button, false, "")];
     for (from, several, text) in KINDS {

@@ -63,10 +63,15 @@ pub struct Sqlite {
     connection: Connection,
     excerpts: Option<Box<Connection>>,
     logged: bool,
+    trial: bool,
 }
 
 fn failed(error: impl std::fmt::Display) -> Error {
     Error::Storage(error.to_string())
+}
+
+fn taken_back() -> Error {
+    failed("the disk refused to write it, so nothing was changed")
 }
 
 fn keep_log(db: &Connection, keep: bool) -> Result<(), Error> {
@@ -163,14 +168,22 @@ impl Sqlite {
             connection,
             excerpts: None,
             logged: false,
+            trial: false,
         })
+    }
+
+    fn writing(&mut self) -> Result<&mut Connection, Error> {
+        match self.trial && self.connection.is_autocommit() {
+            true => Err(taken_back()),
+            false => Ok(&mut self.connection),
+        }
     }
 
     fn merged_later<T>(
         &mut self,
         step: impl FnOnce(&mut Connection) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let done = step(&mut self.connection);
+        let done = step(self.writing()?);
         self.connection.execute_batch(FLUSHED).map_err(failed)?;
         done
     }
@@ -202,6 +215,8 @@ impl Sqlite {
             .map_err(open_error)
     }
 }
+
+const SPILLS: &str = "PRAGMA cache_spill = ON";
 
 fn lost_its_workspace(db: &Connection) -> Result<bool, Error> {
     let tables = "SELECT name FROM sqlite_schema WHERE type = 'table'
@@ -565,7 +580,7 @@ impl Store for Sqlite {
     }
 
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
-        let tx = self.connection.transaction().map_err(failed)?;
+        let tx = self.writing()?.savepoint().map_err(failed)?;
         let seq = records::add(&tx, commit.action)?;
         write_chunks(&tx, &commit.writes)?;
         let redacted = records::redact(&tx, &commit.redact)?;
@@ -591,6 +606,32 @@ impl Store for Sqlite {
         Ok(())
     }
 
+    fn begin_trial(&mut self) -> Result<(), Error> {
+        let begins = "PRAGMA cache_spill = OFF; SAVEPOINT trial";
+        let begun = self.connection.execute_batch(begins).map_err(failed);
+        self.trial = begun.is_ok();
+        if begun.is_err() {
+            let _ = self.connection.execute_batch(SPILLS);
+        }
+        begun
+    }
+
+    fn end_trial(&mut self, keeps: bool) -> Result<(), Error> {
+        let writing = self.writing().map(drop);
+        self.trial = false;
+        let db = &self.connection;
+        let ended = writing.and_then(|()| match keeps {
+            true => db.execute_batch("RELEASE trial").map_err(failed),
+            false => Ok(()),
+        });
+        let taken = match db.is_autocommit() {
+            true => Ok(()),
+            false => db.execute_batch("ROLLBACK").map_err(failed),
+        };
+        let _ = db.execute_batch(SPILLS);
+        taken.and(ended)
+    }
+
     fn clear_log(&mut self) -> Result<(), Error> {
         let busy: i64 =
             scalar(&self.connection, "PRAGMA wal_checkpoint(TRUNCATE)", []).map_err(failed)?;
@@ -609,7 +650,7 @@ impl Store for Sqlite {
         self.logged = self.merged_later(|db| {
             db.execute_batch("PRAGMA wal_autocheckpoint = 0")
                 .map_err(failed)?;
-            let tx = db.transaction().map_err(failed)?;
+            let tx = db.savepoint().map_err(failed)?;
             let packed = pack_next(&tx)?;
             tx.commit().map_err(failed)?;
             Ok(packed || give_back(db)?)
@@ -624,7 +665,7 @@ impl Store for Sqlite {
         snapshot: Vec<u8>,
     ) -> Result<Option<usize>, Error> {
         self.merged_later(|db| {
-            let tx = db.transaction().map_err(failed)?;
+            let tx = db.savepoint().map_err(failed)?;
             let Some(from) = held(&tx, document, chunks)? else {
                 return Ok(None);
             };
@@ -654,7 +695,7 @@ impl Store for Sqlite {
     }
 
     fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
-        let transaction = self.connection.transaction().map_err(failed)?;
+        let transaction = self.writing()?.savepoint().map_err(failed)?;
         write_chunks(&transaction, writes)?;
         write_index(&transaction, index)?;
         transaction.commit().map_err(failed)
@@ -754,7 +795,7 @@ impl Store for Sqlite {
 
     fn put_part(&mut self, upload: &str, index: u64, bytes: &[u8]) -> Result<(), Error> {
         execute(
-            &self.connection,
+            self.writing()?,
             "INSERT INTO parts (upload, idx, bytes) VALUES (?1, ?2, ?3)",
             params![upload, i64::try_from(index).map_err(failed)?, bytes],
         )?;
@@ -768,7 +809,7 @@ impl Store for Sqlite {
         size: u64,
         parts: u64,
     ) -> Result<(), Error> {
-        let transaction = self.connection.transaction().map_err(failed)?;
+        let transaction = self.writing()?.savepoint().map_err(failed)?;
         let (kept, first, last): (i64, Option<i64>, Option<i64>) = transaction
             .query_row(
                 "SELECT count(*), min(idx), max(idx) FROM parts WHERE upload = ?1",
@@ -799,13 +840,13 @@ impl Store for Sqlite {
     }
 
     fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
-        let transaction = self.connection.transaction().map_err(failed)?;
+        let transaction = self.writing()?.savepoint().map_err(failed)?;
         forget(&transaction, attachment)?;
         transaction.commit().map_err(failed)
     }
 
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error> {
-        discard(&self.connection, upload)
+        discard(self.writing()?, upload)
     }
 
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error> {
@@ -838,7 +879,7 @@ impl Store for Sqlite {
     }
 
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
-        let tx = self.connection.transaction().map_err(failed)?;
+        let tx = self.writing()?.savepoint().map_err(failed)?;
         remember(&tx, key, value, most)?;
         tx.commit().map_err(failed)
     }
@@ -869,7 +910,7 @@ impl Store for Sqlite {
     fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error> {
         let sql = "INSERT INTO source_paths (source, path) VALUES (?1, ?2)
                    ON CONFLICT (source) DO UPDATE SET path = excluded.path";
-        execute(&self.connection, sql, [source.as_str(), path]).map(drop)
+        execute(self.writing()?, sql, [source.as_str(), path]).map(drop)
     }
 
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
@@ -878,7 +919,7 @@ impl Store for Sqlite {
     }
 
     fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error> {
-        let db = &self.connection;
+        let db = self.writing()?;
         match host {
             Some(host) => execute(
                 db,
@@ -896,7 +937,7 @@ impl Store for Sqlite {
     }
 
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error> {
-        let tx = self.connection.transaction().map_err(failed)?;
+        let tx = self.writing()?.savepoint().map_err(failed)?;
         write_index(&tx, writes)?;
         if let Some(version) = version {
             execute(
@@ -972,6 +1013,68 @@ mod tests {
         store.connection.execute_batch("COMMIT").unwrap();
         store.clear_log().unwrap();
         assert_eq!(log(), 0);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_trial_the_disk_ended_fails_as_a_whole() {
+        let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+        for keeps in [true, false] {
+            let path = home.join(format!("full-disk-{keeps}.db"));
+            let mut store = Sqlite::open(&path, &[7; 32]).unwrap();
+            store.remember("draft", Some("before"), 1).unwrap();
+            let pages = |store: &Sqlite, most: i64| -> i64 {
+                let sql = format!("PRAGMA max_page_count = {most}");
+                scalar(&store.connection, &sql, []).unwrap()
+            };
+            let most = pages(&store, 0);
+            store.begin_trial().unwrap();
+            store.remember("draft", Some("first"), 1).unwrap();
+            pages(&store, 1);
+            store.put_part("file", 0, &[1; 1 << 20]).unwrap_err();
+            assert!(store.connection.is_autocommit(), "it took all back");
+            pages(&store, most);
+            type Step = fn(&mut Sqlite) -> Result<(), Error>;
+            let writes: [Step; 6] = [
+                |store| store.remember("draft", Some("later"), 1),
+                |store| store.put_part("file", 0, b"later"),
+                |store| store.write_indexed(&[], &[]),
+                |store| store.index(&[], Some(9)),
+                |store| store.discard_upload("file"),
+                |store| store.tidy().map(drop),
+            ];
+            for write in writes {
+                assert!(matches!(write(&mut store), Err(Error::Storage(_))));
+            }
+            assert!(matches!(store.end_trial(keeps), Err(Error::Storage(_))));
+            assert_eq!(store.remembered("draft").unwrap().unwrap(), "before");
+            store.remember("draft", Some("after"), 1).unwrap();
+            assert_eq!(store.remembered("draft").unwrap().unwrap(), "after");
+        }
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_large_trial_leaves_nothing_in_the_log() {
+        let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+        let path = home.join("large-trial.db");
+        let mut store = Sqlite::open(&path, &[7; 32]).unwrap();
+        let log = || std::fs::metadata(path.with_extension("db-wal")).map_or(0, |log| log.len());
+        let spills = |store: &Sqlite| -> i64 {
+            scalar(&store.connection, "PRAGMA cache_spill", []).unwrap()
+        };
+        let (before, usual) = (log(), spills(&store));
+        assert!(usual > 0);
+        for keeps in [false, true] {
+            store.begin_trial().unwrap();
+            for part in 0..16 {
+                store.put_part("file", part, &[1; 1 << 20]).unwrap();
+            }
+            assert_eq!(log(), before);
+            store.end_trial(keeps).unwrap();
+            assert_eq!(log() > before, keeps);
+            assert_eq!(spills(&store), usual);
+        }
     }
 
     #[test]

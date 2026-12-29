@@ -52,6 +52,7 @@ pub fn cells(repeated: &mut Repeated) {
             Box::new(|at, _| M::SetRows {
                 block: block(),
                 sets: vec![(rows[..4].to_vec(), vec![(number.clone(), numbered(at))])],
+                placed: None,
             })
         }),
         ("the same values of a row", {

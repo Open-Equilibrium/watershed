@@ -8,19 +8,21 @@ use crate::import_write::imported_into;
 use crate::model::{
     self, AREA, AREAS, BLOCK, BLOCKS, DELETED, PAGES, SORT, TABLES, TEXT, VIEWS, WRITTEN,
 };
+use crate::mutation::Cells;
 use crate::revision_undo::{carrier, reverters};
 use crate::row_move::RowAt;
 use crate::row_move_offer::moved_fields;
 use crate::run_history::{nameless_filled, parts_of, run_of};
 use crate::source::SOURCES;
 use crate::store::Store;
-use crate::told_name::{ToldName, quoted};
+use crate::told_name::{ToldName, fields_later, quoted};
 use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::workspace_index::{page_entry, row_key, table_entry, unindexed};
 use crate::{
     Action, ActionId, Actor, BlockId, BlockKind, Changed, Document, Error, FieldId, IndexWrite,
-    Mutation, Operation, Origin, PageId, Permission, Purge, RevertKind, RowId, SourceId, View,
+    Mutation, Operation, Origin, PageId, Permission, Place, Purge, RevertKind, RowId, SourceId,
+    View,
 };
 
 pub const TYPING_PAUSE_MS: i64 = 3_000;
@@ -32,6 +34,36 @@ pub(crate) const HISTORY_BATCH: usize = 1_000;
 const FIRST_BATCH: usize = 64;
 
 const REVERTS_NAMED: usize = 32;
+
+const FIELDS_NAMED: usize = 3;
+
+fn rows_set(
+    table: &BlockId,
+    sets: &[(Vec<RowId>, Cells)],
+    placed: Option<&(Vec<RowId>, Place<RowId>)>,
+) -> String {
+    let set = sets.iter().flat_map(|(rows, _)| rows);
+    let rows: HashSet<&RowId> = match sets.is_empty() {
+        true => placed.iter().flat_map(|(rows, _)| rows).collect(),
+        false => set.collect(),
+    };
+    let rows = match rows.len() {
+        1 => "a row".to_owned(),
+        rows => format!("{rows} rows"),
+    };
+    let mut fields: Vec<FieldId> = Vec::new();
+    for (field, _) in sets.iter().flat_map(|(_, cells)| cells) {
+        if !fields.contains(field) {
+            fields.push(field.clone());
+        }
+    }
+    let of = ToldName::Table(table.clone()).later();
+    match fields.len() {
+        0 => format!("Moved {rows} of {of}"),
+        1..=FIELDS_NAMED => format!("Set {} on {rows} of {of}", fields_later(table, &fields)),
+        _ => format!("Changed {rows} of {of}"),
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Known<'a> {
@@ -1033,10 +1065,11 @@ impl<S: Store> Workspace<S> {
                 Mutation::AddRows { block, rows } => {
                     format!("Added {} rows to {}", rows.len(), table(block))
                 }
-                Mutation::SetRows { block, sets } => {
-                    let rows: usize = sets.iter().map(|(rows, _)| rows.len()).sum();
-                    format!("Changed {rows} rows of {}", table(block))
-                }
+                Mutation::SetRows {
+                    block,
+                    sets,
+                    placed,
+                } => rows_set(block, sets, placed.as_ref()),
                 Mutation::RemoveRows { block, rows } => {
                     format!("Deleted {} rows of {}", rows.len(), table(block))
                 }

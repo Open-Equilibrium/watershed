@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
@@ -32,6 +35,13 @@ final _fields = [
     formula: '',
   ),
   ...expenseFields.skip(1),
+  const BridgeField(
+    id: 'everyone',
+    name: 'Everyone',
+    kind: .formula,
+    options: [],
+    formula: '1',
+  ),
 ];
 
 BridgeRow _row(String id, {String? option, bool food = false}) => BridgeRow(
@@ -363,6 +373,89 @@ void main() {
     await tap(tester, find.text('Start'));
     expect(kit.core.called('start_outside').single['start'], start.id);
     expect(find.text('Waits for you'), findsNothing);
+  });
+
+  testWidgets('a row that shows text from outside says in which field', (
+    tester,
+  ) async {
+    final session = SessionState(FakeAgentHost()..environment = desk);
+    await tester.pump();
+    final kit = await _show(tester, const [], session: session);
+    kit
+      ..change(
+        mutation(
+          .setFieldFormula,
+          block: kit.table,
+          field: kit.id('everyone'),
+          text: 'TEXTJOIN(", ", TRUE, {${kit.table}.${kit.id('name')}})',
+        ),
+      )
+      ..automate(
+        sorting(
+          kit,
+          more: [
+            BridgeStep(kind: .assign, cells: const [], assign: assignOf()),
+          ],
+        ),
+      );
+    await _receive(tester, kit, 'A question');
+    await _add(tester, kit, _row('r1'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    const why = 'Waits for you · shows text from outside: Everyone';
+    final cell = kit.cellOf('r1', 'agent');
+    expect(_in(cell, find.text(why)), findsOneWidget);
+    expect(
+      find.byTooltip('The agent would read text from outside in “Everyone”.'),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('This row comes from outside.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an unreadable numeric Source explains why Start must wait', (
+    tester,
+  ) async {
+    final session = SessionState(FakeAgentHost()..environment = desk);
+    await tester.pump();
+    final kit = await _show(tester, const [], session: session);
+    final source = kit.core.addSource('prices.csv', utf8.encode('Price\n3\n'));
+    final price = kit.core
+        .now((bridge) => bridge.sourceFile(sourceId: source, inside: ''))
+        .columns
+        .single
+        .id;
+    kit
+      ..change(
+        mutation(
+          .setFieldFormula,
+          block: kit.table,
+          field: kit.id('everyone'),
+          text: 'SUM({$source.$price})',
+        ),
+      )
+      ..automate(
+        sorting(
+          kit,
+          more: [
+            BridgeStep(kind: .assign, cells: const [], assign: assignOf()),
+          ],
+        ),
+      );
+    File(kit.core.path('prices.csv')).deleteSync();
+    kit.core.now((bridge) => bridge.sourceChanged(sourceId: source));
+    await _add(tester, kit, _row('r1'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Waits for you · cannot read Source: Everyone'),
+      findsOneWidget,
+    );
+    expect(
+      find.byTooltip('A Source used by “Everyone” cannot be read.'),
+      findsOneWidget,
+    );
+    expect(find.text('Start'), findsOneWidget);
   });
 
   testWidgets('everything a phone shows fits its width', (tester) async {

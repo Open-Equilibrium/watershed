@@ -9,16 +9,16 @@ use crate::calculation::LINES;
 use crate::copies::{Copies, Heads, Held, Made, Open, Units, alike, fields, pair_copies, places};
 use crate::inverse_moment::Moment;
 use crate::inverse_sequence::{Aligned, Rewrite, put};
-use crate::inverse_shown::{Chosen, hidden, kind_of, shown, shown_in};
+use crate::inverse_shown::{Chosen, hidden, kind_of, path_to, row_of, shown, shown_in};
 use crate::inverse_staying::{Others, Staying, cut_again};
 use crate::patch::{self, Holders, object};
 use crate::review_stand::Order;
 use crate::source::SOURCES;
 use crate::{
-    BlockId, CopiedRun, Document, Error, FieldId, FieldKind, automation, connection, database,
-    link_index, model, numbering, row_move, section_value, values,
+    BlockId, CopiedRun, Document, Error, FieldId, FieldKind, Outside, automation, connection,
+    database, link_index, model, numbering, row_move, section_value, values,
 };
-use crate::{app_draft, entry_map, root_map};
+use crate::{app_draft, entry_map, outside_row, root_map};
 
 pub(crate) type Settled<T> = Result<Result<T, Open>, Error>;
 
@@ -442,6 +442,39 @@ struct Left {
     shown_again: HashSet<(ObjId, String)>,
 }
 
+impl Left {
+    fn writes_on(&self, row: &[Step]) -> bool {
+        let [
+            Step::Key(blocks),
+            Step::Key(_),
+            Step::Key(rows),
+            Step::Key(row),
+        ] = row
+        else {
+            return false;
+        };
+        blocks == model::BLOCKS
+            && rows == database::ROWS
+            && (self.changed.iter())
+                .chain(self.cells.keys())
+                .any(|(at, _)| at == row)
+    }
+}
+
+fn keeps_mark([was, made, now]: [&Option<Held>; 3], writes: bool) -> bool {
+    let state = |held: &Option<Held>| match held {
+        Some(Held::Scalar(value)) => outside_row::state_in(value.as_str()?),
+        _ => None,
+    };
+    let (Some(made_as), Some(_)) = (state(made), state(now)) else {
+        return false;
+    };
+    match state(was) {
+        None => writes || now != made,
+        Some(was) => was == made_as && now != made,
+    }
+}
+
 fn cell(path: &[Step], key: &str) -> Option<Cell> {
     let (field, row) = match path {
         [row @ .., Step::Key(cells)] if row.len() == 4 && cells == database::CELLS => (key, row),
@@ -814,6 +847,12 @@ impl Inverse {
                     continue;
                 }
                 let now = shown(current, (&here, &found.path), key);
+                if !found.made
+                    && database::is_origin(key)
+                    && keeps_mark([&was, &made, &now], left.writes_on(&found.path))
+                {
+                    continue;
+                }
                 let hides = |obj, heads| held(doc, obj, model::DELETED, heads) == Some(HIDDEN);
                 let ended = key == model::LOST && was.is_some() && now.is_none();
                 if ended && hides(id, Some(&after[..])) != hides(&here, None) {
@@ -931,8 +970,39 @@ impl Inverse {
         }))
     }
 
+    fn outside_again(&self, doc: &AutoCommit) -> HashSet<ObjId> {
+        let [now, before, start] =
+            [None, Some(&self.before[..]), Some(&self.start[..])].map(|at| Moment::of(doc, at));
+        let mut rows = HashSet::new();
+        for (cells, key, value, hidden) in &self.maps {
+            if !matches!(
+                value,
+                Some(Held::Object(..) | Held::Scalar(ScalarValue::Str(_)))
+            ) {
+                continue;
+            }
+            let path = path_to(doc, cells, None).unwrap_or_default();
+            let Some(row) = row_of(&path) else { continue };
+            let then = if *hidden { &start } else { &before };
+            let from_outside = |by: &ObjId| {
+                let made = doc.hash_for_opid(by).map(|made| [made]);
+                let made = made.as_ref().map(|made| Moment::of(doc, Some(made)));
+                made.and_then(|made| Some(made.keys(&made.at(row)?)))
+                    .is_none_or(|keys| keys.iter().any(|key| database::is_origin(key)))
+            };
+            let stood = then.at(&path).map(|cells| then.standing(&cells, key));
+            if stood.is_none_or(|stood| stood.iter().any(|(_, by)| from_outside(by))) {
+                rows.extend(now.at(row));
+            }
+        }
+        rows
+    }
+
     fn write(mut self, doc: &mut AutoCommit, gone: &Gone) -> Result<Made, Error> {
         let mut copies = Made::default();
+        for row in self.outside_again(doc) {
+            database::put_origin(doc, &row, &Outside::shown())?;
+        }
         let hides =
             |key: &str, value: &Option<Held>| key == model::DELETED && *value == Some(HIDDEN);
         self.maps

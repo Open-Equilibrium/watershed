@@ -37,6 +37,7 @@ impl Ready {
                     area: Some(ready.b.area.clone()),
                 }),
                 ask_access: false,
+                together: false,
             })),
             task: format!("Work on {{{}}}.", ready.b.title),
             field: None,
@@ -426,6 +427,7 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     step.to = Assignee::Thread(Box::new(NewThread {
         root: "/code/api".into(),
         ask_access: false,
+        together: false,
         ..thread(&assigns)
     }));
     let change = SetAutomation {
