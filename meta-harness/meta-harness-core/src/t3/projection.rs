@@ -380,6 +380,12 @@ impl Projection {
                 self.link_pull_request(payload);
                 return Change::Thread;
             }
+            "thread.visit-recorded" => {
+                for (field, value) in payload.as_object().into_iter().flatten() {
+                    self.thread[field] = value.clone();
+                }
+                return Change::Thread;
+            }
             _ if kind.starts_with("thread.") => {
                 self.thread = payload;
                 return Change::Thread;

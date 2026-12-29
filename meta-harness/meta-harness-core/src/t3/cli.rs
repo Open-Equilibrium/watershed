@@ -26,14 +26,65 @@ fn scopes(access: Access) -> &'static [&'static str] {
     }
 }
 
-async fn run(binary: &Path, home: &Path, what: &str, args: &[&str]) -> Result<String, String> {
+async fn run(binary: &Verified, home: &Path, what: &str, args: &[&str]) -> Result<String, String> {
     run_with_input(binary, home, what, args, None, &[]).await
 }
 
-pub(crate) async fn migrate(binary: &Path, home: &Path) -> Result<(), String> {
+#[derive(Clone)]
+pub(crate) struct Verified {
+    path: PathBuf,
+    file: (u64, u64),
+}
+
+impl Verified {
+    pub(super) fn path(&self) -> Result<&Path, String> {
+        if crate::platform::file_identity(&self.path) != Some(self.file) {
+            return Err(format!(
+                "The T3 executable at {} changed.",
+                self.path.display()
+            ));
+        }
+        Ok(&self.path)
+    }
+
+    pub(crate) async fn recheck(&self) -> Result<(), String> {
+        check_version(self.path()?).await?;
+        self.path().map(drop)
+    }
+}
+
+pub(crate) async fn verified(binary: &Path) -> Result<Verified, String> {
+    let path = binary
+        .canonicalize()
+        .map_err(|e| format!("Could not locate T3: {e}"))?;
+    let file = crate::platform::file_identity(&path)
+        .ok_or_else(|| format!("Could not identify T3 at {}.", path.display()))?;
+    let binary = Verified { path, file };
+    binary.recheck().await?;
+    Ok(binary)
+}
+
+async fn check_version(binary: &Path) -> Result<(), String> {
+    let home = std::env::temp_dir().join(super::fresh_id("t3-version"));
+    let probe = command(binary, &home, &["--version"]);
+    let ran = crate::config::Checker::from_env()
+        .finish(probe, "T3 --version", "", 256)
+        .await?;
+    let version = super::t3_version();
+    let expected = format!("t3 v{version}");
+    if !ran.success || !ran.stdout.lines().eq([expected.as_str()]) {
+        return Err(format!(
+            "Could not verify {} as T3 {version}.",
+            binary.display()
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) async fn migrate(binary: &Verified, home: &Path) -> Result<(), String> {
     let _ = std::fs::remove_file(super::runtime_file(home));
     let args = ["auth", "session", "list", "--json"];
-    let mut command = command(binary, home, &args);
+    let mut command = command(binary.path()?, home, &args);
     command.stdin(super::left_behind::starting(home)?);
     let child = spawn(&mut command)?;
     if let Some(pid) = child.id() {
@@ -46,14 +97,14 @@ pub(crate) async fn migrate(binary: &Path, home: &Path) -> Result<(), String> {
 }
 
 async fn run_with_input(
-    binary: &Path,
+    binary: &Verified,
     home: &Path,
     what: &str,
     args: &[&str],
     input: Option<&str>,
     env: &[(&str, &str)],
 ) -> Result<String, String> {
-    let mut command = command(binary, home, args);
+    let mut command = command(binary.path()?, home, args);
     command.envs(env.iter().copied());
     if input.is_some() {
         command.stdin(Stdio::piped());
@@ -106,7 +157,7 @@ async fn ended(child: Child, what: &str) -> Result<String, String> {
     }
 }
 
-pub(super) async fn issue(binary: PathBuf, home: PathBuf) -> Result<String, String> {
+pub(super) async fn issue(binary: Verified, home: PathBuf) -> Result<String, String> {
     run(
         &binary,
         &home,
@@ -127,7 +178,7 @@ pub(super) async fn issue(binary: PathBuf, home: PathBuf) -> Result<String, Stri
 }
 
 async fn list<T: serde::de::DeserializeOwned>(
-    binary: &Path,
+    binary: &Verified,
     home: &Path,
     what: &str,
     args: &[&str],
@@ -139,7 +190,7 @@ async fn list<T: serde::de::DeserializeOwned>(
 pub(crate) const LINK_PAIRING_LABEL: &str = "meta-harness";
 
 pub(crate) async fn pairing_code(
-    binary: &Path,
+    binary: &Verified,
     home: &Path,
     access: Access,
 ) -> Result<String, String> {
@@ -169,7 +220,10 @@ pub(crate) struct PairingCode {
     pub(crate) label: Option<String>,
 }
 
-pub(crate) async fn pairing_codes(binary: &Path, home: &Path) -> Result<Vec<PairingCode>, String> {
+pub(crate) async fn pairing_codes(
+    binary: &Verified,
+    home: &Path,
+) -> Result<Vec<PairingCode>, String> {
     list(
         binary,
         home,
@@ -180,7 +234,7 @@ pub(crate) async fn pairing_codes(binary: &Path, home: &Path) -> Result<Vec<Pair
 }
 
 pub(crate) async fn revoke_pairing_code(
-    binary: &Path,
+    binary: &Verified,
     home: &Path,
     id: &str,
 ) -> Result<(), String> {
@@ -201,7 +255,7 @@ pub(crate) struct Linked {
     pub(crate) status: String,
 }
 
-pub(crate) async fn links(binary: &Path, home: &Path) -> Result<Vec<Linked>, String> {
+pub(crate) async fn links(binary: &Verified, home: &Path) -> Result<Vec<Linked>, String> {
     list(
         binary,
         home,
@@ -212,7 +266,7 @@ pub(crate) async fn links(binary: &Path, home: &Path) -> Result<Vec<Linked>, Str
 }
 
 pub(crate) async fn link(
-    binary: &Path,
+    binary: &Verified,
     home: &Path,
     url: &str,
     code: &str,
@@ -244,7 +298,7 @@ pub(crate) struct SessionClient {
     pub(crate) label: Option<String>,
 }
 
-pub(crate) async fn sessions(binary: &Path, home: &Path) -> Result<Vec<Session>, String> {
+pub(crate) async fn sessions(binary: &Verified, home: &Path) -> Result<Vec<Session>, String> {
     list(
         binary,
         home,
@@ -254,7 +308,7 @@ pub(crate) async fn sessions(binary: &Path, home: &Path) -> Result<Vec<Session>,
     .await
 }
 
-pub(crate) async fn end_session(binary: &Path, home: &Path, id: &str) -> Result<(), String> {
+pub(crate) async fn end_session(binary: &Verified, home: &Path, id: &str) -> Result<(), String> {
     run(
         binary,
         home,
@@ -265,7 +319,11 @@ pub(crate) async fn end_session(binary: &Path, home: &Path, id: &str) -> Result<
     .map(|_| ())
 }
 
-pub(crate) async fn unlink(binary: &Path, home: &Path, environment_id: &str) -> Result<(), String> {
+pub(crate) async fn unlink(
+    binary: &Verified,
+    home: &Path,
+    environment_id: &str,
+) -> Result<(), String> {
     run(
         binary,
         home,

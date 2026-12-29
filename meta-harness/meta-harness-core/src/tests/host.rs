@@ -51,7 +51,7 @@ fn an_unreadable_settings_file_is_kept_and_a_replaced_one_stays_owner_only() {
         let home = Dir::new();
         let settings = home.join("userdata").join("settings.json");
         put(&settings, text);
-        let written = write_settings(&home, std::slice::from_ref(&agent));
+        let written = write_settings(&home, std::slice::from_ref(&agent), &Default::default());
         assert_eq!(written.is_ok(), text.contains("theme"), "{text}");
         if written.is_err() {
             assert_eq!(read(&settings), text);
@@ -62,6 +62,41 @@ fn an_unreadable_settings_file_is_kept_and_a_replaced_one_stays_owner_only() {
             let mode = std::fs::metadata(&settings).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+}
+
+#[test]
+fn startup_adds_only_saved_managed_commands_to_the_eager_list() {
+    let home = Dir::new();
+    let file = home.join("userdata/settings.json");
+    let managed = ["relay", "command", "web", "gone"]
+        .map(str::to_owned)
+        .into();
+    let command = json!({"enabled": false, "transport": {"type": "stdio"}});
+    let mut settings = json!({
+        "mcpServers": {"own": command, "relay": command, "command": command,
+                       "web": {"transport": {"type": "http"}}},
+        "eagerMcpServers": ["other", "command"],
+        "providerInstances": {"mine": {"enabled": false}}
+    });
+    put(&file, settings.to_string());
+    write_settings(&home, &[], &managed).unwrap();
+    settings["eagerMcpServers"] = json!(["other", "command", "relay"]);
+    assert_eq!(
+        serde_json::from_str::<Value>(&read(&file)).unwrap(),
+        settings
+    );
+    let saved = serde_json::to_string_pretty(&settings).unwrap();
+    put(&file, &saved);
+    write_settings(&home, &[], &managed).unwrap();
+    assert_eq!(read(&file), saved);
+
+    for invalid in [json!("other"), json!(["command", 1])] {
+        settings["eagerMcpServers"] = invalid;
+        let saved = settings.to_string();
+        put(&file, &saved);
+        assert!(write_settings(&home, &[], &managed).is_err());
+        assert_eq!(read(&file), saved);
     }
 }
 

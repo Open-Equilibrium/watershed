@@ -97,7 +97,7 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 ## T3 Code
 
 - Purpose: the pinned agent server that the Meta-Harness bundle carries and its service runs (ADR-0281, ADR-0296); its release archive is shipped unchanged.
-- License: MIT; the archive lists its own components' licenses in `client/third-party-licenses.json`.
+- License: MIT; the archive lists its own components' licenses in `client/third-party-licenses.json`; the one for Linux also carries GCC's `libatomic` (GPL-3.0-or-later WITH GCC-exception-3.1) with `lib/libatomic.so.1.LICENSE`.
 - License text: `meta-harness/LICENSE-t3code`, shipped in the bundle.
 - Copyright notice: `Copyright (c) 2026 T3 Tools Inc.`
 - Upstream/source: `pingdotgg/t3code`, the release that `meta-harness/t3.lock` pins.

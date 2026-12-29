@@ -44,7 +44,7 @@ use crate::thread::{Leaving, Resumed, Watching};
 use crate::thread_list::ThreadLedger;
 
 use crate::remote::traffic::{Counted, Heard, Line};
-use crate::{AcpAgent, AgentEvent, Host, HostConfig, Project, Thread, ThreadEvent, Watch};
+use crate::{AcpAgent, AgentEvent, Host, Project, Thread, ThreadEvent, Watch};
 use admit::{Admission, Caller, Listener, admit, header, revoked};
 
 pub const CONNECTION_FILE: &str = "connection.json";
@@ -82,6 +82,7 @@ pub struct ServiceConfig {
 }
 
 pub struct Trial {
+    pub verify_backup: fn(&Path) -> Result<(), String>,
     pub prepared: BoxFuture<'static, Result<(), String>>,
     pub started: Box<dyn FnOnce() + Send>,
 }
@@ -158,7 +159,21 @@ impl Service {
         crate::store::create_private_dir(&home)?;
         let lock = take_lock(&home)?;
         allowed()?;
-        let store = Store::open(&home.join("meta-harness.sqlite"))?;
+        let path = home.join("meta-harness.sqlite");
+        let trial = if let Some(trial) = trial {
+            (trial.verify_backup)(&home)?;
+            Some((trial, crate::t3::verified(&config.t3).await?))
+        } else {
+            None
+        };
+        let t3_home = home.join("t3");
+        if trial.is_none() {
+            let meta = undo::retained_meta(&home, Some(&lock))?;
+            if !undo::retained_t3(&home, Some(&lock))? || !meta {
+                undo::note_creation(&home)?;
+            }
+        }
+        let store = Store::open(&path)?;
         let homes = Homes::under(&home);
         let person = Arc::new(Person::of_this_process()?);
         homes.load(&store)?;
@@ -167,25 +182,36 @@ impl Service {
             eprintln!("meta: {error}");
         }
         store.set_reconciled(written.is_ok());
-        let t3_home = home.join("t3");
-        let (links_t3, links_home) = (config.t3.clone(), t3_home.clone());
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
             .map_err(|e| format!("Could not listen on the loopback: {e}"))?;
         let mut started: Box<dyn FnOnce() + Send> = Box::new(|| ());
-        if let Some(trial) = trial {
-            crate::t3::migrate(&config.t3, &t3_home).await?;
+        let binary = if let Some((trial, binary)) = trial {
+            crate::t3::migrate(&binary, &t3_home).await?;
+            if !undo::retained_t3(&home, None)? {
+                return Err("T3 did not create statev2.sqlite during migration.".to_owned());
+            }
             trial.prepared.await?;
             started = trial.started;
-        }
-        let host = HostConfig {
-            binary: config.t3,
-            home: t3_home,
-            acp_agents: config.acp_agents,
+            binary.recheck().await?;
+            binary
+        } else {
+            crate::t3::verified(&config.t3).await?
         };
-        let host = Arc::new(Host::start_then(host, started).await?);
+        let managed = crate::config::tools::load(&store.db())?;
+        let host = Arc::new(
+            Host::start_then(
+                &binary,
+                &t3_home,
+                &config.acp_agents,
+                &managed.servers,
+                started,
+            )
+            .await?,
+        );
+        let _ = std::fs::remove_file(home.join(undo::CREATING));
         let name = host.environment_name().await?.to_lowercase();
-        let links = Links::new(name.clone(), links_t3, links_home);
+        let links = Links::new(name.clone(), &binary, t3_home);
         let device_threads = DeviceThreads::new(&home, config.relay.clone());
         let linked = hosts::clients(&store.db())?;
         let linked = linked.iter().any(|client| client.kind == ClientKind::Host);

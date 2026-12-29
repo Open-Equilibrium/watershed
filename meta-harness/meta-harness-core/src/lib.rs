@@ -138,11 +138,11 @@ pub use host_settings::{
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use instruction_sources::{InstructionOrigin, InstructionSource};
-pub use platform::{owner_only, write_atomic};
+pub use platform::owner_only;
 pub use providers::{NAMED_WINDOWS, PROVIDERS, plan_capacity};
 pub use remote::{DeviceLine, DeviceReader, DeviceWriter, LineageChanges};
 pub use review::ReviewComment;
-pub use service::undo::{settle, undo};
+pub use service::undo::{check_databases, settle, undo};
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, Trial, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};

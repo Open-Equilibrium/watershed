@@ -125,3 +125,91 @@ fn a_move_that_arrived_is_known_after_its_agent_left_until_too_many_did() {
     assert!(acknowledged("thread-3", "move"));
     assert!(!acknowledged("thread-1", "move") && forgotten("thread-1"));
 }
+
+#[test]
+fn retained_arrivals_need_unique_threads_even_after_a_trial_migration() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    store
+        .db()
+        .execute_batch(
+            "DROP TABLE agent_arrival;
+         CREATE TABLE agent_arrival (
+             agent TEXT PRIMARY KEY, thread TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '[]');",
+        )
+        .unwrap();
+    for index in [
+        "",
+        "CREATE INDEX lookup ON agent_arrival(thread)",
+        "CREATE UNIQUE INDEX lookup ON agent_arrival(thread) WHERE agent <> ''",
+        "CREATE UNIQUE INDEX lookup ON agent_arrival(thread, agent)",
+        "CREATE UNIQUE INDEX lookup ON agent_arrival(thread COLLATE NOCASE)",
+    ] {
+        store
+            .db()
+            .execute_batch("DROP INDEX IF EXISTS lookup")
+            .unwrap();
+        store.db().execute_batch(index).unwrap();
+        assert!(crate::check_databases(&home).is_err(), "{index}");
+    }
+    store
+        .db()
+        .execute_batch("DROP INDEX lookup; CREATE UNIQUE INDEX lookup ON agent_arrival(thread);")
+        .unwrap();
+    crate::check_databases(&home).unwrap();
+}
+
+#[test]
+fn an_incomplete_trial_schema_rolls_back_before_commit() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TABLE agent_arrival (
+             agent TEXT PRIMARY KEY, thread TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '[]');",
+    )
+    .unwrap();
+    assert!(Store::open(&path).is_err());
+    assert!(db.prepare("SELECT number FROM revision").is_err());
+}
+
+#[test]
+fn extra_unique_constraints_on_routines_refuse_both_startup_and_trial() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    let db = store.db();
+    for index in ["(agent)", "(agent) WHERE settled = 0", "(lower(routine))"] {
+        db.execute_batch(&format!(
+            "CREATE UNIQUE INDEX extra ON agent_arrival_routine{index}"
+        ))
+        .unwrap();
+        assert!(crate::check_databases(&home).is_err(), "{index}");
+        assert!(Store::open(&path).is_err(), "{index}");
+        db.execute_batch("DROP INDEX extra").unwrap();
+    }
+    db.execute_batch("CREATE INDEX lookup ON agent_arrival_routine(agent) WHERE settled = 0")
+        .unwrap();
+    crate::check_databases(&home).unwrap();
+    Store::open(&path).unwrap();
+}
+
+#[test]
+fn retrying_one_routine_never_replaces_another() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    db.execute_batch("CREATE UNIQUE INDEX extra ON agent_arrival_routine(agent) WHERE settled = 0")
+        .unwrap();
+    let begin = |id, title| {
+        arrival::begin_routine(&db, "agent", &serde_json::json!({"id": id, "title": title}))
+    };
+    begin("one", "first").unwrap();
+    begin("one", "retry").unwrap();
+    assert!(begin("two", "other").is_err());
+    let routines = arrival::routines(&db, "agent").unwrap();
+    assert_eq!(routines.len(), 1);
+    assert_eq!(routines[0].id, "one");
+    assert_eq!(routines[0].written["title"], "retry");
+}

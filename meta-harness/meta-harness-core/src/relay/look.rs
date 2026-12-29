@@ -19,17 +19,14 @@ pub(crate) async fn tools(server: Server) -> Result<ServerTools, String> {
 async fn ask(link: &mut Link) -> Result<ServerTools, String> {
     let client = json!({"name": "meta-harness", "version": env!("CARGO_PKG_VERSION")});
     let hello = json!({"protocolVersion": VERSION, "capabilities": {}, "clientInfo": client});
-    let Some(begun) = request(link, 0, "initialize", hello).await? else {
+    let Some(begun) = initialize(link, hello).await? else {
         return Ok(ServerTools::asking_to_sign_in());
     };
     let mut seen = ServerTools::default();
     if begun["capabilities"]["tools"].is_null() {
         return Ok(seen);
     }
-    send(
-        link,
-        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
-    )?;
+    initialized(link)?;
     let mut params = json!({});
     for page in 1..=PAGES {
         let Some(result) = request(link, page, "tools/list", params).await? else {
@@ -42,6 +39,17 @@ async fn ask(link: &mut Link) -> Result<ServerTools, String> {
         }
     }
     Err(format!("It names more than {PAGES} pages of tools."))
+}
+
+pub(super) async fn initialize(link: &mut Link, hello: Value) -> Result<Option<Value>, String> {
+    request(link, 0, "initialize", hello).await
+}
+
+pub(super) fn initialized(link: &Link) -> Result<(), String> {
+    send(
+        link,
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    )
 }
 
 fn send(link: &Link, message: Value) -> Result<(), String> {

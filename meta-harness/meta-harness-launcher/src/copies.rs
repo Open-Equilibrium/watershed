@@ -1,19 +1,56 @@
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use crate::files::{Step, entries, is_placed, real_place, remove_tree, there, unless_missing};
+use crate::files::{
+    Step, entries, is_placed, real_place, remove_tree, rename_durably, there, unless_missing,
+};
 
 pub const COPIES: &str = "before-update";
+pub const DATABASES: [&str; 3] = [
+    "meta-harness.sqlite",
+    "t3/userdata/statev2.sqlite",
+    "t3/userdata/server-owner.sqlite",
+];
+const SIDECARS: [&str; 4] = ["", "-wal", "-shm", "-journal"];
 const MARK: &str = "copied-by-meta-harness";
+const CHECKING: &str = "checking";
+const VERIFIED: &str = "verified";
+const CANCELLED: &str = "cancelled";
+
+fn database_entry(entry: &fs::DirEntry) -> bool {
+    entry
+        .file_name()
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .contains(".sqlite")
+}
+
+pub(crate) fn covered(folder: &Path, copied: &[PathBuf]) -> bool {
+    let copies = folder.join(COPIES);
+    if !matches!(there(&copies), Ok(Some(kind)) if kind.is_dir())
+        || !is_file(&copies.join(MARK)).unwrap_or(false)
+    {
+        return false;
+    }
+    entries(folder).is_ok_and(|entries| {
+        entries
+            .iter()
+            .filter(|entry| database_entry(entry))
+            .all(|entry| {
+                let path = entry.path();
+                entry.file_type().is_ok_and(|kind| kind.is_file())
+                    && copied.contains(&path)
+                    && is_file(&copy_of(&path)).unwrap_or(false)
+            })
+    })
+}
 
 pub(crate) fn databases(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let failed = |e: io::Error| format!("Could not read {}: {e}", folder.display());
     let mut files = Vec::new();
     for entry in entries(folder).map_err(failed)? {
-        if entry.file_name().to_string_lossy().contains(".sqlite")
-            && entry.file_type().map_err(failed)?.is_file()
-        {
+        if database_entry(&entry) && entry.file_type().map_err(failed)?.is_file() {
             let path = entry.path();
             if path.to_str().is_none() {
                 return Err(format!(
@@ -65,18 +102,18 @@ fn not_ours(copies: &Path) -> String {
     )
 }
 
-pub(crate) fn copy(folders: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn copy(home: &Path, folders: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut copied = Vec::new();
     for folder in folders {
         let files = databases(folder)?;
-        copy_files(folder, &files)
+        copy_files(folder, &files, folder == home)
             .map_err(|e| format!("Could not copy the databases in {}: {e}", folder.display()))?;
         copied.extend(files);
     }
     Ok(copied)
 }
 
-fn copy_files(folder: &Path, files: &[PathBuf]) -> io::Result<()> {
+fn copy_files(folder: &Path, files: &[PathBuf], home: bool) -> io::Result<()> {
     discard(folder)?;
     let copies = folder.join(COPIES);
     Step::CreateFolder(&copies).take()?;
@@ -98,8 +135,121 @@ fn copy_files(folder: &Path, files: &[PathBuf]) -> io::Result<()> {
         .take()?;
         Step::Flush(&copy).take()?;
     }
+    if home {
+        Step::CreateFolder(&copies.join(CHECKING)).take()?;
+    }
     Step::Flush(&copies).take()?;
     Step::Flush(folder).take()
+}
+
+#[derive(PartialEq)]
+struct Stamp {
+    len: u64,
+    modified: std::time::SystemTime,
+    #[cfg(unix)]
+    identity: (u64, u64),
+    #[cfg(unix)]
+    changed: (i64, i64),
+}
+
+fn stamp(path: &Path) -> io::Result<Stamp> {
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    let file = path.symlink_metadata()?;
+    if !file.is_file() {
+        return Err(io::Error::other("Expected a regular database file."));
+    }
+    Ok(Stamp {
+        len: file.len(),
+        modified: file.modified()?,
+        #[cfg(unix)]
+        identity: (file.dev(), file.ino()),
+        #[cfg(unix)]
+        changed: (file.ctime(), file.ctime_nsec()),
+    })
+}
+
+fn unchanged(folders: &[PathBuf], copied: &[PathBuf]) -> io::Result<bool> {
+    let mut checked = Vec::new();
+    let mut live = vec![0; 64 * 1024];
+    let mut saved = vec![0; live.len()];
+    for path in copied {
+        if !folders.iter().any(|folder| path.parent() == Some(folder)) {
+            return Ok(false);
+        }
+        let backup = copy_of(path);
+        let before = stamp(path)?;
+        let copy = stamp(&backup)?;
+        if before.len != copy.len {
+            return Ok(false);
+        }
+        let mut file = fs::File::open(path)?.take(before.len);
+        let mut other = fs::File::open(&backup)?;
+        while file.limit() != 0 {
+            let count = file.read(&mut live)?;
+            if count == 0 {
+                return Ok(false);
+            }
+            other.read_exact(&mut saved[..count])?;
+            if live[..count] != saved[..count] {
+                return Ok(false);
+            }
+        }
+        checked.push((path, before, backup, copy));
+    }
+    if !folders.iter().all(|folder| covered(folder, copied)) {
+        return Ok(false);
+    }
+    for (path, before, backup, copy) in checked {
+        if stamp(path)? != before || stamp(&backup)? != copy {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+pub(crate) fn verify(home: &Path, folders: &[PathBuf], copied: &[PathBuf]) -> Result<(), String> {
+    if !unchanged(folders, copied)
+        .map_err(|e| format!("Could not compare the database backup: {e}"))?
+    {
+        return Err("The databases changed during backup, so the trial was refused.".to_owned());
+    }
+    let copies = home.join(COPIES);
+    rename_durably(&copies.join(CHECKING), &copies.join(VERIFIED), || {})
+        .map_err(|e| format!("Could not confirm the database backup: {e}"))
+}
+
+pub(crate) fn cancel_unverified(home: &Path) -> Result<bool, String> {
+    let copies = home.join(COPIES);
+    let cancel = || {
+        if !there(&copies)?.is_some_and(|kind| kind.is_dir()) || !is_file(&copies.join(MARK))? {
+            return Err(io::Error::other(not_ours(&copies)));
+        }
+        let checking = copies.join(CHECKING);
+        let cancelled = copies.join(CANCELLED);
+        if there(&checking)?.is_some() {
+            unless_missing(rename_durably(&checking, &cancelled, || {}))?;
+        }
+        let marked = |path: &Path| -> io::Result<bool> {
+            Ok(there(path)?.is_some_and(|kind| kind.is_dir()))
+        };
+        match (marked(&cancelled)?, marked(&copies.join(VERIFIED))?) {
+            (true, false) => Ok(true),
+            (false, true) => Ok(false),
+            _ => Err(io::Error::other("The backup check is inconclusive.")),
+        }
+    };
+    cancel().map_err(|e| format!("Could not check the database backup: {e}"))
+}
+
+pub(crate) fn is_made(home: &Path, file: &Path, makes: &[String]) -> bool {
+    let same = |made: PathBuf| {
+        let mut names = file.file_name().zip(made.file_name()).into_iter();
+        file.parent() == made.parent()
+            && names.any(|(a, b)| a == b || !cfg!(target_os = "linux") && a.eq_ignore_ascii_case(b))
+    };
+    let named = |made: &String| SIDECARS.map(|suffix| home.join(format!("{made}{suffix}")));
+    makes.iter().flat_map(named).any(same)
 }
 
 pub(crate) fn check_whole(copied: &[PathBuf], returning: usize) -> Result<(), String> {
@@ -118,8 +268,10 @@ pub(crate) fn check_whole(copied: &[PathBuf], returning: usize) -> Result<(), St
 }
 
 pub(crate) fn put_back(
+    home: &Path,
     folders: &[PathBuf],
     copied: &[PathBuf],
+    makes: &[String],
     returning: usize,
     mut note: impl FnMut(usize) -> Result<(), String>,
 ) -> Result<(), String> {
@@ -130,7 +282,7 @@ pub(crate) fn put_back(
     check_whole(copied, returning)?;
     for folder in folders {
         for file in databases(folder)? {
-            if !copied.contains(&file) {
+            if !copied.contains(&file) && is_made(home, &file, makes) {
                 Step::RemoveFile(&file).take().map_err(failed(&file))?;
             }
         }

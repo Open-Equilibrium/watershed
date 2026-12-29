@@ -21,6 +21,7 @@ fn install(folder: &Path, origin: &str) -> Result<(), String> {
     let version = t3_version();
     let script = format!(
         "#!/bin/sh\n\
+         if [ \"$1\" = --version ]; then echo 't3 v{version}'; exit 0; fi\n\
          [ \"$1\" = serve ] || {{ echo token; exit 0; }}\n\
          mkdir -p \"$T3CODE_HOME/userdata\"\n\
          printf '{{\"pid\":%s,\"serverVersion\":\"{version}\",\"origin\":\"{origin}\"}}' $$ \

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS proposal (
 CREATE TABLE IF NOT EXISTS log (
     number INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, client TEXT NOT NULL,
     action TEXT NOT NULL, proposal INTEGER NOT NULL, revision INTEGER);
-INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
+INSERT INTO revision (number, blocks)
+    SELECT 0, '{}' WHERE NOT EXISTS (SELECT 1 FROM revision WHERE number = 0);
 ";
 
 const VERSION: i64 = 2;
@@ -41,9 +42,80 @@ pub(crate) struct Store {
     pub(crate) meanwhile: Mutex<Option<Meanwhile>>,
 }
 
+pub(crate) fn compatible(db: &Connection) -> rusqlite::Result<bool> {
+    let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    db.query_row("SELECT 1 FROM revision WHERE number = 0", [], |_| Ok(()))?;
+    if version != VERSION {
+        return Ok(false);
+    }
+    let mut reference = Connection::open_in_memory()?;
+    let Ok(fresh) = Store::initialize(&mut reference) else {
+        return Ok(false);
+    };
+    let mut objects = fresh
+        .prepare("SELECT type, name, sql FROM sqlite_schema WHERE type IN ('table', 'trigger')")?;
+    let mut rows = objects.query([])?;
+    while let Some(row) = rows.next()? {
+        let kind: String = row.get(0)?;
+        let name: String = row.get(1)?;
+        let sql: String = db.query_row(
+            "SELECT sql FROM sqlite_schema WHERE type = ?1 AND name = ?2",
+            [&kind, &name],
+            |row| row.get(0),
+        )?;
+        if kind == "trigger" {
+            if sql != row.get::<_, String>(2)? {
+                return Ok(false);
+            }
+        } else if columns(db, &name)? != columns(&fresh, &name)?
+            || unique_keys(db, &name)? != unique_keys(&fresh, &name)?
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn columns(db: &Connection, table: &str) -> rusqlite::Result<Vec<Vec<rusqlite::types::Value>>> {
+    db.prepare(
+        "SELECT name, type, [notnull],
+                CASE WHEN ?1 = 'host_label' AND name = 'requested'
+                     THEN nullif(dflt_value, quote('')) ELSE dflt_value END,
+                pk, hidden FROM pragma_table_xinfo(?1) ORDER BY name",
+    )?
+    .query_map([table], |row| (0..6).map(|i| row.get(i)).collect())?
+    .collect()
+}
+
+fn unique_keys(db: &Connection, table: &str) -> rusqlite::Result<BTreeSet<(bool, String)>> {
+    db.prepare(
+        "SELECT i.partial, json_group_array(json_array(k.name, k.coll) ORDER BY k.seqno)
+         FROM pragma_index_list(?1) i JOIN pragma_index_xinfo(i.name) k
+         WHERE i.[unique] AND k.key GROUP BY i.name",
+    )?
+    .query_map([table], |row| Ok((row.get(0)?, row.get(1)?)))?
+    .collect()
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
         let mut db = Connection::open(path).map_err(failed)?;
+        let tx = Self::initialize(&mut db)?;
+        if !compatible(&tx).map_err(failed)? {
+            return Err(
+                "The migrated Meta-Harness database has an incompatible schema.".to_owned(),
+            );
+        }
+        tx.commit().map_err(failed)?;
+        Ok(Self {
+            db: Mutex::new(db),
+            reconciled: AtomicBool::new(true),
+            #[cfg(test)]
+            meanwhile: Mutex::default(),
+        })
+    }
+
+    fn initialize(db: &mut Connection) -> Result<rusqlite::Transaction<'_>, String> {
         let mut triggers = String::new();
         for table in TABLES {
             for verb in ["UPDATE", "DELETE"] {
@@ -88,13 +160,7 @@ impl Store {
                 .map_err(failed)?;
         }
         tx.execute_batch(&triggers).map_err(failed)?;
-        tx.commit().map_err(failed)?;
-        Ok(Self {
-            db: Mutex::new(db),
-            reconciled: AtomicBool::new(true),
-            #[cfg(test)]
-            meanwhile: Mutex::default(),
-        })
+        Ok(tx)
     }
 
     pub fn reconciled(&self) -> bool {

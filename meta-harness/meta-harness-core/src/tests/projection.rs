@@ -231,3 +231,43 @@ fn text_streams_on_after_its_step_has_moved_in_the_list() {
         assert!(texts.any(|text| text == "cccccxx"));
     }
 }
+
+#[test]
+fn a_visit_changes_only_what_it_names_and_brings_no_permission_back() {
+    let full = json!({"id":"a", "title":"A", "runtimeMode":"full-access", "branch":"main",
+        "modelSelection":{"model":"m"}, "lastVisitedAt":null});
+    let visit = || {
+        json!({"type":"thread.visit-recorded",
+            "payload":{"lastVisitedAt":"2026-01-01T00:00:00.000Z", "opens":1}})
+    };
+    let mut projection = Projection::default();
+    let mut then = |event: Value| {
+        projection.apply(event);
+        projection.thread.clone()
+    };
+    then(json!({"type":"thread.created", "payload":full}));
+    let mut expected = full.clone();
+    expected["lastVisitedAt"] = json!("2026-01-01T00:00:00.000Z");
+    expected["opens"] = json!(1);
+    assert_eq!(then(visit()), expected);
+
+    for mode in [json!("approval-required"), Value::Null] {
+        let mut lowered = full.clone();
+        lowered["runtimeMode"] = mode.clone();
+        lowered["branch"] = Value::Null;
+        then(json!({"type":"thread.runtime-mode-updated", "payload":lowered}));
+        let visited = then(visit());
+        assert_eq!(visited["runtimeMode"], mode);
+        assert_eq!(visited["branch"], Value::Null);
+        assert_eq!(visited["title"], "A");
+    }
+    then(json!({"type":"thread.created", "payload":full}));
+    then(json!({"type":"thread.created", "payload":{"id":"b"}}));
+    let visited = then(visit());
+    assert_eq!(visited["id"], "b");
+    assert!(visited.get("runtimeMode").is_none());
+
+    then(json!({"type":"thread.created", "payload":full}));
+    then(json!({"type":"thread.not-known", "payload":{"title":"B"}}));
+    assert!(then(visit()).get("runtimeMode").is_none());
+}

@@ -136,29 +136,36 @@ fn hex(text: &str) -> String {
 }
 
 async fn three(dir: &Path) -> [Place; 3] {
+    places(dir, [SETS, EMPTY, OPEN]).await
+}
+
+async fn places<const N: usize>(dir: &Path, kinds: [usize; N]) -> [Place; N] {
     let (origin, url) = shared_remote(dir);
-    let repos = NAMES.map(|name| clone_project(dir, &origin, &url, &format!("repo-{name}")));
-    let [one, two, three] = repos;
-    let (one, two, three) = tokio::join!(
-        Place::new(dir, NAMES[0], one),
-        Place::new(dir, NAMES[1], two),
-        Place::new(dir, NAMES[2], three),
-    );
-    let places = [one, two, three];
-    for from in 0..3 {
-        for to in (0..3).filter(|to| *to != from) {
+    let starts = kinds.map(|kind| {
+        let name = NAMES[kind];
+        let repo = clone_project(dir, &origin, &url, &format!("repo-{name}"));
+        Place::new(dir, name, repo)
+    });
+    let places = futures_util::future::join_all(starts).await;
+    for from in 0..N {
+        for to in (0..N).filter(|to| *to != from) {
             let code = invite(&places[to].host, ClientKind::Host, Access::FullAccess).await;
             let access = Some(Access::FullAccess);
             let linking = places[from].host.host_add(&places[to].url, &code, access);
             linking.await.unwrap();
             let names = "UPDATE host_link SET name = ?1 WHERE environment = ?2";
-            let named = [NAMES[to], &places[to].environment];
+            let named = [NAMES[kinds[to]], &places[to].environment];
             places[from].store().execute(names, named).unwrap();
         }
     }
-    apply_sets(&places[SETS].host, "w1", both_sets()).await;
-    without_sets(&places[OPEN].host).await;
-    places
+    for (place, kind) in places.iter().zip(kinds) {
+        match kind {
+            SETS => apply_sets(&place.host, "w1", both_sets()).await,
+            OPEN => without_sets(&place.host).await,
+            _ => {}
+        }
+    }
+    places.try_into().unwrap_or_else(|_| unreachable!())
 }
 
 fn both_sets() -> Vec<CapabilitySet> {
@@ -410,7 +417,7 @@ async fn an_agent_that_arrived_is_not_refused_when_t3_ended_meanwhile() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_that_never_had_a_set_brings_that_along_or_is_told() {
     let dir = tempdir::Dir::new();
-    let [sets, _, open] = &three(dir.path()).await;
+    let [sets, open] = &places(dir.path(), [SETS, OPEN]).await;
     let thread = sets.started_in_t3().await;
     assert_eq!(sets.on(&thread).await, [""; 0]);
     let there = moved_by_t3(sets, open, &thread).await;
@@ -425,7 +432,7 @@ async fn a_thread_that_never_had_a_set_brings_that_along_or_is_told() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_that_left_a_host_without_sets_is_not_told_once_it_uses_them() {
     let dir = tempdir::Dir::new();
-    let [_, empty, open] = &mut three(dir.path()).await;
+    let [empty, open] = &mut places(dir.path(), [EMPTY, OPEN]).await;
     let thread = open.started_in_t3().await;
     empty.reach(open, NOWHERE);
     moved_by_t3(open, empty, &thread).await;
@@ -452,7 +459,7 @@ async fn a_thread_that_left_a_host_without_sets_is_not_told_once_it_uses_them() 
 #[tokio::test(flavor = "multi_thread")]
 async fn limits_still_arrive_once_the_departed_thread_is_deleted() {
     let dir = tempdir::Dir::new();
-    let [sets, _, open] = &mut three(dir.path()).await;
+    let [sets, open] = &mut places(dir.path(), [SETS, OPEN]).await;
     let project = sets.host.project(&sets.repo).await.unwrap();
     let thread = hiring_thread(&project).await.id().to_owned();
     let there = moved_by_t3(sets, open, &thread).await;
@@ -470,7 +477,7 @@ async fn limits_still_arrive_once_the_departed_thread_is_deleted() {
 #[tokio::test(flavor = "multi_thread")]
 async fn limits_go_after_the_thread_when_its_agent_stays_once_the_departed_one_is_deleted() {
     let dir = tempdir::Dir::new();
-    let [sets, empty, _] = &three(dir.path()).await;
+    let [sets, empty] = &places(dir.path(), [SETS, EMPTY]).await;
     let created = sets.host.agent_create(hiring_bot(&sets.repo)).await;
     let thread = created.unwrap().thread;
     wait(&sets.open(&thread).await, completed(1)).await;
@@ -494,7 +501,7 @@ async fn limits_go_after_the_thread_when_its_agent_stays_once_the_departed_one_i
 #[tokio::test(flavor = "multi_thread")]
 async fn limits_hold_on_a_host_without_sets_that_gets_tools_later() {
     let dir = tempdir::Dir::new();
-    let [sets, empty, _] = &three(dir.path()).await;
+    let [sets, empty] = &places(dir.path(), [SETS, EMPTY]).await;
     let project = sets.host.project(&sets.repo).await.unwrap();
     let thread = hiring_thread(&project).await;
     let there = moved(sets, empty, thread.id()).await.unwrap();

@@ -145,11 +145,22 @@ pub(crate) fn clone_project(dir: &Path, origin: &Path, url: &str, name: &str) ->
     let repo = dir.join(name);
     git(dir, &["clone", "-q", &origin.to_string_lossy(), name]);
     git(&repo, &["remote", "set-url", "origin", url]);
-    let ssh = dir.join("fake-ssh").to_string_lossy().into_owned();
+    let transport = dir.join("fake-ssh");
+    let ssh = format!("'{}'", transport.to_string_lossy().replace('\'', "'\\''"));
     git(&repo, &["config", "core.sshCommand", &ssh]);
     git(&repo, &["config", "user.name", "Contract"]);
     git(&repo, &["config", "user.email", "contract@example.invalid"]);
     repo
+}
+
+#[test]
+fn cloned_project_can_fetch_through_an_ssh_path_with_spaces_and_quotes() {
+    let root = tempdir::Dir::new();
+    let dir = root.path().join("team's projects");
+    std::fs::create_dir(&dir).unwrap();
+    let (origin, url) = shared_remote(&dir);
+    let repo = clone_project(&dir, &origin, &url, "project");
+    git(&repo, &["fetch", "-q", "origin"]);
 }
 
 pub(crate) fn pushed_subject(origin: &Path, branch: &str) -> String {

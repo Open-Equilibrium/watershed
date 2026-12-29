@@ -206,7 +206,14 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         ["invite", rest @ ..] => hosts::invite(&connect(&home).await?, rest).await,
         ["host", rest @ ..] => hosts::host(&connect(&home).await?, rest).await,
         ["agent", rest @ ..] => agents::agent(&connect(&home).await?, rest).await,
-        ["service", "install"] => install::install_service(home),
+        ["service", "install"] => {
+            install::install_service(home, None)?;
+            Ok(())
+        }
+        ["service", "install", "--from", current] => {
+            install::install_service(home, Some(current))?;
+            Ok(())
+        }
         ["service", "uninstall"] => install::remove_login_service(),
         ["uninstall"] => install::uninstall().await,
         _ => Err(format!("unknown command \"{}\"\n{USAGE}", args.join(" "))),
@@ -358,7 +365,8 @@ fn service_config(home: PathBuf) -> Result<ServiceConfig, String> {
 }
 
 async fn serve(home: PathBuf) -> Result<(), String> {
-    let service = Service::start_if(service_config(home)?, install::may_serve).await?;
+    let config = service_config(home.clone())?;
+    let service = Service::start_if(config, || install::may_serve(&home)).await?;
     serve_until(service, stopped()).await;
     Ok(())
 }

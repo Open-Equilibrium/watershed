@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+pub(crate) mod agent_slice;
 mod cli;
 mod client;
 mod http;
@@ -11,8 +13,8 @@ mod shell;
 pub use live::Watch;
 
 pub(crate) use cli::{
-    LINK_PAIRING_LABEL, end_session, link, links, migrate, pairing_code, pairing_codes,
-    revoke_pairing_code, sessions, unlink,
+    LINK_PAIRING_LABEL, Verified, end_session, link, links, migrate, pairing_code, pairing_codes,
+    revoke_pairing_code, sessions, unlink, verified,
 };
 pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
 pub(crate) use http::{FilePart, Socket};

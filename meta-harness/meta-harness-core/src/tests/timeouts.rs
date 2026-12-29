@@ -10,11 +10,12 @@ use crate::remote::{Host, answer_lost, connection_lost};
 const GUARD: Duration = Duration::from_secs(600);
 
 #[cfg(unix)]
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_t3_command_that_never_finishes_gives_up() {
     let dir = super::Dir::new();
     let script = dir.join("t3");
-    super::executable(&script, "#!/bin/sh\nsleep 600\n");
+    let script = super::fake_t3(&script, "exec sleep 600").await;
+    tokio::time::pause();
     let answer = tokio::time::timeout(GUARD, crate::t3::links(&script, &dir))
         .await
         .expect("the command gives up");

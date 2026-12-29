@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempDisposableSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempDisposableSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { downloadLocked, lockLines } from "./locked-download.mjs";
 
-const [folder] = process.argv.slice(2);
-if (!folder) throw new Error("usage: install-t3.mjs <folder>");
-const lock = new Map(lockLines(new URL("../meta-harness/t3.lock", import.meta.url)));
+const [folder, ...extra] = process.argv.slice(2);
+if (!folder || extra.length) {
+  throw new Error("usage: install-t3.mjs <folder>");
+}
+const pin = "../meta-harness/t3.lock";
+const lock = new Map(lockLines(new URL(pin, import.meta.url)));
 const version = lock.get("version");
 const platform = `${process.platform}-${process.arch}`;
 const expected = lock.get(platform);
-if (!version || !expected) throw new Error(`t3.lock pins no archive for ${platform}`);
+if (!version || !expected) throw new Error(`${pin} pins no archive for ${platform}`);
 const name = `t3-${version}-${platform}`;
 const extension = process.platform === "win32" ? "zip" : "tar.gz";
 const url = `https://github.com/pingdotgg/t3code/releases/download/v${version}/${name}.${extension}`;
@@ -21,5 +24,9 @@ await downloadLocked({ name, url, file: archive, algorithm: "sha-256", encoding:
 const file = join(folder, name + "." + extension);
 renameSync(archive, file);
 const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-execFileSync(tar, ["-xf", file, "-C", folder]);
-process.stdout.write(join(folder, name, process.platform === "win32" ? "t3.exe" : "t3"));
+const target = join(folder, name);
+mkdirSync(target, { recursive: true });
+execFileSync(tar, ["-xf", file, "-C", target, "--strip-components=1"]);
+const program = join(target, process.platform === "win32" ? "t3.exe" : "t3");
+if (!existsSync(program)) throw new Error(`the archive ${name} has no ${program}`);
+process.stdout.write(program);

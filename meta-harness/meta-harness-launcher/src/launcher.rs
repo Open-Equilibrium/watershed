@@ -1,19 +1,20 @@
-use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::time::timeout;
 
 use crate::copies;
-use crate::installation::{Held, Installation, Outcome, Phase, State, Update, version_of};
+use crate::home;
+use crate::installation::{Held, Installation, Locked, Outcome, Phase, State, Update, version_of};
 use crate::message::{FromVersion, ToVersion};
 
 const INTERRUPTED: &str = "The update was interrupted.";
+const HOME_TRIES: Duration = Duration::from_millis(50);
 const LAST_WORDS: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug)]
@@ -114,10 +115,15 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         for folder in databases.iter().chain([&home]) {
             copies::check(folder)?;
         }
+        home::check_home(&home)?;
+        let databases = copies::once_each(databases);
+        if !databases.contains(&home) {
+            return Err("The backup must include the service home.".to_owned());
+        }
         state.update = Some(Update {
             to,
             home,
-            databases: copies::once_each(databases),
+            databases,
             phase: Phase::Copying,
             copied: Vec::new(),
             returning: 0,
@@ -171,13 +177,23 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         self.settle(state).await?;
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let folders = update.databases.clone();
-        update.copied = holding(held, move || copies::copy(&folders)).await?;
+        let home = update.home.clone();
+        let home_lock = self.hold_home(&home).await?;
+        self.installation.reserve(&home, &[])?;
+        let copy = move || copies::copy(&home, &folders).map(|copied| (copied, home_lock));
+        let (copied, home_lock) = holding(held, copy).await?;
+        update.copied = copied;
         update.phase = Phase::Trying;
         let to = update.to.clone();
         held.record(state)?;
+        drop(home_lock);
         let version = trial.insert(self.start(&to, "try")?);
         let tried = async {
             version.until(&FromVersion::Prepared).await?;
+            let update = state.update.as_ref().ok_or(INTERRUPTED)?;
+            if copies::cancel_unverified(&update.home)? {
+                return Err("The trial did not verify its database backup.".to_owned());
+            }
             enter(held, state, Phase::Begun)?;
             version.say(&ToVersion::Open).await;
             version.until(&FromVersion::Ready).await
@@ -187,7 +203,10 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             .await
             .map_err(|_| format!("Meta-Harness {named} did not start in time."))?
             .map_err(|reason| format!("Meta-Harness {named} did not start: {reason}"))?;
-        end(held, state, true, None)
+        let home = state.update.as_ref().ok_or(INTERRUPTED)?.home.clone();
+        end(held, state, true, None)?;
+        let _ = home::release(&home);
+        Ok(())
     }
 
     async fn go_back(
@@ -198,11 +217,27 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
     ) -> Result<(), String> {
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let failed = Some(update.failed.get_or_insert(failed).clone());
-        let update = update.clone();
+        let Some(reservation) = self.installation.reserved(&update.home)? else {
+            let failed = failed.map(|failed| match update.phase {
+                Phase::Copying => failed,
+                _ => format!(
+                    "{failed} {} was given to another installation, so its databases stay as \
+                     they are. The copies from before the update are in {}.",
+                    update.home.display(),
+                    copies::COPIES
+                ),
+            });
+            return end(held, state, false, failed);
+        };
+        if update.phase == Phase::Trying && copies::cancel_unverified(&update.home)? {
+            enter(held, state, Phase::Copying)?;
+        }
+        let update = state.update.clone().ok_or(INTERRUPTED)?;
         if update.phase == Phase::Copying {
             for folder in &update.databases {
                 let _ = copies::discard(folder);
             }
+            home::release(&update.home)?;
             return end(held, state, false, failed);
         }
         if update.phase == Phase::Begun {
@@ -211,25 +246,49 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
                 return end(held, state, true, failed);
             }
         }
+        let mut copied = update.copied.clone();
+        copied.retain(|file| copies::is_made(&update.home, file, &reservation.makes));
         if update.phase != Phase::GoingBack {
-            copies::check_whole(&update.copied, 0)?;
+            copies::check_whole(&copied, 0)?;
             enter(held, state, Phase::GoingBack)?;
         }
         self.settle(state).await?;
+        let home = update.home.clone();
+        let home_lock = self.hold_home(&home).await?;
         let (notes, mut noted) = (Arc::clone(held), state.clone());
-        holding(held, move || {
+        let _home_lock = holding(held, move || {
             copies::put_back(
+                &update.home,
                 &update.databases,
-                &update.copied,
+                &copied,
+                &reservation.makes,
                 update.returning,
                 |returning| {
                     noted.update.as_mut().ok_or(INTERRUPTED)?.returning = returning;
                     notes.record(&noted)
                 },
             )
+            .map(|()| home_lock)
         })
         .await?;
-        end(held, state, false, failed)
+        end(held, state, false, failed)?;
+        home::release(&home)
+    }
+
+    async fn hold_home(&self, home: &Path) -> Result<Locked, String> {
+        let limit = Instant::now() + self.limits.settle;
+        loop {
+            if let Some(lock) = home::hold(home)? {
+                return Ok(lock);
+            }
+            if Instant::now() >= limit {
+                return Err(format!(
+                    "Another Meta-Harness service runs on {}. Stop it, then start this one again.",
+                    home.display()
+                ));
+            }
+            tokio::time::sleep(HOME_TRIES).await;
+        }
     }
 
     async fn settle(&self, state: &State) -> Result<(), String> {
@@ -303,11 +362,11 @@ pub(crate) struct Running {
     child: Child,
     input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
-    _folder: File,
+    _folder: Locked,
 }
 
 impl Running {
-    pub(crate) fn start(mut command: Command, folder: File) -> std::io::Result<Self> {
+    pub(crate) fn start(mut command: Command, folder: Locked) -> std::io::Result<Self> {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

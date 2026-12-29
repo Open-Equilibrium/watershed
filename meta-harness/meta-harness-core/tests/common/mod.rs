@@ -88,6 +88,26 @@ pub(crate) fn service_config(home: &Path) -> ServiceConfig {
     }
 }
 
+pub(crate) fn trial_copies(home: &Path) -> Vec<PathBuf> {
+    let mut copied = Vec::new();
+    for folder in [home.to_owned(), home.join("t3/userdata")] {
+        let copies = folder.join("before-update");
+        std::fs::create_dir_all(&copies).unwrap();
+        std::fs::write(copies.join("copied-by-meta-harness"), "").unwrap();
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name().to_string_lossy().contains(".sqlite") {
+                let copy = copies.join(entry.file_name());
+                std::fs::copy(entry.path(), &copy).unwrap();
+                assert!(std::fs::read(entry.path()).unwrap() == std::fs::read(copy).unwrap());
+                copied.push(entry.path());
+            }
+        }
+    }
+    std::fs::create_dir_all(home.join("before-update/checking")).unwrap();
+    copied
+}
+
 pub(crate) fn model() -> ModelChoice {
     ModelChoice {
         instance: AGENT.into(),

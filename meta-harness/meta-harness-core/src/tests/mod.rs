@@ -143,3 +143,15 @@ pub(super) fn executable(path: &Path, script: &str) {
     std::fs::write(path, script).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
+
+#[cfg(unix)]
+pub(super) async fn fake_t3(path: &Path, script: &str) -> crate::t3::Verified {
+    executable(
+        path,
+        &format!(
+            "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 't3 v{}'; exit 0; fi\n{script}",
+            crate::t3_version()
+        ),
+    );
+    crate::t3::verified(path).await.unwrap()
+}

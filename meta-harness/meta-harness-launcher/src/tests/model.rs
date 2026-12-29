@@ -108,6 +108,9 @@ impl Model {
             root.put(file, "theirs");
         }
         disk::cut_after(&root.0, None);
+        if seed % 8 >= 4 {
+            disk::like_windows(&root.0);
+        }
         Self {
             random: Random(seed),
             story: format!("seed {seed}"),
@@ -241,10 +244,11 @@ impl Model {
             ""
         };
         self.root.put("ask", &to);
-        self.root
-            .put("fate", &format!("{fate}\n{undo}{settle}{log}"));
         let cut = (!self.random.one_in(3)).then(|| self.cut(45, 9));
         let stop = self.random.one_in(4).then(|| self.random.below(7));
+        let interrupt = stop.map_or_else(String::new, |lines| format!("stop after {lines}"));
+        self.root
+            .put("fate", &format!("{fate}\n{undo}{settle}{log}{interrupt}"));
         let hand = (cut.is_none() && self.random.one_in(2)).then(|| self.random.below(7));
         self.told(&format!(
             "update to {to}, {fate} {undo:?}{settle:?}{log:?}, cut after {cut:?}, stop after {stop:?}, by hand after {hand:?}"
@@ -402,7 +406,7 @@ impl Modelled {
         let [schema, written] = numbers[..] else {
             self.breaks("the databases are damaged");
         };
-        for file in files(&self.root.path("home/t3")) {
+        for file in files(&self.root.path("home/t3/userdata")) {
             let newer = file
                 .strip_prefix("new.sqlite-")
                 .and_then(|n| n.parse().ok());
@@ -465,7 +469,9 @@ fn a_modelled_version() {
     if verb == "settle" || verb == "undo" {
         assert!(was_given_its_home(&fake.root));
         running.lock().unwrap();
-        let copy = fake.root.read("home/t3/before-update/statev2.sqlite");
+        let copy = fake
+            .root
+            .read("home/t3/userdata/before-update/statev2.sqlite");
         let written =
             |text: Option<String>| text.and_then(|text| text.split(' ').nth(1).map(str::to_owned));
         let live = written(fake.root.read(T3_DATABASE));
@@ -474,6 +480,14 @@ fn a_modelled_version() {
         let fails = fated(&format!("{verb} fails")) && !agreed;
         if verb == "undo" && !begun && !fails {
             fake.root.put("agreed", &name);
+        }
+        let stop = fate
+            .lines()
+            .find_map(|line| line.strip_prefix("stop after "));
+        if stop.is_some_and(|lines| fake.root.log().len() >= lines.parse().unwrap()) {
+            loop {
+                std::thread::park();
+            }
         }
         std::process::exit(i32::from(begun || fails));
     }
@@ -517,13 +531,14 @@ fn a_modelled_version() {
     }
     let (_, written) = fake.databases();
     if verb == "try" {
+        fake.root.check_trial().unwrap();
         if fated("fails half migrated") {
             fake.root.put(DATABASE, "half");
             Modelled::fails();
         }
         fake.write(written);
         fake.root
-            .put(&format!("home/t3/new.sqlite-{}", fake.version), "");
+            .put(&format!("home/t3/userdata/new.sqlite-{}", fake.version), "");
         if fated("removes the log") {
             fs::remove_file(fake.root.path(T3_LOG)).unwrap();
         }

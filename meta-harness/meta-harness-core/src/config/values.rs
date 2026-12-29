@@ -240,7 +240,15 @@ pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
 }
 
 pub(crate) fn bind(db: &Connection) -> Result<(), String> {
-    crate::store::add_columns(db, "mcp_value", &[("target", "TEXT")])?;
+    let columns: Vec<String> = db.all(
+        "SELECT name FROM pragma_table_xinfo('mcp_value') ORDER BY name",
+        [],
+        |row| row.get(0),
+    )?;
+    if columns == ["key", "kind", "server", "value"] {
+        db.run("DROP TABLE mcp_value", [])?;
+        db.execute_batch(SCHEMA).map_err(failed)?;
+    }
     db.run("DELETE FROM mcp_value WHERE target IS NULL", [])?;
     for (server, mcp) in &latest(db)?.mcp_servers {
         db.run(

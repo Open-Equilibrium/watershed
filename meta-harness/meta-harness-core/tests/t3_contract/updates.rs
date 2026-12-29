@@ -31,14 +31,7 @@ impl Stopped {
         service.stop().await;
         let stopped = Self { _dir: dir, home };
         let _ = std::fs::remove_file(stopped.published());
-        std::fs::create_dir(stopped.data().join(COPIES)).unwrap();
-        for file in std::fs::read_dir(stopped.data()).unwrap() {
-            let file = file.unwrap();
-            if file.file_name().to_string_lossy().contains(".sqlite") {
-                let copy = stopped.data().join(COPIES).join(file.file_name());
-                std::fs::copy(file.path(), copy).unwrap();
-            }
-        }
+        trial_copies(&stopped.home);
         stopped
     }
 
@@ -82,6 +75,10 @@ impl Stopped {
         };
         let (started, starts) = std::sync::mpsc::channel();
         let trial = Trial {
+            verify_backup: |home| {
+                trial_copies(home);
+                Ok(())
+            },
             prepared: Box::pin(prepared),
             started: Box::new(move || started.send(()).unwrap()),
         };
@@ -227,4 +224,82 @@ async fn a_t3_that_cannot_publish_itself_may_have_gone_on() {
     assert!(!started);
     std::fs::remove_dir_all(stopped.published()).unwrap();
     assert!(stopped.undo().await.is_err());
+}
+
+#[tokio::test]
+async fn ordinary_start_recovers_a_hot_journal_under_the_home_lock() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path();
+    let config = service_config(home);
+    Service::start(config.clone()).await.unwrap().stop().await;
+    let databases = [
+        home.join("meta-harness.sqlite"),
+        home.join("t3/userdata/statev2.sqlite"),
+    ];
+    let journals = databases
+        .each_ref()
+        .map(|path| path.with_extension("sqlite-journal"));
+    for (path, journal) in databases.iter().zip(&journals) {
+        let db = Connection::open(path).unwrap();
+        db.execute_batch(
+            "PRAGMA journal_mode = DELETE;
+             CREATE TABLE marker(value TEXT);
+             INSERT INTO marker VALUES ('committed');
+             BEGIN IMMEDIATE;
+             UPDATE marker SET value = 'interrupted';",
+        )
+        .unwrap();
+        db.cache_flush().unwrap();
+        let interrupted = std::fs::read(path).unwrap();
+        let hot = std::fs::read(journal).unwrap();
+        drop(db);
+        std::fs::write(path, interrupted).unwrap();
+        std::fs::write(journal, hot).unwrap();
+    }
+    assert!(meta_harness_core::check_databases(home).is_err());
+    let refused = Service::start_if(config.clone(), || Err("blocked".to_owned())).await;
+    assert_eq!(refused.err().as_deref(), Some("blocked"));
+    assert!(journals.iter().all(|journal| journal.exists()));
+    Service::start(config).await.unwrap().stop().await;
+    assert!(journals.iter().all(|journal| !journal.exists()));
+    for path in databases {
+        let db = Connection::open(path).unwrap();
+        let value: String = db
+            .query_row("SELECT value FROM marker", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(value, "committed");
+    }
+}
+
+#[tokio::test]
+async fn a_wrong_t3_cannot_serve_or_migrate_retained_data() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path();
+    let mut config = service_config(home);
+    Service::start(config.clone()).await.unwrap().stop().await;
+    config.t3 = stand_in(
+        home,
+        r#"
+if [ "$1" = --version ] && [ ! -e "$T3CODE_HOME/userdata/statev2.sqlite" ]; then
+    echo 't3 v9.9.9'
+    exit 0
+fi
+touch "$0.opened"
+exit 1"#,
+    );
+    let ordinary = Service::start(config.clone()).await;
+    let trial = Trial {
+        verify_backup: |home| {
+            trial_copies(home);
+            Ok(())
+        },
+        prepared: Box::pin(async { panic!("no migration") }),
+        started: Box::new(|| panic!("no server")),
+    };
+    let upgrade = Service::start_on_trial(config, trial).await;
+    assert!(!home.join("stand-in-t3.opened").exists());
+    for result in [ordinary, upgrade] {
+        let error = result.err().unwrap();
+        assert!(error.contains(t3_version()), "{error}");
+    }
 }

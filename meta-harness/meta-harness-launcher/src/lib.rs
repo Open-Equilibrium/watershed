@@ -1,17 +1,20 @@
 mod copies;
 mod files;
+mod home;
 mod installation;
 mod launcher;
 mod message;
 mod programs;
 mod versions;
 
-pub use copies::COPIES;
-pub use files::{is_program, real_place, this_program};
+pub use copies::{COPIES, DATABASES};
+pub use files::{is_program, real_place, rename_durably, this_program, write_record};
+pub use home::{check_home, open_home, release_home};
 pub use installation::{Held, Installation, LAUNCH, Outcome, State};
 pub use launcher::{Launcher, Limits};
 pub use message::{FromVersion, ToVersion};
-pub use versions::bundle_info;
+pub use programs::TaskPrograms;
+pub use versions::{Prepared, Staged, bundle_info};
 
 #[cfg(test)]
 mod tests;
