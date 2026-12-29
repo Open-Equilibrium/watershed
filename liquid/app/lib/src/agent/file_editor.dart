@@ -30,6 +30,19 @@ double _gutter(BuildContext context) =>
 
 double _textStart(BuildContext context) => _gutter(context) + WsMetrics.space3;
 
+Widget lineNumber(BuildContext context, int line) => Padding(
+  padding: const .only(right: WsMetrics.space3),
+  child: SizedBox(
+    width: _gutter(context),
+    child: Text(
+      '${line + 1}',
+      textAlign: .right,
+      softWrap: false,
+      style: monoStyle(context, color: context.ws.textFaint),
+    ),
+  ),
+);
+
 class const FileEditor({
   super.key,
   required final String path,
@@ -314,14 +327,12 @@ class _FileEditorState() extends State<FileEditor> {
 
   Widget _code(BuildContext context) {
     final ws = context.ws;
-    final style = monoStyle(context);
-    final numbers = style.copyWith(color: ws.textFaint);
     final found = widget.find.inText(0);
     return LineField(
       key: _field,
       controller: _text,
       focusNode: _focus,
-      style: style,
+      style: monoStyle(context),
       readOnly: widget.readOnly,
       wrap: widget.wrap,
       height: .fill,
@@ -340,18 +351,7 @@ class _FileEditorState() extends State<FileEditor> {
             ws.warning.withValues(alpha: index == found.active ? 0.6 : 0.25),
           ),
       ],
-      gutter: (context, line) => Padding(
-        padding: const .only(right: WsMetrics.space3),
-        child: SizedBox(
-          width: _gutter(context),
-          child: Text(
-            '${line + 1}',
-            textAlign: .right,
-            softWrap: false,
-            style: numbers,
-          ),
-        ),
-      ),
+      gutter: lineNumber,
       row: _row,
     );
   }

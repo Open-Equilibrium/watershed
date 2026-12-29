@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../editing/line_field.dart';
+import '../editing/line_look.dart';
+import '../highlight.dart';
+import '../line_colours.dart';
 import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -10,6 +14,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'file_editor.dart' show lineNumber;
 import 'page_notice.dart';
 
 final _script = RegExp(r'\.(ts|mts|js|mjs)$');
@@ -334,7 +339,10 @@ class _EditorState() extends State<_Editor> {
   late final _text = TextEditingController(
     text: widget.drafts[widget.name] ?? widget.source,
   );
+  late final _colours = LineColours(languageOf(widget.name));
+  final _focus = FocusNode(debugLabel: 'Workflow source');
   late String _baseline = widget.source;
+  late bool _dirty = _text.text != _baseline;
   bool _saving = false;
   bool _deleting = false;
   bool _savedOnce = false;
@@ -349,25 +357,21 @@ class _EditorState() extends State<_Editor> {
   }
 
   void _changed() {
-    setState(() {});
-    _keepDraft();
-  }
-
-  void _keepDraft() {
-    if (_dirty) {
+    final dirty = _text.text != _baseline;
+    if (dirty) {
       widget.drafts[widget.name] = _text.text;
     } else {
       widget.drafts.remove(widget.name);
     }
+    if (dirty != _dirty) setState(() => _dirty = dirty);
   }
 
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
-
-  bool get _dirty => _text.text != _baseline;
 
   Future<void> _save() async {
     if (!_dirty || _saving || _deleting) return;
@@ -387,7 +391,7 @@ class _EditorState() extends State<_Editor> {
           _savedOnce = true;
         }
       });
-      _keepDraft();
+      _changed();
     } on Object catch (error) {
       if (mounted) setState(() => _failure = '$error');
     } finally {
@@ -466,20 +470,16 @@ class _EditorState() extends State<_Editor> {
               problems: [WorkflowProblem(message: failure)],
             ),
           Expanded(
-            child: Padding(
-              padding: const .all(WsMetrics.space4),
-              child: TextField(
-                key: const ValueKey('workflow source'),
-                controller: _text,
-                expands: true,
-                maxLines: null,
-                textAlignVertical: .top,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsMono,
-                  color: ws.text,
-                ).mono,
-                decoration: const InputDecoration(border: OutlineInputBorder()),
-              ),
+            child: LineField(
+              key: const ValueKey('workflow source'),
+              controller: _text,
+              focusNode: _focus,
+              style: monoStyle(context),
+              height: .fill,
+              onLines: _colours.follow,
+              look: (line, lines) =>
+                  LineLook(pieces: _colours.pieces(context, lines, line)),
+              gutter: lineNumber,
             ),
           ),
         ],
