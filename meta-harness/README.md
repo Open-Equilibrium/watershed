@@ -21,7 +21,7 @@ Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versi
 
 ## Update
 
-`meta update` installs the newest signed release, `meta update VERSION` a newer one by name. Running threads are interrupted and continue afterwards. A version that does not start goes back by itself with nothing lost. `meta update back` returns to the version and data from before the last update and loses everything since. Agents cannot use these commands. No release exists yet, so today's builds only say that they have no release keys. [What is checked](../SECURITY.md#configuration-and-installation)
+`meta update` installs the newest signed release, `meta update VERSION` a newer one by name. Running threads are interrupted and continue afterwards. A version that does not start goes back by itself with nothing lost. `meta update back` returns to the version and the databases from before the last update; what they got since is lost, while settings files, agents' memory and projects stay as they are. Agents cannot use these commands. No release exists yet, so today's builds only say that they have no release keys. [What is checked](../SECURITY.md#configuration-and-installation)
 
 ## Run from the repository
 
