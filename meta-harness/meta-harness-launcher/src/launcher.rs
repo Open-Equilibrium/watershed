@@ -10,10 +10,13 @@ use tokio::time::timeout;
 
 use crate::copies;
 use crate::home;
-use crate::installation::{Held, Installation, Locked, Outcome, Phase, State, Update, version_of};
+use crate::installation::{
+    Before, Held, Installation, Locked, Outcome, Phase, State, Update, version_of,
+};
 use crate::message::{FromVersion, ToVersion};
 
 const INTERRUPTED: &str = "The update was interrupted.";
+pub(crate) const AS_BEFORE: &str = " The databases are as they were before the update.";
 const HOME_TRIES: Duration = Duration::from_millis(50);
 const LAST_WORDS: Duration = Duration::from_secs(1);
 
@@ -55,23 +58,25 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
                 }
                 heard = version.next() => heard,
             };
-            match heard {
+            let begun = match heard {
                 Heard::Said(FromVersion::Update {
                     to,
                     home,
                     databases,
-                }) => match self.begin(to, home, databases) {
-                    Err(reason) => version.say(&ToVersion::Refused { reason }).await,
-                    Ok((held, state)) => {
-                        version.stop(self.limits.stop).await;
-                        version = match self.update(&held, state, stop.as_mut()).await? {
-                            Some(version) => version,
-                            None => return Ok(0),
-                        };
-                    }
-                },
-                Heard::Said(_) => {}
+                }) => self.begin(to, home, databases),
+                Heard::Said(FromVersion::Back { home }) => self.begin_back(&home),
+                Heard::Said(_) => continue,
                 Heard::Ended(code) => return Ok(code),
+            };
+            match begun {
+                Err(reason) => version.say(&ToVersion::Refused { reason }).await,
+                Ok((held, state)) => {
+                    version.stop(self.limits.stop).await;
+                    version = match self.change(&held, state, stop.as_mut()).await? {
+                        Some(version) => version,
+                        None => return Ok(0),
+                    };
+                }
             }
         }
     }
@@ -128,13 +133,21 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             copied: Vec::new(),
             returning: 0,
             failed: None,
+            stuck: None,
         });
         state.last = None;
+        state.before = None;
         held.record(&state)?;
         Ok((Arc::new(held), state))
     }
 
-    async fn update(
+    fn begin_back(&self, home: &Path) -> Result<(Arc<Held>, State), String> {
+        let held = self.installation.hold()?;
+        let state = held.begin_back(home)?;
+        Ok((Arc::new(held), state))
+    }
+
+    async fn change(
         &self,
         held: &Arc<Held>,
         mut state: State,
@@ -149,7 +162,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             held.clear("");
             return Ok(trial);
         }
-        if let Some(mut version) = trial {
+        if let Some(version) = trial {
             version.stop(self.limits.stop).await;
         }
         let Some(Err(failed)) = tried else {
@@ -174,13 +187,17 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         state: &mut State,
         trial: &mut Option<Running>,
     ) -> Result<(), String> {
+        let new = state.update.as_ref();
+        new.filter(|update| update.phase == Phase::Copying)
+            .ok_or(INTERRUPTED)?;
         self.settle(state).await?;
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let folders = update.databases.clone();
         let home = update.home.clone();
         let home_lock = self.hold_home(&home).await?;
         self.installation.reserve(&home, &[])?;
-        let copy = move || copies::copy(&home, &folders).map(|copied| (copied, home_lock));
+        let prefix = self.installation.prefix().to_owned();
+        let copy = move || copies::copy(&folders, &prefix).map(|copied| (copied, home_lock));
         let (copied, home_lock) = holding(held, copy).await?;
         update.copied = copied;
         update.phase = Phase::Trying;
@@ -188,11 +205,14 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         held.record(state)?;
         drop(home_lock);
         let version = trial.insert(self.start(&to, "try")?);
+        let mut makes = Vec::new();
         let tried = async {
             version.until(&FromVersion::Prepared).await?;
             let update = state.update.as_ref().ok_or(INTERRUPTED)?;
-            if copies::cancel_unverified(&update.home)? {
-                return Err("The trial did not verify its database backup.".to_owned());
+            let reservation = self.installation.reserved(&update.home)?;
+            makes = reservation.map_or_else(Vec::new, |reservation| reservation.makes);
+            if makes.is_empty() {
+                return Err("it did not say which databases it changes.".to_owned());
             }
             enter(held, state, Phase::Begun)?;
             version.say(&ToVersion::Open).await;
@@ -204,7 +224,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             .map_err(|_| format!("Meta-Harness {named} did not start in time."))?
             .map_err(|reason| format!("Meta-Harness {named} did not start: {reason}"))?;
         let home = state.update.as_ref().ok_or(INTERRUPTED)?.home.clone();
-        end(held, state, true, None)?;
+        end(held, state, Some(makes), None)?;
         let _ = home::release(&home);
         Ok(())
     }
@@ -215,43 +235,98 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         state: &mut State,
         failed: String,
     ) -> Result<(), String> {
+        let back = self.put_back(held, state, failed).await;
+        if let Err(reason) = &back
+            && let Ok(mut noted) = self.state()
+            && let Some(update) = &mut noted.update
+        {
+            update.stuck = Some(reason.clone());
+            let _ = held.record(&noted);
+        }
+        back
+    }
+
+    async fn put_back(
+        &self,
+        held: &Arc<Held>,
+        state: &mut State,
+        failed: String,
+    ) -> Result<(), String> {
         let update = state.update.as_mut().ok_or(INTERRUPTED)?;
         let failed = Some(update.failed.get_or_insert(failed).clone());
-        let Some(reservation) = self.installation.reserved(&update.home)? else {
-            let failed = failed.map(|failed| match update.phase {
-                Phase::Copying => failed,
-                _ => format!(
-                    "{failed} {} was given to another installation, so its databases stay as \
-                     they are. The copies from before the update are in {}.",
-                    update.home.display(),
-                    copies::COPIES
-                ),
+        let Some(mut reservation) = self.installation.reserved(&update.home)? else {
+            if update.phase == Phase::Copying {
+                let failed = failed.map(|failed| format!("{failed}{AS_BEFORE}"));
+                return end(held, state, None, failed);
+            }
+            let trial = home::reservation_file(&update.home);
+            let (to, before) = (version_of(&update.to), version_of(&state.current));
+            let untouched = update.returning == 0
+                || copies::check_owner(&update.databases, self.installation.prefix())
+                    .and_then(|()| copies::check_whole(&update.copied, 0))
+                    .is_ok();
+            if !untouched {
+                return Err(format!(
+                    "{} no longer names this installation, and some databases may already be those \
+                     from before the update, so nothing was changed or started. Copy {} to a safe \
+                     place, run `meta uninstall`, which keeps the data, and install Meta-Harness \
+                     {to} again, or {before} if {to} refuses the data.",
+                    trial.display(),
+                    update.home.display()
+                ));
+            }
+            let failed = failed.map(|failed| {
+                format!(
+                    "{failed} {} no longer names this installation, so nothing was put back: the \
+                     databases stay as they are, and Meta-Harness {to} stays with them. If it \
+                     refuses them, run `meta uninstall`, which keeps the data, and install \
+                     {before} again.",
+                    trial.display()
+                )
             });
-            return end(held, state, false, failed);
+            return end(held, state, Some(Vec::new()), failed);
         };
-        if update.phase == Phase::Trying && copies::cancel_unverified(&update.home)? {
-            enter(held, state, Phase::Copying)?;
+        let returned = failed.as_ref().map(|failed| format!("{failed}{AS_BEFORE}"));
+        let update = update.clone();
+        let trial = home::reservation_file(&update.home);
+        let advise = |reason| {
+            format!(
+                "{reason} Nothing starts until the data is back, and each start tries again. If \
+                 this cannot be solved, delete {}: then nothing more is put back, and the next \
+                 start goes on with the databases as they are or says what to do.",
+                trial.display()
+            )
+        };
+        let mut opened = update.phase != Phase::Copying;
+        let mut home_lock = None;
+        if update.phase == Phase::Trying {
+            home_lock = Some(self.hold_home(&update.home).await?);
+            reservation = self
+                .installation
+                .reserved(&update.home)?
+                .unwrap_or(reservation);
+            opened = !reservation.makes.is_empty();
         }
-        let update = state.update.clone().ok_or(INTERRUPTED)?;
-        if update.phase == Phase::Copying {
+        if !opened {
             for folder in &update.databases {
                 let _ = copies::discard(folder);
             }
             home::release(&update.home)?;
-            return end(held, state, false, failed);
+            return end(held, state, None, returned);
         }
         if update.phase == Phase::Begun {
             held.record(state)?;
             if self.ask(&update.to, "undo", &update.home).await.is_err() {
-                return end(held, state, true, failed);
+                return end(held, state, Some(reservation.makes), failed);
             }
         }
         let mut copied = update.copied.clone();
         copied.retain(|file| copies::is_made(&update.home, file, &reservation.makes));
         if update.phase != Phase::GoingBack {
-            copies::check_whole(&copied, 0)?;
+            copies::check_whole(&copied, 0).map_err(advise)?;
             enter(held, state, Phase::GoingBack)?;
         }
+        drop(home_lock);
         self.settle(state).await?;
         let home = update.home.clone();
         let home_lock = self.hold_home(&home).await?;
@@ -270,8 +345,9 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
             )
             .map(|()| home_lock)
         })
-        .await?;
-        end(held, state, false, failed)?;
+        .await
+        .map_err(advise)?;
+        end(held, state, None, returned)?;
         home::release(&home)
     }
 
@@ -296,7 +372,7 @@ impl<C: Fn(&str, &str) -> Result<Command, String>> Launcher<C> {
         let home = &state.update.as_ref().ok_or(INTERRUPTED)?.home;
         self.ask(folder, "settle", home).await.map_err(|()| {
             format!(
-                "Meta-Harness {} did not stop completely.",
+                "Meta-Harness {} did not stop completely. End its T3 or restart the computer.",
                 version_of(folder)
             )
         })
@@ -323,16 +399,27 @@ fn enter(held: &Held, state: &mut State, phase: Phase) -> Result<(), String> {
     held.record(state)
 }
 
-fn end(held: &Held, state: &mut State, kept: bool, failed: Option<String>) -> Result<(), String> {
+fn end(
+    held: &Held,
+    state: &mut State,
+    kept: Option<Vec<String>>,
+    failed: Option<String>,
+) -> Result<(), String> {
     let mut ended = state.clone();
-    let to = ended.update.take().ok_or(INTERRUPTED)?.to;
+    let update = ended.update.take().ok_or(INTERRUPTED)?;
     ended.last = Some(Outcome {
-        to: version_of(&to).to_owned(),
-        kept,
+        to: version_of(&update.to).to_owned(),
+        kept: kept.is_some(),
         failed,
     });
-    if kept {
-        ended.previous = Some(std::mem::replace(&mut ended.current, to));
+    if let Some(makes) = kept {
+        ended.previous = Some(std::mem::replace(&mut ended.current, update.to));
+        ended.before = (!makes.is_empty()).then_some(Before {
+            home: update.home,
+            databases: update.databases,
+            copied: update.copied,
+            makes,
+        });
     }
     held.record(&ended)?;
     *state = ended;
@@ -424,7 +511,7 @@ impl Running {
         }
     }
 
-    async fn stop(&mut self, limit: Duration) {
+    async fn stop(mut self, limit: Duration) {
         self.input = None;
         if timeout(limit, self.child.wait()).await.is_err() {
             let _ = self.child.kill().await;

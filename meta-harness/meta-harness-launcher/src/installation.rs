@@ -1,9 +1,11 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::ErrorKind::{PermissionDenied, ReadOnlyFilesystem};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::files::{BUNDLE_INFO, create_folders, entries, is_missing, write_record};
+use crate::copies;
+use crate::files::{BUNDLE_INFO, create_folders, entries, is_missing, real_place, write_record};
 
 pub const LAUNCH: &str = "launch";
 
@@ -45,6 +47,16 @@ pub struct State {
     pub(crate) update: Option<Update>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<Outcome>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) before: Option<Before>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct Before {
+    pub(crate) home: PathBuf,
+    pub(crate) databases: Vec<PathBuf>,
+    pub(crate) copied: Vec<PathBuf>,
+    pub(crate) makes: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -59,6 +71,8 @@ pub(crate) struct Update {
     pub returning: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stuck: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -76,6 +90,58 @@ pub struct Outcome {
     pub kept: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed: Option<String>,
+}
+
+impl State {
+    pub fn is_updating(&self) -> bool {
+        self.update.is_some()
+    }
+
+    pub fn version(&self) -> &str {
+        version_of(&self.current)
+    }
+
+    pub fn stuck(&self) -> Option<&str> {
+        self.update.as_ref()?.stuck.as_deref()
+    }
+
+    pub fn has_way_back(&self) -> bool {
+        self.before.is_some()
+    }
+
+    fn check_settled(&self) -> Result<(), String> {
+        if self.update.is_none() {
+            return Ok(());
+        }
+        Err(self.stuck().map_or_else(
+            || {
+                "An update was interrupted, so nothing was changed. Start the login service or run \
+                 `meta serve` once to finish it, then try again."
+                    .to_owned()
+            },
+            |stuck| format!("Nothing was changed: an update has not ended. {stuck}"),
+        ))
+    }
+
+    pub fn way_back(&self, home: &Path) -> Result<(&Before, &str), String> {
+        self.check_settled()?;
+        let (Some(before), Some(previous)) = (&self.before, &self.previous) else {
+            return Err(format!(
+                "Nothing was changed: Meta-Harness {} has no update to go back from. An \
+                 installation by hand and a return end that way.",
+                self.version()
+            ));
+        };
+        if real_place(&before.home) != real_place(home) {
+            return Err(format!(
+                "Nothing was changed: the last update backed up the data in {}, but this is about \
+                 {}. Set META_HARNESS_HOME to the first to go back there.",
+                before.home.display(),
+                home.display()
+            ));
+        }
+        Ok((before, previous))
+    }
 }
 
 impl Installation {
@@ -133,7 +199,14 @@ impl Installation {
 
     pub fn hold(&self) -> Result<Held, String> {
         let path = self.versions().join(LOCK);
-        let failed = |e| format!("Could not lock {}: {e}", path.display());
+        let failed = |e: std::io::Error| match e.kind() {
+            PermissionDenied | ReadOnlyFilesystem => format!(
+                "Nothing was changed: you cannot write to {}, so whoever manages this \
+                 installation, such as your organization, updates it.",
+                self.prefix.display()
+            ),
+            _ => format!("Could not lock {}: {e}", path.display()),
+        };
         create_folders(&self.versions()).map_err(failed)?;
         let mut options = OpenOptions::new();
         options.create(true).truncate(false).write(true);
@@ -173,16 +246,21 @@ impl Installation {
         Ok(self.settled_file()?.0)
     }
 
+    pub(crate) fn removable(&self) -> Result<State, String> {
+        if let Some(state) = self.state()?
+            && let Some(update) = &state.update
+            && update.stuck.is_some()
+            && self.reserved(&update.home)?.is_none()
+        {
+            return Ok(state);
+        }
+        self.settled()
+    }
+
     pub(crate) fn settled_file(&self) -> Result<(State, Option<Vec<u8>>), String> {
         let (state, bytes) = self.state_file()?.unzip();
         let state = state.unwrap_or_default();
-        if state.update.is_some() {
-            return Err(
-                "An update was interrupted, so nothing was changed. Start the login service or run \
-                 `meta serve` once to finish it, then try again."
-                    .to_owned(),
-            );
-        }
+        state.check_settled()?;
         Ok((state, bytes))
     }
 
@@ -206,19 +284,15 @@ impl Installation {
             || update.home != home
             || !databases.contains(&home)
             || update.databases.len() != databases.len()
+            || !update
+                .databases
+                .iter()
+                .all(|folder| databases.contains(&&**folder))
             || self.program(&update.to, "meta")? != program
         {
             return Err(refused.to_owned());
         }
-        for folder in &update.databases {
-            if !databases.contains(&folder.as_path())
-                || !crate::copies::covered(folder, &update.copied)
-            {
-                return Err(refused.to_owned());
-            }
-        }
-        self.reserve(home, makes)?;
-        crate::copies::verify(home, &update.databases, &update.copied)
+        self.reserve(home, makes)
     }
 
     pub fn may_serve(&self, program: &Path) -> Result<(), String> {
@@ -234,6 +308,17 @@ impl Installation {
         Ok(())
     }
 
+    pub fn go_back_at_the_next_start(&self, home: &Path) -> Result<(), String> {
+        let _alone = crate::home::hold(home)?.ok_or_else(|| {
+            format!(
+                "Nothing was changed: a Meta-Harness service runs on {}, but it does not answer. \
+                 Try again in a minute, or stop it first.",
+                home.display()
+            )
+        })?;
+        self.hold()?.begin_back(home).map(drop)
+    }
+
     pub(crate) fn running(&self, folder: &str) -> Result<Locked, String> {
         let info = self.versions().join(folder).join(BUNDLE_INFO);
         let failed = |e: String| format!("Could not hold {}: {e}", info.display());
@@ -244,6 +329,32 @@ impl Installation {
 }
 
 impl Held {
+    pub(crate) fn begin_back(&self, home: &Path) -> Result<State, String> {
+        let mut state = self.installation.settled()?;
+        let (before, previous) = state.way_back(home)?;
+        let (before, previous) = (before.clone(), previous.to_owned());
+        self.check_version(&previous)?;
+        copies::check_owner(&before.databases, self.installation.prefix())
+            .and_then(|()| copies::check_whole(&before.copied, 0))
+            .map_err(|reason| format!("Nothing was changed: {reason}"))?;
+        crate::home::check_home(&before.home)?;
+        let makes: Vec<&str> = before.makes.iter().map(String::as_str).collect();
+        self.installation.reserve(&before.home, &makes)?;
+        state.update = Some(Update {
+            to: std::mem::replace(&mut state.current, previous),
+            home: before.home,
+            databases: before.databases,
+            phase: Phase::GoingBack,
+            copied: before.copied,
+            returning: 0,
+            failed: Some("A person went back.".to_owned()),
+            stuck: None,
+        });
+        (state.previous, state.before, state.last) = (None, None, None);
+        self.record(&state)?;
+        Ok(state)
+    }
+
     pub(crate) fn record(&self, state: &State) -> Result<(), String> {
         let path = self.installation.versions().join(STATE);
         let failed = |e: String| format!("Could not write {}: {e}", path.display());
@@ -258,7 +369,7 @@ pub(crate) fn program_in(folder: &Path, name: &str) -> PathBuf {
         .join(format!("{name}{}", std::env::consts::EXE_SUFFIX))
 }
 
-pub(crate) fn version_of(folder: &str) -> &str {
+pub fn version_of(folder: &str) -> &str {
     folder
         .split_once('_')
         .map_or(folder, |(version, _)| version)

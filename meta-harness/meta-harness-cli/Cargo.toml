@@ -26,6 +26,7 @@ windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 
 [dev-dependencies]
 getrandom.workspace = true
+meta-harness-core = { workspace = true, features = ["test-harness"] }
 rusqlite.workspace = true
 
 [target.'cfg(unix)'.dev-dependencies]

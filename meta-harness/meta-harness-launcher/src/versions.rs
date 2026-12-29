@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 
 use crate::files::{
     BUNDLE_INFO, Step, copy_tree, entries, flush_tree, is_placed, is_program, real_place,
-    remove_tree, rename_durably, there,
+    remove_tree, rename_durably, there, unless_missing,
 };
 use crate::installation::{Held, Installation, Locked, State, program_in, version_of};
-use crate::programs::{Checked, TaskPrograms, could_not_install};
+use crate::programs::{Checked, could_not_install};
 
 const INSTALLING: &str = ".installing-";
-const REMOVING: &str = ".removing-";
+const REMOVING: &str = "removing";
 
 pub fn bundle_info(bundle: &Path) -> Result<(String, String), String> {
     let text = std::fs::read_to_string(bundle.join(BUNDLE_INFO)).map_err(|_| {
@@ -64,7 +64,6 @@ impl Prepared<'_> {
         let lock = File::open(info).map_err(|e| e.to_string())?;
         let lock = Locked::exclusive(lock).map_err(|e| e.to_string())?;
         let program = installation.program(&folder, "meta")?;
-        self.checked.verify(installation)?;
         Ok((program, lock))
     }
 
@@ -72,11 +71,11 @@ impl Prepared<'_> {
         self.held.install_checked(self.bundle, &self.checked)
     }
 
-    pub fn task_programs(&mut self) -> Result<TaskPrograms, String> {
+    pub fn check_task_programs(&mut self) -> Result<(), String> {
         if self.checked.finish_interrupted(&self.held.installation)? {
             self.checked = self.held.check_install(self.bundle)?;
         }
-        self.held.installation.task_programs()
+        self.held.installation.check_task_programs()
     }
 }
 
@@ -263,25 +262,40 @@ impl Held {
 
     pub fn place(&self, bundle: &Path) -> Result<String, String> {
         let (version, _) = bundle_info(bundle)?;
+        self.place_with(&version, |place| {
+            let whole = place.join("copy");
+            Step::CreateFolder(&whole)
+                .take()
+                .and_then(|()| copy_tree(bundle, &whole))
+                .map_err(|e| format!("Could not copy the download: {e}"))?;
+            Ok(whole)
+        })
+    }
+
+    pub fn place_with(
+        &self,
+        version: &str,
+        fill: impl FnOnce(&Path) -> Result<PathBuf, String>,
+    ) -> Result<String, String> {
         let versions = self.installation.versions();
         let failed = |e: io::Error| format!("Could not install into {}: {e}", versions.display());
-        let folder = self.vacant(&version).map_err(failed)?;
+        let folder = self.vacant(version).map_err(failed)?;
         let place = versions.join(
             self.vacant(&format!("{INSTALLING}{version}"))
                 .map_err(failed)?,
         );
         Step::CreateFolder(&place).take().map_err(failed)?;
-        let mut published = false;
-        let placed = copy_bundle(bundle, &place)
+        let placed = mark(&place)
             .map_err(failed)
-            .and_then(|()| check_executables(&place))
-            .and_then(|()| bundled_t3(&place))
-            .and_then(|_| {
-                rename_durably(&place, &versions.join(&folder), || published = true).map_err(failed)
+            .and_then(|()| fill(&place))
+            .and_then(|whole| {
+                check_executables(&whole)?;
+                bundled_t3(&whole)?;
+                flush_tree(&whole)
+                    .and_then(|()| rename_durably(&whole, &versions.join(&folder)))
+                    .map_err(failed)
             });
-        if !published {
-            let _ = remove_tree(&place, BUNDLE_INFO);
-        }
+        let _ = remove_tree(&place, BUNDLE_INFO);
         placed.map(|()| folder)
     }
 
@@ -305,10 +319,11 @@ impl Held {
         if is_temporary(name) {
             return remove_tree(folder, BUNDLE_INFO);
         }
-        let removing = self.vacant(&format!("{REMOVING}{}", version_of(name)))?;
-        let removing = folder.with_file_name(removing);
-        rename_durably(folder, &removing, || {})?;
-        remove_tree(&removing, BUNDLE_INFO)
+        unless_missing(rename_durably(
+            &folder.join(BUNDLE_INFO),
+            &folder.join(REMOVING),
+        ))?;
+        remove_tree(folder, REMOVING)
     }
 
     pub(crate) fn check_version(&self, folder: &str) -> Result<(), String> {
@@ -316,7 +331,7 @@ impl Held {
         check_executables(&self.installation.versions().join(folder))
     }
 
-    pub(crate) fn clear(&self, replaced: &str) {
+    pub fn clear(&self, replaced: &str) {
         let Ok(state) = self.installation.state() else {
             return;
         };
@@ -358,7 +373,11 @@ impl Held {
                 is_folder_name(name) || include_temporary && is_temporary(name)
             });
             let folder = entry.path();
-            if named && entry.file_type()?.is_dir() && is_placed(&folder, BUNDLE_INFO)? {
+            if named
+                && entry.file_type()?.is_dir()
+                && (folder.join(BUNDLE_INFO).is_file()
+                    || include_temporary && is_placed(&folder, REMOVING)?)
+            {
                 placed.push(folder);
             }
         }
@@ -378,9 +397,7 @@ fn is_running(folder: &Path) -> bool {
 }
 
 fn is_temporary(name: &str) -> bool {
-    [INSTALLING, REMOVING]
-        .into_iter()
-        .any(|prefix| name.strip_prefix(prefix).is_some_and(is_folder_name))
+    name.strip_prefix(INSTALLING).is_some_and(is_folder_name)
 }
 
 pub(crate) fn is_folder_name(name: &str) -> bool {
@@ -401,15 +418,13 @@ fn check_executables(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn copy_bundle(bundle: &Path, place: &Path) -> io::Result<()> {
-    let info = place.join(BUNDLE_INFO);
-    Step::Copy {
-        from: &bundle.join(BUNDLE_INFO),
-        to: &info,
+fn mark(place: &Path) -> io::Result<()> {
+    let file = place.join(BUNDLE_INFO);
+    Step::Write {
+        file: &file,
+        bytes: b"",
     }
     .take()?;
-    Step::Flush(&info).take()?;
-    Step::Flush(place).take()?;
-    copy_tree(bundle, place)?;
-    flush_tree(place)
+    Step::Flush(&file).take()?;
+    Step::Flush(place).take()
 }

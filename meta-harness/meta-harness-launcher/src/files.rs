@@ -144,26 +144,15 @@ pub(crate) fn create_folders(folder: &Path) -> io::Result<()> {
 }
 
 pub fn write_record(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    write_durably(file, bytes, |_| Ok(()), || {})
-}
-
-pub(crate) fn write_durably(
-    file: &Path,
-    bytes: &[u8],
-    check: impl FnOnce(&Path) -> io::Result<()>,
-    renamed: impl FnOnce(),
-) -> io::Result<()> {
     let next = file.with_extension("next");
     Step::Write { file: &next, bytes }.take()?;
     Step::Commit(&next).take()?;
-    check(&next)?;
-    rename_durably(&next, file, renamed)
+    rename_durably(&next, file)
 }
 
-pub fn rename_durably(from: &Path, to: &Path, renamed: impl FnOnce()) -> io::Result<()> {
+pub fn rename_durably(from: &Path, to: &Path) -> io::Result<()> {
     let folder = to.parent().ok_or(io::ErrorKind::NotFound)?;
     Step::Rename { from, to }.take()?;
-    renamed();
     Step::Commit(folder).take()
 }
 
@@ -180,7 +169,6 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
         if kind.is_dir() {
             Step::CreateFolder(&to).take()?;
             copy_tree(&from, &to)?;
-        } else if kind.is_file() && entry.file_name() == BUNDLE_INFO && to.is_file() {
         } else if kind.is_file() {
             Step::Copy {
                 from: &from,

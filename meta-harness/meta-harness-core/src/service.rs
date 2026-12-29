@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use base64::Engine as _;
 use futures_util::future::BoxFuture;
@@ -32,7 +32,8 @@ pub(crate) mod tools;
 pub(crate) mod undo;
 
 use crate::api::{
-    self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
+    self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall, UpdateStep,
+    UpdateTo,
 };
 use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, Person, provider_instances, sign_out_codex};
@@ -57,6 +58,9 @@ const HANDSHAKE: std::time::Duration = std::time::Duration::from_secs(10);
 const REQUESTS: usize = 256;
 
 const REFUSED_CALL: &str = "This client may not make that call.";
+
+const NO_UPDATES: &str = "This Meta-Harness was not started by an installation, so it cannot \
+    update itself. Start it with the login service or `meta serve` of an installation.";
 
 const REVOKED: usize = 64;
 const ANNOUNCED: usize = 64;
@@ -123,7 +127,18 @@ struct Shared {
     liq: PathBuf,
     followed: followed::Followed,
     listed: Mutex<ThreadLedger>,
+    updates: OnceLock<Updates>,
 }
+
+pub struct Updates {
+    pub installation: PathBuf,
+    pub run: Box<RunUpdate>,
+}
+
+type RunUpdate =
+    dyn Fn(UpdateTo, UpdateSteps) -> BoxFuture<'static, Result<(), String>> + Send + Sync;
+
+pub type UpdateSteps = tokio::sync::mpsc::UnboundedSender<UpdateStep>;
 
 impl Service {
     pub async fn start(config: ServiceConfig) -> Result<Self, String> {
@@ -274,6 +289,7 @@ impl Service {
             liq: config.liq,
             followed: followed::Followed::default(),
             listed: Mutex::default(),
+            updates: OnceLock::new(),
         });
         let remembered = hosts::remote_port(&shared.store.db())?;
         if let Some(port) = remembered
@@ -312,6 +328,10 @@ impl Service {
             stopping,
             connection_file,
         })
+    }
+
+    pub fn allow_updates(&self, updates: Updates) {
+        let _ = self.shared.updates.set(updates);
     }
 
     pub async fn stop(self) {
@@ -1271,6 +1291,23 @@ impl Session {
                 let first = to(called.as_ref().map(device_calls::Line::connection))?;
                 let _relay = called.ok().map(|line| Relay::start(line.pass(items)));
                 answer(out, id, first, relayed).await;
+            }
+            Stream::Update(to_version) => {
+                if self.caller != Caller::Local {
+                    return Err(REFUSED_CALL.to_owned());
+                }
+                let updates = self.shared.updates.get().ok_or(NO_UPDATES)?;
+                let (steps, taken) = tokio::sync::mpsc::unbounded_channel();
+                let work = (updates.run)(to_version, steps.clone());
+                let _work = Relay::start(async move {
+                    if let Err(reason) = work.await {
+                        let _ = steps.send(UpdateStep::Refused(reason));
+                    }
+                });
+                let items = unfold(taken, |mut taken| async move {
+                    Some((to(taken.recv().await?), taken))
+                });
+                answer(out, id, to(&updates.installation)?, items).await;
             }
             Stream::BrowserTabs { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.browser_tabs().await?;

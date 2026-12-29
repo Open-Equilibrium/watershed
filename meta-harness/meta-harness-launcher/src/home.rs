@@ -16,6 +16,10 @@ pub(crate) struct Reservation {
     pub makes: Vec<String>,
 }
 
+pub(crate) fn reservation_file(home: &Path) -> PathBuf {
+    home.join(RESERVATION)
+}
+
 pub(crate) fn hold(home: &Path) -> Result<Option<Locked>, String> {
     let path = home.join(LOCK);
     let failed = |e: io::Error| format!("Could not lock {}: {e}", path.display());
@@ -48,7 +52,7 @@ pub fn release_home(home: &Path) {
 }
 
 fn reservation(home: &Path) -> Result<Option<Reservation>, String> {
-    let path = home.join(RESERVATION);
+    let path = reservation_file(home);
     let read = || match fs::read(&path) {
         Ok(text) => Ok(Some(serde_json::from_slice(&text)?)),
         Err(error) if is_missing(&error) => Ok(None),
@@ -65,7 +69,7 @@ fn reservation(home: &Path) -> Result<Option<Reservation>, String> {
 }
 
 pub(crate) fn release(home: &Path) -> Result<(), String> {
-    let path = home.join(RESERVATION);
+    let path = reservation_file(home);
     unless_missing(Step::RemoveFile(&path).take())
         .map_err(|e| format!("Could not remove {}: {e}", path.display()))
 }
@@ -89,7 +93,7 @@ impl Reservation {
             self.installation.display(),
             home.display(),
             owner.launcher().display(),
-            home.join(RESERVATION).display()
+            reservation_file(home).display()
         ))
     }
 }
@@ -101,7 +105,7 @@ impl Installation {
         {
             other.check(home)?;
         }
-        let path = home.join(RESERVATION);
+        let path = reservation_file(home);
         let own = Reservation {
             installation: self.prefix().to_owned(),
             makes: makes.iter().map(|name| (*name).to_owned()).collect(),

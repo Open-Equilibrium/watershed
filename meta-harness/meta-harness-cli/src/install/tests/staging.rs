@@ -271,42 +271,6 @@ fn windows_restores_both_launchers_before_restarting_after_selection_write_failu
 }
 
 #[test]
-fn windows_does_not_restart_after_a_program_or_its_ownership_record_changes() {
-    for changed in ["launcher", "selected", "record", "pending"] {
-        let root = Dir::new();
-        let prefix = root.join("prefix");
-        let installation = Installation::at(&prefix);
-        let bundle = download(&root, "1.0.0", "win32-x64");
-        install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
-        let replaced = match changed {
-            "launcher" => installation.launcher(),
-            "selected" => installation.program("1.0.0_1", "meta").unwrap(),
-            "record" => installation.versions().join("launcher"),
-            _ => installation.versions().join("launcher.new"),
-        };
-        let error = install_with(
-            &download(&root, "2.0.0", "win32-x64"),
-            &prefix,
-            "win32-x64",
-            true,
-            || Ok(vec![]),
-            || Ok(Some(Installation::at(&prefix).launcher())),
-            |_, args, _| match args[0] {
-                "/End" => Ok(true),
-                "service" => {
-                    put_program(&replaced, "unrelated");
-                    Err(std::io::Error::other("installer unavailable"))
-                }
-                _ => panic!("a replaced program cannot be restarted"),
-            },
-        )
-        .unwrap_err();
-        assert!(error.contains("previous task"), "{error}");
-        assert_eq!(read(replaced), "unrelated");
-    }
-}
-
-#[test]
 fn windows_never_stops_or_restarts_a_task_for_another_prefix() {
     for (service, changed) in [(true, false), (false, false), (true, true), (false, true)] {
         let root = Dir::new();
