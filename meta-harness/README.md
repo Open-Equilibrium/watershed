@@ -17,7 +17,11 @@ On Windows 11 x86_64 compare `Get-FileHash` for `meta-harness-<version>-win32-x6
 
 Installation adds `meta`, `liq`, [pinned T3](t3.lock) and a user login service without administrator rights. Default prefix is `~/.local/meta-harness` or `%LOCALAPPDATA%\Programs\Meta-Harness` on Windows. Use `--prefix` to override, `--no-service` to skip startup and `meta service install` to enable it later.
 
-Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versions/` keeps the previous version. Reinstall refuses a different or unknown pin because it skips the [database backup and trial](../SECURITY.md#configuration-and-installation). In that case keep the existing installation. If the login service does not start, the version before stays. A new prefix or `meta uninstall` still leaves the same data in `META_HARNESS_HOME` (default `~/.meta-harness`), including `service.log`.
+Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versions/` keeps the previous version. Reinstall refuses a different or unknown pin because it skips the [database backup and trial](../SECURITY.md#configuration-and-installation). In that case keep the existing installation and use `meta update`. If the login service does not start, the version before stays. A new prefix or `meta uninstall` still leaves the same data in `META_HARNESS_HOME` (default `~/.meta-harness`), including `service.log`.
+
+## Update
+
+`meta update` installs the newest signed release, `meta update VERSION` a newer one by name. Running threads are interrupted and continue afterwards. A version that does not start goes back by itself with nothing lost. `meta update back` returns to the version and data from before the last update and loses everything since. Agents cannot use these commands. No release exists yet, so today's builds only say that they have no release keys. [What is checked](../SECURITY.md#configuration-and-installation)
 
 ## Run from the repository
 

@@ -155,7 +155,7 @@ fn stop(t3: &Started) -> Result<(), String> {
         }
     }
     Err(format!(
-        "T3 still runs as process {} and does not end, so nothing was started.",
+        "T3 still runs as process {} and does not end. End it, then try again.",
         t3.pid
     ))
 }
