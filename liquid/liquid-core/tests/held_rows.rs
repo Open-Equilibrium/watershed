@@ -316,8 +316,17 @@ fn only_a_person_or_a_clean_check_lets_a_row_through() {
     d.checked(&received, 50).unwrap();
     assert!(d.shown(&received).is_empty());
     assert_eq!(d.w.check_ask(&d.table, &received).unwrap(), None);
-    d.put(&received, OutsideState::LetThrough).unwrap();
+    let through = d.put(&received, OutsideState::LetThrough).unwrap().action;
     assert_eq!(d.shown(&received).len(), 2);
+    for (row, told) in [(received, true), (d.row.clone(), false)] {
+        let query = EntryQuery {
+            page: Some(d.w.row_page(&d.table, &row).unwrap()),
+            ..history()
+        };
+        let entries = d.w.entries(&query).unwrap().entries;
+        let mut told_there = entries.iter().map(|entry| &entry.actions);
+        assert_eq!(told_there.any(|actions| actions.contains(&through)), told);
+    }
     let own = d.row.clone();
     assert_eq!(
         d.put(&own, OutsideState::Held).err(),
