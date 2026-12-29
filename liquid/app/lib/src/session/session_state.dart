@@ -412,7 +412,6 @@ class SessionState {
       main?.toolsChanged ?? ValueNotifier(0);
   final composerMenu = ValueNotifier<ComposerMenu?>(null);
   final attachPaths = ValueNotifier<List<String>>(const []);
-  final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
   final _sending = <ThreadKey, Object>{};
@@ -421,7 +420,6 @@ class SessionState {
   Uint8List? screenshotOf(BridgePreviewAnnotation annotation) =>
       _shots[annotation];
 
-  final scrollChatTo = ValueNotifier<int?>(null);
   final findAsked = ValueNotifier<FindAsked?>(null);
   final messageAsked = ValueNotifier<MessageAsked?>(null);
   late final ValueNotifier<TaskAsked?> taskAsked =
@@ -442,6 +440,8 @@ class SessionState {
   void tellUsageAccess(UsageAccessChange change) => _usageAccess.add(change);
   late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
       main?.snoozePresets ?? ValueNotifier(null);
+  late final ValueNotifier<int> sourceControlSaved =
+      main?.sourceControlSaved ?? ValueNotifier(0);
 
   late final ValueNotifier<Map<(ThreadKey, String), int>> mcpSignedIn =
       main?.mcpSignedIn ?? ValueNotifier(const {});

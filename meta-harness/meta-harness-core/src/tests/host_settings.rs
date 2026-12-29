@@ -59,7 +59,7 @@ fn a_settings_patch_writes_only_the_fields_it_names_into_t3s_shape() {
     );
 }
 
-const SWITCHES: [&str; 11] = [
+const SWITCHES: [&str; 12] = [
     "sidebarAutoSettleOnMerge",
     "sidebarAutoSettleKeepPullRequests",
     "newWorktreesStartFromOrigin",
@@ -71,6 +71,7 @@ const SWITCHES: [&str; 11] = [
     "removeAgentCreditsOnMerge",
     "continueThreadsAfterServerUpdate",
     "keepAwakeWhileAgentsWork",
+    "reviewGuidesEnabled",
 ];
 const TEXTS: [&str; 5] = [
     "addProjectBaseDirectory",
@@ -141,7 +142,7 @@ fn every_setting_is_read_from_the_place_a_patch_writes_it_to() {
         "worktree_on_delete": true, "worktree_on_merge": true, "worktree_unchanged": true,
         "workflows": true, "auto_update_providers": true, "merge_method": "rebase",
         "remove_agent_credits": true, "git_fetch_seconds": 7, "continue_after_restarts": false,
-        "keep_awake": false, "suggest_prompts": true});
+        "keep_awake": false, "suggest_prompts": true, "review_guides": true});
     for (name, value) in changed.as_object().unwrap() {
         let mut one = json!({"writing": {}});
         one[name] = value.clone();
@@ -174,7 +175,8 @@ fn every_setting_is_read_from_the_place_a_patch_writes_it_to() {
             "workflowsEnabled": true, "autoUpdateProviders": true,
             "pullRequestMergeMethod": "rebase", "removeAgentCreditsOnMerge": true,
             "automaticGitFetchInterval": 7000, "continueThreadsAfterServerUpdate": false,
-            "keepAwakeWhileAgentsWork": false, "promptSuggestionsEnabled": true})
+            "keepAwakeWhileAgentsWork": false, "promptSuggestionsEnabled": true,
+            "reviewGuidesEnabled": true})
     );
 }
 

@@ -37,9 +37,8 @@ use crate::api::session::{
     BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary, BridgeThreadUndo,
 };
 use crate::api::thread::{
-    BridgeContext, BridgeEarlierItems, BridgeModelUsage, BridgeQueuedMessage, BridgeQueuedSource,
-    BridgeRevertible, BridgeSnapshot, BridgeStatistics, BridgeToolCalls, BridgeTranscriptItem,
-    BridgeTurn, BridgeTurnStatistics, BridgeTurnStatus,
+    BridgeContext, BridgeEarlierItems, BridgeQueuedMessage, BridgeQueuedSource, BridgeRevertible,
+    BridgeSnapshot, BridgeStatistics, BridgeTranscriptItem, BridgeTurn, BridgeTurnStatus,
 };
 use crate::mirror::Mirror;
 
@@ -532,41 +531,20 @@ fn queued(message: QueuedMessage) -> BridgeQueuedMessage {
     shown
 }
 
-pub(crate) fn statistics(statistics: Statistics) -> BridgeStatistics {
-    let model = |m: meta_harness_core::ModelUsage| BridgeModelUsage {
-        model: visible_name(&m.model),
-        usage: usage(m.usage),
-        responses: int(m.responses),
-    };
+pub(crate) fn statistics(statistics: &Statistics) -> BridgeStatistics {
+    let used = || statistics.models.iter().map(|model| model.usage);
+    let worked = statistics.turns.iter().filter_map(|turn| {
+        let (started, ended) = turn.started_ms.zip(turn.ended_ms)?;
+        Some(ended.saturating_sub(started))
+    });
     BridgeStatistics {
-        models: statistics.models.into_iter().map(model).collect(),
-        tools: statistics
-            .tools
-            .into_iter()
-            .map(|t| BridgeToolCalls {
-                name: visible_name(&t.name),
-                succeeded: int(t.succeeded),
-                failed: int(t.failed),
-                cancelled: int(t.cancelled),
-                open: int(t.open),
-                duration_ms: t.duration_ms.map(int),
-            })
-            .collect(),
-        turns: statistics
-            .turns
-            .into_iter()
-            .map(|t| BridgeTurnStatistics {
-                number: t.entry.parse().unwrap_or_default(),
-                prompt: t.prompt,
-                started_ms: t.started_ms.map(int),
-                ended_ms: t.ended_ms.map(int),
-                models: t.models.into_iter().map(model).collect(),
-                tool_ms: t.tool_ms.map(int),
-                failed: int(t.failed),
-            })
-            .collect(),
-        started_ms: statistics.started_ms.map(int),
-        ended_ms: statistics.ended_ms.map(int),
+        turns: int(statistics.turns.len() as u64),
+        input: int(used()
+            .map(|usage| usage.input + usage.cache_read + usage.cache_write)
+            .sum::<u64>()),
+        output: int(used().map(|usage| usage.output).sum::<u64>()),
+        working_ms: int(worked.sum::<u64>()),
+        failed: int(statistics.tools.iter().map(|tool| tool.failed).sum::<u32>()),
     }
 }
 

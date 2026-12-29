@@ -309,8 +309,12 @@ class _SessionCardState() extends State<SessionCard> {
         'sideChats': (divided) =>
             SideChatsSection(state: state, lineage: lineage, divided: divided),
       if (hasStatistics)
-        'figures': (divided) =>
-            _StatisticsSection(state: state, divided: divided),
+        'figures': (divided) => CardSection(
+          divided: divided,
+          children: [
+            ThreadStatisticsRow(statistics: state.thread.statistics.value),
+          ],
+        ),
       if (hasUsage)
         'usage': (divided) => UsageSection(
           state: state,
@@ -494,23 +498,4 @@ class _ScrollFadeState() extends State<_ScrollFade> {
       child: child,
     );
   }
-}
-
-class const _StatisticsSection({
-  required final SessionState state,
-  required final bool divided,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => CardSection(
-    divided: divided,
-    children: [
-      CardRow(
-        onTap: () => state.statisticsOpen.value = true,
-        children: [
-          Icon(LucideIcons.barChart3, size: 16, color: context.ws.textFaint),
-          const Text('Statistics'),
-        ],
-      ),
-    ],
-  );
 }

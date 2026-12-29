@@ -207,13 +207,10 @@ extension ThreadPanels on ThreadSession {
       final read = await session.statistics();
       if (_left) return true;
       statistics.value = read;
-      statisticsProblem.value = null;
       return true;
     } on Object catch (error) {
       if (_left) return true;
-      final text = 'Could not read the statistics: $error';
-      statisticsProblem.value = (title: 'No statistics shown', text: text);
-      _state.notify(.warning, text);
+      _state.notify(.warning, 'Could not read the statistics: $error');
       return false;
     }
   }

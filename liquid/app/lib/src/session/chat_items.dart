@@ -4,7 +4,6 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/timeline.dart';
-import 'session_statistics.dart';
 
 class ItemView({
   required final int id,
@@ -114,7 +113,7 @@ const idleActivity = BridgeThreadActivity(background: []);
 @immutable
 class const SessionTotals({final int input = 0, final int output = 0}) {
   SessionTotals add(BridgeUsage usage) => SessionTotals(
-    input: input + promptTokens(usage),
+    input: input + usage.input + usage.cacheRead + usage.cacheWrite,
     output: output + usage.output,
   );
 }

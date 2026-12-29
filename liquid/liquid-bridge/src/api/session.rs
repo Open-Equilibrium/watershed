@@ -1530,7 +1530,7 @@ impl AgentSession {
     }
 
     pub fn statistics(&self) -> Result<BridgeStatistics, String> {
-        run(self.thread.statistics()).map(convert::statistics)
+        run(self.thread.statistics()).map(|read| convert::statistics(&read))
     }
 
     pub fn context(&self) -> Result<Option<BridgeContext>, String> {
