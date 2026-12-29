@@ -684,7 +684,7 @@ async fn a_return_that_cannot_go_on_says_what_to_do_and_then_starts() {
     assert_eq!(root.state().stuck(), Some(&*error));
     let again = root.state().way_back(&root.path(HOME)).unwrap_err();
     assert!(again.contains(&error), "{again}");
-    let record = root.path("home/trial.json");
+    let record = root.path(HOME).join("trial.json");
     let way_out = format!("delete {}", record.display());
     assert!(
         error.contains("is missing") && error.contains(&way_out),
