@@ -3,14 +3,13 @@ use std::time::Duration;
 
 use futures_util::{FutureExt, SinkExt, StreamExt};
 use serde_json::json;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::{Dir, put, within};
-use crate::api::{self, Reply};
-use crate::remote::preview::claim_free;
+use crate::api;
 use crate::remote::{Host, connection_lost};
 
 #[tokio::test(flavor = "multi_thread")]
@@ -308,98 +307,6 @@ async fn nothing_is_sent_to_an_address_outside_this_computer_and_tailscale() {
             assert!(connection_lost(&error), "it is tried again: {error}");
         }
     }
-}
-
-async fn preview_service(listener: TcpListener, ended: mpsc::UnboundedSender<u64>) {
-    let (socket, _) = listener.accept().await.unwrap();
-    let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-    while let Some(Ok(Message::Text(text))) = socket.next().await {
-        let reply = match serde_json::from_str::<api::Request>(&text).unwrap() {
-            api::Request::Call { id, call } => {
-                let ok = match *call {
-                    api::Call::Project {
-                        call: api::ProjectCall::Threads,
-                        ..
-                    } => json!([]),
-                    _ => json!(null),
-                };
-                Reply::Ok { id, ok }
-            }
-            api::Request::Stream { id, .. } => Reply::Ok {
-                id,
-                ok: json!(null),
-            },
-            api::Request::Cancel { cancel, .. } => {
-                let _ = ended.send(cancel);
-                continue;
-            }
-            api::Request::Credit { .. } => continue,
-        };
-        let text = serde_json::to_string(&reply).unwrap();
-        socket.send(Message::Text(text.into())).await.unwrap();
-    }
-}
-
-#[tokio::test]
-async fn a_free_preview_port_that_another_program_takes_first_is_replaced() {
-    let held = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let taken = held.local_addr().unwrap().port();
-    let refused = claim_free(async || Ok(taken)).await.unwrap_err();
-    assert!(refused.contains("not free"), "{refused}");
-
-    let offers = std::sync::atomic::AtomicUsize::new(0);
-    let (claimed, _) = claim_free(async || {
-        if offers.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-            return Ok(taken);
-        }
-        let free = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        Ok(free.local_addr().unwrap().port())
-    })
-    .await
-    .unwrap();
-    assert_ne!(claimed.local_addr().unwrap().port(), taken);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_idle_preview_relay_ends_its_tunnel_and_an_active_one_stays_open() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    let (ended, mut cancelled) = mpsc::unbounded_channel();
-    tokio::spawn(preview_service(listener, ended));
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    let thread = host
-        .project(Path::new("/repo"))
-        .await
-        .unwrap()
-        .open("thread")
-        .await
-        .unwrap();
-    let preview = thread
-        .preview_with_idle(3000, 0, Duration::from_millis(500))
-        .await
-        .unwrap();
-    let mut socket = TcpStream::connect(("127.0.0.1", preview.local_port()))
-        .await
-        .unwrap();
-    for _ in 0..10 {
-        socket.write_all(b"ping").await.unwrap();
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let mut probe = [0u8; 1];
-    assert!(
-        tokio::time::timeout(Duration::from_millis(50), socket.read(&mut probe))
-            .await
-            .is_err(),
-        "a relay with bytes in motion stays open"
-    );
-    let mut rest = Vec::new();
-    within("the idle relay closes", socket.read_to_end(&mut rest))
-        .await
-        .unwrap();
-    within("the tunnel ends at the service", cancelled.recv())
-        .await
-        .expect("the tunnel ends");
-    drop(preview);
 }
 
 #[cfg(unix)]

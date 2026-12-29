@@ -216,7 +216,7 @@ mod tests {
     use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 
     use super::*;
-    use crate::api::PREVIEW_QUEUE;
+    use crate::api::STREAM_QUEUE;
     use crate::service::Credit;
 
     #[tokio::test(flavor = "multi_thread")]
@@ -302,7 +302,7 @@ mod tests {
         let host = tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-            for _ in 0..PREVIEW_QUEUE + 8 {
+            for _ in 0..STREAM_QUEUE + 8 {
                 socket.send(Message::Binary(vec![1].into())).await.unwrap();
             }
             loop {

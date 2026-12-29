@@ -466,7 +466,7 @@ mod tests {
         let connection = program.connection().to_owned();
         let (items, mut read) = Credited::new(Credit::new());
         let passing = tokio::spawn(program.pass(items));
-        let sent = crate::api::PREVIEW_QUEUE + 2;
+        let sent = crate::api::STREAM_QUEUE + 2;
         for _ in 0..sent {
             let write = calls.write(Some(phone(1)), &connection, "YQ==");
             write.await.unwrap();
@@ -478,6 +478,6 @@ mod tests {
         while read.next().await.is_some() {
             heard += 1;
         }
-        assert_eq!(heard, crate::api::PREVIEW_QUEUE);
+        assert_eq!(heard, crate::api::STREAM_QUEUE);
     }
 }

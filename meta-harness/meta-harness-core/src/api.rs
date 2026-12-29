@@ -16,9 +16,7 @@ pub const API_VERSION: u32 = 55;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
-pub(crate) const PREVIEW_CHUNK: usize = 16 * 1024;
-pub(crate) const PREVIEW_WRITE: usize = 4 * PREVIEW_CHUNK;
-pub(crate) const PREVIEW_QUEUE: usize = 16;
+pub(crate) const STREAM_QUEUE: usize = 16;
 pub(crate) const DEVICE_WRITE: usize = 64 * 1024;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -179,12 +177,6 @@ pub(crate) enum Stream {
         environment: String,
         thread: String,
         through: Option<String>,
-    },
-    Preview {
-        root: String,
-        id: String,
-        connection: String,
-        port: u16,
     },
     BrowserTabs {
         root: String,

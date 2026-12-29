@@ -430,7 +430,6 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       outgoing: BridgeOutgoing(
         attachments: attachments,
         reviewComments: reviewComments,
-        previewAnnotations: const [],
         threads: threads,
       ),
       choice: choice,
@@ -726,7 +725,6 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     outgoing: BridgeOutgoing(
       attachments: attachments,
       reviewComments: reviewComments,
-      previewAnnotations: const [],
       threads: threads,
     ),
     fresh: fresh,

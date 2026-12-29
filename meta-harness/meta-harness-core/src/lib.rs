@@ -1,5 +1,4 @@
 mod agents;
-mod annotation;
 pub mod api;
 mod arrival;
 mod attachments;
@@ -47,7 +46,6 @@ pub use agents::{
     AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, CarriedFile, Mention, NewAgent,
     NewRoutine,
 };
-pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
 pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus, UpdateStep, UpdateTo};
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;

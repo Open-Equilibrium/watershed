@@ -341,13 +341,13 @@ async fn settings(host: &remote::Host, home: &Path) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_settings() {
-    let (_dir, repo, home) = fixture();
+    let (_dir, _, home) = fixture();
     std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
     std::fs::write(
         home.join("t3/userdata/settings.json"),
         json!({"providerInstances":{"claudeAgent":{"driver":"claudeAgent","enabled":false}},
             "codexMcpToolApprovals": [remembered("t3_thread_list"), remembered("t3_thread_read")],
-            "enablePreviewTunnel":false, "worktreeCleanup": {"mode": "custom", "rules": {
+            "worktreeCleanup": {"mode": "custom", "rules": {
             "worktreeKeepWhen": "uncommitted-changes",
             "worktreeAfterDays": null,
             "worktreeSettledAfterDays": null,
@@ -370,23 +370,6 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
         meta_harness_core::ProviderStatusKey::Disabled
     );
     assert_eq!(claude.headline, "Disabled");
-    let thread = host
-        .project(&repo)
-        .await
-        .unwrap()
-        .start(start(
-            "Preview",
-            Workspace::Checkout,
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
-    let target = free_port();
-    thread.preview_open(target).await.unwrap();
-    assert_refused(
-        thread.preview_stream("off", target).await,
-        "The preview tunnel is turned off on this T3 Code server.",
-    );
     assert!(host.host_settings().await.unwrap().worktree_on_delete);
     assert_refused(
         host.update_host_settings(&HostSettingsPatch {

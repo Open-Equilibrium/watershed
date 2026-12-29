@@ -72,9 +72,6 @@ requests! {
             => terminal_resize -> (), forwarded;
         [Nothing] TerminalClear(terminal: String) => terminal_clear -> (), forwarded;
         [Nothing] TerminalClose(terminal: String) => terminal_close -> (), forwarded;
-        [Nothing] PreviewOpen(port: u16) => preview_open -> (), by_service;
-        [Nothing] PreviewWrite { connection: String, data: String };
-        [Nothing] PreviewClose => preview_close -> (), by_service;
         [Nothing] BrowserOpen {
             url: Option<String>,
             viewport: Option<BrowserViewport>,

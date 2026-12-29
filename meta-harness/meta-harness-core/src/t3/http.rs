@@ -20,8 +20,6 @@ const ORCHESTRATION_PROTOCOL: u32 = 2;
 const PROTOCOL_HEADER: &str = "x-t3-orchestration-protocol";
 const MAX_BYTES: usize = 50 * 1024 * 1024;
 const MAX_REFUSAL_BYTES: usize = 4096;
-const TUNNEL_DISABLED: &str = "x-t3-tunnel-disabled";
-const TUNNEL_PORT_REFUSED: &str = "x-t3-tunnel-port-refused";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Fetched {
@@ -224,12 +222,6 @@ impl Http {
             .map_err(|response| format!("T3 refused the connection: {}", response.status()))
     }
 
-    pub async fn tunnel(&self, port: u16) -> Result<Socket, String> {
-        self.socket(self.route(&format!("/api/preview/tunnel?port={port}"))?)
-            .await?
-            .map_err(|refusal| tunnel_refusal(port, &refusal))
-    }
-
     pub async fn browser_view(
         &self,
         thread: &str,
@@ -343,16 +335,6 @@ async fn open_socket(
         Ok(Ok((socket, _))) => Ok(Ok(socket)),
         Ok(Err(tokio_tungstenite::tungstenite::Error::Http(response))) => Ok(Err(response)),
         Ok(Err(error)) => Err(format!("T3 did not open the WebSocket: {error}")),
-    }
-}
-
-fn tunnel_refusal(port: u16, response: &WsResponse<Option<Vec<u8>>>) -> String {
-    if response.headers().contains_key(TUNNEL_DISABLED) {
-        "The preview tunnel is turned off on this T3 Code server.".to_owned()
-    } else if response.headers().contains_key(TUNNEL_PORT_REFUSED) {
-        format!("Nothing listens on loopback port {port} of this host.")
-    } else {
-        format!("T3 refused the preview tunnel: {}", response.status())
     }
 }
 
@@ -574,7 +556,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_preview_tunnel_whose_session_is_refused_opens_with_a_new_one() {
+    async fn a_browser_view_whose_session_is_refused_opens_with_a_new_one() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let (issued, issue) = numbered_sessions();
@@ -588,7 +570,7 @@ mod tests {
         };
         let (served, opened) = tokio::join!(
             tokio::time::timeout(std::time::Duration::from_secs(5), server),
-            http.tunnel(3000)
+            http.browser_view("thread", "tab", 800, 600)
         );
         assert!(opened.is_ok(), "{:?}", opened.err());
         assert!(served.unwrap().is_ok());
@@ -596,7 +578,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_preview_tunnel_never_sends_its_session_in_the_clear_to_an_https_address() {
+    async fn a_browser_view_never_sends_its_session_in_the_clear_to_an_https_address() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("https://{}", listener.local_addr().unwrap());
         let (_, issue) = numbered_sessions();
@@ -611,8 +593,11 @@ mod tests {
             .await;
             String::from_utf8_lossy(&sent).into_owned()
         });
-        let opened =
-            tokio::time::timeout(std::time::Duration::from_secs(2), http.tunnel(3000)).await;
+        let opened = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            http.browser_view("thread", "tab", 800, 600),
+        )
+        .await;
         assert!(!matches!(opened, Ok(Ok(_))));
         let sent = tokio::time::timeout(std::time::Duration::from_secs(2), seen).await;
         assert!(!matches!(sent, Ok(Ok(text)) if text.to_lowercase().contains("bearer")));

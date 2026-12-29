@@ -1,4 +1,3 @@
-mod account;
 mod activity;
 mod agents;
 mod apply;
@@ -86,7 +85,7 @@ pub(super) async fn relayed(
 ) -> usize {
     let mut count = 0;
     let mut quiet = WAIT;
-    while count <= crate::api::PREVIEW_QUEUE
+    while count <= crate::api::STREAM_QUEUE
         && let Ok(Some(_)) = tokio::time::timeout(quiet, items.next()).await
     {
         count += 1;
