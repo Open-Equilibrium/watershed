@@ -104,6 +104,8 @@ const UNMOVED: [&str; 4] = [
     "text-orientation",
     "will-change",
 ];
+const VISIBILITY: &str = "visibility";
+const OWN_VISIBILITY: &str = "own-visibility";
 const EFFECTS: [&str; 4] = ["filter", "backdrop-filter", "mix-blend-mode", "mask-image"];
 
 fn is_effect(name: &str, value: &Json) -> bool {
@@ -161,6 +163,45 @@ impl Computed {
         self.face = self.face.sized(wish, self.size / self.zoom);
         context.colour = self.colour;
         context.own = self.face.metrics(self.size, context.own.line);
+    }
+
+    fn hands_down_visibility(&self) -> bool {
+        self.values.get(VISIBILITY).is_some_and(Json::is_array)
+    }
+
+    fn told(&self, parent: &Self) -> Json {
+        let mut told = shown(&self.values, self.zoom);
+        if self.hands_down_visibility() {
+            told[VISIBILITY] = told[VISIBILITY][0].take();
+        } else if parent.hands_down_visibility() {
+            told[OWN_VISIBILITY] = json!(true);
+        }
+        told
+    }
+
+    fn hand_down_visibility(&mut self) {
+        if !self.hands_down_visibility() && self.moves_visibility() {
+            let held = json!([self.values.get(VISIBILITY)]);
+            self.values.insert(VISIBILITY, held);
+        }
+    }
+
+    fn moves_visibility(&self) -> bool {
+        let list = |name: &str| {
+            self.values
+                .get(name)
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+        };
+        let mut steps = list("animation-frames")
+            .filter_map(Json::as_array)
+            .flatten();
+        steps.any(|step| step[1].get(VISIBILITY).is_some())
+            || list("transition-property").any(|glide| {
+                let names = glide.as_array();
+                glide == "all" || names.is_some_and(|names| names.contains(&json!(VISIBILITY)))
+            })
     }
 
     pub fn blends(&self) -> bool {
@@ -433,7 +474,8 @@ impl Pass<'_, '_> {
             computed.values.insert("font-locale", json!(spoken));
         }
         computed.id = self.table.len();
-        let values = shown(&computed.values, computed.zoom);
+        let values = computed.told(parent);
+        computed.hand_down_visibility();
         self.weigh(values.to_string().len())?;
         self.table.push(values);
         let computed = Rc::new(computed);

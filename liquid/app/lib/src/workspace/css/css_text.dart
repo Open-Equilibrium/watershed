@@ -52,7 +52,7 @@ final class TextInk(final TextShaper shaper) {
       switch (part) {
         case BoxPart():
           final box = pieces[part.piece].host;
-          if (!box.style.visible) continue;
+          if (!box.visible) continue;
           if (inked[box] case final all?) {
             _inked(canvas, at, text, box, part, all, index);
           }
@@ -61,7 +61,7 @@ final class TextInk(final TextShaper shaper) {
           }
         case TextPart():
           final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
-          if (!host.style.visible) continue;
+          if (!host.visible) continue;
           final rules = [...rulesOn(host, text), ...base];
           _along(canvas, at, text, part, (at) {
             final even = at + _level(text, part);
@@ -229,7 +229,7 @@ final class TextInk(final TextShaper shaper) {
     for (final part in line == null ? lines.parts : lines.beside(line)) {
       if (part is! TextPart) continue;
       final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
-      if (!host.style.visible || within != null && !host.within(within)) {
+      if (!host.visible || within != null && !host.within(within)) {
         continue;
       }
       _along(canvas, at, text, part, (at) {

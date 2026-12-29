@@ -61,8 +61,9 @@ extension BoxKinds on Box {
             .where(
               (child) =>
                   child.tag == 'legend' &&
-                  !child.base.loose &&
-                  !child.base.floats,
+                  !child.style.hidden &&
+                  !child.style.loose &&
+                  !child.style.floats,
             )
             .firstOrNull;
 
@@ -76,6 +77,8 @@ extension BoxKinds on Box {
       _leaves.contains(tag);
 
   bool get isPart => tag.startsWith('::') && tag != markerTag;
+
+  Box get target => tag == wordsTag ? through! : host;
 
   Box get host => chain.firstWhere((up) => !up.isPart);
 

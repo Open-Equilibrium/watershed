@@ -43,7 +43,9 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   void Function(Box box, Milestone moment)? happened;
   void Function()? hid;
   var _hiding = false;
+  var _strays = false;
   List<Box> movers = [];
+  final _unboxed = <Box>[];
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
   List<Box> containers = [];
@@ -117,6 +119,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
     widgetBoxes = [];
     containers = [];
     drawings = [];
+    _unboxed.clear();
     _follows = false;
     final all = next.all;
     for (final box in old?.all ?? const <Box>[]) {
@@ -128,6 +131,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       box.id = numbers[box.origin];
       final before = box.style;
       _move(box);
+      if (box.unboxed.isNotEmpty) _unboxed.addAll(box.unboxed);
       anew |=
           !identical(before, box.style) &&
           (!same(before.layout, box.style.layout) ||
@@ -143,7 +147,12 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
           const {'fixed', 'sticky'}.contains(box.base.position) ||
           box.base.list('background-attachment').contains('fixed');
     }
+    for (final box in _unboxed) {
+      box.id = numbers[box.origin];
+      _move(box);
+    }
     arrange(next);
+    if (_strays || _straying) _handDown();
     if (anew) {
       _unlaid();
     } else if (old == null || _layout == null || !keepLayout(old, next)) {
@@ -207,11 +216,41 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       return;
     }
     movers.add(box);
-    final motion = box.motion ??= Motion();
+    box.motion ??= Motion();
     if (style.list('animation-timeline').any((held) => held is List)) {
       _followers.add(box);
     }
-    box.style = motion.sample(style, now, still: still);
+    box.style = _next(box);
+  }
+
+  CssStyle _next(Box box, [Along? along]) => box.motion!.sample(
+    box.base,
+    now,
+    still: still,
+    along: along,
+    given: box.given,
+  );
+
+  bool get _straying => movers.any((box) => box.lent != null);
+
+  void _handDown() {
+    final boxes = _unboxed.followedBy(root!.all);
+    for (var turned = true; turned;) {
+      turned = false;
+      for (final box in boxes) {
+        final given = box.base.owns ? null : box.giver?.lent;
+        if (box.isText || given == box.given) continue;
+        final seen = box.visible;
+        box.given = given;
+        if (box.motion != null) box.style = _next(box);
+        if (box.visible == seen) continue;
+        turned = true;
+        if (box.tag == unboxedTag) continue;
+        _hiding = true;
+        _blot(box);
+      }
+    }
+    _strays = _straying;
   }
 
   final _followers = <Box>[];
@@ -243,47 +282,59 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
   }
 
   void _sample(List<Box> movers) {
-    var arranged = false;
+    var (arranged, handed) = (false, false);
     for (final box in movers) {
-      final before = box.style;
-      final motion = box.motion!;
-      final next = motion.sample(
-        box.base,
-        now,
-        still: still,
-        along: _along(box),
-      );
+      final (before, seen) = (box.style, box.visible);
+      final next = _next(box, _along(box));
       if (identical(before, next)) continue;
-      _hiding |= before.visible != next.visible;
       box.style = next;
+      final shifted = box.visible != seen;
+      handed |= shifted;
+      if (box.tag == unboxedTag) continue;
+      final turned = before.hidden != next.hidden;
+      _hiding |= turned || shifted;
       for (final child in box.children) {
         if (child.isText) child.style = next;
       }
-      if (before.stacks != next.stacks || before.z != next.z) arranged = true;
+      arranged |=
+          turned ||
+          before.stacks != next.stacks ||
+          before.z != next.z ||
+          before.positioned != next.positioned;
+      final touched = box.motion!.touched;
       final deep =
-          motion.touched.isEmpty ||
-          motion.touched.any((name) => !compositing.contains(name));
-      if (deep || box.shape) box.owner.record = null;
-      if (box.shape && _lent(box)) {
-        for (final held in root!.named.values) {
-          if (held.tag == 'clipPath') held.shapeCache = null;
-        }
-        for (final svg in drawings) {
-          svg.owner.record = null;
-        }
-      }
+          touched.isEmpty || touched.any((name) => !compositing.contains(name));
+      if (deep || box.shape) _blot(box);
       if (deep && !box.shape && !same(before.layout, next.layout)) {
-        if (box.flat) {
+        if (box.flat || box.atomic && turned) {
           _linesOf(box).forEach(_unword);
+          for (final inner in turned ? root!.all : const <Box>[]) {
+            if (inner.within(box)) inner.layout?.restyle(inner);
+          }
         } else {
           box.layout?.restyle(box);
+          if (box.parent case final up? when box.tag == 'legend') {
+            up.layout?.restyle(up);
+          }
           _unsettle(box);
           relayout = true;
         }
       }
       if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
+    if (handed) _handDown();
     if (arranged) arrange(root!);
+  }
+
+  void _blot(Box box) {
+    box.owner.record = null;
+    if (!box.shape || !_lent(box)) return;
+    for (final held in root!.named.values) {
+      if (held.tag == 'clipPath') held.shapeCache = null;
+    }
+    for (final svg in drawings) {
+      svg.owner.record = null;
+    }
   }
 
   bool _lent(Box shape) {
@@ -343,12 +394,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
 
   void _unlaid() {
     for (final box in root?.all ?? const <Box>[]) {
-      box
-        ..flow = null
-        ..basis = null
-        ..lines = null
-        ..layout = null
-        ..record = null;
+      box.unlay();
     }
     _layout = null;
     relayout = true;
@@ -390,7 +436,7 @@ final class Scene(final AppInk ink) extends ChangeNotifier {
       (box) =>
           box.style.position == 'fixed' &&
           identical(box.anchor, root) &&
-          box.style.visible &&
+          box.visible &&
           box.pos.dy + box.size.height > size.height,
     );
     return Size(

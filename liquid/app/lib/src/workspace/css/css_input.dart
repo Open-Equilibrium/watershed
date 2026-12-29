@@ -476,8 +476,7 @@ final class CssInput({
   bool focusable(Box box) =>
       !box.inert &&
       box.id != null &&
-      scene.open(box) &&
-      box.style.visible &&
+      box.visible &&
       (box.isField ||
           box.isMoment ||
           box.presses ||
@@ -489,6 +488,7 @@ final class CssInput({
           box.props['tabIndex'] != null ||
           box.handler('onClick') != null ||
           box.handler('onKeyDown') != null) &&
+      scene.open(box) &&
       !box.chain.any(undrawn);
 
   void focus(Box box) {

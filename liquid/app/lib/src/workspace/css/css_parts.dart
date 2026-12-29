@@ -56,7 +56,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
     return ExcludeFocus(
       excluding: !input.focusable(box),
       child: ExcludeSemantics(
-        excluding: !scene.open(box) || !box.style.visible || unspoken(box),
+        excluding: !scene.open(box) || !box.visible || unspoken(box),
         child: _inTurn(box, _inOrder(box, child)),
       ),
     );
@@ -85,7 +85,7 @@ final class SceneParts(final Scene scene, final CssInput input) {
     bool acts(Box box) => box.isField || input.focusable(box) && !isRegion(box);
     void visit(Box box) {
       if (unspoken(box)) return;
-      final seen = box.style.visible;
+      final seen = box.visible;
       final named = seen
           ? box.props['aria-label'] ?? box.props['alt'] ?? titleOf(box)
           : null;

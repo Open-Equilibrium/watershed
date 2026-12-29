@@ -141,7 +141,7 @@ details > summary:first-of-type { display: list-item; list-style: disclosure-clo
 details[open] > summary:first-of-type { list-style-type: disclosure-open; }
 dialog { position: absolute; left: 0; right: 0; width: fit-content; height: fit-content; margin: auto; border: 3px solid; padding: 1em; background-color: light-dark(#ffffff, #121212); color: light-dark(#000000, #ffffff); }
 dialog:not([open]) { display: none; }
-dialog:modal { position: fixed; overflow: auto; top: 0; bottom: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); }
+dialog:modal { visibility: visible; position: fixed; overflow: auto; top: 0; bottom: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); }
 ::backdrop { display: block; position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.1); }
 svg, img, canvas { display: inline-block; }
 svg, symbol, marker, pattern { overflow: hidden; }

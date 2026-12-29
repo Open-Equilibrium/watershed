@@ -209,7 +209,7 @@ final class SvgText(
 
   Box? reached(Offset at) {
     for (final run in _runs.reversed) {
-      if (run.owner.style.visible && _rectOf(run).contains(at)) {
+      if (run.owner.visible && _rectOf(run).contains(at)) {
         return run.owner;
       }
     }
@@ -219,7 +219,7 @@ final class SvgText(
   void paint(Canvas canvas, SvgBrush brush) {
     if (words.isEmpty) return;
     for (final run in _runs) {
-      if (!run.owner.style.visible) continue;
+      if (!run.owner.visible) continue;
       canvas.save();
       if (run.turn case final turn?) canvas.transform(turn.storage);
       if (run.part case final part?) canvas.clipRect(part);

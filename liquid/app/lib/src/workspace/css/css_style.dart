@@ -179,6 +179,7 @@ final class CssStyle(final Json map) {
   static final _tag = RegExp(r'^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$');
 
   late final double tracking = resolve(map['letter-spacing'], fontSize);
+  late final bool hidden = display == 'none';
   late final bool visible = str('visibility', 'visible') == 'visible';
   late final bool touchable = str('pointer-events', 'auto') != 'none';
   late final int? z = switch (map['z-index']) {
@@ -376,6 +377,22 @@ final class CssStyle(final Json map) {
     for (final MapEntry(:key, :value) in map.entries)
       if (_inherited.any(key.startsWith)) key: value,
   };
+
+  late final List<Json> _frames = [
+    for (final frames in list('animation-frames'))
+      for (final frame in frames! as List) (frame! as List)[1] as Json,
+  ];
+
+  late final bool vanishes = _frames.any((step) => step['display'] == 'none');
+
+  late final bool lends =
+      _frames.any((step) => step.containsKey('visibility')) ||
+      list('transition-property').any(
+        (entry) =>
+            entry == 'all' || entry is List && entry.contains('visibility'),
+      );
+
+  bool get owns => map['own-visibility'] == true;
 
   late final List<double> borderWidths = [
     for (final side in sides) number(layout['border-$side-width']),

@@ -20,6 +20,7 @@ Matches matchesOf(Box old, Box next) {
     if (old != null) made.add((old, next));
     if (identical(old, next)) return;
     void among(List<Box> old, List<Box> next) {
+      if (next.isEmpty) return;
       final counts = <Object, int>{};
       (Object, int) name(Box box) {
         final name = (box.tag, number(box));
@@ -36,6 +37,7 @@ Matches matchesOf(Box old, Box next) {
 
     among(old?.children ?? const [], next.children);
     among(old?.inlines ?? const [], next.inlines);
+    among(old?.unboxed ?? const [], next.unboxed);
   }
 
   match(old, next);
@@ -57,6 +59,7 @@ void _adopt(Box old, Box next, double now) {
     ..picked = old.picked
     ..pulled = old.pulled
     ..motion = old.motion
+    ..given = old.given
     ..drawing = old.drawing
     ..bitmap = old.bitmap
     ..child = old.child;

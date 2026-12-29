@@ -249,6 +249,7 @@ final class _Around(
   }
 
   Sides upright(Box box) {
+    if (box.hidden) return (margin: .zero, border: .zero, padding: .zero);
     final [left, top, right, bottom] = box.style.borderWidths;
     return (
       margin: _edges(box, 'margin'),
@@ -257,8 +258,20 @@ final class _Around(
     );
   }
 
+  static Atomic _nothing(Box box) {
+    for (final inner in box.all) {
+      inner
+        ..unlay()
+        ..size = .zero
+        ..border = .zero
+        ..padding = .zero;
+    }
+    return (size: .zero, rise: 0, margin: .zero, ruby: null);
+  }
+
   @override
   Atomic atomic(Box box) {
+    if (box.hidden) return _nothing(box);
     final (:margin, border: _, padding: _) = sides(box);
     final layout = box.layout ??= BoxLayout(box, measure, standing: standing);
     final size = layout.compute(

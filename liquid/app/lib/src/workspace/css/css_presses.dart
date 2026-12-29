@@ -68,7 +68,7 @@ final class CssPresses(final CssInput input) {
   void up(Box box) {
     final host = box.host;
     if (!_open(host)) return;
-    if (box.tag == cancelTag && box.style.visible) {
+    if (box.tag == cancelTag && box.visible) {
       input.changed(host, {'value': ''});
     } else if (box.tag == indicatorTag || host.kind == 'color') {
       input.openers[host.token]?.call();
