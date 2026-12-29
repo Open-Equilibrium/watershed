@@ -122,7 +122,7 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
     assert_refused(host.project(not_utf8).await, "not valid UTF-8");
     assert_refused(
         thread.set_branch("main", Some(not_utf8)).await,
-        "not valid UTF-8",
+        "invalid UTF-8",
     );
     thread.set_branch("main", Some(&repo)).await.unwrap();
     assert_eq!(
@@ -344,7 +344,7 @@ async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
     assert_eq!(
         issues
             .iter()
-            .map(|linked| (&linked.reference, linked.title.as_str()))
+            .map(|linked| (&linked.reference, &*linked.title))
             .collect::<Vec<_>>(),
         [(&issue, "Crash on start")]
     );
@@ -557,7 +557,7 @@ async fn a_thread_has_its_tools_in_every_workspace_and_changes_them_between_turn
             name,
             server: held.then_some(server),
         });
-        let proposal = host.propose("servers", changes.into()).await.unwrap();
+        let proposal = host.propose("servers", &changes).await.unwrap();
         host.approve(proposal).await.unwrap();
     };
     hold(true).await;

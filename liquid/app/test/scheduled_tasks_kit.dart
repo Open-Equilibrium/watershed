@@ -30,8 +30,5 @@ BridgeScheduledTask scheduledTaskOf(
   webhook: webhook,
 );
 
-BridgeSchedule scheduleAt(String time, List<int> days) => BridgeSchedule(
-  kind: .fixedTime,
-  timeOfDay: time,
-  weekdays: .fromList(days),
-);
+BridgeSchedule scheduleAt(String time, List<int> days) =>
+    BridgeSchedule(kind: .fixedTime, timeOfDay: time, weekdays: days);

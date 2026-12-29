@@ -77,7 +77,7 @@ async fn limit_sources(host: &remote::Host) {
     .unwrap();
     let saved = host.limit_sources().await.unwrap();
     assert_eq!(saved.len(), 1);
-    assert_eq!((&saved[0].url, saved[0].enabled), (&url, true));
+    assert_eq!((&*saved[0].url, saved[0].enabled), (&*url, true));
     let limits = host.usage_limits(true).await.unwrap();
     let read = limits.iter().find(|entry| entry.source.is_some()).unwrap();
     assert_eq!(read.provider, "Research", "{:?}", read.limits.notice);
@@ -500,7 +500,12 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     };
     let apply = async |blocks: &Blocks, sets: Option<Sets>| {
         let report = host
-            .apply(north.clone(), blocks.clone(), sets, Choices::default())
+            .apply(
+                north.clone(),
+                blocks.clone(),
+                sets.as_ref(),
+                Choices::default(),
+            )
             .await
             .unwrap();
         let failed = |state: &BlockState| matches!(state, BlockState::Failed(_));
@@ -640,7 +645,7 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
         name: "Upper".to_owned(),
         server: Some(command(&[])),
     };
-    let proposal = host.propose("Add Upper", vec![change]).await.unwrap();
+    let proposal = host.propose("Add Upper", &[change]).await.unwrap();
     let error = host.approve(proposal).await.unwrap_err();
     assert!(
         error.contains("is approved, but one MCP server is off") && error.contains("rename Upper"),

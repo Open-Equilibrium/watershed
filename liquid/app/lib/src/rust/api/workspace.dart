@@ -36,7 +36,7 @@ class BridgeAgentGrant {
   final String profile;
   final String? role;
   final String? area;
-  final PlatformInt64? expires;
+  final int? expires;
   final BridgeGrantState state;
   final List<String> offered;
 
@@ -88,7 +88,7 @@ class BridgeAnswer {
   final List<BridgeArea> areas;
   final List<BridgePage> pages;
   final List<BridgeView> views;
-  final PlatformInt64 count;
+  final int count;
   final bool arranged;
   final String? text;
   final List<BridgeParagraph> section;
@@ -442,8 +442,8 @@ class BridgeAppFonts {
 
 class BridgeAppPicture {
   final Uint8List bytes;
-  final PlatformInt64 width;
-  final PlatformInt64 height;
+  final int width;
+  final int height;
 
   const BridgeAppPicture({
     required this.bytes,
@@ -465,9 +465,9 @@ class BridgeAppPicture {
 }
 
 class BridgeAppVersion {
-  final PlatformInt64 number;
+  final int number;
   final String action;
-  final PlatformInt64 at;
+  final int at;
   final BridgeActor? author;
   final String summary;
   final bool inUse;
@@ -529,7 +529,7 @@ class BridgeApplied {
   final String? page;
   final String? block;
   final String? view;
-  final PlatformInt64? at;
+  final int? at;
   final String? field;
   final String? row;
   final List<String> rows;
@@ -640,7 +640,7 @@ enum BridgeBlockKind {
 
 class BridgeChange {
   final BridgeResource resource;
-  final PlatformInt64 seq;
+  final int seq;
 
   const BridgeChange({required this.resource, required this.seq});
 
@@ -706,7 +706,7 @@ class BridgeFieldLoss {
   final BridgeFieldKind? kind;
   final bool links;
   final bool formula;
-  final PlatformInt64 rows;
+  final int rows;
   final List<BridgeLost> shown;
 
   const BridgeFieldLoss({
@@ -794,8 +794,8 @@ class BridgeIdOffer {
   final String prefix;
   final bool numbered;
   final String? column;
-  final PlatformInt64 fromColumn;
-  final PlatformInt64 newNumbers;
+  final int fromColumn;
+  final int newNumbers;
 
   const BridgeIdOffer({
     required this.prefix,
@@ -874,8 +874,8 @@ class BridgeMutation {
   final String? after;
   final bool last;
   final String? text;
-  final PlatformInt64 at;
-  final PlatformInt64 delete;
+  final int at;
+  final int delete;
   final List<BridgeSectionEdit> edits;
   final String? field;
   final String? row;
@@ -885,7 +885,7 @@ class BridgeMutation {
   final BridgeNumberFormat? format;
   final BridgeAddressKind? address;
   final String? link;
-  final PlatformInt64 color;
+  final int color;
   final String? option;
   final BridgeCell? cell;
   final BridgeCell? from;
@@ -905,12 +905,12 @@ class BridgeMutation {
   final BridgeTotal? total;
   final BridgeChartSetup? chart;
   final BridgeConversationThread? conversation;
-  final PlatformInt64? height;
+  final int? height;
   final String? automation;
   final BridgeAutomationSetup? automationSetup;
   final bool on_;
   final String? path;
-  final PlatformInt64 version;
+  final int version;
   final bool confirm;
   final String? role;
   final BridgeRoleSetup? roleSetup;
@@ -928,7 +928,7 @@ class BridgeMutation {
   final List<BridgeFieldCell> cells;
   final String? prefix;
   final BridgeRegroup? sub;
-  final PlatformInt64? limit;
+  final int? limit;
   final String? comment;
   final List<String> rows;
   final List<BridgeFieldMove> moves;
@@ -1336,7 +1336,7 @@ class BridgeProposal {
   final String? thread;
   final BridgeSensitive? sensitive;
   final bool moves;
-  final PlatformInt64 at;
+  final int at;
   final String description;
   final String? template;
   final String? title;
@@ -1405,8 +1405,8 @@ class BridgeQuery {
   final String? area;
   final String? page;
   final String? block;
-  final PlatformInt64 start;
-  final PlatformInt64 limit;
+  final int start;
+  final int limit;
   final String? field;
   final List<BridgeSort> sorts;
   final List<BridgeFilter> filters;

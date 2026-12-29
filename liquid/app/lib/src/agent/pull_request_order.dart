@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 
 enum PullRequestSort(final String label) {
@@ -25,17 +25,16 @@ enum PullRequestGroup(final String label) {
   reviewRequested('Review requested'),
   others('Others');
 
-  static PullRequestGroup of(BridgePullRequestSummary pull) =>
-      pull.authored == true
+  static PullRequestGroup of(PullRequestSummary pull) => pull.authored == true
       ? authored
       : pull.reviewRequested == true
       ? reviewRequested
       : others;
 }
 
-typedef PullRequestSize = int? Function(BridgePullRequestSummary pull);
+typedef PullRequestSize = int? Function(PullRequestSummary pull);
 
-int mergeReadiness(BridgePullRequestSummary pull) {
+int mergeReadiness(PullRequestSummary pull) {
   if (pull.conflicting == true) return 4;
   if (pull.state != 'open') return 3;
   if (pull.draft) return 2;
@@ -43,7 +42,7 @@ int mergeReadiness(BridgePullRequestSummary pull) {
   return pull.reviewDecision == 'approved' ? 0 : 1;
 }
 
-int authorPriority(BridgePullRequestSummary pull) {
+int authorPriority(PullRequestSummary pull) {
   if (pull.state != 'open') return 6;
   if (pull.conflicting == true) return 0;
   if (pull.reviewDecision == 'changes-requested') return 1;
@@ -57,7 +56,7 @@ int authorPriority(BridgePullRequestSummary pull) {
 int? _time(String? at) =>
     at == null ? null : DateTime.tryParse(at)?.millisecondsSinceEpoch;
 
-int _recency(BridgePullRequestSummary a, BridgePullRequestSummary b) =>
+int _recency(PullRequestSummary a, PullRequestSummary b) =>
     (_time(b.updated) ?? _time(b.created) ?? 0).compareTo(
       _time(a.updated) ?? _time(a.created) ?? 0,
     );
@@ -73,32 +72,31 @@ int _knownFirst(int? a, int? b, int Function(int a, int b) compare) =>
 int _first(Iterable<int> comparisons) =>
     comparisons.firstWhere((compared) => compared != 0, orElse: () => 0);
 
-List<BridgePullRequestSummary> sortPullRequests(
-  List<BridgePullRequestSummary> pulls,
+List<PullRequestSummary> sortPullRequests(
+  List<PullRequestSummary> pulls,
   PullRequestSort sort, {
   required PullRequestSize size,
   PullRequestGroup group = .others,
 }) {
-  int Function(BridgePullRequestSummary, BridgePullRequestSummary) tiered(
-    int Function(BridgePullRequestSummary pull) tier,
+  int Function(PullRequestSummary, PullRequestSummary) tiered(
+    int Function(PullRequestSummary pull) tier,
   ) =>
       (a, b) => _first([tier(a).compareTo(tier(b)), _recency(a, b)]);
   int measured(
-    BridgePullRequestSummary a,
-    BridgePullRequestSummary b,
-    int? Function(BridgePullRequestSummary pull) of,
+    PullRequestSummary a,
+    PullRequestSummary b,
+    int? Function(PullRequestSummary pull) of,
     int sign,
   ) => _first([
     _knownFirst(of(a), of(b), (a, b) => sign * a.compareTo(b)),
     _recency(a, b),
   ]);
-  int? created(BridgePullRequestSummary pull) => _time(pull.created);
+  int? created(PullRequestSummary pull) => _time(pull.created);
   final compare = switch (sort) {
-    .ready =>
-      (BridgePullRequestSummary a, BridgePullRequestSummary b) => _first([
-        mergeReadiness(a).compareTo(mergeReadiness(b)),
-        measured(a, b, size, 1),
-      ]),
+    .ready => (PullRequestSummary a, PullRequestSummary b) => _first([
+      mergeReadiness(a).compareTo(mergeReadiness(b)),
+      measured(a, b, size, 1),
+    ]),
     .blocked => switch (group) {
       .authored => tiered(authorPriority),
       .reviewRequested => tiered((pull) => pull.state == 'open' ? 0 : 1),
@@ -116,45 +114,42 @@ List<BridgePullRequestSummary> sortPullRequests(
   return sorted;
 }
 
-Map<PullRequestGroup, List<BridgePullRequestSummary>> groupPullRequests(
-  List<BridgePullRequestSummary> pulls,
+Map<PullRequestGroup, List<PullRequestSummary>> groupPullRequests(
+  List<PullRequestSummary> pulls,
 ) {
-  final groups = <PullRequestGroup, List<BridgePullRequestSummary>>{};
+  final groups = <PullRequestGroup, List<PullRequestSummary>>{};
   for (final pull in pulls) {
     (groups[PullRequestGroup.of(pull)] ??= []).add(pull);
   }
   return {for (final group in PullRequestGroup.values) group: ?groups[group]};
 }
 
-typedef _Measured = ({String updated, BridgeLineCount? lines});
+typedef _Measured = ({String updated, LineCount? lines});
 
 class PullRequestSizes() extends ChangeNotifier {
   final _measured = <String, _Measured>{};
   bool _disposed = false;
 
-  BridgeLineCount? linesOf(BridgePullRequestSummary pull) =>
+  LineCount? linesOf(PullRequestSummary pull) =>
       pull.lines ?? _measured[pull.url]?.lines;
 
-  int? of(BridgePullRequestSummary pull) => switch (linesOf(pull)) {
+  int? of(PullRequestSummary pull) => switch (linesOf(pull)) {
     final lines? => lines.added + lines.removed,
     null => null,
   };
 
   Future<void> read(
     GitBackend git,
-    List<BridgePullRequestSummary> pulls, {
+    List<PullRequestSummary> pulls, {
     String? project,
   }) async {
-    final asked = <BridgePullRequestSummary, BridgePullRequestAt>{
+    final asked = <PullRequestSummary, PullRequestAt>{
       for (final pull in pulls)
         if (pull.lines == null && _measured[pull.url]?.updated != pull.updated)
-          if ((pull.project ?? project, pull.repository) case (
-            final project?,
-            final repository?,
-          ))
-            pull: BridgePullRequestAt(
+          if (pull.project ?? project case final project?)
+            pull: PullRequestAt(
               project: project,
-              repository: repository,
+              repository: pull.repository,
               number: pull.number,
             ),
     };
@@ -162,7 +157,7 @@ class PullRequestSizes() extends ChangeNotifier {
     for (final pull in asked.keys) {
       _measured[pull.url] = (updated: pull.updated, lines: linesOf(pull));
     }
-    final List<BridgeLineCount?> read;
+    final List<LineCount?> read;
     try {
       read = await git.pullRequestSizes([...asked.values]);
     } on Object {

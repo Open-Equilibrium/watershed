@@ -1,19 +1,18 @@
+use meta_harness_core::remote::Thread;
+use meta_harness_core::{IssueRef, UsageRead};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use super::t3::{Home, scripted, start, stop, until};
+use super::t3::{Home, new_session, scripted, start, stop, until};
 use crate::api::browser::{BridgeBrowserUpload, BridgeBrowserViewport, BridgeBrowserViewportKind};
 use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind};
-use crate::api::git::{
-    BridgeIssueQuery, BridgeIssueRef, BridgePullRequestFilter, BridgeViewedChange,
-};
+use crate::api::git::{BridgeIssueQuery, BridgePullRequestFilter, BridgeViewedChange};
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgePermissions, BridgeQuestionAnswer,
     BridgeSecretValue,
 };
 use crate::api::thread::{BridgeTurn, BridgeTurnStatus};
-use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
-use crate::api::usage::BridgeUsageRead;
+use crate::api::thread_tools::BridgeSetChoice;
 
 const THREAD: &str = "thread-0000000000000000000000a1";
 
@@ -139,7 +138,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
         cursors: None,
     };
     let review = |body: &str| {
-        let verdict = crate::api::git::BridgeReviewVerdict::Approve;
+        let verdict = meta_harness_core::ReviewVerdict::Approve;
         git.submit_pull_request_review(1, verdict, body.into(), Vec::new(), None)
     };
     let viewed = BridgeViewedChange {
@@ -200,7 +199,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     off(&answer.unwrap_err());
     assert!(host.workflow_runs().unwrap().runs.is_empty());
     let period = host.usage_period(7).unwrap();
-    let usage = host.usage(period, BridgeUsageRead::Complete).unwrap();
+    let usage = host.usage(period, UsageRead::Complete).unwrap();
     assert!(usage.buckets.is_empty());
     assert!(host.usage_prices().unwrap().models.is_empty());
     stop(service);
@@ -208,23 +207,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
 
 fn started(home: &Home, host: &AgentHost) -> (AgentProject, AgentSession) {
     let project = host.project(home.0.to_string_lossy().into_owned()).unwrap();
-    let session = project.start(
-        THREAD.into(),
-        "hello".into(),
-        None,
-        scripted(),
-        None,
-        None,
-        None,
-        BridgePermissions::FullAccess,
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-        BridgeSetChoice::no_set(),
-        BridgeToolChanges::default(),
-        false,
-    );
+    let session = project.start(new_session(THREAD, "hello"));
     let session = session.unwrap();
     let ended = |turn: &BridgeTurn| turn.status == BridgeTurnStatus::Completed;
     let deadline = Instant::now() + Duration::from_secs(60);
@@ -319,7 +302,7 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
         }
     });
     session.set_branch("side".into(), None).unwrap();
-    let issue = || BridgeIssueRef {
+    let issue = || IssueRef {
         project_id: "p".into(),
         tracker: "github".into(),
         host: "example.com".into(),
@@ -331,5 +314,12 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     linked.unwrap();
     project.unlink_issue(THREAD.into(), issue()).unwrap();
     session.browser_tabs_stop();
+    let open = |thread: Thread| async move { thread.browser_tabs().await };
+    let tabs = &session.browser.tabs;
+    let unheld = "Subscribe to the browser tabs before streaming them.".to_owned();
+    assert_eq!(
+        tabs.follow("browser tabs", &session.thread, open, |_| true),
+        Err(unheld)
+    );
     stop(service);
 }

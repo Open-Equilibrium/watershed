@@ -1,7 +1,8 @@
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -16,20 +17,6 @@ pub enum WritingMode {
     RepoConventions,
     ConventionalCommits,
     Custom,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WritingStyle {
-    pub mode: WritingMode,
-    pub custom_instructions: String,
-    pub follow_templates: bool,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WritingStylePatch {
-    pub mode: Option<WritingMode>,
-    pub custom_instructions: Option<String>,
-    pub follow_templates: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,7 +54,7 @@ pub enum DefaultMergeMethod {
     Rebase,
 }
 
-const BALANCED_GIT_FETCH_MS: u64 = 30_000;
+const BALANCED_GIT_FETCH_SECONDS: u32 = 30;
 
 pub type Retention = SettleAfter;
 
@@ -111,162 +98,192 @@ pub fn default_snooze_presets() -> Vec<SnoozePreset> {
     ]
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HostSettings {
-    pub settle_on_merge: bool,
-    pub settle_after: SettleAfter,
-    pub keep_pull_requests: bool,
-    pub start_from_remote: bool,
-    pub writing: WritingStyle,
-    pub snooze_presets: Vec<SnoozePreset>,
-    pub auto_resume_limited_threads: bool,
-    pub snooze_limited_threads: bool,
-    pub add_project_base_directory: String,
-    pub ghq_clone_layout: bool,
-    pub thread_title_instructions: String,
-    pub worktrees_directory: String,
-    pub worktree_submodules: WorktreeSubmodules,
-    pub branch_naming_mode: BranchNamingMode,
-    pub branch_name_prefix: String,
-    pub branch_name_instructions: String,
-    pub worktree_keep_when: KeepWhen,
-    pub worktree_after: Retention,
-    pub worktree_settled_after: Retention,
-    pub worktree_on_delete: bool,
-    pub worktree_on_merge: bool,
-    pub worktree_unchanged: bool,
-    pub worktree_policy_overrides: bool,
-    pub workflows: bool,
-    pub auto_update_providers: bool,
-    pub merge_method: DefaultMergeMethod,
-    pub remove_agent_credits: bool,
-    pub git_fetch_seconds: u32,
-    pub continue_after_restarts: bool,
-    pub keep_awake: bool,
-    pub suggest_prompts: bool,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HostSettingsPatch {
-    pub settle_on_merge: Option<bool>,
-    pub settle_after: Option<SettleAfter>,
-    pub keep_pull_requests: Option<bool>,
-    pub start_from_remote: Option<bool>,
-    pub writing: WritingStylePatch,
-    pub snooze_presets: Option<Vec<SnoozePreset>>,
-    pub auto_resume_limited_threads: Option<bool>,
-    pub snooze_limited_threads: Option<bool>,
-    pub add_project_base_directory: Option<String>,
-    pub ghq_clone_layout: Option<bool>,
-    pub thread_title_instructions: Option<String>,
-    pub worktrees_directory: Option<String>,
-    pub worktree_submodules: Option<WorktreeSubmodules>,
-    pub branch_naming_mode: Option<BranchNamingMode>,
-    pub branch_name_prefix: Option<String>,
-    pub branch_name_instructions: Option<String>,
-    pub worktree_keep_when: Option<KeepWhen>,
-    pub worktree_after: Option<Retention>,
-    pub worktree_settled_after: Option<Retention>,
-    pub worktree_on_delete: Option<bool>,
-    pub worktree_on_merge: Option<bool>,
-    pub worktree_unchanged: Option<bool>,
-    pub workflows: Option<bool>,
-    pub auto_update_providers: Option<bool>,
-    pub merge_method: Option<DefaultMergeMethod>,
-    pub remove_agent_credits: Option<bool>,
-    pub git_fetch_seconds: Option<u32>,
-    pub continue_after_restarts: Option<bool>,
-    pub keep_awake: Option<bool>,
-    pub suggest_prompts: Option<bool>,
-}
-
-fn flag(value: &Value, default: bool) -> bool {
-    value.as_bool().unwrap_or(default)
-}
-
-fn text(value: &Value, default: &str) -> String {
-    value.as_str().unwrap_or(default).to_owned()
-}
-
-fn parse<T: serde::de::DeserializeOwned>(value: &Value, default: T) -> T {
-    serde_json::from_value(value.clone()).unwrap_or(default)
-}
-
-fn days(value: &Value) -> SettleAfter {
-    value
-        .as_u64()
-        .and_then(|days| u32::try_from(days).ok())
-        .map_or(SettleAfter::Off, SettleAfter::Days)
-}
-
-fn days_t3(days: SettleAfter) -> Value {
-    match days {
-        SettleAfter::Off => Value::Null,
-        SettleAfter::Days(days) => json!(days),
+trait Setting: Serialize + DeserializeOwned {
+    fn read(value: &Value) -> Option<Self> {
+        serde_json::from_value(value.clone()).ok()
     }
+
+    fn written(&self) -> Value {
+        json!(self)
+    }
+}
+
+impl Setting for bool {}
+impl Setting for u32 {}
+impl Setting for String {}
+impl Setting for WritingMode {}
+impl Setting for BranchNamingMode {}
+impl Setting for KeepWhen {}
+
+impl Setting for SettleAfter {
+    fn read(value: &Value) -> Option<Self> {
+        u32::read(value).map(Self::Days)
+    }
+
+    fn written(&self) -> Value {
+        match self {
+            Self::Off => Value::Null,
+            Self::Days(days) => json!(days),
+        }
+    }
+}
+
+impl Setting for WorktreeSubmodules {
+    fn read(value: &Value) -> Option<Self> {
+        match value.as_str()? {
+            "recursive" => Some(Self::Recursive),
+            "top-level" => Some(Self::TopLevel),
+            "none" => Some(Self::Skip),
+            _ => None,
+        }
+    }
+
+    fn written(&self) -> Value {
+        match self {
+            Self::Inherit => Value::Null,
+            Self::Recursive => json!("recursive"),
+            Self::TopLevel => json!("top-level"),
+            Self::Skip => json!("none"),
+        }
+    }
+}
+
+impl Setting for DefaultMergeMethod {
+    fn written(&self) -> Value {
+        match self {
+            Self::LastSelected => Value::Null,
+            method => json!(method),
+        }
+    }
+}
+
+impl Setting for Vec<SnoozePreset> {
+    fn read(value: &Value) -> Option<Self> {
+        let presets = value.as_array()?.iter();
+        let known = presets.filter_map(|preset| serde_json::from_value(preset.clone()).ok());
+        Some(known.collect())
+    }
+}
+
+macro_rules! settings {
+    (
+        $settings:ident, $patch:ident
+        $(, part $part:ident: $part_settings:ident, $part_patch:ident)*
+        $(, only_read $shown:ident: $shown_kind:ty = $shown_usual:expr, $shown_path:literal)*;
+        $($field:ident: $kind:ty = $usual:expr, $path:literal;)*
+    ) => {
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+        pub struct $settings {
+            $(pub $part: $part_settings,)*
+            $(pub $shown: $shown_kind,)*
+            $(pub $field: $kind,)*
+        }
+
+        #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+        pub struct $patch {
+            $(pub $part: $part_patch,)*
+            $(pub $field: Option<$kind>,)*
+        }
+
+        impl $settings {
+            fn read(settings: &Value) -> Self {
+                Self {
+                    $($part: $part_settings::read(settings),)*
+                    $($shown: Setting::read(at(settings, $shown_path)).unwrap_or($shown_usual),)*
+                    $($field: Setting::read(at(settings, $path)).unwrap_or($usual),)*
+                }
+            }
+        }
+
+        impl $patch {
+            fn write(&self, settings: &mut Value) {
+                $(self.$part.write(settings);)*
+                $(if let Some(value) = &self.$field {
+                    *place(settings, $path) = value.written();
+                })*
+            }
+        }
+    };
+}
+
+settings! {
+    WritingStyle, WritingStylePatch;
+    mode: WritingMode = WritingMode::RepoConventions, "sourceControlWritingStyle/mode";
+    custom_instructions: String = String::new(), "sourceControlWritingStyle/customInstructions";
+    follow_templates: bool = true, "sourceControlWritingStyle/followChangeRequestTemplates";
+}
+
+settings! {
+    HostSettings, HostSettingsPatch,
+    part writing: WritingStyle, WritingStylePatch,
+    only_read worktree_policy_overrides: bool = false, "worktreeCleanup/overrides";
+    settle_on_merge: bool = true, "sidebarAutoSettleOnMerge";
+    settle_after: SettleAfter = SettleAfter::Off, "sidebarAutoSettleAfterDays";
+    keep_pull_requests: bool = false, "sidebarAutoSettleKeepPullRequests";
+    start_from_remote: bool = true, "newWorktreesStartFromOrigin";
+    snooze_presets: Vec<SnoozePreset> = default_snooze_presets(), "snoozePresets";
+    auto_resume_limited_threads: bool = false, "autoResumeLimitedThreads";
+    snooze_limited_threads: bool = false, "snoozeLimitedThreads";
+    add_project_base_directory: String = String::new(), "addProjectBaseDirectory";
+    ghq_clone_layout: bool = false, "ghqCloneLayout";
+    thread_title_instructions: String = String::new(), "threadTitleInstructions";
+    worktrees_directory: String = String::new(), "worktreesDirectory";
+    worktree_submodules: WorktreeSubmodules = WorktreeSubmodules::Inherit, "worktreeSubmodules";
+    branch_naming_mode: BranchNamingMode = BranchNamingMode::Static, "branchNamingMode";
+    branch_name_prefix: String = "t3".to_owned(), "branchNamePrefix";
+    branch_name_instructions: String = String::new(), "branchNameInstructions";
+    worktree_keep_when: KeepWhen = KeepWhen::UncommittedChanges, "storageCleanup/worktreeKeepWhen";
+    worktree_after: Retention = Retention::Off, "storageCleanup/worktreeAfterDays";
+    worktree_settled_after: Retention = Retention::Off, "storageCleanup/worktreeSettledAfterDays";
+    worktree_on_delete: bool = false, "storageCleanup/worktreeOnDelete";
+    worktree_on_merge: bool = false, "storageCleanup/worktreeOnMerge";
+    worktree_unchanged: bool = false, "storageCleanup/worktreeUnchanged";
+    workflows: bool = false, "workflowsEnabled";
+    auto_update_providers: bool = false, "autoUpdateProviders";
+    merge_method: DefaultMergeMethod = DefaultMergeMethod::LastSelected, "pullRequestMergeMethod";
+    remove_agent_credits: bool = false, "removeAgentCreditsOnMerge";
+    git_fetch_seconds: u32 = BALANCED_GIT_FETCH_SECONDS, "automaticGitFetchInterval";
+    continue_after_restarts: bool = true, "continueThreadsAfterServerUpdate";
+    keep_awake: bool = true, "keepAwakeWhileAgentsWork";
+    suggest_prompts: bool = false, "promptSuggestionsEnabled";
 }
 
 impl HostSettings {
     pub fn from_t3(settings: &Value) -> Self {
-        let cleanup = &effective_cleanup(settings);
-        let style = &settings["sourceControlWritingStyle"];
-        Self {
-            settle_on_merge: flag(&settings["sidebarAutoSettleOnMerge"], true),
-            settle_after: days(&settings["sidebarAutoSettleAfterDays"]),
-            keep_pull_requests: flag(&settings["sidebarAutoSettleKeepPullRequests"], false),
-            start_from_remote: flag(&settings["newWorktreesStartFromOrigin"], true),
-            writing: WritingStyle {
-                mode: parse(&style["mode"], WritingMode::RepoConventions),
-                custom_instructions: text(&style["customInstructions"], ""),
-                follow_templates: flag(&style["followChangeRequestTemplates"], true),
-            },
-            snooze_presets: settings["snoozePresets"].as_array().map_or_else(
-                default_snooze_presets,
-                |presets| {
-                    presets
-                        .iter()
-                        .filter_map(|preset| serde_json::from_value(preset.clone()).ok())
-                        .collect()
-                },
+        let mode = &settings["worktreeCleanup"]["mode"];
+        let mut applied = settings.as_object().cloned().unwrap_or_default();
+        applied.extend([
+            ("storageCleanup".to_owned(), effective_cleanup(settings)),
+            (
+                "worktreeCleanup".to_owned(),
+                json!({"overrides": *mode == "custom" || *mode == "off"}),
             ),
-            auto_resume_limited_threads: flag(&settings["autoResumeLimitedThreads"], false),
-            snooze_limited_threads: flag(&settings["snoozeLimitedThreads"], false),
-            add_project_base_directory: text(&settings["addProjectBaseDirectory"], ""),
-            ghq_clone_layout: flag(&settings["ghqCloneLayout"], false),
-            thread_title_instructions: text(&settings["threadTitleInstructions"], ""),
-            worktrees_directory: text(&settings["worktreesDirectory"], ""),
-            worktree_submodules: match settings["worktreeSubmodules"].as_str() {
-                Some("recursive") => WorktreeSubmodules::Recursive,
-                Some("top-level") => WorktreeSubmodules::TopLevel,
-                Some("none") => WorktreeSubmodules::Skip,
-                _ => WorktreeSubmodules::Inherit,
-            },
-            branch_naming_mode: parse(&settings["branchNamingMode"], BranchNamingMode::Static),
-            branch_name_prefix: text(&settings["branchNamePrefix"], "t3"),
-            branch_name_instructions: text(&settings["branchNameInstructions"], ""),
-            worktree_keep_when: parse(&cleanup["worktreeKeepWhen"], KeepWhen::UncommittedChanges),
-            worktree_after: days(&cleanup["worktreeAfterDays"]),
-            worktree_settled_after: days(&cleanup["worktreeSettledAfterDays"]),
-            worktree_on_delete: flag(&cleanup["worktreeOnDelete"], false),
-            worktree_on_merge: flag(&cleanup["worktreeOnMerge"], false),
-            worktree_unchanged: flag(&cleanup["worktreeUnchanged"], false),
-            worktree_policy_overrides: matches!(
-                settings["worktreeCleanup"]["mode"].as_str(),
-                Some("custom" | "off")
+            (
+                "automaticGitFetchInterval".to_owned(),
+                json!(git_fetch_seconds(settings)),
             ),
-            workflows: flag(&settings["workflowsEnabled"], false),
-            auto_update_providers: flag(&settings["autoUpdateProviders"], false),
-            merge_method: parse(
-                &settings["pullRequestMergeMethod"],
-                DefaultMergeMethod::LastSelected,
-            ),
-            remove_agent_credits: flag(&settings["removeAgentCreditsOnMerge"], false),
-            git_fetch_seconds: git_fetch_seconds(settings),
-            continue_after_restarts: flag(&settings["continueThreadsAfterServerUpdate"], true),
-            keep_awake: flag(&settings["keepAwakeWhileAgentsWork"], true),
-            suggest_prompts: flag(&settings["promptSuggestionsEnabled"], false),
-        }
+        ]);
+        Self::read(&Value::Object(applied))
     }
+}
+
+impl HostSettingsPatch {
+    pub fn to_t3(&self) -> Value {
+        let mut settings = json!({});
+        self.write(&mut settings);
+        if let Some(seconds) = self.git_fetch_seconds {
+            settings["automaticGitFetchInterval"] = json!(u64::from(seconds) * 1000);
+        }
+        settings
+    }
+}
+
+fn at<'a>(settings: &'a Value, path: &str) -> &'a Value {
+    path.split('/').fold(settings, |value, key| &value[key])
+}
+
+fn place<'a>(settings: &'a mut Value, path: &str) -> &'a mut Value {
+    path.split('/').fold(settings, |value, key| &mut value[key])
 }
 
 fn git_fetch_seconds(settings: &Value) -> u32 {
@@ -281,11 +298,10 @@ fn git_fetch_seconds(settings: &Value) -> u32 {
         _ if custom => None,
         _ => settings["automaticGitFetchInterval"].as_f64(),
     };
-    let interval = milliseconds.map_or(
-        Duration::from_millis(BALANCED_GIT_FETCH_MS),
-        |milliseconds| Duration::from_secs_f64((milliseconds / 1000.0).clamp(0.0, 1e9)),
-    );
-    u32::try_from(interval.as_millis().div_ceil(1000)).unwrap_or(u32::MAX)
+    milliseconds.map_or(BALANCED_GIT_FETCH_SECONDS, |milliseconds| {
+        let interval = Duration::from_secs_f64((milliseconds / 1000.0).clamp(0.0, 1e9));
+        u32::try_from(interval.as_millis().div_ceil(1000)).unwrap_or(u32::MAX)
+    })
 }
 
 fn effective_cleanup(settings: &Value) -> Value {
@@ -302,103 +318,5 @@ fn effective_cleanup(settings: &Value) -> Value {
             "worktreeUnchanged": false,
         }),
         _ => storage.clone(),
-    }
-}
-
-fn some<T: Serialize>(value: &Option<T>) -> Option<Value> {
-    value.as_ref().map(|value| json!(value))
-}
-
-fn object(fields: impl IntoIterator<Item = (&'static str, Option<Value>)>) -> Map<String, Value> {
-    fields
-        .into_iter()
-        .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value)))
-        .collect()
-}
-
-impl HostSettingsPatch {
-    pub fn to_t3(&self) -> Value {
-        let writing = &self.writing;
-        let writing = object([
-            ("mode", some(&writing.mode)),
-            ("customInstructions", some(&writing.custom_instructions)),
-            (
-                "followChangeRequestTemplates",
-                some(&writing.follow_templates),
-            ),
-        ]);
-        let cleanup = object([
-            ("worktreeKeepWhen", some(&self.worktree_keep_when)),
-            ("worktreeAfterDays", self.worktree_after.map(days_t3)),
-            (
-                "worktreeSettledAfterDays",
-                self.worktree_settled_after.map(days_t3),
-            ),
-            ("worktreeOnDelete", some(&self.worktree_on_delete)),
-            ("worktreeOnMerge", some(&self.worktree_on_merge)),
-            ("worktreeUnchanged", some(&self.worktree_unchanged)),
-        ]);
-        let submodules = self.worktree_submodules.map(|submodules| match submodules {
-            WorktreeSubmodules::Inherit => Value::Null,
-            WorktreeSubmodules::Recursive => json!("recursive"),
-            WorktreeSubmodules::TopLevel => json!("top-level"),
-            WorktreeSubmodules::Skip => json!("none"),
-        });
-        let merge_method = self.merge_method.map(|method| match method {
-            DefaultMergeMethod::LastSelected => Value::Null,
-            method => json!(method),
-        });
-        let git_fetch = self
-            .git_fetch_seconds
-            .map(|seconds| json!(u64::from(seconds) * 1000));
-        let nested = |map: Map<String, Value>| (!map.is_empty()).then_some(Value::Object(map));
-        Value::Object(object([
-            ("sidebarAutoSettleOnMerge", some(&self.settle_on_merge)),
-            ("sidebarAutoSettleAfterDays", self.settle_after.map(days_t3)),
-            (
-                "sidebarAutoSettleKeepPullRequests",
-                some(&self.keep_pull_requests),
-            ),
-            ("newWorktreesStartFromOrigin", some(&self.start_from_remote)),
-            ("sourceControlWritingStyle", nested(writing)),
-            ("snoozePresets", some(&self.snooze_presets)),
-            (
-                "autoResumeLimitedThreads",
-                some(&self.auto_resume_limited_threads),
-            ),
-            ("workflowsEnabled", some(&self.workflows)),
-            ("autoUpdateProviders", some(&self.auto_update_providers)),
-            ("promptSuggestionsEnabled", some(&self.suggest_prompts)),
-            ("snoozeLimitedThreads", some(&self.snooze_limited_threads)),
-            (
-                "addProjectBaseDirectory",
-                some(&self.add_project_base_directory),
-            ),
-            ("ghqCloneLayout", some(&self.ghq_clone_layout)),
-            (
-                "threadTitleInstructions",
-                some(&self.thread_title_instructions),
-            ),
-            ("worktreesDirectory", some(&self.worktrees_directory)),
-            ("worktreeSubmodules", submodules),
-            ("branchNamingMode", some(&self.branch_naming_mode)),
-            ("branchNamePrefix", some(&self.branch_name_prefix)),
-            (
-                "branchNameInstructions",
-                some(&self.branch_name_instructions),
-            ),
-            ("storageCleanup", nested(cleanup)),
-            ("pullRequestMergeMethod", merge_method),
-            (
-                "removeAgentCreditsOnMerge",
-                some(&self.remove_agent_credits),
-            ),
-            ("automaticGitFetchInterval", git_fetch),
-            (
-                "continueThreadsAfterServerUpdate",
-                some(&self.continue_after_restarts),
-            ),
-            ("keepAwakeWhileAgentsWork", some(&self.keep_awake)),
-        ]))
     }
 }

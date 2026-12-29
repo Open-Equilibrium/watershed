@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -13,7 +13,7 @@ import 'session_menus.dart';
 class const PullRequestCheckRow({
   super.key,
   required final SessionState state,
-  required final BridgePullRequestCheck check,
+  required final PullRequestCheck check,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -72,7 +72,7 @@ class const PullRequestCheckRow({
 }
 
 ({String label, IconData icon, Color tone})? pullRequestStatus(
-  BridgePullRequestSummary pull,
+  PullRequestSummary pull,
   WsPalette ws,
 ) {
   if (pull.state != 'open') return null;
@@ -158,7 +158,7 @@ String rollupLabel(String checksState) => switch (checksState) {
   _ => (LucideIcons.circleDashed, ws.textFaint),
 };
 
-String checkLabel(BridgePullRequestCheck check) {
+String checkLabel(PullRequestCheck check) {
   if (check.status == 'action-required' &&
       RegExp(r'/actions/runs/\d+(/|$)').hasMatch(check.url ?? '')) {
     return 'Awaiting approval';

@@ -101,7 +101,7 @@ impl Host {
             server: None,
         };
         let host = &self.host.host;
-        let number = run(host.propose("Edited on the host", vec![removed])).unwrap();
+        let number = run(host.propose("Edited on the host", &[removed])).unwrap();
         run(host.approve(number)).unwrap();
     }
 

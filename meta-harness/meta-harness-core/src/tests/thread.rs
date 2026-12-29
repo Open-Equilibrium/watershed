@@ -741,7 +741,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     )
     .await;
     thread
-        .send_with("later", false, Default::default())
+        .send_with("later", false, &Default::default())
         .await
         .unwrap();
     assert_eq!(
@@ -751,13 +751,13 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
             "dispatchMode": {"type": "queue_after_active"}})
     );
     thread
-        .send_with("now", true, Default::default())
+        .send_with("now", true, &Default::default())
         .await
         .unwrap();
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "steer");
-    thread.forward(ThreadCall::Visit).await.unwrap();
+    thread.forward(&ThreadCall::Visit).await.unwrap();
     let mut visit = command(&fake);
     let at = visit.as_object_mut().unwrap().remove("visitedAt").unwrap();
     assert!(crate::t3::millis(&at).is_some());
@@ -772,8 +772,8 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     );
 
     thread
-        .forward(ThreadCall::Respond {
-            request: "req-1".into(),
+        .forward(&ThreadCall::Respond {
+            request: RequestId("req-1".into()),
             decision: "accept".into(),
         })
         .await
@@ -799,7 +799,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         json!({"scope": "docs", "tags": ["a"], "labels": ["a","b"]})
     );
     thread
-        .forward(ThreadCall::Dismiss("req-2".into()))
+        .forward(&ThreadCall::Dismiss(RequestId("req-2".into())))
         .await
         .unwrap();
     assert_eq!(
@@ -827,7 +827,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         json!({"type": "queued-run.start", "threadId": "thread-1", "runId": "r7"})
     );
     thread
-        .send_with("go", false, Default::default())
+        .send_with("go", false, &Default::default())
         .await
         .unwrap();
     let sent = command(&fake);
@@ -943,21 +943,24 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         ..Default::default()
     };
     thread
-        .forward(ThreadCall::BrowserAdjust {
+        .forward(&ThreadCall::BrowserAdjust {
             tab: tab.clone(),
             adjust,
         })
         .await
         .unwrap();
     thread
-        .forward(ThreadCall::BrowserResize {
+        .forward(&ThreadCall::BrowserResize {
             tab: tab.clone(),
             viewport: BrowserViewport::Fill,
         })
         .await
         .unwrap();
     let mut tabs = thread.browser_tabs().await.unwrap();
-    thread.forward(ThreadCall::BrowserClose(tab)).await.unwrap();
+    thread
+        .forward(&ThreadCall::BrowserClose(tab))
+        .await
+        .unwrap();
     for (tag, expected) in [
         (
             "preview.open",
@@ -1004,10 +1007,10 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
         )]
     })
     .await;
-    let options = thread.forward(HandoffOptions).await.unwrap();
+    let options = thread.forward(&HandoffOptions).await.unwrap();
     assert_eq!(options[0]["environmentId"], "b");
-    thread.forward(HandoffCancel).await.unwrap();
-    thread.forward(HandoffAdopt).await.unwrap();
+    thread.forward(&HandoffCancel).await.unwrap();
+    thread.forward(&HandoffAdopt).await.unwrap();
     for tag in [
         "threadHandoff.options",
         "threadHandoff.cancel",
@@ -1015,12 +1018,12 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
     ] {
         assert_eq!(fake.payloads(tag), [json!({"threadId":"thread-1"})]);
     }
-    thread.forward(LinkDecline("link".into())).await.unwrap();
+    thread.forward(&LinkDecline("link".into())).await.unwrap();
     assert_eq!(
         fake.payloads("peerLinks.answerRequest"),
         [json!({"threadId":"thread-1","turnItemId":"link","answer":{"type":"decline"}})]
     );
-    thread.forward(HandoffDecline("ask".into())).await.unwrap();
+    thread.forward(&HandoffDecline("ask".into())).await.unwrap();
     assert_eq!(
         fake.payloads("threadHandoff.cancel")[1..],
         [json!({"threadId":"thread-1","turnItemId":"ask"})]
@@ -1030,7 +1033,7 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
         fake.payloads("threadHandoff.start"),
         [json!({"threadId":"thread-1","environmentId":"b","turnItemId":"ask"})]
     );
-    assert!(thread.forward(PreviewOpen(1234)).await.is_err());
+    assert!(thread.forward(&PreviewOpen(1234)).await.is_err());
 }
 
 #[tokio::test]
@@ -1067,7 +1070,7 @@ async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history(
         ),
     ] {
         thread
-            .forward(serde_json::from_value(wire).unwrap())
+            .forward(&serde_json::from_value(wire).unwrap())
             .await
             .unwrap();
         expected["threadId"] = json!("thread-1");

@@ -65,8 +65,8 @@ enum BridgeActorKind { person, automation, agent }
 class BridgeChangeLine {
   final String title;
   final List<String> actions;
-  final PlatformInt64 places;
-  final PlatformInt64 lost;
+  final int places;
+  final int lost;
   final List<BridgeActor> by;
   final List<BridgeWork> work;
 
@@ -104,7 +104,7 @@ class BridgeChangeLine {
 class BridgeEntry {
   final List<String> actions;
   final String cursor;
-  final PlatformInt64 at;
+  final int at;
   final BridgeActor actor;
   final BridgeActor? approver;
   final bool quiet;
@@ -204,7 +204,7 @@ class BridgeEntryQuery {
   final String? block;
   final bool agents;
   final bool toReview;
-  final PlatformInt64 limit;
+  final int limit;
 
   const BridgeEntryQuery({
     this.page,
@@ -262,7 +262,7 @@ class BridgeHistory {
 }
 
 class BridgeLastEdit {
-  final PlatformInt64 at;
+  final int at;
   final BridgeActor actor;
 
   const BridgeLastEdit({required this.at, required this.actor});
@@ -365,7 +365,7 @@ enum BridgeOrigin { app, api, automation, cli }
 
 class BridgePending {
   final String action;
-  final PlatformInt64 at;
+  final int at;
   final BridgeActor actor;
   final String title;
   final List<String> pages;
@@ -577,7 +577,7 @@ class BridgeRowVersion {
 }
 
 class BridgeSkippedStep {
-  final PlatformInt64 step;
+  final int step;
   final String what;
   final String reason;
 
@@ -602,7 +602,7 @@ class BridgeSkippedStep {
 
 class BridgeThreadChanges {
   final BridgeActor actor;
-  final PlatformInt64 at;
+  final int at;
   final List<BridgeChangeLine> lines;
   final List<String> elsewhere;
 
@@ -630,7 +630,7 @@ class BridgeThreadChanges {
 
 class BridgeVersion {
   final String after;
-  final PlatformInt64 at;
+  final int at;
   final BridgeActor actor;
   final bool savePoint;
 
@@ -659,7 +659,7 @@ class BridgeVersion {
 class BridgeVersionMarks {
   final List<String> returning;
   final List<String> changing;
-  final PlatformInt64 leaving;
+  final int leaving;
 
   const BridgeVersionMarks({
     required this.returning,
@@ -683,9 +683,9 @@ class BridgeVersionMarks {
 class BridgeWork {
   final BridgeWorkedOn what;
   final String name;
-  final PlatformInt64 values;
+  final int values;
   final bool shaped;
-  final PlatformInt64 uses;
+  final int uses;
   final List<BridgeActor> by;
 
   const BridgeWork({

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_picker.dart';
 import 'package:liquid/src/agent/project_search.dart';
-import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
@@ -24,17 +24,9 @@ void main() {
     (tester) async {
       final git = FakeGit()
         ..pathList = const [
-          BridgePathEntry(path: 'README.md', directory: false, ignored: false),
-          BridgePathEntry(
-            path: 'lib/main.dart',
-            directory: false,
-            ignored: false,
-          ),
-          BridgePathEntry(
-            path: 'lib/util.dart',
-            directory: false,
-            ignored: false,
-          ),
+          FileEntry(path: 'README.md', directory: false, ignored: false),
+          FileEntry(path: 'lib/main.dart', directory: false, ignored: false),
+          FileEntry(path: 'lib/util.dart', directory: false, ignored: false),
         ];
       String? opened;
       await _pump(

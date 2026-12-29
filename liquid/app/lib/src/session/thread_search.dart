@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'projects.dart';
 import 'session_state.dart';
 
@@ -100,7 +100,7 @@ List<HostThread> threadsNamed(
       if (!state.isNoProject(listed)) projectName(listed.root),
       ?thread.branch,
       if (thread.pullRequest case final pullRequest?) '#${pullRequest.number}',
-      for (final issue in thread.issues ?? const <BridgeLinkedIssue>[]) ...[
+      for (final issue in thread.issues ?? const <LinkedIssue>[]) ...[
         issue.displayKey,
         issue.title,
       ],

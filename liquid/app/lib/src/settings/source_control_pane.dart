@@ -6,6 +6,7 @@ import '../agent/model_picker.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
 import '../rust/api/host_settings.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/tokens.g.dart';
 import 'github_accounts_section.dart';
@@ -40,7 +41,7 @@ class const SourceControlPane({super.key, required final HostBackend host})
                     ),
                   ),
                 ),
-          below: Segments<BridgeWritingMode>(
+          below: Segments<WritingMode>(
             options: const [
               (.repoConventions, 'Repository conventions'),
               (.conventionalCommits, 'Conventional Commits'),
@@ -97,7 +98,7 @@ class const SourceControlPane({super.key, required final HostBackend host})
                     ),
                   ),
                 ),
-          below: Segments<BridgeDefaultMergeMethod>(
+          below: Segments<DefaultMergeMethod>(
             options: _mergeMethods,
             selected: settings.mergeMethod,
             dense: true,
@@ -154,7 +155,7 @@ class const SourceControlPane({super.key, required final HostBackend host})
   );
 }
 
-String _writingDescription(BridgeWritingMode mode) => switch (mode) {
+String _writingDescription(WritingMode mode) => switch (mode) {
   .repoConventions => "Commit messages and pull request titles and descriptions match each project's history.",
   .conventionalCommits => 'Conventional Commit prefixes, with short pull request titles and descriptions.',
   .custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
@@ -215,10 +216,10 @@ class _WriterModelRowState() extends HostModelRowState<_WriterModelRow> {
 }
 
 const _mergeMethods = [
-  (BridgeDefaultMergeMethod.lastSelected, 'Last selected'),
-  (BridgeDefaultMergeMethod.merge, 'Merge'),
-  (BridgeDefaultMergeMethod.squash, 'Squash and merge'),
-  (BridgeDefaultMergeMethod.rebase, 'Rebase and merge'),
+  (DefaultMergeMethod.lastSelected, 'Last selected'),
+  (DefaultMergeMethod.merge, 'Merge'),
+  (DefaultMergeMethod.squash, 'Squash and merge'),
+  (DefaultMergeMethod.rebase, 'Rebase and merge'),
 ];
 
 const removeAgentCreditsText = SettingText(

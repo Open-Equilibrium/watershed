@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/project_settings.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
@@ -113,7 +114,7 @@ class _ProjectSettingsState()
 
   Future<void> _edit(
     BridgeProjectSettings current,
-    BridgeProjectAction? original,
+    ProjectScriptConfig? original,
   ) async {
     final result = await showDialog<_ActionEdit>(
       context: context,
@@ -135,7 +136,7 @@ class _ProjectSettingsState()
   }
 
   Future<void> _import(BridgeProjectSettings current) async {
-    final picked = await showDialog<BridgeProjectAction>(
+    final picked = await showDialog<ProjectScriptConfig>(
       context: context,
       builder: (_) => _ImportDialog(actions: _importable(current)),
     );
@@ -146,7 +147,7 @@ class _ProjectSettingsState()
     );
   }
 
-  List<BridgeProjectAction> _importable(BridgeProjectSettings current) => [
+  List<ProjectScriptConfig> _importable(BridgeProjectSettings current) => [
     for (final action in current.file.actions)
       if (!current.actions.any(
         (listed) =>
@@ -215,7 +216,7 @@ class _ProjectSettingsState()
 TextStyle _mono(Color color) => smallStyle(color).mono;
 
 class const _ActionRow({
-  required final BridgeProjectAction action,
+  required final ProjectScriptConfig action,
   required final VoidCallback onEdit,
 }) extends StatelessWidget {
   @override
@@ -242,9 +243,9 @@ class const _ActionRow({
   );
 }
 
-typedef _ActionEdit = ({bool delete, BridgeProjectAction? action});
+typedef _ActionEdit = ({bool delete, ProjectScriptConfig? action});
 
-class const _ActionDialog({required final BridgeProjectAction? original})
+class const _ActionDialog({required final ProjectScriptConfig? original})
     extends StatefulWidget {
   @override
   State<_ActionDialog> createState() => _ActionDialogState();
@@ -281,7 +282,7 @@ class _ActionDialogState() extends State<_ActionDialog> {
     final original = widget.original;
     Navigator.of(context).pop((
       delete: false,
-      action: BridgeProjectAction(
+      action: ProjectScriptConfig(
         id: original?.id ?? '',
         name: name,
         command: command,
@@ -365,7 +366,7 @@ class _ActionDialogState() extends State<_ActionDialog> {
   );
 }
 
-class const _ImportDialog({required final List<BridgeProjectAction> actions})
+class const _ImportDialog({required final List<ProjectScriptConfig> actions})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ActionDialog(

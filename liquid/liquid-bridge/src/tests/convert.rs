@@ -21,9 +21,8 @@ use crate::api::events::{
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
-    BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineCount,
-    BridgeLineSide, BridgePullRequestArtifact, BridgePullRequestCheck, BridgePullRequestFile,
-    BridgePullRequestSummary, BridgeReaction, BridgeReviewPosition, BridgeTimelineEvent,
+    BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide, BridgePullRequestFile,
+    BridgeReviewPosition,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{
@@ -31,7 +30,6 @@ use crate::api::thread::{
 };
 use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
-use crate::mirror::Mirror;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
     BridgeEvent::from(ThreadEvent { sequence, event })
@@ -372,11 +370,11 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
         }),
         pull_request: Some(BranchPullRequest {
             number: 42,
-            title: "Add it".to_owned(),
+            title: "Add it".into(),
             url: "https://example.invalid/42".to_owned(),
             state: "open".to_owned(),
             draft: true,
-            base: "main".to_owned(),
+            base: "main".into(),
         }),
         ..GitStatus::default()
     });
@@ -405,13 +403,13 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
             ahead: 1,
             behind: 0,
             ahead_of_default: Some(3),
-            pull_request: Some(BridgeBranchPullRequest {
+            pull_request: Some(BranchPullRequest {
                 number: 42,
-                title: "Add it".to_owned(),
+                title: "Add it".into(),
                 url: "https://example.invalid/42".to_owned(),
                 state: "open".to_owned(),
                 draft: true,
-                base: "main".to_owned(),
+                base: "main".into(),
             }),
         }
     );
@@ -463,60 +461,57 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
             without_spaces: lines,
         }
     );
-    let event = convert::timeline_event(TimelineEvent {
+    let event = TimelineEvent {
         oid: None,
-        at: "2026-12-01T10:00:00.000Z".to_owned(),
-        kind: "review".to_owned(),
-        author: Some("octo\u{200b}".to_owned()),
-        text: "Looks\u{202e} good".to_owned(),
-        state: Some("APPROVED".to_owned()),
-        id: Some("r1".to_owned()),
+        at: "2026-12-01T10:00:00.000Z".into(),
+        kind: "review".into(),
+        author: Some("octo\u{200b}".into()),
+        text: "Looks\u{202e} good".into(),
+        state: Some("APPROVED".into()),
+        id: Some("r1".into()),
         reactions: vec![Reaction {
-            content: "heart".to_owned(),
+            content: "heart".into(),
             count: 1,
-            actors: vec!["an\u{200b}n".to_owned()],
+            actors: vec!["an\u{200b}n".into()],
             mine: false,
         }],
-    });
-    assert_eq!(
+    };
+    assert_wire!(
         event,
-        BridgeTimelineEvent {
-            oid: None,
-            at: "2026-12-01T10:00:00.000Z".to_owned(),
-            kind: "review".to_owned(),
-            author: Some("octo<U+200B>".to_owned()),
-            text: "Looks<U+202E> good".to_owned(),
-            state: Some("APPROVED".to_owned()),
-            id: Some("r1".to_owned()),
-            reactions: Some(vec![BridgeReaction {
-                content: "heart".to_owned(),
-                count: 1,
-                actors: vec!["an<U+200B>n".to_owned()],
-                mine: false,
-            }]),
-        }
+        None::<String>,
+        "2026-12-01T10:00:00.000Z".to_owned(),
+        "review".to_owned(),
+        Some("octo<U+200B>".to_owned()),
+        "Looks<U+202E> good".to_owned(),
+        Some("APPROVED".to_owned()),
+        Some("r1".to_owned()),
+        1_i32,
+        "heart".to_owned(),
+        1_u32,
+        vec!["an<U+200B>n".to_owned()],
+        false
     );
 }
 
 #[test]
 fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_characters_written_out()
  {
-    let summary = convert::pull_request_summary(PullRequestSummary {
+    let summary = PullRequestSummary {
         number: 42,
-        title: "Add\u{200b}it".to_owned(),
-        url: "https://example.invalid/42".to_owned(),
-        state: "open".to_owned(),
+        title: "Add\u{200b}it".into(),
+        url: "https://example.invalid/42".into(),
+        state: "open".into(),
         draft: true,
-        base: "main".to_owned(),
-        head: "feature\u{202e}".to_owned(),
-        author: Some("octo\u{200b}".to_owned()),
-        updated: "2026-11-16T10:00:00.000Z".to_owned(),
-        checks_state: Some("failing".to_owned()),
+        base: "main".into(),
+        head: "feature\u{202e}".into(),
+        author: Some("octo\u{200b}".into()),
+        updated: "2026-11-16T10:00:00.000Z".into(),
+        checks_state: Some("failing".into()),
         review_decision: None,
-        project: Some("/work/acme".to_owned()),
-        repository: "owner/re\u{200b}po".to_owned(),
-        created: "2026-11-15T10:00:00.000Z".to_owned(),
-        labels: vec!["bug\u{202e}".to_owned()],
+        project: Some("/work/acme".into()),
+        repository: "owner/re\u{200b}po".into(),
+        created: "2026-11-15T10:00:00.000Z".into(),
+        labels: vec!["bug\u{202e}".into()],
         review_requested: true,
         conflicting: true,
         authored: false,
@@ -524,33 +519,31 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
             added: 3,
             removed: 1,
         }),
-    });
-    assert_eq!(
+    };
+    assert_wire!(
         summary,
-        BridgePullRequestSummary {
-            number: 42,
-            title: "Add<U+200B>it".to_owned(),
-            url: "https://example.invalid/42".to_owned(),
-            state: "open".to_owned(),
-            draft: true,
-            base: "main".to_owned(),
-            head: "feature<U+202E>".to_owned(),
-            author: Some("octo<U+200B>".to_owned()),
-            updated: "2026-11-16T10:00:00.000Z".to_owned(),
-            checks_state: Some("failing".to_owned()),
-            review_decision: None,
-            project: Some("/work/acme".to_owned()),
-            repository: Some("owner/re<U+200B>po".to_owned()),
-            created: Some("2026-11-15T10:00:00.000Z".to_owned()),
-            labels: Some(vec!["bug<U+202E>".to_owned()]),
-            review_requested: Some(true),
-            conflicting: Some(true),
-            authored: Some(false),
-            lines: Some(BridgeLineCount {
-                added: 3,
-                removed: 1,
-            }),
-        }
+        42_u64,
+        "Add<U+200B>it".to_owned(),
+        "https://example.invalid/42".to_owned(),
+        "open".to_owned(),
+        true,
+        "main".to_owned(),
+        "feature<U+202E>".to_owned(),
+        Some("octo<U+200B>".to_owned()),
+        "2026-11-16T10:00:00.000Z".to_owned(),
+        Some("failing".to_owned()),
+        None::<String>,
+        Some("/work/acme".to_owned()),
+        "owner/re<U+200B>po".to_owned(),
+        "2026-11-15T10:00:00.000Z".to_owned(),
+        vec!["bug<U+202E>".to_owned()],
+        true,
+        true,
+        false,
+        Some(LineCount {
+            added: 3,
+            removed: 1
+        })
     );
 }
 
@@ -572,9 +565,9 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
             removed: 4,
         },
         checks: vec![PullRequestCheck {
-            name: "build\u{202e}".to_owned(),
+            name: "build\u{202e}".into(),
             status: "failure".to_owned(),
-            description: Some("exit\u{200b}1".to_owned()),
+            description: Some("exit\u{200b}1".into()),
             url: None,
         }],
         checks_state: "failing".to_owned(),
@@ -598,7 +591,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         viewer: Some("ann".to_owned()),
         reviewers: vec!["b\u{202e}o".to_owned()],
         labels: vec![PullRequestLabel {
-            name: "bug\u{200b}".to_owned(),
+            name: "bug\u{200b}".into(),
             color: Some("d73a4a".to_owned()),
         }],
         review_decision: Some("approved".to_owned()),
@@ -619,7 +612,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
     assert_eq!(detail.author.as_deref(), Some("octo<U+200B>"));
     assert_eq!(detail.viewer.as_deref(), Some("ann"));
     assert_eq!(detail.reviewers.unwrap(), ["b<U+202E>o"]);
-    assert_eq!(detail.labels.unwrap()[0].name, "bug<U+200B>");
+    assert_eq!(detail.labels.unwrap()[0].name.spelled(), "bug<U+200B>");
     assert_eq!(detail.review_decision.as_deref(), Some("approved"));
     assert_eq!(detail.merge_methods, ["merge", "squash"]);
     assert_eq!(detail.default_merge_method.as_deref(), Some("squash"));
@@ -639,10 +632,10 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
     assert_eq!(detail.body, "Adds<U+202E>it.\n");
     assert_eq!(
         detail.checks,
-        [BridgePullRequestCheck {
-            name: "build<U+202E>".to_owned(),
+        [PullRequestCheck {
+            name: "build\u{202e}".into(),
             status: "failure".to_owned(),
-            description: Some("exit<U+200B>1".to_owned()),
+            description: Some("exit\u{200b}1".into()),
             url: None,
         }]
     );
@@ -669,8 +662,8 @@ fn a_review_thread_crosses_with_hidden_characters_written_out_and_keeps_its_host
         outdated: false,
         comments: vec![ThreadComment {
             id: "c1".to_owned(),
-            author: Some("octo\u{200b}".to_owned()),
-            body: "Fix\u{202e} this".to_owned(),
+            author: Some("octo\u{200b}".into()),
+            body: "Fix\u{202e} this".into(),
             at: "2026-12-01T10:00:00.000Z".to_owned(),
             can_edit: true,
             reactions: Vec::new(),
@@ -681,8 +674,9 @@ fn a_review_thread_crosses_with_hidden_characters_written_out_and_keeps_its_host
     });
     assert_eq!(thread.key, "src/\u{202e}a.rs");
     assert_eq!(thread.path, "src/<U+202E>a.rs");
-    assert_eq!(thread.comments[0].author.as_deref(), Some("octo<U+200B>"));
-    assert_eq!(thread.comments[0].body, "Fix<U+202E> this");
+    let shown = &thread.comments[0];
+    assert_eq!(shown.author.as_ref().unwrap().spelled(), "octo<U+200B>");
+    assert_eq!(shown.body.spelled(), "Fix<U+202E> this");
     assert!(thread.comments[0].can_edit);
 }
 
@@ -1048,16 +1042,21 @@ fn a_model_choice_keeps_which_options_are_switched_on_or_off() {
 fn an_artifact_shows_hidden_characters_and_keeps_the_page_as_sent() {
     let artifact = PullRequestArtifact {
         number: 3,
-        name: "Re\u{202e}port".to_owned(),
-        author: Some("an\u{200b}n".to_owned()),
-        commit: Some("abc".to_owned()),
-        markdown: Some("one\ntw\u{200b}o".to_owned()),
+        name: "Re\u{202e}port".into(),
+        author: Some("an\u{200b}n".into()),
+        commit: Some("abc".into()),
+        markdown: Some("one\ntw\u{200b}o".into()),
         html_updated: None,
     };
-    let shown: BridgePullRequestArtifact = artifact.mirror();
-    assert_eq!(shown.name, "Re<U+202E>port");
-    assert_eq!(shown.author.as_deref(), Some("an<U+200B>n"));
-    assert_eq!(shown.markdown.as_deref(), Some("one\ntw<U+200B>o"));
+    assert_wire!(
+        artifact,
+        3_u64,
+        "Re<U+202E>port".to_owned(),
+        Some("an<U+200B>n".to_owned()),
+        Some("abc".to_owned()),
+        Some("one\ntw<U+200B>o".to_owned()),
+        None::<String>
+    );
     let html = convert::artifact_html("<b>\u{202e}</b>".to_owned());
     assert_eq!(
         (html.source.as_str(), html.page.as_str()),

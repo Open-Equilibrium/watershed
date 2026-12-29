@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_source_actions.dart';
@@ -18,7 +18,7 @@ const _brandRepository = BridgeSourceRepository(
   name: 'brand',
 );
 
-const _brand = BridgeGitHubRepository(
+const _brand = GitHubRepository(
   nameWithOwner: 'studio-north/brand',
   url: 'https://github.com/studio-north/brand',
   sshUrl: 'git@github.com:studio-north/brand.git',
@@ -35,7 +35,7 @@ void main() {
     core = CoreRepository();
     workspace = WorkspaceState(core.bridge);
     host = FakeAgentHost()
-      ..lookups['studio-north/brand'] = const BridgeGitHubRepositoryLookup(
+      ..lookups['studio-north/brand'] = const GitHubRepositoryLookup(
         repository: _brand,
       );
     session = SessionState(host);
@@ -90,7 +90,7 @@ void main() {
     final build = FakeAgentHost()
       ..environment = 'env-build'
       ..hostName = 'Build box'
-      ..lookups['studio-north/brand'] = const BridgeGitHubRepositoryLookup(
+      ..lookups['studio-north/brand'] = const GitHubRepositoryLookup(
         repository: _brand,
       );
     await session.addHost('ws://build.local:3774', build);

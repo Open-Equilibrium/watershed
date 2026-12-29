@@ -194,7 +194,7 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_and_removing_it_unl
         .await
         .unwrap();
     assert_refused(
-        reader.adopt_agent("thread", handoff::carried("")).await,
+        reader.adopt_agent("thread", &handoff::carried("")).await,
         "may not make that call",
     );
     let code = invite(&c, ClientKind::Host, Access::ReadOnly).await;

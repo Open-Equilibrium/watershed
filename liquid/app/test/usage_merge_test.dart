@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/usage_format.dart';
 import 'package:liquid/src/agent/usage_merge.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'usage_kit.dart';
 
@@ -203,7 +204,7 @@ void main() {
           buckets: [
             bucketOf(
               cost: 10,
-              parts: const BridgeCategoryCost(
+              parts: const CategoryCost(
                 input: 1,
                 cacheRead: 2,
                 cacheWrite: 3,

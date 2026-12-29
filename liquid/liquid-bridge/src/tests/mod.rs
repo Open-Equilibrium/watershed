@@ -1,5 +1,17 @@
 pub(crate) static LISTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+macro_rules! assert_wire {
+    ($value:expr, $($field:expr),+ $(,)?) => {{
+        use crate::frb_generated::SseEncode;
+        use flutter_rust_bridge::for_generated::SseSerializer;
+        let mut actual = SseSerializer::new();
+        $value.sse_encode(&mut actual);
+        let mut expected = SseSerializer::new();
+        $($field.sse_encode(&mut expected);)+
+        assert_eq!(actual.cursor.into_inner(), expected.cursor.into_inner());
+    }};
+}
+
 mod access;
 mod agent;
 mod app;

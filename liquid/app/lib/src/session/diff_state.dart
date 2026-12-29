@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 
+import '../rust/third_party/meta_harness_core.dart';
 import 'backend.dart';
 import 'reads.dart';
 import 'turn_scope.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
-import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 
 String sectionKey(BridgeDiffSection section) => section.repositoryPath ?? '.';
@@ -25,7 +25,7 @@ class DiffState({
   final baseRef = ValueNotifier<String?>(null);
   final repository = ValueNotifier<BridgeRepository?>(null);
   final reading = ValueNotifier(false);
-  final commits = ValueNotifier<BridgeBranchCommits?>(null);
+  final commits = ValueNotifier<BranchCommits?>(null);
   final commitsAt = ValueNotifier<String?>(null);
   final commitsProblem = ValueNotifier<String?>(null);
 

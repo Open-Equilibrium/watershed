@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::{BrowserDownload, Thread};
+use crate::git::{filled, text};
 use crate::t3::{Socket, Watch};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -111,36 +112,28 @@ fn browser_tab(snapshot: &Value) -> Option<ServerBrowserTab> {
         "Success" => ServerBrowserTabState::Ready,
         "LoadFailed" => ServerBrowserTabState::Failed {
             code: status["code"].as_i64().unwrap_or_default(),
-            description: status["description"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
+            description: text(&status["description"]),
             download: failed_download(&status["download"]),
         },
         _ => return None,
     };
-    let text = |value: &Value| {
-        value
-            .as_str()
-            .filter(|text| !text.is_empty())
-            .map(str::to_owned)
-    };
     Some(ServerBrowserTab {
         tab: snapshot["tabId"].as_str()?.to_owned(),
-        url: text(&status["url"]),
-        title: text(&status["title"]),
+        url: filled(&status["url"]),
+        title: filled(&status["title"]),
         state,
         can_go_back: snapshot["canGoBack"].as_bool().unwrap_or_default(),
         can_go_forward: snapshot["canGoForward"].as_bool().unwrap_or_default(),
         agent: snapshot["automationOwner"].is_string(),
-        reveal: (snapshot["reveal"].as_bool() == Some(true))
-            .then(|| text(&snapshot["revealRequest"]["id"]).unwrap_or_else(|| "opened".to_owned())),
+        reveal: (snapshot["reveal"].as_bool() == Some(true)).then(|| {
+            filled(&snapshot["revealRequest"]["id"]).unwrap_or_else(|| "opened".to_owned())
+        }),
         reveal_force: snapshot["revealRequest"]["force"].as_bool() == Some(true),
         hidden: snapshot["reveal"].as_bool() == Some(false),
         viewport: serde_json::from_value(snapshot["viewport"].clone()).ok(),
-        color_scheme: text(&snapshot["colorScheme"]),
+        color_scheme: filled(&snapshot["colorScheme"]),
         zoom_factor: snapshot["zoomFactor"].as_f64(),
-        opener: text(&snapshot["openerTabId"]),
+        opener: filled(&snapshot["openerTabId"]),
     })
 }
 

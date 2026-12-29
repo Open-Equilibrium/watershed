@@ -16,7 +16,7 @@ BridgeSchedule scheduleOf(
   timeOfDay: timeOfDay,
   everyMs: everyMs,
   runAt: runAt,
-  weekdays: .fromList(weekdays),
+  weekdays: weekdays,
 );
 
 BridgeSchedule daily(String time, {List<int> weekdays = const []}) =>

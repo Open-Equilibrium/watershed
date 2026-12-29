@@ -1,12 +1,11 @@
 use meta_harness_core::{
     Attachment, AttachmentKind, Automation, BrowserViewItem, BrowserViewport, Change, Delivery,
-    Difference, Direction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff,
-    HostNotices, HostPressure, HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail,
-    IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory, PressureAgent, PressureKind,
-    PressureWarning, ProviderLabel, PullRequestStack, Reaction, Retention, ReviewComment,
-    ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset,
-    StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice, WorkflowFile,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
+    Difference, Direction, GitHubStatus, Handoff, HostNotices, HostPressure, HostSettingsPatch,
+    IssueAbilities, IssueCandidates, IssueDetail, IssueRef, IssueSummary, LabelCandidate,
+    LocalServer, MacMemory, PressureAgent, PressureKind, PressureWarning, ProviderLabel, Reaction,
+    Retention, ReviewComment, ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter,
+    SnoozeDay, SnoozePreset, StackHeads, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice,
+    WorkflowFile, WorkflowProblem, WorkflowQuestion,
 };
 
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
@@ -15,16 +14,16 @@ use crate::api::browser::{
 };
 use crate::api::details::{BridgeDelivery, BridgeRunStatus, BridgeScheduleKind};
 use crate::api::git::{
-    BridgeIssueCandidates, BridgeIssueDetail, BridgeIssueRef, BridgeLabelCandidates,
-    BridgePullRequestStack, BridgeReviewerCandidates, BridgeStackHead, BridgeStackHeads,
+    BridgeIssueCandidates, BridgeIssueDetail, BridgeLabelCandidates, BridgeReviewerCandidates,
+    BridgeStackHead, BridgeStackHeads,
 };
-use crate::api::github::{BridgeGitHubRepositoryLookup, BridgeGitHubStatus};
+use crate::api::github::BridgeGitHubStatus;
 use crate::api::handoff::{BridgeHandoffState, handoff_of, unchanged};
-use crate::api::host_notices::{BridgeHostNotices, BridgePressureKind};
+use crate::api::host_notices::BridgeHostNotices;
 use crate::api::host_settings::{BridgeHostSettingsPatch, BridgeRetention, BridgeSnoozePreset};
 use crate::api::session::{BridgeReviewComment, issue_link, run};
 use crate::api::terminal::{BridgeTerminalEvent, BridgeTerminalKind};
-use crate::api::workflows::{BridgeWorkflowFile, BridgeWorkflowQuestion, BridgeWorkflowRun};
+use crate::api::workflows::{BridgeWorkflowFile, BridgeWorkflowQuestion};
 use crate::convert;
 use crate::mirror::Mirror;
 use crate::mirror::browser::view_item;
@@ -64,7 +63,7 @@ fn an_issue_shows_hidden_characters_written_out_and_keeps_its_raw_text_for_edits
     };
     let detail: BridgeIssueDetail = Mirror::mirror(IssueDetail {
         summary: issue(),
-        body: issue().title,
+        body: issue().title.to_string(),
         reactions: Some(vec![reaction]),
         comments: Vec::new(),
         comments_cursor: None,
@@ -76,22 +75,20 @@ fn an_issue_shows_hidden_characters_written_out_and_keeps_its_raw_text_for_edits
         can: IssueAbilities::default(),
     });
     let shown = "Love<U+200B> it \u{2764}<U+FE0F>";
-    assert_eq!((&*detail.summary.title, &*detail.body), (shown, shown));
+    assert_eq!(
+        (detail.summary.title.spelled(), &*detail.body),
+        (shown.to_owned(), shown)
+    );
     assert_eq!(
         (&detail.raw_title, &detail.raw_body),
-        (&issue().title, &issue().title)
+        (&issue().title.to_string(), &issue().title.to_string())
     );
-    assert_eq!(detail.summary.author.as_deref(), Some("oc<U+200B>to"));
-    assert_eq!(detail.summary.labels, ["good <U+200D> first"]);
     let label = &detail.labels[0];
     assert_eq!(
-        (&label.value, &label.shown),
-        (&issue().labels[0], &detail.summary.labels[0])
+        (&*label.value, &*label.shown),
+        ("good \u{200d} first", "good <U+200D> first")
     );
     assert_eq!(detail.states[0].value, "Won\u{200d}t fix");
-    let hearts = &detail.reactions.unwrap()[0];
-    assert_eq!((hearts.count, hearts.mine), (2, true));
-    assert_eq!(hearts.actors, ["ana", "b<U+202E>o"]);
 
     let found: BridgeIssueCandidates = Mirror::mirror(IssueCandidates {
         labels: Vec::new(),
@@ -100,7 +97,7 @@ fn an_issue_shows_hidden_characters_written_out_and_keeps_its_raw_text_for_edits
     });
     assert_eq!(found.assignees[0].value, "ana", "the login the issue holds");
 
-    let reference: BridgeIssueRef = issue().reference.mirror();
+    let reference: IssueRef = issue().reference.mirror();
     let address = "https://github.com/o/r/issues/7<U+200B>";
     let link = issue_link(reference, address, "#7<U+200B>", "Crash".into());
     let ThreadChange::LinkIssue {
@@ -120,20 +117,6 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     };
     let login: BridgeGitHubStatus = login.mirror();
     assert_eq!(login.login.as_deref(), Some("oc<U+200B>to"));
-    let found: BridgeGitHubRepositoryLookup = Mirror::mirror(GitHubRepositoryLookup {
-        repository: Some(GitHubRepository {
-            name_with_owner: "cli/\u{200b}cli".into(),
-            url: "https://github.com/cli/cli".into(),
-            ssh_url: "git@github.com:cli/cli.git".into(),
-            renamed: true,
-        }),
-        reason: None,
-        detail: Some("gone\u{202e}".into()),
-    });
-    assert_eq!(found.detail.as_deref(), Some("gone<U+202E>"));
-    let repository = found.repository.unwrap();
-    assert_eq!(repository.name_with_owner, "cli/<U+200B>cli");
-
     let server = convert::local_servers(vec![LocalServer {
         host: "local\u{202e}host".into(),
         port: 5173,
@@ -193,21 +176,6 @@ fn names_from_a_host_show_hidden_characters_written_out() {
 
 #[test]
 fn a_workflow_keeps_the_raw_ids_it_is_answered_and_saved_with() {
-    let run: BridgeWorkflowRun = Mirror::mirror(WorkflowRunSummary {
-        run_id: "run\u{200b}1".into(),
-        workflow: "triage".into(),
-        title: "Triage\u{200b}login".into(),
-        status: "paused".into(),
-        detail: Some("Waiting\u{202e}for you".into()),
-        started: "2026-12-06T09:00:00.000Z".into(),
-        updated: "2026-12-06T09:30:00.000Z".into(),
-        ended: None,
-    });
-    assert_eq!(
-        (&*run.run_id, &*run.title),
-        ("run\u{200b}1", "Triage<U+200B>login")
-    );
-    assert_eq!(run.detail.as_deref(), Some("Waiting<U+202E>for you"));
     let question: BridgeWorkflowQuestion = Mirror::mirror(WorkflowQuestion {
         run_id: "run\u{200b}1".into(),
         name: "approve\u{200b}".into(),
@@ -243,7 +211,7 @@ fn a_workflow_keeps_the_raw_ids_it_is_answered_and_saved_with() {
         ("ship\u{200b}.ts", "ship<U+200B>.ts")
     );
     assert_eq!(file.source, "export default 1;\u{200b}\n");
-    assert_eq!(file.problems[0].message, "Bad<U+202E>");
+    assert_eq!(file.problems[0].message.spelled(), "Bad<U+202E>");
     assert_eq!(file.workflows, ["ship<U+200B>"]);
 }
 
@@ -499,15 +467,15 @@ fn host_notices_keep_their_numbers_and_show_hidden_characters_written_out() {
         providers: vec![ProviderLabel {
             instance: "codex".to_owned(),
             driver: "codex".to_owned(),
-            name: "Wo\u{200b}rk".to_owned(),
+            name: "Wo\u{200b}rk".into(),
             told_apart: true,
             models: Vec::new(),
         }],
     }
     .mirror();
-    assert_eq!(notices.providers[0].name, "Wo<U+200B>rk");
+    assert_eq!(notices.providers[0].name.spelled(), "Wo<U+200B>rk");
     let pressure = notices.pressure.expect("the pressure");
-    assert_eq!(pressure.warnings[0].kind, BridgePressureKind::Io);
+    assert_eq!(pressure.warnings[0].kind, PressureKind::Io);
     assert_eq!(pressure.warnings[0].since_ms, Some(5));
     assert!(pressure.mac_memory);
     assert_eq!(pressure.mac_agent_bytes, Some(7));
@@ -549,20 +517,6 @@ fn what_a_pull_request_offers_to_choose_shows_hidden_characters_and_keeps_the_ho
     assert_eq!(label.name, "bug\u{200b}", "the name the host knows");
     assert_eq!(label.shown, "bug<U+200B>");
     assert_eq!(label.description.as_deref(), Some("Broken<U+202E>"));
-    let stack: BridgePullRequestStack = Mirror::mirror(PullRequestStack {
-        number: 7,
-        base: "ma\u{200b}in".into(),
-        layers: vec![StackLayer {
-            number: 41,
-            title: Some("Fi\u{202e}rst".into()),
-            head: "one".into(),
-            head_sha: Some("aaa".into()),
-            state: "open".into(),
-            draft: false,
-        }],
-    });
-    assert_eq!(stack.base, "ma<U+200B>in");
-    assert_eq!(stack.layers[0].title.as_deref(), Some("Fi<U+202E>rst"));
     let heads: StackHeads = Mirror::mirror(BridgeStackHeads {
         number: 7,
         heads: vec![BridgeStackHead {

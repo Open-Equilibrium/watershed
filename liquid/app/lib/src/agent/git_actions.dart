@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
@@ -294,11 +295,7 @@ IconData _quickIcon(QuickAction quick) => switch (quick.kind) {
   .showHint => LucideIcons.info,
 };
 
-Future<void> _run(
-  BuildContext context,
-  GitState git,
-  BridgeGitAction action,
-) async {
+Future<void> _run(BuildContext context, GitState git, GitAction action) async {
   final status = git.status.value;
   final branch = status?.branch;
   if (status == null ||

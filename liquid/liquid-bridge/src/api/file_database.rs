@@ -1,7 +1,9 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 use liquid_app_runtime::{AppError, DatabaseContents, DatabaseReader, DatabaseRows};
 use liquid_core::AppRuntime;
+
+use crate::state::locked;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeDatabaseTable {
@@ -61,10 +63,7 @@ impl FileDatabase {
         let page = page
             .try_into()
             .map_err(|_| "database-table-missing".to_owned())?;
-        let DatabaseRows { columns, rows } = self
-            .reader
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        let DatabaseRows { columns, rows } = locked(&self.reader)
             .page(table as usize, page)
             .map_err(message)?;
         Ok(BridgeDatabaseRows { columns, rows })

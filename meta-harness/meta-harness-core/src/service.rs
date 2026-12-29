@@ -20,7 +20,6 @@ mod admit;
 mod adoption;
 pub(crate) mod agents;
 mod browser;
-pub(crate) mod calls;
 pub(crate) mod carry;
 pub(crate) mod config;
 mod device_calls;
@@ -606,7 +605,7 @@ pub(crate) async fn answer(
     items: impl futures_util::Stream<Item = Result<Value, String>>,
 ) {
     let _ = out.send(frame_of(&Reply::Ok { id, ok: first })).await;
-    let mut items = std::pin::pin!(items);
+    tokio::pin!(items);
     while let Some(item) = items.next().await {
         let reply = match item {
             Ok(item) => Reply::Item { id, item },
@@ -802,14 +801,22 @@ impl Session {
             Call::Project { root, call } => self.project_call(&root, call).await,
             Call::Thread { root, id, call } => self.thread_request(&root, &id, call).await,
             Call::Git { checkout, call } => {
-                calls::git_call(&self.git(&checkout).await?, call).await
+                let git = self.git(&checkout).await?;
+                let asked = sets::before(&self.shared, call.begins()).await?;
+                call.answer(&git, asked).await
             }
-            Call::Config(call) => config::call(&self.shared, &self.client, call).await,
+            Call::Config(call) => {
+                sets::before(&self.shared, call.begins()).await?;
+                config::call(&self.shared, &self.client, call).await
+            }
             Call::Agents(call) => {
-                sets::before(&self.shared, calls::of_agent(&call)).await?;
+                sets::before(&self.shared, call.begins()).await?;
                 agents::call(&self.shared, call).await
             }
-            Call::Remote(call) => listener::call(&self.shared, call).await,
+            Call::Remote(call) => {
+                sets::before(&self.shared, call.begins()).await?;
+                listener::call(&self.shared, call).await
+            }
             Call::Invite { kind, access } => to(hosts::invite(
                 &self.shared.store.db(),
                 kind,
@@ -869,6 +876,7 @@ impl Session {
 
     async fn hosts_call(&self, call: HostsCall) -> Result<Value, String> {
         let shared = &self.shared;
+        sets::before(shared, call.begins()).await?;
         match call {
             HostsCall::T3Pairing { label } => {
                 shared.device_threads.linked()?;
@@ -938,7 +946,7 @@ impl Session {
 
     async fn host_call(&self, call: HostCall) -> Result<Value, String> {
         let host = self.host();
-        sets::before(&self.shared, calls::on_host(&call)).await?;
+        let asked = sets::before(&self.shared, call.begins()).await?;
         match call {
             HostCall::Status => to(api::Status {
                 t3_version: crate::t3_version().to_owned(),
@@ -952,35 +960,14 @@ impl Session {
                     .is_file()
                     .then(|| self.shared.liq.to_string_lossy().into_owned()),
             }),
-            HostCall::Providers => to(host.providers().await?),
-            HostCall::EnvironmentName => to(host.environment_name().await?),
-            HostCall::EnvironmentMachine => to(host.environment_machine().await?),
-            HostCall::Editors => to(host.editors().await?),
-            HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::UnfinishedMoves => to(carry::unfinished(&self.shared)?),
             HostCall::FinishMove(thread) => to(carry::finish(&self.shared, &thread)?),
-            HostCall::Projects => to(host.projects().await?),
-            HostCall::GitProjects => to(host.git_projects().await?),
-            HostCall::GitHubStatus => to(host.github_status().await?),
-            HostCall::GitHubAccounts => to(host.github_accounts().await?),
-            HostCall::SetGitHubAccount(rule) => to(host.set_github_account(&rule).await?),
-            HostCall::SetGitHubHost { host: name, on } => {
-                to(host.set_github_host(&name, on).await?)
-            }
-            HostCall::LookupRepository { repository } => {
-                to(host.lookup_repository(&repository).await?)
-            }
             HostCall::ThreadsSince(since) => {
                 let mut listed = self.shared.listed.lock().await;
                 let mut threads = host.threads().await?;
                 self.shared.thread_sets.mark(&mut threads);
                 to(listed.news(threads, since.as_deref()))
             }
-            HostCall::SearchThreads { query } => to(host.search_threads(&query).await?),
-            HostCall::CloneProject { remote_url, path } => {
-                to(host.clone_project(&remote_url, &path).await?)
-            }
-            HostCall::AddProject { root } => to(host.add_project(&root).await?),
             HostCall::UploadAttachment {
                 kind,
                 name,
@@ -994,43 +981,10 @@ impl Session {
                     .upload_attachment(kind, &name, &mime_type, &bytes)
                     .await?)
             }
-            HostCall::DiscardAttachment(id) => to(host.discard_attachment(&id).await?),
-            HostCall::StorePastedKey { thread, value } => {
-                to(host.store_pasted_key(&thread, &value).await?)
-            }
-            HostCall::TextGenerationModel => to(host.text_generation_model().await?),
-            HostCall::SetTextGenerationModel(choice) => {
-                to(host.set_text_generation_model(&choice).await?)
-            }
-            HostCall::SourceControlWriterModel => to(host.source_control_writer_model().await?),
-            HostCall::FallbackModel => to(host.fallback_model().await?),
-            HostCall::SetFallbackModel(choice) => {
-                to(host.set_fallback_model(choice.as_ref()).await?)
-            }
-            HostCall::ModelFallback { wanted, root } => {
-                to(host.model_fallback(&wanted, root.as_deref()).await?)
-            }
-            HostCall::SetSourceControlWriterModel(choice) => to(host
-                .set_source_control_writer_model(choice.as_ref())
-                .await?),
-            HostCall::Favorites => to(host.favorites().await?),
-            HostCall::SetFavorites(favorites) => to(host.set_favorites(&favorites).await?),
-            HostCall::HostSettings => to(host.host_settings().await?),
-            HostCall::UpdateHostSettings(patch) => to(host.update_host_settings(&patch).await?),
-            HostCall::ProjectSettings { root } => to(host.project_settings(&root).await?),
-            HostCall::UpdateProjectSettings { root, patch } => {
-                to(host.update_project_settings(&root, &patch).await?)
-            }
             HostCall::ProviderStatuses => to(self.provider_statuses(host).await?),
-            HostCall::UpdateProvider(instance) => to(host.update_provider(&instance).await?),
             HostCall::ChangeProvider { instance, change } => {
                 to(self.change_provider(host, &instance, &change).await?)
             }
-            HostCall::InstallProvider(instance) => to(host.install_provider(&instance).await?),
-            HostCall::CancelInstall {
-                instance,
-                operation,
-            } => to(host.cancel_install(&instance, &operation).await?),
             HostCall::StartSignIn { instance, method } => to(self
                 .shared
                 .start_sign_in(&instance, method.as_deref(), &self.setup_client())
@@ -1049,59 +1003,10 @@ impl Session {
                 .cancel_sign_in(&instance, &flow, &self.setup_client())
                 .await?),
             HostCall::SignOut(instance) => to(self.sign_out(host, &instance).await?),
-            HostCall::ForceStop(thread) => to(host.force_stop(&thread).await?),
             HostCall::ChangeTask { id, change } => {
                 agents::change_task(&self.shared, &id, change).await
             }
             HostCall::AddTask(task) => agents::add_task(&self.shared, &task).await,
-            HostCall::TaskProjects => to(host.task_projects().await?),
-            HostCall::TaskWebhook(id) => to(host.task_webhook(&id).await?),
-            HostCall::RenewTaskWebhook(id) => to(host.renew_task_webhook(&id).await?),
-            HostCall::TaskDeliveries(id) => to(host.task_deliveries(&id).await?),
-            HostCall::TaskRequest { id, delivery } => to(host.task_request(&id, &delivery).await?),
-            HostCall::ToolApprovals => to(host.tool_approvals().await?),
-            HostCall::RevokeToolApprovals(approvals) => {
-                to(host.revoke_tool_approvals(&approvals).await?)
-            }
-            HostCall::RefreshProvider(instance) => to(host.refresh_provider(&instance).await?),
-            HostCall::Usage { period, how } => to(host.usage(&period, how).await?),
-            HostCall::UsageLimits { fresh } => to(host.usage_limits(fresh).await?),
-            HostCall::UsagePrices => to(host.usage_prices().await?),
-            HostCall::SetUsagePrices(changes) => to(host.set_usage_prices(&changes).await?),
-            HostCall::SetUsageAccess {
-                instance,
-                allowed,
-                how,
-            } => to(host.set_usage_access(&instance, allowed, how).await?),
-            HostCall::UseResetCredit {
-                instance,
-                credit_id,
-                source,
-            } => to(host
-                .use_reset_credit(&instance, credit_id.as_deref(), source.as_deref())
-                .await?),
-            HostCall::LimitSources => to(host.limit_sources().await?),
-            HostCall::AddLimitSource(source) => to(host.add_limit_source(&source).await?),
-            HostCall::RemoveLimitSource(id) => to(host.remove_limit_source(&id).await?),
-            HostCall::Workflows => to(host.workflow_runs().await?),
-            HostCall::WorkflowRun(run_id) => to(host.workflow_run(&run_id).await?),
-            HostCall::AnswerWorkflow {
-                run_id,
-                name,
-                choice,
-                reason,
-            } => to(host
-                .answer_workflow(&run_id, &name, &choice, reason.as_deref())
-                .await?),
-            HostCall::ResumeWorkflow(run_id) => to(host.resume_workflow(&run_id).await?),
-            HostCall::CancelWorkflow(run_id) => to(host.cancel_workflow(&run_id).await?),
-            HostCall::WorkflowDefinitions => to(host.workflow_definitions().await?),
-            HostCall::SaveWorkflowDefinition { name, source } => {
-                to(host.save_workflow_definition(&name, &source).await?)
-            }
-            HostCall::DeleteWorkflowDefinition(name) => {
-                to(host.delete_workflow_definition(&name).await?)
-            }
             HostCall::Catalog {
                 cwd,
                 instance,
@@ -1111,14 +1016,14 @@ impl Session {
                 let tools = sets::chosen(&self.shared, &set, changes)?;
                 to(host.catalog(&cwd, &instance, &tools).await?)
             }
+            call => call.answer(host, asked).await,
         }
     }
 
     async fn project_call(&self, root: &str, call: ProjectCall) -> Result<Value, String> {
         let project = self.project(root).await?;
-        sets::before(&self.shared, calls::in_project(&call)).await?;
+        let asked = sets::before(&self.shared, call.begins()).await?;
         match call {
-            ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
                 let device = match start.device_calls {
@@ -1134,9 +1039,6 @@ impl Session {
             ProjectCall::Open(id) => {
                 self.shared.followed.forget_ended(&id);
                 to(self.thread(root, &id).await.map(|_| ())?)
-            }
-            ProjectCall::OnlyThreadInWorktree(thread) => {
-                to(project.only_thread_in_worktree(&thread).await?)
             }
             ProjectCall::Delete { thread, worktree } => {
                 self.shared.settle_device_calls(&thread.id).await;
@@ -1156,14 +1058,7 @@ impl Session {
                 }
                 to(deleted)
             }
-            ProjectCall::Archive { thread, archived } => {
-                to(project.archive(&thread, archived).await?)
-            }
-            ProjectCall::Rename { thread, title } => to(project.rename(&thread, &title).await?),
-            ProjectCall::Change { thread, change } => to(project.change(&thread, &change).await?),
-            ProjectCall::MoveThread { thread, root } => {
-                to(project.move_thread(&thread, root.as_deref()).await?)
-            }
+            call => call.answer(&project, asked).await,
         }
     }
 
@@ -1174,7 +1069,7 @@ impl Session {
         call: ThreadCall,
     ) -> Result<Value, String> {
         let thread = self.thread(root, id).await?;
-        sets::before(&self.shared, calls::in_thread(&thread, &call)).await?;
+        let asked = sets::before(&self.shared, call.begins(&thread)).await?;
         match call {
             ThreadCall::HandoffStart {
                 environment_id,
@@ -1236,13 +1131,13 @@ impl Session {
             } => to(sets::switch(&self.shared, &thread, &set, changes, &turned).await?),
             ThreadCall::SetAutomationEnabled { ref id, enabled } => {
                 let change = (id.clone(), "enabled", enabled.into());
-                agents::change_automation(&self.shared, &thread, call, change).await
+                agents::change_automation(&self.shared, &thread, &call, change).await
             }
             ThreadCall::SetAutomationDelivery { ref id, delivery } => {
                 let change = (id.clone(), "sendMode", delivery.mode().into());
-                agents::change_automation(&self.shared, &thread, call, change).await
+                agents::change_automation(&self.shared, &thread, &call, change).await
             }
-            call => calls::thread_call(&thread, call).await,
+            call => call.answer(&thread, asked).await,
         }
     }
 

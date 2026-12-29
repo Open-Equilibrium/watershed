@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-String issueLine(BridgeLinkedIssue issue) =>
+String issueLine(LinkedIssue issue) =>
     'Issue ${issue.displayKey}: ${issue.title}';
 
 String terminalLine(int count) =>
@@ -16,7 +16,7 @@ String terminalLine(int count) =>
 
 class const LinkedIssueMark({
   super.key,
-  required final List<BridgeLinkedIssue> issues,
+  required final List<LinkedIssue> issues,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Mark(

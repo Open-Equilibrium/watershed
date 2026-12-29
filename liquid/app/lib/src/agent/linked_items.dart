@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
-import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -60,7 +60,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     super.dispose();
   }
 
-  Future<RepositoryCheckout?> _checkoutOf(BridgePullRequestKey key) async {
+  Future<RepositoryCheckout?> _checkoutOf(PullRequestKey key) async {
     final at = key.repository.split('/');
     if (key.host != 'github.com' || at.length != 2) return null;
     return _state.repositoryPages.repository(
@@ -69,7 +69,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     );
   }
 
-  Future<void> _openPullRequest(BridgeLinkedPullRequest link) async {
+  Future<void> _openPullRequest(LinkedPullRequest link) async {
     final url = link.pullRequest.url;
     if (linkModifierHeld) return openLink(_state, url);
     final opening = ++_opening;
@@ -89,7 +89,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     _show(PullRequestRow(link.pullRequest), checkout);
   }
 
-  void _openIssue(BridgeLinkedIssue link) {
+  void _openIssue(LinkedIssue link) {
     final root = _thread.root;
     if (linkModifierHeld || root == null) {
       unawaited(openLink(_state, link.url));
@@ -99,7 +99,8 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     _focus.requestFocus();
     _show(
       IssueRow(
-        BridgeIssueSummary(
+        IssueSummary(
+          created: '',
           reference: link.reference,
           projectTitle: '',
           displayKey: link.displayKey,
@@ -125,7 +126,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   void _show(RepositoryRow row, RepositoryCheckout checkout) =>
       setState(() => _open = (row: row, checkout: Future.value(checkout)));
 
-  Future<void> _unlink(HostThread listed, BridgeLinkedPullRequest link) async {
+  Future<void> _unlink(HostThread listed, LinkedPullRequest link) async {
     final HostThread(:host, :root, :thread) = listed;
     await _state.act(() async {
       await host.unlinkPullRequest(root, thread.id, link.key);
@@ -165,8 +166,8 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   }
 
   Widget _list(BuildContext context, HostThread? listed) {
-    final issues = listed?.thread.issues ?? const <BridgeLinkedIssue>[];
-    final links = listed?.thread.links ?? const <BridgeLinkedPullRequest>[];
+    final issues = listed?.thread.issues ?? const <LinkedIssue>[];
+    final links = listed?.thread.links ?? const <LinkedPullRequest>[];
     final add = SecondaryButton(
       icon: LucideIcons.plus,
       label: 'Link pull request',
@@ -249,7 +250,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     );
   }
 
-  Widget _issueRow(BridgeLinkedIssue issue) => GitSummaryRow(
+  Widget _issueRow(LinkedIssue issue) => GitSummaryRow(
     key: ValueKey(issue.reference),
     onTap: () => _openIssue(issue),
     icon: Icon(

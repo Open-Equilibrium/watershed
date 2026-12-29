@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
@@ -23,7 +24,7 @@ const chatgptUsageUrl = 'https://chatgpt.com/#settings/Usage';
 class const UsageOverview({
   super.key,
   required final MergedUsage merged,
-  required final BridgeUsagePeriod period,
+  required final UsagePeriod period,
   required final UsageMetric metric,
   required final bool dimmed,
   required final List<String> sourceMessages,

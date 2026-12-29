@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart' show PullRequestView;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/system_open.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -169,9 +170,7 @@ void main() {
         ..listed = [prOf(218, 'Rate limit headers', checksState: 'failing')]
         ..detail = pullRequestDetailOf(
           number: 218,
-          checks: const [
-            BridgePullRequestCheck(name: 'lint', status: 'failure'),
-          ],
+          checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
         );
       await pump(tester, readThrough: 'env-build');
       await session.loadStart();

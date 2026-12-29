@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../agent/pull_request_checks.dart';
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -89,7 +89,7 @@ Widget repositoryCell(
   RepositoryRow row,
   String column, {
   required List<BridgeHostThread> threads,
-  required List<BridgeIssueThread> Function(IssueRow issue) issueThreads,
+  required List<IssueThread> Function(IssueRow issue) issueThreads,
   required DateTime now,
 }) {
   final ws = context.ws;
@@ -147,9 +147,7 @@ Widget repositoryCell(
     },
     (PullRequestRow pr, 'checks') => _checks(ws, pr.summary.checksState),
     (PullRequestRow pr, 'branch') => text(pr.summary.head),
-    (PullRequestRow pr, 'labels') => text(
-      (pr.summary.labels ?? const []).join(', '),
-    ),
+    (PullRequestRow pr, 'labels') => text(pr.summary.labels.join(', ')),
     (PullRequestRow pr, 'created') => text(_age(pr.summary.created, now)),
     (PullRequestRow pr, 'updated') => text(_age(pr.summary.updated, now)),
     (PullRequestRow pr, 'thread') => text(

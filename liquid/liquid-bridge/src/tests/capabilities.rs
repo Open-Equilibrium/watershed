@@ -48,7 +48,7 @@ fn edit(host: &AgentHost, name: &str, written: &str) {
 }
 
 fn change(host: &AgentHost, edited: Change) {
-    let number = run(host.host.propose("Edited on the host", vec![edited])).unwrap();
+    let number = run(host.host.propose("Edited on the host", &[edited])).unwrap();
     run(host.host.approve(number)).unwrap();
 }
 

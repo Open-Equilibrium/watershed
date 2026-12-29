@@ -1,15 +1,15 @@
-import '../rust/api/host_notices.dart';
+import '../rust/third_party/meta_harness_core.dart';
 
-typedef HostUpdates = Map<String?, List<BridgeProviderUpdate>>;
+typedef HostUpdates = Map<String?, List<ProviderUpdate>>;
 
 typedef UpdateKey = ({
   String? address,
   String instance,
-  BridgeUpdateState state,
+  UpdateState state,
   int? at,
 });
 
-typedef UpdateRow = ({String? address, List<BridgeProviderUpdate> shown});
+typedef UpdateRow = ({String? address, List<ProviderUpdate> shown});
 
 enum const UpdateStage(final String word) {
   offline('Not connected'),
@@ -21,37 +21,33 @@ enum const UpdateStage(final String word) {
   none('Nothing to update'),
 }
 
-typedef UpdateStatus = ({
-  UpdateStage stage,
-  BridgeProviderUpdate update,
-  bool open,
-});
+typedef UpdateStatus = ({UpdateStage stage, ProviderUpdate update, bool open});
 
 typedef LiveUpdate = ({UpdateRow row, UpdateStatus status});
 
-UpdateKey updateKey(String? address, BridgeProviderUpdate update) => (
+UpdateKey updateKey(String? address, ProviderUpdate update) => (
   address: address,
   instance: update.instance,
   state: update.state,
   at: update.finishedMs,
 );
 
-bool updateActive(BridgeProviderUpdate update) =>
+bool updateActive(ProviderUpdate update) =>
     update.state == .queued || update.state == .running;
 
-bool updateOffered(BridgeProviderUpdate update) =>
+bool updateOffered(ProviderUpdate update) =>
     update.canUpdate && !updateActive(update);
 
-bool updateEnded(BridgeProviderUpdate update) => switch (update.state) {
+bool updateEnded(ProviderUpdate update) => switch (update.state) {
   .succeeded || .failed || .unchanged => true,
   _ => false,
 };
 
-bool isDefault(BridgeProviderUpdate update) => update.instance == update.driver;
+bool isDefault(ProviderUpdate update) => update.instance == update.driver;
 
-Iterable<(BridgeProviderUpdate shown, BridgeProviderUpdate now)> _pairs(
+Iterable<(ProviderUpdate shown, ProviderUpdate now)> _pairs(
   UpdateRow row,
-  List<BridgeProviderUpdate> reported,
+  List<ProviderUpdate> reported,
 ) sync* {
   for (final shown in row.shown) {
     for (final now in reported) {
@@ -62,7 +58,7 @@ Iterable<(BridgeProviderUpdate shown, BridgeProviderUpdate now)> _pairs(
 
 UpdateStatus updateStatus(
   UpdateRow row,
-  List<BridgeProviderUpdate>? reported, {
+  List<ProviderUpdate>? reported, {
   required Set<UpdateKey> settled,
   bool asked = false,
 }) {
@@ -70,15 +66,14 @@ UpdateStatus updateStatus(
     return (stage: .offline, update: row.shown.first, open: false);
   }
   final pairs = [..._pairs(row, reported)];
-  bool news(BridgeProviderUpdate now) =>
+  bool news(ProviderUpdate now) =>
       !settled.contains(updateKey(row.address, now));
-  bool moved(BridgeProviderUpdate shown, BridgeProviderUpdate now) =>
+  bool moved(ProviderUpdate shown, ProviderUpdate now) =>
       now.version != null && now.version != shown.version;
-  bool succeeded(BridgeProviderUpdate now) =>
-      now.state == .succeeded && news(now);
+  bool succeeded(ProviderUpdate now) => now.state == .succeeded && news(now);
   UpdateStatus? first(
     UpdateStage stage,
-    bool Function(BridgeProviderUpdate shown, BridgeProviderUpdate now) test, {
+    bool Function(ProviderUpdate shown, ProviderUpdate now) test, {
     bool open = true,
   }) {
     for (final (shown, now) in pairs) {
@@ -117,10 +112,8 @@ List<LiveUpdate> liveUpdates(HostUpdates hosts, Set<UpdateKey> settled) => [
         (row: row, status: updateStatus(row, reported, settled: settled)),
 ];
 
-Iterable<List<BridgeProviderUpdate>> _grouped(
-  List<BridgeProviderUpdate> updates,
-) {
-  final groups = <(String, String?, String?), List<BridgeProviderUpdate>>{};
+Iterable<List<ProviderUpdate>> _grouped(List<ProviderUpdate> updates) {
+  final groups = <(String, String?, String?), List<ProviderUpdate>>{};
   for (final update in updates) {
     final group = groups[(update.driver, update.version, update.latest)] ??= [];
     isDefault(update) ? group.insert(0, update) : group.add(update);
@@ -137,7 +130,7 @@ Map<String?, int> offeredCounts(HostUpdates hosts) {
   return counts;
 }
 
-String? instanceToAsk(UpdateRow row, List<BridgeProviderUpdate> reported) {
+String? instanceToAsk(UpdateRow row, List<ProviderUpdate> reported) {
   final pairs = [..._pairs(row, reported)];
   if (pairs.any((pair) => updateActive(pair.$2))) return null;
   for (final (shown, now) in pairs) {
@@ -150,7 +143,7 @@ String? instanceToAsk(UpdateRow row, List<BridgeProviderUpdate> reported) {
   return null;
 }
 
-UpdateRow asReported(UpdateRow row, List<BridgeProviderUpdate> reported) => (
+UpdateRow asReported(UpdateRow row, List<ProviderUpdate> reported) => (
   address: row.address,
   shown: [
     for (final shown in row.shown)
@@ -159,15 +152,15 @@ UpdateRow asReported(UpdateRow row, List<BridgeProviderUpdate> reported) => (
   ],
 );
 
-String versionStep(BridgeProviderUpdate update) => switch (update) {
-  BridgeProviderUpdate(:final name, :final version?, :final latest?) =>
+String versionStep(ProviderUpdate update) => switch (update) {
+  ProviderUpdate(:final name, :final version?, :final latest?) =>
     '$name $version → $latest',
-  BridgeProviderUpdate(:final name, :final latest?) => '$name $latest',
-  BridgeProviderUpdate(:final name) => '$name to the latest version',
+  ProviderUpdate(:final name, :final latest?) => '$name $latest',
+  ProviderUpdate(:final name) => '$name to the latest version',
 };
 
 String updateTitle(UpdateStatus status) {
-  final BridgeProviderUpdate(:name, :version, :latest) = status.update;
+  final ProviderUpdate(:name, :version, :latest) = status.update;
   return [
     name,
     ?switch (status.stage) {

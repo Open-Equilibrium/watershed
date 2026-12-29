@@ -43,7 +43,7 @@ class BridgeAgent {
   final String memory;
   final String thread;
   final List<String> threads;
-  final PlatformInt64? nextRunMs;
+  final int? nextRunMs;
   final String? setId;
 
   const BridgeAgent({
@@ -99,9 +99,9 @@ class BridgeAgent {
 }
 
 class BridgeAgentChange {
-  final PlatformInt64 id;
+  final int id;
   final String thread;
-  final PlatformInt64? turn;
+  final int? turn;
   final BridgeAgentChangeKind kind;
   final String? before;
   final String? after;
@@ -165,7 +165,7 @@ class BridgeMention {
   final String thread;
   final String message;
   final String text;
-  final PlatformInt64 createdMs;
+  final int createdMs;
   final bool answered;
   final String answer;
 

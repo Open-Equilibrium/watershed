@@ -1,6 +1,6 @@
-use crate::api::git::BridgeReadProblem;
 use crate::api::session::{AgentHost, run};
 use crate::mirror::Mirror;
+use meta_harness_core::GitHubRepositoryLookup;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeGitHubState {
@@ -16,21 +16,6 @@ pub struct BridgeGitHubStatus {
     pub login: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeGitHubRepository {
-    pub name_with_owner: String,
-    pub url: String,
-    pub ssh_url: String,
-    pub renamed: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeGitHubRepositoryLookup {
-    pub repository: Option<BridgeGitHubRepository>,
-    pub reason: Option<BridgeReadProblem>,
-    pub detail: Option<String>,
-}
-
 impl AgentHost {
     pub fn github_status(&self) -> Result<BridgeGitHubStatus, String> {
         run(self.host.github_status()).map(Mirror::mirror)
@@ -39,7 +24,7 @@ impl AgentHost {
     pub fn lookup_github_repository(
         &self,
         repository: String,
-    ) -> Result<BridgeGitHubRepositoryLookup, String> {
+    ) -> Result<GitHubRepositoryLookup, String> {
         run(self.host.lookup_repository(&repository)).map(Mirror::mirror)
     }
 }

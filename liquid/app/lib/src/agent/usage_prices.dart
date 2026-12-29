@@ -1,4 +1,5 @@
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 
 enum PriceField(final String label, final bool optional) {
   input('Input', false),
@@ -6,7 +7,7 @@ enum PriceField(final String label, final bool optional) {
   cacheRead('Cache read', true),
   cacheWrite('Cache write', true);
 
-  double? of(BridgeModelPrice price) => switch (this) {
+  double? of(ModelPrice price) => switch (this) {
     input => price.input,
     output => price.output,
     cacheRead => price.cacheRead,
@@ -17,7 +18,7 @@ enum PriceField(final String label, final bool optional) {
 class PriceTarget({
   required final String? host,
   required final String label,
-  required final Map<String, BridgeModelPrice>? prices,
+  required final Map<String, ModelPrice>? prices,
   required final Map<String, String>? aliases,
   final String? unavailable,
 });
@@ -136,9 +137,9 @@ typedef PricePlan = ({
 });
 
 PricePlan priceChanges(PriceTarget target, List<PriceDraft> drafts) {
-  final prices = <BridgeModelPrice>[];
+  final prices = <ModelPrice>[];
   final removedPrices = <String>[];
-  final aliases = <BridgeModelAlias>[];
+  final aliases = <ModelAlias>[];
   final removedAliases = <String>[];
   final errors = <String, String>{};
   for (final draft in drafts) {
@@ -163,7 +164,7 @@ PricePlan priceChanges(PriceTarget target, List<PriceDraft> drafts) {
         errors[draft.id] = 'Map to a different model.';
       } else {
         if (alias != current) {
-          aliases.add(BridgeModelAlias(model: model, countedAs: alias));
+          aliases.add(ModelAlias(model: model, countedAs: alias));
         }
         if (had != null) removedPrices.add(model);
       }
@@ -195,7 +196,7 @@ PricePlan priceChanges(PriceTarget target, List<PriceDraft> drafts) {
           : 'Use non-negative numbers for prices.';
       continue;
     }
-    final next = BridgeModelPrice(
+    final next = ModelPrice(
       model: model,
       input: rates[PriceField.input]!,
       output: rates[PriceField.output]!,

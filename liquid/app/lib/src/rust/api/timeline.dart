@@ -19,7 +19,7 @@ class BridgeBackgroundTask {
   final String? thread;
   final bool awaited;
   final bool needsYou;
-  final PlatformInt64? startedMs;
+  final int? startedMs;
 
   const BridgeBackgroundTask({
     required this.id,
@@ -64,8 +64,8 @@ class BridgeChatEvent {
   final String? title;
   final String? note;
   final String? thread;
-  final PlatformInt64? tokensBefore;
-  final PlatformInt64? tokensAfter;
+  final int? tokensBefore;
+  final int? tokensAfter;
   final List<String> from;
   final String? to;
   final String? source;
@@ -147,8 +147,8 @@ enum BridgeChatEventState {
 }
 
 class BridgeCompactFirst {
-  final PlatformInt64 tokens;
-  final PlatformInt64 fromMs;
+  final int tokens;
+  final int fromMs;
 
   const BridgeCompactFirst({required this.tokens, required this.fromMs});
 
@@ -191,11 +191,11 @@ class BridgeHandoffRequest {
 }
 
 class BridgeLimitPause {
-  final PlatformInt64? resetMs;
+  final int? resetMs;
   final bool schedulable;
-  final PlatformInt64? resumesMs;
+  final int? resumesMs;
   final bool snoozed;
-  final Int64List items;
+  final List<int> items;
 
   const BridgeLimitPause({
     this.resetMs,
@@ -227,8 +227,8 @@ class BridgeLimitPause {
 
 class BridgeMediaSize {
   final String source;
-  final PlatformInt64 width;
-  final PlatformInt64 height;
+  final int width;
+  final int height;
 
   const BridgeMediaSize({
     required this.source,
@@ -298,8 +298,8 @@ class BridgeSetupScript {
 class BridgeSetupStage {
   final BridgeSetupStageKind kind;
   final BridgeSetupStatus status;
-  final PlatformInt64? startedMs;
-  final PlatformInt64? endedMs;
+  final int? startedMs;
+  final int? endedMs;
   final int? percent;
   final String? detail;
   final List<String> tail;
@@ -479,8 +479,8 @@ class BridgeToolUse {
 
 class BridgeWorktreeSetup {
   final BridgeSetupPhase phase;
-  final PlatformInt64? startedMs;
-  final PlatformInt64? endedMs;
+  final int? startedMs;
+  final int? endedMs;
   final String? branch;
   final String? base;
   final String? worktree;

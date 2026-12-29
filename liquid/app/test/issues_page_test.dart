@@ -6,6 +6,7 @@ import 'package:liquid/src/agent/issue_views.dart';
 import 'package:liquid/src/agent/issues_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -17,15 +18,16 @@ const _problem =
 
 final crash = issueOf(number: 7, title: 'Crash on start');
 
-BridgeIssueSummary issueOf({
+IssueSummary issueOf({
   required int number,
   required String title,
   String state = 'open',
   String? host,
   String project = 'project-1',
   String projectTitle = 'acme-api',
-}) => BridgeIssueSummary(
-  reference: BridgeIssueRef(
+}) => IssueSummary(
+  created: '',
+  reference: IssueRef(
     projectId: project,
     tracker: host == null || host == 'github.com' ? 'github' : 'gitlab',
     host: host ?? 'github.com',
@@ -46,43 +48,42 @@ BridgeIssueSummary issueOf({
   comments: 3,
 );
 
-BridgeIssueListing listingOf(List<BridgeIssueSummary> issues) =>
-    BridgeIssueListing(
-      issues: issues,
-      problems: const [],
-      projects: const [
-        BridgeIssueProject(id: 'project-1', title: 'acme-api'),
-        BridgeIssueProject(id: 'project-2', title: 'web'),
-      ],
-      scopes: const [
-        BridgeIssueScope(
-          projectId: 'project-1',
-          tracker: 'github',
-          host: 'github.com',
-          scope: 'owner/repo',
-        ),
-      ],
-      trackers: const [],
-      nextCursors: const [],
-    );
+BridgeIssueListing listingOf(List<IssueSummary> issues) => BridgeIssueListing(
+  issues: issues,
+  problems: const [],
+  projects: const [
+    BridgeIssueProject(id: 'project-1', title: 'acme-api'),
+    BridgeIssueProject(id: 'project-2', title: 'web'),
+  ],
+  scopes: const [
+    IssueScope(
+      projectId: 'project-1',
+      tracker: 'github',
+      host: 'github.com',
+      scope: 'owner/repo',
+    ),
+  ],
+  trackers: const [],
+  nextCursors: const [],
+);
 
 BridgeIssueDetail detailOf({
-  BridgeIssueSummary? summary,
+  IssueSummary? summary,
   String? cursor,
   String body = 'It crashes when the app starts.',
   List<String> added = const [],
-  List<BridgeIssueComment>? comments,
+  List<IssueComment>? comments,
   bool react = false,
   bool audiences = false,
-  List<BridgeReaction>? reactions,
-  List<BridgeReaction> commentReactions = const [],
+  List<Reaction>? reactions,
+  List<Reaction> commentReactions = const [],
 }) => BridgeIssueDetail(
   summary: summary ?? crash,
   body: body,
   comments:
       comments ??
       [
-        BridgeIssueComment(
+        IssueComment(
           id: 'c1',
           author: 'bo',
           body: 'Same here.',
@@ -94,7 +95,7 @@ BridgeIssueDetail detailOf({
   commentsCursor: cursor,
   commentsUnavailable: false,
   events: const [
-    BridgeIssueEvent(
+    IssueEvent(
       id: 'e1',
       kind: 'labeled',
       actor: 'ana',
@@ -103,7 +104,7 @@ BridgeIssueDetail detailOf({
     ),
   ],
   linked: const [
-    BridgeIssueLinkedPullRequest(
+    IssueLinkedPullRequest(
       repository: 'owner/repo',
       number: 9,
       title: 'Fix the crash',
@@ -188,7 +189,7 @@ void main() {
 
   const olderComments = BridgeIssueCommentPage(
     comments: [
-      BridgeIssueComment(
+      IssueComment(
         id: 'c0',
         author: 'cy',
         body: 'First report.',
@@ -285,7 +286,7 @@ void main() {
     git
       ..issueDetail = detailOf()
       ..issueThreadList = [
-        const BridgeIssueThread(
+        const IssueThread(
           id: 'thread-1',
           projectId: 'project-1',
           title: 'Fix the crash',
@@ -442,7 +443,7 @@ void main() {
   });
 
   BridgeIssueListing pagedOf(
-    List<BridgeIssueSummary> issues, {
+    List<IssueSummary> issues, {
     Map<String, String> next = const {},
   }) => BridgeIssueListing(
     issues: issues,
@@ -450,19 +451,19 @@ void main() {
     projects: listingOf(const []).projects,
     scopes: const [],
     trackers: const [
-      BridgeIssueTracker(
+      IssueTracker(
         tracker: 'github',
         host: 'github.com',
         projects: 1,
         configured: true,
       ),
-      BridgeIssueTracker(
+      IssueTracker(
         tracker: 'gitlab',
         host: 'gitlab.com',
         projects: 2,
         configured: true,
       ),
-      BridgeIssueTracker(
+      IssueTracker(
         tracker: 'linear',
         host: 'linear.app',
         projects: 0,
@@ -629,7 +630,7 @@ void main() {
       detail: detailOf(
         react: true,
         reactions: const [
-          BridgeReaction(
+          Reaction(
             content: 'heart',
             count: 4,
             actors: ['ana', 'bo', 'cy'],
@@ -637,12 +638,7 @@ void main() {
           ),
         ],
         commentReactions: const [
-          BridgeReaction(
-            content: 'eyes',
-            count: 1,
-            actors: ['dee'],
-            mine: true,
-          ),
+          Reaction(content: 'eyes', count: 1, actors: ['dee'], mine: true),
         ],
       ),
     );
@@ -673,7 +669,7 @@ void main() {
       tester,
       detail: detailOf(
         comments: const [
-          BridgeIssueComment(
+          IssueComment(
             id: 'c1',
             author: 'bo',
             body: 'Same here.',
@@ -741,7 +737,7 @@ void main() {
     await tap(tester, find.text('Crash on start'));
     expectNone(find.byKey(const Key('issue linked threads')));
     git.issueThreadList = [
-      const BridgeIssueThread(
+      const IssueThread(
         id: 'thread-1',
         projectId: 'project-1',
         title: 'Fix the crash',
@@ -770,7 +766,7 @@ void main() {
         ..issueDetail = detailOf()
         ..issueThreadList = [
           for (final id in ['thread-1', 'thread-2'])
-            BridgeIssueThread(
+            IssueThread(
               id: id,
               projectId: 'project-1',
               title: 'Linked $id',
@@ -829,7 +825,7 @@ void main() {
     git
       ..issueDetail = detailOf()
       ..issueThreadList = [
-        const BridgeIssueThread(
+        const IssueThread(
           id: 'thread-2',
           projectId: 'project-1',
           title: 'Older try',
@@ -914,7 +910,7 @@ void main() {
         projects: listing.projects,
         scopes: [
           ...listing.scopes,
-          const BridgeIssueScope(
+          const IssueScope(
             projectId: 'project-2',
             tracker: 'github',
             host: 'github.com',
@@ -1195,7 +1191,7 @@ void main() {
   testWidgets('a comment pushed off the first page stays in Activity after '
       'a refresh, and picking a view cancels a pending search', (tester) async {
     final git = await pumpPage(tester, listing: listingOf([crash]));
-    BridgeIssueComment comment(String id, String body) => BridgeIssueComment(
+    IssueComment comment(String id, String body) => IssueComment(
       id: id,
       author: 'bo',
       body: body,

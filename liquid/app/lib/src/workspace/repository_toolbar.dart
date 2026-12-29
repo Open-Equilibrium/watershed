@@ -4,8 +4,8 @@ import '../agent/pull_request_checks.dart' show reviewDecisions;
 import '../agent/pull_request_order.dart';
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/git.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -23,7 +23,7 @@ typedef FilterSection = ({
 });
 
 List<FilterSection> filtersOf(BridgeSourceList kind, List<RepositoryRow> rows) {
-  List<String> loaded(List<String> Function(BridgeIssueSummary issue) of) {
+  List<String> loaded(List<String> Function(IssueSummary issue) of) {
     final values = <String>{
       for (final row in rows)
         if (row case IssueRow(:final summary)) ...of(summary),

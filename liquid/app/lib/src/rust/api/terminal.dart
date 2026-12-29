@@ -14,10 +14,10 @@ class BridgeTerminalEvent {
   final BridgeTerminalKind kind;
   final String text;
   final String status;
-  final PlatformInt64? historySequenceState;
-  final PlatformInt64? cols;
-  final PlatformInt64? rows;
-  final PlatformInt64? exitCode;
+  final int? historySequenceState;
+  final int? cols;
+  final int? rows;
+  final int? exitCode;
   final bool hasRunningSubprocess;
 
   const BridgeTerminalEvent({

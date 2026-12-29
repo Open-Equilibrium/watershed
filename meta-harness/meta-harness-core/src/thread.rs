@@ -504,9 +504,9 @@ impl Thread {
         &self,
         text: &str,
         steer: bool,
-        outgoing: Outgoing,
+        outgoing: &Outgoing,
     ) -> Result<(), String> {
-        let (text, context) = crate::composer::message(text, &outgoing)?;
+        let (text, context) = crate::composer::message(text, outgoing)?;
         let mut compacting = false;
         let dispatch = if outgoing.fresh {
             Dispatch::Fresh

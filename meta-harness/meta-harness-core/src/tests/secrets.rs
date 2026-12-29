@@ -65,7 +65,7 @@ fn a_pairing_shows_its_credentials_in_no_debug_output() {
 async fn a_secret_answer_reaches_t3_as_its_own_client_sends_it_and_shows_in_no_error() {
     let value = "fake-secret-value";
     let call = ThreadCall::AnswerSecret {
-        request: "s1".to_owned(),
+        request: id("s1"),
         values: values(&[("", value)]),
     };
     assert!(!format!("{call:?}").contains(value), "{call:?}");
@@ -81,7 +81,7 @@ async fn a_secret_answer_reaches_t3_as_its_own_client_sends_it_and_shows_in_no_e
     })
     .await;
     let answer = async |item: &str, pairs: &[(&str, &str)]| {
-        thread.answer_secret(&id(item), values(pairs)).await
+        thread.answer_secret(&id(item), &values(pairs)).await
     };
     let quoted = "fake \"secret\" \\ token";
     for (item, pairs) in [

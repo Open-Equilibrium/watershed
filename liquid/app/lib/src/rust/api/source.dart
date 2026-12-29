@@ -37,8 +37,8 @@ class BridgeColumn {
 class BridgeFileEntry {
   final String name;
   final bool folder;
-  final BigInt size;
-  final PlatformInt64? modified;
+  final int size;
+  final int? modified;
 
   const BridgeFileEntry({
     required this.name,
@@ -131,8 +131,8 @@ class BridgeSourceFile {
   final BridgeRead read;
   final String name;
   final String path;
-  final BigInt size;
-  final PlatformInt64? modified;
+  final int size;
+  final int? modified;
   final BridgeFileView shown;
   final List<BridgeColumn> columns;
   final List<List<String>> rows;

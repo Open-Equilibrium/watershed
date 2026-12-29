@@ -15,19 +15,7 @@ async fn service_lifetime_protects_the_home_clients_and_process_tree() {
             .await
             .is_err()
     );
-    use tokio_tungstenite::tungstenite::{Error, http::StatusCode};
-    let cases: [&[(&str, &str)]; 2] = [&[], &[("meta-harness-api", "1")]];
-    for headers in cases {
-        let request = upgrade(&service.url, &service.token, headers);
-        let refused = match tokio_tungstenite::connect_async(request).await {
-            Err(Error::Http(response)) => response,
-            Ok(_) => panic!("the service admits a client with {headers:?}"),
-            Err(other) => panic!("{other}"),
-        };
-        assert_eq!(refused.status(), StatusCode::UPGRADE_REQUIRED);
-        let version = meta_harness_core::api::API_VERSION.to_string();
-        assert_eq!(refused.headers()["meta-harness-api"], version.as_str());
-    }
+    assert_version_checked(&service.url, &service.token).await;
     let client = remote::Host::connect(&home, "test").await.unwrap();
     assert_eq!(client.status().await.unwrap().t3_version, t3_version());
     let second = Service::start(service_config(&home)).await;

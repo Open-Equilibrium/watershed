@@ -123,7 +123,7 @@ async fn missing_tab_closes(thread: &remote::Thread) {
     };
     for files in [vec![file], Vec::new()] {
         let gone = thread
-            .browser_upload("missing-tab", "missing", files)
+            .browser_upload("missing-tab", "missing", &files)
             .await
             .unwrap_err();
         assert!(gone.contains("no longer open"), "{gone}");

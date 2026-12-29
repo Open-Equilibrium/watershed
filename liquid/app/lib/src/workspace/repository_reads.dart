@@ -2,6 +2,7 @@ import '../agent/checkout_pull_request.dart' show StartPlace;
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 
@@ -23,7 +24,7 @@ abstract interface class RepositoryReads() {
     String? environment,
   );
 
-  Future<BridgeGitHubRepositoryLookup> lookup(
+  Future<GitHubRepositoryLookup> lookup(
     BridgeSourceRepository repository,
     String? environment,
   );
@@ -74,13 +75,13 @@ class SessionRepositoryReads(final SessionState _session)
   }
 
   @override
-  Future<BridgeGitHubRepositoryLookup> lookup(
+  Future<GitHubRepositoryLookup> lookup(
     BridgeSourceRepository repository,
     String? environment,
   ) async {
     final host = _host(environment);
     if (host == null) {
-      return const BridgeGitHubRepositoryLookup(reason: .unreachable);
+      return const GitHubRepositoryLookup(reason: .unreachable);
     }
     try {
       return await _session.lookupRepositoryOf(
@@ -88,7 +89,7 @@ class SessionRepositoryReads(final SessionState _session)
         '${repository.owner}/${repository.name}',
       );
     } on Object catch (error) {
-      return BridgeGitHubRepositoryLookup(reason: .other, detail: '$error');
+      return GitHubRepositoryLookup(reason: .other, detail: '$error');
     }
   }
 

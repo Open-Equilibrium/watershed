@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-typedef FolderReader = Future<List<BridgePathEntry>> Function(String folder);
+typedef FolderReader = Future<List<FileEntry>> Function(String folder);
 
 String _name(String path, String project) =>
     path.isEmpty ? project : path.substring(path.lastIndexOf('/') + 1);
@@ -88,7 +88,7 @@ class const _FolderMenu({
 class _FolderMenuState() extends State<_FolderMenu> {
   final _changed = ValueNotifier(0);
   late String _folder = widget.root;
-  List<BridgePathEntry>? _entries;
+  List<FileEntry>? _entries;
   var _failed = false;
 
   @override

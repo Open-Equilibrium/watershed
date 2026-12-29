@@ -92,7 +92,7 @@ class BridgePreviewColumn {
 
 class BridgePreviewTable {
   final String name;
-  final PlatformInt64 fields;
+  final int fields;
   final List<String> links;
 
   const BridgePreviewTable({
@@ -184,10 +184,10 @@ class BridgeTemplateChoice {
   final String name;
   final String icon;
   final bool app;
-  final PlatformInt64 rows;
+  final int rows;
   final bool own;
   final bool always;
-  final PlatformInt64 elsewhere;
+  final int elsewhere;
   final String? under;
 
   const BridgeTemplateChoice({

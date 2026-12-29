@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'pull_request_order.dart';
 
 enum LinkedSort(final String label) {
@@ -10,25 +10,25 @@ enum LinkedSort(final String label) {
   number('Number'),
 }
 
-typedef LinkedLine = ({BridgeLinkedPullRequest link, int depth, int stack});
+typedef LinkedLine = ({LinkedPullRequest link, int depth, int stack});
 
 typedef LinkedChain = List<LinkedLine>;
 
-String repositoryKey(BridgePullRequestKey key) =>
+String repositoryKey(PullRequestKey key) =>
     '${key.host}/${key.repository}'.toLowerCase();
 
-String _branch(BridgeLinkedPullRequest link, String name) =>
+String _branch(LinkedPullRequest link, String name) =>
     '${repositoryKey(link.key)}:$name';
 
-List<LinkedChain> linkedChains(List<BridgeLinkedPullRequest> links) {
-  final heads = <String, BridgeLinkedPullRequest?>{};
+List<LinkedChain> linkedChains(List<LinkedPullRequest> links) {
+  final heads = <String, LinkedPullRequest?>{};
   for (final link in links) {
     if (!link.read) continue;
     final head = _branch(link, link.pullRequest.head);
     heads[head] = heads.containsKey(head) ? null : link;
   }
-  final above = <BridgeLinkedPullRequest, List<BridgeLinkedPullRequest>>{};
-  final bases = <BridgeLinkedPullRequest>[];
+  final above = <LinkedPullRequest, List<LinkedPullRequest>>{};
+  final bases = <LinkedPullRequest>[];
   for (final link in links) {
     final below = link.read
         ? heads[_branch(link, link.pullRequest.base)]
@@ -39,9 +39,9 @@ List<LinkedChain> linkedChains(List<BridgeLinkedPullRequest> links) {
       (above[below] ??= []).add(link);
     }
   }
-  final placed = <BridgeLinkedPullRequest>{};
-  LinkedChain chainFrom(BridgeLinkedPullRequest base) {
-    final layers = <(BridgeLinkedPullRequest, int)>[];
+  final placed = <LinkedPullRequest>{};
+  LinkedChain chainFrom(LinkedPullRequest base) {
+    final layers = <(LinkedPullRequest, int)>[];
     final pending = [(base, 0)];
     while (pending.isNotEmpty) {
       final (link, depth) = pending.removeLast();

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::git::text;
+use crate::git::{optional, text};
 use crate::host::each;
 use crate::t3::millis;
 use crate::thread_state::{self, Asks};
@@ -48,11 +48,7 @@ pub(crate) fn of(thread: &Value) -> Signals {
     Signals {
         child: child(thread),
         side_chat_of: (thread["lineage"]["sideChat"] == true)
-            .then(|| {
-                thread["lineage"]["parentThreadId"]
-                    .as_str()
-                    .map(str::to_owned)
-            })
+            .then(|| optional(&thread["lineage"]["parentThreadId"]))
             .flatten(),
         provider_subagent: thread["lineage"]["relationshipToParent"] == "subagent"
             && thread["lineage"]["sideChat"] != true
@@ -72,11 +68,7 @@ pub(crate) fn of(thread: &Value) -> Signals {
             .unwrap_or(u32::MAX),
         terminals: 0,
         request: own
-            .then(|| {
-                thread["pendingRuntimeRequest"]["id"]
-                    .as_str()
-                    .map(str::to_owned)
-            })
+            .then(|| optional(&thread["pendingRuntimeRequest"]["id"]))
             .flatten(),
         run: thread["latestRunId"].as_str().map(str::to_owned),
         failed_run: thread["status"] == "failed",

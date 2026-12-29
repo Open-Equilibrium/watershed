@@ -104,7 +104,7 @@ fn liquids_skills_on_a_linked_host_name_the_liq_of_that_host() {
         name: tables.into(),
         files: Some(files),
     };
-    let number = run(here.host.propose("Edited", vec![change])).unwrap();
+    let number = run(here.host.propose("Edited", &[change])).unwrap();
     run(here.host.approve(number)).unwrap();
     there.bring_configuration(&here, &changes()).unwrap();
     let moved = skills(&liq)[1].files[0].text.clone() + &beside;

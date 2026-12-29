@@ -1,5 +1,8 @@
 use flutter_rust_bridge::frb;
-use meta_harness_core::default_snooze_presets;
+use meta_harness_core::{
+    BranchNamingMode, DefaultMergeMethod, KeepWhen, SnoozeDay, WorktreeSubmodules, WritingMode,
+    default_snooze_presets,
+};
 
 use crate::mirror::Mirror;
 
@@ -10,7 +13,7 @@ pub struct BridgeHostSettings {
     pub settle_after_days: Option<u32>,
     pub keep_pull_requests: bool,
     pub start_from_remote: bool,
-    pub writing_mode: BridgeWritingMode,
+    pub writing_mode: WritingMode,
     pub custom_instructions: String,
     pub follow_templates: bool,
     pub snooze_presets: Vec<BridgeSnoozePreset>,
@@ -20,11 +23,11 @@ pub struct BridgeHostSettings {
     pub ghq_clone_layout: bool,
     pub thread_title_instructions: String,
     pub worktrees_directory: String,
-    pub worktree_submodules: BridgeWorktreeSubmodules,
-    pub branch_naming_mode: BridgeBranchNamingMode,
+    pub worktree_submodules: WorktreeSubmodules,
+    pub branch_naming_mode: BranchNamingMode,
     pub branch_name_prefix: String,
     pub branch_name_instructions: String,
-    pub worktree_keep_when: BridgeKeepWhen,
+    pub worktree_keep_when: KeepWhen,
     pub worktree_after: BridgeRetention,
     pub worktree_settled_after: BridgeRetention,
     pub worktree_on_delete: bool,
@@ -34,43 +37,13 @@ pub struct BridgeHostSettings {
     pub workflows: bool,
     #[frb(default = false)]
     pub auto_update_providers: bool,
-    pub merge_method: BridgeDefaultMergeMethod,
+    pub merge_method: DefaultMergeMethod,
     pub remove_agent_credits: bool,
     pub git_fetch_seconds: u32,
     pub continue_after_restarts: bool,
     pub keep_awake: bool,
     #[frb(default = false)]
     pub suggest_prompts: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeDefaultMergeMethod {
-    LastSelected,
-    Merge,
-    Squash,
-    Rebase,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeWorktreeSubmodules {
-    Inherit,
-    Recursive,
-    TopLevel,
-    Skip,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeBranchNamingMode {
-    Static,
-    Semantic,
-    Custom,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeKeepWhen {
-    AnyLocalFiles,
-    UncommittedChanges,
-    TrackedChanges,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +56,7 @@ pub struct BridgeRetention {
 pub struct BridgeSnoozePreset {
     pub kind: BridgeSnoozeKind,
     pub minutes: u32,
-    pub day: BridgeSnoozeDay,
+    pub day: SnoozeDay,
     pub time: String,
 }
 
@@ -91,26 +64,6 @@ pub struct BridgeSnoozePreset {
 pub enum BridgeSnoozeKind {
     After,
     At,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSnoozeDay {
-    Today,
-    Tomorrow,
-    Monday,
-    Tuesday,
-    Wednesday,
-    Thursday,
-    Friday,
-    Saturday,
-    Sunday,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeWritingMode {
-    RepoConventions,
-    ConventionalCommits,
-    Custom,
 }
 
 #[frb]
@@ -122,7 +75,7 @@ pub struct BridgeHostSettingsPatch {
     pub settle_after_off: bool,
     pub keep_pull_requests: Option<bool>,
     pub start_from_remote: Option<bool>,
-    pub writing_mode: Option<BridgeWritingMode>,
+    pub writing_mode: Option<WritingMode>,
     pub custom_instructions: Option<String>,
     pub follow_templates: Option<bool>,
     pub snooze_presets: Option<Vec<BridgeSnoozePreset>>,
@@ -132,11 +85,11 @@ pub struct BridgeHostSettingsPatch {
     pub ghq_clone_layout: Option<bool>,
     pub thread_title_instructions: Option<String>,
     pub worktrees_directory: Option<String>,
-    pub worktree_submodules: Option<BridgeWorktreeSubmodules>,
-    pub branch_naming_mode: Option<BridgeBranchNamingMode>,
+    pub worktree_submodules: Option<WorktreeSubmodules>,
+    pub branch_naming_mode: Option<BranchNamingMode>,
     pub branch_name_prefix: Option<String>,
     pub branch_name_instructions: Option<String>,
-    pub worktree_keep_when: Option<BridgeKeepWhen>,
+    pub worktree_keep_when: Option<KeepWhen>,
     pub worktree_after: Option<BridgeRetention>,
     pub worktree_settled_after: Option<BridgeRetention>,
     pub worktree_on_delete: Option<bool>,
@@ -144,7 +97,7 @@ pub struct BridgeHostSettingsPatch {
     pub worktree_unchanged: Option<bool>,
     pub workflows: Option<bool>,
     pub auto_update_providers: Option<bool>,
-    pub merge_method: Option<BridgeDefaultMergeMethod>,
+    pub merge_method: Option<DefaultMergeMethod>,
     pub remove_agent_credits: Option<bool>,
     pub git_fetch_seconds: Option<u32>,
     pub continue_after_restarts: Option<bool>,

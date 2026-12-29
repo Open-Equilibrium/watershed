@@ -14,6 +14,7 @@ import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -21,7 +22,7 @@ import 'fake_backend.dart';
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
 
-const _pr = BridgeBranchPullRequest(
+const _pr = BranchPullRequest(
   number: 7,
   title: 'Add a feature',
   url: 'https://github.com/o/r/pull/7',
@@ -35,8 +36,9 @@ final aFile = pullFileOf(
   '@@ -1,2 +1,3 @@\n-old\n+new\n+more\n keep\n',
 );
 
-BridgeThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
-    BridgeThreadComment(
+ThreadComment commentOf(String id, String body, {bool canEdit = false}) =>
+    ThreadComment(
+      reactions: const [],
       id: id,
       author: 'ann',
       body: body,
@@ -52,7 +54,7 @@ BridgeReviewThread threadOf(
   String? more,
   bool resolved = false,
   bool canEdit = false,
-  List<BridgeThreadComment> others = const [],
+  List<ThreadComment> others = const [],
 }) => BridgeReviewThread(
   id: id,
   key: path,
@@ -93,7 +95,7 @@ void main() {
   Future<FakeGit> pump(
     WidgetTester tester, {
     List<BridgePullRequestFile> files = const [],
-    List<BridgeTimelineEvent> timeline = const [],
+    List<TimelineEvent> timeline = const [],
     BridgePullRequestDetail? detail,
     List<BridgeReviewThread> threads = const [],
     List<BridgeFileViewed> viewed = const [],
@@ -206,7 +208,8 @@ void main() {
       threads: [threadOf('t1', path: 'src/b.rs', line: 2)],
       diff: const DiffSettings(hideWhitespace: true),
       timeline: const [
-        BridgeTimelineEvent(
+        TimelineEvent(
+          reactions: [],
           oid: 'c1',
           at: '2026-11-30T08:00:00.000Z',
           kind: 'commit',
@@ -401,7 +404,7 @@ void main() {
     git = await pump(
       tester,
       detail: pullRequestDetailOf(
-        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
       ),
     );
     await chooseMore(tester, 'Fix findings in a thread');
@@ -417,7 +420,7 @@ void main() {
     final git = await pump(
       tester,
       detail: pullRequestDetailOf(
-        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
       ),
     );
     final gate = git.worktreeGate = Completer<void>();
@@ -563,7 +566,8 @@ void main() {
       files: [aFile],
       git: FakeGit()..guide = guide,
       timeline: const [
-        BridgeTimelineEvent(
+        TimelineEvent(
+          reactions: [],
           oid: 'c1',
           at: '2026-11-30T08:00:00.000Z',
           kind: 'commit',
@@ -681,14 +685,16 @@ void main() {
     await pump(
       tester,
       timeline: const [
-        BridgeTimelineEvent(
+        TimelineEvent(
+          reactions: [],
           at: '2026-11-30T08:00:00.000Z',
           kind: 'commit',
           author: 'bo',
           text: 'Fix tests',
           state: null,
         ),
-        BridgeTimelineEvent(
+        TimelineEvent(
+          reactions: [],
           at: '2026-12-01T10:00:00.000Z',
           kind: 'comment',
           author: 'ann',
@@ -1010,7 +1016,7 @@ void main() {
       ..changedFiles = [pullFileOf('other.rs')]
       ..change(
         gitStatusOf(
-          pullRequest: const BridgeBranchPullRequest(
+          pullRequest: const BranchPullRequest(
             number: 8,
             title: 'Another',
             url: 'https://github.com/o/r/pull/8',

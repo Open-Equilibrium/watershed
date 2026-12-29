@@ -156,9 +156,9 @@ class BridgeDiffSource {
 
 class BridgeEvent {
   final BridgeEventKind kind;
-  final PlatformInt64 sequence;
-  final PlatformInt64? turn;
-  final PlatformInt64? place;
+  final int sequence;
+  final int? turn;
+  final int? place;
   final BridgeItem? item;
   final String? text;
   final BridgeUsage? usage;
@@ -246,8 +246,8 @@ class BridgeFileChange {
   final String? previousPath;
   final String shown;
   final BridgeChangeStatus status;
-  final PlatformInt64 added;
-  final PlatformInt64 removed;
+  final int added;
+  final int removed;
 
   const BridgeFileChange({
     required this.path,
@@ -301,7 +301,7 @@ class BridgeFilePatch {
 class BridgeHtmlRender {
   final String attachmentId;
   final String title;
-  final PlatformInt64 height;
+  final int height;
   final List<BridgeRenderHeight> heights;
 
   const BridgeHtmlRender({
@@ -330,7 +330,7 @@ class BridgeHtmlRender {
 }
 
 class BridgeItem {
-  final PlatformInt64 id;
+  final int id;
   final BridgeItemKind kind;
   final String? tool;
   final String? target;
@@ -340,8 +340,8 @@ class BridgeItem {
   final bool declined;
   final String? requestId;
   final String? messageId;
-  final PlatformInt64? durationMs;
-  final PlatformInt64? atMs;
+  final int? durationMs;
+  final int? atMs;
   final BridgeToolUse? used;
   final BridgeChatEvent? event;
   final List<BridgeAttachment> files;
@@ -462,7 +462,7 @@ enum BridgeItemKind {
 class BridgeMcpSignIn {
   final String server;
   final bool requested;
-  final PlatformInt64? atMs;
+  final int? atMs;
 
   const BridgeMcpSignIn({
     required this.server,
@@ -529,8 +529,8 @@ class BridgeQuestion {
 }
 
 class BridgeRenderHeight {
-  final PlatformInt64 width;
-  final PlatformInt64 height;
+  final int width;
+  final int height;
 
   const BridgeRenderHeight({required this.width, required this.height});
 
@@ -548,7 +548,7 @@ class BridgeRenderHeight {
 
 class BridgeRequest {
   final String id;
-  final PlatformInt64 turn;
+  final int turn;
   final BridgeApproval? approval;
   final List<BridgeQuestion> questions;
   final BridgeSecretRequest? secret;
@@ -708,11 +708,11 @@ class BridgeTurnDiff {
 }
 
 class BridgeUsage {
-  final PlatformInt64 input;
-  final PlatformInt64 output;
-  final PlatformInt64 cacheRead;
-  final PlatformInt64 cacheWrite;
-  final PlatformInt64 reasoning;
+  final int input;
+  final int output;
+  final int cacheRead;
+  final int cacheWrite;
+  final int reasoning;
 
   const BridgeUsage({
     required this.input,

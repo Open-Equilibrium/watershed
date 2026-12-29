@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/host_notices.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../text.dart';
 import 'backend.dart';
 import 'update_rows.dart';
@@ -12,9 +13,7 @@ typedef AskedUpdate = ({String? address, String instance});
 class HostNotices() {
   final pressures = ValueNotifier<Map<String?, BridgeHostPressure>>(const {});
   final updates = ValueNotifier<HostUpdates>(const {});
-  final providers = ValueNotifier<Map<String?, List<BridgeProviderLabel>>>(
-    const {},
-  );
+  final providers = ValueNotifier<Map<String?, List<ProviderLabel>>>(const {});
   final dismissed = ValueNotifier<Set<UpdateKey>>(const {});
   final asked = ValueNotifier<Map<AskedUpdate, String?>>(const {});
   final _met = <String?>{};
@@ -25,19 +24,15 @@ class HostNotices() {
     for (final address in updates.value.keys) address: updatesAt(address),
   };
 
-  List<BridgeProviderUpdate> updatesAt(String? address) => [
-    for (final update
-        in updates.value[address] ?? const <BridgeProviderUpdate>[])
+  List<ProviderUpdate> updatesAt(String? address) => [
+    for (final update in updates.value[address] ?? const <ProviderUpdate>[])
       _withAsked((address: address, instance: update.instance), update),
   ];
 
-  BridgeProviderUpdate _withAsked(
-    AskedUpdate key,
-    BridgeProviderUpdate update,
-  ) {
+  ProviderUpdate _withAsked(AskedUpdate key, ProviderUpdate update) {
     if (updateActive(update) || !asked.value.containsKey(key)) return update;
     final refusal = asked.value[key];
-    return BridgeProviderUpdate(
+    return ProviderUpdate(
       instance: update.instance,
       driver: update.driver,
       name: update.name,
@@ -115,15 +110,14 @@ class HostNotices() {
         if (!refused.contains((address: key.address, instance: key.instance)))
           key,
       for (final (:address, :instance) in refused)
-        for (final update
-            in updates.value[address] ?? const <BridgeProviderUpdate>[])
+        for (final update in updates.value[address] ?? const <ProviderUpdate>[])
           if (update.instance == instance && updateEnded(update))
             updateKey(address, update),
     };
   }
 
-  void _hostAnswered(String? address, List<BridgeProviderUpdate> next) {
-    BridgeProviderUpdate? of(List<BridgeProviderUpdate>? all, String instance) {
+  void _hostAnswered(String? address, List<ProviderUpdate> next) {
+    ProviderUpdate? of(List<ProviderUpdate>? all, String instance) {
       return all?.where((update) => update.instance == instance).firstOrNull;
     }
 

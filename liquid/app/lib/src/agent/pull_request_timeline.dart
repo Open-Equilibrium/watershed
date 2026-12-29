@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -10,7 +10,7 @@ import 'reactions.dart';
 
 class const PullRequestTimeline({
   super.key,
-  required final List<BridgeTimelineEvent> events,
+  required final List<TimelineEvent> events,
   final Future<bool> Function(String subject, String content, bool reacted)?
   onReact,
 }) extends StatelessWidget {
@@ -33,7 +33,7 @@ class const PullRequestTimeline({
 }
 
 class const _EventRow({
-  required final BridgeTimelineEvent event,
+  required final TimelineEvent event,
   required final Future<bool> Function(
     String subject,
     String content,
@@ -81,7 +81,7 @@ class const _EventRow({
                 if (event.id case final id?)
                   ReactionBar(
                     key: ValueKey(id),
-                    reactions: event.reactions ?? const [],
+                    reactions: event.reactions,
                     onReact: onReact == null
                         ? null
                         : (content, reacted) => onReact!(id, content, reacted),

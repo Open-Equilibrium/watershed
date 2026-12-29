@@ -563,7 +563,7 @@ async fn a_routine_carried_paused_is_listed_as_changed_where_it_arrives() {
         paused: vec![1],
         ..carried("# news-bot\nKeep the news page current.")
     };
-    carrier.adopt_agent(&id, carry).await.unwrap();
+    carrier.adopt_agent(&id, &carry).await.unwrap();
     are(b, &[("Morning", true), ("Paused", false)]).await;
     let kind = AgentChangeKind::RoutineChanged;
     assert_eq!(changed(b).await, [(kind, "Paused".to_owned(), false)]);

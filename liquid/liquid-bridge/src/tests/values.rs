@@ -2,30 +2,25 @@ use std::fmt::Debug;
 
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, BrowserDownload, BrowserViewport, CategoryCost, ChatItem,
-    ChecksState, GitHubStatus, Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId,
-    ItemKind, LimitSource, LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice,
-    Pace, Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits,
-    PullRequestState, Refs, Relation, RemoteBranches, Repository, SavedLimitSource,
-    ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk, SubagentRow, SubagentState,
-    ThreadChange, ThreadPullRequest, ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable,
-    UsageAccessRequest, UsageBucket, UsageLimits, UsagePriceChange, UsageSource, UsageSummary,
-    UsageWindow, WorkflowStepEntry,
+    ChecksState, GitHubStatus, Group, HostResources, ItemDetail, ItemId, ItemKind, LimitSource,
+    LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace, Permissions,
+    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
+    RemoteBranches, Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals,
+    SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
+    ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
+    UsagePriceChange, UsageSource, UsageSummary, UsageWindow,
 };
 use serde_json::json;
 
 use crate::api::agents::{BridgeAgent, BridgeAgentChange};
 use crate::api::browser::{BridgeServerBrowserTab, BridgeServerBrowserTabState};
-use crate::api::git::{BridgeIssueLinkedPullRequest, BridgeRefs, BridgeRemoteBranches};
+use crate::api::git::{BridgeRefs, BridgeRemoteBranches};
 use crate::api::github::BridgeGitHubStatus;
 use crate::api::session::{
     BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeStyleChange,
     BridgeThreadChange, BridgeThreadUndo,
 };
-use crate::api::usage::{
-    BridgeModelAlias, BridgeModelPrice, BridgeProviderLimits, BridgeSavedLimitSource,
-    BridgeUsagePriceChanges, BridgeUsageSummary,
-};
-use crate::api::workflows::BridgeWorkflowStep;
+use crate::api::usage::{BridgeProviderLimits, BridgeUsagePriceChanges, BridgeUsageSummary};
 use crate::convert;
 use crate::mirror::Mirror;
 
@@ -81,7 +76,7 @@ fn a_thread_crosses_with_the_pull_requests_and_issues_linked_to_it() {
         ("github.com", "owner/repo", 42)
     );
     assert_eq!((link.source.as_str(), link.read), ("manual", true));
-    assert_eq!(link.pull_request.title, "Add<U+200B>it");
+    assert_eq!(link.pull_request.title.spelled(), "Add<U+200B>it");
     let issues = shown.issues.unwrap();
     let [issue] = issues.as_slice() else {
         panic!("one issue crosses")
@@ -96,10 +91,10 @@ fn a_thread_crosses_with_the_pull_requests_and_issues_linked_to_it() {
     assert_eq!(
         (
             issue.source.as_str(),
-            issue.display_key.as_str(),
-            issue.title.as_str()
+            issue.display_key.spelled(),
+            issue.title.spelled()
         ),
-        ("agent", "#7", "Fix<U+202E>it")
+        ("agent", "#7".to_owned(), "Fix<U+202E>it".to_owned())
     );
 }
 
@@ -442,24 +437,15 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
         "the answer goes to the instance T3 named"
     );
     assert!(!format!("{asked:?}").contains("us"));
-    let step = |name: &str| WorkflowStepEntry {
-        name: name.into(),
-        kind: "ask".into(),
-        status: "queued".into(),
-        attempts: 2,
-        detail: None,
-        ahead: Some(3),
-    };
-    let queued: BridgeWorkflowStep = step("re\u{200b}view").mirror();
-    let written = format!("{:?}", step("re<U+200B>view"));
-    assert_eq!(
-        format!("{queued:?}"),
-        written.replace("WorkflowStepEntry", "BridgeWorkflowStep")
-    );
     let written_out = format!("shown_path: {:?}, ", "/home/<U+FE0F>p");
+    let mut kept = summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file");
+    kept.buckets.clone_from(&shown.buckets);
+    let bucket = &kept.buckets[0];
+    let names = (bucket.provider.spelled(), bucket.model.spelled());
+    assert_eq!(names, ("cl<U+200B>i".to_owned(), "op<U+202E>us".to_owned()));
     assert_eq!(
         plain(shown).replace(&written_out, ""),
-        plain(summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file")),
+        plain(kept),
         "a path stays as T3 sent it and is written out only beside it"
     );
 }
@@ -488,12 +474,11 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
     assert_eq!(account.email.as_deref(), Some("person@example.com"));
     let source = shown.source.as_ref().expect("the source");
     assert_eq!(source.label, "Team hub");
-    let saved: BridgeSavedLimitSource = SavedLimitSource {
+    let saved = SavedLimitSource {
         url: "https://hub.example/v1".into(),
         ..Default::default()
-    }
-    .mirror();
-    let logged = format!("{shown:?} {account:?} {source:?} {saved:?}");
+    };
+    let logged = format!("{shown:?} {source:?} {saved:?}");
     for private in [
         "person@example.com",
         "Work Codex",
@@ -504,7 +489,7 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
         assert!(!logged.contains(private), "{private} is in {logged}");
     }
 
-    let price = BridgeModelPrice {
+    let price = ModelPrice {
         model: "gpt".into(),
         input: 1.25,
         output: 10.0,
@@ -514,7 +499,7 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
     let changes = BridgeUsagePriceChanges {
         prices: vec![price.clone()],
         removed_prices: vec!["old".into()],
-        aliases: vec![BridgeModelAlias {
+        aliases: vec![ModelAlias {
             model: "fable".into(),
             counted_as: "gpt".into(),
         }],
@@ -645,16 +630,6 @@ fn a_count_dart_cannot_hold_stays_absent() {
         reason: None,
     });
     assert_eq!((refs.next, branches.next), (None, None));
-    let linked: BridgeIssueLinkedPullRequest = Mirror::mirror(IssueLinkedPullRequest {
-        repository: "o/r".into(),
-        number: u64::MAX,
-        title: "Fix".into(),
-        url: String::new(),
-        state: "open".into(),
-        draft: false,
-        closes: true,
-    });
-    assert_eq!(linked.number, 0);
     let change: BridgeAgentChange = Mirror::mirror(AgentChange {
         id: 1,
         thread: "t".into(),

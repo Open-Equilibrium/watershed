@@ -174,7 +174,7 @@ impl AgentHost {
             .collect();
         let number = run(self.host.propose(
             "Configuration brought along with a session move (ADR-0308)",
-            changes,
+            &changes,
         ))?;
         run(self.host.approve(number)).map(drop)
     }

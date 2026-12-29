@@ -5,9 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/threads_section.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
@@ -190,8 +190,8 @@ void main() {
         of: find.byType(MentionMenu),
         matching: find.text(text),
       );
-      BridgePathEntry entry(String path) =>
-          BridgePathEntry(path: path, directory: false, ignored: false);
+      FileEntry entry(String path) =>
+          FileEntry(path: path, directory: false, ignored: false);
       final late = chat.git.gates['searchEntries'] = Completer<void>();
       chat.git.pathList = [entry('old.md')];
       await chat.type('@md');
@@ -209,11 +209,7 @@ void main() {
       tester,
     ) async {
       final chat = await show(tester, open: null);
-      const file = BridgePathEntry(
-        path: 'new.md',
-        directory: false,
-        ignored: false,
-      );
+      const file = FileEntry(path: 'new.md', directory: false, ignored: false);
       chat.host.sessions['thread-1'] = FakeSession(id: 'thread-1')
         ..gitBackend.pathList = [file];
       final opening = chat.host.hold = Completer<void>();

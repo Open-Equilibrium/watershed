@@ -1,0 +1,149 @@
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = ROOT / "meta-harness/meta-harness-core/src"
+SETTINGS = ROOT / "liquid/app/flutter_rust_bridge.yaml"
+EXPORTED = re.compile(r"meta-harness-core::(\w+)")
+SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "i64"}
+SHOWN = {"ShownLines", "ShownName", "ShownText"}
+PLAIN = {
+    "names a thing for T3 or Git, which get it back unchanged": """
+        ArtifactPage.head BranchCommit.sha FileEntry.path IssueComment.id IssueEvent.id
+        IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
+        IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
+        IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
+        LimitSource.id LimitSource.instance LimitsAccount.instance ModelAlias.counted_as
+        ModelAlias.model ModelLabel.id ModelPrice.model ProjectScriptConfig.id
+        ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
+        ProviderUpdate.driver ProviderUpdate.instance PullRequestArtifact.commit
+        PullRequestAt.project PullRequestAt.repository PullRequestKey.host
+        PullRequestKey.repository PullRequestSummary.project ResetCreditOption.credit_id
+        ResetCredits.next_credit_id SavedLimitSource.id StackLayer.head_sha TaskProject.id
+        TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
+        TimelineEvent.oid WebhookDelivery.id WorkflowRunSummary.run_id
+    """,
+    "an address to open, which the browser shows in its own spelling": """
+        BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url
+        IssueLinkedPullRequest.url PullRequestCheck.url PullRequestSummary.url
+        ResolvedPullRequest.url
+    """,
+    "one of T3's own words, which the app translates": """
+        BranchPullRequest.state IssueEvent.kind IssueLinkedPullRequest.state LinkedIssue.source
+        LinkedPullRequest.source ProjectScriptConfig.icon PullRequestAbilities.actions
+        PullRequestAbilities.update_methods PullRequestAbilities.verdicts
+        PullRequestAbilities.viewed_files PullRequestCheck.status
+        PullRequestSummary.checks_state PullRequestSummary.review_decision
+        PullRequestSummary.state Reaction.content ResetCreditUse.outcome
+        ResolvedPullRequest.state StackLayer.state TimelineEvent.kind TimelineEvent.state
+    """,
+    "a time or a color, which the app parses": """
+        IssueComment.at IssueEvent.at LimitsAccount.accent_color
+        PullRequestArtifact.html_updated PullRequestLabel.color PullRequestSummary.created
+        PullRequestSummary.updated ThreadComment.at TimelineEvent.at UsageBucket.day
+        UsageBucket.hour_start UsagePeriod.since_day UsagePeriod.since_time
+        UsagePeriod.time_zone UsagePeriod.until_day UsagePeriod.until_time
+    """,
+    "what the person writes here": """
+        IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title PullRequestEdit.body
+        PullRequestEdit.title
+    """,
+    "what the app compares and never shows": """
+        LimitSource.endpoint LimitSource.models LimitSource.origin
+        LimitsAccount.credential_fingerprint LimitsAccount.endpoint LimitsAccount.workspace_id
+        UsageBucket.source_path
+    """,
+    "a command that Meta-Harness has written itself": """
+        SetupOffer.install_command SetupOffer.sign_in_command
+    """,
+    "an action the person or the project's file wrote, which goes back unchanged": """
+        ProjectScriptConfig.command ProjectScriptConfig.name ProjectScriptConfig.preview_url
+    """,
+}
+
+
+def exported_names(settings: str, library: str) -> list[str]:
+    names = []
+    for module in EXPORTED.findall(settings):
+        body = re.search(rf"^pub mod {module} \{{\n(.*?)^\}}", library, re.M | re.S)
+        assert body, f"lib.rs has no module {module}"
+        names += re.findall(r"\b[A-Z]\w*", body[1])
+    return names
+
+
+def shared_fields(names: list[str], source: str) -> dict[str, set[str]]:
+    fields = {}
+    for name in names:
+        kinds = rf"^pub (?:struct|enum) {name} \{{\n(.*?)^\}}"
+        bodies = re.findall(kinds, source, re.M | re.S)
+        assert len(bodies) == 1, f"{name} is written {len(bodies)} times in the core"
+        for line in bodies[0].splitlines():
+            field = re.match(r"\s*(?:pub )?(\w+)\s*([:({])(.*)", line)
+            if field:
+                open_at_end = sum(map(line.count, "(<[")) - sum(map(line.count, ")>]"))
+                assert not open_at_end, f"{name}: a type goes on after {line!r}"
+                fields[f"{name}.{field[1]}"] = set(re.findall(r"[A-Za-z_]\w*", field[3]))
+            else:
+                assert re.fullmatch(r"\s*(#\[.*|\w+,|[)}],?|)", line), f"{name}: unread line {line!r}"
+    return fields
+
+
+def plain_fields(fields: dict[str, set[str]]) -> set[str]:
+    return {field for field, words in fields.items() if "String" in words}
+
+
+class SharedTypesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.names = exported_names(SETTINGS.read_text(), (CORE / "lib.rs").read_text())
+        source = "\n".join(path.read_text() for path in sorted(CORE.rglob("*.rs")))
+        cls.fields = shared_fields(cls.names, source)
+
+    def test_every_plain_text_the_app_gets_has_a_reason_not_to_be_shown_text(self) -> None:
+        listed = [field for fields in PLAIN.values() for field in fields.split()]
+        self.assertEqual(len(listed), len(set(listed)), "a field is listed twice")
+        found = plain_fields(self.fields)
+        self.assertEqual(
+            sorted(found - set(listed)), [],
+            "text from others takes ShownName, ShownText or ShownLines, or a reason in PLAIN",
+        )
+        self.assertEqual(sorted(set(listed) - found), [], "PLAIN lists fields that are gone")
+
+    def test_shared_types_hold_only_shared_types_and_plain_values(self) -> None:
+        known = SHARED | SHOWN | set(self.names)
+        unknown = {
+            field: sorted(words - known)
+            for field, words in self.fields.items()
+            if words - known
+        }
+        self.assertEqual(unknown, {})
+
+    def test_text_in_fields_and_variants_is_found(self) -> None:
+        source = """
+pub struct Note {
+    #[serde(default)]
+    pub title: ShownName,
+    pub tags: Option<Vec<String>>,
+}
+pub enum Step {
+    Done,
+    Said(String),
+    Failed {
+        reason: String,
+    },
+}
+"""
+        library = "pub mod data {\n    pub use crate::{Note, Step};\n}\n"
+        names = exported_names("rust_input: crate::api,meta-harness-core::data", library)
+        found = plain_fields(shared_fields(names, source))
+        self.assertEqual(found, {"Note.tags", "Step.Said", "Step.reason"})
+
+    def test_a_type_over_several_lines_is_refused(self) -> None:
+        for kind in ("Said(\n        String,\n    )", "pub said: Option<\n        String,\n    >"):
+            with self.subTest(kind), self.assertRaisesRegex(AssertionError, "goes on after"):
+                shared_fields(["Step"], f"pub enum Step {{\n    {kind},\n}}\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

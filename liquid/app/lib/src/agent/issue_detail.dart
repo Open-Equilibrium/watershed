@@ -9,6 +9,7 @@ import '../listening.dart';
 import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/git.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -28,7 +29,7 @@ const _audiences = [
   ('public', 'Reply to customer'),
 ];
 
-String issueEventSentence(BridgeIssueEvent event) {
+String issueEventSentence(IssueEvent event) {
   final detail = event.detail ?? '';
   return switch (event.kind) {
     'closed' => 'closed this',
@@ -61,7 +62,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
   final _comment = TextEditingController();
   final _title = TextEditingController();
   final _body = TextEditingController();
-  final _older = <BridgeIssueComment>[];
+  final _older = <IssueComment>[];
   String? _cursor;
   var _editingTitle = false;
   var _editingBody = false;
@@ -76,7 +77,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
   late final _draftKey = '${widget.environment}:${_detail.summary.url}';
   late var _audience = _drafts[_draftKey]?.audience ?? 'internal';
 
-  BridgeIssueRef get _reference => _detail.summary.reference;
+  IssueRef get _reference => _detail.summary.reference;
 
   GitBackend get _git => widget.git;
 
@@ -210,7 +211,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
     }, 'The comment could not be posted');
   }
 
-  Future<void> _update(BridgeIssueEdit edit, {bool Function()? reopen}) =>
+  Future<void> _update(IssueEdit edit, {bool Function()? reopen}) =>
       _run(() async {
         try {
           await _git.updateIssue(_reference, edit);
@@ -229,7 +230,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
     final reference = _reference;
     return widget.state.tryRead(
       _git.issueCandidates(
-        BridgeIssueScope(
+        IssueScope(
           projectId: reference.projectId,
           tracker: reference.tracker,
           host: reference.host,
@@ -285,7 +286,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
                   if (title.isNotEmpty && title != _detail.rawTitle) {
                     unawaited(
                       _update(
-                        BridgeIssueEdit(title: title),
+                        IssueEdit(title: title),
                         reopen: () {
                           if (_editingTitle) return false;
                           _title.text = title;
@@ -356,7 +357,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
               options: (choices) => choices.labels,
               held: _labels,
               onPick: (labels) => _labels = labels,
-              edit: (values) => BridgeIssueEdit(labels: values),
+              edit: (values) => IssueEdit(labels: values),
               empty: 'This tracker has no labels.',
               failed: 'The labels could not be read',
             ),
@@ -369,7 +370,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
               options: (choices) => choices.assignees,
               held: _people,
               onPick: (people) => _people = people,
-              edit: (values) => BridgeIssueEdit(assignees: values),
+              edit: (values) => IssueEdit(assignees: values),
               empty: 'Nobody can be assigned here.',
               failed: 'The people could not be read',
             ),
@@ -402,7 +403,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
                   setState(() => _editingBody = false);
                   unawaited(
                     _update(
-                      BridgeIssueEdit(body: body),
+                      IssueEdit(body: body),
                       reopen: () {
                         if (_editingBody) return false;
                         _body.text = body;
@@ -553,7 +554,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
   Widget _picker({
     required Key key,
     required String emptyLabel,
-    required BridgeIssueEdit Function(List<String>) edit,
+    required IssueEdit Function(List<String>) edit,
     required String tooltip,
     required bool enabled,
     required String disabledReason,

@@ -1,8 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
-    show Int64List;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
@@ -10,6 +8,7 @@ import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 
@@ -19,7 +18,7 @@ import 'focus_kit.dart';
 import 'scheduled_tasks_kit.dart';
 
 BridgeTaskSetup _setup({
-  BridgeTaskDestination destination = .newThread,
+  TaskDestination destination = .newThread,
   BridgeTaskWorkspace workspace = const BridgeTaskWorkspace(fromOrigin: false),
 }) => BridgeTaskSetup(
   project: 'acme',
@@ -29,20 +28,20 @@ BridgeTaskSetup _setup({
   permissions: .supervised,
 );
 
-const _acme = BridgeTaskProject(
+const _acme = TaskProject(
   id: 'acme',
   root: acmeRoot,
   title: 'Acme API',
   switchedOff: [],
 );
-const _site = BridgeTaskProject(
+const _site = TaskProject(
   id: 'site',
   root: '/work/site',
   title: 'Site',
   switchedOff: ['claudeAgent'],
 );
 
-final _onWebhook = BridgeSchedule(kind: .webhook, weekdays: Int64List(0));
+final _onWebhook = BridgeSchedule(kind: .webhook, weekdays: const []);
 
 final _triage = scheduledTaskOf(
   'a',
@@ -57,7 +56,7 @@ final _triage = scheduledTaskOf(
       prefix: 'sha256=',
     ),
     filters: [
-      BridgeWebhookFilter(
+      WebhookFilter(
         path: 'body.action',
         test: .in_,
         values: ['opened', 'edited'],
@@ -155,7 +154,7 @@ void main() {
     final once = BridgeSchedule(
       kind: .once,
       runAt: '2026-12-24T09:00:30Z',
-      weekdays: Int64List(0),
+      weekdays: const [],
     );
     await show(tester, [
       scheduledTaskOf('a', 'Morning', schedule: once, delivery: null),
@@ -309,7 +308,7 @@ void main() {
     );
     final setup = mac.newTasks.last.setup;
     expect(setup.project, 'acme');
-    expect(setup.destination, BridgeTaskDestination.continue_);
+    expect(setup.destination, TaskDestination.continue_);
     expect(
       setup.workspace,
       const BridgeTaskWorkspace(fromOrigin: false, path: '/work/two'),
@@ -431,10 +430,7 @@ void main() {
     final edit = mac.taskEdits.single;
     expect((edit.schedule, edit.prompt, edit.permissions), (null, null, null));
     final filter = edit.filters!.single;
-    expect(
-      (filter.path, filter.test),
-      ('headers.x-event', BridgeFilterTest.exists),
-    );
+    expect((filter.path, filter.test), ('headers.x-event', FilterTest.exists));
     expect(filter.values, isEmpty);
   });
 
@@ -466,7 +462,7 @@ void main() {
   testWidgets('a saved filter keeps its values unless its row is edited', (
     tester,
   ) async {
-    const names = BridgeWebhookFilter(
+    const names = WebhookFilter(
       path: 'body.author',
       test: .in_,
       values: ['Smith, Jane', ' Lee'],
@@ -667,7 +663,7 @@ void main() {
       List<String> missing = const [],
       String? prompt,
     }) => BridgeWebhookRequest(
-      delivery: BridgeWebhookDelivery(
+      delivery: WebhookDelivery(
         id: id,
         method: 'POST',
         outcome: outcome,

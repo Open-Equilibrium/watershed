@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
@@ -85,7 +86,7 @@ void main() {
     chat.host.noticeNews.add(
       const BridgeHostNotices(
         updates: [
-          BridgeProviderUpdate(
+          ProviderUpdate(
             instance: 'claudeAgent',
             name: 'Claude',
             driver: 'claudeAgent',

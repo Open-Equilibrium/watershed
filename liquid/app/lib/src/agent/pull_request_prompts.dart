@@ -4,6 +4,7 @@ import '../diff/review_comments.dart';
 import '../highlight.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import 'checkout_pull_request.dart';
@@ -32,7 +33,7 @@ String? _remark(String body) {
   return text.isEmpty ? null : text;
 }
 
-String threadText(Iterable<BridgeThreadComment> comments) => [
+String threadText(Iterable<ThreadComment> comments) => [
   for (final comment in comments)
     if (_remark(comment.body) case final body?)
       '${comment.author ?? 'ghost'}: $body',
@@ -69,7 +70,7 @@ BridgeReviewComment pullRequestContext(
 BridgeReviewComment threadFinding(
   BridgeReviewThread thread,
   int number,
-  Iterable<BridgeThreadComment> comments, {
+  Iterable<ThreadComment> comments, {
   bool clipped = true,
 }) {
   final line = thread.line;
@@ -99,7 +100,7 @@ ComposerFill fixThread(
   BridgePullRequestDetail detail,
   Terminology terms,
   BridgeReviewThread thread,
-  Iterable<BridgeThreadComment> comments, {
+  Iterable<ThreadComment> comments, {
   required bool inThisThread,
 }) => (
   prompt: [
@@ -212,7 +213,7 @@ List<BridgeReviewThread> openFindings(List<BridgeReviewThread> threads) => [
     if (!thread.resolved && threadText(thread.comments).isNotEmpty) thread,
 ];
 
-List<String> reviewRemarks(List<BridgeTimelineEvent> timeline) => [
+List<String> reviewRemarks(List<TimelineEvent> timeline) => [
   for (final event in timeline)
     if (event.kind == 'review')
       if (_remark(event.text) case final text?)
@@ -233,7 +234,7 @@ ComposerFill fixFindings(
   BridgePullRequestDetail detail,
   Terminology terms,
   List<BridgeReviewThread> threads,
-  List<BridgeTimelineEvent> timeline, {
+  List<TimelineEvent> timeline, {
   required bool inThisThread,
 }) {
   final open = openFindings(threads);

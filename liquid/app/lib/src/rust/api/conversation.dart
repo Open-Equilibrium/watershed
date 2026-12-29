@@ -11,7 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 class BridgeConversation {
   final BridgeConversationThread? thread;
-  final PlatformInt64? height;
+  final int? height;
 
   const BridgeConversation({this.thread, this.height});
 

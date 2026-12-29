@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../settings/setting_menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -103,16 +103,16 @@ class _SavedWebhookAddressState() extends State<SavedWebhookAddress> {
 }
 
 const _tests = [
-  (BridgeFilterTest.equals, 'equals'),
-  (BridgeFilterTest.notEquals, 'does not equal'),
-  (BridgeFilterTest.in_, 'is one of'),
-  (BridgeFilterTest.startsWith, 'starts with'),
-  (BridgeFilterTest.exists, 'exists'),
+  (FilterTest.equals, 'equals'),
+  (FilterTest.notEquals, 'does not equal'),
+  (FilterTest.in_, 'is one of'),
+  (FilterTest.startsWith, 'starts with'),
+  (FilterTest.exists, 'exists'),
 ];
 
 const _mostFilters = 16;
 
-class _FilterRow([final BridgeWebhookFilter? _saved]) {
+class _FilterRow([final WebhookFilter? _saved]) {
   this : test = _saved?.test ?? .equals {
     path.text = _saved?.path ?? '';
     value.text = _saved?.values.join(', ') ?? '';
@@ -122,12 +122,12 @@ class _FilterRow([final BridgeWebhookFilter? _saved]) {
   late final String _shown;
   final path = TextEditingController();
   final value = TextEditingController();
-  BridgeFilterTest test;
+  FilterTest test;
 
   String get entered =>
       [path.text, test.name, if (test != .exists) value.text].join('\n');
 
-  BridgeWebhookFilter? get unchanged => entered == _shown ? _saved : null;
+  WebhookFilter? get unchanged => entered == _shown ? _saved : null;
 
   void dispose() {
     path.dispose();
@@ -135,8 +135,7 @@ class _FilterRow([final BridgeWebhookFilter? _saved]) {
   }
 }
 
-class WebhookFilterDraft(List<BridgeWebhookFilter> saved)
-    extends ChangeNotifier {
+class WebhookFilterDraft(List<WebhookFilter> saved) extends ChangeNotifier {
   this : _rows = [for (final filter in saved) _FilterRow(filter)] {
     _shown = _entered;
   }
@@ -159,7 +158,7 @@ class WebhookFilterDraft(List<BridgeWebhookFilter> saved)
     WidgetsBinding.instance.addPostFrameCallback((_) => row.dispose());
   }
 
-  void _choose(_FilterRow row, BridgeFilterTest test) {
+  void _choose(_FilterRow row, FilterTest test) {
     row.test = test;
     notifyListeners();
   }
@@ -190,10 +189,10 @@ class WebhookFilterDraft(List<BridgeWebhookFilter> saved)
     _ => [row.value.text],
   };
 
-  List<BridgeWebhookFilter> get filters => [
+  List<WebhookFilter> get filters => [
     for (final row in _rows)
       row.unchanged ??
-          BridgeWebhookFilter(
+          WebhookFilter(
             path: row.path.text.trim(),
             test: row.test,
             values: _values(row),

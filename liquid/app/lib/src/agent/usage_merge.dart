@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 
 typedef HostSummary = ({
   String? host,
@@ -8,7 +9,7 @@ typedef HostSummary = ({
   BridgeUsageSummary summary,
 });
 
-int bucketTokens(BridgeUsageBucket bucket) =>
+int bucketTokens(UsageBucket bucket) =>
     bucket.split.uncached +
     bucket.split.cached +
     bucket.split.cacheCreation +
@@ -41,7 +42,7 @@ class UsageTally() {
     return priced <= 0 || costUnknown ? null : cost / priced * 1e6;
   }
 
-  void add(BridgeUsageBucket bucket) {
+  void add(UsageBucket bucket) {
     cost += bucket.costUsd;
     uncached += bucket.split.uncached;
     cached += bucket.split.cached;
@@ -75,7 +76,7 @@ class PeriodUsage(final String day, final String? hourStart) {
 
   String get key => hourStart ?? day;
 
-  void add(BridgeUsageBucket bucket) {
+  void add(UsageBucket bucket) {
     final added = bucketTokens(bucket);
     cost += bucket.costUsd;
     tokens += added;
@@ -150,11 +151,11 @@ String Function(BridgeUsageSource) _sourceIdentity(
   return (source) => find(_legacyKey(source));
 }
 
-String _cell(BridgeUsageBucket bucket) =>
+String _cell(UsageBucket bucket) =>
     '${bucket.day}\u0000${bucket.hourStart}\u0000${bucket.provider}'
     '\u0000${bucket.model}';
 
-Iterable<BridgeUsageBucket> _bucketsOf(
+Iterable<UsageBucket> _bucketsOf(
   BridgeUsageSummary summary,
   BridgeUsageSource source,
 ) {
@@ -193,7 +194,7 @@ BridgeUsageSummary _without(BridgeUsageSummary summary, Set<String> hidden) =>
 MergedUsage mergeUsage(
   List<HostSummary> hosts, {
   Set<String> hidden = const {},
-  bool Function(BridgeUsageBucket bucket)? keep,
+  bool Function(UsageBucket bucket)? keep,
 }) {
   final shown = [
     for (final host in hosts)
@@ -228,7 +229,7 @@ MergedUsage mergeUsage(
       }
     }
   }
-  final extra = <String?, Set<BridgeUsageBucket>>{};
+  final extra = <String?, Set<UsageBucket>>{};
   final seen = <String, Set<String>>{};
   for (final host in ordered) {
     for (final source in host.summary.sources) {
@@ -244,7 +245,7 @@ MergedUsage mergeUsage(
         for (final bucket in _bucketsOf(owner.$1.summary, owner.$2))
           _cell(bucket),
       };
-      final added = Set<BridgeUsageBucket>.identity();
+      final added = Set<UsageBucket>.identity();
       for (final bucket in _bucketsOf(host.summary, source)) {
         if (cells.add(_cell(bucket))) added.add(bucket);
       }
