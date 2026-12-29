@@ -192,7 +192,9 @@ fn a_file_that_lost_its_workspace_is_refused_and_stays_as_it_was() {
     let mut sql = Sqlite::open(&one_value, &KEY).unwrap();
     sql.remember("recent", Some("p"), 1).unwrap();
     drop(sql);
-    for file in [path(), logged, one_value] {
+    let cut = path().with_extension("cut");
+    fs::write(&cut, &fs::read(&one_value).unwrap()[..1]).unwrap();
+    for file in [path(), logged, one_value, cut] {
         let bytes = || ["", "-wal"].map(|end| fs::read(named(&file, end)).unwrap_or_default());
         let before = bytes();
         let refused = Sqlite::open(&file, &KEY).err();

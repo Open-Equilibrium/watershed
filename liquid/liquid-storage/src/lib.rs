@@ -21,6 +21,8 @@ use search::write_index;
 
 const VERSION: i64 = 9;
 
+const PAGE: u64 = 4096;
+
 const SCHEMA: &str = "
     CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
     CREATE INDEX chunks_by_document ON chunks (document, seq);
@@ -126,6 +128,10 @@ impl Sqlite {
             0 | VERSION => {}
             1..VERSION => return Err(Error::Unopened(Unopened::Older)),
             _ => return Err(Error::Unopened(Unopened::Newer { version })),
+        }
+        let length = std::fs::metadata(path).map_err(failed)?.len();
+        if (1..PAGE).contains(&length) {
+            return Err(Error::Unopened(Unopened::WrongKey));
         }
         if version == 0 {
             db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")
