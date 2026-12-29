@@ -983,6 +983,47 @@ void main() {
     expect(held.length, scene.root!.all.length);
   });
 
+  testWidgets('a kept item in a block counts the new one before it', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final style = _styles.indexWhere(
+      (style) => style['display'] == 'list-item',
+    );
+    Json item(int id) => {
+      ...el('li', id, style, const [], {'key': id}),
+      'n': 1,
+    };
+    final list = [
+      item(2),
+      el('div', 3, 0, [item(4)]),
+      el('ol', 5, 0, [item(6)]),
+      item(7),
+    ];
+    await kit.show({
+      ...el('main', 0, 0, [el('ol', 1, 0, list)]),
+      'sent': 1,
+    }, _styles);
+    kit.answer({
+      'since': 1,
+      'sent': 2,
+      'root': el('main', 0, 0, [
+        {
+          ...el('ol', 0, 0, [
+            {...item(9), 'id': 0},
+            {
+              'same': [0, 4],
+            },
+          ]),
+          'from': 0,
+        },
+      ]),
+    }, const []);
+    await tester.pump();
+    final items = kit.state.scene.root!.all.where((box) => box.tag == 'li');
+    expect(items.map((box) => box.number), [1, 2, 3, 1, 4]);
+  });
+
   testWidgets('a change shows what the whole tree would show', (tester) async {
     tester.view
       ..physicalSize = const Size(800, 3000)

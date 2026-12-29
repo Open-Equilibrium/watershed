@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show PointerEvent;
-import 'package:vector_math/vector_math_64.dart' show Matrix4;
+import 'package:vector_math/vector_math_64.dart' show Matrix4, Vector4;
 
 import 'css_box.dart';
 import 'css_lines.dart';
@@ -144,10 +144,10 @@ Offset stuck(Box box) {
 Offset? unmapped(Matrix4 matrix, Offset at) {
   if (!inverts(matrix)) return null;
   final flat = PointerEvent.removePerspectiveTransform(matrix);
-  return switch (Matrix4.tryInvert(flat)) {
-    final inverse? => MatrixUtils.transformPoint(inverse, at),
-    null => null,
-  };
+  final inverse = Matrix4.tryInvert(flat);
+  if (inverse == null) return null;
+  final found = inverse.transformed(Vector4(at.dx, at.dy, 0, 1));
+  return found.w > 0 ? Offset(found.x, found.y) / found.w : null;
 }
 
 Matrix4 placeOf(Box root, Box box) {

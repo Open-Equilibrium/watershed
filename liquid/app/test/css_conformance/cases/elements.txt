@@ -219,3 +219,17 @@ p { background: #39c; } input { font: 20px Ahem; width: 100px; } input:disabled 
 <div className="page">
   <p>one</p><p hidden={1}>three</p><input disabled={2} /><input required="yes" /><details open={1}><summary>a</summary>b</details>
 </div>
+
+=== list-numbers-through-the-page
+.page { font: 10px/1.2 Ahem; display: grid; grid-template-columns: repeat(3, 1fr); } .page > * { list-style: lower-roman inside; margin: 0 0 6px; padding: 0; } i { display: inline-block; width: 5px; height: 5px; }
+.c { display: contents; } .up { counter-increment: list-item 3; } .to { counter-set: list-item 7; } .page > .zero { list-style-type: decimal-leading-zero; } .halves { columns: 2; } .all { column-span: all; } .loose { position: absolute; }
+---
+<div className="page">
+  <ol><li><i /></li><div><li><i /></li><div><li><i /></li></div></div><li><i /></li></ol>
+  <ol reversed={true}><li><i /></li><div><li><i /></li></div><div className="c"><li><i /></li></div><li><i /></li></ol>
+  <ol><li><i /></li><li className="up"><i /></li><li><i /></li><li className="to"><i /></li><li><i /></li></ol>
+  <ol className="zero" start={-1}><li><i /></li><li><i /></li><li><i /></li></ol>
+  <ol className="halves"><li><i /></li><li><i /></li><p className="all"><i /></p><li><i /></li><li><i /></li></ol>
+  <ol reversed={true} className="halves"><li><i /></li><li><i /></li><p className="all"><i /></p><li><i /></li><li><i /></li></ol>
+  <ol><li><i /></li><li>x<details open={true}><summary>x</summary><i /></details></li><li><i /></li><li className="loose"><i /></li><li><i /></li></ol>
+</div>

@@ -137,7 +137,7 @@ tfoot { display: table-footer-group; vertical-align: middle; border-color: inher
 tr { display: table-row; vertical-align: inherit; border-color: inherit; }
 td, th { display: table-cell; padding: 1px; vertical-align: inherit; }
 th { font-weight: 700; text-align: -liquid-heading; }
-details > summary:first-of-type { display: list-item; list-style: disclosure-closed inside; }
+details > summary:first-of-type { display: list-item; list-style: disclosure-closed inside; counter-increment: list-item 0; }
 details[open] > summary:first-of-type { list-style-type: disclosure-open; }
 dialog { position: absolute; left: 0; right: 0; width: fit-content; height: fit-content; margin: auto; border: 3px solid; padding: 1em; background-color: light-dark(#ffffff, #121212); color: light-dark(#000000, #ffffff); }
 dialog:not([open]) { display: none; }

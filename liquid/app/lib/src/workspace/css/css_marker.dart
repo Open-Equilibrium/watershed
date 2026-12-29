@@ -87,9 +87,7 @@ String _inRoman(int number) {
 
 String _counted(String kind, int number) {
   const latin = 'abcdefghijklmnopqrstuvwxyz';
-  if (kind == 'decimal-leading-zero') {
-    return '${number < 0 ? '-' : ''}${'${number.abs()}'.padLeft(2, '0')}';
-  }
+  if (kind == 'decimal-leading-zero') return '$number'.padLeft(2, '0');
   if (_digits[kind] case final zero?) {
     return '$number'.replaceAllMapped(
       RegExp('[0-9]'),

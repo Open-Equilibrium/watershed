@@ -39,7 +39,8 @@ final class KeptBoxes() {
 }
 
 Box boxesOf(Json tree, List<CssStyle> styles, [KeptBoxes? kept]) {
-  final builder = _Builder(styles, kept);
+  final listed = styles.any((style) => style.display == 'list-item');
+  final builder = _Builder(styles, listed ? _itemsOf(tree) : null, kept);
   final root = builder._element(tree);
   builder._top.settle(root);
   return root;
@@ -66,10 +67,34 @@ Map<Json, int> numbersOf(Json tree) {
   return numbers;
 }
 
-const _mostCount = 0x7fffffff;
+Map<Json, int> _itemsOf(Json tree) {
+  final items = Map<Json, int>.identity();
+  var last = 0;
+  void count(Json node) {
+    final known = items.length;
+    if (node['n'] case final int by) items[node] = last += by;
+    final before = last;
+    final list = const {'ol', 'ul', 'menu'}.contains(node['type']);
+    if (list) last = 0;
+    for (final child in (node['children'] as List?) ?? const []) {
+      if (child is Json) count(child);
+    }
+    if (list) {
+      last = before;
+    } else if (items.length > known) {
+      items[node] ??= before;
+    }
+  }
 
-final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
-    implements BoxMaker {
+  count(tree);
+  return items;
+}
+
+final class _Builder(
+  final List<CssStyle> styles,
+  final Map<Json, int>? _items,
+  final KeptBoxes? _kept,
+) implements BoxMaker {
   late final _tables = TableMaker(this);
   final _top = TopLayer();
   var _standing = false;
@@ -123,7 +148,8 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
   CssStyle? _leading(Json node) =>
       node['f'] is int ? styles[node['f']! as int] : null;
 
-  Box _element(Json node, [int number = 1]) {
+  Box _element(Json node) {
+    final number = _items?[node] ?? 1;
     final known = _kept?._take(node, number, _standing);
     if (known != null) return known;
     final lifted = _top.length;
@@ -232,10 +258,11 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
           const {},
           CssStyle({...look, 'display': 'block'}),
         );
-        final strip = Box(stripTag, {
-          for (final name in const ['start', 'reversed'])
-            name: ?box.props[name],
-        }, CssStyle({...look, 'display': 'block'}));
+        final strip = Box(
+          stripTag,
+          const {},
+          CssStyle({...look, 'display': 'block'}),
+        );
         fill(strip, group);
         _adopt(outer, strip);
         _adopt(box, outer);
@@ -330,20 +357,6 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
     if (parts.isNotEmpty) yield _tables.anonymous(box, parts);
   }
 
-  static int _whole(Object? value, int fallback) => number(
-    value is String ? num.tryParse(value) : value,
-    fallback.toDouble(),
-  ).clamp(-_mostCount, _mostCount).toInt();
-
-  int _counts(Box box, List<Object?> children, {required bool back}) {
-    if (box.props['start'] case final start?) return _whole(start, 1);
-    if (!back) return 1;
-    return children
-        .whereType<Json>()
-        .where((child) => _style(child).display == 'list-item')
-        .length;
-  }
-
   @override
   void fill(Box box, List<Object?> children) {
     final items = const {
@@ -355,10 +368,6 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
     final run = _Run(this, box);
     if (marksInside(box)) run.marker();
     if (children.isEmpty && marksOutside(box)) run.blank();
-    final back =
-        const {'ol', stripTag}.contains(box.tag) &&
-        box.props['reversed'] == true;
-    var count = _counts(box, children, back: back);
     final flat = items ? _flat(box, children) : _grouped(box, children);
     for (final child
         in box.base.display == 'ruby' ? run.rubies(box, flat) : flat) {
@@ -378,21 +387,12 @@ final class _Builder(final List<CssStyle> styles, final KeptBoxes? _kept)
         continue;
       }
       if (!style.loose) run.end();
-      final item = style.display == 'list-item';
-      if (!item) {
-        final made = _element(child);
-        if (style.loose && !items) {
-          run.loose(made, box);
-        } else {
-          _adopt(box, made);
-        }
-        continue;
+      final made = _element(child);
+      if (style.loose && !items) {
+        run.loose(made, box);
+      } else {
+        _adopt(box, made);
       }
-      if (child['props'] case {'value': final Object value}) {
-        count = _whole(value, count);
-      }
-      _adopt(box, _element(child, count));
-      count += back ? -1 : 1;
     }
     run.end();
     if (items && box.children.any((child) => child.base.n('order') != 0)) {
