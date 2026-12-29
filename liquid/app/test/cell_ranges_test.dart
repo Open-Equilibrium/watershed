@@ -176,9 +176,12 @@ void main() {
     await key(tester, .escape);
     expect(status(tester), startsWith('●'));
     await shifted(tester, .space);
-    expect(status(tester), '4 cells · Sum 20 · Average 20');
+    expectOne(find.text('1 selected'));
+    await key(tester, .escape);
+    expectNone(find.text('1 selected'));
+    await click(tester, 1, 1);
     await chord(tester, .controlLeft, .space);
-    expect(status(tester), startsWith('16 cells'));
+    expect(status(tester), '4 cells · Sum 100 · Average 25');
     await click(tester, 0, 1);
     await tester.sendKeyDownEvent(.metaLeft);
     await shifted(tester, .arrowDown);
@@ -436,6 +439,28 @@ void main() {
           ?.value
           .number,
   ];
+
+  testWidgets('plain paste keeps only the outside marks of copied text', (
+    tester,
+  ) async {
+    await show(tester);
+    held = const Pasted(
+      text: 'Guest\t1\nOwn\t2\n',
+      html: '<table><tr><td>Other</td></tr></table>',
+      cells:
+          '{"rows":[[{"text":"Guest","outside":{"state":"Passed","at":12}},'
+          '{"text":"1","cell":{"Number":1.02}}],[{"text":"Own"},{"text":"2"}]]}',
+    );
+    await click(tester, 0, 0);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await command(tester, .keyV);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    final rows = kit.core.rowsOf(table());
+    expect(stored().take(2).map((row) => row.first), ['Guest', 'Own']);
+    expect(amounts().take(2), [1, 2]);
+    expect(rows[0].outside, isNotNull);
+    expect(rows[1].outside, isNull);
+  });
 
   testWidgets('a paste, a fill and a cut reach only rows that show, in the '
       'order they show', (tester) async {

@@ -6,11 +6,11 @@ mod worker;
 use std::path::PathBuf;
 
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId, Cell,
-    ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error, FieldId,
-    FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId,
-    PersonId, Place, Region, Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive,
-    Store, Template, ViewId, Write,
+    Actor, AgentProfileId, AgentsAnswer, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId,
+    Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error,
+    FieldId, FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin,
+    PageId, PersonId, Place, Ran, Region, Request, RoleId, RoleSetup, RowId, RowQuery, RowsDeed,
+    RowsShown, SectionEdit, Sensitive, Store, Template, ViewId, Write,
 };
 
 pub use worker::{confinement, worker_program};
@@ -85,6 +85,24 @@ pub fn all() -> RowQuery {
         totals: Vec::new(),
         empty_groups: None,
     }
+}
+
+pub fn press_rows(w: &mut Workspace, table: &BlockId, rows: &[RowId], field: &FieldId) -> Vec<Ran> {
+    let press = RowsDeed::Press {
+        table: table.clone(),
+        rows: rows.to_vec(),
+        field: field.clone(),
+    };
+    let shown = RowsShown {
+        query: all(),
+        groups: Vec::new(),
+    };
+    let agents = AgentsAnswer {
+        ask_above: rows.len(),
+        agreed: None,
+    };
+    let done = w.change_together(&owner(), Origin::Ui, press, &shown, &agents);
+    done.unwrap().ran
 }
 
 pub fn area(workspace: &mut Workspace, name: &str) -> AreaId {

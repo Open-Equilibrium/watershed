@@ -1055,6 +1055,7 @@ fn a_command_for_many_rows_goes_back_in_each_row_beside_others() {
     let set = Mutation::SetRows {
         block: costs.clone(),
         sets: vec![(rows.clone(), named("Booked"))],
+        placed: None,
     };
     apply(&mut g.w, set).unwrap();
     g.adds(Mutation::SetCell {

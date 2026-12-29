@@ -78,6 +78,7 @@ class const _Button({
   final String? semanticsLabel,
   final String? disabledReason,
   final FontWeight weight = WsMetrics.fwMedium,
+  final double height = WsMetrics.sizeButton,
   final bool focusable = false,
 }) extends StatelessWidget {
   this
@@ -102,7 +103,7 @@ class const _Button({
         shape: const StadiumBorder(),
         fill: background == null || enabled ? background : ws.hoverCard,
         child: Container(
-          height: WsMetrics.sizeButton,
+          height: height,
           padding: const .symmetric(horizontal: buttonPadding),
           child: Row(
             mainAxisSize: .min,
@@ -430,6 +431,7 @@ class const ActionDialog({
   final bool dismissible = true,
   final String? dismissReason,
   final FocusNode? dismissFocus,
+  final bool primaryDismiss = false,
   final double width = 520,
 }) extends StatelessWidget {
   VoidCallback? get _main => switch (actions.firstOrNull) {
@@ -503,16 +505,23 @@ class const ActionDialog({
                     overflowSpacing: WsMetrics.space3,
                     overflowDirection: .up,
                     children: [
-                      SecondaryButton(
-                        label:
-                            dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
-                        shortcut: 'esc',
-                        onPressed: dismissible
-                            ? () => Navigator.of(context).pop(cancelled)
-                            : null,
-                        disabledReason: dismissReason,
-                        focusNode: dismissFocus,
-                      ),
+                      if (primaryDismiss && dismissible)
+                        PrimaryButton(
+                          label: dismiss ?? 'Cancel',
+                          focusNode: dismissFocus,
+                          onPressed: () => Navigator.of(context).pop(cancelled),
+                        )
+                      else
+                        SecondaryButton(
+                          label:
+                              dismiss ?? (actions.isEmpty ? 'Close' : 'Cancel'),
+                          shortcut: 'esc',
+                          onPressed: dismissible
+                              ? () => Navigator.of(context).pop(cancelled)
+                              : null,
+                          disabledReason: dismissReason,
+                          focusNode: dismissFocus,
+                        ),
                       for (final action in actions.reversed)
                         ShortcutReveal.shown(context) &&
                                 _main != null &&
@@ -675,11 +684,15 @@ class const SecondaryButton({
   final String? semanticsLabel,
   final String? disabledReason,
   final bool focusable = false,
+  final Color? background,
+  final double height = WsMetrics.sizeButton,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _Button(
     label: label,
     icon: icon,
+    background: background,
+    height: height,
     shortcut: shortcut,
     onPressed: onPressed,
     focusNode: focusNode,

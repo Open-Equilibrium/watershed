@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `answer_host_with`, `answer_link`, `client_name`, `computer_name`, `device_answers`, `holds`, `pair_with`, `reach_remote_with`, `reach`, `tag`, `unlink_forgotten_hosts_with`
+// These functions are ignored because they are not marked as `pub`: `answer_host_with`, `answer_link`, `client_name`, `computer_name`, `device_answers`, `holds`, `pair_with`, `reach_remote_with`, `reach`, `saved_pairing_with`, `tag`, `unlink_forgotten_hosts_with`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Reported`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -27,6 +27,9 @@ Future<BridgeReach> reachLocalAgentHost({String? home}) =>
 
 Future<BridgeReach> reachRemoteAgentHost({required String address}) =>
     RustLib.instance.api.crateApiHostsReachRemoteAgentHost(address: address);
+
+Future<String?> savedPairing({required String address}) =>
+    RustLib.instance.api.crateApiHostsSavedPairing(address: address);
 
 enum BridgeHostAccess { ready, noLiq, refused }
 

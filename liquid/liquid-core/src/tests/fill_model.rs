@@ -464,6 +464,7 @@ impl Shop {
                 permissions: ThreadPermissions::Supervised,
                 access: None,
                 ask_access: false,
+                together: false,
             })),
             task: "Fix it.".into(),
             field: None,
@@ -1020,6 +1021,7 @@ impl Shop {
                 true => Mutation::SetRows {
                     block,
                     sets: vec![(vec![row], cells)],
+                    placed: None,
                 },
                 false => self.cells_set(row, cells),
             }

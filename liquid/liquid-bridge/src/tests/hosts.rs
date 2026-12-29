@@ -34,6 +34,18 @@ impl Tokens for Memory {
     }
 }
 
+#[test]
+fn saved_pairing_identifies_an_offline_host_until_forgotten() {
+    let saved = Memory::default();
+    let pairing = || crate::api::hosts::saved_pairing_with(&saved, "offline");
+    saved.write("offline", "first").unwrap();
+    assert_eq!(pairing().unwrap(), Some(liquid_core::link_of("first")));
+    saved.delete("offline").unwrap();
+    assert_eq!(pairing().unwrap(), None);
+    saved.write("offline", "second").unwrap();
+    assert_eq!(pairing().unwrap(), Some(liquid_core::link_of("second")));
+}
+
 fn start(home: &Path) -> Service {
     RUNTIME
         .block_on(Service::start_with_remote(

@@ -298,12 +298,12 @@ impl<S: Store> Workspace<S> {
         read: impl FnOnce(&mut Self, &Taken) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let (actions, mut past) = self.carried(ids)?;
-        let read = self.trying(&actions, &mut past, read);
+        let read = self.read_taken(&actions, &mut past, read);
         self.rollback();
         read
     }
 
-    fn trying<T>(
+    fn read_taken<T>(
         &mut self,
         actions: &[Action],
         past: &mut Past,

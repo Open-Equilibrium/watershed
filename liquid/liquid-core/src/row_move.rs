@@ -872,6 +872,7 @@ impl<S: Store> Workspace<S> {
 
         let mut cells = Vec::new();
         let mut left = Vec::new();
+        let mut origin = self.origin_of(from, row)?;
         for (field, by_ai) in source.fields.iter().zip(&by_ai) {
             if leaves_nothing(field.kind) {
                 continue;
@@ -904,6 +905,13 @@ impl<S: Store> Workspace<S> {
                 }
                 continue;
             };
+            if origin.is_none()
+                && field.kind == FieldKind::Link
+                && to.kind == FieldKind::Text
+                && self.link_shows_outside(&shown, &field.id)?
+            {
+                origin = Some(crate::Outside::shown());
+            }
             let carried = carried((field, &cell, &text), (to, options));
             let mark = shown.marks.iter().find(|(known, _)| *known == field.id);
             let made = (field, &by_ai[..], mark.map(|(_, mark)| mark));
@@ -951,7 +959,9 @@ impl<S: Store> Workspace<S> {
         let (doc, index) = self.table_index(to)?;
         let made = take_in(doc, index, to, known.as_ref(), &keeping, had_text && !apart)?;
         database::clear_open_marks(doc, index, to, &made)?;
-        self.keep_origin((from, row), (to, &made))?;
+        if let Some(origin) = origin {
+            self.mark_origin((to, &made), &origin)?;
+        }
         for (table, row) in &trail {
             let at = (to.clone(), made.clone());
             let (doc, _) = match self.database_index(table) {

@@ -37,6 +37,8 @@ String misfitText(BridgePasteQuestion question, int rows) {
     .tooManyOptions =>
       '$of would make more options than a field holds$examples',
     .tooManyValues => '$of hold more values than a cell takes$examples',
+    .fromOutside =>
+      '$of came from outside and cannot name a new option$examples',
     .noTable => '$of cannot be linked, as the field has no Table$examples',
     .noFile => '$of $are no file$examples',
     .missing =>
@@ -68,7 +70,9 @@ IconData _iconOf(BridgePasteMisfit problem) => switch (problem) {
   .noNumber || .otherCurrency => LucideIcons.hash,
   .noDate => LucideIcons.calendar,
   .noCheck => LucideIcons.squareCheck,
-  .tooManyOptions || .tooManyValues => LucideIcons.circleChevronDown,
+  .tooManyOptions ||
+  .tooManyValues ||
+  .fromOutside => LucideIcons.circleChevronDown,
   .noFile => ShownKind.file.icon,
   .noTable || .missing || .several => LucideIcons.link,
 };

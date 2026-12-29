@@ -1,17 +1,19 @@
+mod outside;
 mod remote;
+mod together;
 
 use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
-    BlockId,
+    BlockId, Capability,
     Cell::{self, *},
     Created, Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind,
     Lister, MAX_KEPT_ROWS, MemoryStore, ModelPick,
     Mutation::{self, *},
-    NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RowId, StartState, Step, Store,
-    Target, Template, ThreadPermissions, Trigger, Worker, Write,
+    NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RoleSetup, RowId, StartState,
+    Step, Store, Target, Template, ThreadPermissions, Trigger, Worker, Write,
 };
 use serde_json::json;
 
@@ -47,6 +49,7 @@ fn thread_in(area: Option<AreaId>, role: RoleId) -> Assignee {
         permissions: ThreadPermissions::Supervised,
         access: Some(Access { role, area }),
         ask_access: false,
+        together: false,
     }))
 }
 
@@ -485,6 +488,65 @@ fn a_waiting_start_sends_nothing_once_its_role_may_no_longer_read() {
 }
 
 #[test]
+fn an_automation_that_may_not_change_the_row_assigns_nobody_and_says_so() {
+    let mut t = Tickets::on();
+    let mut setup = t.setup();
+    setup.steps.truncate(1);
+    t.change(setup);
+    let grants = |allows| {
+        vec![Grant {
+            target: Target::Workspace,
+            allows,
+        }]
+    };
+    let narrow = role(&mut t.w, grants(READ), vec![]);
+    let automation = t.automation.clone();
+    let chosen = SetAutomationRole {
+        automation: automation.clone(),
+        role: narrow.clone(),
+    };
+    apply(&mut t.w, chosen).unwrap();
+    let denied = Error::Denied {
+        capability: Capability::Apply,
+        table: "Tickets".into(),
+    };
+    assert_eq!(t.press()[0].outcome, Err(denied.clone()));
+    assert!(t.w.starts().unwrap().is_empty());
+    assert_eq!(t.w.test_message(&automation), Err(denied));
+
+    let allow = |t: &mut Tickets, allows| {
+        let setup = RoleSetup {
+            name: "Narrow".into(),
+            grants: grants(allows),
+            sensitive: vec![],
+        };
+        let role = narrow.clone();
+        apply(&mut t.w, SetRole { role, setup }).unwrap();
+        let on = SetAutomationOn {
+            automation: automation.clone(),
+            on: true,
+        };
+        assert!(matches!(apply(&mut t.w, on), Ok(_) | Err(Error::NoChange)));
+    };
+    allow(&mut t, EDIT);
+    let start = t.asked();
+    t.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
+    assert_eq!(order.stale, None);
+    allow(&mut t, READ);
+    let order = t.w.start_order(&start, None).unwrap().unwrap();
+    assert!(order.stale.is_some());
+    assert!(!order.message.contains("CSV export breaks"));
+    allow(&mut t, EDIT);
+    assert!(t.w.send_start(&start, "t1", None).unwrap());
+    let ran = t.w.accept_start(&start, None, Some(&other_agents()));
+    assert!(ran.unwrap().unwrap().outcome.is_ok());
+    let field = t.agent_field();
+    assert!(matches!(t.cell(&field), Agent(_)));
+}
+
+#[test]
 fn an_answer_for_an_earlier_start_never_changes_the_one_that_replaced_it() {
     let mut t = Tickets::on();
     let first = t.started("t1");
@@ -518,6 +580,7 @@ fn a_canceled_start_is_never_sent_nor_accepted() {
     let start = t.started("t1");
     assert!(t.w.cancel_start(&start).unwrap());
     assert!(!t.w.cancel_start(&start).unwrap());
+    assert!(t.w.start_order(&start, None).unwrap().is_none());
     assert_eq!(t.state(), StartState::Canceled, "the host may have it");
     assert!(!t.w.send_start(&start, "t1", None).unwrap());
     assert!(!t.w.refuse_start(&start, "no answer").unwrap());

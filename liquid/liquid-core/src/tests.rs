@@ -217,6 +217,18 @@ impl Store for Flaky {
         self.inner.commit(commit)
     }
 
+    fn begin_trial(&mut self) -> Result<(), Error> {
+        self.inner.begin_trial()
+    }
+
+    fn end_trial(&mut self, keeps: bool) -> Result<(), Error> {
+        if self.writes_left == Some(0) {
+            self.inner.end_trial(false)?;
+            return Err(Error::Storage("disk full".into()));
+        }
+        self.inner.end_trial(keeps)
+    }
+
     fn clear_log(&mut self) -> Result<(), Error> {
         self.write()?;
         self.inner.clear_log()
@@ -3651,6 +3663,42 @@ fn an_export_stops_reading_at_the_first_text_past_its_limit() {
 }
 
 #[test]
+fn export_needs_the_unreadable_server_only_after_undoing_its_deletion() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let servers = |text: Option<&str>| Mutation::TakeOver {
+        host: "This Mac".into(),
+        instructions: Default::default(),
+        skills: Default::default(),
+        mcp_servers: [("github".to_owned(), text.map(str::to_owned))].into(),
+        sets: Default::default(),
+    };
+    created(&mut workspace, Mutation::CreateCapabilities { id: None });
+    apply(&mut workspace, servers(Some("{\"command\": \"gh\"}"))).unwrap();
+    let tree = workspace.capabilities().unwrap().unwrap();
+    let github = tree.mcp_servers[0].code.clone();
+    apply(&mut workspace, servers(None)).unwrap();
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Code(github.clone()));
+    let mut workspace = Workspace::open(store).unwrap();
+    let export = workspace.export_capabilities().unwrap();
+    assert!(export.server_ids.is_empty());
+    assert!(export.mcp_servers.is_empty());
+
+    let mut store = workspace.into_store();
+    store.unreadable = None;
+    let mut workspace = Workspace::open(store).unwrap();
+    let owner = Actor::Person(workspace.owner().clone());
+    workspace.undo(&owner).unwrap().unwrap();
+    let restored = workspace.export_capabilities().unwrap();
+    assert_eq!(restored.server_ids["github"], github.to_string());
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Code(github));
+    let mut workspace = Workspace::open(store).unwrap();
+    let export = workspace.export_capabilities();
+    assert_eq!(export.unwrap_err(), Error::Storage("unreadable".into()));
+}
+
+#[test]
 fn a_table_that_cannot_be_read_is_never_taken_for_a_page_or_row_that_is_gone() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, board) = new_page(&mut workspace);
@@ -4789,16 +4837,24 @@ impl Shown {
         found
     }
 
+    fn try_choice(&mut self, tables: &[BlockId]) -> Option<ActionId> {
+        match self.choose(tables) {
+            Ok(made) => Some(made.action),
+            Err(Error::NoChange | Error::NotFound) => None,
+            Err(error) => panic!("unexpected choice error {error:?}"),
+        }
+    }
+
     fn chosen_at_once(&mut self, here: &[BlockId], there: &[BlockId]) {
         let document = Document::Page(self.page.clone());
         self.workspace.view(&self.page, &self.view).unwrap();
         let before = saved(&mut self.workspace, &document);
-        let _ = self.choose(here);
+        self.try_choice(here);
         let chunks = self.workspace.docs[&document].chunks;
         let doc = crate::model::load(&before, &automerge::ActorId::random()).unwrap();
         let loaded = crate::workspace::Loaded::new(doc, chunks);
         self.workspace.docs.insert(document.clone(), loaded);
-        let _ = self.choose(there);
+        self.try_choice(there);
         self.workspace.docs.remove(&document);
         let (mut changed, mut index) = (Vec::new(), Vec::new());
         self.workspace
@@ -4830,8 +4886,7 @@ fn the_views_over_a_table_are_found_and_none_with_another_table_goes_with_it() {
                 }
                 0..=2 => {
                     let chosen = chance.some_of(&live);
-                    let made = shown.choose(&chosen).ok();
-                    versions.extend(made.map(|made| made.action));
+                    versions.extend(shown.try_choice(&chosen));
                     "choose"
                 }
                 3 => {
@@ -4840,12 +4895,19 @@ fn the_views_over_a_table_are_found_and_none_with_another_table_goes_with_it() {
                     "merge"
                 }
                 4 => {
-                    let _ = shown.workspace.undo(&owner);
+                    if let Err(error) = shown.workspace.undo(&owner) {
+                        assert!(matches!(error, Error::Purged | Error::Conflict));
+                    }
                     "undo"
                 }
                 5 if !versions.is_empty() => {
                     let version = &versions[chance.below(versions.len())];
-                    let _ = shown.workspace.restore(&owner, &page, version);
+                    if let Err(error) = shown.workspace.restore(&owner, &page, version) {
+                        assert!(
+                            matches!(error, Error::NoChange | Error::NotFound | Error::Purged),
+                            "{error:?}"
+                        );
+                    }
                     "restore"
                 }
                 6 => {

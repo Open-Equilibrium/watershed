@@ -38,6 +38,7 @@ mod row_pages;
 mod scheduled_tasks;
 mod screen;
 mod service;
+mod several_rows;
 mod several_values;
 mod skills;
 mod source;

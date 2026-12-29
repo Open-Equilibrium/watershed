@@ -1,5 +1,5 @@
 use crate::database::valid_date;
-use crate::{Cell, NumberFormat, NumberStyle};
+use crate::{Cell, NumberFormat, NumberStyle, Outside};
 
 const MAX_DIGITS: usize = 15;
 const LONGEST_MOMENT: usize = 80;
@@ -69,6 +69,7 @@ pub struct Given {
     pub exact: Option<f64>,
     pub own: Option<Cell>,
     pub currency: Option<String>,
+    pub outside: Option<Outside>,
 }
 
 impl Given {
@@ -88,6 +89,7 @@ impl Given {
                 NumberStyle::Currency(code) => Some(code.clone()),
                 _ => None,
             },
+            outside: None,
         }
     }
 

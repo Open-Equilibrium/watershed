@@ -25,6 +25,7 @@ class const BoardCard({
   required final List<BridgeField> fields,
   required final String? table,
   final bool lifted = false,
+  final Widget? corner,
 }) extends StatelessWidget {
   Widget _value(BridgeField field, String title) {
     final own = data.of(row);
@@ -79,7 +80,7 @@ class const BoardCard({
               isOpen(row, field.id))
             field,
     ];
-    return Container(
+    final card = Container(
       width: boardColumnWidth - 2 * WsMetrics.space2,
       padding: const .all(WsMetrics.space2),
       decoration: BoxDecoration(
@@ -114,6 +115,7 @@ class const BoardCard({
                   padding: const .only(left: WsMetrics.space1, top: 2),
                   child: CommentCount(row.comments.toInt()),
                 ),
+              if (corner != null) const SizedBox(width: 20),
             ],
           ),
           for (final field in shown)
@@ -138,5 +140,14 @@ class const BoardCard({
         ],
       ),
     );
+    return switch (corner) {
+      final corner? => Stack(
+        children: [
+          card,
+          Positioned(top: WsMetrics.space1, right: 5, child: corner),
+        ],
+      ),
+      null => card,
+    };
   }
 }
