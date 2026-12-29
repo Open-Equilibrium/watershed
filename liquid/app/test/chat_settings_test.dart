@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/settings/client_pages.dart';
+import 'package:liquid/src/settings_file.dart';
 
 import 'focus_kit.dart';
 
@@ -27,6 +30,23 @@ void main() {
     expect(model.values, ['high', 'true']);
     expect(model.toggleIds, ['fastMode']);
     expect(restored.newThreadPermissions, BridgePermissions.auto);
+  });
+
+  test('the profiles of the former own Browser leave chat.json at the first '
+      'start', () async {
+    final dir = await Directory.systemTemp.createTemp('liquid-chat');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/chat.json');
+    await file.writeAsString(
+      '{"followUp": "queue", "browser": {"zoom": 1.5, "profiles": '
+      '{"plain": {"default": ["nas.example"]}}}}',
+    );
+    final settings = await ChatSettingsController.load(SettingsFile(file));
+    expect(settings.value.followUp, FollowUp.queue);
+    expect(settings.value.browser.zoom, 1.5);
+    final kept = await SettingsFile(file).load();
+    expect(kept.toString(), isNot(contains('nas.example')));
+    expect(ChatSettings.fromJson(kept!).browser.zoom, 1.5);
   });
 
   test('the opening place, image resizing and confirmations survive a '

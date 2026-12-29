@@ -48,6 +48,24 @@ void main() {
     expect(told, isEmpty);
   });
 
+  test('settings no longer used leave with every copy of them', () async {
+    for (final name in [
+      'browser_history.json',
+      'browser_history.json.unread',
+      'browser_history.json.7.0.pending',
+      'projects.json',
+    ]) {
+      await File('${dir.path}/$name').writeAsString('{}');
+    }
+    final pictures = Directory('${dir.path}/browser-artifacts');
+    await pictures.create();
+    await deleteSettings(dir.path, 'browser_history');
+    expect(await pictures.exists(), isTrue);
+    await pictures.delete();
+    expect(names(), ['projects.json']);
+    await deleteSettings('${dir.path}/none', 'browser_history');
+  });
+
   test('the first start tells nothing and keeps nothing aside', () async {
     final first = settings();
     expect(await first.load(), isNull);

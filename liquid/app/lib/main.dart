@@ -50,6 +50,7 @@ Future<void> main(List<String> args) async {
   final unread = SavedSettings<void>(null, null, 'the settings');
   SettingsFile kept(String name) =>
       SettingsFile(File('$settings/$name.json'), unread.problem);
+  unawaited(deleteSettings(settings, 'browser_history'));
   final agentHostsFile = kept('agent_hosts');
   final agentHosts = await AgentHostsSettings.load(agentHostsFile);
   final projects = await ProjectList.load(

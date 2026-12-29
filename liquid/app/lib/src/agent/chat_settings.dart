@@ -180,9 +180,11 @@ class ChatSettingsController([
 
   static Future<ChatSettingsController> load(SettingsFile file) async {
     final json = await file.load();
-    return ChatSettingsController(
+    final settings = ChatSettingsController(
       json == null ? const ChatSettings() : .fromJson(json),
       file,
     );
+    if (json case {'browser': {'profiles': _}}) await settings.save();
+    return settings;
   }
 }
