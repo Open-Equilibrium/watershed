@@ -133,12 +133,14 @@ void main() {
 
     await tap(tester, find.byKey(const Key('view add')));
     await tap(tester, find.text('Save current view…'));
-    final name = find.byKey(const Key('view name to save'));
+    final name = find.byKey(const Key('View name field'));
     await tester.enterText(name, 'open ');
     await tap(tester, find.text('Save'));
     expectOne(find.text('A view with this name already exists.'));
     await tester.enterText(name, 'Tides');
-    await tap(tester, find.text('Save'));
+    await tester.pump();
+    await tester.testTextInput.receiveAction(.done);
+    await tester.pumpAndSettle();
     expect(pullRequestViews.chosen, 'Tides');
     expect(pullRequestViews.saved.last.name, 'Tides');
   });
@@ -176,8 +178,64 @@ void main() {
     expect(core.calls.where((call) => '$call'.contains('add')), isEmpty);
   });
 
+  testWidgets('a comment being typed stays while the window narrows and the '
+      'item is expanded', (tester) async {
+    final (state, _, git) = opened();
+    git.detail = pullRequestDetailOf(number: 7);
+    await mountMessagesList(tester, state, pullRequestViews, size: _wide);
+    await tap(tester, find.text('Add a feature'));
+    final composer = find.byKey(const Key('pull request composer'));
+    await typeInto(tester, composer, 'Half a thought');
+    for (final width in [760.0, 420.0, 1240.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      await tester.pumpAndSettle();
+      expectOne(inside(composer, find.text('Half a thought')));
+    }
+    await tap(tester, find.byTooltip('Expand'));
+    expectOne(inside(composer, find.text('Half a thought')));
+    final reads = git.calls.length;
+    await tester.pump(const Duration(minutes: 6));
+    expect(git.calls, hasLength(reads));
+  });
+
+  testWidgets('⌘F right after opening goes to the search', (tester) async {
+    final (state, _, _) = opened();
+    await mountMessagesList(tester, state, pullRequestViews, size: _wide);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyF);
+    await tester.sendKeyUpEvent(.metaLeft);
+    await tester.pump();
+    final search = tester.widget<TextField>(
+      find.byKey(const Key('repository search')),
+    );
+    expect(search.focusNode!.hasFocus, isTrue);
+  });
+
+  testWidgets('Sources that cannot be read keep no pull request from showing, '
+      'and are read only when + is pressed', (tester) async {
+    final core = CoreRepository();
+    core.failures['sources'] = 'The Area is not readable';
+    final workspace = WorkspaceState(core.bridge);
+    addTearDown(workspace.dispose);
+    await workspace.start(show: false);
+    await tester.pumpAndSettle();
+    core.calls.clear();
+    final (state, _, _) = opened();
+    await mountMessagesList(
+      tester,
+      state,
+      pullRequestViews,
+      workspace: workspace,
+      size: _wide,
+    );
+    expectOne(find.text('Add a feature'));
+    expect(core.called('sources'), isEmpty);
+    await tap(tester, find.byKey(const Key('view add')));
+    expectOne(find.text('Save current view…'));
+  });
+
   test('a View copied to a Source leaves out what stays on this device', () {
-    final copied = setupForSource(
+    final (kept: copied, :lost) = setupForSource(
       .pullRequests,
       const BridgeSourceTabSetup(
         filters: [
@@ -193,5 +251,6 @@ void main() {
     expect(copied.filters, const [
       BridgeSourceFilter(field: 'state', value: 'closed'),
     ]);
+    expect(lost, {'search', 'hidden projects', 'group'});
   });
 }

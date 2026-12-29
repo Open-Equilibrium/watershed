@@ -10,7 +10,7 @@ import 'package:liquid/src/agent/image_drawing.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/workflow_question.dart';
-import 'package:liquid/src/capabilities/dialog_form.dart';
+import 'package:liquid/src/dialog_form.dart';
 import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/session/agents_state.dart';

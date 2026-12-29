@@ -31,8 +31,15 @@ class const MessagesScope(
   @override final String host,
 ) extends ListScope {
   @override
-  Object get id =>
-      (git.address, git.environment, git.project, git.projects.join('\n'));
+  Object get id => (
+    git.address,
+    git.environment,
+    git.project,
+    git.projects.join('\n'),
+    [for (final root in _roots) git.remotes[root]].join('\n'),
+  );
+
+  Set<String> get _roots => {?root, ...git.projects};
 
   String? get root =>
       git.project ?? (git.projects.length == 1 ? git.projects.single : null);
@@ -52,8 +59,7 @@ class const MessagesScope(
   String? get forge {
     final named = git.forge;
     if (named != null) return _forges[named.toLowerCase()] ?? named;
-    final remote = session.gitRemoteOf(git.address, root);
-    return githubRemoteOf(remote) == null ? null : 'GitHub';
+    return githubRemoteOf(git.remotes[root]) == null ? null : 'GitHub';
   }
 
   @override
@@ -87,14 +93,14 @@ class const MessagesScope(
   String? projectOf(RepositoryCheckout checkout) => git.project;
 
   String? _projectOf(RepositoryRow row) => switch (row) {
-    PullRequestRow(:final summary) => summary.project ?? root,
+    PullRequestRow(:final target) => target.project,
     _ => root ?? git.projects.first,
   };
 
   @override
-  String? unopenable(RepositoryRow row) => _projectOf(row) != null
-      ? null
-      : 'T3 no longer knows the project of pull request #${numberOf(row)}.';
+  String? unopenable(RepositoryRow row) => _projectOf(row) == null
+      ? 'T3 no longer knows the project of pull request #${numberOf(row)}.'
+      : super.unopenable(row);
 
   @override
   OpenCheckout opening(RepositoryRow row, RepositoryCheckout? known) {
@@ -107,13 +113,10 @@ class const MessagesScope(
       session.githubStatusOf(git.address);
 
   @override
-  Future<List<BridgeHostThread>> threads() async {
-    final roots = {?root, ...git.projects};
-    return [
-      for (final listed in await session.hostThreadsOf(git.address))
-        if (roots.contains(listed.root)) listed,
-    ];
-  }
+  Future<List<BridgeHostThread>> threads() async => [
+    for (final listed in await session.hostThreadsOf(git.address))
+      if (_roots.contains(listed.root)) listed,
+  ];
 }
 
 typedef _Kept = ({GitScope git, String host});
@@ -141,7 +144,7 @@ class MessagesPlace({
   MessagesScope? _through;
   MessagesScope? _scope;
   Object? _failure;
-  ViewCopies? _copies;
+  var _asked = 0;
 
   void _hostChanged() {
     final shown = _scope?.git;
@@ -173,55 +176,59 @@ class MessagesPlace({
 
   @override
   Future<ListScope?> scope() async {
+    final asked = ++_asked;
     final opened = (session.viewAddress, session.composerRoot);
-    _failure = null;
-    _scope = _through;
-    if (_scope == null) {
-      final GitScope? found;
-      try {
-        found = await _pages.scope();
-      } on Object catch (error) {
-        _failure = error;
-        return null;
-      }
-      final kept = found == null
-          ? session.answers(opened.$1)
-                ? null
-                : memory._scopes[opened]
-          : memory._scopes[opened] = (
-              git: found,
-              host: session.hostNameOf(found.address),
-            );
-      if (kept == null) return null;
-      _scope = MessagesScope(session, _pages, kept.git, kept.host);
+    if (_through case final through?) return _scope = through;
+    GitScope? found;
+    Object? failure;
+    try {
+      found = await _pages.scope();
+    } on Object catch (error) {
+      failure = error;
     }
-    _copies = await _copiesOf(_scope!);
-    return _scope;
+    if (asked != _asked) return _scope;
+    _failure = failure;
+    if (failure != null) return _scope = null;
+    final kept = found == null
+        ? session.answers(opened.$1)
+              ? null
+              : memory._scopes[opened]
+        : memory._scopes[opened] = (
+            git: found,
+            host: session.hostNameOf(found.address),
+          );
+    return _scope = kept == null
+        ? null
+        : MessagesScope(session, _pages, kept.git, kept.host);
   }
 
-  Future<ViewCopies?> _copiesOf(MessagesScope scope) async {
+  @override
+  Future<List<ViewCopies>> copies() async {
     final workspace = this.workspace;
-    final remote = remoteKeyOf(
-      session.gitRemoteOf(scope.git.address, scope.root),
-    );
-    if (workspace == null || remote == null) return null;
+    final remote = _remoteOf(_scope);
+    if (workspace == null || remote == null) return const [];
     for (final area in workspace.areas.value) {
       for (final source in await workspace.workspace.sources(area: area.id)) {
         final repository = source.repository;
         if (repository == null || githubKeyOf(repository) != remote) continue;
-        return (
-          from: 'From ${repository.owner}/${repository.name}',
-          views: [
-            for (final tab in await workspace.workspace.sourceTabs(
-              sourceId: source.id,
-            ))
-              if (tab.list == kind) tab,
-          ],
-        );
+        return [
+          (
+            from: 'From ${repository.owner}/${repository.name}',
+            views: [
+              for (final tab in await workspace.workspace.sourceTabs(
+                sourceId: source.id,
+              ))
+                if (tab.list == kind) tabHeard(tab),
+            ],
+          ),
+        ];
       }
     }
-    return null;
+    return const [];
   }
+
+  static String? _remoteOf(MessagesScope? scope) =>
+      remoteKeyOf(scope?.git.remotes[scope.root]);
 
   @override
   Widget missing(VoidCallback retry) {
@@ -271,35 +278,21 @@ class MessagesPlace({
   void lost() => lists.forget(_prefix);
 
   @override
-  Future<List<CheckoutHost>> hosts(ListScope scope) => checkoutHostsOf(
-    session,
-    remoteKeyOf(
-      session.gitRemoteOf((scope as MessagesScope).git.address, scope.root),
-    ),
-  );
+  Future<List<CheckoutHost>> hosts(ListScope scope) =>
+      checkoutHostsOf(session, _remoteOf(scope as MessagesScope));
 
   @override
   Future<void> readThrough(CheckoutHost host) async {
-    final from = _scope!;
-    final remote = remoteKeyOf(
-      session.gitRemoteOf(from.git.address, from.root),
-    );
-    for (final address in session.hostAddresses) {
-      if (session.environmentOf(address) != host.environment) continue;
-      for (final project in await session.gitProjectsOf(address)) {
-        if (remoteKeyOf(project.remoteUrl) != remote) continue;
-        _through = MessagesScope(session, _pages, (
-          address: address,
-          environment: host.environment,
-          project: project.root,
-          projects: [project.root],
-          forge: from.forge,
-          own: null,
-        ), host.name);
-        return notifyListeners();
-      }
-    }
-    report('${host.name} no longer has this project.');
+    final (:address, :environment, :name, :project) = host;
+    _through = MessagesScope(session, _pages, (
+      address: address,
+      environment: environment,
+      project: project.root,
+      projects: [project.root],
+      forge: _scope!.forge,
+      remotes: {project.root: project.remoteUrl!},
+    ), name);
+    notifyListeners();
   }
 
   @override
@@ -337,18 +330,6 @@ class MessagesPlace({
   Future<void> keep(BridgeSourceTab view) => device.keep();
 
   @override
-  List<ViewCopies> copiesFor(List<BridgeSourceTab> views) => [
-    if (_copies case (:final from, views: final offered))
-      (
-        from: from,
-        views: [
-          for (final view in offered)
-            if (views.every((held) => held.name != view.name)) view,
-        ],
-      ),
-  ];
-
-  @override
   Future<String> add(
     String name,
     BridgeSourceTabSetup setup, {
@@ -359,19 +340,11 @@ class MessagesPlace({
   }
 
   @override
-  Future<void> save(
-    BridgeSourceTab view, {
-    String? name,
-    BridgeSourceTabSetup? setup,
-  }) async {
-    if (setup != null) await device.draft(view.id, setup);
-    if (name == null) return;
-    if (nameProblem(name, device.views, renaming: view.id)
-        case final problem?) {
-      throw StateError(problem);
-    }
-    await device.rename(view.id, name);
-  }
+  Future<void> save(BridgeSourceTab view) => device.draft(view.id, view.setup);
+
+  @override
+  Future<void> rename(BridgeSourceTab view, String name) =>
+      device.rename(view.id, name);
 
   @override
   Future<void> remove(BridgeSourceTab view) => device.remove(view.id);

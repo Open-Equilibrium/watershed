@@ -343,6 +343,66 @@ void main() {
     expectOne(find.text('No results'));
   });
 
+  testWidgets('one number in two trackers of a project is two issues, and a '
+      'comment goes to the one that is open', (tester) async {
+    final there = issueOf(number: 7, title: 'Crash there', host: 'gitlab.com');
+    final git = await pumpPage(tester, listing: listingOf([crash, there]));
+    await tester.binding.setSurfaceSize(const Size(1240, 900));
+    await tester.pumpAndSettle();
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    git.issueDetail = detailOf(summary: there);
+    await tap(tester, find.text('Crash there'));
+    final comment = find.byKey(const Key('issue comment'));
+    await typeInto(tester, comment, 'Only there');
+    await tap(tester, find.text('Comment'));
+    expect(git.commentedOn, [there.reference]);
+  });
+
+  testWidgets('two labels picked while the first is still being saved both '
+      'stay', (tester) async {
+    final git = await pumpPage(tester, listing: listingOf([crash]));
+    git.issueChoices = labelChoices(['bug', 'perf']);
+    final slow = Completer<void>();
+    issueViews.saveTo = (_) => slow.future;
+    addTearDown(() => issueViews.saveTo = null);
+    await pickIn(tester, 'filter', ['Labels', 'bug']);
+    await tap(tester, inMenu('perf'));
+    await closeMenu(tester);
+    await tap(tester, find.text('Assigned to me'));
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(git.calls, contains('issues open all labels=bug,perf'));
+    expect(git.calls.last, 'issues open assigned');
+    expect(issueViews.chosen, 'Assigned to me');
+  });
+
+  testWidgets('a tracker held from last time can be removed although no '
+      'tracker answers', (tester) async {
+    issueViews.restore({
+      'filters': {'host': 'gitlab.com'},
+    });
+    final git = await pumpPage(tester);
+    expect(git.calls.last, 'issues open all host=gitlab.com');
+    await tap(tester, find.text('Tracker: gitlab.com'));
+    expect(git.calls.last, 'issues open all');
+  });
+
+  testWidgets('many hidden projects leave the rows their place on a phone', (
+    tester,
+  ) async {
+    issueViews.restore({
+      'filters': {
+        'hidden': [for (var at = 0; at < 40; at++) 'project-long-name-$at'],
+      },
+    });
+    await pumpPage(tester, listing: listingOf([crash]));
+    await tester.binding.setSurfaceSize(const Size(420, 800));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.text('Crash on start')).dy, lessThan(500));
+    expectOne(find.byTooltip('More'));
+  });
+
   testWidgets('a host without a Git project says so', (tester) async {
     await pumpPage(tester, repository: false, gitProjects: const []);
     expectOne(find.text('No Git projects in this workspace'));

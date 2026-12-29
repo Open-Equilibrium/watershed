@@ -87,7 +87,14 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
     }
     if (!mounted || opening != _opening) return;
     if (checkout == null) return openLink(_state, url);
-    _show(PullRequestRow(link.pullRequest), checkout);
+    _show(
+      PullRequestRow(
+        link.pullRequest,
+        environment: checkout.environment,
+        project: checkout.root,
+      ),
+      checkout,
+    );
   }
 
   void _openIssue(LinkedIssue link) {
@@ -114,6 +121,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
           assignees: const [],
           comments: 0,
         ),
+        environment: _thread.environment,
       ),
       (
         git: _thread.git.value.backend,
@@ -148,7 +156,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> {
   Widget build(BuildContext context) {
     if (_open case final open?) {
       return RepositoryPeek(
-        key: ValueKey(open.row.url),
+        key: ValueKey(open.row.target),
         focusNode: _focus,
         state: _state,
         row: open.row,

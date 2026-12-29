@@ -108,14 +108,14 @@ class SessionRepositoryReads(final SessionState _session)
   ) async {
     final host = _host(environment);
     if (host == null) return const [];
-    final roots = await _session.repositoryPages.rootsOf(
+    final roots = await _session.repositoryPages.remotesOf(
       repository,
       host.address,
     );
     if (roots.isEmpty) return const [];
     return [
       for (final listed in await _session.hostThreadsOf(host.address))
-        if (roots.contains(listed.root)) listed,
+        if (roots.containsKey(listed.root)) listed,
     ];
   }
 }

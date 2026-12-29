@@ -29,11 +29,11 @@ List<RepositoryFind> findLoadedRows({
   final needle = text.trim().toLowerCase();
   final found = <RepositoryFind>[];
   for (final (area, source) in sources) {
-    final seen = <(BridgeSourceList, String)>{};
+    final seen = <RowTarget>{};
     for (final row in cache.rowsOf(source.id)) {
       final list = _listOf(row);
       if (list == null || !row.title.toLowerCase().contains(needle)) continue;
-      if (seen.add((list, row.key))) {
+      if (seen.add(row.target)) {
         found.add((area: area, source: source, list: list, row: row));
       }
     }

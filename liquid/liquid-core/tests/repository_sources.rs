@@ -130,11 +130,7 @@ fn repositories_added_at_once_are_one_history_entry_with_their_view_tabs() {
     assert_eq!(repositories(&mut w, &area), names);
     let issues = ["Open", "Assigned to me", "Opened by me", "Closed"];
     let lists: [(_, &[&str], &[&str]); 3] = [
-        (
-            PullRequests,
-            &PULLS,
-            &["changes", "branch", "labels", "created"],
-        ),
+        (PullRequests, &PULLS, &["branch", "labels", "created"]),
         (Issues, &issues, &["created", "closed"]),
         (Branches, &["All", "With pull request", "Without"], &[]),
     ];

@@ -57,6 +57,7 @@ List<FilterSection> filtersOf(
   List<RepositoryRow> rows, {
   BridgeIssueListing? listing,
   BridgeIssueCandidates? candidates,
+  Set<String> held = const {},
   bool projects = false,
 }) {
   List<(String, String)> offered(
@@ -135,17 +136,19 @@ List<FilterSection> filtersOf(
         any: 'Anyone',
         choices: offered(candidates?.assignees, (issue) => issue.assignees),
       ),
-      if (projects && (listing?.projects.isNotEmpty ?? false))
+      if (held.contains('hidden') ||
+          projects && (listing?.projects.isNotEmpty ?? false))
         FilterSection(
           field: 'hidden',
           title: 'Projects',
           several: true,
           choices: [
-            for (final project in listing!.projects)
+            for (final project
+                in listing?.projects ?? const <BridgeIssueProject>[])
               (project.id, project.title),
           ],
         ),
-      if (trackers.isNotEmpty)
+      if (trackers.isNotEmpty || held.contains('host'))
         FilterSection(
           field: 'host',
           title: 'Tracker',
@@ -168,6 +171,23 @@ List<FilterSection> filtersOf(
     ],
     .branches => const [],
   };
+}
+
+class const BoundedStrip({
+  super.key,
+  required final double height,
+  required final EdgeInsets padding,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: height),
+    child: SingleChildScrollView(
+      primary: false,
+      padding: padding,
+      child: child,
+    ),
+  );
 }
 
 const _chipTitles = {'labels': 'Label', 'hidden': 'Hidden'};
@@ -430,7 +450,8 @@ class const RepositoryToolbar({
           ),
         ),
         if (chips.isNotEmpty)
-          Padding(
+          BoundedStrip(
+            height: 64,
             padding: .fromLTRB(
               compact ? WsMetrics.space4 : WsMetrics.space7,
               0,

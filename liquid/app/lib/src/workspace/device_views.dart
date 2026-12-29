@@ -1,10 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
-import '../controls.dart';
 import '../rust/api/source.dart';
-import '../theme/theme.dart';
 
 const _lists = {'labels', 'hidden'};
 
@@ -34,26 +32,80 @@ BridgeSourceTabSetup setupWith(
   List<BridgeSourceFilter>? filters,
   ValueGetter<String?>? sort,
   List<String>? hidden,
+  List<String>? order,
 }) => BridgeSourceTabSetup(
   filters: filters ?? setup.filters,
   sort: sort == null ? setup.sort : sort(),
   hidden: hidden ?? setup.hidden,
-  order: setup.order,
+  order: order ?? setup.order,
 );
 
-BridgeSourceTabSetup setupForSource(
+BridgeSourceTab tabWith(
+  BridgeSourceTab tab, {
+  String? name,
+  BridgeSourceTabSetup? setup,
+}) => BridgeSourceTab(
+  id: tab.id,
+  list: tab.list,
+  name: name ?? tab.name,
+  setup: setup ?? tab.setup,
+);
+
+const _chosen = 'changes';
+
+BridgeSourceTab tabHeard(BridgeSourceTab tab) =>
+    tab.list != .pullRequests ||
+        tab.setup.order.contains(_chosen) ||
+        tab.setup.hidden.contains(_chosen)
+    ? tab
+    : tabWith(
+        tab,
+        setup: setupWith(tab.setup, hidden: [...tab.setup.hidden, _chosen]),
+      );
+
+BridgeSourceTabSetup setupTold(
   BridgeSourceList kind,
   BridgeSourceTabSetup setup,
 ) => setupWith(
   setup,
-  filters: [
+  hidden: [
+    for (final column in setup.hidden)
+      if (column != _chosen) column,
+  ],
+  order: [
+    if (kind == .pullRequests && !setup.hidden.contains(_chosen)) _chosen,
+  ],
+);
+
+const _names = {
+  'query': 'search',
+  'hidden': 'hidden projects',
+  'host': 'tracker',
+};
+
+({BridgeSourceTabSetup kept, Set<String> lost}) setupForSource(
+  BridgeSourceList kind,
+  BridgeSourceTabSetup setup,
+) {
+  final told = [
     for (final filter in setup.filters)
-      if (_shared[kind]!.contains(filter.field) &&
-          (filter.value != 'all' || filter.field == 'state') &&
+      if (filter.field == 'state' || _untold[filter.field] != filter.value)
+        filter,
+  ];
+  final kept = [
+    for (final filter in told)
+      if ((_shared[kind]?.contains(filter.field) ?? true) &&
           utf8.encode(filter.value).length <= 64)
         filter,
-  ].take(8).toList(),
-);
+  ].take(8).toList();
+  return (
+    kept: setupWith(setup, filters: kept),
+    lost: {
+      for (final filter in told)
+        if (!kept.contains(filter)) _names[filter.field] ?? filter.field,
+    },
+  );
+}
 
 Map<String, Object?> _told(BridgeSourceTabSetup setup) {
   final told = <String, Object?>{};
@@ -141,7 +193,7 @@ const Map<BridgeSourceList, _Seed> _seeds = {
   ),
 };
 
-class DeviceViews(final BridgeSourceList kind) extends ChangeNotifier {
+class DeviceViews(final BridgeSourceList kind) {
   this {
     restore(null);
   }
@@ -201,7 +253,6 @@ class DeviceViews(final BridgeSourceList kind) extends ChangeNotifier {
           _views.first;
       _shown = _view(of.name, setup);
     }
-    notifyListeners();
   }
 
   static bool _same(BridgeSourceTabSetup a, BridgeSourceTabSetup b) =>
@@ -265,7 +316,6 @@ class DeviceViews(final BridgeSourceList kind) extends ChangeNotifier {
   }
 
   Future<void> _save() async {
-    notifyListeners();
     await saveTo?.call({
       'seeded': true,
       'views': [
@@ -294,56 +344,4 @@ String? viewNameProblem(
         view.id != renaming && view.name.toLowerCase() == trimmed.toLowerCase(),
   );
   return taken ? 'A view with this name already exists.' : null;
-}
-
-class const ViewNameDialog({
-  super.key,
-  required final String kept,
-  required final String? Function(String name) problemOf,
-  final String initial = '',
-}) extends StatefulWidget {
-  @override
-  State<ViewNameDialog> createState() => _ViewNameDialogState();
-}
-
-class _ViewNameDialogState() extends State<ViewNameDialog> {
-  late final _name = TextEditingController(text: widget.initial);
-  String? _problem;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final problem = widget.problemOf(_name.text);
-    if (problem != null) return setState(() => _problem = problem);
-    Navigator.of(context).pop(_name.text.trim());
-  }
-
-  @override
-  Widget build(BuildContext context) => ActionDialog(
-    title: 'Save current view',
-    actions: [
-      GhostButton(
-        label: 'Cancel',
-        onPressed: () => Navigator.of(context).pop(),
-      ),
-      PrimaryButton(label: 'Save', onPressed: _save),
-    ],
-    children: [
-      Text(widget.kept, style: TextStyle(color: context.ws.textMuted)),
-      TextField(
-        key: const Key('view name to save'),
-        controller: _name,
-        autofocus: true,
-        onSubmitted: (_) => _save(),
-        decoration: InputDecoration(
-          labelText: 'View name',
-          errorText: _problem,
-        ),
-      ),
-    ],
-  );
 }

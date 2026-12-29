@@ -15,7 +15,7 @@ import '../theme/tokens.g.dart';
 import '../workspace/agent_review.dart' show ReviewFrame;
 import 'area_state.dart';
 import 'check.dart';
-import 'dialog_form.dart';
+import '../dialog_form.dart';
 import 'server_config.dart';
 import 'sync_report.dart';
 import 'value_chips.dart';

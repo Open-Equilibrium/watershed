@@ -26,7 +26,11 @@ import 'repository_rows.dart';
 RepositoryRow? peekRowOf(RepositoryRow row) => switch (row) {
   PullRequestRow() || IssueRow() => row,
   RemoteBranchRow(:final branch) => switch (branch.pullRequest) {
-    final pr? => PullRequestRow(pr),
+    final pr? => PullRequestRow(
+      pr,
+      environment: row.target.environment,
+      project: row.target.project,
+    ),
     null => null,
   },
 };

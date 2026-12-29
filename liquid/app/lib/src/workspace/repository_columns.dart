@@ -67,9 +67,14 @@ List<RepositoryColumn> columnsOf(
   ],
 };
 
+int _latestFirst(String at) =>
+    -(DateTime.tryParse(at)?.millisecondsSinceEpoch ?? 0);
+
 int compareRows(String column, RepositoryRow a, RepositoryRow b) {
   Comparable<dynamic> value(RepositoryRow row) => switch ((row, column)) {
     (_, 'number') => numberOf(row) ?? 0,
+    (IssueRow(:final summary), 'updated') => _latestFirst(summary.updated),
+    (IssueRow(:final summary), 'created') => _latestFirst(summary.created),
     (PullRequestRow pr, 'author') => pr.summary.author ?? '',
     (IssueRow issue, 'author') => issue.summary.author ?? '',
     (_, _) => row.title.toLowerCase(),
@@ -77,8 +82,13 @@ int compareRows(String column, RepositoryRow a, RepositoryRow b) {
   return value(a).compareTo(value(b));
 }
 
-String? threadTitleOf(RepositoryRow row, List<BridgeHostThread> threads) {
+String? threadTitleOf(
+  RepositoryRow row,
+  List<BridgeHostThread> threads, {
+  required bool several,
+}) {
   for (final listed in threads) {
+    if (several && listed.root != row.target.project) continue;
     final thread = listed.thread;
     final matches = switch (row) {
       PullRequestRow pr =>
@@ -97,6 +107,7 @@ Widget repositoryCell(
   RepositoryRow row,
   String column, {
   required List<BridgeHostThread> threads,
+  required bool several,
   required List<IssueThread> Function(IssueRow issue) issueThreads,
   required DateTime now,
   LineCount? lines,
@@ -172,7 +183,7 @@ Widget repositoryCell(
     (PullRequestRow pr, 'created') => text(_age(pr.summary.created, now)),
     (PullRequestRow pr, 'updated') => text(_age(pr.summary.updated, now)),
     (PullRequestRow pr, 'thread') => text(
-      threadTitleOf(pr, threads) ?? '—',
+      threadTitleOf(pr, threads, several: several) ?? '—',
       compactStyle(faint),
     ),
     (IssueRow issue, 'number') => text(issue.summary.displayKey),
@@ -199,7 +210,7 @@ Widget repositoryCell(
       },
     ),
     (RemoteBranchRow branch, 'thread') => text(
-      threadTitleOf(branch, threads) ?? '—',
+      threadTitleOf(branch, threads, several: several) ?? '—',
       compactStyle(faint),
     ),
     _ => const SizedBox.shrink(),

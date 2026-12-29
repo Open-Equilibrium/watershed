@@ -134,7 +134,13 @@ void main() {
 
   testWidgets('a list opened for a row shows it in the peek, which stays '
       'closed when the sidebar refreshes the list', (tester) async {
-    await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
+    await pump(
+      tester,
+      peek: PullRequestRow(
+        prOf(218, 'Rate limit headers'),
+        environment: 'env-mac',
+      ),
+    );
     expect(_peekHeader('#218'), findsOne);
     await tap(tester, find.byTooltip('Close'));
     workspace.reread(core.source);
@@ -197,7 +203,7 @@ void main() {
     await session.loadStart();
     await session.openThread('thread-1', root: _root);
     await tester.pumpAndSettle();
-    final gate = reads.checkoutGate = Completer<void>();
+    final gate = git.gates['pullRequest'] = Completer<void>();
     await _hover(tester, 'Fix login timeout');
     await tap(tester, find.byKey(const Key('row menu 212')));
     await tap(tester, find.text('Explain this PR'));

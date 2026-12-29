@@ -5,7 +5,6 @@ import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
-import 'device_views.dart' show viewNameProblem;
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart' show CheckoutHost;
@@ -30,7 +29,9 @@ abstract class const ListScope() {
   List<String> projectsOf(RepositoryCheckout checkout) => [checkout.root];
   String? projectOf(RepositoryCheckout checkout) => checkout.root;
 
-  String? unopenable(RepositoryRow row) => null;
+  String? unopenable(RepositoryRow row) => row.target.environment == environment
+      ? null
+      : 'This was listed from another agent host. Refresh the list and open it again.';
 
   OpenCheckout opening(RepositoryRow row, RepositoryCheckout? known) {
     final once = known == null ? checkout() : Future.value(known);
@@ -81,7 +82,7 @@ abstract class ListPlace() extends ChangeNotifier {
   String get name;
   RepositoryCache get lists;
   bool get onDevice => false;
-  List<ViewCopies> copiesFor(List<BridgeSourceTab> views);
+  Future<List<ViewCopies>> copies();
 
   Future<ListScope?> scope();
   Widget? missing(VoidCallback retry) => null;
@@ -99,22 +100,14 @@ abstract class ListPlace() extends ChangeNotifier {
   void choose(BridgeSourceTab view) {}
   bool drifted(BridgeSourceTab view) => false;
   Future<void> keep(BridgeSourceTab view) async {}
-  String? nameProblem(
-    String name,
-    List<BridgeSourceTab> views, {
-    String? renaming,
-  }) => viewNameProblem(name, views, renaming: renaming);
 
   Future<String> add(
     String name,
     BridgeSourceTabSetup setup, {
     required String? after,
   });
-  Future<void> save(
-    BridgeSourceTab view, {
-    String? name,
-    BridgeSourceTabSetup? setup,
-  });
+  Future<void> save(BridgeSourceTab view);
+  Future<void> rename(BridgeSourceTab view, String name);
   Future<void> remove(BridgeSourceTab view);
   Future<void> move(String view, String? after);
   String? linkOf(BridgeSourceTab view);

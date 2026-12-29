@@ -2,6 +2,7 @@ import '../rust/third_party/meta_harness_core.dart';
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart';
@@ -9,6 +10,7 @@ import 'package:flutter/semantics.dart';
 import '../agent/page_notice.dart';
 import '../agent/pull_request_order.dart';
 import '../agent/session_menus.dart';
+import '../dialog_form.dart' show nameAsked;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../format.dart';
@@ -34,6 +36,7 @@ import 'repository_source_actions.dart';
 import 'repository_tabs.dart';
 import 'repository_toolbar.dart';
 import 'source_kind.dart' show sourceListName;
+import 'table_view_parts.dart' show touchFirst;
 import 'workspace_state.dart' show OpenPage;
 
 class const SwitchPartIntent() extends Intent;
@@ -51,7 +54,7 @@ class const RepositoryListPage({
 
 const _rowHeight = 34.0;
 const _tallRowHeight = 52.0;
-const _menuWidth = 32.0;
+const _mouseMenu = 32.0;
 const _titleRoom = 240.0 + WsMetrics.iconSm + WsMetrics.space2;
 const _pullRequestLimit = 500;
 const _candidateScopes = 10;
@@ -87,13 +90,19 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   final _changes = ValueNotifier<int>(0);
   BridgeIssueCandidates? _candidates;
   var _loaded = false;
-  String? _focusKey;
+  RowTarget? _focused;
+  var _loads = 0;
+  var _sizesRead = 0;
+  var _threadsRead = false;
+  var _covered = false;
+  var _shownIds = const <String>{};
+  (Object, List<ListSection>)? _sectioned;
   RepositoryRow? _peek;
   OpenCheckout? _peekCheckout;
   var _expanded = false;
   final _peekFocus = FocusNode(debugLabel: 'repository peek');
   final _menu = GlobalKey<MenuButtonState<VoidCallback>>();
-  final _hover = ValueNotifier<String?>(null);
+  final _hover = ValueNotifier<RowTarget?>(null);
   final _sizes = PullRequestSizes();
 
   ListScope? _scope;
@@ -109,8 +118,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   List<BridgeSourceFilter> get _held =>
       _tab?.setup.filters ?? const <BridgeSourceFilter>[];
 
-  String? _value(String field) =>
-      _held.where((filter) => filter.field == field).firstOrNull?.value;
+  String? _value(String field) => _values(field).firstOrNull;
 
   String? get _group => _place.onDevice && _kind == .pullRequests
       ? _value('group') ?? 'involvement'
@@ -126,6 +134,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     _list?.rows ?? const [],
     listing: _list?.issues,
     candidates: _candidates,
+    held: {for (final filter in _held) filter.field},
     projects: _place.onDevice,
   );
 
@@ -134,7 +143,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     super.initState();
     _place.addListener(_reread);
     _search.text = _place.searchOf(_place.chosen);
-    _sizes.addListener(() => setState(() {}));
+    _sizes.addListener(() => setState(() => _sizesRead++));
     _front = AppLifecycleListener(
       onHide: () => _list?.watch(false),
       onShow: _shown,
@@ -161,30 +170,32 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   }
 
   Future<void> _load() async {
+    final load = ++_loads;
     final scope = await _place.scope();
-    if (!mounted) return;
-    final shown = _tab?.id;
-    if (scope != _scope) {
+    if (!mounted || load != _loads) return;
+    final first = _tab == null;
+    if (_peek case final peek? when scope?.unopenable(peek) != null) {
       _setPeek(null);
-      _threads = const [];
-      _candidates = null;
     }
     setState(() {
+      if (scope != _scope) {
+        _threads = const [];
+        _candidates = null;
+      }
       _loaded = true;
       _scope = scope;
       _checkoutHosts = null;
+      _threadsRead = false;
     });
     if (scope == null) return;
-    unawaited(_readThreads());
-    await _reloadTabs(shown);
-    if (widget.open?.peek case final row? when mounted && shown == null) {
+    await _reloadTabs();
+    if (widget.open?.peek case final row? when mounted && first) {
       _showFound(row);
     }
   }
 
-  Future<void> _readThreads() async {
-    final scope = _scope;
-    if (scope == null) return;
+  Future<void> _readThreads(ListScope scope) async {
+    _threadsRead = true;
     final List<BridgeHostThread> threads;
     try {
       threads = await scope.threads();
@@ -210,37 +221,34 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   }
 
   void _showFound(RepositoryRow row) {
-    setState(() => _focusKey = row.key);
+    setState(() => _focused = row.target);
     _setPeek(row);
   }
 
-  Future<void> _reloadTabs(String? select, {bool keep = false}) async {
+  Future<void> _reloadTabs([String? select]) async {
     final tabs = await _place.views();
     if (!mounted) return;
     setState(() => _tabs = tabs);
-    if (tabs.isEmpty) return;
-    final want = select ?? widget.open?.tab ?? _place.chosen;
-    final chosen = tabs.byId(want) ?? tabs.first;
-    if (!keep || chosen.id != _tab?.id) return _select(chosen);
-    final before = _query();
-    setState(() => _tab = chosen);
-    _changes.value++;
-    _measure();
-    if (_query() != before) _refresh();
+    final want = select ?? _tab?.id ?? widget.open?.tab ?? _place.chosen;
+    if (tabs.byId(want) ?? tabs.firstOrNull case final chosen?) _select(chosen);
   }
 
-  Future<void> _edit(
-    BridgeSourceTabSetup Function(BridgeSourceTabSetup setup) change,
-  ) async {
+  void _replace(BridgeSourceTab edited) {
+    setState(() {
+      if (_tab?.id == edited.id) _tab = edited;
+      _tabs = [for (final tab in _tabs) tab.id == edited.id ? edited : tab];
+    });
+    _changes.value++;
+    _readShown();
+    if (_query() != _list?.asked) _refresh();
+  }
+
+  void _edit(BridgeSourceTabSetup Function(BridgeSourceTabSetup setup) change) {
     final tab = _tab;
     if (tab == null) return;
-    try {
-      await _place.save(tab, setup: change(tab.setup));
-    } on Object catch (error) {
-      _place.report('Liquid did not save this View tab: $error');
-      return;
-    }
-    await _reloadTabs(tab.id, keep: true);
+    final edited = tabWith(tab, setup: change(tab.setup));
+    _replace(edited);
+    unawaited(_tabWrite('save', () => _place.save(edited)));
   }
 
   void _select(BridgeSourceTab tab) {
@@ -251,7 +259,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     final list = _place.lists.of(_place.listKey(tab))
       ..bind(scope, onNotFound: _place.lost)
       ..addListener(_changed);
-    list.watch(true);
+    list.watch(!_covered);
     if (tab.id != _tab?.id) _setPeek(null);
     setState(() {
       _tab = tab;
@@ -262,7 +270,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   void _shown() {
     final list = _list;
-    if (list == null) return;
+    if (list == null || _covered) return;
     list.watch(true);
     final read = list.refreshedAt;
     if (read == null || DateTime.now().difference(read) >= list.interval) {
@@ -270,10 +278,19 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     }
   }
 
+  void _cover(bool covered) {
+    if (covered == _covered) return;
+    _covered = covered;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _covered ? _list?.watch(false) : _shown();
+    });
+  }
+
   void _changed() {
     if (!mounted) return;
     setState(() {});
-    _measure();
+    _readShown();
     final problem = _list?.problem;
     final scope = _scope;
     if (_checkoutHosts == null &&
@@ -282,7 +299,9 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       _checkoutHosts = const [];
       unawaited(
         _place.hosts(scope).then((hosts) {
-          if (mounted) setState(() => _checkoutHosts = hosts);
+          if (mounted && identical(scope, _scope)) {
+            setState(() => _checkoutHosts = hosts);
+          }
         }),
       );
     }
@@ -294,42 +313,38 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   }
 
   Future<void> _addView(BridgeSourceTab view) async {
-    try {
+    final from = _tab?.id;
+    await _tabWrite('add', () async {
       final id = await _place.add(
         view.name,
         view.setup,
         after: _tabs.lastOrNull?.id,
       );
-      await _reloadTabs(id);
-    } on Object catch (error) {
-      _place.report('Liquid did not add this View tab: $error');
-    }
+      if (mounted && _tab?.id == from) await _reloadTabs(id);
+    });
   }
 
   void _pick(BridgeSourceTab view) {
     _searchDelay?.cancel();
     _searchFocus.unfocus();
+    if (!_place.onDevice) return _select(view);
     _place.choose(view);
-    if (_place.onDevice) _search.text = _place.searchOf(view.id);
+    _search.text = _place.searchOf(view.id);
     unawaited(_reloadTabs(view.id));
-  }
-
-  Future<void> _keep(BridgeSourceTab view) async {
-    await _place.keep(view);
-    await _reloadTabs(view.id, keep: true);
   }
 
   Future<void> _saveCurrent() async {
     final setup = _tab?.setup;
     if (setup == null) return;
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => ViewNameDialog(
-        kept: _place.onDevice
-            ? 'Keeps the search, filters, sort, group and columns on this device.'
-            : 'Keeps the filters, sort and columns in the Workspace.',
-        problemOf: (name) => _place.nameProblem(name, _tabs),
-      ),
+    final name = await nameAsked(
+      context,
+      title: 'Save current view',
+      action: 'Save',
+      label: 'View name',
+      hint: _place.onDevice
+          ? 'Keeps the search, filters, sort, group and columns on this device.'
+          : 'Keeps the filters, sort and columns in the Workspace.',
+      problem: (typed) => typed.isEmpty ? null : viewNameProblem(typed, _tabs),
     );
     if (name == null) return;
     await _addView(
@@ -351,8 +366,10 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   );
 
   Future<void> _readCandidates() async {
-    final scopes = _list?.issues?.scopes ?? const <IssueScope>[];
-    final git = _list?.checkout?.git;
+    final list = _list;
+    final from = _scope;
+    final scopes = list?.issues?.scopes ?? const <IssueScope>[];
+    final git = list?.checkout?.git;
     if (scopes.isEmpty || git == null) return;
     Object? failed;
     final answers = await Future.wait([
@@ -367,7 +384,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
               },
             ),
     ]);
-    if (!mounted) return;
+    if (!mounted || from != _scope || !identical(list, _list)) return;
     final read = answers.nonNulls.toList();
     if (read.isEmpty) {
       return _place.report('The labels could not be read. $failed');
@@ -413,11 +430,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     );
   }
 
-  void _setFilter(String field, String? value) => unawaited(
-    _edit(
-      (setup) =>
-          setupWith(setup, filters: _toggled(setup.filters, field, value)),
-    ),
+  void _setFilter(String field, String? value) => _edit(
+    (setup) => setupWith(setup, filters: _toggled(setup.filters, field, value)),
   );
 
   static List<BridgeSourceFilter> _toggled(
@@ -439,42 +453,30 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   void _clearFilters() {
     _searchDelay?.cancel();
-    final searched = _search.text.isNotEmpty;
     _search.clear();
     final chips = {for (final chip in chipsOf(_filters, _held)) chip.field};
-    unawaited(
-      _edit(
-        (setup) => setupWith(
-          setup,
-          filters: [
-            for (final filter in setup.filters)
-              if (!chips.contains(filter.field) && filter.field != 'query')
-                filter,
-          ],
-        ),
-      ).then((_) {
-        if (searched) _refresh();
-      }),
+    _edit(
+      (setup) => setupWith(
+        setup,
+        filters: [
+          for (final filter in setup.filters)
+            if (!chips.contains(filter.field) && filter.field != 'query')
+              filter,
+        ],
+      ),
     );
   }
 
   void _toggleColumn(String id) {
     final hidden = [..._hidden];
     if (!hidden.remove(id)) hidden.add(id);
-    unawaited(_edit((setup) => setupWith(setup, hidden: hidden)));
+    _edit((setup) => setupWith(setup, hidden: hidden));
   }
 
-  String get _noun => switch (_kind) {
-    .pullRequests => 'pull request',
-    .issues => 'issue',
-    .branches => 'branch',
-  };
+  String get _noun =>
+      _nouns.replaceFirst(RegExp(_kind == .branches ? r'es$' : r's$'), '');
 
-  String get _nouns => switch (_kind) {
-    .pullRequests => 'pull requests',
-    .issues => 'issues',
-    .branches => 'branches',
-  };
+  String get _nouns => _listTitle.toLowerCase();
 
   String get _listTitle => sourceListName(_kind);
 
@@ -500,7 +502,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         if (!_hidden.contains(column.id) && (_peek == null || kept(column)))
           column,
     ];
-    var room = width - 2 * WsMetrics.space4 - _menuWidth - _titleRoom;
+    var room = width - 2 * WsMetrics.space4 - _menuWidth(false) - _titleRoom;
     for (final column in shown) {
       room -= column.width;
     }
@@ -520,7 +522,19 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         _search.text.isNotEmpty &&
         (by == .ready || by == .blocked);
     final parts = list.parts;
-    return [
+    final of = (
+      list.rows,
+      list.issues,
+      parts.join('\n'),
+      searched,
+      _sort,
+      _group,
+      _sizesRead,
+    );
+    if (_sectioned case (final made, final sections) when made == of) {
+      return sections;
+    }
+    final sections = [
       for (final part in parts)
         for (final section in sectionsOf(
           parts.length == 1
@@ -530,7 +544,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                     if (list.partOf(row) == part) row,
                 ],
           kind: _kind,
-          sort: searched ? null : _sort,
+          sort: searched ? relevance : _sort,
           group: _group,
           size: _sizes.of,
         ))
@@ -543,6 +557,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                   rows: section.rows,
                 ),
     ];
+    _sectioned = (of, sections);
+    return sections;
   }
 
   String _partName(RepositoryList list, String host) {
@@ -574,12 +590,15 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   PullRequestSort? get _pullRequestSort =>
       _kind == .pullRequests ? PullRequestSort.named(_sort) : null;
 
-  void _measure() {
+  void _readShown() {
     final list = _list;
+    final scope = _scope;
     final checkout = list?.checkout;
-    if (list == null || checkout == null) return;
-    if (_kind != .pullRequests) return;
-    if (_pullRequestSort?.measures != true && _hidden.contains('changes')) {
+    if (scope != null && !_threadsRead && _shownIds.contains('thread')) {
+      unawaited(_readThreads(scope));
+    }
+    if (list == null || checkout == null || _kind != .pullRequests) return;
+    if (_pullRequestSort?.measures != true && !_shownIds.contains('changes')) {
       return;
     }
     unawaited(
@@ -595,17 +614,17 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   RepositoryRow? _moveFocus(int by, RepositoryList list) {
     final rows = _visible(list);
     if (rows.isEmpty) return null;
-    final at = (rows.indexWhere((row) => row.key == _focusKey) + by).clamp(
+    final at = (rows.indexWhere((row) => row.target == _focused) + by).clamp(
       0,
       rows.length - 1,
     );
-    setState(() => _focusKey = rows[at].key);
+    setState(() => _focused = rows[at].target);
     if (_scroll.hasClients) {
       var top = 0.0;
       var height = _shownRowHeight;
       for (final entry in _entries(list, _shownRowHeight)) {
         height = entry.height;
-        if (entry.row?.key == _focusKey) break;
+        if (entry.row?.target == _focused) break;
         top += height;
       }
       final position = _scroll.position;
@@ -618,8 +637,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     return rows[at];
   }
 
-  void _focus(String key) {
-    setState(() => _focusKey = key);
+  void _focus(RowTarget row) {
+    setState(() => _focused = row);
     _grid.requestFocus();
   }
 
@@ -630,12 +649,12 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   void _focusedRow(RepositoryList list, void Function(RepositoryRow) act) {
     for (final row in _visible(list)) {
-      if (row.key == _focusKey) act(row);
+      if (row.target == _focused) act(row);
     }
   }
 
   void _tap(RepositoryRow row) {
-    _focus(row.key);
+    _focus(row.target);
     if (HardwareKeyboard.instance.isMetaPressed) {
       _openOnGitHub(row);
     } else {
@@ -649,9 +668,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       return;
     }
     _setPeek(null);
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _menu.currentState?.show(),
-    );
+    _showMenu(row);
   }
 
   void _openOnGitHub(RepositoryRow row) {
@@ -711,66 +728,56 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     return .ignored;
   }
 
-  Widget _peekPanel(
-    RepositoryRow row,
-    OpenCheckout checkout, {
-    required bool expanded,
-    required bool over,
-    required double width,
-  }) {
-    final panel = RepositoryPeek(
-      key: ValueKey('peek ${row.key}'),
-      focusNode: _peekFocus,
-      state: _place.session,
-      row: row,
-      checkout: checkout,
-      expanded: expanded,
-      over: over,
-      diffSettings: widget.diffSettings,
-      onChanged: _refresh,
-      onExpand: over ? null : () => setState(() => _expanded = !_expanded),
-      onClose: _closePeek,
-    );
-    return expanded || over
-        ? Expanded(child: panel)
-        : SizedBox(width: (width * 0.44).clamp(360, 540), child: panel);
-  }
-
   MenuButton<VoidCallback> _rowMenu(
     BuildContext context,
     RepositoryRow row,
     ListScope scope,
+    double size,
   ) => MenuButton<VoidCallback>(
-    key: row.key == _focusKey ? _menu : null,
-    icon: LucideIcons.ellipsis,
-    tooltip: 'More',
-    semanticsLabel: 'More actions for ${row.title}',
+    key: row.target == _focused ? _menu : null,
+    trigger: (open) => LiquidIconButton(
+      icon: LucideIcons.ellipsis,
+      tooltip: 'More',
+      semanticsLabel: 'More actions for ${row.title}',
+      size: size,
+      onPressed: open,
+    ),
     end: true,
     width: 240,
     onSelected: (run) => run(),
     entries: (choose) => RepositoryActions(
       state: _place.session,
       scope: scope,
+      known: _list?.checkout,
     ).entries(context, row, choose),
   );
 
-  Widget _menuSlot(BuildContext context, RepositoryRow row, ListScope scope) =>
-      SizedBox(
-        width: _menuWidth,
-        child: ValueListenableBuilder<String?>(
-          valueListenable: _hover,
-          builder: (context, hovered, _) =>
-              hovered != row.key && row.key != _focusKey
-              ? const SizedBox.shrink()
-              : KeyedSubtree(
-                  key: Key('row menu ${row.key}'),
-                  child: _rowMenu(context, row, scope),
-                ),
-        ),
-      );
+  double _menuWidth(bool tall) => tall || touchFirst ? touchTarget : _mouseMenu;
+
+  Widget _menuSlot(
+    BuildContext context,
+    RepositoryRow row,
+    ListScope scope, {
+    required bool tall,
+  }) => SizedBox(
+    width: _menuWidth(tall),
+    child: ValueListenableBuilder<RowTarget?>(
+      valueListenable: _hover,
+      builder: (context, hovered, _) =>
+          !tall &&
+              !touchFirst &&
+              hovered != row.target &&
+              row.target != _focused
+          ? const SizedBox.shrink()
+          : KeyedSubtree(
+              key: Key('row menu ${row.key}'),
+              child: _rowMenu(context, row, scope, _menuWidth(tall)),
+            ),
+    ),
+  );
 
   void _showMenu(RepositoryRow row) {
-    _focus(row.key);
+    _focus(row.target);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _menu.currentState?.show(),
     );
@@ -828,6 +835,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         },
         child: Focus(
           focusNode: _grid,
+          autofocus: widget.onClose != null,
           onKeyEvent: (_, event) => _gridKey(event),
           child: ColoredBox(
             color: ws.card,
@@ -857,26 +865,39 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
   ) {
     final peek = _peek;
     final checkout = _peekCheckout;
-    final panel = peek == null || checkout == null
-        ? null
-        : _peekPanel(
-            peek,
-            checkout,
-            expanded: _expanded,
-            over: width < _overWidth,
-            width: width,
-          );
+    final opened = peek != null && checkout != null;
+    final over = width < _overWidth;
+    final covered = opened && (over || _expanded);
+    _cover(covered);
     return Row(
       crossAxisAlignment: .stretch,
       children: [
-        if (panel is! Expanded)
+        if (!covered)
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) =>
                   _listSide(context, ws, scope, box.maxWidth),
             ),
           ),
-        ?panel,
+        if (opened)
+          SizedBox(
+            key: ValueKey(peek.target),
+            width: covered ? width : (width * 0.44).clamp(360, 540),
+            child: RepositoryPeek(
+              focusNode: _peekFocus,
+              state: _place.session,
+              row: peek,
+              checkout: checkout,
+              expanded: _expanded,
+              over: over,
+              diffSettings: widget.diffSettings,
+              onChanged: _refresh,
+              onExpand: over
+                  ? null
+                  : () => setState(() => _expanded = !_expanded),
+              onClose: _closePeek,
+            ),
+          ),
       ],
     );
   }
@@ -891,7 +912,21 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     final notice = list == null ? null : _notice(ws, scope, list);
     final tab = _tab;
     final tall = width < _tallWidth;
-    _shownRowHeight = tall ? _tallRowHeight : _rowHeight;
+    final columns = tall ? null : _shownColumns(width);
+    _shownRowHeight = tall
+        ? _tallRowHeight
+        : touchFirst
+        ? touchTarget
+        : _rowHeight;
+    final ids = {
+      for (final column in columns ?? const <RepositoryColumn>[]) column.id,
+    };
+    if (!setEquals(ids, _shownIds)) {
+      _shownIds = ids;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _readShown();
+      });
+    }
     return Column(
       key: const Key('repository list'),
       crossAxisAlignment: .stretch,
@@ -901,10 +936,11 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
           RepositoryTabStrip(
             tabs: _tabs,
             selected: tab,
-            copies: _place.copiesFor(_tabs),
+            copies: _place.copies,
             drifted: _place.drifted,
             onSelect: _pick,
-            onKeep: (view) => unawaited(_keep(view)),
+            onKeep: (view) =>
+                unawaited(_tabWrite('save', () => _place.keep(view))),
             onSaveCurrent: () => unawaited(_saveCurrent()),
             onRename: _renameTab,
             onCopyLink: _place.linkOf(tab) == null ? null : _copyLink,
@@ -943,13 +979,14 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
               ? () => unawaited(_readCandidates())
               : null,
           onSort: (sort) =>
-              unawaited(_edit((setup) => setupWith(setup, sort: () => sort))),
+              _edit((setup) => setupWith(setup, sort: () => sort)),
           onGroup: (group) => _setFilter('group', group),
           onToggleColumn: _toggleColumn,
           onRefresh: _askRefresh,
         ),
         if (notice != null)
-          Padding(
+          BoundedStrip(
+            height: 120,
             padding: const .fromLTRB(
               WsMetrics.space4,
               WsMetrics.space2,
@@ -961,13 +998,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         Expanded(
           child: list == null
               ? const SizedBox.shrink()
-              : _table(
-                  context,
-                  ws,
-                  scope,
-                  list,
-                  tall ? null : _shownColumns(width),
-                ),
+              : _table(context, ws, scope, list, columns),
         ),
         if (list != null)
           if (list.parts case [final part]) ?_foot(ws, list, part, whole: true),
@@ -1107,17 +1138,18 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       unawaited(writeClipboard(_place.linkOf(tab)!));
 
   void _renameTab(BridgeSourceTab tab, String name) {
-    if (_place.nameProblem(name, _tabs, renaming: tab.id) case final problem?
+    if (viewNameProblem(name, _tabs, renaming: tab.id) case final problem?
         when _place.onDevice) {
       return _place.report(problem);
     }
-    unawaited(_tabWrite('rename', () => _place.save(tab, name: name)));
+    _replace(tabWith(tab, name: name));
+    unawaited(_tabWrite('rename', () => _place.rename(tab, name)));
   }
 
   void _deleteTab(BridgeSourceTab tab) {
     final at = _tabs.indexOf(tab);
     final next = at > 0 ? _tabs[at - 1] : _tabs.elementAtOrNull(at + 1);
-    final shown = identical(tab, _tab);
+    final shown = tab.id == _tab?.id;
     if (shown && _place.onDevice) _search.text = _place.searchOf(next?.id);
     unawaited(
       _tabWrite(
@@ -1136,13 +1168,15 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
     Future<void> Function() write, {
     BridgeSourceTab? select,
   }) async {
+    final left = _tab?.id;
     try {
       await write();
     } on Object catch (error) {
       _place.report('Liquid did not $verb this View tab: $error');
-      return;
+      select = null;
     }
-    if (select != null) {
+    if (!mounted) return;
+    if (select != null && left == _tab?.id) {
       _place.choose(select);
       return _reloadTabs(select.id);
     }
@@ -1160,22 +1194,19 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       if (!mounted) return;
       if (_place.onDevice) {
         final typed = _search.text.trim();
-        unawaited(
-          _edit(
-            (setup) => setupWith(
-              setup,
-              filters: [
-                for (final filter in setup.filters)
-                  if (filter.field != 'query') filter,
-                if (typed.isNotEmpty)
-                  BridgeSourceFilter(field: 'query', value: typed),
-              ],
-            ),
+        return _edit(
+          (setup) => setupWith(
+            setup,
+            filters: [
+              for (final filter in setup.filters)
+                if (filter.field != 'query') filter,
+              if (typed.isNotEmpty)
+                BridgeSourceFilter(field: 'query', value: typed),
+            ],
           ),
         );
       }
       _refresh();
-      setState(() {});
     });
   }
 
@@ -1335,7 +1366,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                   child: OneLine(column.label, compactStyle(ws.textFaint)),
                 ),
               ),
-            const SizedBox(width: _menuWidth),
+            SizedBox(width: _menuWidth(false)),
           ],
         ),
       );
@@ -1354,6 +1385,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       row,
       column,
       threads: _threads,
+      several: scope.several,
       issueThreads: list.threadsOf,
       now: now,
       lines: row is PullRequestRow ? _sizes.linesOf(row.summary) : null,
@@ -1364,15 +1396,16 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       explicitChildNodes: true,
       label: spokenRow(row, now),
       child: MouseRegion(
-        onEnter: (_) => _hover.value = row.key,
+        onEnter: (_) => _hover.value = row.target,
         onExit: (_) => _hover.value = null,
         child: InkWell(
           key: Key('row ${row.key}'),
           onTap: () => _tap(row),
           onSecondaryTap: () => _showMenu(row),
+          onLongPress: () => _showMenu(row),
           child: Container(
             padding: const .symmetric(horizontal: WsMetrics.space4),
-            color: row.key == _focusKey ? ws.selected : null,
+            color: row.target == _focused ? ws.selected : null,
             child: Row(
               children: [
                 if (columns == null)
@@ -1409,7 +1442,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
                         ),
                       ),
                     ),
-                _menuSlot(context, row, scope),
+                _menuSlot(context, row, scope, tall: columns == null),
               ],
             ),
           ),

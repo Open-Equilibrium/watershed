@@ -8,47 +8,41 @@ typedef GitScope = ({
   String? project,
   List<String> projects,
   String? forge,
-  GitBackend? own,
+  Map<String, String> remotes,
 });
 
 class GitPages(final SessionState _state) {
-  final _opened = <(String?, String), (HostBackend, GitBackend)>{};
-  var _fresh = true;
+  final _opened = <(String?, String, String), (HostBackend, GitBackend)>{};
 
-  Future<GitScope?> scope() {
-    final fresh = _fresh;
-    _fresh = false;
-    return _state._gitScope(fresh: fresh);
-  }
+  Future<GitScope?> scope() => _state._gitScope();
 
-  GitBackend checkout(GitScope scope, [String? root]) {
-    if (scope.own case final own? when own.open) return own;
-    final at = root ?? scope.project ?? scope.projects.first;
+  GitBackend checkout(GitScope scope, String at) {
     final host = _state._agents.at(scope.address, scope.environment);
     if (host == null) return .unanswered();
-    final key = (scope.address, at);
+    final remote = scope.remotes[at] ?? '';
+    final key = (scope.address, at, remote);
     if (_opened[key] case (final from, final git) when identical(from, host)) {
       return git;
     }
     _opened[key]?.$2.close();
-    final git = host.listedGit(at);
+    final git = host.listedGit(at, remote: remote);
     _opened[key] = (host, git);
     return git;
   }
 
-  Future<List<String>> rootsOf(
+  Future<Map<String, String>> remotesOf(
     BridgeSourceRepository repository,
     String? address,
   ) async {
     final wanted = keyOf(repository);
-    return [
+    return {
       for (final project
           in await _state._agents[address]?.gitProjects() ??
               const <BridgeHostProject>[])
         if (githubRemoteOf(project.remoteUrl) case final remote?
             when keyOf(remote) == wanted)
-          project.root,
-    ];
+          project.root: project.remoteUrl!,
+    };
   }
 
   Future<RepositoryCheckout?> repository(
@@ -56,7 +50,8 @@ class GitPages(final SessionState _state) {
     String? address,
   ) async {
     final environment = _state.environmentOf(address);
-    final root = (await rootsOf(repository, address)).firstOrNull;
+    final remotes = await remotesOf(repository, address);
+    final root = remotes.keys.firstOrNull;
     if (root == null) return null;
     final git = checkout((
       address: address,
@@ -64,7 +59,7 @@ class GitPages(final SessionState _state) {
       project: root,
       projects: [root],
       forge: 'github',
-      own: null,
+      remotes: remotes,
     ), root);
     return (git: git, address: address, environment: environment, root: root);
   }
@@ -404,27 +399,26 @@ extension SessionHosts on SessionState {
 
   GitPages gitPages() => GitPages(this);
 
-  Future<GitScope?> _gitScope({required bool fresh}) async {
+  Future<GitScope?> _gitScope() async {
     final git = thread.git.value;
     final root = composerRoot;
     final address = viewAddress;
     final host = thread.viewHost;
     if (host == null) return null;
     final environment = _agents.environmentAt(host);
-    if (root != null && await inGitRepository(git)) {
+    final single = root != null && await inGitRepository(git);
+    final roots = await _readGitProjects(address, host);
+    final remotes = {...?_gitRemotes[address]};
+    if (single) {
       return (
         address: address,
         environment: environment,
         project: root,
         projects: const <String>[],
         forge: await _forgeOf(git),
-        own: git.backend,
+        remotes: remotes,
       );
     }
-    final known = _gitProjects[address];
-    final roots = fresh || known == null
-        ? await _readGitProjects(address, host)
-        : known;
     if (roots.isEmpty) return null;
     return (
       address: address,
@@ -432,7 +426,7 @@ extension SessionHosts on SessionState {
       project: null,
       projects: roots,
       forge: null,
-      own: null,
+      remotes: remotes,
     );
   }
 
@@ -444,9 +438,6 @@ extension SessionHosts on SessionState {
       return null;
     }
   }
-
-  String? gitRemoteOf(String? address, String? root) =>
-      _gitRemotes[address]?[root];
 
   void failHost(String? address, String problem) {
     if (main case final main?) return main.failHost(address, problem);

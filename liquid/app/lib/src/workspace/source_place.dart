@@ -34,6 +34,8 @@ class SourcePlace({
   late final StreamSubscription<String> _rereads;
   BridgeSource? _source;
   var _gone = false;
+  Future<void> _writes = .value();
+  var _written = 0;
 
   String get _id => open.source!;
 
@@ -120,32 +122,35 @@ class SourcePlace({
   void report(String problem) => state.report(problem);
 
   @override
-  Future<List<BridgeSourceTab>> views() async => [
-    for (final tab in await state.workspace.sourceTabs(sourceId: _id))
-      if (tab.list == kind) tab,
-  ];
+  Future<List<BridgeSourceTab>> views() async {
+    while (true) {
+      await _writes;
+      final written = _written;
+      final tabs = await state.workspace.sourceTabs(sourceId: _id);
+      if (written != _written) continue;
+      return [
+        for (final tab in tabs)
+          if (tab.list == kind) tabHeard(tab),
+      ];
+    }
+  }
+
+  Future<T> _write<T>(Future<T> Function() write) {
+    _written++;
+    final done = _writes.then((_) => write());
+    _writes = done.then((_) {}, onError: (_) {});
+    return done;
+  }
 
   @override
-  List<ViewCopies> copiesFor(List<BridgeSourceTab> views) => [
+  Future<List<ViewCopies>> copies() async => [
     if (switch (kind) {
           .pullRequests => pullRequestViews,
           .issues => issueViews,
           .branches => null,
         }
         case final device?)
-      (
-        from: 'Saved on this device',
-        views: [
-          for (final view in device.saved)
-            if (views.every((held) => held.name != view.name))
-              BridgeSourceTab(
-                id: view.id,
-                list: kind,
-                name: view.name,
-                setup: setupForSource(kind, view.setup),
-              ),
-        ],
-      ),
+      (from: 'Saved on this device', views: device.saved),
   ];
 
   @override
@@ -153,33 +158,46 @@ class SourcePlace({
     String name,
     BridgeSourceTabSetup setup, {
     required String? after,
-  }) => state.workspace.addSourceTab(
-    sourceId: _id,
-    after: after,
-    list: kind,
-    name: name,
-    tabSetup: setup,
+  }) async {
+    final (:kept, :lost) = setupForSource(kind, setup);
+    final id = await _write(
+      () => state.workspace.addSourceTab(
+        sourceId: _id,
+        after: after,
+        list: kind,
+        name: name,
+        tabSetup: setupTold(kind, kept),
+      ),
+    );
+    if (lost.isNotEmpty) {
+      state.inform('$name was copied without its ${lost.join(', ')}.');
+    }
+    return id;
+  }
+
+  @override
+  Future<void> save(BridgeSourceTab view) => rename(view, view.name);
+
+  @override
+  Future<void> rename(BridgeSourceTab view, String name) => _write(
+    () => state.workspace.updateSourceTab(
+      sourceId: _id,
+      tabId: view.id,
+      name: name,
+      tabSetup: setupTold(kind, view.setup),
+    ),
   );
 
   @override
-  Future<void> save(
-    BridgeSourceTab view, {
-    String? name,
-    BridgeSourceTabSetup? setup,
-  }) => state.workspace.updateSourceTab(
-    sourceId: _id,
-    tabId: view.id,
-    name: name ?? view.name,
-    tabSetup: setup ?? view.setup,
+  Future<void> remove(BridgeSourceTab view) => _write(
+    () => state.workspace.removeSourceTab(sourceId: _id, tabId: view.id),
   );
 
   @override
-  Future<void> remove(BridgeSourceTab view) =>
-      state.workspace.removeSourceTab(sourceId: _id, tabId: view.id);
-
-  @override
-  Future<void> move(String view, String? after) =>
-      state.workspace.moveSourceTab(sourceId: _id, tabId: view, after: after);
+  Future<void> move(String view, String? after) => _write(
+    () =>
+        state.workspace.moveSourceTab(sourceId: _id, tabId: view, after: after),
+  );
 
   @override
   String linkOf(BridgeSourceTab view) =>

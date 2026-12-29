@@ -16,7 +16,7 @@ class const RepositoryTabStrip({
   super.key,
   required final List<BridgeSourceTab> tabs,
   required final BridgeSourceTab? selected,
-  required final List<ViewCopies> copies,
+  required final Future<List<ViewCopies>> Function() copies,
   required final bool Function(BridgeSourceTab tab) drifted,
   required final ValueChanged<BridgeSourceTab> onSelect,
   required final ValueChanged<BridgeSourceTab> onKeep,
@@ -34,6 +34,8 @@ class const RepositoryTabStrip({
 class _RepositoryTabStripState()
     extends State<RepositoryTabStrip>
     with TabName<RepositoryTabStrip> {
+  Future<List<ViewCopies>>? _copies;
+
   @override
   String get focusLabel => 'View tab name';
 
@@ -42,6 +44,11 @@ class _RepositoryTabStripState()
     final tab = widget.tabs.byId(id);
     if (tab != null && name != tab.name) widget.onRename(tab, name);
   }
+
+  List<BridgeSourceTab> _missing(List<BridgeSourceTab> views) => [
+    for (final view in views)
+      if (widget.tabs.every((held) => held.name != view.name)) view,
+  ];
 
   Widget _viewTab(WsPalette ws, int index, BridgeSourceTab tab) {
     final tabs = widget.tabs;
@@ -154,27 +161,36 @@ class _RepositoryTabStripState()
               key: const Key('view add'),
               icon: LucideIcons.plus,
               tooltip: 'Add a View tab',
-              onPressed: toggle,
+              onPressed: () {
+                _copies = open ? null : (widget.copies()..ignore());
+                toggle();
+              },
             ),
-            menu: (close) => queryMenu([
-              queryChoice(
-                close,
-                LucideIcons.plus,
-                'Save current view…',
-                widget.onSaveCurrent,
-              ),
-              for (final (:from, :views) in widget.copies)
-                if (views.isNotEmpty) ...[
-                  MenuHeading(from),
-                  for (final view in views)
-                    queryChoice(
-                      close,
-                      LucideIcons.listFilter,
-                      view.name,
-                      () => widget.onAddView(view),
-                    ),
-                ],
-            ]),
+            menu: (close) => FutureBuilder(
+              future: _copies,
+              builder: (context, read) => queryMenu([
+                queryChoice(
+                  close,
+                  LucideIcons.plus,
+                  'Save current view…',
+                  widget.onSaveCurrent,
+                ),
+                if (read.hasError)
+                  const MenuHeading('Other views could not be read'),
+                for (final (:from, :views) in read.data ?? const <ViewCopies>[])
+                  if (_missing(views) case final views
+                      when views.isNotEmpty) ...[
+                    MenuHeading(from),
+                    for (final view in views)
+                      queryChoice(
+                        close,
+                        LucideIcons.listFilter,
+                        view.name,
+                        () => widget.onAddView(view),
+                      ),
+                  ],
+              ]),
+            ),
           ),
         ],
       ),

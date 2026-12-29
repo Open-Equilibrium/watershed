@@ -20,6 +20,24 @@ void main() {
       remoteKeyOf('git@gitlab.example:github.com/acme/mirror'),
       remoteKeyOf(mirror),
     );
+    expect(
+      {
+        for (final remote in const [
+          'https://git.example:8443/Org/repo.git',
+          'https://git.example:9443/Org/repo',
+          'https://git.example/Org/repo',
+          'git@git.example:Org/repo.git',
+          'https://git.example:443/org/repo',
+        ])
+          remoteKeyOf(remote),
+      },
+      {
+        'git.example:8443/Org/repo',
+        'git.example:9443/Org/repo',
+        'git.example/Org/repo',
+        'git.example/org/repo',
+      },
+    );
     expect(remoteKeyOf('/srv/git/mirror.git'), isNull);
     expect(remoteKeyOf(null), isNull);
   });

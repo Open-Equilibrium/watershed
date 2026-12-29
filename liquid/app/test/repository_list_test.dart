@@ -13,11 +13,13 @@ import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/repository_sections.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'messages_kit.dart' show closeMenu, pickIn;
+import 'messages_pull_requests_test.dart' show summaryOf;
 import 'repository_kit.dart';
 
 List<BridgeSourceTab> _pullTabs() => [
@@ -381,6 +383,86 @@ void main() {
     for (final row in list.rows) row.key,
   ];
 
+  test('a checkout that answers after the host changed is dropped with its '
+      'rows', () async {
+    final list = boundList();
+    final late = reads.checkoutGate = Completer<void>();
+    final old = list.refresh(query);
+    reads.checkoutGate = null;
+    list.bind(
+      RepositoryScope(reads, watershedRepository, 'env-build'),
+      onNotFound: () {},
+    );
+    await list.refresh(query);
+    late.complete();
+    await old;
+    expect(list.checkout?.environment, 'env-build');
+  });
+
+  test('a refresh shows the rows in the order they were read', () async {
+    git.listed = [prOf(1, 'A'), prOf(2, 'B')];
+    final list = boundList();
+    await list.refresh(query);
+    git.listed = [prOf(2, 'B'), prOf(1, 'A')];
+    await list.refresh(query);
+    expect(keysOf(list), ['2', '1']);
+  });
+
+  test('Blocked on me sorts inside each project when projects are grouped, '
+      'and dates sort by themselves', () {
+    PullRequestSummary at(int number, String day, {String project = 'x'}) =>
+        summaryOf(
+          number: number,
+          title: '$number',
+          project: '/work/$project',
+          updated: '2026-11-${day}T10:00:00.000Z',
+        );
+    final rows = [
+      for (final summary in [
+        at(1, '01'),
+        at(2, '03', project: 'y'),
+        at(3, '02'),
+      ])
+        PullRequestRow(summary),
+    ];
+    List<String> shown(String? sort, String group) => [
+      for (final section in sectionsOf(
+        rows,
+        kind: .pullRequests,
+        sort: sort,
+        group: group,
+        size: (_) => null,
+      ))
+        [?section.heading, for (final row in section.rows) row.title].join(' '),
+    ];
+    expect(shown('blocked', 'project'), ['x 3 1', 'y 2']);
+    expect(shown(null, 'none'), ['2 3 1']);
+  });
+
+  listTest('a View tab saved before the column Changes existed does not show '
+      'it and reads no sizes', (h) async {
+    await h.mount();
+    expectNone(find.text('Changes'));
+    expect(git.measured, isEmpty);
+    await pickIn(h.tester, 'columns', ['Changes']);
+    expectOne(find.text('Changes'));
+    expect(git.measured, [212, 218]);
+  });
+
+  listTest('filters picked one after another stay, and a late save selects no '
+      'View tab', (h) async {
+    await h.mount();
+    final slow = h.core.holds['update_source_tab'] = Completer<void>();
+    await pickIn(h.tester, 'filter', ['Review', 'Approved']);
+    await pickIn(h.tester, 'filter', ['Checks', 'Failing']);
+    await h.tap(find.text('Closed'));
+    h.core.holds.clear();
+    slow.complete();
+    await h.tester.pumpAndSettle();
+    expect(git.calls.last, 'list closed all');
+    expect(h.core.tabsOf(.pullRequests).first.setup.filters, hasLength(3));
+  });
+
   test('a row closed while a new one arrives leaves the list', () async {
     git.listed = [prOf(1, 'A'), prOf(2, 'B'), prOf(3, 'C')];
     final list = boundList();
@@ -415,7 +497,7 @@ void main() {
           0,
         ),
         ('6 opened', [f, a], [b, c, e], ['1', '2', '3', '5'], 1),
-        ('5 moved up, 6 opened', [f, e], [a, b, c], ['1', '2', '3', '5'], 1),
+        ('5 moved up, 6 opened', [f, e], [a, b, c], ['5', '1', '2', '3'], 1),
         ('6 and 7 opened', [g, f], [a, b, c, e], ['1', '2', '3', '5'], 2),
         (
           '2 read twice while moving',

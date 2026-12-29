@@ -94,46 +94,38 @@ Future<void> main(List<String> args) async {
     (dir) => openWorkspace(dir, show: false),
     file: kept('workspaces'),
   );
-  final inkFile = kept('whiteboard');
-  final inks = SavedSettings<Map<String, Object?>>(
-    await inkFile.load() ?? const {},
-    inkFile.save,
-    'the Whiteboard colors',
-  );
+  Future<SavedSettings<Map<String, Object?>>> savedMap(
+    String name,
+    String what,
+  ) async {
+    final file = kept(name);
+    return SavedSettings(await file.load() ?? const {}, file.save, what);
+  }
+
+  final inks = await savedMap('whiteboard', 'the Whiteboard colors');
   boardTools
     ..restore(inks.value)
     ..saveTo = inks.change;
-  final issueViewsFile = kept('issue_views');
-  final issueViewsSaved = SavedSettings<Map<String, Object?>>(
-    await issueViewsFile.load() ?? const {},
-    issueViewsFile.save,
+  final issueViewsSaved = await savedMap(
+    'issue_views',
     'the saved issue views',
   );
   issueViews
     ..restore(issueViewsSaved.value)
     ..saveTo = issueViewsSaved.change;
-  final pullRequestViewsFile = kept('pull_request_views');
-  final pullRequestViewsSaved = SavedSettings<Map<String, Object?>>(
-    await pullRequestViewsFile.load() ?? const {},
-    pullRequestViewsFile.save,
+  final pullRequestViewsSaved = await savedMap(
+    'pull_request_views',
     'the saved pull request views',
   );
   pullRequestViews
     ..restore(pullRequestViewsSaved.value)
     ..saveTo = pullRequestViewsSaved.change;
-  final usageFile = kept('usage');
-  final usageSaved = SavedSettings<Map<String, Object?>>(
-    await usageFile.load() ?? const {},
-    usageFile.save,
-    'the Usage page choices',
-  );
+  final usageSaved = await savedMap('usage', 'the Usage page choices');
   usagePreferences
     ..restore(usageSaved.value)
     ..saveTo = usageSaved.change;
-  final browserFile = kept('browser_history');
-  final browserSaved = SavedSettings<Map<String, Object?>>(
-    await browserFile.load() ?? const {},
-    browserFile.save,
+  final browserSaved = await savedMap(
+    'browser_history',
     'the recently used pages',
   );
   chatSettings.keepBrowserPermissions();

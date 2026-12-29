@@ -65,6 +65,7 @@ void main() {
   });
 
   late SessionState state;
+  late FakeAgentHost host;
 
   Future<void> show(WidgetTester tester) =>
       mountMessagesList(tester, state, pullRequestViews);
@@ -86,7 +87,7 @@ void main() {
           ..listProblems = [...problems]
           ..sizes[2] = const LineCount(added: 90, removed: 10)
           ..sizes[3] = const LineCount(added: 3, removed: 1);
-    final host = FakeAgentHost(git: git)
+    host = FakeAgentHost(git: git)
       ..gitProjectList = gitProjects
       ..projectGits.addAll(projectGits);
     state = SessionState(host)..chooseStartRoot(acmeRoot);
@@ -128,8 +129,8 @@ void main() {
       'every Git project of its agent host otherwise', (tester) async {
     final inGit = await pumpPage(tester);
     expect(inGit.pullRequestProjects, [<String>[]]);
+    expect(host.listedRemotes, {acmeRoot: acmeGitLabProject.remoteUrl});
     await tester.pumpWidget(const SizedBox.shrink());
-    expect(inGit.closed, isFalse, reason: 'the thread keeps its checkout');
 
     final outside = await pumpPage(
       tester,
@@ -229,7 +230,7 @@ void main() {
       summaryOf(number: 3, title: 'new', created: '2026-11-09T10:00:00.000Z'),
     ];
     List<int> by(PullRequestSort sort) => [
-      for (final pull in sortPullRequests(pulls, sort, size: (_) => null))
+      for (final pull in [...pulls]..sort(pullRequestOrder(sort, (_) => null)))
         pull.number,
     ];
     expect(by(.newest), [3, 1, 2]);
@@ -541,6 +542,22 @@ void main() {
       [acmeRoot],
     ]);
     expectNone(find.text('Could not list pull requests.'));
+  });
+
+  testWidgets('a read of several projects that fails keeps the rows and says '
+      'so instead of an empty list', (tester) async {
+    final git = await pumpPage(
+      tester,
+      repository: false,
+      gitProjects: const [acmeGitLabProject, siteGitProject],
+      listed: [summaryOf(number: 7, title: 'Kept', project: siteRoot)],
+    );
+    git
+      ..listed = []
+      ..listReason = .rateLimited;
+    await tap(tester, find.byKey(const Key('refresh')));
+    expectOne(find.text('Kept'));
+    expectOne(find.textContaining('rate limit'));
   });
 
   for (final hasResults in [true, false]) {

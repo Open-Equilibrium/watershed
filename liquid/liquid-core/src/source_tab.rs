@@ -78,7 +78,7 @@ type Filters = &'static [(&'static str, &'static str)];
 fn defaults(list: SourceList) -> (&'static [&'static str], &'static [(&'static str, Filters)]) {
     match list {
         SourceList::PullRequests => (
-            &["changes", "branch", "labels", "created"],
+            &["branch", "labels", "created"],
             &[
                 ("Open", &[("state", "open")]),
                 ("Reviewing", &[("involvement", "reviewing")]),

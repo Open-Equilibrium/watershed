@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
-import '../pasted_keys/key_pastes.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
+import 'controls.dart';
+import 'pasted_keys/key_pastes.dart';
+import 'theme/theme.dart';
+import 'theme/tokens.g.dart';
 
 class const DialogLabel(final String text, {super.key})
     extends StatelessWidget {
@@ -23,6 +23,7 @@ class const DialogField({
   final bool autofocus = false,
   final bool code = false,
   final String? prefix,
+  final VoidCallback? onSubmitted,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
@@ -35,6 +36,7 @@ class const DialogField({
           key: Key('$label field'),
           controller: controller,
           autofocus: autofocus,
+          onSubmitted: (_) => onSubmitted?.call(),
           minLines: lines,
           maxLines: lines,
           style: code ? codeStyle(context) : null,
@@ -116,14 +118,15 @@ Future<String?> nameAsked(
       build: (context, _) {
         final typed = name.text.trim();
         final wrong = problem?.call(typed);
+        final give = typed.isEmpty || wrong != null
+            ? null
+            : () => Navigator.of(context).pop(name.text.trim());
         return ActionDialog(
           title: title,
           actions: [
             PrimaryButton(
               label: action,
-              onPressed: typed.isEmpty || wrong != null
-                  ? null
-                  : () => Navigator.of(context).pop(name.text.trim()),
+              onPressed: give,
               disabledReason: wrong ?? 'Give it a name',
             ),
           ],
@@ -132,6 +135,7 @@ Future<String?> nameAsked(
               label: label,
               controller: name,
               autofocus: true,
+              onSubmitted: give,
               hint: wrong ?? hint,
               problem: wrong != null,
             ),

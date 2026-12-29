@@ -602,12 +602,15 @@ void main() {
   }, variant: TargetPlatformVariant.only(.macOS));
 
   for (final (label, repositoryRow) in [
-    ('Start thread from this issue', IssueRow(_issue)),
-    ('Start thread on this branch', const RemoteBranchRow(_branch)),
-    ('Checkout…', PullRequestRow(_pull)),
-    ('Fix findings', PullRequestRow(_pull)),
-    ('Ask a question', PullRequestRow(_pull)),
-    ('Explain this PR', PullRequestRow(_pull)),
+    ('Start thread from this issue', IssueRow(_issue, environment: 'env-mac')),
+    (
+      'Start thread on this branch',
+      RemoteBranchRow(_branch, environment: 'env-mac'),
+    ),
+    ('Checkout…', PullRequestRow(_pull, environment: 'env-mac')),
+    ('Fix findings', PullRequestRow(_pull, environment: 'env-mac')),
+    ('Ask a question', PullRequestRow(_pull, environment: 'env-mac')),
+    ('Explain this PR', PullRequestRow(_pull, environment: 'env-mac')),
   ]) {
     testWidgets('$label in a repository Source shows the new thread in a tab '
         'beside the Source', (tester) async {
@@ -630,7 +633,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(bar(tester), ['[Fix login]']);
       final source = await openSource(tester);
-      await choose(tester, git, PullRequestRow(_pull), label);
+      await choose(
+        tester,
+        git,
+        PullRequestRow(_pull, environment: 'env-mac'),
+        label,
+      );
       expect(bar(tester), [source, '[Fix login]']);
       expect(library(tester), isFalse);
       expectOne(find.byType(ChatView));
