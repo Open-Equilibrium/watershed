@@ -18,10 +18,12 @@ class const Ticking({
 
 class _TickingState() extends State<Ticking> {
   Timer? _tick;
+  var _shown = true;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _shown = Visibility.of(context);
     _sync();
   }
 
@@ -39,7 +41,7 @@ class _TickingState() extends State<Ticking> {
 
   void _sync() {
     _tick?.cancel();
-    if (widget.active) _tick = Timer(_untilChange(), _change);
+    if (widget.active && _shown) _tick = Timer(_untilChange(), _change);
   }
 
   void _change() {

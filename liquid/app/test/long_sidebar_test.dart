@@ -81,6 +81,7 @@ void main() {
       final hidden = await buildsOf(() async {
         host.announceThreads(threads('After'));
         await tester.pumpAndSettle();
+        await tester.pump(const Duration(minutes: 1));
       }, within: Sidebar);
       expect(hidden, 0);
 
