@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/settings/projects_pane.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const _acme = BridgeAccountOverride(
+const _acme = AccountOverride(
   kind: .owner,
   name: 'acme',
   account: 'home',
@@ -20,7 +20,7 @@ void main() {
 
   Future<FakeAgentHost> show(
     WidgetTester tester,
-    List<BridgeGitHubAccountHost> hosts, {
+    List<GitHubAccountHost> hosts, {
     bool revealed = true,
   }) async {
     final host = FakeAgentHost()..accountHosts = hosts;
@@ -87,7 +87,7 @@ void main() {
     await show(tester, [
       accountHostOf(
         environmentVariable: 'GH_TOKEN',
-        broken: const [BridgeBrokenAccount(account: 'old')],
+        broken: const [BrokenAccount(account: 'old')],
       ),
     ], revealed: false);
     expectOne(
@@ -137,7 +137,7 @@ void main() {
   });
 
   group('a project', () {
-    const api = BridgeAccountProject(
+    const api = AccountProject(
       root: acmeRoot,
       repository: 'acme/api',
       inherited: 'work',
@@ -145,7 +145,7 @@ void main() {
 
     Future<FakeAgentHost> showProjects(
       WidgetTester tester,
-      List<BridgeGitHubAccountHost> hosts, {
+      List<GitHubAccountHost> hosts, {
       bool revealed = true,
     }) async {
       final host = FakeAgentHost()
@@ -181,7 +181,7 @@ void main() {
         accountHostOf(
           projects: const [api],
           overrides: const [
-            BridgeAccountOverride(
+            AccountOverride(
               kind: .repository,
               name: 'acme/api',
               account: 'home',

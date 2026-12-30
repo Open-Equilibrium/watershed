@@ -17,7 +17,6 @@ import 'package:liquid/src/rust/api/file_database.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
-import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
@@ -34,7 +33,6 @@ import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
-import 'package:liquid/src/rust/api/tool_approvals.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -1214,16 +1212,16 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     return forceStopped;
   }
 
-  List<BridgeToolApproval> toolApprovalList = [];
+  List<ToolApproval> toolApprovalList = [];
 
   @override
-  Future<List<BridgeToolApproval>> toolApprovals() async {
+  Future<List<ToolApproval>> toolApprovals() async {
     await hook('toolApprovals');
     return [...toolApprovalList];
   }
 
   @override
-  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) async {
+  Future<void> revokeToolApprovals(List<ToolApproval> approvals) async {
     calls.add('revoke ${approvals.map((one) => one.tool).join(', ')}');
     await hook('revokeToolApprovals');
     toolApprovalList = [
@@ -1232,10 +1230,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     ];
   }
 
-  List<BridgeGitHubAccountHost> accountHosts = [];
+  List<GitHubAccountHost> accountHosts = [];
 
   @override
-  Future<List<BridgeGitHubAccountHost>> githubAccounts() async {
+  Future<List<GitHubAccountHost>> githubAccounts() async {
     await hook('githubAccounts');
     return accountHosts;
   }
@@ -4065,11 +4063,11 @@ BridgeServerBrowserTab browserTabOf(
   zoomFactor: zoomFactor,
 );
 
-BridgeToolApproval toolApprovalOf(
+ToolApproval toolApprovalOf(
   String tool, {
   String project = 'acme-api',
   String provider = 'Codex',
-}) => BridgeToolApproval(
+}) => ToolApproval(
   projectId: 'project-$project',
   instance: 'codex',
   server: 't3-code',
@@ -4078,25 +4076,25 @@ BridgeToolApproval toolApprovalOf(
   provider: provider,
 );
 
-BridgeGitHubAccountHost accountHostOf({
+GitHubAccountHost accountHostOf({
   String host = 'github.com',
   String? active = 'work',
   String? defaultAccount,
   List<String> logins = const ['work', 'home'],
-  List<BridgeBrokenAccount> broken = const [],
+  List<BrokenAccount> broken = const [],
   String? environmentVariable,
-  List<BridgeAccountOverride> overrides = const [],
-  List<BridgeAccountCandidate> candidates = const [
-    BridgeAccountCandidate(kind: .owner, name: 'acme', account: 'home'),
-    BridgeAccountCandidate(
+  List<AccountOverride> overrides = const [],
+  List<AccountCandidate> candidates = const [
+    AccountCandidate(kind: .owner, name: 'acme', account: 'home'),
+    AccountCandidate(
       kind: .repository,
       name: 'acme/api',
       account: 'home',
     ),
   ],
-  List<BridgeAccountProject> projects = const [],
+  List<AccountProject> projects = const [],
   bool off = false,
-}) => BridgeGitHubAccountHost(
+}) => GitHubAccountHost(
   off: off,
   projects: projects,
   host: host,

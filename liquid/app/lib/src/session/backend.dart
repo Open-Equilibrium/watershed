@@ -16,7 +16,6 @@ import '../rust/api/file_database.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
-import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
 import '../rust/api/hosts.dart';
@@ -29,7 +28,6 @@ import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
-import '../rust/api/tool_approvals.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -453,12 +451,12 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   Future<ForceStop> forceStop(String thread) => _host.forceStop(thread: thread);
 
-  Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
+  Future<List<ToolApproval>> toolApprovals() => _host.toolApprovals();
 
-  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
+  Future<void> revokeToolApprovals(List<ToolApproval> approvals) =>
       _host.revokeToolApprovals(approvals: approvals);
 
-  Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
+  Future<List<GitHubAccountHost>> githubAccounts() =>
       _host.githubAccounts();
 
   Future<void> setGithubHost(String host, {required bool enabled}) =>

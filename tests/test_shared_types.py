@@ -10,24 +10,30 @@ SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "
 SHOWN = {"ShownLines", "ShownName", "ShownText"}
 PLAIN = {
     "names a thing for T3 or Git, which get it back unchanged": """
-        ArrivedChoice.id ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
-        FileEntry.path HandoffRequest.environment HandoffRequest.id HandoffRequest.project
-        IssueComment.id IssueEvent.id IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope
-        IssueRef.tracker IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker
-        IssueThread.id IssueThread.project_id IssueTracker.host IssueTracker.tracker
-        LimitSource.account LimitSource.id LimitSource.instance LimitsAccount.instance
-        LineageRow.stop_subagent LineageRow.thread MediaSize.source ModelLabel.id ProjectScript.id
-        ProjectScriptConfig.id PromptSuggestion.run ProviderInstall.operation ProviderLabel.driver
-        ProviderLabel.instance ProviderStatus.driver ProviderStatus.instance ProviderUpdate.driver
-        ProviderUpdate.instance PullRequestArtifact.commit PullRequestAt.project
-        PullRequestAt.repository PullRequestKey.host PullRequestKey.repository
-        PullRequestSummary.project Repository.branch Repository.cwd Repository.name
-        Repository.repository_path ResetCreditOption.credit_id ResetCredits.next_credit_id
-        SavedLimitSource.id SetupScript.terminal SignInMethod.id Signals.request Signals.run
-        Signals.side_chat_of StackLayer.head_sha SubagentRow.key SubagentRow.place_environment
-        SubagentRow.place_thread SubagentRow.stop SubagentRow.thread TaskProject.id TaskProject.root
-        TaskProject.switched_off ThreadComment.id TimelineEvent.id TimelineEvent.oid
-        UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id WorkflowRunSummary.run_id
+        AccountCandidate.account AccountCandidate.name AccountOverride.account AccountOverride.name
+        AccountProject.inherited AccountProject.repository AccountProject.root ArrivedChoice.id
+        ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
+        BrokenAccount.account FileEntry.path GitHubAccountHost.active
+        GitHubAccountHost.default_account GitHubAccountHost.environment_variable
+        GitHubAccountHost.host GitHubAccountHost.logins HandoffRequest.environment HandoffRequest.id
+        HandoffRequest.project IssueComment.id IssueEvent.id IssueRef.host IssueRef.key
+        IssueRef.project_id IssueRef.scope IssueRef.tracker IssueScope.host IssueScope.project_id
+        IssueScope.scope IssueScope.tracker IssueThread.id IssueThread.project_id IssueTracker.host
+        IssueTracker.tracker LimitSource.account LimitSource.id LimitSource.instance
+        LimitsAccount.instance LineageRow.stop_subagent LineageRow.thread MediaSize.source
+        ModelLabel.id ProjectScript.id ProjectScriptConfig.id PromptSuggestion.run
+        ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance ProviderStatus.driver
+        ProviderStatus.instance ProviderUpdate.driver ProviderUpdate.instance
+        PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
+        PullRequestKey.host PullRequestKey.repository PullRequestSummary.project Repository.branch
+        Repository.cwd Repository.name Repository.repository_path ResetCreditOption.credit_id
+        ResetCredits.next_credit_id SavedLimitSource.id SetupScript.terminal SignInMethod.id
+        Signals.request Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
+        SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
+        TaskProject.id TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
+        TimelineEvent.oid ToolApproval.instance ToolApproval.project_id ToolApproval.server
+        ToolApproval.tool UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id
+        WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """
         BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url IssueLinkedPullRequest.url

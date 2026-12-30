@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/github_accounts.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
@@ -20,7 +19,7 @@ class const GitHubAccountsSection({super.key, required super.host})
 }
 
 abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
-  List<BridgeGitHubAccountHost>? _hosts;
+  List<GitHubAccountHost>? _hosts;
   String? _problem;
   var _busy = false;
   var _revealed = false;
@@ -64,7 +63,7 @@ abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
   );
 
   void _saveRule(
-    BridgeGitHubAccountHost host,
+    GitHubAccountHost host,
     AccountRuleKind kind,
     String name,
     String? account,
@@ -73,7 +72,7 @@ abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
         backend.setGithubAccountOverride(host.host, kind, name, account),
   );
 
-  String _named(BridgeGitHubAccountHost host, String login) {
+  String _named(GitHubAccountHost host, String login) {
     if (_revealed) return login;
     final at = host.logins.indexOf(login);
     return at < 0 ? 'Hidden account' : 'Account ${at + 1}';
@@ -85,14 +84,14 @@ abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
     onPressed: () => setState(() => _revealed = !_revealed),
   );
 
-  String? _blocked(BridgeGitHubAccountHost host) => _busy
+  String? _blocked(GitHubAccountHost host) => _busy
       ? _waiting
       : host.off
       ? 'GitHub is off on ${host.host}'
       : null;
 
   Widget _picker(
-    BridgeGitHubAccountHost host,
+    GitHubAccountHost host,
     String title,
     String shown,
     List<(String?, String, bool)> choices,
@@ -145,14 +144,14 @@ class _GitHubAccountsSectionState()
             'choose accounts here.',
             style: compactStyle(ws.textMuted),
           ),
-        for (final host in hosts ?? const <BridgeGitHubAccountHost>[])
+        for (final host in hosts ?? const <GitHubAccountHost>[])
           _host(ws, host),
         if (_problem case final problem?) WarningNotice(problem, danger: true),
       ],
     );
   }
 
-  Widget _host(WsPalette ws, BridgeGitHubAccountHost host) {
+  Widget _host(WsPalette ws, GitHubAccountHost host) {
     final muted = compactStyle(ws.textMuted);
     final warning = compactStyle(ws.warning);
     final several = host.logins.length > 1;
@@ -218,7 +217,7 @@ class _GitHubAccountsSectionState()
               disabledReason: _waiting,
             ),
           ),
-        for (final BridgeBrokenAccount(:account, :error) in host.broken)
+        for (final BrokenAccount(:account, :error) in host.broken)
           Text(
             '${_named(host, account)} can’t be used: '
             '${error ?? 'gh reports this login as invalid.'}',
@@ -253,12 +252,12 @@ class _GitHubAccountsSectionState()
     ],
   );
 
-  Widget _add(BridgeGitHubAccountHost host, bool several) {
+  Widget _add(GitHubAccountHost host, bool several) {
     List<MenuEntry> group(
       String heading,
       IconData icon,
       AccountRuleKind kind,
-      ValueChanged<BridgeAccountCandidate> choose,
+      ValueChanged<AccountCandidate> choose,
     ) {
       final found = host.candidates.where((one) => one.kind == kind);
       return [
@@ -275,7 +274,7 @@ class _GitHubAccountsSectionState()
             : host.candidates.isEmpty
             ? 'No other owner or repository of your projects is on ${host.host}'
             : null);
-    return MenuButton<BridgeAccountCandidate>(
+    return MenuButton<AccountCandidate>(
       end: true,
       trigger: (open) => SecondaryButton(
         label: 'Add override',
@@ -294,10 +293,10 @@ class _GitHubAccountsSectionState()
 
   Widget _override(
     WsPalette ws,
-    BridgeGitHubAccountHost host,
-    BridgeAccountOverride override,
+    GitHubAccountHost host,
+    AccountOverride override,
   ) {
-    final BridgeAccountOverride(:kind, :name, :account, :signedIn) = override;
+    final AccountOverride(:kind, :name, :account, :signedIn) = override;
     final owner = kind == .owner;
     return Row(
       key: ValueKey((host.host, kind, name)),
@@ -370,8 +369,8 @@ class _ProjectAccountsState() extends _AccountsState<ProjectAccounts> {
   Widget build(BuildContext context) => widget.builder(context, _rowOf);
 
   void _choose(
-    BridgeGitHubAccountHost host,
-    BridgeAccountProject project,
+    GitHubAccountHost host,
+    AccountProject project,
     String? account,
   ) {
     _saved = project.root;
@@ -379,7 +378,7 @@ class _ProjectAccountsState() extends _AccountsState<ProjectAccounts> {
   }
 
   Widget? _rowOf(String root) {
-    for (final host in _hosts ?? const <BridgeGitHubAccountHost>[]) {
+    for (final host in _hosts ?? const <GitHubAccountHost>[]) {
       for (final project in host.projects) {
         if (project.root == root) return _row(host, project);
       }
@@ -387,8 +386,8 @@ class _ProjectAccountsState() extends _AccountsState<ProjectAccounts> {
     return null;
   }
 
-  Widget? _row(BridgeGitHubAccountHost host, BridgeAccountProject project) {
-    final BridgeAccountProject(:root, :repository, :inherited) = project;
+  Widget? _row(GitHubAccountHost host, AccountProject project) {
+    final AccountProject(:root, :repository, :inherited) = project;
     final rule = host.overrides
         .where((rule) => rule.kind == .repository && rule.name == repository)
         .firstOrNull;
