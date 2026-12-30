@@ -12,7 +12,7 @@ use crate::store::Store;
 use crate::workspace_markdown::linked_page;
 use crate::{
     ActionId, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, Mutation,
-    PageEntry, PageId, Passage, Repository, RowId, SourceKind, TemplateEntry, Workspace,
+    PageEntry, PageId, Passage, SourceRepository, RowId, SourceKind, TemplateEntry, Workspace,
     github_view, source_link,
 };
 
@@ -410,7 +410,7 @@ impl<S: Store> Workspace<S> {
                 if !self.may_read(call, &Scope::Source(source.id.clone()))? {
                     continue;
                 }
-                let repository = Repository { owner, name };
+                let repository = SourceRepository { owner, name };
                 let tabs = self.source_tabs(&source.id)?.into_iter().map(|tab| {
                     let view = github_view(&repository, tab.list, &tab.setup.filters);
                     json!({

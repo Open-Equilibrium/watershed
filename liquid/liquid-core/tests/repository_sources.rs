@@ -14,8 +14,8 @@ const WATERSHED: (&str, &str) = ("Open-Equilibrium", "watershed");
 const BRAND: (&str, &str) = ("studio-north", "brand");
 const PULLS: [&str; 4] = ["Open", "Reviewing", "Authored", "Closed"];
 
-fn repository((owner, name): (&str, &str)) -> Repository {
-    Repository {
+fn repository((owner, name): (&str, &str)) -> SourceRepository {
+    SourceRepository {
         owner: owner.into(),
         name: name.into(),
     }

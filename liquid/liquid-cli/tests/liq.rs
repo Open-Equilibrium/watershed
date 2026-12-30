@@ -7,7 +7,7 @@ use liquid_channel::{
     MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
 };
 use liquid_core::{
-    AgentProfileId, Created, FieldKind, Mutation, Place, Repository, SourceKind, Template,
+    AgentProfileId, Created, FieldKind, Mutation, Place, SourceRepository, SourceKind, Template,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};

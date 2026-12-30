@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use liquid_core::{
-    Column, Error, FileEntry, Repository, Shown, SourceEntry, SourceFile, SourceFilter, SourceKind,
+    Column, Error, SourceFileEntry, SourceRepository, Shown, SourceEntry, SourceFile, SourceFilter, SourceKind,
     SourceList, SourceTab, SourceTabSetup, SourceUser,
 };
 
@@ -17,14 +17,14 @@ same_kinds! {
 }
 
 same_fields! {
-    BridgeSourceRepository = Repository { owner, name }
+    BridgeSourceRepository = SourceRepository { owner, name }
     BridgeSourceFilter = SourceFilter { field, value }
     BridgeSourceTabSetup = SourceTabSetup { filters, sort, hidden, order }
 }
 
 mirrors! {
     (tab: SourceTab) -> BridgeSourceTab { id, list, name, setup }
-    (entry: FileEntry) -> BridgeFileEntry { name, folder, size, modified }
+    (entry: SourceFileEntry) -> BridgeFileEntry { name, folder, size, modified }
     (column: Column) -> BridgeColumn { id, name, number }
     (user: SourceUser) -> BridgeSourceUser { page, block }
 }

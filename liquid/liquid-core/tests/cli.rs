@@ -86,7 +86,7 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
     let repositories = Mutation::AddRepositories {
         area,
         parent: None,
-        repositories: vec![Repository {
+        repositories: vec![SourceRepository {
             owner: "Open-Equilibrium".into(),
             name: "watershed".into(),
         }],

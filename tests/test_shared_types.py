@@ -3,11 +3,17 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE = ROOT / "meta-harness/meta-harness-core/src"
+CORES = {
+    "liquid-core": ROOT / "liquid/liquid-core/src",
+    "meta-harness-core": ROOT / "meta-harness/meta-harness-core/src",
+}
 SETTINGS = ROOT / "liquid/app/flutter_rust_bridge.yaml"
-EXPORTED = re.compile(r"meta-harness-core::(\w+)")
+INPUT = re.compile(r"^rust_input: (.*)$", re.M)
 SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "i64"}
 SHOWN = {"ShownLines", "ShownName", "ShownText"}
+IDENTITIES = {
+    "AreaId", "AutomationId", "BlockId", "FieldId", "FolderId", "OptionId", "PageId", "RowId",
+}
 PLAIN = {
     "names a thing for T3 or Git, which get it back unchanged": """
         AccountCandidate.account AccountCandidate.name AccountOverride.account AccountOverride.name
@@ -85,13 +91,15 @@ PLAIN = {
 }
 
 
-def exported_names(settings: str, library: str) -> list[str]:
-    names = []
-    for module in EXPORTED.findall(settings):
-        body = re.search(rf"^pub mod {module} \{{\n(.*?)^\}}", library, re.M | re.S)
-        assert body, f"lib.rs has no module {module}"
-        names += re.findall(r"\b[A-Z]\w*", body[1])
-    return names
+def shared_modules(settings: str) -> list[tuple[str, str]]:
+    inputs = [tuple(path.split("::")) for path in INPUT.search(settings)[1].split(",")]
+    return [(crate, module) for crate, module in inputs if crate != "crate"]
+
+
+def exported_names(module: str, library: str) -> list[str]:
+    body = re.search(rf"^pub mod {module} \{{(?:\}}|\n(.*?)^\}})", library, re.M | re.S)
+    assert body, f"lib.rs has no module {module}"
+    return re.findall(r"\b[A-Z]\w*", body[1] or "")
 
 
 def shared_fields(names: list[str], source: str) -> dict[str, set[str]]:
@@ -118,9 +126,23 @@ def plain_fields(fields: dict[str, set[str]]) -> set[str]:
 class SharedTypesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.names = exported_names(SETTINGS.read_text(), (CORE / "lib.rs").read_text())
-        source = "\n".join(path.read_text() for path in sorted(CORE.rglob("*.rs")))
-        cls.fields = shared_fields(cls.names, source)
+        cls.names, cls.fields = [], {}
+        for crate, module in shared_modules(SETTINGS.read_text()):
+            core = CORES[crate]
+            names = exported_names(module, (core / "lib.rs").read_text())
+            source = "\n".join(path.read_text() for path in sorted(core.rglob("*.rs")))
+            cls.names += names
+            cls.fields |= shared_fields(names, source)
+
+    def test_the_cores_share_no_name_twice(self) -> None:
+        self.assertEqual(sorted(self.names), sorted(set(self.names)))
+
+    def test_every_core_the_app_reads_is_checked(self) -> None:
+        settings = "rust_input: crate::api,meta-harness-core::data,liquid-core::more\n"
+        self.assertEqual(
+            shared_modules(settings), [("meta-harness-core", "data"), ("liquid-core", "more")]
+        )
+        self.assertEqual({crate for crate, _ in shared_modules(SETTINGS.read_text())}, set(CORES))
 
     def test_every_plain_text_the_app_gets_has_a_reason_not_to_be_shown_text(self) -> None:
         listed = [field for fields in PLAIN.values() for field in fields.split()]
@@ -133,7 +155,7 @@ class SharedTypesTests(unittest.TestCase):
         self.assertEqual(sorted(set(listed) - found), [], "PLAIN lists fields that are gone")
 
     def test_shared_types_hold_only_shared_types_and_plain_values(self) -> None:
-        known = SHARED | SHOWN | set(self.names)
+        known = SHARED | SHOWN | IDENTITIES | set(self.names)
         unknown = {
             field: sorted(words - known)
             for field, words in self.fields.items()
@@ -157,7 +179,7 @@ pub enum Step {
 }
 """
         library = "pub mod data {\n    pub use crate::{Note, Step};\n}\n"
-        names = exported_names("rust_input: crate::api,meta-harness-core::data", library)
+        names = exported_names("data", library)
         found = plain_fields(shared_fields(names, source))
         self.assertEqual(found, {"Note.tags", "Step.Said", "Step.reason"})
 

@@ -360,9 +360,9 @@ pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
-    Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,
+    Column, SourceFileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,
 };
-pub use source_repository::Repository;
+pub use source_repository::SourceRepository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartFor, StartState};
 pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
@@ -399,6 +399,8 @@ pub use workspace_markdown::{
     resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
+
+pub mod shared_types {}
 
 #[cfg(test)]
 mod tests;

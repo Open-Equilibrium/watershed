@@ -1688,7 +1688,7 @@ fn a_source_that_cannot_be_read_is_not_renamed_as_if_it_were_no_repository() {
     let add = Mutation::AddRepositories {
         area: area.clone(),
         parent: None,
-        repositories: vec![crate::Repository {
+        repositories: vec![crate::SourceRepository {
             owner: "owner".into(),
             name: "repo".into(),
         }],
@@ -1713,7 +1713,7 @@ fn a_refused_purge_keeps_where_the_source_is_read_from_on_this_device() {
     let add = Mutation::AddRepositories {
         area,
         parent: None,
-        repositories: vec![crate::Repository {
+        repositories: vec![crate::SourceRepository {
             owner: "owner".into(),
             name: "repo".into(),
         }],

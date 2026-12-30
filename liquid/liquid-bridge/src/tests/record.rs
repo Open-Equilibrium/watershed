@@ -53,6 +53,7 @@ fn a_saved_file_takes_a_free_name_and_a_truncated_one_is_refused() {
         text: text.into(),
         truncated,
         read_only: false,
+        exists: None,
     };
     for (name, text) in [("notes.md", "one"), ("notes 2.md", "two")] {
         let saved = save_contents(&downloads.0, "notes.md", &contents(text, false)).unwrap();
