@@ -94,6 +94,12 @@ GATES = {
     "Run the Liquid macOS app tests": ("macos-liquid", MAC_APP,
                                        "xcodebuild test -workspace macos/Runner.xcworkspace -scheme Runner -destination 'platform=macOS' "
                                        "-resultBundlePath build/macos-tests.xcresult LIQUID_TEST_IDENTITY=.tests"),
+    "Build the Liquid macOS app as released": ("macos-liquid", "github.event_name == 'push'",
+                                               "rm ~/.cargo/config.toml\nflutter build macos --release"),
+    "Check the Liquid macOS app as released": ("macos-liquid", "github.event_name == 'push'", "node scripts/run-python.mjs "
+                                               "scripts/check_release_bundle.py liquid/app/build/macos/Build/Products/Release/Liquid.app"),
+    "Start the Liquid macOS app as released": ("macos-liquid", "github.event_name == 'push'", "sh liquid/app/macos/RunnerTests/start.sh "
+                                               "liquid/app/build/macos/Build/Products/Release/Liquid.app"),
     "Say why the Liquid macOS app tests failed": ("macos-liquid", "failure()", "node scripts/run-python.mjs scripts/native_test_failures.py "
                                                   "liquid/app/build/macos-tests.xcresult"),
     "Start the Liquid macOS app": ("macos-liquid", MAC_APP, "sh liquid/app/macos/RunnerTests/start.sh "
