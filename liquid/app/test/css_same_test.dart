@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/css/css_value.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
+import 'focus_kit.dart';
 
 const _tags = ['div', 'p', 'li', 'span', 'b', 'input', 'img', 'svg', 'ol'];
 
@@ -372,15 +373,11 @@ void _calm(WidgetTester tester, bool calm) =>
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         FakeAccessibilityFeatures(disableAnimations: calm);
 
-Future<void> _arrived(WidgetTester tester, CssKit kit) async {
-  final images = kit.state.scene.ink.images;
-  var tries = 0;
-  do {
-    expect(tries++, lessThan(1000));
-    await tester.runAsync(pumpEventQueue);
-    await tester.pump();
-  } while (images('p.png') == null || kit.state.scene.relayout);
-}
+Future<void> _arrived(WidgetTester tester, CssKit kit) =>
+    answer(tester, 'the picture', () {
+      final scene = kit.state.scene;
+      return scene.ink.images('p.png') != null && !scene.relayout;
+    });
 
 void main() {
   Future<List<List<String>>> play(
@@ -434,7 +431,6 @@ void main() {
           kit.state.scene.forget();
         case 6 when !picture.isCompleted:
           picture.complete();
-          await _arrived(tester, kit);
         case 7:
           kit.reopen({...last, 'sent': ++sent}, _styles);
       }
@@ -472,6 +468,7 @@ void main() {
       }
       expect(kit.app.error, isNull);
       await tester.pump(const Duration(milliseconds: 40));
+      if (picture.isCompleted) await _arrived(tester, kit);
       final all = kit.state.scene.root!.all;
       final box = all[chance.nextInt(all.length)];
       final to = chance.nextInt(40).toDouble();

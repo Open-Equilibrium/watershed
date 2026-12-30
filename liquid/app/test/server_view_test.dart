@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/browser.dart';
 
 import 'fake_backend.dart';
 import 'file_clipboard.dart';
+import 'focus_kit.dart';
 
 BridgeBrowserViewItem message(Map<String, Object?> json) =>
     BridgeBrowserViewItem(
@@ -104,9 +105,11 @@ void main() {
     },
   );
 
-  test('frames paint, control and the agent pointer follow T3', () async {
+  testWidgets('frames paint, control and the agent pointer follow T3', (
+    tester,
+  ) async {
     view.show(box, 1);
-    await pumpEventQueue();
+    await tester.pump();
     final views = session.browserViews[connection()]!;
     views
       ..add(message({'type': 'viewport', 'width': 1280, 'height': 800}))
@@ -121,9 +124,8 @@ void main() {
           'sequence': 3,
         }),
       );
-    await pumpEventQueue();
+    await answer(tester, 'the frame', () => view.frame != null);
     expect(decoded, [7]);
-    expect(view.frame, isNotNull);
     expect(view.viewport, const Size(1280, 800));
     expect(view.control?.controller, ServerController.agent);
     expect(view.status, 'Agent has control');
@@ -132,7 +134,7 @@ void main() {
 
     image = (1600, 900);
     views.add(frame(8));
-    await pumpEventQueue();
+    await answer(tester, 'the wide frame', () => view.frame?.width == 1600);
     expect(
       view.pageOffset(const Offset(200, 150), box),
       const Offset(640, 400),
@@ -140,8 +142,10 @@ void main() {
     views
       ..add(message(menu))
       ..add(message({'type': 'selectMenuClosed', 'id': 'm0'}));
-    await pumpEventQueue();
+    await tester.pump();
     expect(view.selectMenu?.id, 'm1');
+    view.dispose();
+    view = viewOf();
   });
 
   testWidgets('a read-only viewer accepts no page clipboard writes', (
@@ -159,27 +163,29 @@ void main() {
     view = viewOf();
   });
 
-  test(
+  testWidgets(
     'only the person in control sends page input; anyone may take it',
-    () async {
-      view.show(box, 1);
-      await pumpEventQueue();
+    (tester) async {
+      view = viewOf()..show(box, 1);
+      await tester.pump();
       final views = session.browserViews[connection()]!;
       expect(view.send({'type': 'reload'}), isFalse);
       views.add(message(control('agent')));
-      await pumpEventQueue();
+      await tester.pump();
       expect(view.send({'type': 'reload'}), isFalse);
       expect(view.toggleControl(), isTrue);
       views.add(message(control('you')));
-      await pumpEventQueue();
+      await tester.pump();
       expect(view.status, 'You have control');
       expect(view.send({'type': 'reload'}), isTrue);
-      await pumpEventQueue();
+      await tester.pump();
       expect(session.browserInputs.map((input) => input['type']), [
         'takeControl',
         'resize',
         'reload',
       ]);
+      view.dispose();
+      view = viewOf();
     },
   );
 
