@@ -27,6 +27,22 @@ void main() {
     }
   });
 
+  test('English of a country without formats of its own is British, '
+      'only for dates', () {
+    for (final (language, dates, afterMonday) in const [
+      ('en_DK.UTF-8', Locale('en', 'GB'), 0),
+      ('en_US.UTF-8', Locale('en', 'US'), 6),
+      ('en_PH.UTF-8', Locale('en', 'PH'), 6),
+      ('en', Locale('en'), 6),
+    ]) {
+      systemFormats = {'LANG': language};
+      expect(formatLocale('LC_TIME'), dates);
+      expect(weekBeginsAfterMonday(const []), afterMonday, reason: language);
+    }
+    systemFormats = const {'LANG': 'en_DK.UTF-8'};
+    expect(formatLocale('LC_NUMERIC'), const Locale('en', 'DK'));
+  });
+
   testWidgets('dates, the week and numbers follow the formats of the system, '
       'not the language of the interface', (tester) async {
     expect(weekBeginsAfterMonday(const [Locale('en', 'US')]), 6);

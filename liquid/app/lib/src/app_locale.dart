@@ -15,6 +15,8 @@ Locale appLocale(Iterable<Locale>? preferred) =>
 
 Map<String, String> systemFormats = const {};
 
+final _englishWithFormats = 'AU CA GB IE IN NZ PH SG US ZA'.split(' ');
+
 Locale? formatLocale(String category) {
   final named = ['LC_ALL', category, 'LANG']
       .map((name) => systemFormats[name] ?? '')
@@ -22,7 +24,14 @@ Locale? formatLocale(String category) {
       .firstOrNull;
   final parts = RegExp(r'^([a-z]{2,3})(?:_([A-Z]{2}))?(?=[.@]|$)')
       .firstMatch(named ?? '');
-  return parts == null ? null : Locale(parts[1]!, parts[2]);
+  if (parts == null) return null;
+  final country = parts[2];
+  final british =
+      category == 'LC_TIME' &&
+      parts[1] == 'en' &&
+      country != null &&
+      !_englishWithFormats.contains(country);
+  return Locale(parts[1]!, british ? 'GB' : country);
 }
 
 int weekBeginsAfterMonday(Iterable<Locale> preferred) {
