@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
+
 import 'package:liquid/src/diff/diff_view.dart';
+
 import 'package:liquid/src/diff/revert_dialog.dart';
+
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -86,6 +89,25 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Close Diff'));
     await tester.pumpAndSettle();
     expectNone(find.byType(DiffView));
+  });
+
+  testWidgets('only the files in view load their text, each from the commit '
+      'their list was made against', (tester) async {
+    final git = FakeGit(status: gitStatusOf(branch: 'feature'))
+      ..mergeBase = 'abc'
+      ..branchFiles = [
+        for (var n = 100; n < 300; n++) fileOf('file$n.txt', added: 30),
+      ];
+    await show(
+      tester,
+      turns: twoTurns,
+      session: FakeSession()..gitBackend = git,
+    );
+    await chooseScope(tester, 'Latest turn', 'Changes');
+    expectOne(find.text('200 files · +6000 −0'));
+    final read = git.calls.where((call) => call.startsWith('patch of'));
+    expect(read, contains('patch of file100.txt since abc'));
+    expect(read.length, lessThan(20));
   });
 
   test(
@@ -291,6 +313,33 @@ void main() {
     expectNone(find.text('In api.'));
   });
 
+  testWidgets('a base has a local and a remote version, found by its name', (
+    tester,
+  ) async {
+    await show(tester, turns: twoTurns);
+    project.session.gitBackend
+      ..refList = [
+        refOf('main', isDefault: true),
+        refOf('origin/main', remote: 'origin'),
+        refOf('origin/release', remote: 'origin'),
+      ]
+      ..change(gitStatusOf(branch: 'feature', branchBase: 'origin/main'));
+    await chooseScope(tester, 'Latest turn', 'Changes');
+    await tap(tester, find.text('origin/main'));
+    expectNone(inside(find.byType(Dialog), find.text('origin/main')));
+    expectOne(find.byTooltip('Remote only'));
+    await tap(tester, find.byType(Switch));
+    expect(
+      project.session.gitBackend.calls,
+      contains('files of branch origin/main'),
+    );
+
+    await tap(tester, find.text('origin/main'));
+    await tester.enterText(find.byType(TextField).last, 'nothing');
+    await tester.pumpAndSettle();
+    expectOne(find.text('No matching refs.'));
+  });
+
   testWidgets('a comment on a line keeps the keys typed in it', (tester) async {
     await show(
       tester,
@@ -410,6 +459,25 @@ void main() {
     await state.openListed(listed);
     await tester.pumpAndSettle();
     expectNone(chip);
+  });
+
+  testWidgets('a commit chosen among the branch’s shows its own files', (
+    tester,
+  ) async {
+    await show(tester, turns: twoTurns);
+    project.session.gitBackend.commits = BranchCommits(
+      commits: [
+        BranchCommit(sha: 'abcdef1234567890', subject: 'Add the form'),
+        BranchCommit(sha: '1234567abcdef890', subject: 'Start it'),
+      ],
+      truncated: false,
+    );
+    await tap(tester, find.text('Latest turn').last);
+    await tapTexts(tester, ['Commits', 'Add the form']);
+    expect(
+      project.session.gitBackend.calls,
+      contains('files of commit abcdef1234567890'),
+    );
   });
 
   testWidgets('Edit from here offers no file revert in a shared folder', (

@@ -196,6 +196,23 @@ void main() {
     expect(tags('r2'), ['web', 'app']);
   }, variant: _mac);
 
+  testWidgets('rows that leave the View leave the selection', (tester) async {
+    await show(tester);
+    await tick(tester, 'r1');
+    await tick(tester, 'r2');
+    kit.change(mutation(.removeRow, block: table(), row: kit.id('r1')));
+    await tester.pumpAndSettle();
+    expectOne(find.text('1 selected'));
+    kit.change(mutation(.removeRow, block: table(), row: kit.id('r2')));
+    await tester.pumpAndSettle();
+    expectNone(bar);
+    final asked = kit.workspace.finishing.length;
+    final view = kit.views.single.id;
+    kit.change(mutation(.removeView, page: kit.page, view: view));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.finishing.length, lessThan(asked));
+  }, variant: _mac);
+
   testWidgets('Delete asks once when a row has a Page and names how many', (
     tester,
   ) async {

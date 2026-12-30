@@ -23,6 +23,20 @@ WorkflowRunSummary runOf(String id, String status) => WorkflowRunSummary(
   ended: status == 'completed' ? '2026-12-06T10:00:00.000Z' : null,
 );
 
+WorkflowStepEntry stepOf(
+  String name,
+  String status, {
+  int attempts = 1,
+  int? ahead,
+}) => WorkflowStepEntry(
+  name: name,
+  kind: 'step',
+  status: status,
+  attempts: attempts,
+  detail: null,
+  ahead: ahead,
+);
+
 BridgeWorkflowDetail detailOf(
   WorkflowRunSummary run, {
   List<WorkflowStepEntry> steps = const [],
@@ -191,6 +205,35 @@ void main() {
     expectOne(find.text('Answered yes. The run goes on without you.'));
     expectTexts(['Click a choice.'], none: ['Queue clear.']);
   });
+
+  testWidgets(
+    'a paused run says where and why it paused, resumes, and shows how far a '
+    'queued step waits',
+    (tester) async {
+      final host = await pumpPage(tester, runs: [runOf('run-1', 'paused')]);
+      host.workflowDetail = detailOf(
+        runOf('run-1', 'paused'),
+        steps: [
+          stepOf('fetch', 'completed'),
+          stepOf('build', 'failed', attempts: 2),
+          stepOf('deploy', 'queued', ahead: 2),
+        ],
+      );
+      await tap(tester, find.text('Triage run-1'));
+      expectOne(find.text('Paused at build'));
+      expectOne(find.textContaining('waits for you to resume it'));
+      expectTexts([
+        'Build broke',
+        'Only the failed step runs again; what finished before it is kept.',
+        'step · queued, 2 ahead',
+      ]);
+      await tap(tester, find.text('Resume'));
+      expect(host.calls.sublist(host.calls.length - 2), [
+        'resume run-1',
+        'workflow run-1',
+      ]);
+    },
+  );
 
   testWidgets('Stop cancels an active run after confirming', (tester) async {
     final host = await pumpPage(tester, runs: [runOf('run-1', 'running')]);

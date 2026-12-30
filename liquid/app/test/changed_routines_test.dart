@@ -123,6 +123,28 @@ void main() {
     expectNone(find.textContaining('may be missing'));
   });
 
+  testWidgets('a paused routine is turned on by the creation time it was shown '
+      'with', (tester) async {
+    await pane(tester, [scheduledTaskOf('b', 'Digest', enabled: false)]);
+    host.mayMiss = const [
+      MissingRoutines(agent: 'a', title: 'a', unfinished: true),
+    ];
+    host.taskNews.add(host.scheduledTaskList!);
+    await tester.pumpAndSettle();
+    await tap(tester, find.bySemanticsLabel('Resume Digest'));
+    expect(host.calls, contains('resume b b was made'));
+  });
+
+  testWidgets('another failure is told as it is and reads nothing again', (
+    tester,
+  ) async {
+    await pane(tester, [_news()]);
+    host.failures['setScheduledTaskEnabled'] = 'T3 did not answer.';
+    await tap(tester, find.bySemanticsLabel('Pause Morning news'));
+    expect(state.notice.value?.text, contains('T3 did not answer.'));
+    expect(host.reads['scheduledTasks'], 1);
+  });
+
   testWidgets('while the list is read again the others stay, and an answer of '
       'the earlier reading no longer counts', (tester) async {
     final other = scheduledTaskOf('b', 'Digest');

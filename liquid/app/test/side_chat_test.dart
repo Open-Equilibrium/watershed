@@ -196,6 +196,15 @@ void main() {
     expect(chat.host.calls, contains('delete unused ${chat.side}'));
   });
 
+  testWidgets('/side does not start where there is no thread yet and keeps '
+      'the text', (tester) async {
+    final chat = await showChat(tester, open: null);
+    await _say(tester, _mainComposer, '/side why?');
+    expect(_text(tester, _mainComposer), '/side why?');
+    expectOne(find.textContaining('Side chats start after the first message.'));
+    expect(chat.host.startThreads, isEmpty);
+  });
+
   testWidgets('a side chat starts none of its own', (tester) async {
     final chat = await chatIn(tester);
     await _say(tester, _mainComposer, '/side ');
@@ -264,6 +273,17 @@ void main() {
       ],
       ['Use the cache first.'],
     );
+  });
+
+  testWidgets('the tab opens its thread in the main view, where it is open '
+      'only once', (tester) async {
+    final chat = await chatIn(tester);
+    await _say(tester, _mainComposer, '/side why?');
+    await tap(tester, chat.tab('Side chat'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Open in main view'));
+    expect(chat.state.thread.key.thread, chat.side);
+    expectNone(_pane);
+    expectOne(_composers);
   });
 
   testWidgets('a side chat closed while it still starts is deleted', (

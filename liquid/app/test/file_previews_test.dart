@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:liquid/src/agent/file_find.dart';
 import 'package:liquid/src/agent/sealed_engine.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -355,6 +357,61 @@ void main() {
       await tester.pump(const Duration(seconds: 30));
       expect(pages.single.closed, isTrue);
     });
+  });
+
+  testWidgets('Find opens only over text and never keeps the file before', (
+    tester,
+  ) async {
+    final pages = fakePages();
+    final session = FakeSession()
+      ..files['a.txt'] = 'needle in a file'
+      ..assets['a.zip'] = assetFile('<zip>')
+      ..assets['b.epub'] = assetFile('<book>')
+      ..databases['c.db'] = FakeDatabase({
+        'People': _people(2),
+        'Empty': [
+          ['id'],
+        ],
+      });
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    Future<int> found(String text) async {
+      focus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyDownEvent(.meta);
+      await tester.sendKeyEvent(.keyF);
+      await tester.sendKeyUpEvent(.meta);
+      await tester.pumpAndSettle();
+      final bar = find.byType(FileFindBar);
+      if (bar.evaluate().isEmpty) return -1;
+      final field = find.descendant(
+        of: bar,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(field, text);
+      await tester.pumpAndSettle();
+      final count = find.textContaining(RegExp(r'^\d+/\d+$'));
+      return int.parse(tester.widget<Text>(count).data!.split('/').last);
+    }
+
+    final files = await openFile(tester, session, 'a.txt', focus: focus);
+    expect(await found('needle'), 1);
+    files.open('b.epub');
+    await tester.pumpAndSettle();
+    expect(await found('needle'), -1);
+    files.open('a.zip');
+    await tester.pumpAndSettle();
+    await say(tester, pages.last, _opened([_entry('t.txt', size: 4)]));
+    expect(await found('needle'), -1);
+    await tap(tester, find.text('t.txt'));
+    await say(tester, pages.last, _read(0, utf8.encode('two needle needle')));
+    expect(await found('needle'), 2);
+    files.open('c.db');
+    await tester.pumpAndSettle();
+    expect(await found('Person'), 2);
+    await tap(tester, find.byTooltip('Close find'));
+    await tapTexts(tester, ['People (2 rows)', 'Empty (0 rows)']);
+    expect(await found('Person'), -1);
   });
 
   test('a file cannot end the script that carries it', () async {

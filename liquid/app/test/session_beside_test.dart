@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -41,6 +42,29 @@ void main() {
       ..announceAgentChange();
     await tester.pump();
     expect(beside.thread.tools.shown?.setId, hiring.id);
+  });
+
+  testWidgets('leaving for another thread happens in Messages, never in the '
+      'second session', (tester) async {
+    await start(tester);
+    await state.openListed(listed('thread-1'));
+    await beside.place(listed('thread-2'));
+    var shown = 0;
+    state.showThread = () => shown++;
+    await beside.openHandoffTarget(
+      const BridgeHandoff(
+        state: .departed,
+        handoffId: 'handoff-1',
+        environmentId: fakeEnvironment,
+        label: 'Studio',
+        threadId: 'thread-1',
+      ),
+    );
+    expect((shown, beside.thread.key.thread), (1, 'thread-2'));
+    await beside.delete(listed('thread-2'), worktree: false);
+    expect((state.thread.key.thread, shown), ('thread-1', 1));
+    await beside.openThread('thread-3', root: acmeRoot);
+    expect((state.thread.key.thread, shown), ('thread-3', 2));
   });
 
   testWidgets('unsent text and files belong to the thread, wherever it is '

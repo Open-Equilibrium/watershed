@@ -3,10 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_page.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'capabilities_kit.dart';
+import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
@@ -28,6 +31,13 @@ HostAgent _hiringScout(String set) => HostAgent(
 );
 
 void main() {
+  BridgeInstructionSource shared({bool changed = false}) =>
+      BridgeInstructionSource(
+        origin: .everyAgent,
+        name: 'Code review',
+        changed: changed,
+      );
+
   final kit = CapsKit();
 
   Future<void> show(WidgetTester tester, {SessionState? session}) => kit.show(
@@ -149,6 +159,35 @@ void main() {
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(kit.core.tree.sets.map((set) => set.name), ['Everyday']);
     expectNone(inSidebar('Hiring'));
+  });
+
+  testWidgets('a shared instruction opens only in the followed Capabilities', (
+    tester,
+  ) async {
+    for (final followed in [false, true]) {
+      await tester.pumpWidget(const SizedBox());
+      final core = CoreWorkspace();
+      final host = SetsHost()
+        ..threadList = [threadOf('thread-1')]
+        ..follows = BridgeFollows(
+          workspace: followed ? core.tree.area : 'another-workspace',
+          name: 'Studio',
+        );
+      host.session
+        ..tools = toolsOf()
+        ..instructionSources = [shared()];
+      final state = SessionState(host);
+      await state.loadStart();
+      await state.openThread('thread-1', root: acmeRoot);
+      await kit.show(tester, open: false, session: state, on: core);
+      kit.workspace.open.value = null;
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Code review'));
+      expect(
+        find.byKey(const Key('capability header')),
+        followed ? findsOneWidget : findsNothing,
+      );
+    }
   });
 
   testWidgets('Instructions and Liquid’s own skills say they are on without '

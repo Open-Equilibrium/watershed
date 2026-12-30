@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/linked_items.dart';
+
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/system_open.dart';
@@ -168,6 +169,28 @@ void main() {
     await tap(tester, find.text('Change 5'), buttons: kSecondaryButton);
     await tap(tester, find.text('Dismiss from thread'));
     expect(chat.host.calls, contains('unlink thread-1 github.com/acme/api#5'));
+  });
+
+  testWidgets('a row has the agent watch an open pull request and stops it', (
+    tester,
+  ) async {
+    final chat = await showLinked(
+      tester,
+      links: [
+        linkOf(4, head: 'four'),
+        linkOf(5, head: 'five', watching: true),
+        linkOf(6, head: 'six', state: 'merged'),
+      ],
+    );
+    expectOne(find.bySemanticsLabel('Watching'));
+    await tap(tester, find.text('Change 4'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Watch for changes'));
+    expect(chat.host.calls, contains('watch thread-1 github.com/acme/api#4'));
+    await tap(tester, find.text('Change 5'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Stop watching'));
+    expect(chat.host.calls, contains('unwatch thread-1 github.com/acme/api#5'));
+    await tap(tester, find.text('Change 6'), buttons: kSecondaryButton);
+    expectNone(find.text('Watch for changes'));
   });
 
   testWidgets('a settled thread starts no watch', (tester) async {

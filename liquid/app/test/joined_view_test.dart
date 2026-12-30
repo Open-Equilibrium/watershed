@@ -3,12 +3,14 @@ import 'dart:math' hide Rectangle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
+
 import 'package:liquid/src/workspace/lookup.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -234,6 +236,14 @@ void main() {
       find.byKey(ValueKey('cell $table/${kit.id(row)} ${columnId(field)}'));
 
   Finder header(String name) => inside(keyed('table columns'), find.text(name));
+
+  Future<void> openColumn(WidgetTester tester, String name) => tap(
+    tester,
+    inside(
+      find.ancestor(of: header(name), matching: find.byType(Row)).first,
+      find.byKey(const Key('column menu')),
+    ),
+  );
 
   Future<void> openFields(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('table fields')));
@@ -685,6 +695,47 @@ void main() {
     expect(set.tables, [tickets, requests]);
   });
 
+  testWidgets('a day of the Calendar offers only the Tables with that '
+      'date', (tester) async {
+    await showBoth(tester);
+    final now = DateTime.now();
+    final day = DateFormat('yyyy-MM-dd')
+        .format(DateTime(now.year, now.month, 7));
+    kit.change(
+      mutation(
+        .addColumn,
+        page: kit.page,
+        view: view().id,
+        tables: [requests],
+        text: 'Due',
+        fieldKind: .date,
+      ),
+    );
+    final due = kit.core.database(requests).fields.last.id;
+    kit.retab((tab) => copiedTab(tab, date: (columnId('Due'),)));
+    kit.retab((tab) => copiedTab(tab, layout: .calendar));
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: .mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(
+      location: tester.getCenter(find.byKey(Key('day $day'))),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(Key('add on $day')));
+    await tester.enterText(find.byKey(const Key('new row title')), 'Export');
+    await key(tester, .enter);
+    final added = kit.applied(.addViewRow).single;
+    expect(added.block, requests);
+    expect(
+      {for (final cell in added.cells) cell.field: cell.value.text},
+      {due: day, kit.id('title'): 'Export'},
+    );
+    await key(tester, .escape);
+    expectOne(
+      inside(find.byKey(Key('day $day')), find.text('Export · Requests')),
+    );
+  });
+
   testWidgets('a Table not open to the person is named by no one and its rows '
       'are left out', (tester) async {
     await showBoth(tester);
@@ -742,6 +793,19 @@ void main() {
     expect({
       for (final cell in added.cells) cell.field: cell.value.text,
     }, containsPair(kit.id('progress'), kit.id('waiting')));
+  });
+
+  testWidgets('a joined column is renamed in the View only', (tester) async {
+    await showBoth(tester);
+    final owner = columnId('Owner');
+    await openColumn(tester, 'Owner');
+    await tester.enterText(
+      inside(find.byKey(const Key('field menu')), find.byType(TextField)),
+      'Assignee',
+    );
+    await key(tester, .enter);
+    final named = kit.applied(.nameColumn).single;
+    expect((named.column, named.text), (owner, 'Assignee'));
   });
 
   testWidgets('a Calendar adds its date field to every Table', (tester) async {

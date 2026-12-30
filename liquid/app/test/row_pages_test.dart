@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
+
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 
 import 'core_kit.dart';
@@ -334,5 +336,13 @@ void _elsewhere() {
       (link.block, link.field, link.link),
       (kit.tickets, kit.id('epic'), kit.id('e1')),
     );
+  });
+
+  testWidgets('a row’s Page not yet known opens by its id', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, written: {'t1': 'Semicolon separated'});
+    kit.workspace.openPageById(kit.pageOf('t1')).ignore();
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.row, kit.id('t1'));
   });
 }

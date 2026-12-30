@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/theme/icons.dart';
@@ -127,6 +128,31 @@ void main() {
     chat.session.sendError = null;
     await chat.submit();
     expect(chat.actions.last, 'send $commented');
+  });
+
+  testWidgets('the label of a chip opens its source thread, in the composer '
+      'and in a sent message, whose chip has no pencil', (tester) async {
+    var chat = await showTwoThreads(tester);
+    chat.state.addCitation(_citedIn('thread-2'));
+    await tester.pumpAndSettle();
+    await tap(tester, chat.inComposer(find.text('Use the cache')));
+    expect(chat.host.calls, contains('open thread-2'));
+    expectNone(_comment);
+
+    chat = await showTwoThreads(
+      tester,
+      transcript: [
+        userMessage(
+          1,
+          'Why slow? ${assistantCitationLink(_citedIn('thread-2'))}',
+        ),
+      ],
+    );
+    expectOne(find.text('Why slow?'));
+    expectNone(find.textContaining('t3-citation'));
+    expectNone(inside(find.byType(CitationChip), _pencil));
+    await tap(tester, find.text('Use the cache'));
+    expect(chat.host.calls, contains('open thread-2'));
   });
 
   testWidgets('a reply to a response shows above the composer, keeps the '

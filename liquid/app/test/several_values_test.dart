@@ -224,6 +224,17 @@ void main() {
     expect(kit.applied(.setFieldSeveral).last.on_, isTrue);
   });
 
+  testWidgets('back to one value asks nothing when no row has several', (
+    tester,
+  ) async {
+    await show(tester, rows: _tickets.sublist(1));
+    await openLabels(tester);
+    await tap(tester, find.text('One value'));
+    expectNone(find.byType(Dialog));
+    final set = kit.applied(.setFieldSeveral).single;
+    expect((set.on_, set.text), (false, null));
+  });
+
   testWidgets('a row whose linked rows are gone is told without one', (
     tester,
   ) async {

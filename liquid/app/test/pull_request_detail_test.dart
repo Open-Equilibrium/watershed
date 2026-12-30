@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/armed_action.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -9,6 +10,7 @@ import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
+
 import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -17,6 +19,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
+import 'file_clipboard.dart';
 import 'focus_kit.dart';
 import 'steps_kit.dart';
 
@@ -519,6 +522,24 @@ void main() {
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Confirm revert?'));
     expect(git.calls, ['pr 7 revert merge=null']);
+  });
+
+  testWidgets('a draft offers Ready for review; the … menu converts an open '
+      'one to a draft and copies its link and number', (tester) async {
+    final copied = recordClipboard(tester);
+    var git = await pump(
+      tester,
+      detail: pullRequestDetailOf(draft: true, actions: ['ready', 'draft']),
+    );
+    await tap(tester, find.text('Ready for review'));
+    expect(git.calls, contains('pr 7 ready merge=null'));
+
+    git = await pump(tester, detail: pullRequestDetailOf(actions: ['draft']));
+    await chooseMore(tester, 'Convert to draft');
+    expect(git.calls, contains('pr 7 draft merge=null'));
+    await chooseMore(tester, 'Copy link');
+    await chooseMore(tester, 'Copy PR number');
+    expect(copied, ['https://github.com/o/r/pull/7', '#7']);
   });
 
   testWidgets('Close asks again in the menu, Confirm close?, and a closed one '

@@ -456,6 +456,28 @@ void main() {
     expect(bar(tester), contains('[Tune cache]'));
   }, variant: TargetPlatformVariant.only(.macOS));
 
+  testWidgets(
+    'Open on a notice whose thread cannot be found says so in the tab '
+    'of that thread',
+    (tester) async {
+      await show(tester);
+      await tap(tester, find.bySemanticsLabel('Messages'));
+      await tap(tester, row('Fix login'));
+      await press(tester, .keyT);
+      await ask(tester, 'thread-gone');
+      session.notice.value!.open!();
+      await tester.pumpAndSettle();
+      expect(session.thread.key, (
+        environment: fakeEnvironment,
+        thread: 'thread-gone',
+      ));
+      expect(session.thread.openFailed.value, isTrue);
+      expect(bar(tester), hasLength(2));
+      expect(bar(tester).first, 'Fix login');
+    },
+    variant: TargetPlatformVariant.only(.macOS),
+  );
+
   for (final (label, repositoryRow) in [
     ('Start thread from this issue', IssueRow(_issue, environment: 'env-mac')),
     (
