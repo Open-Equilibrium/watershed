@@ -9,7 +9,7 @@ use crate::database::Database;
 use crate::util::hex;
 
 pub use links::{HostList, LinkedHostInfo};
-pub(crate) use links::{Links, linked_environment};
+pub(crate) use links::{Links, check_published, linked_environment};
 pub use pairing::ClientInfo;
 pub(crate) use pairing::{
     client, clients, fitted, invite, pair, paired, pairing, printable, revoke,
