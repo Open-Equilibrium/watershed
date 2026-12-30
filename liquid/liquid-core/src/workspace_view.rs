@@ -10,8 +10,8 @@ use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    BlockId, BlockKind, Changed, Created, Document, Error, Layout, PageId, Place, TabChange, TabId,
-    TabSetup, Tile, View, ViewId, tab,
+    BlockId, BlockKind, Changed, Created, Document, Error, Layout, Mutation, Operation, PageId,
+    Place, TabChange, TabId, TabSetup, Tile, View, ViewId, tab,
 };
 
 type Removed = (Vec<Document>, Vec<Changed>, Option<BlockId>);
@@ -176,7 +176,8 @@ impl<S: Store> Workspace<S> {
         order.set_title(view, title);
         let mut written = Written::views(page);
         if let Some(table) = table
-            && self.table_name(&table)?.as_deref() == Some("")
+            && (self.table_name(&table)?.as_deref() == Some("")
+                || self.last_named_from(view, page, &table)?)
         {
             let named = self.write_table_field(&table, NAME, title)?;
             written.touched.extend(named.touched);
@@ -186,6 +187,25 @@ impl<S: Store> Workspace<S> {
             written.absorb(self.rename_app(&app, title)?);
         }
         Ok(written)
+    }
+
+    fn last_named_from(
+        &mut self,
+        view: &ViewId,
+        page: &PageId,
+        table: &BlockId,
+    ) -> Result<bool, Error> {
+        let documents = [Document::Page(page.clone()), Document::Table(table.clone())];
+        let newest = self.store.history_of(&documents, None, 1)?;
+        Ok(newest.iter().any(|action| {
+            matches!(
+                &action.operation,
+                Operation::Mutation(Mutation::RenameView { view: named, .. }) if named == view
+            ) && action
+                .changes
+                .iter()
+                .any(|(document, _)| *document == Document::Workspace)
+        }))
     }
 
     pub(crate) fn write_remove_views(

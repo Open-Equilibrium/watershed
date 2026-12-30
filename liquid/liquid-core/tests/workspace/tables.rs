@@ -6,6 +6,28 @@ use serde_json::json;
 use crate::common::*;
 
 #[test]
+fn a_new_table_takes_the_whole_title_typed_into_its_view_and_later_keeps_its_name() {
+    let (mut workspace, _, page) = private_page("Trips");
+    let (table, view) = table(&mut workspace, &page, "");
+    let named = |workspace: &mut Workspace, title: &str| {
+        let rename = Mutation::RenameView {
+            page: page.clone(),
+            view: view.clone(),
+            title: title.into(),
+        };
+        apply(workspace, rename).unwrap();
+        workspace.database(&table).unwrap().unwrap().name
+    };
+    for title in ["O", "Oa", "Oak"] {
+        assert_eq!(named(&mut workspace, title), title);
+    }
+    row(&mut workspace, &table);
+    for title in ["Oa", "Oak", "Oaks"] {
+        assert_eq!(named(&mut workspace, title), "Oak", "{title}");
+    }
+}
+
+#[test]
 fn rows_sort_filter_group_and_total_by_a_formula_like_by_a_stored_field() {
     let (mut workspace, _, page) = private_page("Trips");
     let (table, _) = table(&mut workspace, &page, "Costs");
