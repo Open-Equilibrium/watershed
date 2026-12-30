@@ -405,12 +405,11 @@ pub(super) async fn notice(
     let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
     if at_rest(&shared.store, &shared.agents, &agent.id, thread.id())?.is_some() {
         seen.routines = besides_open(&seen.routines, &now.routines, &pending)?;
-    } else {
-        seen.routines.retain(|task| {
-            !agents::expired(task, crate::store::now_ms())
-                || now.routines.iter().any(|now| now["id"] == task["id"])
-        });
     }
+    seen.routines.retain(|task| {
+        !agents::expired(task, crate::store::now_ms())
+            || now.routines.iter().any(|now| now["id"] == task["id"])
+    });
     let routine = turn.is_none() || unreviewed_run(shared, agent, thread)?;
     let mut review = review(agent, &seen, &now, &pending, routine, turn)?;
     let ceiling = thread

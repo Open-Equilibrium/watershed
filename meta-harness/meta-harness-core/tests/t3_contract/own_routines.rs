@@ -621,7 +621,7 @@ async fn a_returned_routine_a_person_edited_does_not_hold_edits_of_the_others() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_foreign_task_in_place_of_a_routine_does_not_hold_edits_of_the_others() {
+async fn a_foreign_task_holds_no_edits_of_the_others_and_an_expired_routine_stays_gone() {
     others_stay_a_persons(true).await;
 }
 
@@ -629,7 +629,7 @@ async fn others_stay_a_persons(foreign: bool) {
     let (_dir, service, home, agent, cut) = with_an_unrecorded_return().await;
     service.stop().await;
     let store = handoff::store(&home, ".");
-    let (_service, direct) = start_service(&home).await;
+    let (service, direct) = start_service(&home).await;
     let mut outside = task_with(&home, "title", "Outside").await.unwrap();
     let id = json!({"id": outside["id"]});
     outside["prompt"] = json!("Written by somebody else.");
@@ -670,13 +670,25 @@ async fn others_stay_a_persons(foreign: bool) {
     assert_eq!(outside["prompt"], "Written by somebody else.");
     assert_eq!(handoff::count(&store, "agent_unreverted"), 1);
 
+    let (_service, direct) = if foreign {
+        service.stop().await;
+        let mut seen = agents::baseline_tasks(&home);
+        let open = seen.iter_mut().find(|task| task["title"] == "Outside");
+        open.unwrap()["schedule"] = json!({"type": "once", "runAt": "2025-01-01T00:00:00.000Z"});
+        let sql = "UPDATE agent_profile SET seen_routines = ?1";
+        store.execute(sql, [json!(seen).to_string()]).unwrap();
+        start_service(&home).await
+    } else {
+        (service, direct)
+    };
     t3_call(&home, "scheduledTasks.delete", id).await;
-    settle("the removed routine is back", async || {
-        let back = task_with(&home, "title", "Outside").await?;
-        let ended = handoff::count(&store, "agent_unreverted") == 0;
-        (ended && back["prompt"] == "instruct").then_some(())
+    settle("the take-back ends", async || {
+        (handoff::count(&store, "agent_unreverted") == 0).then_some(())
     })
     .await;
+    let back = task_with(&home, "title", "Outside").await;
+    let back = back.map(|task| task["prompt"].clone());
+    assert_eq!(back, (!foreign).then(|| json!("instruct")));
     let changes = direct.agent_changes("news-bot").await.unwrap();
     assert_eq!(changes.len(), 2, "{changes:?}");
     assert!(changes.iter().all(|change| change.held), "{changes:?}");
