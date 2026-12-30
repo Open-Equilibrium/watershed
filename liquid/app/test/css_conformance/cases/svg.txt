@@ -702,3 +702,13 @@ svg { display: block; }
 svg { display: block; }
 ---
 <div className="page"><svg width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stopColor="#c33" /><stop offset=".5" stopColor="#36c" /></linearGradient></defs><path d="M10 40C40 0 80 0 110 40L110 80L10 80Z" fill="url(#g)" /></svg></div>
+
+=== a-turn-of-its-own-joins-the-attribute paint=2 widths=300
+.turned { rotate: 20deg; } .grown { scale: 1.5; translate: 10px 5px; } .new { transform: translate(5px, 5px); rotate: 10deg; } .off { transform: none; }
+---
+<div className="page"><svg width="260" height="160"><g className="turned" transform="translate(60 20) scale(0.5)"><path d="M0 0H60V80H0Z" fill="#00f" /></g><rect className="grown" transform="translate(100 20)" width="30" height="30" fill="#0a0" /><rect className="new" transform="translate(500 20)" width="20" height="20" fill="#c00" /><rect className="off" transform="translate(900 20)" x="200" y="100" width="20" height="20" fill="#c0c" /></svg></div>
+
+=== clear-and-recoloured paint=5 widths=300
+.clear { opacity: 0.28; filter: saturate(0.5); }
+---
+<div className="page"><svg width="260" height="120"><g className="clear"><circle cx="40" cy="40" r="30" fill="#d22" /><circle cx="60" cy="50" r="30" fill="#22d" /></g><rect className="clear" x="120" y="20" width="60" height="60" fill="#0a0" stroke="#000" strokeWidth="6" /></svg></div>

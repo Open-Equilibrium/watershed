@@ -217,6 +217,14 @@ final class SvgEffects(
         );
         canvas.restore();
         drawn();
+      case final part when tints([part]) != null:
+        for (final colour in tints([part])!) {
+          canvas.saveLayer(null, Paint()..colorFilter = colour);
+        }
+        before();
+        for (final _ in tints([part])!) {
+          canvas.restore();
+        }
       case final part:
         final turned = ink.upright(canvas.getTransform());
         final made = imageFilter([part], turned);

@@ -26,12 +26,12 @@ export function themeOf(name) {
 }
 const variables = name => Object.entries(themeOf(name)).map(([key, value]) => `--liquid-${key}: ${value};`).join(" ");
 export const paletteOf = () => JSON.stringify([themeOf("light"), themeOf("dark")]);
-const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>App</title><style>
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>App</title><style>@layer liquid {
 :root { color-scheme: light dark; ${variables("light")} }
 @media (prefers-color-scheme: dark) { :root { ${variables("dark")} } }
 html { font-family: system-ui; line-height: 1.4; color: var(--liquid-text); background: var(--liquid-background); }
 body { margin: 0; }
-</style><script type="importmap">{"imports":{"liquid:app":"/liquid-app.js"}}</script></head><body></body></html>`;
+}</style><script type="importmap">{"imports":{"liquid:app":"/liquid-app.js"}}</script></head><body></body></html>`;
 const START = `import { show } from "liquid:app"; import declared from "/app.ts"; import View from "/ui.tsx"; show(View, declared);`;
 
 const FILES = /^(import\b[^;"]*"[^"]+\.(?:css|png|jpe?g|gif|webp|svg|ttf|otf|woff2?))";/gm;
