@@ -565,7 +565,7 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             Ok(())
         }
         (
-            FieldKind::Formula | FieldKind::Number,
+            FieldKind::Formula | FieldKind::Number | FieldKind::Id,
             Match::Is(Cell::Number(number))
             | Match::IsNot(Cell::Number(number))
             | Match::Above(Cell::Number(number))
@@ -574,7 +574,8 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
         (
             FieldKind::Formula | FieldKind::Text,
             Match::Contains(text) | Match::Is(Cell::Text(text)) | Match::IsNot(Cell::Text(text)),
-        ) => {
+        )
+        | (FieldKind::Id, Match::Contains(text)) => {
             if long(text) {
                 Err(Error::TooLong)
             } else {
@@ -588,13 +589,6 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             | Match::Above(Cell::Date(date))
             | Match::Below(Cell::Date(date)),
         ) if valid_date(date) => Ok(()),
-        (
-            FieldKind::Id,
-            Match::Is(Cell::Number(number))
-            | Match::IsNot(Cell::Number(number))
-            | Match::Above(Cell::Number(number))
-            | Match::Below(Cell::Number(number)),
-        ) if number.is_finite() => Ok(()),
         (FieldKind::Id, Match::Is(Cell::Text(text)) | Match::IsNot(Cell::Text(text)))
             if field.brought_id(text).is_some() =>
         {
@@ -607,8 +601,6 @@ pub(crate) fn check_filter(database: &Database, filter: &Filter) -> Result<(), E
             | Match::Above(Cell::Text(text))
             | Match::Below(Cell::Text(text)),
         ) if field.prefix.is_empty() && !long(text) => Ok(()),
-        (FieldKind::Id, Match::Contains(text)) if !long(text) => Ok(()),
-        (FieldKind::Id, Match::Contains(_)) => Err(Error::TooLong),
         (FieldKind::Date, Match::Moving(_)) => Ok(()),
         (FieldKind::Date, Match::Between(from, to)) if valid_date(from) && valid_date(to) => Ok(()),
         (FieldKind::Checkbox, Match::Is(Cell::Checkbox(_)) | Match::IsNot(Cell::Checkbox(_))) => {
