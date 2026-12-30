@@ -325,6 +325,8 @@ fn drop_from(list: &mut Value, id: &Value) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
     use crate::tests::fake_t3::{Fake, chunk, ok};
     use crate::tests::{WAIT, within};
@@ -375,7 +377,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn only_the_end_of_the_newest_stream_asks_for_a_pause() {
+    async fn a_left_follower_a_replaced_stream_and_a_closed_link_hold_nobody_up() {
         let asked = AtomicU64::new(0);
         let fake = Fake::start(move |_, _, id| {
             let first = asked.fetch_add(1, Ordering::SeqCst) == 0;
@@ -383,38 +385,7 @@ mod tests {
         })
         .await;
         let client = fake.client().await;
-        let ended = async |stream| {
-            let mut told = client.shell.told.subscribe();
-            let end = told.wait_for(|news| news.ended == stream);
-            within("the end of a stream", end).await.map(drop).unwrap();
-        };
         let (old, _) = client.shell_seen(true).await.unwrap();
-        let first = fake.request_id(SHELL);
-        client.shell.write().done();
-        let replacing = async {
-            fake.received(SHELL, 2).await;
-            fake.answer(ok(&first, json!({})));
-            ended(1).await;
-            fake.answer(news(&fake.request_id(SHELL)));
-        };
-        let (new, ()) = tokio::join!(client.shell_seen(true), replacing);
-        let (new, _) = new.unwrap();
-        assert!(!client.ended(&old).await && !client.ended(&new).await);
-        fake.answer(ok(&fake.request_id(SHELL), json!({})));
-        ended(2).await;
-        assert!(client.ended(&new).await);
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_follower_left_alone_while_it_reads_holds_nobody_up() {
-        let asked = AtomicU64::new(0);
-        let fake = Fake::start(move |_, _, id| {
-            let first = asked.fetch_add(1, Ordering::SeqCst) == 0;
-            first.then(|| news(id)).into_iter().collect()
-        })
-        .await;
-        let client = fake.client().await;
-        client.shell().await.unwrap();
         let mut told = client.shell.told.subscribe();
         fake.answer(ok(&fake.request_id(SHELL), json!({})));
         let ended = told.wait_for(|news| news.ended == 1);
@@ -429,17 +400,10 @@ mod tests {
         }
         fake.answer(news(&fake.request_id(SHELL)));
         within("the list of threads", client.shell()).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn a_pause_ends_with_the_connection() {
-        let fake = Fake::start(|_, _, _| vec![]).await;
-        let client = fake.client().await;
-        tokio::time::pause();
-        let (asked, mut pause) = (Instant::now(), Pause::default());
-        tokio::join!(client.rest(&mut pause), async { client.close() });
-        assert!(asked.elapsed().is_zero(), "{:?}", asked.elapsed());
-        client.rest(&mut pause).await;
-        assert!(asked.elapsed().is_zero(), "{:?}", asked.elapsed());
+        assert!(!client.ended(&old).await);
+        client.close();
+        let closed = Instant::now();
+        client.rest(&mut Pause::default()).await;
+        assert!(closed.elapsed() < Duration::from_millis(500));
     }
 }

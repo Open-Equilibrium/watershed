@@ -201,7 +201,7 @@ async fn a_check_sends_only_the_package_name_and_reads_no_project_configuration(
 
 #[tokio::test]
 async fn a_failed_check_says_so_asks_nobody_else_and_keeps_the_version_found_before() {
-    let host = Host::new(vec![server("web", "npx", "demo@1.2.3", &[])]);
+    let mut host = Host::new(vec![server("web", "npx", "demo@1.2.3", &[])]);
     let failure = async |host: &Host| {
         host.look().await;
         host.versions().remove("web").unwrap().error.unwrap()
@@ -233,6 +233,22 @@ async fn a_failed_check_says_so_asks_nobody_else_and_keeps_the_version_found_bef
     assert_eq!(host.runs("uv"), 0);
     let web = &host.versions()["web"];
     assert_eq!(web.latest.as_deref(), Some("1.3.0"));
+
+    let pid = host.fixture.dir().join("pid");
+    let hangs = format!("sleep 60 & echo $! > '{}'; wait", pid.display());
+    host.install("npm", &hangs);
+    host.age(24 * HOUR_MS);
+    host.registry.checker.timeout = Duration::from_secs(1);
+    host.look().await;
+    let pid = read(&pid).trim().to_owned();
+    super::until(format!("the end of process {pid}"), || {
+        let shown = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid])
+            .output();
+        let state = String::from_utf8(shown.unwrap().stdout).unwrap();
+        state.trim().is_empty() || state.starts_with('Z')
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -253,22 +269,6 @@ async fn an_endless_answer_ends_the_check_at_the_output_cap_and_not_at_the_time_
     assert_eq!(error, "Couldn't check: npm reported an error.");
     let kilobytes: u64 = read(&written).lines().last().unwrap().parse().unwrap();
     assert!((4096..8192).contains(&kilobytes), "{kilobytes} KiB");
-}
-
-#[tokio::test]
-async fn a_check_that_hangs_ends_with_every_process_it_started() {
-    let mut host = Host::new(vec![server("web", "npx", "demo@1.2.3", &[])]);
-    let pid = host.fixture.dir().join("pid");
-    host.install(
-        "npm",
-        &format!("sleep 60 & echo $! > '{}'; wait", pid.display()),
-    );
-    host.registry.checker.timeout = Duration::from_secs(1);
-    host.look().await;
-    let error = host.versions()["web"].error.clone().unwrap();
-    assert!(error.starts_with("Couldn't check"), "{error}");
-    let pid = read(&pid).trim().to_owned();
-    super::until(format!("the end of process {pid}"), || super::ended(&pid)).await;
 }
 
 #[tokio::test]

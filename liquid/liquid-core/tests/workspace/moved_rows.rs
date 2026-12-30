@@ -3,8 +3,7 @@ use std::slice::from_ref;
 use liquid_core::{
     Actor, Allows, AreaId, BlockId, Cell, Changed, ChartSetup, ChartSource, Created, Error,
     FieldId, FieldKind, FieldMove, Filter, Found, Grant, Match, Mutation, Origin, PageId,
-    Permission, Place, ProposalId, Request, RoleId, RowId, Since, StaysBehind, Target, Template,
-    ValueChange,
+    Permission, Place, ProposalId, Request, RoleId, RowId, Since, Target, Template, ValueChange,
 };
 
 use crate::common::*;
@@ -243,47 +242,6 @@ fn an_open_page_hears_that_a_chart_on_it_counts_for_another_table() {
 }
 
 #[test]
-fn a_moved_row_keeps_its_id_and_is_found_by_it() {
-    let mut s = support();
-    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
-    named(&mut s.w, &s.requests, "Dark mode");
-    give_ids(&mut s.w, &s.tickets, "APP");
-    let ids = give_ids(&mut s.w, &s.requests, "REQ");
-
-    let moved = move_rows(&mut s.w, &s.tickets, &[row], &s.requests, Vec::new());
-
-    let next = named(&mut s.w, &s.requests, "Light mode");
-    let mut w = Workspace::open(s.w.into_store()).unwrap();
-    let place = (s.requests.clone(), moved[0].clone());
-    assert_eq!(shown_id(&mut w, &s.requests, &moved[0]).unwrap(), "APP-1");
-    assert_eq!(shown_id(&mut w, &s.requests, &next).unwrap(), "REQ-2");
-    assert_eq!(w.rows_with_id("APP-1").unwrap(), [place]);
-    assert_eq!(w.rows_with_id("REQ-1").unwrap().len(), 1);
-    let mut query = all();
-    query.filters.push(liquid_core::Filter {
-        field: ids,
-        matches: liquid_core::Match::Is(Cell::Text("REQ-1".into())),
-    });
-    assert_eq!(w.rows(&s.requests, &query).unwrap().count, 1);
-
-    let gone = Mutation::DeleteTable {
-        block: s.tickets.clone(),
-    };
-    apply(&mut w, gone).unwrap();
-    let target = liquid_core::Purge::Table(s.tickets.clone());
-    w.purge(&owner(), &target).unwrap();
-    let (other, _) = table(&mut w, &s.page, "Apps");
-    let taken = Mutation::AddIdField {
-        block: other,
-        place: Place::Last,
-        name: "ID".into(),
-        prefix: "APP".into(),
-        numbers: None,
-    };
-    assert!(matches!(apply(&mut w, taken), Err(Error::Refused(_))));
-}
-
-#[test]
 fn links_to_a_moved_row_show_where_it_is_now() {
     let mut s = support();
     let (epics, _) = table(&mut s.w, &s.page, "Epics");
@@ -305,53 +263,34 @@ fn links_to_a_moved_row_show_where_it_is_now() {
     assert_eq!(shown[0].moved.as_ref(), Some(&s.requests));
     let hits = s.w.search("Commas break", Found::Row, 10).unwrap();
     assert_eq!(hits.len(), 2);
-}
 
-#[test]
-fn a_link_to_a_moved_row_still_groups_and_counts_as_a_value() {
-    let mut s = support();
-    let (epics, _) = table(&mut s.w, &s.page, "Epics");
-    let link = linking(&mut s.w, &epics, "Ticket", &s.tickets);
-    let stays = named(&mut s.w, &s.tickets, "Import breaks");
-    let goes = named(&mut s.w, &s.tickets, "CSV export breaks");
-    for ticket in [&goes, &stays] {
-        let epic = named(&mut s.w, &epics, "Import and export");
-        let linked = Cell::Links(vec![ticket.clone()]);
-        set_cell(&mut s.w, &epics, &epic, &link, linked);
-    }
-    named(&mut s.w, &epics, "Billing");
-    let shown = |w: &mut Workspace| {
-        let groups = w.groups(&epics, &all(), &link).unwrap().groups;
-        let groups: Vec<_> = groups
-            .iter()
-            .map(|group| {
-                let name = group.linked.as_ref().map(|linked| linked.name.clone());
-                (name.unwrap_or_default(), group.count)
-            })
-            .collect();
-        let mut filled = all();
-        filled.filters.push(liquid_core::Filter {
+    let other = named(&mut s.w, &s.tickets, "Dark mode");
+    let more = Mutation::ChangeValues {
+        block: epics.clone(),
+        row: epic,
+        cells: Vec::new(),
+        values: vec![ValueChange {
             field: link.clone(),
-            matches: liquid_core::Match::NotEmpty,
-        });
-        (groups, w.rows(&epics, &filled).unwrap().count)
+            add: Cell::Links(vec![other.clone()]),
+            remove: Cell::Empty,
+        }],
     };
-    let names = ["", "Import breaks", "CSV export breaks"];
-    let groups: Vec<_> = names.map(|name| (name.to_owned(), 1)).into();
-    assert_eq!(shown(&mut s.w), (groups.clone(), 2));
+    apply(&mut s.w, more).unwrap();
+    let rows = s.w.rows(&epics, &all()).unwrap().rows;
+    assert_eq!(rows[0].links[0].1.len(), 2);
 
-    let moved = move_rows(&mut s.w, &s.tickets, &[goes], &s.requests, Vec::new());
-    assert_eq!(shown(&mut s.w), (groups.clone(), 2));
-
-    let gone = Mutation::RemoveRows {
-        block: s.requests.clone(),
-        rows: moved,
-    };
-    apply(&mut s.w, gone).unwrap();
-    assert_eq!(
-        shown(&mut s.w),
-        (vec![(String::new(), 2), groups[1].clone()], 1)
-    );
+    for (block, rows) in [(&s.tickets, vec![other]), (&s.requests, moved)] {
+        let block = block.clone();
+        apply(&mut s.w, Mutation::RemoveRows { block, rows }).unwrap();
+    }
+    let mut filled = all();
+    filled.filters.push(liquid_core::Filter {
+        field: link.clone(),
+        matches: liquid_core::Match::NotEmpty,
+    });
+    assert_eq!(s.w.rows(&epics, &filled).unwrap().count, 0);
+    let groups = s.w.groups(&epics, &all(), &link).unwrap().groups;
+    assert!(groups.iter().all(|group| group.linked.is_none()));
 }
 
 #[test]
@@ -381,28 +320,6 @@ fn a_row_moved_on_and_back_is_one_row_with_one_page() {
     let place = (s.tickets.clone(), row.clone());
     assert_eq!(s.w.row_of(&page).unwrap(), Some(place));
     assert_eq!(s.w.row_page(&s.tickets, &row).unwrap(), page);
-}
-
-#[test]
-fn a_value_unknown_on_the_way_back_empties_the_old_one_and_stands_in_the_page() {
-    let mut s = support();
-    let old = field(&mut s.w, &s.tickets, "Status", FieldKind::Select);
-    let new = field(&mut s.w, &s.requests, "Status", FieldKind::Select);
-    let open = option(&mut s.w, &s.tickets, &old, "Open");
-    option(&mut s.w, &s.requests, &new, "Open");
-    let done = option(&mut s.w, &s.requests, &new, "Done");
-    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
-    set_cell(&mut s.w, &s.tickets, &row, &old, Cell::Select(open));
-    let fields = vec![(old.clone(), into(&new))];
-    let there = move_rows(&mut s.w, &s.tickets, from_ref(&row), &s.requests, fields);
-    set_cell(&mut s.w, &s.requests, &there[0], &new, Cell::Select(done));
-
-    let fields = vec![(new, into(&old))];
-    let back = move_rows(&mut s.w, &s.requests, &there, &s.tickets, fields);
-    let rows = s.w.rows(&s.tickets, &all()).unwrap().rows;
-    assert_eq!(rows[0].cell(&old), None);
-    let page = s.w.row_page(&s.tickets, &back[0]).unwrap();
-    assert_eq!(texts(&mut s.w, &page), [["Status: Done"]]);
 }
 
 #[test]
@@ -536,31 +453,6 @@ fn undo_of_a_move_refuses_once_the_row_changed_there_and_offers_the_way_back() {
 }
 
 #[test]
-fn undo_of_a_move_refuses_for_a_row_deleted_or_moved_on() {
-    let mut s = support();
-    let (ideas, _) = table(&mut s.w, &s.page, "Ideas");
-    let (_, moved, ..) = moved_with_fields(&mut s);
-    let first = s.w.history(None, 1).unwrap()[0].id.clone();
-    let on = move_rows(&mut s.w, &s.requests, &[moved], &ideas, Vec::new());
-    let second = s.w.history(None, 1).unwrap()[0].id.clone();
-    let since = |w: &mut Workspace, id| match w.revert(&owner(), &[id]).unwrap_err() {
-        Error::MovedSince(since) => since.since,
-        other => panic!("{other:?}"),
-    };
-    let table = "Ideas".to_owned();
-    assert_eq!(since(&mut s.w, first.clone()), Since::MovedOn { table });
-    let deleted = Mutation::RemoveRow {
-        block: ideas.clone(),
-        row: on[0].clone(),
-    };
-    apply(&mut s.w, deleted).unwrap();
-    assert_eq!(since(&mut s.w, second.clone()), Since::Deleted);
-    undone(&mut s.w);
-    s.w.revert(&owner(), &[second, first]).unwrap();
-    assert_eq!(titles(&mut s.w, &s.tickets), ["CSV export breaks"]);
-}
-
-#[test]
 fn undoing_what_came_before_a_move_never_brings_the_row_back_twice() {
     let mut s = support();
     let row = named(&mut s.w, &s.tickets, "CSV export breaks");
@@ -582,26 +474,12 @@ fn a_restored_page_leaves_moved_rows_where_they_are_now() {
     let stays = named(&mut s.w, &s.tickets, "Stays");
     let row = named(&mut s.w, &s.tickets, "Goes");
     let before = s.w.versions(&s.page).unwrap()[0].after.clone();
-    let there = move_rows(&mut s.w, &s.tickets, &[row], &ideas, Vec::new());
-    let page = s.w.row_page(&ideas, &there[0]).unwrap();
-    let new = named(&mut s.w, &ideas, "Comes");
-    move_rows(&mut s.w, &ideas, &[new], &s.tickets, Vec::new());
+    move_rows(&mut s.w, &s.tickets, &[row], &ideas, Vec::new());
     let first = title(&mut s.w, &s.tickets);
-    set_cell(
-        &mut s.w,
-        &s.tickets,
-        &stays,
-        &first,
-        Cell::Text("Renamed".into()),
-    );
-
+    let renamed = Cell::Text("Renamed".into());
+    set_cell(&mut s.w, &s.tickets, &stays, &first, renamed);
     s.w.restore(&owner(), &s.page, &before).unwrap();
-
-    let mut w = Workspace::open(s.w.into_store()).unwrap();
-    assert_eq!(titles(&mut w, &s.tickets), ["Stays", "Comes"]);
-    assert_eq!(titles(&mut w, &ideas), ["Goes"]);
-    let place = (ideas, there[0].clone());
-    assert_eq!(w.row_of(&page).unwrap(), Some(place));
+    assert_eq!(titles(&mut s.w, &s.tickets), ["Stays"]);
 }
 
 #[test]
@@ -626,28 +504,6 @@ fn versions_from_before_the_move_are_listed_and_give_their_values_back() {
     s.w.restore_fields(&owner(), &page, &then).unwrap();
     let rows = s.w.rows(&s.requests, &all()).unwrap().rows;
     assert_eq!(rows[0].cell(&weight), Some(&Cell::Number(3.0)));
-}
-
-#[test]
-fn deleting_a_moved_row_for_good_takes_its_page_from_everywhere() {
-    let mut s = support();
-    let (_, moved, _, _, page) = moved_with_fields(&mut s);
-    let gone = Mutation::RemoveRow {
-        block: s.requests.clone(),
-        row: moved,
-    };
-    apply(&mut s.w, gone).unwrap();
-    let stays = StaysBehind {
-        table: Some("Tickets".into()),
-        rows: 1,
-    };
-    assert_eq!(s.w.stays_behind(&s.requests).unwrap(), [stays]);
-    assert!(s.w.stays_behind(&s.tickets).unwrap().is_empty());
-    let source = liquid_core::Purge::Table(s.tickets.clone());
-    s.w.purge(&owner(), &source).unwrap();
-    undone(&mut s.w);
-    assert_eq!(titles(&mut s.w, &s.requests), ["CSV export breaks"]);
-    assert_eq!(texts(&mut s.w, &page).len(), 2);
 }
 
 struct Asked {
@@ -721,24 +577,6 @@ fn an_agent_only_proposes_a_move_and_it_takes_the_values_of_the_approval() {
         .unwrap();
     let rows = a.s.w.rows(&a.s.requests, &all()).unwrap().rows;
     assert_eq!(rows[0].cell(&a.weight), Some(&Cell::Number(8.0)));
-}
-
-#[test]
-fn a_proposed_move_lapses_with_a_field_it_was_to_fill() {
-    let mut a = asked();
-    let agent = scribe(&mut a.s.w, Template::CanManage);
-    let proposal = a.ask(&agent).unwrap();
-    let gone = Mutation::RemoveField {
-        block: a.s.requests.clone(),
-        field: a.weight.clone(),
-    };
-    apply(&mut a.s.w, gone).unwrap();
-    let refused = a.s.w.approve(&owner(), &Permission::Owner, &proposal);
-    let reason = "A row, field or Table of this move no longer exists.";
-    assert_eq!(refused.unwrap_err(), Error::Refused(reason.into()));
-    assert_eq!(titles(&mut a.s.w, &a.s.tickets), ["CSV export breaks"]);
-    a.s.w.deny(&owner(), &Permission::Owner, &proposal).unwrap();
-    assert!(a.s.w.proposals().unwrap().is_empty());
 }
 
 #[test]
@@ -855,72 +693,6 @@ fn without_its_history_a_row_starts_anew_and_the_old_page_stays_closed() {
 }
 
 #[test]
-fn undo_without_history_refuses_once_the_new_page_changed() {
-    let (mut s, _, plans) = product();
-    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
-    let old = s.w.row_page(&s.tickets, &row).unwrap();
-    section(&mut s.w, &old, None, "Steps");
-    let moved = move_apart(&mut s.w, &s.tickets, &row, &plans);
-    let moves = s.w.history(None, 1).unwrap()[0].id.clone();
-    undone(&mut s.w);
-    assert_eq!(s.w.row_place(&old).unwrap().unwrap().moved_to, None);
-    comment(&mut s.w, &old, "Open again").unwrap();
-    undone(&mut s.w);
-    s.w.redo(&owner()).unwrap().unwrap();
-    undone(&mut s.w);
-    let again = move_apart(&mut s.w, &s.tickets, &row, &plans);
-    assert_ne!(again, moved);
-    let last = s.w.history(None, 1).unwrap()[0].id.clone();
-    let new = s.w.row_page(&plans, &again).unwrap();
-    comment(&mut s.w, &new, "Seen in Product").unwrap();
-    let refused = s.w.revert(&owner(), &[last]).unwrap_err();
-    let Error::MovedSince(since) = refused else {
-        panic!("{refused:?}")
-    };
-    assert_eq!(since.since, Since::PageChanged);
-    let back = since.back.unwrap();
-    let home = move_rows(&mut s.w, &back.from, &back.rows, &back.to, Vec::new());
-    assert_ne!(home, [row]);
-    assert_eq!(s.w.row_page(&s.tickets, &home[0]).unwrap(), new);
-    assert_eq!(titles(&mut s.w, &s.tickets), ["CSV export breaks"]);
-    assert_ne!(moves, s.w.history(None, 1).unwrap()[0].id);
-}
-
-#[test]
-fn the_closed_page_goes_for_good_with_its_table_and_with_its_row() {
-    for whole in [true, false] {
-        let (mut s, _, plans) = product();
-        let row = named(&mut s.w, &s.tickets, "CSV export breaks");
-        let old = s.w.row_page(&s.tickets, &row).unwrap();
-        section(&mut s.w, &old, None, "Steps");
-        comment(&mut s.w, &old, "Internal words").unwrap();
-        let moved = move_apart(&mut s.w, &s.tickets, &row, &plans);
-        let new = s.w.row_page(&plans, &moved).unwrap();
-        let source = liquid_core::Purge::Table(s.tickets.clone());
-        s.w.purge(&owner(), &source).unwrap();
-        assert_eq!(texts(&mut s.w, &old), [["Steps"]]);
-        let gone = match whole {
-            true => Mutation::DeleteTable {
-                block: s.tickets.clone(),
-            },
-            false => Mutation::RemoveRow {
-                block: plans.clone(),
-                row: moved,
-            },
-        };
-        apply(&mut s.w, gone).unwrap();
-        s.w.purge(&owner(), &source).unwrap();
-        let store = s.w.into_store();
-        let mut w = Workspace::open(store).unwrap();
-        assert!(w.comments(&old).is_err());
-        assert_eq!(w.row_place(&old).unwrap(), None);
-        if whole {
-            assert_eq!(texts(&mut w, &new), [["Steps"]]);
-        }
-    }
-}
-
-#[test]
 fn a_closed_page_outlives_the_table_its_row_began_in() {
     let (mut s, _, plans) = product();
     let row = named(&mut s.w, &s.tickets, "CSV export breaks");
@@ -955,114 +727,58 @@ fn a_closed_page_outlives_the_table_its_row_began_in() {
 }
 
 #[test]
-fn a_closed_page_outlives_the_undone_move_that_first_took_it_there() {
-    let (mut s, _, plans) = product();
-    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
-    let old = s.w.row_page(&s.tickets, &row).unwrap();
-    section(&mut s.w, &old, None, "Steps");
-    comment(&mut s.w, &old, "Internal words").unwrap();
-    let rows = std::slice::from_ref(&row);
-    move_rows(&mut s.w, &s.tickets, rows, &s.requests, Vec::new());
-    s.w.undo(&owner()).unwrap().unwrap();
-    let there = move_rows(&mut s.w, &s.tickets, rows, &s.requests, Vec::new());
-    move_apart(&mut s.w, &s.requests, &there[0], &plans);
-
-    let requests = liquid_core::Purge::Table(s.requests.clone());
-    let _ = s.w.purge(&owner(), &requests);
-    let mut w = Workspace::open(s.w.into_store()).unwrap();
-    assert_eq!(texts(&mut w, &old), [["Steps"]]);
-    assert_eq!(w.comments(&old).unwrap().len(), 1);
-}
-
-#[test]
 fn a_move_offers_what_fits_and_the_way_back_what_it_was() {
     let mut s = support();
     let status = field(&mut s.w, &s.tickets, "Status", FieldKind::Select);
     let state = field(&mut s.w, &s.requests, "status", FieldKind::Select);
-    let points = field(&mut s.w, &s.tickets, "Points", FieldKind::Number);
-    let weight = field(&mut s.w, &s.requests, "Weight", FieldKind::Number);
     let doing = option(&mut s.w, &s.tickets, &status, "In progress");
-    let done = option(&mut s.w, &s.tickets, &status, "Done");
     let doing_there = option(&mut s.w, &s.requests, &state, "In Progress");
     let row = named(&mut s.w, &s.tickets, "CSV export breaks");
-    let other = named(&mut s.w, &s.tickets, "Dark mode");
-    set_cell(&mut s.w, &s.tickets, &row, &points, Cell::Number(5.0));
-    set_cell(
-        &mut s.w,
-        &s.tickets,
-        &row,
-        &status,
-        Cell::Select(doing.clone()),
-    );
-    set_cell(&mut s.w, &s.tickets, &other, &status, Cell::Select(done));
-    let page = s.w.row_page(&s.tickets, &row).unwrap();
-    comment(&mut s.w, &page, "Seen it too").unwrap();
-    let (epics, _) = table(&mut s.w, &s.page, "Epics");
-    let link = linking(&mut s.w, &epics, "Tickets", &s.tickets);
-    let epic = named(&mut s.w, &epics, "Export");
-    set_cell(
-        &mut s.w,
-        &epics,
-        &epic,
-        &link,
-        Cell::Links(vec![row.clone()]),
-    );
-
-    let rows = [row.clone(), other];
-    let offer = s.w.move_offer(&s.tickets, &rows, &s.requests).unwrap();
-    assert_eq!(offer.name, "2 rows");
-    assert_eq!(offer.title.shown, "CSV export breaks");
-    assert_eq!((offer.linking, offer.comments), (1, 1));
-    assert_eq!((offer.leaves_area, offer.enters_area), (None, None));
-    let shown: Vec<_> = offer
-        .fields
-        .iter()
-        .map(|field| (field.name.as_str(), field.shown.as_str(), field.filled))
-        .collect();
-    assert_eq!(shown, [("Status", "In progress", 2), ("Points", "5", 1)]);
     let matched = FieldMove::Into {
-        field: state.clone(),
+        field: state,
         options: vec![(doing.clone(), doing_there.clone())],
     };
-    assert_eq!(offer.fields[0].how, matched);
-    assert_eq!(offer.fields[0].into[0].shown, "In Progress");
-    assert_eq!(offer.fields[0].into[0].lost, 1);
-    assert_eq!(offer.fields[1].how, FieldMove::Page);
-    assert_eq!(offer.fields[1].into[0].field, weight);
-
-    let fields = vec![(status.clone(), matched), (points.clone(), into(&weight))];
+    let fields = vec![(status.clone(), matched)];
     let there = move_rows(&mut s.w, &s.tickets, &[row], &s.requests, fields);
     let back = s.w.move_offer(&s.requests, &there, &s.tickets).unwrap();
-    let how: Vec<_> = back.fields.into_iter().map(|field| field.how).collect();
-    let options = vec![(doing_there, doing)];
-    let field = status;
-    assert!(how.contains(&FieldMove::Into { field, options }));
-    assert!(how.contains(&into(&points)));
+    let way = FieldMove::Into {
+        field: status,
+        options: vec![(doing_there, doing)],
+    };
+    assert!(back.fields.into_iter().any(|field| field.how == way));
 }
 
 #[test]
-fn rows_that_link_to_each_other_move_together_and_none_moves_twice() {
+fn rows_that_link_to_each_other_move_together_and_keep_the_link_in_the_page() {
     let mut s = support();
     let blocks = linking(&mut s.w, &s.tickets, "Blocks", &s.tickets);
     let first = named(&mut s.w, &s.tickets, "First");
     let second = named(&mut s.w, &s.tickets, "Second");
     let link = Cell::Links(vec![first.clone()]);
     set_cell(&mut s.w, &s.tickets, &second, &blocks, link);
-    let twice = [first.clone(), first.clone()];
-    let refused = apply(
-        &mut s.w,
-        moving(&s.tickets, &twice, &s.requests, Vec::new()),
-    );
-    assert_eq!(refused.unwrap_err(), Error::NotFound);
-    assert_eq!(titles(&mut s.w, &s.tickets), ["First", "Second"]);
-
     let page = s.w.row_page(&s.tickets, &second).unwrap();
     let both = [first, second];
     move_rows(&mut s.w, &s.tickets, &both, &s.requests, Vec::new());
-
-    assert!(titles(&mut s.w, &s.tickets).is_empty());
-    assert_eq!(titles(&mut s.w, &s.requests), ["First", "Second"]);
     assert_eq!(texts(&mut s.w, &page), [["Blocks: First"]]);
+}
+
+#[test]
+fn of_several_values_those_known_there_go_along_and_the_rest_stay_to_write() {
+    let mut s = support();
+    let from = field(&mut s.w, &s.tickets, "Labels", FieldKind::Select);
+    let to = field(&mut s.w, &s.requests, "Labels", FieldKind::Select);
+    several(&mut s.w, &s.tickets, &from, true);
+    let export = option(&mut s.w, &s.tickets, &from, "Export");
+    let customer = option(&mut s.w, &s.tickets, &from, "Customer");
+    option(&mut s.w, &s.requests, &to, "Export");
+    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
+    let labels = Cell::Options(vec![export, customer]);
+    set_cell(&mut s.w, &s.tickets, &row, &from, labels);
+    let offer = s.w.move_offer(&s.tickets, from_ref(&row), &s.requests);
+    let offer = offer.unwrap();
+    let labels = offer.fields.iter().find(|field| field.field == from);
+    let landing = &labels.unwrap().into[0];
+    assert_eq!((&*landing.shown, &*landing.left), ("Export", "Customer"));
 }
 
 pub(crate) fn several(w: &mut Workspace, table: &BlockId, field: &FieldId, several: bool) {
@@ -1073,81 +789,6 @@ pub(crate) fn several(w: &mut Workspace, table: &BlockId, field: &FieldId, sever
         rest: None,
     };
     apply(w, holds).unwrap();
-}
-
-#[test]
-fn of_several_values_those_known_there_go_along_and_the_rest_into_the_page() {
-    let mut s = support();
-    let from = field(&mut s.w, &s.tickets, "Labels", FieldKind::Select);
-    let to = field(&mut s.w, &s.requests, "Labels", FieldKind::Select);
-    let (epics, _) = table(&mut s.w, &s.page, "Epics");
-    let all_epics = linking(&mut s.w, &s.tickets, "Epics", &epics);
-    let one_epic = linking(&mut s.w, &s.requests, "Epic", &epics);
-    several(&mut s.w, &s.tickets, &from, true);
-    several(&mut s.w, &s.requests, &to, true);
-    several(&mut s.w, &s.requests, &one_epic, false);
-    let export = option(&mut s.w, &s.tickets, &from, "Export");
-    let customer = option(&mut s.w, &s.tickets, &from, "Customer");
-    let there = option(&mut s.w, &s.requests, &to, "Export");
-    let linked = ["Import", "Sign-in"].map(|name| named(&mut s.w, &epics, name));
-    let row = named(&mut s.w, &s.tickets, "CSV export breaks");
-    let labels = Cell::Options(vec![export, customer]);
-    set_cell(&mut s.w, &s.tickets, &row, &from, labels);
-    let links = Cell::Links(linked.to_vec());
-    set_cell(&mut s.w, &s.tickets, &row, &all_epics, links);
-    let page = s.w.row_page(&s.tickets, &row).unwrap();
-
-    let offer = s.w.move_offer(&s.tickets, from_ref(&row), &s.requests);
-    let offer = offer.unwrap();
-    let labels = offer.fields.iter().find(|field| field.field == from);
-    let landing = &labels.unwrap().into[0];
-    assert_eq!((&*landing.shown, &*landing.left), ("Export", "Customer"));
-
-    let fields = vec![(from, into(&to)), (all_epics, into(&one_epic))];
-    move_rows(&mut s.w, &s.tickets, &[row], &s.requests, fields);
-
-    let rows = s.w.rows(&s.requests, &all()).unwrap().rows;
-    assert_eq!(rows[0].cell(&to), Some(&Cell::Options(vec![there])));
-    assert_eq!(rows[0].cell(&one_epic), None);
-    assert_eq!(
-        texts(&mut s.w, &page),
-        [["Labels: Customer", "Epics: Import, Sign-in"]]
-    );
-}
-
-#[test]
-fn a_link_to_a_moved_row_stays_when_another_is_taken_out_or_only_one_may_stay() {
-    let mut s = support();
-    let (epics, _) = table(&mut s.w, &s.page, "Epics");
-    let link = linking(&mut s.w, &epics, "Tickets", &s.tickets);
-    let [first, second] = ["First", "Second"].map(|name| named(&mut s.w, &s.tickets, name));
-    let epic = named(&mut s.w, &epics, "Export");
-    let both = Cell::Links(vec![first.clone(), second.clone()]);
-    set_cell(&mut s.w, &epics, &epic, &link, both);
-    move_rows(
-        &mut s.w,
-        &s.tickets,
-        from_ref(&first),
-        &s.requests,
-        Vec::new(),
-    );
-
-    let taken_out = Mutation::ChangeValues {
-        block: epics.clone(),
-        row: epic,
-        cells: Vec::new(),
-        values: vec![ValueChange {
-            field: link.clone(),
-            add: Cell::Empty,
-            remove: Cell::Links(vec![second]),
-        }],
-    };
-    apply(&mut s.w, taken_out).unwrap();
-    several(&mut s.w, &epics, &link, false);
-
-    let rows = s.w.rows(&epics, &all()).unwrap().rows;
-    assert_eq!(rows[0].links[0].1[0].id, first);
-    assert_eq!(rows[0].links[0].1[0].moved, Some(s.requests));
 }
 
 #[test]

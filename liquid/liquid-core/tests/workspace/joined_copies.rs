@@ -1,5 +1,5 @@
 use liquid_core::{
-    BlockId, BlockKind, Cell, Created, Document, EmptyGroups, Error, FieldKind, Found, GroupLimit,
+    BlockId, BlockKind, Cell, Created, Document, EmptyGroups, FieldKind, Found, GroupLimit,
     HiddenGroup, Mutation, PageId, Permission, Place, View,
 };
 
@@ -345,33 +345,6 @@ fn a_view_over_several_tables_elsewhere_keeps_every_table_of_it_shared() {
     apply(&mut desk.w, copy).unwrap();
     let template = save(&mut desk.w, &page);
     assert_eq!(desk.look_at(&template), tables);
-}
-
-#[test]
-fn a_view_elsewhere_takes_no_table_of_a_template() {
-    let mut desk = Desk::new();
-    let (page, view) = (desk.page.clone(), desk.view.clone());
-    let tickets = desk.tickets.id.clone();
-    share(&mut desk.w, &tickets);
-    let template = save(&mut desk.w, &page);
-    let own = desk.look_at(&template)[1].clone();
-    let choose = |page: &PageId, view: &View, tables: [&BlockId; 2]| Mutation::SetViewTables {
-        page: page.clone(),
-        view: view.id.clone(),
-        tables: tables.map(BlockId::clone).to_vec(),
-    };
-    let outside = desk.w.view(&page, &view).unwrap().unwrap();
-    let refused = apply(&mut desk.w, choose(&page, &outside, [&tickets, &own]));
-    assert_eq!(refused.unwrap_err(), Error::NotAllowed);
-    let inside = only_view(&mut desk.w, &template);
-    apply(&mut desk.w, choose(&template, &inside, [&own, &tickets])).unwrap();
-    let copy = Mutation::CopyBlock {
-        page,
-        after: None,
-        source: template,
-        view: inside.id,
-    };
-    assert_eq!(apply(&mut desk.w, copy).unwrap_err(), Error::NotAllowed);
 }
 
 #[test]

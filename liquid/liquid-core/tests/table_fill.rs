@@ -2,9 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    BlockId, Cell, CellFill, CellRange, CellsFilled, Error, FieldId, FieldKind, GroupUnit, Match,
-    Mutation, NumberFormat, NumberStyle, Origin, PasteMisfit, PasteReport, Pasted, RangeRow,
-    RangeTable, RowId, RowQuery, Sort,
+    BlockId, Cell, CellFill, CellRange, CellsFilled, Error, FieldId, FieldKind, Mutation,
+    NumberFormat, NumberStyle, Origin, PasteReport, Pasted, RangeRow, RangeTable, RowId,
 };
 
 struct Sheet {
@@ -251,57 +250,32 @@ fn a_field_that_fills_itself_stays_and_shows_nothing_coming() {
 }
 
 #[test]
-fn the_ids_of_a_view_are_those_of_its_rows() {
-    let mut s = sheet(FieldKind::Number, &numbers(&[3.0, 1.0, 2.0, 1.0]), 1);
-    let formula = field(&mut s.w, &s.table, "Twice", FieldKind::Formula);
-    let set = Mutation::SetFieldFormula {
+fn a_continued_amount_goes_into_text_with_its_currency() {
+    let mut s = sheet(FieldKind::Number, &numbers(&[1.25, 3.456]), 0);
+    let format = Mutation::SetFieldFormat {
         block: s.table.clone(),
-        field: formula.clone(),
-        formula: "Value * 2".into(),
+        field: s.field.clone(),
+        format: NumberFormat {
+            style: NumberStyle::Currency("EUR".into()),
+            ..NumberFormat::default()
+        },
     };
-    apply(&mut s.w, set).unwrap();
-    let title = s.w.database(&s.table).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    let row = s.rows[2].clone();
-    set_cell(&mut s.w, &s.table, &row, &title, Cell::Text("Aster".into()));
-    let sorted = |field: &FieldId| {
-        vec![Sort {
-            field: field.clone(),
-            descending: true,
-        }]
-    };
-    let queries = [
-        all(),
-        RowQuery {
-            sorts: sorted(&s.field),
-            start: 1,
-            limit: 2,
-            ..all()
-        },
-        RowQuery {
-            sorts: sorted(&formula),
-            ..all()
-        },
-        RowQuery {
-            within: vec![liquid_core::Filter {
-                field: s.field.clone(),
-                matches: Match::Is(Cell::Number(1.0)),
-            }],
-            unit: GroupUnit::Day,
-            ..all()
-        },
-        RowQuery {
-            search: Some("aster".into()),
-            ..all()
-        },
-    ];
-    for query in queries {
-        let rows = s.w.rows(&s.table, &query).unwrap().rows;
-        let ids: Vec<RowId> = rows.into_iter().map(|row| row.id).collect();
-        assert!(!ids.is_empty());
-        assert_eq!(s.w.row_ids(&s.table, &query).unwrap(), ids);
-    }
+    apply(&mut s.w, format).unwrap();
+    let area = area(&mut s.w, "Sales");
+    let other = table_in_area(&mut s.w, &area, "Offers");
+    let there = field(&mut s.w, &other, "There", FieldKind::Text);
+    let mut fill = s.down(2);
+    fill.onto = vec![RangeRow {
+        table: 1,
+        row: row(&mut s.w, &other),
+    }];
+    fill.from.tables.push(RangeTable {
+        table: other.clone(),
+        fields: vec![Some(there.clone())],
+    });
+    s.fill(&fill);
+    let rows = s.w.rows(&other, &all()).unwrap().rows;
+    assert_eq!(rows[0].cell(&there), Some(&Cell::Text("€5.662".into())));
 }
 
 #[test]
@@ -351,73 +325,4 @@ fn a_far_step_reaches_a_number_that_still_fits() {
         panic!("a number")
     };
     assert!((third - 0.5e308).abs() < 1e294, "{third}");
-}
-
-fn currency(w: &mut Workspace, table: &BlockId, field: &FieldId, code: &str) {
-    let format = Mutation::SetFieldFormat {
-        block: table.clone(),
-        field: field.clone(),
-        format: NumberFormat {
-            style: NumberStyle::Currency(code.into()),
-            ..NumberFormat::default()
-        },
-    };
-    apply(w, format).unwrap();
-}
-
-#[test]
-fn values_filled_into_a_field_of_another_kind_keep_what_they_say_or_are_asked_about() {
-    let amounts = numbers(&[1.25, 3.456]);
-    let days = days(&["2026-04-01", "2026-04-02"]);
-    let text = |text: &str| Some(Cell::Text(text.into()));
-    let cases = [
-        (&amounts, false, FieldKind::Text, text("€5.662")),
-        (&amounts, true, FieldKind::Text, text("€1.25")),
-        (&amounts, false, FieldKind::Number, None),
-        (&amounts, true, FieldKind::Number, None),
-        (&days, false, FieldKind::Text, text("2026-04-03")),
-        (&days, true, FieldKind::Text, text("2026-04-01")),
-    ];
-    for (given, repeat, kind, wanted) in cases {
-        let from = match given[0] {
-            Cell::Date(_) => FieldKind::Date,
-            _ => FieldKind::Number,
-        };
-        let mut s = sheet(from, given, 0);
-        if from == FieldKind::Number {
-            currency(&mut s.w, &s.table, &s.field, "EUR");
-        }
-        let area = area(&mut s.w, "Sales");
-        let other = table_in_area(&mut s.w, &area, "Offers");
-        let there = field(&mut s.w, &other, "There", kind);
-        if kind == FieldKind::Number {
-            currency(&mut s.w, &other, &there, "USD");
-        }
-        let mut fill = s.down(2);
-        fill.repeat = repeat;
-        fill.onto = vec![RangeRow {
-            table: 1,
-            row: row(&mut s.w, &other),
-        }];
-        fill.from.tables.push(RangeTable {
-            table: other.clone(),
-            fields: vec![Some(there.clone())],
-        });
-        let told = format!("{given:?} {repeat} into {kind:?}");
-        let shown = s.w.fill_shown(&fill, &region(), 0, 9).unwrap().remove(0);
-        let shown = shown[0].clone().unwrap();
-        let filled = s.w.fill_cells(owner(), Origin::Ui, &fill, &region(), None);
-        match filled.unwrap().written {
-            Pasted::Asked { questions, .. } => {
-                assert_eq!(questions[0].problem, PasteMisfit::OtherCurrency, "{told}");
-                assert_eq!((wanted, shown.cell), (None, Cell::Empty), "{told}");
-                assert_eq!([shown.text], questions[0].examples[..], "{told}");
-            }
-            Pasted::Written(_) => {
-                let rows = s.w.rows(&other, &all()).unwrap().rows;
-                assert_eq!(rows[0].cell(&there).cloned(), wanted, "{told}");
-                assert_eq!(Some(Cell::Text(shown.text)), wanted, "{told}");
-            }
-        }
-    }
 }

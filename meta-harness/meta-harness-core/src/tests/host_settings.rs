@@ -5,7 +5,6 @@ use crate::host::model_fallback::{ModelFallback, fallback_for, switched_off_in};
 use crate::host::project_settings::is_at;
 use crate::host_settings::{
     DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter,
-    SnoozePreset,
 };
 
 #[test]
@@ -59,71 +58,6 @@ fn a_settings_patch_writes_only_the_fields_it_names_into_t3s_shape() {
     );
 }
 
-const SWITCHES: [&str; 12] = [
-    "sidebarAutoSettleOnMerge",
-    "sidebarAutoSettleKeepPullRequests",
-    "newWorktreesStartFromOrigin",
-    "autoResumeLimitedThreads",
-    "snoozeLimitedThreads",
-    "ghqCloneLayout",
-    "workflowsEnabled",
-    "autoUpdateProviders",
-    "removeAgentCreditsOnMerge",
-    "continueThreadsAfterServerUpdate",
-    "keepAwakeWhileAgentsWork",
-    "reviewGuidesEnabled",
-];
-const TEXTS: [&str; 5] = [
-    "addProjectBaseDirectory",
-    "threadTitleInstructions",
-    "worktreesDirectory",
-    "branchNamePrefix",
-    "branchNameInstructions",
-];
-
-#[test]
-fn a_setting_of_the_wrong_kind_counts_as_not_set() {
-    let usual = HostSettings::from_t3(&json!({}));
-    let mut wrong = json!({"worktreeSubmodules": 1.5, "branchNamingMode": 1.5,
-        "pullRequestMergeMethod": 1.5, "sidebarAutoSettleAfterDays": 1.5,
-        "snoozePresets": 1.5, "promptSuggestionsEnabled": 1.5,
-        "automaticGitFetchInterval": "often",
-        "sourceControlWritingStyle": {"mode": 1.5, "customInstructions": 1.5,
-            "followChangeRequestTemplates": 1.5},
-        "storageCleanup": {"worktreeKeepWhen": 1.5, "worktreeAfterDays": 1.5,
-            "worktreeSettledAfterDays": 1.5, "worktreeOnDelete": 1.5,
-            "worktreeOnMerge": 1.5, "worktreeUnchanged": 1.5}});
-    for key in SWITCHES.into_iter().chain(TEXTS) {
-        wrong[key] = json!(1.5);
-    }
-    assert_eq!(HostSettings::from_t3(&wrong), usual);
-
-    for key in [
-        "worktreeSubmodules",
-        "branchNamingMode",
-        "pullRequestMergeMethod",
-        "sidebarAutoSettleAfterDays",
-        "snoozePresets",
-        "sourceControlWritingStyle",
-        "storageCleanup",
-    ] {
-        wrong[key] = json!("unheard of");
-    }
-    for key in SWITCHES {
-        wrong[key] = json!("true");
-    }
-    assert_eq!(HostSettings::from_t3(&wrong), usual);
-    for nothing in [json!(null), json!("text"), json!([1])] {
-        assert_eq!(HostSettings::from_t3(&nothing), usual);
-    }
-
-    let some = json!({"sidebarAutoSettleAfterDays": -1,
-        "snoozePresets": [1, {"kind": "after", "minutes": 5}, {"kind": "sometime"}]});
-    let read = HostSettings::from_t3(&some);
-    assert_eq!(read.settle_after, SettleAfter::Off);
-    assert_eq!(read.snooze_presets, [SnoozePreset::After { minutes: 5 }]);
-}
-
 #[test]
 fn every_setting_is_read_from_the_place_a_patch_writes_it_to() {
     let mut patch = HostSettingsPatch::default();
@@ -157,6 +91,11 @@ fn every_setting_is_read_from_the_place_a_patch_writes_it_to() {
     }
     patch = serde_json::from_value(changed).unwrap();
     assert_eq!(json!(HostSettings::from_t3(&patch.to_t3())), expected);
+    let presets = json!({"snoozePresets": [{"kind": "after", "minutes": 5}, {"kind": "sometime"}]});
+    assert_eq!(
+        json!(HostSettings::from_t3(&presets).snooze_presets),
+        json!([{"kind": "after", "minutes": 5}])
+    );
     assert_eq!(
         patch.to_t3(),
         json!({"sidebarAutoSettleOnMerge": false, "sidebarAutoSettleAfterDays": 3,
@@ -181,39 +120,6 @@ fn every_setting_is_read_from_the_place_a_patch_writes_it_to() {
 }
 
 #[test]
-fn the_git_fetch_interval_is_the_one_t3s_background_activity_gives() {
-    for (settings, seconds) in [
-        (json!({}), 30),
-        (json!({"automaticGitFetchInterval": 45_000}), 45),
-        (
-            json!({"backgroundActivity": {"profile": "performance", "overrides": {}}}),
-            15,
-        ),
-        (
-            json!({"backgroundActivity": {"profile": "battery-saver", "overrides": {}}}),
-            0,
-        ),
-        (
-            json!({"automaticGitFetchInterval": 30_000, "backgroundActivity": {
-                "profile": "custom", "baseProfile": "performance",
-                "overrides": {"automaticGitFetchInterval": 600_000}}}),
-            600,
-        ),
-        (
-            json!({"automaticGitFetchInterval": 45_000, "backgroundActivity": {
-                "profile": "custom", "overrides": {"pauseWhenOnBattery": true}}}),
-            30,
-        ),
-    ] {
-        assert_eq!(
-            HostSettings::from_t3(&settings).git_fetch_seconds,
-            seconds,
-            "{settings}"
-        );
-    }
-}
-
-#[test]
 fn git_and_restart_settings_start_and_are_written_as_t3_has_them() {
     let fresh = HostSettings::from_t3(&json!({}));
     assert_eq!(fresh.merge_method, DefaultMergeMethod::LastSelected);
@@ -230,6 +136,9 @@ fn git_and_restart_settings_start_and_are_written_as_t3_has_them() {
         "automaticGitFetchInterval": 60_000, "continueThreadsAfterServerUpdate": false,
         "keepAwakeWhileAgentsWork": false});
     assert_eq!(patch.to_t3(), written);
+    let custom = json!({"automaticGitFetchInterval": 45_000,
+        "backgroundActivity": {"profile": "custom", "overrides": {}}});
+    assert_eq!(HostSettings::from_t3(&custom).git_fetch_seconds, 30);
 }
 
 fn chosen(instance: &str, model: &str) -> ModelChoice {

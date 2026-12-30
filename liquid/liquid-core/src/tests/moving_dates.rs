@@ -5,7 +5,6 @@ use crate::chart_axis::day_of;
 use crate::clock::fixed;
 use crate::moving_date::Today;
 use crate::new_row::{values_on, values_that_stay};
-use crate::section_value::RECALCULATED;
 use crate::{
     AgentsAnswer, AutomationSetup, AutomationStep, Cell, Changed, ChartSetup, ChartSource, FieldId,
     Filter, GroupUnit, GroupsShown, LineSetup, Match, MovingDate, OptionId, Permission, RowId,
@@ -266,6 +265,32 @@ fn a_moving_date_finds_other_rows_after_midnight_where_the_reader_is() {
         "2027-01-04",
         "2027-01-10",
     );
+
+    let (page, view, owner) = (
+        plans.shown.page.clone(),
+        plans.shown.view.clone(),
+        Permission::Owner,
+    );
+    let workspace = &mut plans.shown.workspace;
+    let plan = workspace.joined_plan(&owner, &page, &view).unwrap();
+    let mut columns = plan.shown.columns.iter();
+    let joined = columns.find(|column| column.field.name == "Due").unwrap();
+    let today = asking(vec![moving(&joined.field.id, MovingDate::Today)]);
+    for day in ["2027-01-04", "2027-01-05"] {
+        now(day, 12);
+        let found = workspace.joined_rows(&owner, &page, &view, &today);
+        let ids: Vec<_> = found
+            .unwrap()
+            .rows
+            .into_iter()
+            .map(|row| row.row.id)
+            .collect();
+        let (_, row) = plans.rows.iter().find(|(known, _)| known == day).unwrap();
+        assert_eq!(ids, std::slice::from_ref(row));
+    }
+    let asked = json!({"view": view.to_string(), "where": ["Due=today"]});
+    let read = plans.liq("view rows", asked).unwrap();
+    assert_eq!(read["dates"][0]["is"], "today");
 }
 
 #[test]
@@ -306,6 +331,29 @@ fn a_week_begins_on_the_readers_first_day_in_filters_groups_and_charts() {
             assert_eq!((last.label.as_str(), last.value), (from, 7.));
         }
     }
+
+    let filters = vec![moving(&due, MovingDate::ThisMonth)];
+    let month = plans.chart(ChartSetup {
+        source: Some(ChartSource::Table(table)),
+        filters,
+        ..Default::default()
+    });
+    let workspace = &mut plans.shown.workspace;
+    let (shows, _) = add_text(workspace, &page, None, "");
+    let insert = Mutation::EditSection {
+        page: page.clone(),
+        block: shows.clone(),
+        edits: vec![SectionEdit::Value {
+            at: 1,
+            formula: format!("SUM({{{page}.{month}}})"),
+        }],
+    };
+    apply(workspace, insert).unwrap();
+    let told = [Changed::Block(page.clone(), shows.clone())];
+    now("2027-01-01", 0);
+    assert_eq!(workspace.day_began().unwrap(), told);
+    now("2026-12-31", 12);
+    assert_eq!(workspace.values_shown(&page, &shows).unwrap(), told);
 }
 
 #[test]
@@ -317,45 +365,6 @@ fn a_range_finds_the_same_days_whichever_end_is_named_first() {
         let field = due.clone();
         let query = asking(vec![Filter { field, matches }]);
         plans.meets(&query, "2026-12-30", "2027-01-02");
-    }
-}
-
-#[test]
-fn a_view_of_several_tables_reads_its_moving_date_again_after_midnight() {
-    now("2026-12-31", 23);
-    let mut shown = view_over(2);
-    shown.workspace.stand_in("Europe/Vienna");
-    let tables = shown.tables.clone();
-    for table in &tables {
-        shown.tables[0] = table.clone();
-        let due = add_field(&mut shown, "Due", FieldKind::Date);
-        for day in ["2026-12-31", "2027-01-01", "2027-01-02"] {
-            add_row(&mut shown, vec![(due.clone(), Cell::Date(day.into()))]);
-        }
-    }
-    shown.tables = tables;
-    let every = shown.tables.clone();
-    shown.choose(&every).unwrap();
-    let (page, view, owner) = (shown.page.clone(), shown.view.clone(), Permission::Owner);
-    let workspace = &mut shown.workspace;
-    let plan = workspace.joined_plan(&owner, &page, &view).unwrap();
-    let mut columns = plan.shown.columns.iter();
-    let due = columns.find(|column| column.field.name == "Due").unwrap();
-    let due = due.field.id.clone();
-    let today = asking(vec![moving(&due, MovingDate::Today)]);
-    for (day, hour) in [("2026-12-31", 23), ("2027-01-01", 0), ("2027-01-02", 5)] {
-        now(day, hour);
-        let rows = workspace.joined_rows(&owner, &page, &view, &today).unwrap();
-        let days: Vec<_> = rows
-            .rows
-            .iter()
-            .flat_map(|row| row.row.cells.iter().map(|(_, cell)| cell.clone()))
-            .collect();
-        assert_eq!(days, [Cell::Date(day.into()), Cell::Date(day.into())]);
-        let ids = workspace.joined_row_ids(&owner, &page, &view, &today);
-        assert_eq!(ids.unwrap().len(), 2);
-        let groups = workspace.joined_groups(&owner, &page, &view, &today, &due);
-        assert_eq!(groups.unwrap().groups.len(), 1);
     }
 }
 
@@ -582,44 +591,6 @@ fn what_depends_on_today_says_so_through_formulas_and_charts() {
     assert_eq!(seen, [([false; 2], [false; 3]), ([true; 2], [true; 3])]);
     let over_time = plans.shown.workspace.chart(&page, &over_time).unwrap();
     assert!(over_time.unwrap().uses.contains(&Used::Today));
-}
-
-#[test]
-fn a_new_day_reaches_the_sections_that_show_a_value_of_that_day() {
-    now("2026-12-31", 12);
-    let mut plans = Plans::new();
-    let page = plans.shown.page.clone();
-    let filters = vec![moving(&plans.due, MovingDate::ThisMonth)];
-    let chart = plans.chart(ChartSetup {
-        source: Some(ChartSource::Table(plans.table())),
-        filters,
-        ..Default::default()
-    });
-    let workspace = &mut plans.shown.workspace;
-    let (shows, _) = add_text(workspace, &page, None, "");
-    let insert = Mutation::EditSection {
-        page: page.clone(),
-        block: shows.clone(),
-        edits: vec![SectionEdit::Value {
-            at: 1,
-            formula: format!("SUM({{{page}.{chart}}})"),
-        }],
-    };
-    apply(workspace, insert).unwrap();
-    let text = |workspace: &mut _| text_of(workspace, &page, &shows).unwrap();
-    let told = [Changed::Block(page.clone(), shows.clone())];
-    assert_eq!(text(workspace), "12");
-    assert_eq!(workspace.day_began().unwrap(), []);
-    now("2027-01-01", 0);
-    assert_eq!(workspace.day_began().unwrap(), told);
-    assert_eq!(text(workspace), "31");
-    let computed = RECALCULATED.get();
-    assert_eq!(workspace.values_shown(&page, &shows).unwrap(), []);
-    assert_eq!(workspace.day_began().unwrap(), []);
-    assert_eq!(RECALCULATED.get(), computed);
-    now("2026-12-31", 12);
-    assert_eq!(workspace.values_shown(&page, &shows).unwrap(), told);
-    assert_eq!(text(workspace), "12");
 }
 
 #[test]

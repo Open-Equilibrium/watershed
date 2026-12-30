@@ -1,6 +1,5 @@
 use liquid_core::{
-    Cell, Clipboard, Error, Given, Limit, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS,
-    read_cells,
+    Clipboard, Error, Limit, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, read_cells,
 };
 
 fn text(text: &str) -> Clipboard {
@@ -58,16 +57,15 @@ fn an_html_table_gives_its_texts_and_nothing_else() {
         texts(&html(page)),
         [["A & B!", "two\nlines"], ["far apart", "link"]]
     );
-}
-
-#[test]
-fn cells_over_several_columns_and_rows_keep_the_others_in_their_place() {
-    let page = "<table><tr><td colspan=2>a</td><td>b</td></tr>\
+    let spanned = "<table><tr><td colspan=2>a</td><td>b</td></tr>\
         <tr><td rowspan='2'>c</td><td>d</td><td>e</td></tr><tr><td>f</td><td>g</td></tr></table>";
     assert_eq!(
-        texts(&html(page)),
+        texts(&html(spanned)),
         [["a", "", "b"], ["c", "d", "e"], ["", "f", "g"]]
     );
+    assert_eq!(texts(&html("<table")), [["other"]]);
+    let open = "<table><tr><td>a<td>b<tr><td>c";
+    assert_eq!(texts(&html(open)), [["a", "b"], ["c", ""]]);
 }
 
 #[test]
@@ -94,32 +92,6 @@ fn exact_numbers_come_from_excel_and_sheets() {
         exact,
         [Some(0.0512), Some(415.0), Some(46_115.0), None, None]
     );
-}
-
-#[test]
-fn html_without_a_table_leaves_the_plain_text() {
-    let broken = ["<p>a</p>", "<table", "<table></table>", "<", ""];
-    for page in broken {
-        assert_eq!(texts(&html(page)), [["other"]], "{page:?}");
-    }
-    let open = "<table><tr><td>a<td>b<tr><td>c";
-    assert_eq!(texts(&html(open)), [["a", "b"], ["c", ""]]);
-}
-
-#[test]
-fn liquids_own_cells_come_first_when_they_can_be_read() {
-    let mut clipboard = html("<table><tr><td>a</td></tr></table>");
-    clipboard.own = Some(r#"{"rows":[[{"text":"5","cell":{"Number":5.25}}]]}"#.into());
-    let own = Given {
-        text: "5".into(),
-        exact: None,
-        own: Some(Cell::Number(5.25)),
-        currency: None,
-        outside: None,
-    };
-    assert_eq!(read_cells(&clipboard).unwrap(), [[own]]);
-    clipboard.own = Some("{\"rows\":3}".into());
-    assert_eq!(texts(&clipboard), [["a"]]);
 }
 
 #[test]

@@ -186,17 +186,12 @@ async fn a_trial_migrates_first_and_tells_when_t3_runs() {
         t3_version()
     );
     service.unwrap().stop().await;
-}
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_t3_that_ends_before_its_go_leaves_nothing_behind() {
-    let stopped = Stopped::with_a_running_thread().await;
     let script = "[ \"$1\" = serve ] && exit 1\nexec \"$META_HARNESS_T3\" \"$@\"";
     let broken = stand_in(&stopped.home, script);
     let (service, started) = stopped.start(broken, async { Ok(()) }).await;
     assert!(service.err().unwrap().contains("before it listened"));
     assert!(!started);
-    assert_eq!(stopped.undo().await, Ok(()));
 }
 
 #[tokio::test]

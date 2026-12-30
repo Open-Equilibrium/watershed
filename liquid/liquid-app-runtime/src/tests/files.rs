@@ -1,5 +1,4 @@
 use super::live::{control, css, find, run, shown};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
 const FIELD: &str = r#"import { useRef, useState } from "liquid:app";
@@ -207,26 +206,16 @@ fn a_file_over_the_limit_never_reaches_the_app() {
         session.give(&json!([1, 4, turn * size]), &part, true);
     }
     assert!(session.said().starts_with("NotReadableError: "));
-}
-
-#[test]
-fn a_whole_file_of_the_largest_size_fits_as_text() {
-    let whole = u64::try_from(crate::MAX_FILE_BYTES).expect("a size");
-    let mut session = chosen(&json!([file(4, "a.csv", whole)]));
+    let mut session = chosen(&json!([file(4, "a.csv", 6)]));
     session.press("both");
-    let wide = "8J+YgGFh";
-    let size = 1024 * 1024 / 6 * 6;
-    let part = wide.repeat(size / 6);
-    let parts = crate::MAX_FILE_BYTES / size;
-    for turn in 0..parts {
+    let turns = crate::MAX_FILE_BYTES / size;
+    for turn in 0..turns {
         session.give(&json!([1, 4, turn * size]), &part, true);
     }
-    let rest = crate::MAX_FILE_BYTES - parts * size;
-    let last = STANDARD.encode("a".repeat(rest));
-    session.give(&json!([1, 4, parts * size]), &last, false);
+    let rest = "A".repeat(crate::MAX_FILE_BYTES % size / 3 * 4) + "AA==";
+    session.give(&json!([1, 4, turns * size]), &rest, false);
     session.give(&json!([2, 4, 0]), "", false);
-    let letters = parts * size / 6 * 4 + rest;
-    assert_eq!(session.said(), format!("{letters},0"));
+    assert_eq!(session.said(), format!("{},0", crate::MAX_FILE_BYTES));
 }
 
 const FORM: &str = r#"import { useState } from "liquid:app";

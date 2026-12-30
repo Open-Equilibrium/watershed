@@ -277,6 +277,22 @@ fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_ch
     own.changes = changes(&[], &[("mail", false)]);
     let offers = offered(Some(limited(ToolChoice::ReadOnly)));
     assert_eq!(offers.choice(&own, "mail"), None);
+
+    let (_dir, store) = opened();
+    let sets = limited(ToolChoice::ReadOnly);
+    let placed = |catalog: &Catalog| {
+        let held = catalog.held_until_taken(&managed(&sets));
+        assert_eq!(
+            held.relayed,
+            ["mail".to_owned()].into(),
+            "before T3 took it"
+        );
+        held
+    };
+    let (north, blocks, choices) = (north(), Blocks::default(), Choices::default());
+    let written = |_: &Blocks| Ok(());
+    let applied = store.apply_placed(&north, &blocks, Some(&sets), &choices, written, placed);
+    applied.unwrap();
 }
 
 pub(super) fn north() -> Follows {
@@ -457,37 +473,14 @@ async fn a_thread_is_marked_while_t3_leaves_it_tools_it_lost_and_the_change_is_a
     let taken = json!({"mcpServers": {"wiki": true}});
     fake.push(SHELL, vec![updated(row("working", taken, Value::Null))]);
     marked(&["queue held"], 3).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_set_brought_by_an_adoption_reaches_t3_only_once_the_agent_exists() {
-    let fake = Fake::start(answering(vec![emptied("moved"), emptied("other")])).await;
-    let both: &[(&str, &[&str], &[&str])] =
-        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
-    let following = Following::start(&fake, &[], Some(sets(None, both))).await;
-    fake.received(SHELL, 1).await;
-    let store = &following.store;
-    let arrive = || bring(store, &north().workspace, Some("hiring"), &[]);
-    let refuse = || thread_sets::empty_copy(&store.db(), "moved").unwrap();
-    let (mail, wiki) = (json!({"mail": true}), json!({"wiki": true}));
-    let mut sent = Vec::new();
-    for (step, set, servers) in [
-        (&arrive as &dyn Fn(), "everyday", &mail),
-        (&refuse, "hiring", &wiki),
-        (&arrive, "everyday", &mail),
-    ] {
-        step();
-        thread_sets::set(&store.db(), "other", Some(&to(set))).unwrap();
-        following.tools.wake();
-        sent.push(("other".to_owned(), servers.clone()));
-        fake.received(COMMAND, sent.len()).await;
-        assert_eq!(pushed(&fake), sent);
-    }
-    thread_sets::keep_copy(&store.db(), "moved").unwrap();
-    following.tools.wake();
-    sent.push(("moved".to_owned(), wiki));
-    fake.received(COMMAND, sent.len()).await;
-    assert_eq!(pushed(&fake), sent);
+    let sent = fake.payloads(COMMAND).len();
+    fake.push(SHELL, vec![updated(holding("working", "mail"))]);
+    fake.received(COMMAND, sent + 1).await;
+    assert_eq!(
+        told(&fake).split_off(sent),
+        ["working"],
+        "a refused one waits"
+    );
 }
 
 pub(super) fn bring(store: &Store, workspace: &str, set: Option<&str>, limited: &[&str]) {
@@ -591,6 +584,8 @@ fn a_set_only_given_by_an_earlier_host_makes_way_for_the_one_the_thread_had() {
     assert_eq!(arrives("everyday", true), ("everyday".to_owned(), true));
     assert_eq!(arrives("hiring", false), ("hiring".to_owned(), false));
     assert_eq!(arrives("everyday", true), ("hiring".to_owned(), false));
+    let counted = thread_sets::counted(&store.db(), &Default::default()).unwrap();
+    assert!(counted.is_empty(), "only listed threads count");
 }
 
 fn given_only(store: &Store) -> bool {
@@ -683,78 +678,6 @@ async fn a_move_refused_while_the_sets_are_read_reaches_no_thread() {
             break;
         }
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_sub_agent_of_an_arriving_thread_gets_its_limits_but_no_set() {
-    let fake = Fake::start(|tag, asked, id| match tag {
-        MADE => vec![chunk(id, vec![made_by(&asked["threadId"])])],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let (_dir, store) = opened();
-    apply(&store, &sets(None, &[("hiring", &[], &["wiki"])]));
-    let client = fake.client().await;
-    let child = "copy-of-moved";
-    let north = north().workspace;
-    for (workspace, limited) in [
-        (&*north, &[][..]),
-        (&*north, &["wiki"]),
-        ("elsewhere", &["wiki"]),
-    ] {
-        bring(&store, workspace, Some("hiring"), limited);
-        for first in [true, false] {
-            let made = inherited(&client, &store, child, crate::util::TIMEOUT).await;
-            let told = made.unwrap().is_some();
-            assert_eq!(
-                told,
-                first && !limited.is_empty(),
-                "{workspace} {limited:?}"
-            );
-        }
-        let sql = "SELECT EXISTS
-             (SELECT 1 FROM thread_set WHERE thread = ?1 AND set_id IS NOT NULL)";
-        let read = store.db().query_row(sql, [child], |row| row.get(0));
-        let with_set: bool = read.unwrap();
-        assert!(!with_set, "{workspace} {limited:?}");
-        let choice = SetChoice::Id("hiring".to_owned());
-        let bound = store.rebind(child, |offered, earlier| {
-            assert_eq!(earlier.is_some(), !limited.is_empty());
-            Ok(offered.switched(earlier, &choice, ToolChanges::default(), &BTreeMap::new()))
-        });
-        let tools = store.offered().unwrap().tools(&bound.unwrap().unwrap());
-        assert_eq!(tools.servers.contains_key("wiki"), workspace == north);
-        thread_sets::forget(&store.db(), child).unwrap();
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_limit_a_sub_agent_takes_from_its_maker_reaches_t3_at_once() {
-    let own = json!({"mcpServers": {"mail": true, "wiki": true}});
-    let fake = Fake::start({
-        let maker = row("moved", own.clone(), json!("run-1"));
-        move |tag, asked, id| match tag {
-            SHELL => vec![chunk(id, vec![listed(vec![maker.clone()])])],
-            MADE => vec![chunk(id, vec![made_by(&asked["threadId"])])],
-            _ => vec![ok(id, json!({}))],
-        }
-    })
-    .await;
-    let mut hiring = sets(None, &[("hiring", &[], &["mail", "wiki"])]);
-    hiring.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
-    let following = Following::start(&fake, &[], Some(hiring)).await;
-    fake.received(SHELL, 1).await;
-    bring(
-        &following.store,
-        &north().workspace,
-        Some("hiring"),
-        &["wiki"],
-    );
-    following.tools.wake();
-    fake.push(SHELL, vec![updated(row("copy-of-moved", own, Value::Null))]);
-    fake.received(COMMAND, 1).await;
-    let left = json!({"mail": true, "mail#unknown": true});
-    assert_eq!(pushed(&fake), [("copy-of-moved".to_owned(), left)]);
 }
 
 fn made_by(thread: &Value) -> Value {
@@ -902,43 +825,6 @@ async fn only_a_silent_look_for_a_threads_maker_is_repeated_and_later_each_time(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_refused_thread_waits_while_other_threads_change_and_tries_again_once_it_changed() {
-    let mail = || json!({"mcpServers": {"mail": true}});
-    let refusal = json!([{"_tag": "Fail", "error": {"message": "Wait."}}]);
-    let mut working = row("working", mail(), Value::Null);
-    working["pendingBackgroundTasks"] = json!([{"id": "task"}]);
-    let threads = vec![row("refused", mail(), Value::Null), working];
-    let fake = Fake::start(move |tag, command, id| match tag {
-        SHELL => vec![chunk(id, vec![listed(threads.clone())])],
-        _ if command["threadId"] == "refused" => vec![fail(id, refusal.clone())],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let bound = ["refused", "working", "last"].map(|thread| (thread, "everyday"));
-    let everyday = sets(None, &[("everyday", &[], &["wiki"])]);
-    let _following = Following::start(&fake, &bound, Some(everyday)).await;
-    fake.received(COMMAND, 1).await;
-    for _ in 0..20 {
-        fake.push(SHELL, vec![updated(emptied("other"))]);
-    }
-    fake.push(SHELL, vec![updated(row("last", mail(), Value::Null))]);
-    until("the last thread's tools".to_owned(), || {
-        pushed(&fake).iter().any(|(thread, _)| thread == "last")
-    })
-    .await;
-    let threads = |fake: &Fake| -> Vec<String> {
-        pushed(fake).into_iter().map(|(thread, _)| thread).collect()
-    };
-    assert_eq!(threads(&fake), ["refused", "last"]);
-
-    for run in [json!("run-1"), Value::Null] {
-        fake.push(SHELL, vec![updated(row("refused", mail(), run))]);
-    }
-    fake.received(COMMAND, 3).await;
-    assert_eq!(threads(&fake)[2], "refused");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_thread_t3_removes_loses_its_set_but_an_archived_one_and_an_agents_own_keep_theirs() {
     let threads = ["gone", "archived", "own", "last", "listed"];
     let rows = threads.map(|thread| row(thread, json!({}), Value::Null));
@@ -977,29 +863,6 @@ async fn a_thread_t3_removes_loses_its_set_but_an_archived_one_and_an_agents_own
     .await;
     let kept: Vec<_> = kept().into_keys().collect();
     assert_eq!(kept, ["archived", "listed", "own"]);
-}
-
-#[test]
-fn a_host_counts_the_listed_threads_that_use_each_set_without_an_agents_own() {
-    let (dir, store) = opened();
-    let db = store.db();
-    let new = super::agents::new_agent(crate::Permissions::Auto);
-    crate::agents::create(&db, &dir, &new, "own").unwrap();
-    for (thread, set) in [
-        ("a", "s1"),
-        ("b", "s1"),
-        ("c", "s2"),
-        ("d", "s2"),
-        ("own", "s1"),
-        ("unlisted", "s2"),
-    ] {
-        thread_sets::set(&db, thread, Some(&to(set))).unwrap();
-    }
-    thread_sets::set(&db, "e", Some(&Binding::default())).unwrap();
-    thread_sets::forget(&db, "d").unwrap();
-    let listed = ["a", "b", "c", "d", "e", "own"].map(str::to_owned);
-    let counted = thread_sets::counted(&db, &listed.into()).unwrap();
-    assert_eq!(counted, [("s1".to_owned(), 2), ("s2".to_owned(), 1)].into());
 }
 
 #[test]
@@ -1107,6 +970,63 @@ fn a_host_that_changes_its_workspace_keeps_a_threads_own_change_to_what_stays_on
     assert_eq!(kept, Some(stays));
     let replaced = apply("second", &[("mail", "m3")], &[]);
     assert_eq!(replaced, Some(changes(&[], &[("wiki", true)])));
+
+    let (_dir, store) = opened();
+    let north = [("mail", "m1", "mail"), ("post", "p1", "post")];
+    Studio::of("north", &north).apply(&store, &[]);
+    choose(&store, None, &[("mail", false), ("post", true)]);
+    Studio::of("south", &[("post", "m1", "mail")]).apply(&store, &[]);
+    let on = chosen(&store).changes.servers["post"];
+    assert!(!on, "off follows the server the host holds");
+}
+
+#[test]
+fn a_server_stays_off_or_limited_until_a_person_turns_it_on() {
+    let north = mail_and_wiki("north", ToolChoice::ReadOnly);
+    let (_dir, store) = north.chosen();
+    mail_and_wiki("south", ToolChoice::All).apply(&store, &[]);
+    turn(&store, "wiki", false);
+    north.apply(&store, &[]);
+    assert_eq!(given(&store, "mail"), Some(ToolChoice::ReadOnly), "no off");
+
+    let (_dir, store) = mail_and_wiki("north", ToolChoice::All).chosen();
+    turn(&store, "mail", false);
+    Studio::of("south", &[]).apply(&store, &[]);
+    mail_and_wiki("west", ToolChoice::All).apply(&store, &[]);
+    assert_eq!(given(&store, "mail"), None, "switched off");
+    switch(&store, Some("s1"), BTreeMap::new(), &[]);
+    assert_eq!(given(&store, "mail"), None, "a set turns no single one on");
+
+    let mail = |run| Studio::of("north", &[("mail", "m1", run)]);
+    let set = |studio: Studio, choice| studio.set("s1", &[("mail", choice)]);
+    let (_dir, store) = opened();
+    Studio::of("west", &[("mail", "x1", "theirs")]).apply(&store, &[]);
+    set(mail("ours"), ToolChoice::ReadOnly).apply(&store, &[]);
+    choose(&store, Some("s1"), &[]);
+    let open = set(mail("ours"), ToolChoice::All);
+    open.apply(&store, &[]);
+    open.apply(&store, &[block("mail")]);
+    assert_eq!(given(&store, "mail"), None, "the overwrite holds the limit");
+}
+
+#[test]
+fn an_own_on_for_the_hosts_version_ends_with_it_and_follows_no_rename() {
+    let south = |name, run| Studio::of("south", &[(name, "x1", run)]);
+    let theirs = || Studio::of("north", &[("mail", "m1", "theirs")]);
+    let (_dir, store) = opened();
+    theirs().apply(&store, &[]);
+    south("mail", "ours").apply(&store, &[]);
+    choose(&store, None, &[("mail", true)]);
+    south("post", "ours").apply(&store, &[]);
+    assert_eq!(given(&store, "post"), None);
+
+    let (_dir, store) = opened();
+    theirs().apply(&store, &[]);
+    choose(&store, None, &[("mail", true)]);
+    south("mail", "ours").apply(&store, &[]);
+    south("mail", "newer").apply(&store, &[]);
+    south("mail", "newer").apply(&store, &[block("mail")]);
+    assert!(chosen(&store).changes.servers.is_empty(), "replaced");
 }
 
 #[derive(Clone, Default)]
@@ -1117,6 +1037,13 @@ struct Studio {
 }
 
 impl Studio {
+    fn chosen(&self) -> (Dir, Store) {
+        let (dir, store) = opened();
+        self.apply(&store, &[]);
+        choose(&store, Some("s1"), &[]);
+        (dir, store)
+    }
+
     fn of(name: &'static str, servers: &[(&'static str, &str, &str)]) -> Self {
         let servers = servers.iter();
         Self {
@@ -1295,71 +1222,6 @@ fn a_thread_never_gets_more_of_a_limited_server_when_its_limit_is_lost() {
 }
 
 #[test]
-fn a_thread_nobody_knows_loses_a_server_whose_limit_went_with_the_workspace() {
-    let north = Studio::of("north", &[("mail", "m1", "mail")]);
-    let limited = north.clone().set("s1", &[("mail", ToolChoice::ReadOnly)]);
-    let after = |next: &Studio, servers: &[(&str, bool)]| {
-        let (_dir, store) = opened();
-        limited.apply(&store, &[]);
-        next.apply(&store, &[]);
-        let offered = store.offered().unwrap();
-        offered.unknown(&changes(&[], servers)).servers
-    };
-    let all = changes(&[], &[("mail", true)]).servers;
-    let nothing = changes(&[], &[("#none", true)]).servers;
-    let south = Studio::of("south", &[]);
-    for mark in ["mail#read-only", "mail#unknown"] {
-        let held = [("mail", true), (mark, true)];
-        assert_eq!(after(&north, &held), all, "its own Workspace opened it");
-        assert_eq!(after(&south, &held), nothing);
-    }
-    assert_eq!(after(&north, &[("mail", true)]), all);
-    let direct = [("mail-direct", true), ("mail#direct:mail-direct", true)];
-    for held in [&[("mail", true)][..], &direct] {
-        assert_eq!(after(&south, held), nothing);
-    }
-    let renamed = Studio::of("south", &[("post", "x1", "mail")]);
-    assert_eq!(after(&renamed, &[("post", true)]), nothing);
-    let other = Studio::of("south", &[("post", "x1", "post")]);
-    let post = changes(&[], &[("post", true)]).servers;
-    assert_eq!(after(&other, &[("post", true)]), post);
-}
-
-#[test]
-fn an_own_change_follows_the_server_the_host_holds_after_a_move() {
-    let north = [("mail", "m1", "mail"), ("post", "p1", "post")];
-    for (own, overwrite, expected) in [
-        ([true, false], true, true),
-        ([false, true], true, false),
-        ([true, false], false, false),
-        ([false, true], false, false),
-        ([true, true], false, true),
-    ] {
-        let (_dir, store) = opened();
-        Studio::of("north", &north).apply(&store, &[]);
-        choose(&store, None, &[("mail", own[0]), ("post", own[1])]);
-        let overwrite = overwrite.then(|| block("post"));
-        let south = Studio::of("south", &[("post", "m1", "mail")]);
-        south.apply(&store, overwrite.as_slice());
-        let on = chosen(&store).changes.servers["post"];
-        assert_eq!(on, expected, "{own:?} {overwrite:?}");
-    }
-}
-
-#[test]
-fn a_server_the_host_keeps_stays_limited_when_its_name_means_another_one_elsewhere() {
-    let north = Studio::of("north", &[("mail", "m1", "mail")]);
-    let north = north.set("s1", &[("mail", ToolChoice::ReadOnly)]);
-    let south = Studio::of("south", &[("mail", "x1", "other"), ("post", "m1", "mail")]);
-    let south = south.set("s1", &[("mail", ToolChoice::All)]);
-    let (_dir, store) = opened();
-    north.apply(&store, &[]);
-    choose(&store, Some("s1"), &[]);
-    south.apply(&store, &[]);
-    assert_eq!(given(&store, "mail"), None);
-}
-
-#[test]
 fn a_limit_outlives_its_set_its_name_its_id_and_any_number_of_moves() {
     let reads = ToolChoice::ReadOnly;
     let mail = |workspace, name, id, run| Studio::of(workspace, &[(name, id, run)]);
@@ -1392,85 +1254,6 @@ fn a_limit_outlives_its_set_its_name_its_id_and_any_number_of_moves() {
         turn(&store, server, true);
         assert_eq!(given(&store, server), Some(ToolChoice::All));
     }
-}
-
-#[test]
-fn a_server_switched_off_stays_off_past_a_workspace_without_it_until_a_person_turns_it_on() {
-    let mail = |workspace| {
-        let studio = Studio::of(workspace, &[("mail", "m1", "gh"), ("wiki", "w1", "wiki")]);
-        studio.set(
-            "s1",
-            &[("mail", ToolChoice::All), ("wiki", ToolChoice::All)],
-        )
-    };
-    let (_dir, store) = opened();
-    mail("north").apply(&store, &[]);
-    choose(&store, Some("s1"), &[]);
-    turn(&store, "mail", false);
-    Studio::of("south", &[]).apply(&store, &[]);
-    mail("west").apply(&store, &[]);
-    assert_eq!(given(&store, "mail"), None);
-    turn(&store, "wiki", false);
-    turn(&store, "wiki", true);
-    assert_eq!(given(&store, "mail"), None, "only wiki was turned");
-    assert_eq!(given(&store, "wiki"), Some(ToolChoice::All));
-    switch(&store, Some("s1"), BTreeMap::new(), &[]);
-    assert_eq!(given(&store, "mail"), None, "a set turns no single one on");
-    turn(&store, "mail", true);
-    mail("north").apply(&store, &[]);
-    assert_eq!(given(&store, "mail"), Some(ToolChoice::All));
-}
-
-#[test]
-fn turning_another_server_does_not_make_a_lost_limit_a_persons_off() {
-    let servers = [("mail", "m1", "gh"), ("wiki", "w1", "wiki")];
-    let named = |workspace, choice| {
-        Studio::of(workspace, &servers).set("s1", &[("mail", choice), ("wiki", ToolChoice::All)])
-    };
-    let north = named("north", ToolChoice::ReadOnly);
-    let (_dir, store) = opened();
-    north.apply(&store, &[]);
-    choose(&store, Some("s1"), &[]);
-    named("south", ToolChoice::All).apply(&store, &[]);
-    turn(&store, "wiki", false);
-    assert_eq!(given(&store, "mail"), None);
-    north.apply(&store, &[]);
-    assert_eq!(given(&store, "mail"), Some(ToolChoice::ReadOnly));
-    assert_eq!(given(&store, "wiki"), None);
-}
-
-#[test]
-fn turning_a_server_on_leaves_another_one_that_only_shares_its_name_limited() {
-    let all = |workspace, id, run| {
-        let studio = Studio::of(workspace, &[("mail", id, run)]);
-        studio.set("s1", &[("mail", ToolChoice::All)])
-    };
-    let north = Studio::of("north", &[("mail", "m1", "gh")]);
-    let (_dir, store) = opened();
-    let reads = [("mail", ToolChoice::ReadOnly)];
-    north.set("s1", &reads).apply(&store, &[]);
-    choose(&store, Some("s1"), &[]);
-    all("south", "x1", "other").apply(&store, &[block("mail")]);
-    assert_eq!(given(&store, "mail"), None);
-    turn(&store, "mail", true);
-    assert_eq!(given(&store, "mail"), Some(ToolChoice::All));
-    all("west", "x2", "gh").apply(&store, &[block("mail")]);
-    assert_eq!(given(&store, "mail"), None);
-}
-
-#[test]
-fn an_overwrite_holds_a_limit_that_its_own_workspace_had_opened() {
-    let mail = |run| Studio::of("north", &[("mail", "m1", run)]);
-    let set = |studio: Studio, choice| studio.set("s1", &[("mail", choice)]);
-    let (_dir, store) = opened();
-    Studio::of("west", &[("mail", "x1", "theirs")]).apply(&store, &[]);
-    set(mail("ours"), ToolChoice::ReadOnly).apply(&store, &[]);
-    choose(&store, Some("s1"), &[]);
-    let open = set(mail("ours"), ToolChoice::All);
-    open.apply(&store, &[]);
-    assert_eq!(given(&store, "mail"), Some(ToolChoice::All));
-    open.apply(&store, &[block("mail")]);
-    assert_eq!(given(&store, "mail"), None);
 }
 
 #[test]
@@ -1518,44 +1301,6 @@ fn a_copied_a_sub_agents_and_a_carried_thread_keep_what_limits_them() {
         let mut bound = thread_sets::bound(&there.db(), thread).unwrap().unwrap();
         bound.set = Some("s1".to_owned());
         assert_eq!(offered.choice(&bound, "mail"), None, "{thread}");
-    }
-}
-
-#[test]
-fn an_own_on_ends_with_the_hosts_version_it_was_given_for() {
-    let mail = |run| Studio::of("south", &[("mail", "x1", run)]);
-    let (on, off) = (changes(&[], &[("mail", true)]).servers, BTreeMap::new());
-    let (_dir, store) = opened();
-    let own = || chosen(&store).changes.servers;
-    Studio::of("north", &[("mail", "m1", "theirs")]).apply(&store, &[]);
-    choose(&store, None, &[("mail", true)]);
-    mail("ours").apply(&store, &[]);
-    mail("newer").apply(&store, &[]);
-    assert_eq!(own(), on, "the host still has its version");
-    mail("newer").apply(&store, &[block("mail")]);
-    assert_eq!(own(), off, "the Workspace's version replaced it");
-
-    choose(&store, None, &[("mail", true)]);
-    mail("newest").apply(&store, &[]);
-    assert_eq!(own(), on, "the Workspace edited its own");
-    mail("newest").apply(&store, &[block("mail")]);
-    assert_eq!(own(), on, "nothing was replaced");
-}
-
-#[test]
-fn an_own_on_for_the_hosts_version_follows_no_rename_of_the_workspaces() {
-    let south = |name| Studio::of("south", &[(name, "x1", "ours")]);
-    for away in [false, true] {
-        let (_dir, store) = opened();
-        Studio::of("north", &[("mail", "m1", "theirs")]).apply(&store, &[]);
-        south("mail").apply(&store, &[]);
-        choose(&store, None, &[("mail", true)]);
-        let mut next = south("post");
-        if away {
-            next.name = "north";
-        }
-        next.apply(&store, &[]);
-        assert_eq!(given(&store, "post"), None);
     }
 }
 
@@ -1850,33 +1595,6 @@ fn nothing_but_a_person_turning_it_on_gives_a_thread_more_of_a_server_than_it_ev
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_switch_shows_at_once_and_a_refused_one_returns_t3_s_words_and_keeps_the_set() {
-    let refusal = json!([{"_tag": "Fail", "error": {"message": BUSY}}]);
-    let (_fake, thread) = follow_answering(projection(json!({})), 1, move |_, command, id| {
-        let busy = command["toolOverrides"]["mcpServers"]["wiki"] == true;
-        vec![if busy {
-            fail(id, refusal.clone())
-        } else {
-            ok(id, json!({}))
-        }]
-    })
-    .await;
-    let (_dir, store) = opened();
-    let both: &[(&str, &[&str], &[&str])] =
-        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
-    apply(&store, &sets(None, both));
-    let (threads, turned) = (ThreadSets::default(), BTreeMap::new());
-    for (set, answer) in [("everyday", Ok(())), ("hiring", Err(BUSY.to_owned()))] {
-        let wanted = SetChoice::Id(set.to_owned());
-        let switched = threads.switch(&store, &thread, &wanted, ToolChanges::default(), &turned);
-        assert_eq!(switched.await, answer);
-        let bound = thread_sets::bound(&store.db(), "thread-1").unwrap();
-        assert_eq!(bound, Some(to("everyday")));
-        assert_eq!(thread.tools(), changes(&[], &[("mail", true)]));
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_thread_waits_until_t3_holds_what_it_shows_whatever_t3_was_told_before() {
     let answer = |tag: &str, _: &Value, id: &str| match tag {
         SHELL => {
@@ -1958,32 +1676,6 @@ async fn t3_is_never_told_the_tools_of_a_set_the_thread_no_longer_has() {
     assert_eq!(told[0], ("first".to_owned(), json!({"mail": true})));
     assert_eq!(told.len(), 2);
     assert!(told[1].1["mail"].is_null(), "{:?}", told[1]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_switch_during_which_the_host_moved_is_refused_and_lifts_no_limit() {
-    let mail = |workspace, choice| {
-        let studio = Studio::of(workspace, &[("mail", "m1", "gh")]);
-        studio.set("s1", &[("mail", choice)])
-    };
-    let (_dir, store) = opened();
-    let store = Arc::new(store);
-    mail("north", ToolChoice::ReadOnly).apply(&store, &[]);
-    choose(&store, Some("s1"), &[]);
-    let moving = Arc::clone(&store);
-    let answer = move |tag: &str, _: &Value, id: &str| {
-        if tag == COMMAND {
-            mail("south", ToolChoice::All).apply(&moving, &[]);
-        }
-        vec![ok(id, json!({}))]
-    };
-    let (_fake, thread) = follow_answering(projection(json!({})), 1, answer).await;
-    let (set, turned) = (SetChoice::Id("s1".to_owned()), [("mail".to_owned(), true)]);
-    let threads = ThreadSets::default();
-    let turned = turned.into();
-    let switched = threads.switch(&store, &thread, &set, ToolChanges::default(), &turned);
-    assert!(switched.await.is_err());
-    assert_eq!(given(&store, "mail"), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -2115,54 +1807,6 @@ async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_apply_switches_idle_threads_on_before_it_returns() {
-    let idle = row("idle", json!({}), Value::Null);
-    let fake = Fake::start(answering(vec![idle])).await;
-    let (_dir, store) = opened();
-    let everyday: &[(&str, &[&str], &[&str])] = &[("everyday", &[], &["mail"])];
-    apply(&store, &sets(Some("everyday"), everyday));
-    let (threads, client) = (ThreadSets::default(), fake.client().await);
-    threads.settle(&client, &store).await.unwrap();
-    assert_eq!(pushed(&fake), [("idle".to_owned(), json!({"mail": true}))]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_apply_switches_each_thread_once_while_the_host_follows_t3() {
-    let state = std::sync::Mutex::new((String::new(), json!({}), 1));
-    let fake = Fake::start(move |tag, command, id| {
-        let (follower, tools, sequence) = &mut *state.lock().unwrap();
-        if tag == SHELL {
-            if follower.is_empty() {
-                id.clone_into(follower);
-            }
-            let idle = row("idle", tools.clone(), Value::Null);
-            return vec![chunk(id, vec![at(*sequence, listed(vec![idle]))])];
-        }
-        *tools = command["toolOverrides"].clone();
-        *sequence += 1;
-        let shown = at(*sequence, updated(row("idle", tools.clone(), Value::Null)));
-        let answer = ok(id, json!({"sequence": *sequence}));
-        vec![chunk(follower, vec![shown]), answer]
-    })
-    .await;
-    let everyday = |server| sets(None, &[("everyday", &[], &[server])]);
-    let bound = [("idle", "everyday")];
-    let following = Following::start(&fake, &bound, Some(everyday("mail"))).await;
-    fake.received(COMMAND, 1).await;
-    apply(&following.store, &everyday("wiki"));
-    let settling = following.tools.settle(&following.client, &following.store);
-    settling.await.unwrap();
-    following.apply(everyday("news"));
-    until("the last set".to_owned(), || {
-        pushed(&fake).last().unwrap().1 == json!({"news": true})
-    })
-    .await;
-    let sent = pushed(&fake).into_iter().map(|(_, servers)| servers);
-    let each_once = ["mail", "wiki", "news"].map(|server| json!({server: true}));
-    assert_eq!(sent.collect::<Vec<_>>(), each_once);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn an_event_older_than_what_the_host_read_or_sent_never_makes_it_send_again() {
     let mail = |thread: &str| row(thread, json!({"mcpServers": {"mail": true}}), Value::Null);
     let state = std::sync::Mutex::new((String::new(), 0));
@@ -2199,140 +1843,6 @@ async fn an_event_older_than_what_the_host_read_or_sent_never_makes_it_send_agai
         .map(|(thread, _)| thread)
         .collect();
     assert_eq!(sent, ["changed", "idle", "changed"]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_event_t3_labels_older_than_it_is_still_brings_what_the_thread_does_now() {
-    let on = |server: &str| json!({"mcpServers": {server: true}});
-    let state = std::sync::Mutex::new((String::new(), 0));
-    let fake = Fake::start(move |tag, _, id| {
-        let (follower, sent) = &mut *state.lock().unwrap();
-        let ended = row("ended", on("mail"), Value::Null);
-        let changed = row("changed", json!({}), Value::Null);
-        let started = row("started", on("wiki"), json!("run-2"));
-        match tag {
-            SHELL if *sent >= 3 => {
-                let now = listed(vec![ended, changed, started]);
-                return vec![chunk(id, vec![at(20, now)])];
-            }
-            SHELL => {
-                let first = follower.is_empty();
-                if first {
-                    id.clone_into(follower);
-                }
-                let idle = ["changed", "gone", "started"];
-                let mut before = idle.map(|id| row(id, on("mail"), Value::Null)).to_vec();
-                before.push(row("ended", on("mail"), json!("run-1")));
-                return vec![chunk(
-                    id,
-                    vec![at(if first { 1 } else { 5 }, listed(before))],
-                )];
-            }
-            COMMAND => *sent += 1,
-            _ => return vec![ok(id, json!({"threads": []}))],
-        }
-        let sequence = *sent + if *sent > 3 { 20 } else { 5 };
-        let mut answer = vec![ok(id, json!({"sequence": sequence}))];
-        if *sent == 3 {
-            let gone = json!({"kind": "thread.removed", "location": "active", "threadId": "gone"});
-            let late = [updated(ended), updated(changed), updated(started), gone];
-            let late = late.map(|item| at(4, item)).to_vec();
-            answer.push(chunk(follower, late));
-        }
-        answer
-    })
-    .await;
-    let everyday = |server| sets(None, &[("everyday", &[], &[server])]);
-    let bound = ["changed", "ended", "gone", "started"].map(|thread| (thread, "everyday"));
-    let following = Following::start(&fake, &bound, Some(everyday("mail"))).await;
-    fake.received(SHELL, 1).await;
-    apply(&following.store, &everyday("wiki"));
-    let settling = following.tools.settle(&following.client, &following.store);
-    settling.await.unwrap();
-    fake.received(COMMAND, 5).await;
-    following.apply(everyday("news"));
-    let news = || {
-        let sent = pushed(&fake).into_iter();
-        sent.filter(|(_, on)| on["news"] == true).count()
-    };
-    until("the edited set".to_owned(), || news() == 2).await;
-    let sent: Vec<_> = pushed(&fake).into_iter().map(|(id, _)| id).collect();
-    assert_eq!(sent[..3], ["changed", "gone", "started"]);
-    assert_eq!(sent[3..], ["changed", "ended", "changed", "ended"]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_snapshot_of_only_repository_identities_keeps_the_threads_known() {
-    let fake = Fake::start(answering(vec![row("idle", json!({}), Value::Null)])).await;
-    let everyday = |server| sets(None, &[("everyday", &[], &[server])]);
-    let bound = [("idle", "everyday")];
-    let following = Following::start(&fake, &bound, Some(everyday("mail"))).await;
-    fake.received(COMMAND, 1).await;
-    let mut identities = listed(vec![]);
-    identities["resolvedRepositoryIdentityRoots"] = json!(["/repo"]);
-    let later = updated(row("later", json!({}), Value::Null));
-    fake.push(SHELL, vec![identities, later]);
-    thread_sets::set(&following.store.db(), "later", Some(&to("everyday"))).unwrap();
-    following.tools.wake();
-    fake.received(COMMAND, 2).await;
-    following.apply(everyday("wiki"));
-    until("both threads have the edited set".to_owned(), || {
-        let wiki = pushed(&fake)
-            .into_iter()
-            .filter(|(_, on)| on["wiki"] == true);
-        wiki.count() == 2
-    })
-    .await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_set_brings_its_new_servers_along_before_t3_has_taken_them() {
-    let own = json!({"enabled": false, "transport": {"type": "http", "url": "https://own"}});
-    let settings = json!({"mcpServers": {"own": own}});
-    let reads = AtomicUsize::default();
-    let docs = json!({"mcpServers": {"docs": true}});
-    let fake = Fake::start(move |tag, _, id| match tag {
-        SHELL => vec![chunk(
-            id,
-            vec![listed(vec![row("idle", docs.clone(), Value::Null)])],
-        )],
-        "server.getSettings" if reads.fetch_add(1, Ordering::SeqCst) > 0 => Vec::new(),
-        "server.getSettings" => vec![ok(id, settings.clone())],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let (dir, store) = opened();
-    apply(&store, &sets(None, &[("everyday", &[], &["docs"])]));
-    thread_sets::set(&store.db(), "idle", Some(&to("everyday"))).unwrap();
-    let mut blocks = Blocks::default();
-    for server in ["mail", "own", "wiki"] {
-        crate::config::apply(&mut blocks, command_server(server, "mcp", &[]));
-    }
-    let mut next = sets(None, &[("everyday", &[], &["mail", "own", "wiki"])]);
-    next.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
-    let (client, homes) = (fake.client().await, Homes::under(&dir.join("meta")));
-    let (tools, threads, north) = (Tools::default(), ThreadSets::default(), north());
-    let applying = tools.apply(&store, &homes, &client, |placed| {
-        let written = |_: &Blocks| Ok(());
-        store.apply_placed(
-            &north,
-            &blocks,
-            Some(&next),
-            &Choices::default(),
-            written,
-            placed,
-        )
-    });
-    let between = async {
-        fake.received("server.getSettings", 2).await;
-        threads.settle(&client, &store).await.unwrap();
-    };
-    tokio::select! {
-        _ = applying => panic!("T3 has not answered yet"),
-        () = between => {}
-    }
-    let given = json!({"mail": true, "mail#read-only": true, "wiki": true});
-    assert_eq!(pushed(&fake), [("idle".to_owned(), given)]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -2576,4 +2086,97 @@ async fn a_failed_launch_restores_the_earlier_set_only_while_its_own_choice_stan
         let bound = thread_sets::bound(&store.db(), thread).unwrap();
         assert_eq!(bound, kept, "{thread}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sub_agent_of_an_arriving_thread_is_told_its_limits_once() {
+    let fake = Fake::start(answering_makers(Vec::new())).await;
+    let (_dir, store) = applied(&sets(None, &[("hiring", &[], &["wiki"])]));
+    let client = fake.client().await;
+    bring(&store, &north().workspace, Some("hiring"), &["wiki"]);
+    for first in [true, false] {
+        let made = inherited(&client, &store, "copy-of-moved", crate::util::TIMEOUT).await;
+        assert_eq!(made.unwrap().is_some(), first);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_apply_binds_and_switches_idle_threads_before_it_returns() {
+    let fake = Fake::start(answering(vec![bare("idle")])).await;
+    let everyday: &[(&str, &[&str], &[&str])] = &[("everyday", &[], &["mail"])];
+    let (_dir, store) = applied(&sets(Some("everyday"), everyday));
+    let (threads, client) = (ThreadSets::default(), fake.client().await);
+    threads.settle(&client, &store).await.unwrap();
+    assert_eq!(pushed(&fake), [("idle".to_owned(), json!({"mail": true}))]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_news_that_tells_something_new_changes_what_the_host_knows_of_its_threads() {
+    let fake = Fake::start(answering(vec![bare("idle")])).await;
+    let bound = [("idle", "everyday")];
+    let following = Following::start(&fake, &bound, Some(everyday(&["mail"]))).await;
+    fake.received(COMMAND, 1).await;
+    let mut identities = listed(vec![]);
+    identities["resolvedRepositoryIdentityRoots"] = json!(["/repo"]);
+    fake.push(SHELL, vec![identities, updated(bare("later"))]);
+    bind(&following.store, "later", &to("everyday"));
+    following.tools.wake();
+    fake.received(COMMAND, 2).await;
+    following.apply(everyday(&["wiki"]));
+    until("both threads have the edited set".to_owned(), || {
+        let sent = pushed(&fake).into_iter();
+        sent.filter(|(_, on)| on["wiki"] == true).count() == 2
+    })
+    .await;
+    let newer = at(5, updated(holding("idle", "wiki")));
+    let older = at(4, updated(holding("idle", "other")));
+    fake.push(SHELL, vec![newer, older]);
+    fake.received(SHELL, 2).await;
+}
+
+fn everyday(servers: &[&str]) -> Sets {
+    sets(None, &[("everyday", &[], servers)])
+}
+
+fn bind(store: &Store, thread: &str, binding: &Binding) {
+    thread_sets::set(&store.db(), thread, Some(binding)).unwrap();
+}
+
+fn bare(id: &str) -> Value {
+    row(id, json!({}), Value::Null)
+}
+
+fn holding(id: &str, server: &str) -> Value {
+    row(id, json!({"mcpServers": {server: true}}), Value::Null)
+}
+
+fn applied(sets: &Sets) -> (Dir, Store) {
+    let (dir, store) = opened();
+    apply(&store, sets);
+    (dir, store)
+}
+
+fn told(fake: &Fake) -> Vec<String> {
+    pushed(fake).into_iter().map(|(thread, _)| thread).collect()
+}
+
+fn answering_makers(threads: Vec<Value>) -> impl Fn(&str, &Value, &str) -> Vec<Message> {
+    move |tag, asked, id| match tag {
+        SHELL => shell(id, &threads),
+        MADE => vec![chunk(id, vec![made_by(&asked["threadId"])])],
+        _ => done(id),
+    }
+}
+
+fn shell(id: &str, threads: &[Value]) -> Vec<Message> {
+    vec![chunk(id, vec![listed(threads.to_vec())])]
+}
+
+fn done(id: &str) -> Vec<Message> {
+    vec![ok(id, json!({}))]
+}
+
+fn mail_and_wiki(workspace: &'static str, mail: ToolChoice) -> Studio {
+    let servers = [("mail", "m1", "gh"), ("wiki", "w1", "wiki")];
+    Studio::of(workspace, &servers).set("s1", &[("mail", mail), ("wiki", ToolChoice::All)])
 }

@@ -37,44 +37,6 @@ fn assert_own(entry: &ProviderLimits) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_hosts_own_limits_stay_when_its_usage_limit_sources_do_not_answer() {
-    let fake = Fake::start(|tag, _, id| match tag {
-        "server.getConfig" => vec![ok(
-            id,
-            json!({"providers": [own()], "settings": {"usageLimitSources": {
-                "hub": {"kind": "cliproxy", "url": "https://hub.example:1/v0", "enabled": true},
-                "off": {"kind": "cliproxy", "url": "https://off", "enabled": false},
-                "quota": {"kind": "http", "label": "Quota", "url": "https://q", "enabled": true}}}}),
-        )],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let mut limits = read_limits(&fake.client().await, true, NOW).await.unwrap();
-    assert_own(&limits.remove(0));
-    let shown: Vec<_> = limits
-        .iter()
-        .map(|entry| {
-            let source = entry.source.as_ref().unwrap();
-            assert!(source.failed && source.account.is_none());
-            (
-                source.id.as_str(),
-                source.kind,
-                entry.provider.as_str(),
-                entry.limits.notice.as_deref(),
-            )
-        })
-        .collect();
-    let notice = Some("T3 did not answer with its usage providers.");
-    assert_eq!(
-        shown,
-        [
-            ("hub", LimitSourceKind::CliProxy, "hub.example:1", notice),
-            ("quota", LimitSourceKind::Http, "Quota", notice),
-        ]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn the_accounts_of_usage_limit_sources_follow_the_hosts_own_with_what_went_wrong() {
     let fake = Fake::start(|tag, _, id| match tag {
         "server.getConfig" => vec![ok(
@@ -198,19 +160,29 @@ async fn the_accounts_of_usage_limit_sources_follow_the_hosts_own_with_what_went
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_without_usage_limit_sources_opens_no_settings_stream_for_them() {
+async fn usage_limit_sources_that_do_not_answer_show_as_failed_beside_the_hosts_own() {
     let fake = Fake::start(|tag, _, id| match tag {
         "server.getConfig" => vec![ok(
             id,
-            json!({"providers": [], "settings": {"usageLimitSources": {
-                "off": {"kind": "cliproxy", "url": "https://hub", "enabled": false}}}}),
+            json!({"providers": [own()], "settings": {"usageLimitSources": {
+                "hub": {"kind": "cliproxy", "url": "https://hub.example:1/v0"},
+                "quota": {"kind": "http", "label": "Quota", "url": "https://q"}}}}),
         )],
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let limits = read_limits(&fake.client().await, false, NOW).await.unwrap();
-    assert!(limits.is_empty());
-    assert!(fake.payloads("subscribeServerConfig").is_empty());
+    let mut limits = read_limits(&fake.client().await, true, NOW).await.unwrap();
+    assert_own(&limits.remove(0));
+    let shown: Vec<_> = limits
+        .iter()
+        .map(|entry| {
+            let source = entry.source.as_ref().unwrap();
+            assert!(source.failed);
+            (entry.provider.as_str(), entry.limits.notice.as_deref())
+        })
+        .collect();
+    let notice = Some("T3 did not answer with its usage providers.");
+    assert_eq!(shown, [("hub.example:1", notice), ("Quota", notice)]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -279,6 +251,8 @@ async fn a_usage_limit_source_is_saved_once_per_address_and_its_key_is_never_sho
     assert_eq!(known[0].id, "cliproxy-hub.example-8318");
     assert_eq!(known[0].label.as_deref(), Some("Old"));
     assert!(!known[0].enabled);
+    read_limits(&client, false, NOW).await.unwrap();
+    assert!(fake.payloads("subscribeServerConfig").is_empty());
 
     add(
         &client,

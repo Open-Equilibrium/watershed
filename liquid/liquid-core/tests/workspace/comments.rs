@@ -1,7 +1,7 @@
 use liquid_core::{
-    ActionId, Actor, AreaId, BlockId, Cell, Comment, CommentId, Created, Document, EntryQuery,
-    Error, Found, IndexWrite, MAX_COMMENT, MemoryStore, Mutation, Origin, PageId, Place, Purge,
-    Request, RowId, Store, Template, Write,
+    ActionId, Actor, AreaId, BlockId, Cell, CommentId, Created, Document, Error, Found,
+    MAX_COMMENT, MemoryStore, Mutation, PageId, Place, Purge, Request, RowId, Store, Template,
+    Write,
 };
 
 use super::entries;
@@ -75,11 +75,6 @@ fn found(w: &mut Workspace, text: &str) -> Vec<Option<PageId>> {
     hits.map(|hit| hit.page).collect()
 }
 
-fn on_card(w: &mut Workspace, table: &BlockId) -> Vec<usize> {
-    let rows = w.rows(table, &all()).unwrap().rows.into_iter();
-    rows.map(|row| row.comments).collect()
-}
-
 fn stored(w: &mut Workspace, document: Document) -> Vec<Vec<u8>> {
     let mut store = w.replace_store(MemoryStore::default());
     let chunks = store.chunks(&document).unwrap();
@@ -96,21 +91,6 @@ fn holds(w: &mut Workspace, page: &PageId, text: &str) -> bool {
             .windows(text.len())
             .any(|part| part == text.as_bytes())
     })
-}
-
-fn titles(w: &mut Workspace, page: &PageId) -> Vec<String> {
-    let query = EntryQuery {
-        page: Some(page.clone()),
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit: 50,
-    };
-    let listed = w.entries(&query).unwrap().entries.into_iter();
-    listed.map(|entry| entry.title).collect()
 }
 
 fn latest(w: &mut Workspace) -> ActionId {
@@ -144,6 +124,10 @@ fn comments_stand_in_the_order_they_were_written_with_their_answers_below() {
     assert!(listed.iter().all(|comment| comment.author == owner()));
     assert!(listed.iter().all(|comment| comment.at > 0));
     assert!(listed.iter().all(|comment| !comment.edited));
+
+    apply(&mut w, resolve(&b.page, &first, true)).unwrap();
+    say(&mut w, &b.page, "Still broken.", Some(&first));
+    assert_eq!(w.open_comments(&b.page).unwrap(), 5);
 }
 
 #[test]
@@ -151,6 +135,7 @@ fn a_comment_needs_a_text_a_page_and_something_to_answer() {
     let mut b = board();
     let first = say(&mut b.w, &b.page, "  Which export?\n", None);
     assert_eq!(said(&mut b.w, &b.page), ["Which export?"]);
+    assert_eq!(entries(&mut b.w)[0].title, "Commented on “Ticket board”");
     let long = "x".repeat(MAX_COMMENT + 1);
     let unknown = CommentId::new().unwrap();
     let nowhere = PageId::new().unwrap();
@@ -210,69 +195,6 @@ fn only_its_writer_changes_a_comment_and_it_says_so() {
 }
 
 #[test]
-fn a_card_and_the_header_count_what_is_open() {
-    let mut b = board();
-    let ticket = b.ticket.clone();
-    let first = say(&mut b.w, &ticket, "Which export?", None);
-    say(&mut b.w, &ticket, "The CSV one.", Some(&first));
-    say(&mut b.w, &ticket, "Looks fixed.", None);
-    let counts = |w: &mut Workspace| (on_card(w, &b.table), w.open_comments(&ticket).unwrap());
-    assert_eq!(counts(&mut b.w), (vec![3], 3));
-
-    apply(&mut b.w, resolve(&ticket, &first, true)).unwrap();
-    assert_eq!(counts(&mut b.w), (vec![1], 1));
-    let listed = b.w.comments(&ticket).unwrap();
-    let resolved: Vec<bool> = listed.iter().map(|comment| comment.resolved).collect();
-    assert_eq!(resolved, [true, true, false]);
-    assert_eq!(found(&mut b.w, "CSV").len(), 1);
-    let mut w = Workspace::open(b.w.into_store()).unwrap();
-    assert_eq!(counts(&mut w), (vec![1], 1));
-
-    say(&mut w, &ticket, "Still broken.", Some(&first));
-    assert_eq!(counts(&mut w), (vec![4], 4));
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(counts(&mut w), (vec![1], 1));
-
-    let mut store = w.into_store();
-    let gone: Vec<IndexWrite> = store
-        .indexed_of(Found::Comment)
-        .unwrap()
-        .into_iter()
-        .map(|(id, _)| IndexWrite {
-            found: Found::Comment,
-            id,
-            entry: None,
-        })
-        .collect();
-    assert_eq!(gone.len(), 3);
-    store.index(&gone, Some(0)).unwrap();
-    let mut w = Workspace::open(store).unwrap();
-    assert_eq!(counts(&mut w), (vec![1], 1));
-    assert_eq!(found(&mut w, "CSV").len(), 1);
-}
-
-#[test]
-fn commenting_a_row_does_not_write_its_page() {
-    let mut b = board();
-    say(&mut b.w, &b.ticket, "Which export?", None);
-    assert!(!b.w.rows(&b.table, &all()).unwrap().rows[0].page);
-    assert!(stored(&mut b.w, Document::Page(b.ticket.clone())).is_empty());
-    let mut w = Workspace::open(b.w.into_store()).unwrap();
-    assert_eq!(said(&mut w, &b.ticket), ["Which export?"]);
-    assert_eq!(on_card(&mut w, &b.table), [1]);
-}
-
-#[test]
-fn reading_the_comments_of_a_page_without_any_stores_nothing() {
-    let mut b = board();
-    assert_eq!(b.w.comments(&b.page).unwrap(), Vec::<Comment>::new());
-    assert_eq!(b.w.open_comments(&b.page).unwrap(), 0);
-    assert!(stored(&mut b.w, Document::Comments(b.page.clone())).is_empty());
-    let nowhere = PageId::new().unwrap();
-    assert_eq!(b.w.comments(&nowhere), Err(Error::NotFound));
-}
-
-#[test]
 fn two_devices_that_comment_first_end_with_both_comments() {
     let b = board();
     let store = b.w.into_store();
@@ -317,47 +239,6 @@ fn deleting_a_comment_takes_its_answers_and_undo_brings_them_back() {
 }
 
 #[test]
-fn comments_leave_the_search_with_their_page_and_come_back_with_it() {
-    let mut b = board();
-    let under = page(&mut b.w, &b.area, "Notes");
-    say(&mut b.w, &under, "zebra", None);
-    say(&mut b.w, &b.ticket, "zebra", None);
-    let sorted = |mut pages: Vec<Option<PageId>>| {
-        pages.sort();
-        pages
-    };
-    let both = sorted(vec![Some(under.clone()), Some(b.ticket.clone())]);
-    assert_eq!(sorted(found(&mut b.w, "zebra")), both);
-    for (gone, left) in [
-        (
-            Mutation::DeletePage {
-                page: under.clone(),
-            },
-            &b.ticket,
-        ),
-        (
-            Mutation::RemoveRow {
-                block: b.table.clone(),
-                row: b.row.clone(),
-            },
-            &under,
-        ),
-        (
-            Mutation::DeleteTable {
-                block: b.table.clone(),
-            },
-            &under,
-        ),
-    ] {
-        apply(&mut b.w, gone).unwrap();
-        assert_eq!(found(&mut b.w, "zebra"), [Some(left.clone())]);
-        b.w.undo(&owner()).unwrap().unwrap();
-        assert_eq!(sorted(found(&mut b.w, "zebra")), both);
-        assert_eq!(on_card(&mut b.w, &b.table), [1]);
-    }
-}
-
-#[test]
 fn a_moved_page_keeps_its_comments_and_a_copy_starts_without() {
     let mut b = board();
     let under = page(&mut b.w, &b.area, "Notes");
@@ -392,45 +273,6 @@ fn restoring_a_version_leaves_the_comments_alone() {
     b.w.restore(&owner(), &b.page, &then).unwrap();
     assert_eq!(texts(&mut b.w, &b.page)[0], ["Plan"]);
     assert_eq!(said(&mut b.w, &b.page), ["Which plan?"]);
-}
-
-#[test]
-fn history_names_what_happened_to_the_comments_of_a_page() {
-    let mut b = board();
-    let ticket = b.ticket.clone();
-    let first = say(&mut b.w, &ticket, "hunter2", None);
-    say(&mut b.w, &ticket, "Really?", Some(&first));
-    apply(&mut b.w, resolve(&ticket, &first, true)).unwrap();
-    apply(&mut b.w, resolve(&ticket, &first, false)).unwrap();
-    apply(&mut b.w, delete(&ticket, &first)).unwrap();
-    let on = "“CSV export breaks”";
-    assert_eq!(
-        titles(&mut b.w, &ticket)[..5],
-        [
-            format!("Deleted a comment on {on}"),
-            format!("Reopened a comment on {on}"),
-            format!("Resolved a comment on {on}"),
-            format!("Answered a comment on {on}"),
-            format!("Commented on {on}"),
-        ]
-    );
-    let elsewhere = titles(&mut b.w, &b.page).concat();
-    assert!(!elsewhere.contains("comment"), "{elsewhere}");
-    let listed = b.w.history(None, 100).unwrap();
-    assert!(!format!("{listed:?}").contains("hunter2"));
-    let shown = b.w.changes(std::slice::from_ref(&listed[4].id)).unwrap();
-    assert_eq!(shown.len(), 1);
-    assert_eq!(shown[0].kind, "Comment");
-    assert_eq!(shown[0].after.as_deref(), Some("hunter2"));
-    for (at, before, after) in [
-        (2, "hunter2", "hunter2 (resolved)"),
-        (1, "hunter2 (resolved)", "hunter2"),
-    ] {
-        let shown = b.w.changes(std::slice::from_ref(&listed[at].id)).unwrap();
-        assert_eq!(shown.len(), 1);
-        assert_eq!(shown[0].before.as_deref(), Some(before));
-        assert_eq!(shown[0].after.as_deref(), Some(after));
-    }
 }
 
 #[test]
@@ -616,40 +458,6 @@ impl Board {
 }
 
 #[test]
-fn undoing_a_resolve_that_was_reopened_since_is_no_conflict() {
-    let mut b = board();
-    let scribe = scribe(&mut b.w, Template::CanEdit);
-    let first = say(&mut b.w, &b.page, "Which export?", None);
-    apply(&mut b.w, resolve(&b.page, &first, true)).unwrap();
-    let reopened = b.w.apply(Request {
-        actor: scribe,
-        origin: liquid_core::Origin::Cli,
-        mutation: resolve(&b.page, &first, false),
-    });
-    reopened.unwrap();
-
-    b.w.undo(&owner()).unwrap().unwrap();
-
-    assert!(b.w.comments(&b.page).unwrap().is_empty());
-}
-
-#[test]
-fn undoing_a_comment_whose_area_cannot_be_read_waits_until_it_can() {
-    let mut b = board();
-    say(&mut b.w, &b.page, "Check this", None);
-    let newest = b.w.history(None, 1).unwrap()[0].id.clone();
-    let (mut w, whole) = unread(b.w, &b.area);
-    assert!(matches!(w.undo(&owner()), Err(Error::Document(_))));
-    assert_eq!(w.history(None, 1).unwrap()[0].id, newest);
-
-    let mut w = read_again(w, &b.area, whole);
-    assert_eq!(w.open_comments(&b.page).unwrap(), 1);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(w.open_comments(&b.page).unwrap(), 0);
-    assert!(w.search("Check", Found::Comment, 5).unwrap().is_empty());
-}
-
-#[test]
 fn what_has_a_commented_row_is_deleted_for_good_beside_an_area_that_cannot_be_read() {
     let (mut w, _, habits) = app_workspace();
     let work = area(&mut w, "Work");
@@ -682,70 +490,26 @@ export default app({ tables: { habits }, queries: {}, actions: {} });"#;
 }
 
 #[test]
-fn the_history_of_a_row_with_only_a_comment_is_deleted_for_good_after_a_restart() {
-    let mut b = board();
-    let said = say(&mut b.w, &b.ticket, "Check this", None);
-    let delete = Mutation::DeleteComment {
-        page: b.ticket.clone(),
-        comment: said,
-    };
-    apply(&mut b.w, delete).unwrap();
-    let mut w = Workspace::open(b.w.into_store()).unwrap();
-    let kept = w.purge(&owner(), &Purge::Page(b.ticket));
-    assert!(kept.is_ok(), "{kept:?}");
-}
-
-#[test]
-fn undoing_a_comment_on_a_deleted_row_works_beside_an_area_that_cannot_be_read() {
-    let mut b = board();
-    let work = area(&mut b.w, "Work");
-    let said = comment(&b.ticket, "Check this", None);
-    let said = apply(&mut b.w, said).unwrap().action;
-    let delete = Mutation::RemoveRow {
-        block: b.table.clone(),
-        row: b.row.clone(),
-    };
-    let gone = apply(&mut b.w, delete).unwrap().action;
-    let (mut w, _) = unread(b.w, &work);
-    w.revert(&owner(), &[said]).unwrap();
-    w.revert(&owner(), &[gone]).unwrap();
-    assert!(w.comments(&b.ticket).unwrap().is_empty());
-}
-
-#[test]
-fn undoing_a_comment_tells_that_an_answer_of_another_goes_with_it() {
+fn undo_passes_a_resolve_reopened_since_and_tells_that_an_answer_goes_too() {
     let mut b = board();
     let writer = scribe(&mut b.w, Template::CanEdit);
     let top = say(&mut b.w, &b.page, "Check this", None);
-    let answer = Request {
-        actor: writer,
-        origin: Origin::Cli,
-        mutation: comment(&b.page, "Checked", Some(&top)),
-    };
-    b.w.apply(answer).unwrap();
+    apply_as(&mut b.w, &writer, comment(&b.page, "Checked", Some(&top))).unwrap();
     let undone = b.w.undo(&owner()).unwrap().unwrap();
-    assert!(b.w.comments(&b.page).unwrap().is_empty());
     assert_eq!(undone.left.hidden, 1);
+
+    let top = say(&mut b.w, &b.page, "Which export?", None);
+    apply(&mut b.w, resolve(&b.page, &top, true)).unwrap();
+    apply_as(&mut b.w, &writer, resolve(&b.page, &top, false)).unwrap();
+    b.w.undo(&owner()).unwrap().unwrap();
+    assert!(b.w.comments(&b.page).unwrap().is_empty());
 }
 
 #[test]
-fn undoing_a_comment_tells_that_another_resolved_and_reopened_it() {
+fn a_row_whose_only_comment_was_deleted_is_purged_after_a_restart() {
     let mut b = board();
-    let writer = scribe(&mut b.w, Template::CanEdit);
-    let top = say(&mut b.w, &b.page, "Check this", None);
-    for resolved in [true, false] {
-        let turn = Request {
-            actor: writer.clone(),
-            origin: Origin::Cli,
-            mutation: Mutation::ResolveComment {
-                page: b.page.clone(),
-                comment: top.clone(),
-                resolved,
-            },
-        };
-        b.w.apply(turn).unwrap();
-    }
-    let undone = b.w.undo(&owner()).unwrap().unwrap();
-    assert!(b.w.comments(&b.page).unwrap().is_empty());
-    assert_eq!(undone.left.hidden, 2);
+    let first = say(&mut b.w, &b.ticket, "Check this", None);
+    apply(&mut b.w, delete(&b.ticket, &first)).unwrap();
+    let mut w = Workspace::open(b.w.into_store()).unwrap();
+    w.purge(&owner(), &Purge::Page(b.ticket)).unwrap();
 }

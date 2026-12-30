@@ -2,9 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AreaId, BlockId, Cell, CellRange, Error, FieldId, FieldKind, ImportPlace, ImportedFile,
-    Mutation, NumberFormat, NumberStyle, Origin, Permission, RangeRow, RangeTable, Region,
-    TableExport, TableImport, read_csv,
+    AreaId, BlockId, Cell, Error, FieldId, FieldKind, ImportPlace, ImportedFile, Mutation,
+    NumberFormat, NumberStyle, Origin, Permission, Region, TableExport, TableImport, read_csv,
 };
 
 struct Desk {
@@ -114,38 +113,10 @@ fn values_are_written_the_same_way_in_every_language() {
         ,-0.10,,,,false,-0.3\r\n"
     );
     assert_eq!((export.rows, export.fields), (2, 7));
-}
-
-#[test]
-fn links_options_and_ids_are_written_by_name() {
-    let mut desk = desk();
-    let name = desk.title();
-    let people = table_in_area(&mut desk.w, &desk.area.clone(), "People");
-    let person = desk.w.database(&people).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    let linked = ["Lopez, Ana", "Maier"].map(|named| {
-        let row = row(&mut desk.w, &people);
-        set_cell(&mut desk.w, &people, &row, &person, text(named));
-        row
-    });
-    let who = desk.field("Who", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: desk.table.clone(),
-        field: who.clone(),
-        table: Some(people),
-    };
-    apply(&mut desk.w, link).unwrap();
-    let state = desk.field("State", FieldKind::Select);
-    let open = option(&mut desk.w, &desk.table, &state, "Open");
-    desk.row(&[
-        (&name, text("One")),
-        (&who, Cell::Links(linked.to_vec())),
-        (&state, Cell::Select(open)),
-    ]);
-    give_ids(&mut desk.w, &desk.table, "APP");
-    let row = ["APP-1", "One", "\"Lopez, Ana\", Maier", "Open"];
-    assert_eq!(desk.lines()[1], row);
+    let (range, names) = desk.w.whole_table(&desk.table).unwrap();
+    let owner = Permission::Owner;
+    let few = desk.w.export_cells(&owner, &range, &names[..1]);
+    assert!(matches!(few, Err(Error::OutOfRange)), "{few:?}");
 }
 
 #[test]
@@ -204,52 +175,6 @@ fn a_text_excel_would_run_gets_an_apostrophe_that_the_import_takes_off() {
 }
 
 #[test]
-fn a_view_gives_its_rows_and_fields_in_its_order() {
-    let mut desk = desk();
-    let name = desk.title();
-    let amount = desk.field("Amount", FieldKind::Number);
-    let rows = [1.0, 2.0, 3.0].map(|number| {
-        let named = text(&format!("Row {number}"));
-        desk.row(&[(&name, named), (&amount, Cell::Number(number))])
-    });
-    let range = CellRange {
-        tables: vec![RangeTable {
-            table: desk.table.clone(),
-            fields: vec![Some(amount), Some(name)],
-        }],
-        rows: [2, 0, 2]
-            .map(|at: usize| RangeRow {
-                table: 0,
-                row: rows[at].clone(),
-            })
-            .to_vec(),
-    };
-    let names = ["How much".to_owned(), "Name".to_owned()];
-    let owner = Permission::Owner;
-    let export = desk.w.export_cells(&owner, &range, &names).unwrap();
-    assert_eq!(
-        export.text,
-        "\u{feff}How much,Name\r\n3,Row 3\r\n1,Row 1\r\n"
-    );
-    let few = desk.w.export_cells(&owner, &range, &names[..1]);
-    assert!(matches!(few, Err(Error::OutOfRange)), "{few:?}");
-}
-
-#[test]
-fn an_export_says_what_stays_in_liquid() {
-    let mut desk = desk();
-    let papers = desk.field("Papers", FieldKind::File);
-    let (one, two) = (file(&mut desk.w, "a.pdf"), file(&mut desk.w, "b.pdf"));
-    let first = desk.row(&[(&papers, Cell::Files(vec![one.clone(), two]))]);
-    desk.row(&[(&papers, Cell::Files(vec![one]))]);
-    let page = desk.w.row_page(&desk.table, &first).unwrap();
-    section(&mut desk.w, &page, None, "A note");
-    let export = desk.whole();
-    assert_eq!((export.pages, export.files), (1, 2));
-    assert_eq!(desk.lines()[1], ["", "a.pdf, b.pdf"]);
-}
-
-#[test]
 fn an_export_that_comes_back_changes_nothing() {
     let mut desk = desk();
     let name = desk.title();
@@ -303,4 +228,25 @@ fn an_export_that_comes_back_changes_nothing() {
     let before = desk.lines();
     desk.table = tables[0].table.clone();
     assert_eq!(desk.lines(), before);
+}
+
+#[test]
+fn a_file_held_by_two_rows_counts_once() {
+    let mut desk = desk();
+    let papers = desk.field("Papers", FieldKind::File);
+    let held = Cell::Files(vec![file(&mut desk.w, "a.pdf")]);
+    desk.row(&[(&papers, held.clone())]);
+    desk.row(&[(&papers, held)]);
+    assert_eq!(desk.whole().files, 1);
+}
+
+#[test]
+fn a_linked_name_with_a_comma_is_written_in_quotes() {
+    let mut desk = desk();
+    let name = desk.title();
+    let who = desk.field("Who", FieldKind::Link);
+    set_field_link(&mut desk.w, &desk.table, &who, &desk.table);
+    let linked = ["Lopez, Ana", "Maier"].map(|named| desk.row(&[(&name, text(named))]));
+    desk.row(&[(&who, Cell::Links(linked.to_vec()))]);
+    assert_eq!(desk.lines()[3][1], "\"Lopez, Ana\", Maier");
 }

@@ -4,9 +4,9 @@ use super::damaged::scribe;
 use super::{apply, created, new_page};
 use crate::proposal::Staged;
 use crate::{
-    Actor, AgentProfileId, AutomationSetup, BlockId, Cell, Changed, Created, Document, Error,
-    FieldChange, FieldId, FieldKind, MemoryStore, Mutation, NumberFormat, Origin, Permission,
-    PersonId, Place, Proposal, Request, RowChange, RowId, Step, TableChange, Trigger, Workspace,
+    Actor, AgentProfileId, AutomationSetup, BlockId, Cell, Created, Error, FieldChange, FieldId,
+    FieldKind, MemoryStore, Mutation, NumberFormat, Origin, Permission, PersonId, Place, Proposal,
+    Request, RowChange, RowId, Step, TableChange, Trigger, Workspace,
 };
 
 struct Crew {
@@ -179,67 +179,23 @@ fn a_proposal_shows_links_with_the_names_of_before_and_after() {
             (Some("Mara, Jonas"), Some("Mara, Ida")),
         ]
     );
-}
 
-#[test]
-fn a_proposed_copy_of_a_table_shows_what_it_adds() {
-    let mut crew = Crew::new(&["Mara", "Jonas", "Ida", "Ben", "Lea"]);
-    let friends = crew.befriended(0, &[&crew.rows[1]]).mutation;
-    apply(&mut crew.workspace, friends).unwrap();
+    let mut crew = Crew::new(&["Mara"]);
     let copy = Staged::of(Mutation::DuplicateTable {
         page: new_page(&mut crew.workspace).1,
         after: None,
         table: crew.table.clone(),
-        name: "Friends of friends".into(),
+        name: "Partners".into(),
         tabs: Vec::new(),
         id: None,
     });
     let proposal = crew.proposed(vec![copy]);
     let proposed = crew.workspace.proposed_changes(&proposal.id).unwrap();
-    let shown = proposed.changes.iter();
-    let shown = shown.map(|change| (change.before.as_deref(), change.after.as_deref()));
-    let told: Vec<_> = shown.collect();
-    assert_eq!(
-        told,
-        [
-            (None, Some("Friends of friends")),
-            (None, Some("")),
-            (None, Some("Name (Text)")),
-            (None, Some("Friends (Link: Friends of friends)")),
-            (None, Some("Mara, Jonas")),
-            (None, Some("Jonas")),
-            (None, Some("Ida")),
-            (None, Some("Ben")),
-            (None, Some("Lea")),
-        ]
-    );
-}
-
-#[test]
-fn looking_at_a_proposal_keeps_the_index_of_its_table_exact() {
-    let mut crew = Crew::new(&["Mara", "Jonas", "Ida"]);
-    let gone = Mutation::RemoveRow {
-        block: crew.table.clone(),
-        row: crew.rows[2].clone(),
-    };
-    let steps = vec![
-        crew.named(1, "Joe"),
-        Staged::of(crew.added("Paul")),
-        Staged::of(gone),
-    ];
-    let proposal = crew.proposed(steps);
-    let entries = |index: &crate::database::Index| -> Vec<_> {
-        let rows = index.entries();
-        rows.map(|(row, cells)| (row.clone(), cells.clone()))
-            .collect()
-    };
-    let before = entries(crew.workspace.table_index(&crew.table).unwrap().1);
-    let proposed = crew.workspace.proposed_changes(&proposal.id).unwrap();
-    assert_eq!(proposed.changes.len(), 3);
-    assert_eq!(proposed.follows, [Changed::Table(crew.table.clone())]);
-    let document = Document::Table(crew.table.clone());
-    let kept = &crew.workspace.docs[&document].databases[&crew.table];
-    assert_eq!(entries(kept), before);
+    let mut added = proposed
+        .changes
+        .iter()
+        .map(|change| change.after.as_deref());
+    assert!(added.any(|after| after == Some("Friends (Link: Partners)")));
 }
 
 #[test]

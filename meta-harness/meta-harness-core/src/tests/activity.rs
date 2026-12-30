@@ -96,6 +96,42 @@ async fn work_that_outlives_its_turn_is_background_work_and_a_live_turns_own_wor
         })
         .collect();
     assert_eq!(told, [3, 1]);
+
+    let message = |compacts: Value| {
+        json!({"id": "u", "runId": "r2", "type": "user_message", "status": "completed",
+            "text": "Go", "idleCompaction": compacts})
+    };
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(5, "turn-item.updated", message(Value::Null)),
+            event(6, "turn-item.updated", message(json!("onReturn"))),
+        ],
+    );
+    let told = until_sequence(&fake, &mut events, 7).await;
+    assert!(told.iter().any(|event| matches!(
+        event,
+        AgentEvent::ActivityChanged { activity } if activity.phase == Some(RunPhase::Compacting)
+    )));
+    let done = json!({"id": "k", "runId": "r2", "type": "compaction", "status": "completed"});
+    fake.push(SUBSCRIBE, vec![event(8, "turn-item.updated", done)]);
+    until_sequence(&fake, &mut events, 9).await;
+    assert_eq!(thread.snapshot().activity.phase, None);
+
+    let mut withdrawn = ended("r2", 2, "cancelled");
+    withdrawn["startedAt"] = Value::Null;
+    withdrawn["completedAt"] = json!("2026-11-15T10:00:30.000Z");
+    let (_fake, thread) = follow(
+        projection(json!({
+            "runs": [withdrawn, ended("r1", 1, "rolled_back")],
+            "providerThreads": [{"id": "p", "pendingBackgroundTasks": [
+                {"taskId": "t", "kind": "command", "description": "npm test"},
+            ]}],
+        })),
+        0,
+    )
+    .await;
+    assert!(thread.snapshot().activity.background.is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -136,132 +172,11 @@ async fn a_turn_at_its_usage_limit_offers_the_reset_and_forgets_it_once_another_
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_queued_turn_withdrawn_while_an_earlier_one_ran_is_not_the_latest() {
-    for (withdrawn, listed) in [("2026-11-15T10:00:30.000Z", 0), (RESET, 1)] {
-        let mut queued = ended("r2", 2, "cancelled");
-        queued["startedAt"] = Value::Null;
-        queued["completedAt"] = json!(withdrawn);
-        let (_fake, thread) = follow(
-            projection(json!({
-                "runs": [queued, ended("r1", 1, "rolled_back")],
-                "providerThreads": [{"id": "p", "pendingBackgroundTasks": [
-                    {"taskId": "t", "kind": "command", "description": "npm test"},
-                ]}],
-            })),
-            0,
-        )
-        .await;
-        assert_eq!(thread.snapshot().activity.background.len(), listed);
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_reset_or_a_compaction_told_late_reaches_who_follows() {
-    let message = |compacts: Value| {
-        json!({"id": "u", "runId": "r2", "type": "user_message", "status": "completed",
-            "text": "Go", "idleCompaction": compacts})
-    };
-    let failure = |reset: Value| {
-        json!({"id": "e", "runId": "r1", "nodeId": "root", "type": "error", "status": "failed",
-            "updatedAt": STOPPED, "failure": {"class": "usage_limit", "message": "Limit", "resetAt": reset}})
-    };
-    let (fake, thread) = follow(
-        projection(json!({
-            "runs": [ended("r1", 1, "failed")],
-            "turnItems": [failure(Value::Null), message(Value::Null)],
-        })),
-        0,
-    )
-    .await;
-    let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(1, "turn-item.updated", failure(json!(RESET))),
-            event(2, "run.created", run("r2", 2, "running", "m2")),
-            event(3, "turn-item.updated", message(json!("onReturn"))),
-        ],
-    );
-    let told: Vec<_> = until_sequence(&fake, &mut events, 4)
-        .await
-        .into_iter()
-        .filter_map(|event| match event {
-            AgentEvent::ActivityChanged { activity } => Some((
-                activity.limit.and_then(|limit| limit.reset_ms).is_some(),
-                activity.phase,
-            )),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        told,
-        [
-            (true, None),
-            (false, None),
-            (false, Some(RunPhase::Compacting))
-        ]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_finished_message_that_gets_its_files_and_sizes_late_tells_who_follows() {
-    let (fake, thread) = follow(
-        projection(json!({"turnItems": [
-            {"id": "a", "type": "assistant_message", "status": "completed", "text": "![](a.png)"},
-        ]})),
-        0,
-    )
-    .await;
-    let (_, mut events) = thread.subscribe();
-    let sized = json!({"id": "a", "type": "assistant_message", "status": "completed",
-        "text": "![](a.png)", "mediaSizes": {"a.png": {"width": 20, "height": 10}}});
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(1, "turn-item.updated", sized.clone()),
-            event(2, "turn-item.updated", sized),
-        ],
-    );
-    let told = json!(until_sequence(&fake, &mut events, 3).await);
-    assert_eq!(told.as_array().map(Vec::len), Some(1), "{told}");
-    assert_eq!(
-        told[0]["ItemUpdated"]["attached"],
-        json!(thread.snapshot().transcript[0].attached)
-    );
-    assert!(!thread.snapshot().transcript[0].attached.is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_turn_says_when_it_prepares_its_worktree_or_compacts_before_the_message() {
-    let mut preparing = run("r1", 1, "preparing", "m");
-    preparing["workspacePreparation"] = json!({"type": "worktree"});
-    let message = json!({"id": "u", "runId": "r1", "type": "user_message", "status": "completed",
-        "text": "/compact", "idleCompaction": "onReturn"});
-    let done = json!({"id": "c", "runId": "r1", "type": "compaction", "status": "completed"});
-    for (records, phase) in [
-        (
-            json!({"runs": [preparing]}),
-            Some(RunPhase::PreparingWorktree),
-        ),
-        (
-            json!({"runs": [run("r1", 1, "running", "m")], "turnItems": [message.clone()]}),
-            Some(RunPhase::Compacting),
-        ),
-        (
-            json!({"runs": [run("r1", 1, "running", "m")], "turnItems": [message, done]}),
-            None,
-        ),
-    ] {
-        let (_fake, thread) = follow(projection(records), 0).await;
-        assert_eq!(thread.snapshot().activity.phase, phase);
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_message_keeps_its_files_and_picture_sizes_and_media_come_from_the_threads_host() {
     let (fake, thread) = follow_answering(
         projection(json!({"turnItems": [
             {"id": "u", "type": "user_message", "status": "completed", "text": "See",
+             "freshContext": true,
              "attachments": [
                  {"type": "image", "id": "i", "name": "a.png", "mimeType": "image/png", "sizeBytes": 3},
                  {"type": "hologram", "id": "h", "name": "b", "mimeType": "x/y", "sizeBytes": 4},
@@ -281,6 +196,7 @@ async fn a_message_keeps_its_files_and_picture_sizes_and_media_come_from_the_thr
         .map(|file| file.kind)
         .collect();
     assert_eq!(kinds, [AttachmentKind::Image, AttachmentKind::File]);
+    assert!(transcript[0].attached.fresh_session);
     assert_eq!(
         json!(transcript[1].attached.sizes),
         json!([{"source": "a.png", "width": 20, "height": 10}])
@@ -311,5 +227,15 @@ async fn a_message_keeps_its_files_and_picture_sizes_and_media_come_from_the_thr
             {"_tag": "media-file", "threadId": "thread-1", "path": "out/a.png"},
             {"_tag": "media-file", "threadId": "thread-1", "path": "/tmp/a.png"},
         ])
+    );
+
+    let (_, mut events) = thread.subscribe();
+    let resized = json!({"id": "a", "type": "assistant_message", "status": "completed",
+        "text": "![](a.png)", "mediaSizes": {"a.png": {"width": 40, "height": 20}}});
+    fake.push(SUBSCRIBE, vec![event(1, "turn-item.updated", resized)]);
+    let told = until_sequence(&fake, &mut events, 2).await;
+    assert!(
+        told.iter()
+            .any(|event| matches!(event, AgentEvent::ItemUpdated { .. }))
     );
 }

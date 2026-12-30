@@ -120,9 +120,8 @@ fn an_apostrophe_that_only_keeps_excel_from_running_a_text_goes() {
 
 #[test]
 fn a_long_file_is_counted_whole_but_kept_only_up_to_the_limit() {
-    let text = "a,b\n".repeat(5_000);
-    let file = read_csv(text.as_bytes(), None, 100);
-    assert_eq!((file.total, file.rows.len()), (5_000, 100));
+    let file = read("a,b\n".repeat(5_000));
+    assert_eq!((file.total, file.rows.len()), (5_000, 1_000));
 }
 
 #[test]

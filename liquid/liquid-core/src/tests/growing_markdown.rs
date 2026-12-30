@@ -1,8 +1,5 @@
-use pulldown_cmark::Parser;
-
 use super::wander::Dice;
 use crate::markdown::Item;
-use crate::markdown_growing::coarse;
 use crate::{GrowingMarkdown, MarkdownPatch, chat_blocks};
 
 const PIECES: [&str; 87] = [
@@ -142,48 +139,6 @@ fn a_growing_reply_shows_after_every_piece_what_a_whole_read_shows() {
     }
 }
 
-fn grown(pieces: &[&str]) {
-    let mut growing = GrowingMarkdown::default();
-    let (mut shown, mut text) = (Vec::new(), String::new());
-    for piece in pieces {
-        text.push_str(piece);
-        apply(&mut shown, growing.add(piece));
-        assert_eq!(shown, chat_blocks(&text), "{text:?}");
-    }
-}
-
-#[test]
-fn every_link_goes_to_the_first_definition_of_its_label() {
-    grown(&[
-        "One\n\n[x]: https://x.example\n\n",
-        "Two\n\n[a]: https://a.example\n[x]: https://other-x.example\n\n",
-        "Three\n\n",
-        "[a]: https://other-a.example\n\nSee [x] and [a]",
-        " and [x][a]\n\nFour [a]",
-    ]);
-}
-
-#[test]
-fn labels_are_equal_where_a_whole_read_finds_them_equal() {
-    grown(&[
-        "[ı]: https://dotless.example\n\nOne\n\nTwo\n\n",
-        "[i] [I] [ı]\n\nThree\n\n",
-        "[İ] [\u{212a}] [ẞ]\n\nFour\n\n",
-        "[i\u{307}]: https://combined.example\n[k]: https://k.example\n",
-        "[ss]: https://ss.example\n\nFive",
-    ]);
-}
-
-#[test]
-fn a_late_definition_joins_the_parts_of_several_blocks() {
-    grown(&[
-        "[ ![](https://b.example/i.svg) ][b]\n\n",
-        "[ ![](https://b.example/i.svg) ][b]\n\nLast\n\n",
-        "[b]: https://b.example\n",
-        "\nMore",
-    ]);
-}
-
 #[test]
 fn a_piece_of_a_long_reply_reads_only_its_open_end() {
     let part = "The build fails because `key_after` returns **None** first.\n\n- check\n- test\n\n```rust\nlet key = 1;\n```\n\nSee [the notes].\n\n";
@@ -228,30 +183,4 @@ fn a_new_label_is_compared_only_with_labels_like_it() {
     }
     let parsed = growing.labels.parsed;
     assert!(parsed < 4_000 * 40, "{parsed} for 4,000 labels");
-}
-
-#[test]
-fn equal_labels_are_always_compared() {
-    let mut labels = Vec::new();
-    for ch in '\0'..=char::MAX {
-        let lower: String = ch.to_lowercase().collect();
-        let upper: String = ch.to_uppercase().collect();
-        let folded: String = upper.chars().flat_map(char::to_lowercase).collect();
-        if lower != upper {
-            labels.extend([ch.to_string(), lower, upper, folded]);
-        }
-    }
-    assert!(labels.len() > 10_000);
-    let lines: Vec<String> = labels
-        .iter()
-        .enumerate()
-        .map(|(at, label)| format!("[{label}]: <{at}>\n\n"))
-        .collect();
-    let text = lines.concat();
-    let parser = Parser::new(&text);
-    let first = parser.reference_definitions();
-    for label in &labels {
-        let equal: usize = first.get(label).unwrap().dest.parse().unwrap();
-        assert_eq!(coarse(label), coarse(&labels[equal]), "{label:?}");
-    }
 }

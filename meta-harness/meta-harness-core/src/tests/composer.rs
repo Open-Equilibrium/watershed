@@ -1,3 +1,4 @@
+use crate::{Attached, ChatItem, ItemDetail, ItemId, ItemKind, TurnId};
 use crate::{Outgoing, ReviewComment, ThreadReference, composer};
 
 #[test]
@@ -25,6 +26,24 @@ fn a_thread_added_to_a_message_goes_along_as_a_record_the_agent_can_read() {
         text,
         format!("[Why this ?](t3-context://v1/thread/{id}) Use it.")
     );
+}
+
+#[test]
+fn a_handoff_keeps_the_proposed_plan() {
+    let plan = ChatItem {
+        id: ItemId(1),
+        turn: TurnId(1),
+        kind: ItemKind::ProposedPlan,
+        detail: ItemDetail::None,
+        text: "Plan A".to_owned(),
+        status: None,
+        duration_ms: None,
+        at_ms: None,
+        attached: Attached::default(),
+        place: None,
+    };
+    let text = crate::handoff::render("main", &[plan]);
+    assert!(text.contains("[Historical assistant; proposed_plan]\nPlan A"));
 }
 
 #[test]

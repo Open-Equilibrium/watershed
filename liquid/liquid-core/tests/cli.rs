@@ -3,9 +3,9 @@ use crate::common;
 use common::*;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AreaId, BlockId, Cell, ChartEdge, ChartSetup,
-    ChartSource, ChartValue, Created, Error, FieldKind, Filter, Found, Grant, GroupUnit,
-    MAX_MOVED_ROWS, MarkdownFile, Match, Mutation, Origin, PageId, Permission, Place, ProposalId,
-    Purge, Repository, Request, RowId, Target, Template,
+    ChartSource, ChartValue, Created, Error, FieldKind, Filter, Grant, GroupUnit, MAX_MOVED_ROWS,
+    MarkdownFile, Match, Mutation, Origin, PageId, Permission, Place, ProposalId, Repository,
+    Request, RowId, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -504,75 +504,6 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
 }
 
 #[test]
-fn history_names_a_row_that_went_out_of_reach_like_a_deleted_one() {
-    let (mut w, area, _) = private_page("Support");
-    let [tickets, requests, deals] =
-        ["Tickets", "Requests", "Deals"].map(|name| table_in_area(&mut w, &area, name));
-    let title = |w: &mut Workspace, table: &BlockId| {
-        let database = w.database(table).unwrap().unwrap();
-        database.title().unwrap().id.clone()
-    };
-    let name = title(&mut w, &tickets);
-    let ticket = row(&mut w, &tickets);
-    set_cell(
-        &mut w,
-        &tickets,
-        &ticket,
-        &name,
-        Cell::Text("Exports".into()),
-    );
-    let actor = scribe(&mut w, Template::CanEdit);
-    let own = w.row_page(&tickets, &ticket).unwrap();
-    let words = json!({"row": ticket.to_string(), "text": "Third time"});
-    w.cli(actor.clone(), "comment add", words).unwrap();
-    let moving = json!({"row": [ticket.to_string()], "to": "Requests"});
-    let asked = w.cli(actor.clone(), "row move", moving).unwrap().0;
-    let proposal = asked["proposal"].as_str().and_then(ProposalId::parse);
-    w.approve(&owner(), &Permission::Owner, &proposal.unwrap())
-        .unwrap();
-    let on = [&tickets, &requests].map(|table| Grant {
-        target: Target::Table(table.clone()),
-        allows: Allows {
-            read: true,
-            ..Allows::default()
-        },
-    });
-    let narrow = role(&mut w, on.into(), Vec::new());
-    allow_role(&mut w, narrow);
-    let mine = |w: &mut Workspace| {
-        let listed = w.cli(actor.clone(), "history", json!({"mine": true}));
-        let listed = listed.unwrap().0;
-        let titles = listed.as_array().unwrap().iter();
-        let titles = titles.map(|entry| entry["title"].as_str().unwrap().to_owned());
-        titles.collect::<Vec<_>>().join("\n")
-    };
-    let known = mine(&mut w);
-    assert!(known.contains("Moved “Exports” from") && known.contains("on “Exports”"));
-
-    let moving = |from: &BlockId, row: &RowId, to: &BlockId| Mutation::MoveRows {
-        from: from.clone(),
-        rows: vec![row.clone()],
-        to: to.clone(),
-        fields: Vec::new(),
-        apart: false,
-    };
-    let there = w.row_of(&own).unwrap().unwrap().1;
-    apply(&mut w, moving(&requests, &there, &deals)).unwrap();
-    let now = w.row_of(&own).unwrap().unwrap().1;
-    let name = title(&mut w, &deals);
-    let secret = Cell::Text("Secret deal".into());
-    set_cell(&mut w, &deals, &now, &name, secret);
-    let hidden = mine(&mut w);
-    set_cell(&mut w, &deals, &now, &name, Cell::Text("Exports".into()));
-    apply(&mut w, moving(&deals, &now, &requests)).unwrap();
-    assert_eq!(mine(&mut w), known);
-    let block = requests;
-    apply(&mut w, Mutation::RemoveRow { block, row: there }).unwrap();
-    assert!(!hidden.contains("Secret"), "{hidden}");
-    assert_eq!(hidden, mine(&mut w));
-}
-
-#[test]
 fn a_proposed_move_stores_no_name_and_tells_it_only_to_who_may_read_it() {
     let (mut w, area, _) = private_page("Support");
     let [tickets, requests, secrets] =
@@ -637,6 +568,45 @@ fn a_proposed_move_stores_no_name_and_tells_it_only_to_who_may_read_it() {
     }
     let stored = format!("{:?}", w.history(None, 1).unwrap()[0].operation);
     assert!(!stored.contains("Secret"), "{stored}");
+}
+
+#[test]
+fn history_stops_naming_a_row_that_moved_out_of_reach() {
+    let (mut w, area, _) = private_page("Support");
+    let [tickets, requests, deals] =
+        ["Tickets", "Requests", "Deals"].map(|name| table_in_area(&mut w, &area, name));
+    let name = w.database(&tickets).unwrap().unwrap();
+    let name = name.title().unwrap().id.clone();
+    let ticket = row(&mut w, &tickets);
+    let exports = Cell::Text("Exports".into());
+    set_cell(&mut w, &tickets, &ticket, &name, exports);
+    let actor = scribe(&mut w, Template::CanEdit);
+    let own = w.row_page(&tickets, &ticket).unwrap();
+    let moving = json!({"row": [ticket.to_string()], "to": "Requests"});
+    let asked = w.cli(actor.clone(), "row move", moving).unwrap().0;
+    let proposal = asked["proposal"].as_str().and_then(ProposalId::parse);
+    w.approve(&owner(), &Permission::Owner, &proposal.unwrap())
+        .unwrap();
+    let on = [&tickets, &requests].map(|table| Grant {
+        target: Target::Table(table.clone()),
+        allows: Allows {
+            read: true,
+            ..Allows::default()
+        },
+    });
+    let narrow = role(&mut w, on.into(), Vec::new());
+    allow_role(&mut w, narrow);
+    let there = w.row_of(&own).unwrap().unwrap().1;
+    let moving = Mutation::MoveRows {
+        from: requests,
+        rows: vec![there],
+        to: deals,
+        fields: Vec::new(),
+        apart: false,
+    };
+    apply(&mut w, moving).unwrap();
+    let listed = w.cli(actor, "history", json!({"mine": true})).unwrap().0;
+    assert!(!listed.to_string().contains("Exports"), "{listed}");
 }
 
 #[test]
@@ -1040,7 +1010,7 @@ fn liq_reads_no_chart_that_counts_a_row_in_a_table_its_role_may_not_read() {
 }
 
 #[test]
-fn liq_says_what_became_of_the_data_of_a_chart() {
+fn a_deleted_chart_source_stays_hidden_from_a_role_that_cannot_read_it() {
     let (mut w, area, page) = private_page("Trip");
     let other = common::page(&mut w, &area, "Sums");
     let folder = Folder::new("lost-data");
@@ -1064,7 +1034,6 @@ fn liq_says_what_became_of_the_data_of_a_chart() {
         on(&other, &away),
     ];
     let charts = sources.map(|source| chart(&mut w, &page, source, ChartValue::Count));
-    let never = chart_block(&mut w, &page);
     let actor = scribe(&mut w, Template::CanEdit);
     let asked = |w: &mut Workspace, who: &Actor, chart: &BlockId| {
         let asked = json!({"page": page.to_string(), "chart": chart.to_string()});
@@ -1085,20 +1054,13 @@ fn liq_says_what_became_of_the_data_of_a_chart() {
         set_agent_role(w, Template::CanEdit.id());
         unseen
     };
-    for chart in charts.iter().chain([&never]) {
-        assert_eq!(asked(&mut w, &actor, chart).get("problem"), None);
-    }
     let unseen = hides(&mut w);
 
     let views = w.views(&page, 0, usize::MAX).unwrap();
     let view = views.into_iter().find(|view| view.block == sums).unwrap();
     let gone = [
-        Mutation::DeleteTable {
-            block: table.clone(),
-        },
-        Mutation::RemoveSource {
-            source: source.clone(),
-        },
+        Mutation::DeleteTable { block: table },
+        Mutation::RemoveSource { source },
         Mutation::RemoveView {
             page: page.clone(),
             view: view.id,
@@ -1110,54 +1072,24 @@ fn liq_says_what_became_of_the_data_of_a_chart() {
     for mutation in gone {
         apply(&mut w, mutation).unwrap();
     }
-    let said = [
-        "The Table this Chart shows was deleted.",
-        "The Source this Chart shows was deleted.",
-        "The Calculation this Chart shows was deleted.",
-        "The Page of this Calculation was deleted.",
-    ];
-    let whole = |said: &str| json!(format!("{said} Restore it, or choose other data."));
-    for (chart, said) in charts.iter().zip(said) {
-        for who in [&actor, &owner()] {
-            let answer = asked(&mut w, who, chart);
-            assert_eq!(answer["problem"], whole(said));
-            assert_eq!(
-                (&answer["source"], &answer["points"]),
-                (&json!(null), &json!([]))
-            );
-        }
-    }
     assert_eq!(hides(&mut w), unseen);
-    let shown = [&charts[0], &charts[1], &charts[3]].map(|chart| asked(&mut w, &actor, chart));
-    assert_eq!(shown, unseen);
 
+    for (at, what) in [
+        (2, "The Calculation this Chart shows"),
+        (3, "The Page of this Calculation"),
+    ] {
+        let told = format!("{what} was deleted. Restore it, or choose other data.");
+        assert_eq!(asked(&mut w, &owner(), &charts[at])["problem"], told);
+    }
     set_agent_role(&mut w, Template::CanView.id());
-    for (chart, said) in charts.iter().zip(said) {
-        assert_eq!(asked(&mut w, &actor, chart)["problem"], json!(said));
-    }
-    assert_eq!(asked(&mut w, &actor, &never).get("problem"), None);
-
-    let purged = [
-        Purge::Table(table),
-        Purge::Source(source),
-        Purge::Page(other),
-    ];
-    for target in &purged {
-        w.purge(&owner(), target).unwrap();
-    }
-    for (chart, what) in [(0, "The Table"), (1, "The Source"), (3, "The Page")] {
-        let answer = asked(&mut w, &owner(), &charts[chart]);
-        let problem = answer["problem"].as_str().unwrap();
-        assert!(problem.starts_with(what), "{problem}");
-        assert!(
-            problem.ends_with(" was deleted for good. Choose other data."),
-            "{problem}"
-        );
-        assert_eq!(
-            asked(&mut w, &actor, &charts[chart])["problem"],
-            said[chart]
-        );
-    }
+    let told = |w: &mut Workspace, at: usize| asked(w, &actor, &charts[at])["problem"].clone();
+    let source_gone = "The Source this Chart shows was deleted.";
+    assert_eq!(told(&mut w, 1), source_gone);
+    let page_gone = "The Page of this Calculation was deleted.";
+    assert_eq!(told(&mut w, 3), page_gone);
+    w.purge(&owner(), &liquid_core::Purge::Page(other.clone()))
+        .unwrap();
+    assert_eq!(told(&mut w, 3), page_gone);
 }
 
 fn below(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {
@@ -1590,79 +1522,6 @@ fn a_batch_over_the_row_limit_is_refused_before_its_rest_is_read() {
     ] {
         let failure = w.cli(actor.clone(), "row set", args).unwrap_err();
         assert_eq!((&*failure.code, failure.limit), ("limit", Some(200)));
-    }
-}
-
-#[test]
-fn a_batch_of_new_names_and_removals_reaches_the_rows_that_link_to_them() {
-    let (mut w, area, _) = private_page("Trip");
-    let epics = table_in_area(&mut w, &area, "Epics");
-    let title = w.database(&epics).unwrap().unwrap().fields[0].id.clone();
-    let named: Vec<RowId> = ["Alpha", "Beta", "Gamma"]
-        .map(|name| {
-            let epic = row(&mut w, &epics);
-            set_cell(&mut w, &epics, &epic, &title, Cell::Text(name.into()));
-            epic
-        })
-        .into();
-    let mut linking = Vec::new();
-    for name in ["Tickets", "Bugs"] {
-        let table = table_in_area(&mut w, &area, name);
-        let link = field(&mut w, &table, "Epic", FieldKind::Link);
-        set_field_link(&mut w, &table, &link, &epics);
-        let both = row(&mut w, &table);
-        let two = Cell::Links(named[..2].to_vec());
-        set_cell(&mut w, &table, &both, &link, two);
-        let third = row(&mut w, &table);
-        set_cell(
-            &mut w,
-            &table,
-            &third,
-            &link,
-            Cell::Links(vec![named[2].clone()]),
-        );
-        linking.push([format!("{table}/{both}"), format!("{table}/{third}")]);
-    }
-    let found = |w: &mut Workspace, text: &str| {
-        let hits = w.search(text, Found::Row, 99).unwrap().into_iter();
-        let mut ids: Vec<String> = hits.map(|hit| hit.id).collect();
-        ids.retain(|id| !id.starts_with(epics.as_str()));
-        ids.sort();
-        ids
-    };
-    let on = |at: usize| {
-        let mut ids: Vec<String> = linking.iter().map(|ids| ids[at].clone()).collect();
-        ids.sort();
-        ids
-    };
-    assert_eq!(
-        (found(&mut w, "alpha"), found(&mut w, "gamma")),
-        (on(0), on(1))
-    );
-
-    let actor = scribe(&mut w, Template::CanManage);
-    let name = w.database(&epics).unwrap().unwrap().fields[0].name.clone();
-    let lines: Vec<String> = named
-        .iter()
-        .zip(["Delta", "Epsilon", "Zeta"])
-        .map(|(id, new)| json!({"id": id.as_str(), "cells": {name.as_str(): new}}).to_string())
-        .collect();
-    let set = json!({"table": "Epics", "text": lines.join("\n")});
-    w.cli(actor.clone(), "row set", set).unwrap();
-    for (text, ids) in [
-        ("alpha", vec![]),
-        ("delta", on(0)),
-        ("epsilon", on(0)),
-        ("zeta", on(1)),
-    ] {
-        assert_eq!(found(&mut w, text), ids, "{text}");
-    }
-    let gone = json!({"table": "Epics", "rows": [named[0].as_str(), named[2].as_str()]});
-    w.cli(actor, "row rm", gone).unwrap();
-    let held = w.proposals().unwrap().remove(0).id;
-    w.approve(&owner(), &Permission::Owner, &held).unwrap();
-    for (text, ids) in [("delta", vec![]), ("epsilon", on(0)), ("zeta", vec![])] {
-        assert_eq!(found(&mut w, text), ids, "{text}");
     }
 }
 

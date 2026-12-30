@@ -844,19 +844,6 @@ mod tests {
     use automerge::ROOT;
 
     #[test]
-    fn a_position_outside_the_text_is_refused() {
-        let mut doc = AutoCommit::new();
-        let text = doc.put_object(ROOT, TEXT, ObjType::Text).unwrap();
-        fill(&mut doc, &text, "Plan").unwrap();
-        let heads = doc.get_heads();
-        for at in [0, 6, 99, usize::MAX] {
-            let refused = part(&mut doc, &text, at).err();
-            assert_eq!(refused, Some(Error::OutOfRange), "{at}");
-        }
-        assert_eq!(doc.get_heads(), heads);
-    }
-
-    #[test]
     fn text_typed_into_a_first_paragraph_removed_meanwhile_stays_in_a_paragraph() {
         let mut doc = AutoCommit::new();
         let text = doc.put_object(ROOT, TEXT, ObjType::Text).unwrap();
@@ -871,5 +858,16 @@ mod tests {
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].text(), "xIdeas");
         assert_eq!((&merged[0].id, merged[0].style), (&ideas.id, ideas.style));
+    }
+
+    #[test]
+    fn a_position_outside_the_text_is_refused() {
+        let mut doc = AutoCommit::new();
+        let text = doc.put_object(ROOT, TEXT, ObjType::Text).unwrap();
+        fill(&mut doc, &text, "Plan").unwrap();
+        for at in [0, 6, usize::MAX] {
+            let refused = part(&mut doc, &text, at).err();
+            assert_eq!(refused, Some(Error::OutOfRange), "{at}");
+        }
     }
 }

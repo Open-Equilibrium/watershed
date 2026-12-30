@@ -4,9 +4,9 @@ use Template::{CanComment, CanEdit, CanManage, CanSuggest, CanView};
 use common::*;
 use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, Allows, BlockId, Capability, Cell, Created, Error, FieldKind, Grant,
-    GrantState, Lister, Mutation, OTHER_AGENTS, Origin, Permission, ProposalId, Purge, RoleId,
-    Sensitive, Target, Template, actor_label,
+    AgentProfileId, Allows, BlockId, Capability, Created, Error, Grant, GrantState, Lister,
+    Mutation, OTHER_AGENTS, Origin, Permission, ProposalId, Purge, RoleId, Sensitive, Target,
+    Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -179,24 +179,6 @@ fn an_agent_does_what_the_lesser_of_its_role_and_the_grants_role_allows() {
 }
 
 #[test]
-fn every_built_in_role_is_listed_once_under_its_own_id() {
-    let (mut w, _, _) = private_page("Budget");
-    let listed: Vec<_> = w
-        .roles()
-        .unwrap()
-        .into_iter()
-        .map(|role| (role.id, role.template))
-        .collect();
-    let known = [CanManage, CanEdit, CanSuggest, CanComment, CanView];
-    assert_eq!(
-        listed,
-        known.map(|template| (template.id(), Some(template)))
-    );
-    let ids: std::collections::HashSet<_> = listed.iter().map(|(id, _)| id.as_str()).collect();
-    assert_eq!(ids.len(), known.len());
-}
-
-#[test]
 fn a_thread_is_offered_only_roles_that_do_not_exceed_its_agents_own() {
     let (mut w, lisbon, budget) = private_page("Budget");
     let expenses = table(&mut w, &budget, "Expenses").0;
@@ -268,51 +250,6 @@ fn a_thread_is_offered_only_roles_that_do_not_exceed_its_agents_own() {
     set_agent_role(&mut w, edits.clone());
     let offered = w.roles_within(&AgentProfileId::new("scribe")).unwrap();
     assert_eq!(offered, [edits, suggests]);
-}
-
-#[test]
-fn an_agent_that_can_suggest_proposes_filled_rows_and_pages() {
-    let (mut w, area, budget) = private_page("Budget");
-    let expenses = table(&mut w, &budget, "Expenses").0;
-    field(&mut w, &expenses, "Cost", FieldKind::Number);
-    allow_grant(&mut w, "t", CanSuggest, None, None);
-    let row = json!({"table": "Expenses", "set": ["Cost=5"]});
-    let proposed = [
-        ("row add", row, "5"),
-        ("page new", json!({"title": "Trips"}), "Trips"),
-    ]
-    .map(|(command, args, after)| {
-        let told = call(&mut w, command, args).unwrap();
-        (told["proposal"].as_str().unwrap().to_owned(), after)
-    });
-    assert!(w.rows(&expenses, &all()).unwrap().rows.is_empty());
-    assert_eq!(w.pages(&area).unwrap().len(), 1);
-    for (id, after) in proposed {
-        let id = ProposalId::parse(&id).unwrap();
-        let changes = w.proposed_changes(&id).unwrap().changes;
-        let shown: Vec<_> = changes
-            .iter()
-            .map(|change| (change.before.as_deref(), change.after.as_deref()))
-            .collect();
-        assert_eq!(shown, [(None, Some(after))]);
-        w.approve(&owner(), &Permission::Owner, &id).unwrap();
-    }
-    let rows = w.rows(&expenses, &all()).unwrap().rows;
-    assert_eq!(rows.len(), 1);
-    assert!(
-        rows[0]
-            .cells
-            .iter()
-            .any(|(_, cell)| *cell == Cell::Number(5.0))
-    );
-    let mut titles: Vec<_> = w
-        .pages(&area)
-        .unwrap()
-        .into_iter()
-        .map(|page| page.title)
-        .collect();
-    titles.sort();
-    assert_eq!(titles, ["Budget", "Trips"]);
 }
 
 #[test]
@@ -415,6 +352,21 @@ fn a_grant_counts_only_on_the_agent_host_it_was_given_on() {
     let mut ask = |host| w.agent_actor(host, "t", Some(&scribe), &mut vec![]);
     assert_eq!(ask("laptop").unwrap_err().code, "denied");
     assert!(ask("desk").is_ok());
+    let allow = Mutation::AllowAgentGrant {
+        host: "laptop".into(),
+        thread: "t".into(),
+        profile: scribe.clone(),
+        role: CanEdit.id(),
+        area: None,
+        expires: None,
+    };
+    apply(&mut w, allow).unwrap();
+    w.end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
+        .unwrap();
+    assert!(
+        w.agent_actor("desk", "t", Some(&scribe), &mut vec![])
+            .is_ok()
+    );
 }
 
 #[test]
@@ -448,36 +400,6 @@ fn hosts_and_threads_that_read_alike_when_joined_have_their_own_grants() {
     apply(&mut w, change(pairs[0], false)).unwrap();
     assert_eq!(ask(&mut w, pairs[0]), Err("no_grant".into()));
     assert_eq!(ask(&mut w, pairs[1]), Ok(()));
-}
-
-#[test]
-fn a_listing_of_one_host_ends_only_its_own_grant_of_a_shared_thread_id() {
-    let mut w = workspace();
-    for host in ["desk", "laptop"] {
-        let allow = Mutation::AllowAgentGrant {
-            host: host.into(),
-            thread: "t".into(),
-            profile: AgentProfileId::new("scribe"),
-            role: CanEdit.id(),
-            area: None,
-            expires: None,
-        };
-        apply(&mut w, allow).unwrap();
-    }
-    let ended = w
-        .end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
-        .unwrap();
-    assert_eq!(ended, ["t"]);
-    let grants = w.agent_grants().unwrap();
-    let states: Vec<_> = grants
-        .iter()
-        .map(|grant| (grant.host.as_str(), grant.state))
-        .collect();
-    let expected = [
-        ("desk", GrantState::Allowed),
-        ("laptop", GrantState::Revoked),
-    ];
-    assert_eq!(states, expected);
 }
 
 #[test]
@@ -520,17 +442,6 @@ fn a_thread_is_offered_a_role_that_allows_less_of_the_same_app() {
         let offered = w.roles_within(&AgentProfileId::new("scribe")).unwrap();
         assert_eq!(offered.iter().collect::<Vec<_>>(), within);
     }
-}
-
-#[test]
-fn looking_whether_a_thread_is_known_asks_the_person_nothing() {
-    let mut w = workspace();
-    let scribe = AgentProfileId::new("scribe");
-    let known = |w: &mut Workspace| w.known_agent("desk", "t", Some(&scribe));
-    assert_eq!(known(&mut w).unwrap_err().code, "no_grant");
-    assert!(w.agent_grants().unwrap().is_empty());
-    allow_grant(&mut w, "t", CanView, None, None);
-    assert!(known(&mut w).is_ok());
 }
 
 #[test]

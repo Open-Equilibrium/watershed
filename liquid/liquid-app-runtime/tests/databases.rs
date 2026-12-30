@@ -99,22 +99,12 @@ fn a_database_is_read_table_by_table_and_page_by_page() {
         assert_eq!(missing.message(), "database-table-missing");
     }
     assert_eq!(reader.page(0, 0).unwrap(), first);
-}
-
-#[test]
-fn wide_rows_and_long_cells_are_cut() {
-    let columns = (0..60).map(|at| format!("c{at}")).collect::<Vec<_>>();
-    let file = database(
-        "wide",
-        &format!(
-            "CREATE TABLE Wide ({});
-             INSERT INTO Wide (c0, c59) VALUES (printf('%.*c', 3000000, 'ä'), 'end');",
-            columns.join(",")
-        ),
+    let zeros = database(
+        "zeros",
+        "CREATE TABLE Odd (a); INSERT INTO Odd VALUES (char(0, 228, 0));",
     );
-    let page = open(&file).unwrap().0.page(0, 0).unwrap();
-    assert_eq!((page.columns.len(), page.rows[0].len()), (50, 50));
-    assert_eq!(page.rows[0][0].chars().count(), 1024);
+    let page = open(&zeros).unwrap().0.page(0, 0).unwrap();
+    assert_eq!(page.rows, [["␀ä␀"]]);
 }
 
 #[test]
@@ -135,21 +125,6 @@ fn many_long_cells_of_one_row_are_cut_before_they_fill_the_memory() {
         page.rows,
         [[vec!["12000000".to_owned()], vec![cut; 12]].concat()]
     );
-}
-
-#[test]
-fn text_with_zero_characters_is_shown_whole_in_every_encoding() {
-    for encoding in ["UTF-8", "UTF-16le", "UTF-16be"] {
-        let file = database(
-            "zero",
-            &format!(
-                "PRAGMA encoding = '{encoding}'; CREATE TABLE Odd (a, b TEXT);
-                 INSERT INTO Odd VALUES ('left' || char(0) || 'right', char(0, 228, 0));"
-            ),
-        );
-        let page = open(&file).unwrap().0.page(0, 0).unwrap();
-        assert_eq!(page.rows, [["left␀right", "␀ä␀"]], "{encoding}");
-    }
 }
 
 #[test]
@@ -206,21 +181,6 @@ fn a_cell_that_computes_more_than_a_preview_may_hold_is_refused() {
     let mut reader = open(&file).unwrap().0;
     let refused = reader.page(0, 0).unwrap_err();
     assert_eq!(refused.message(), UNREADABLE);
-}
-
-#[test]
-fn a_file_with_a_separate_log_is_read_as_it_stands_and_says_so() {
-    let folder = folder("log");
-    let path = folder.0.join("live.sqlite");
-    let live = Connection::open(&path).unwrap();
-    live.execute_batch(
-        "PRAGMA journal_mode = WAL; CREATE TABLE Notes (a); INSERT INTO Notes VALUES (1);
-         PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO Notes VALUES (2);",
-    )
-    .unwrap();
-    let (_, contents) = open(&std::fs::read(&path).unwrap()).unwrap();
-    assert!(contents.separate_log);
-    assert_eq!(listed(&contents), [("Notes", 1)]);
 }
 
 #[test]

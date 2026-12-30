@@ -64,8 +64,9 @@ fn unreachable(path: &std::path::Path, error: &std::io::Error) -> Failure {
 #[cfg(all(test, unix))]
 mod tests {
     use std::io::Write;
+    use std::os::unix::net::UnixStream;
 
-    use super::*;
+    use super::connection;
 
     #[test]
     fn an_answer_is_read_though_liquid_has_closed_the_channel() {

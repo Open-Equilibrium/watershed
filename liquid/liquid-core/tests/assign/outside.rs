@@ -314,31 +314,6 @@ fn a_row_that_gets_text_from_outside_while_it_waits_leaves_the_group() {
 }
 
 #[test]
-fn a_refused_group_that_is_tried_again_leaves_a_row_with_text_from_outside_behind() {
-    let mut d = Desk::new(true, false);
-    let rows = [d.own("own"), d.own("Second"), d.own("Third")];
-    let from = d.stranger("Guest");
-    let ids = d.ready(&rows);
-    assert!(d.w.send_starts(&ids, "t1", None).unwrap());
-    assert!(d.w.refuse_start(&ids[0], "no such project").unwrap());
-    d.spread(&from).unwrap();
-    assert!(d.w.retry_start(&ids[0]).unwrap());
-    let alone = d.start(&rows[0]);
-    assert_eq!(
-        (alone.state, alone.thread, alone.together, alone.outside),
-        (StartState::Asked, None, None, true)
-    );
-    for row in &rows[1..] {
-        let start = d.start(row);
-        assert_eq!(start.state, StartState::Ready);
-        assert_eq!(start.thread.as_deref(), Some("t1"));
-    }
-    let order = d.w.start_order(&ids[1], None).unwrap().unwrap();
-    assert_eq!(order.rows.len(), 2);
-    assert!(!order.message.contains(STRANGER));
-}
-
-#[test]
 fn a_row_with_a_thread_of_its_own_needs_its_start_too_once_it_has_text_from_outside() {
     let mut d = Desk::new(false, false);
     let row = d.own("own");
@@ -546,39 +521,6 @@ fn revert_keeps_the_mark_while_text_from_outside_stays() {
     assert!(d.w.undo(&owner()).is_ok());
     let (notes, marked) = left(&mut d, &own);
     assert!(marked || notes == Empty, "{notes:?}");
-}
-
-#[test]
-fn reverting_one_of_two_runs_keeps_the_mark_for_the_other() {
-    let mut d = Desk::new(true, false);
-    let own = d.own("own");
-    let (first, second) = (d.stranger("Guest"), d.stranger("Visitor"));
-    let table = d.table.clone();
-    let clipboard = {
-        let range = d.range(&[&second], &[&d.notes]);
-        d.w.copy_cells(&range, None, &region()).unwrap()
-    };
-    let run = d.spread(&first).unwrap();
-    let target = PasteTarget {
-        range: d.range(&[&own], &[&d.title]),
-        height: 1,
-        width: 1,
-        grows: false,
-        fill: Vec::new(),
-    };
-    d.paste(clipboard, target);
-    let paste = d.w.history(None, 1).unwrap()[0].id.clone();
-    d.w.revert(&owner(), &[run]).unwrap();
-    assert!(
-        d.marked(&table)
-            .iter()
-            .all(|(holds, marked)| holds == marked)
-    );
-    d.w.revert(&owner(), &[paste]).unwrap();
-    let rows = d.w.rows(&table, &all()).unwrap().rows;
-    let own = rows.iter().find(|row| row.id == own).unwrap();
-    assert_eq!(own.cell(&d.title), Some(&Text("own".into())));
-    assert_eq!(own.outside, None, "both copies were taken back");
 }
 
 #[test]

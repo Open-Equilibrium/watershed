@@ -227,21 +227,6 @@ fn files_of_one_import_link_to_each_other_by_name() {
 }
 
 #[test]
-fn an_empty_page_takes_the_tables_as_blocks() {
-    let mut desk = desk(&[("Invoices.csv", INVOICES), ("Customers.csv", CUSTOMERS)]);
-    let page: PageId = page(&mut desk.w, &desk.area.clone(), "Books");
-    desk.place = Some(ImportPlace::Page {
-        page: page.clone(),
-        after: None,
-    });
-    desk.import();
-    let views = desk.w.views(&page, 0, 10).unwrap();
-    let titles: Vec<&str> = views.iter().map(|view| view.title.as_str()).collect();
-    assert_eq!(titles, ["Invoices", "Customers"]);
-    assert_eq!(desk.w.pages(&desk.area.clone()).unwrap().len(), 1);
-}
-
-#[test]
 fn a_few_values_that_do_not_fit_are_said_and_kept_as_text() {
     let mut text = String::from("No.,Amount\n");
     for at in 0..60 {
@@ -371,6 +356,13 @@ fn a_name_that_stands_twice_on_either_side_tells_no_row_by_itself() {
     desk.aim(&table, "No.;Amount\nINV-201;5\nINV-202;6\n");
     let sheet = desk.check().sheets.remove(0);
     assert_eq!((sheet.new, sheet.changed, sheet.same_by), (2, 0, None));
+    let customer = desk.field(&table, "Customer");
+    let again = Cell::Text("Lopez".into());
+    set_cell(&mut desk.w, &table, &rows[2].id, &customer, again);
+    desk.aim(&table, "Customer;Amount\nLopez;1\nNordwind;2\n");
+    desk.choices.sheets[0].same = Some(SameRows::By(customer));
+    let sheet = desk.check().sheets.remove(0);
+    assert_eq!((sheet.new, sheet.changed, sheet.left), (0, 1, 1));
 }
 
 #[test]
@@ -786,4 +778,19 @@ fn a_canceled_import_leaves_nothing_behind_and_can_be_done_again() {
     assert_eq!(progress.rows(), (6, 6));
     let table = desk.table("Invoices");
     assert_eq!(desk.rows(&table).len(), 3);
+}
+
+#[test]
+fn a_page_takes_the_imported_tables_as_blocks_in_their_order() {
+    let mut desk = desk(&[("Invoices.csv", INVOICES), ("Customers.csv", CUSTOMERS)]);
+    let page: PageId = page(&mut desk.w, &desk.area.clone(), "Books");
+    desk.place = Some(ImportPlace::Page {
+        page: page.clone(),
+        after: None,
+    });
+    desk.import();
+    let views = desk.w.views(&page, 0, 10).unwrap();
+    let titles: Vec<&str> = views.iter().map(|view| view.title.as_str()).collect();
+    assert_eq!(titles, ["Invoices", "Customers"]);
+    assert_eq!(desk.w.pages(&desk.area.clone()).unwrap().len(), 1);
 }

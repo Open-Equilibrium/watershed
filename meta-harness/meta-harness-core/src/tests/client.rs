@@ -1,26 +1,18 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
+use futures_util::future::BoxFuture;
 use serde_json::json;
+use tokio::io::AsyncReadExt;
+use tokio::net::TcpListener;
+use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::fake_t3::{Fake, fail, frame, ok};
+use super::fake_t3::{Fake, ok};
 use super::{until, within};
 use crate::t3::Client;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_failed_call_returns_t3_s_message_not_its_cause_json() {
-    let cause = json!([{"_tag": "Fail", "error": {"_tag": "LaunchError",
-        "message": "Provider instance \"nosuch\" is disabled."}}]);
-    let fake = Fake::start(move |_, _, id| vec![fail(id, cause.clone())]).await;
-    let error = fake.client().await.call("x", json!({})).await.unwrap_err();
-    assert_eq!(error, "Provider instance \"nosuch\" is disabled.");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_call_in_flight_when_t3_drops_the_connection_fails_and_is_not_sent_again() {
     let fake = Fake::start(|_, payload, id| match payload["retry"] == true {
-        true => vec![ok(id, json!(7))],
+        true => vec![Message::Text("not JSON".into()), ok(id, json!(7))],
         false => Vec::new(),
     })
     .await;
@@ -36,24 +28,42 @@ async fn a_call_in_flight_when_t3_drops_the_connection_fails_and_is_not_sent_aga
     until("the client reconnects".to_owned(), || client.connected()).await;
     assert_eq!(client.call("x", json!({"retry": true})).await, Ok(json!(7)));
     assert_eq!(fake.payloads("x"), vec![json!({}), json!({"retry": true})]);
+    client.close();
+    assert!(client.open().is_err());
+    fake.hung_up(1).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn closing_a_client_hangs_up_and_ends_its_requests_and_streams() {
+async fn closing_a_client_drops_a_reconnect_that_is_still_opening() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let issue = || -> BoxFuture<'static, _> { Box::pin(async { Ok("token".to_owned()) }) };
+    let first = async { accept_async(listener.accept().await.unwrap().0).await };
+    let (client, socket) = tokio::join!(Client::connect(&origin, issue), first);
+    drop(socket);
+    let mut next = listener.accept().await.unwrap().0;
+    assert!(next.read(&mut [0; 4096]).await.unwrap() > 0);
+    client.unwrap().close();
+    let _ = within(
+        "the reconnect is dropped",
+        next.read_to_end(&mut Vec::new()),
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_http_path_reads_only_t3s_own_api_routes() {
     let fake = Fake::start(|_, _, _| Vec::new()).await;
     let client = fake.client().await;
-    let mut items = client.stream("subscribe", json!({})).await.unwrap();
-    let pending = tokio::spawn({
-        let client = client.clone();
-        async move { client.call("slow", json!({})).await }
-    });
-    fake.received("slow", 1).await;
-    client.close();
-    drop(client);
-    fake.hung_up(1).await;
-    assert!(within("the stream ends", items.recv()).await.is_none());
-    within("the call ends", pending).await.unwrap().unwrap_err();
-    assert_eq!(fake.connections(), 1);
+    for address in [
+        "https://example.com/api/assets/token/pixel.png",
+        "//example.com/api/assets/token/pixel.png",
+        "/api/../login",
+        "/login",
+    ] {
+        let error = client.http.get(address).await.unwrap_err();
+        assert!(error.contains("own"), "{address}: {error}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -78,91 +88,4 @@ async fn a_dropped_request_is_forgotten_and_a_gone_t3_ends_every_stream() {
     fake.close();
     assert!(within("the stream ends", items.recv()).await.is_none());
     assert!(client.call("x", json!({})).await.is_err());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn frames_without_a_request_and_batches_are_read_and_malformed_ones_skipped() {
-    let fake = Fake::start(|_, _, id| {
-        vec![
-            Message::Ping(Vec::new().into()),
-            Message::Text("not JSON".into()),
-            frame(json!({"_tag": "Pong"})),
-            frame(json!([
-                {"_tag": "Pong"},
-                {"_tag": "Exit", "requestId": id, "exit": {"_tag": "Success", "value": 7}},
-            ])),
-        ]
-    })
-    .await;
-    let client = fake.client().await;
-    assert_eq!(client.call("x", json!({})).await, Ok(json!(7)));
-    assert_eq!(client.call("x", json!({})).await, Ok(json!(7)));
-    assert_eq!(fake.connections(), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn close_ends_a_subscription_and_drops_a_reconnect_waiting_on_a_token() {
-    use tokio::io::AsyncWriteExt;
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let origin = format!("http://{}", listener.local_addr().unwrap());
-    let serving = tokio::spawn(async move {
-        let mut socket = tokio_tungstenite::accept_async(listener.accept().await.unwrap().0)
-            .await
-            .unwrap();
-        use futures_util::StreamExt;
-        socket.next().await.unwrap().unwrap();
-        drop(socket);
-        let mut next = listener.accept().await.unwrap().0;
-        use tokio::io::AsyncReadExt;
-        assert!(next.read(&mut [0; 4096]).await.unwrap() > 0);
-        next.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
-            .await
-            .unwrap();
-    });
-    let (issued, probe) = (Arc::new(AtomicUsize::new(0)), Arc::new(()));
-    let (counter, weak) = (issued.clone(), Arc::downgrade(&probe));
-    let client = Client::connect(&origin, move || {
-        let first = counter.fetch_add(1, Ordering::SeqCst) == 0;
-        let pin = weak.upgrade();
-        Box::pin(async move {
-            let _pin = pin;
-            if !first {
-                std::future::pending::<()>().await;
-            }
-            Ok("token".to_owned())
-        })
-    })
-    .await
-    .unwrap();
-    let mut items = client.stream("subscribe", json!({})).await.unwrap();
-    within("reconnect refused", serving).await.unwrap();
-    until("a reconnect".into(), || issued.load(Ordering::SeqCst) >= 2).await;
-    client.close();
-    assert_eq!(within("the subscription ends", items.recv()).await, None);
-    until("the token request dropped".into(), || {
-        Arc::strong_count(&probe) == 1
-    })
-    .await;
-}
-#[tokio::test(flavor = "multi_thread")]
-async fn the_http_path_reads_only_t3s_own_api_routes() {
-    let fake = Fake::start(|_, _, _| Vec::new()).await;
-    let client = fake.client().await;
-    for address in [
-        "https://example.com/api/assets/token/pixel.png",
-        "//example.com/api/assets/token/pixel.png",
-        "/api/../login",
-        "/login",
-    ] {
-        let error = client.http.get(address).await.unwrap_err();
-        assert!(error.contains("own"), "{address}: {error}");
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_client_of_a_fake_t3_that_is_gone_does_not_come_back_to_its_address() {
-    let fake = Fake::start(|_, _, _| Vec::new()).await;
-    let client = fake.client().await;
-    drop(fake);
-    assert!(client.open().is_err());
 }

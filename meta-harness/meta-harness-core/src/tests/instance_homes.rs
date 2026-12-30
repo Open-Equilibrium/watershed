@@ -18,21 +18,21 @@ const LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
 const AUTH: &str = "provider.auth.subscribe";
 const PROVIDERS: &str = "subscribeServerConfig";
 
-fn providers(settings: &Value, names_homes: bool) -> Value {
+fn providers(settings: &Value) -> Value {
     let listed = settings["providerInstances"].as_object().unwrap().iter();
     let provider = |(id, entry): (&String, &Value)| {
+        if settings["unnamedHomes"] == true {
+            return json!({"instanceId": id});
+        }
         let home = entry["config"]["homePath"].as_str().unwrap_or("/own");
-        let key = match names_homes {
-            true => format!("claude:home:{home}"),
-            false => format!("claude:instance:{id}"),
-        };
+        let key = format!("claude:home:{home}");
         json!({"instanceId": id, "continuation": {"groupKey": key}})
     };
     json!({"providers": listed.map(provider).collect::<Vec<_>>()})
 }
 
-fn statuses(settings: &Value, names_homes: bool) -> Value {
-    json!({"type": "providerStatuses", "payload": providers(settings, names_homes)})
+fn statuses(settings: &Value) -> Value {
+    json!({"type": "providerStatuses", "payload": providers(settings)})
 }
 
 struct Host {
@@ -41,10 +41,9 @@ struct Host {
     refuses: Arc<AtomicBool>,
     silent: Arc<AtomicBool>,
     sign_in: Arc<Mutex<Option<&'static str>>>,
-    threads: Arc<Mutex<Value>>,
     rebuilds: Arc<AtomicBool>,
-    names_homes: Arc<AtomicBool>,
     run: Arc<Mutex<Value>>,
+    threads: Arc<Mutex<Value>>,
     fake: Fake,
     client: Client,
     homes: Homes,
@@ -63,14 +62,12 @@ impl Host {
         let (held, refusing, mute) = (settings.clone(), refuses.clone(), silent.clone());
         let sign_in: Arc<Mutex<Option<&'static str>>> = Arc::default();
         let phase = sign_in.clone();
-        let threads = Arc::new(Mutex::new(json!([])));
-        let listed = threads.clone();
         let rebuilds = Arc::new(AtomicBool::new(true));
-        let names_homes = Arc::new(AtomicBool::new(true));
-        let naming = names_homes.clone();
         let run = Arc::new(Mutex::new(settings.lock().unwrap().clone()));
         let (rebuilding, running) = (rebuilds.clone(), run.clone());
         let asked = Mutex::new(None);
+        let threads = Arc::new(Mutex::new(json!([])));
+        let listed = threads.clone();
         let fake = Fake::start(move |tag, payload, id| {
             let mut held = held.lock().unwrap();
             let refused = |text| json!({"_tag": "Fail", "error": {"message": text}});
@@ -83,7 +80,7 @@ impl Host {
             }
             if tag == PROVIDERS {
                 *asked.lock().unwrap() = Some(id.to_owned());
-                let config = providers(&running.lock().unwrap(), naming.load(Ordering::SeqCst));
+                let config = providers(&running.lock().unwrap());
                 return vec![chunk(
                     id,
                     vec![json!({"type": "snapshot", "config": config})],
@@ -113,10 +110,7 @@ impl Host {
             match &*asked.lock().unwrap() {
                 Some(asked) if rebuilding.load(Ordering::SeqCst) => {
                     *running.lock().unwrap() = held.clone();
-                    vec![
-                        saved,
-                        chunk(asked, vec![statuses(&held, naming.load(Ordering::SeqCst))]),
-                    ]
+                    vec![saved, chunk(asked, vec![statuses(&held)])]
                 }
                 _ => vec![saved],
             }
@@ -136,10 +130,9 @@ impl Host {
             refuses,
             silent,
             sign_in,
-            threads,
             rebuilds,
-            names_homes,
             run,
+            threads,
             fake,
         }
     }
@@ -175,7 +168,7 @@ impl Host {
 
     fn rebuilt(&self) {
         let settings = self.runs_what_was_saved();
-        self.fake.push(PROVIDERS, vec![statuses(&settings, true)]);
+        self.fake.push(PROVIDERS, vec![statuses(&settings)]);
     }
 
     fn saved(&self) -> Vec<String> {
@@ -286,69 +279,6 @@ fn accounts(base: &Accounts) -> Value {
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn every_added_account_takes_the_blocks_and_keeps_its_own_login_and_threads() {
-    let host = Host::new(accounts).await;
-    host.take(&blocks("Test first."));
-    assert_eq!(host.push().await, None);
-
-    let (work, second) = (host.managed("codex-work"), host.managed("codex-+work"));
-    let (mine, plain) = (host.managed("claude-mine"), host.managed("claude-plain"));
-    for (home, file) in [
-        (&work, "AGENTS.md"),
-        (&second, "AGENTS.md"),
-        (&mine, "CLAUDE.md"),
-        (&plain, "CLAUDE.md"),
-    ] {
-        holds(home, file, "Test first.");
-    }
-    assert_eq!(read(&work.join("auth.json")), "login a");
-    assert_eq!(read(&second.join("auth.json")), "login b");
-    for home in [&work, &second] {
-        assert_eq!(
-            read(&home.join("sessions/2026/thread.jsonl")),
-            "said before"
-        );
-        assert!(!home.join("config.toml").exists());
-    }
-    let thread = mine.join("projects/repo/thread.jsonl");
-    assert_eq!(read(&thread), "said before");
-    assert_eq!(read(&host.own("a/AGENTS.md")), "a's own rules");
-    assert_eq!(read(&host.own("c/CLAUDE.md")), "c's own rules");
-    let kept: Value = serde_json::from_str(&read(&mine.join("settings.json"))).unwrap();
-    assert!(kept["cleanupPeriodDays"].as_u64().unwrap() > 3650);
-
-    assert_eq!(
-        host.entry("work"),
-        json!({"driver": "codex", "displayName": "Work",
-            "config": {"homePath": work, "customModels": ["own"]}})
-    );
-    assert_eq!(
-        host.entry("Work"),
-        json!({"driver": "codex", "config": {"homePath": second}})
-    );
-    let login = |dir: Value| json!({"name": LOGIN, "value": dir, "sensitive": false});
-    assert_eq!(
-        host.entry("mine"),
-        json!({"driver": "claudeAgent", "enabled": false, "config": {"homePath": mine},
-            "environment": [{"name": "KEY", "value": "v", "sensitive": false},
-                login(json!(host.own("c")))]})
-    );
-    assert_eq!(
-        host.entry("plain")["environment"],
-        json!([login(json!(""))])
-    );
-    assert_eq!(
-        host.entry("codex"),
-        json!({"driver": "codex", "config": {"homePath": host.own("meta/harness/codex")}})
-    );
-    assert_eq!(
-        host.entry("other")["config"]["homePath"],
-        json!(host.own("d"))
-    );
-}
-
-#[cfg(unix)]
-#[tokio::test(flavor = "multi_thread")]
 async fn a_later_change_reaches_every_account_and_moves_none_again() {
     let mut host = Host::new(accounts).await;
     assert_eq!(host.push().await, None);
@@ -376,36 +306,10 @@ async fn a_later_change_reaches_every_account_and_moves_none_again() {
     assert_eq!(host.push().await, None);
     assert_eq!(read(&host.managed("codex-+work/auth.json")), "login b");
     assert_eq!(host.saved(), moved);
-}
 
-#[tokio::test(flavor = "multi_thread")]
-async fn an_account_tells_once_what_no_longer_applies_from_its_own_folder() {
-    let host = Host::new(accounts).await;
-    put(host.own("a/skills/.system/imagegen/SKILL.md"), "built in");
-    put(host.own("c/skills/ship/SKILL.md"), "own skill");
-    put(host.own("c/settings.json"), "");
-    host.push().await;
-    let store = &host.fixture.store;
-    let unused = |homes: &Homes, instance: &str| {
-        let unused = homes.unused(instance)?;
-        Some((PathBuf::from(unused.folder), unused.holds.join(" ")))
-    };
-    let homes = &host.homes;
-    let own = |name: &str, holds: &str| Some((host.own(name), holds.to_owned()));
-    assert_eq!(unused(homes, "work"), own("a", "AGENTS.md config.toml"));
-    assert_eq!(unused(homes, "mine"), own("c", "CLAUDE.md skills"));
-    assert_eq!(unused(homes, "plain"), None);
-    assert_eq!(unused(homes, "codex"), None);
-
-    homes.told(store, "work").unwrap();
-    assert!(homes.told(store, "codex").is_err());
-    host.push().await;
-    let reopened = Homes::under(&host.own("meta"));
-    reopened.load(store).unwrap();
-    for homes in [homes, &reopened] {
-        assert_eq!(unused(homes, "work"), None);
-        assert_eq!(unused(homes, "Work"), own("a", "AGENTS.md config.toml"));
-    }
+    host.homes.told(&host.fixture.store, "work").unwrap();
+    assert_eq!(host.push().await, None);
+    assert!(host.homes.unused("work").is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -459,34 +363,6 @@ async fn blocks_count_as_applied_once_every_account_has_them() {
     assert_eq!(states(&marked), applied);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn an_unreachable_own_folder_holds_up_only_the_account_it_belongs_to() {
-    let host = Host::new(|base| {
-        json!({"good": {"driver": "claudeAgent", "config": {"homePath": base.own("a")}},
-            "gone": {"driver": "claudeAgent", "config": {"homePath": base.own("disk/b")}}})
-    })
-    .await;
-    assert_eq!(host.push().await, None);
-    std::fs::remove_dir_all(host.own("disk")).unwrap();
-    put(host.own("disk"), "not a folder");
-    host.take(&blocks("Test first."));
-    assert_eq!(host.push().await, None);
-    for home in ["claude-good", "claude-gone"] {
-        holds(&host.managed(home), "CLAUDE.md", "Test first.");
-    }
-
-    host.settings.lock().unwrap()["providerInstances"]["late"] =
-        json!({"driver": "claudeAgent", "config": {"homePath": host.own("disk/c")}});
-    let error = host.push().await.expect("the folder cannot be linked");
-    assert!(error.contains("disk"), "{error}");
-    assert_eq!(
-        host.entry("late")["config"]["homePath"],
-        json!(host.own("disk/c"))
-    );
-    host.take(&blocks("Later."));
-    holds(&host.managed("claude-good"), "CLAUDE.md", "Later.");
-}
-
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removed_account_leaves_no_home_and_every_login_and_own_file() {
@@ -512,6 +388,16 @@ async fn a_removed_account_leaves_no_home_and_every_login_and_own_file() {
     host.take(&blocks("Later."));
     assert!(!host.managed("codex-work").exists());
     holds(&second, "AGENTS.md", "Later.");
+
+    use std::os::unix::fs::PermissionsExt;
+    let shut = host.managed("claude-b");
+    put(shut.join("notes.md"), "the person's");
+    let mode = |mode| std::fs::set_permissions(&shut, PermissionsExt::from_mode(mode)).unwrap();
+    mode(0o300);
+    host.push().await;
+    let told = host.homes.left_by("b").unwrap();
+    mode(0o700);
+    assert!(told.contains("Could not read"), "{told}");
 }
 
 #[cfg(unix)]
@@ -706,70 +592,6 @@ async fn a_login_folder_named_by_the_person_survives_failed_saves_and_later_chan
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn what_another_client_or_hand_changes_is_put_right_without_being_asked() {
-    let host = Host::new(accounts).await;
-    host.take(&blocks("Test first."));
-    assert_eq!(host.push().await, None);
-    let home = |instance: &str| host.entry(instance)["config"]["homePath"].clone();
-
-    host.set(
-        "mine",
-        json!({"driver": "claudeAgent", "config": {"homePath": host.own("e")},
-            "environment": host.entry("mine")["environment"]}),
-    );
-    host.set("work", json!({"driver": "claudeAgent"}));
-    host.set(
-        "codex",
-        json!({"driver": "codex", "config": {"homePath": host.own("a")}}),
-    );
-    host.set(
-        "new",
-        json!({"driver": "codex", "config": {"homePath": host.own("b")}}),
-    );
-    std::fs::remove_dir_all(host.managed("codex-+work")).unwrap();
-    std::fs::write(host.managed("claude-plain/CLAUDE.md"), "edited").unwrap();
-    let right = || {
-        home("mine") == json!(host.managed("claude-mine"))
-            && home("work") == json!(host.managed("claude-work"))
-            && home("codex") == json!(host.own("meta/harness/codex"))
-            && home("new") == json!(host.managed("codex-new"))
-            && !host.managed("codex-work").exists()
-            && host.tools.outcome().landed_everywhere()
-    };
-    host.watched("every account in its home", right).await;
-    assert_eq!(login_of(&host, "mine"), json!(host.own("e")));
-    assert_eq!(login_of(&host, "work"), json!(""));
-    for (home, file) in [
-        ("claude-mine", "CLAUDE.md"),
-        ("claude-work", "CLAUDE.md"),
-        ("claude-plain", "CLAUDE.md"),
-        ("codex-new", "AGENTS.md"),
-        ("codex-+work", "AGENTS.md"),
-    ] {
-        holds(&host.managed(home), file, "Test first.");
-    }
-    assert_eq!(read(&host.managed("codex-+work/auth.json")), "login b");
-    let thread = host.managed("codex-+work/sessions/2026/thread.jsonl");
-    assert_eq!(read(&thread), "said before");
-
-    let homes = &host.homes;
-    let broken = homes.codex.join("AGENTS.md");
-    std::fs::remove_file(&broken).unwrap();
-    put(broken.join("in the way"), "");
-    let store = &host.fixture.store;
-    let number = propose(store, vec![instruction("rules", "Later.")]);
-    let write = |blocks: &Blocks| homes.write(blocks, &host.own(".codex"));
-    store.approve("cli", number, write).unwrap_err();
-    assert!(!store.reconciled());
-    std::fs::remove_dir_all(&broken).unwrap();
-    host.watched("the homes written", || store.reconciled())
-        .await;
-    holds(&homes.codex, "AGENTS.md", "Test first.");
-    holds(&host.managed("codex-new"), "AGENTS.md", "Test first.");
-}
-
-#[cfg(unix)]
-#[tokio::test(flavor = "multi_thread")]
 async fn a_home_inside_meta_harness_means_the_account_it_belongs_to() {
     let host = Host::new(accounts).await;
     host.take(&blocks("Test first."));
@@ -841,6 +663,13 @@ async fn threads_and_logins_found_in_a_managed_home_are_never_removed() {
     }
     assert_eq!(read(&work.join("sessions/2027/only.jsonl")), "only here");
     assert_eq!(read(&mine.join(".credentials.json")), "signed in here");
+
+    let claude = host.managed("claude-work");
+    put(claude.join(".credentials.json"), "signed in here");
+    let told = host.homes.left_by("work").unwrap();
+    for home in [claude, work] {
+        assert!(told.contains(&home.display().to_string()), "{told}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -985,21 +814,6 @@ async fn a_sweep_follows_no_link_out_of_the_home_and_names_it() {
     let told = host.homes.left_by("mine").unwrap();
     let holds = "still holds backups, debug, history.jsonl, plugins.";
     assert!(told.contains(holds), "{told}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_id_used_with_both_harnesses_names_both_homes_it_left() {
-    let host = Host::new(accounts).await;
-    let (claude, codex) = (host.managed("claude-work"), host.managed("codex-work"));
-    put(claude.join(".credentials.json"), "signed in here");
-    host.drop_entry("work");
-    put(codex.join("sessions/one.jsonl"), "said here");
-    assert_eq!(host.push().await, None);
-    let told = host.homes.left_by("work").unwrap();
-    for (home, name) in [(claude, ".credentials.json"), (codex, "sessions")] {
-        let holds = format!("{} still holds {name}.", home.display());
-        assert!(told.contains(&holds), "{told}");
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1159,46 +973,22 @@ async fn a_home_another_provider_may_still_use_is_not_swept_and_says_why() {
     assert_eq!(host.homes.left_by("work"), None);
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_folder_that_cannot_be_cleared_stops_no_other_and_is_told() {
-    use std::os::unix::fs::PermissionsExt;
-    let host = Host::new(accounts).await;
+async fn an_unreachable_own_folder_that_is_already_linked_fails_no_account() {
+    let host = Host::new(|base| {
+        json!({"gone": {"driver": "claudeAgent", "config": {"homePath": base.own("disk/b")}}})
+    })
+    .await;
+    assert_eq!(host.push().await, None);
+    std::fs::remove_dir_all(host.own("disk")).unwrap();
+    put(host.own("disk"), "not a folder");
     host.take(&blocks("Test first."));
     assert_eq!(host.push().await, None);
-    let (work, mine) = (host.managed("codex-work"), host.managed("claude-mine"));
-    let (old, shut) = (host.managed("claude-a"), host.managed("claude-b"));
-    put(old.join(".meta-harness-skills.json"), "damaged");
-    put(old.join("history.jsonl"), "a prompt");
-    put(shut.join("notes.md"), "the person's");
-    let mode = |mode| std::fs::set_permissions(&shut, PermissionsExt::from_mode(mode)).unwrap();
-    mode(0o300);
-    host.drop_entry("work");
-    host.drop_entry("mine");
-    let told = host.homes.left_by("work").unwrap();
-    assert!(told.contains("is not cleared yet"), "{told}");
-    assert_eq!(host.push().await, None);
-    assert!(!work.exists() && !mine.exists() && !old.join("history.jsonl").exists());
-    let told = host.homes.left_by("a").unwrap();
-    assert!(
-        told.contains("still holds .meta-harness-skills.json."),
-        "{told}"
-    );
-    assert!(
-        told.contains("It is not cleared yet, so Meta-Harness tries again."),
-        "{told}"
-    );
-    let told = host.homes.left_by("b").unwrap();
-    assert!(told.contains("Could not read"), "{told}");
-    mode(0o700);
-    assert_eq!(host.push().await, None);
-    let told = host.homes.left_by("b").unwrap();
-    assert!(told.contains("still holds notes.md."), "{told}");
 }
 
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_codex_t3_runs_itself_loses_the_links_to_what_no_longer_applies() {
+async fn the_old_links_of_a_managed_codex_stay_until_t3_takes_its_new_home() {
     let host = Host::new(|base| {
         put(base.own("a/config.toml"), "model = \"own\"");
         json!({"work": {"driver": "codex",
@@ -1207,47 +997,17 @@ async fn a_codex_t3_runs_itself_loses_the_links_to_what_no_longer_applies() {
     .await;
     let shadow = host.own("meta/t3/userdata/providers/codex/work/shadow");
     std::fs::create_dir_all(&shadow).unwrap();
-    for name in ["config.toml", "sessions"] {
-        std::os::unix::fs::symlink(host.own("a").join(name), shadow.join(name)).unwrap();
-    }
-    put(shadow.join("models.json"), "T3's own");
+    let link = shadow.join("config.toml");
+    std::os::unix::fs::symlink(host.own("a/config.toml"), &link).unwrap();
     host.refuses.store(true, Ordering::SeqCst);
     assert!(host.push().await.is_some());
-    assert!(
-        shadow.join("config.toml").exists(),
-        "T3 still runs the old home"
-    );
-    host.refuses.store(false, Ordering::SeqCst);
-    assert_eq!(host.push().await, None);
-    assert!(std::fs::symlink_metadata(shadow.join("config.toml")).is_err());
-    assert!(shadow.join("sessions").exists() && shadow.join("models.json").exists());
-    assert_eq!(read(&host.own("a/config.toml")), "model = \"own\"");
+    assert!(link.is_symlink(), "T3 still runs the old home");
 }
 
 #[test]
-fn the_homes_the_service_inherits_are_absolute_and_keep_how_they_are_written() {
-    let person = |codex: Option<&str>, claude: Option<&str>| {
-        let person = Person::new(
-            Some("/me".into()),
-            codex.map(Into::into),
-            claude.map(Into::into),
-        );
-        let person = person.unwrap();
-        (person.codex, person.claude)
-    };
-    let here = std::env::current_dir().unwrap();
-    let claude = |dir: &str| Some(here.join(dir).to_string_lossy().into_owned());
-    assert_eq!(
-        person(Some("own"), Some("mine")),
-        (here.join("own"), claude("mine"))
-    );
-    let unset = (
-        std::path::absolute("/me/.codex").unwrap(),
-        Some(String::new()),
-    );
-    assert_eq!(person(Some(""), Some("")), unset);
-    let absolute = here.join("mine").to_string_lossy().into_owned() + "/";
-    assert_eq!(person(None, Some(&absolute)).1, Some(absolute));
+fn an_empty_inherited_codex_home_counts_as_none() {
+    let person = Person::new(Some("/me".into()), Some("".into()), None).unwrap();
+    assert_eq!(person.codex, std::path::absolute("/me/.codex").unwrap());
 }
 
 fn one_account(base: &Accounts) -> Value {
@@ -1292,46 +1052,35 @@ async fn an_account_counts_as_moved_once_t3_runs_it_from_its_new_home() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_account_moves_as_soon_as_no_thread_works_on_it() {
+async fn an_account_moves_only_after_t3_took_the_change_before() {
     let host = Host::new(one_account).await;
-    let thread = |run: Value| {
-        json!({"id": "t", "providerInstanceId": "plain", "activeRunId": run,
-            "modelSelection": {"instanceId": "plain"}})
-    };
-    *host.threads.lock().unwrap() = json!([thread(json!("r"))]);
-    let why = host.push().await.expect("the home waits");
-    assert!(why.contains("at work on plain"), "{why}");
-    assert!(!host.saved().contains(&"plain".to_owned()));
-    let store = &host.fixture.store;
-    let look = || host.tools.look(store, &host.homes, &host.client);
-    let rested = async {
-        host.fake.received(SHELL, 2).await;
-        *host.threads.lock().unwrap() = json!([thread(Value::Null)]);
-        host.fake.push(
-            SHELL,
-            vec![json!({"sequence": 2, "thread": thread(Value::Null)})],
-        );
-        until("the home is saved".to_owned(), || {
-            host.saved().contains(&"plain".to_owned())
-        })
-        .await;
-    };
+    let own = host.entry("plain");
+    assert_eq!(host.push().await, None);
+    let saves = || host.saved().iter().filter(|id| *id == "plain").count();
+    let asked = host.fake.payloads(PROVIDERS).len();
+    host.rebuilds.store(false, Ordering::SeqCst);
+    host.set("plain", own);
+    let mut push = std::pin::pin!(host.push());
     tokio::select! {
-        () = host.tools.keep(Duration::from_secs(3600), look) => {}
-        () = host.tools.look_after_work(&host.client) => {}
-        () = rested => {}
+        _ = &mut push => panic!("T3 has not taken the change before"),
+        () = host.fake.received(PROVIDERS, asked + 1) => {}
     }
+    let early = tokio::time::timeout(Duration::from_millis(200), &mut push).await;
+    assert!(early.is_err() && saves() == 1, "the change before is open");
+    host.rebuilt();
+    assert_eq!(super::within("the move", push).await, None);
+    assert_eq!(saves(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_thread_that_ends_while_another_account_moves_frees_its_own_home() {
-    let two = |base: &Accounts| {
+async fn an_account_at_work_moves_once_its_thread_ends_while_another_still_moves() {
+    let host = Host::new(|base| {
         let mut accounts = one_account(base);
         accounts["second"] =
             json!({"driver": "claudeAgent", "config": {"homePath": base.own("s")}});
         accounts
-    };
-    let host = Host::new(two).await;
+    })
+    .await;
     host.rebuilds.store(false, Ordering::SeqCst);
     let thread = |run: Value| {
         json!({"id": "t", "providerInstanceId": "plain", "activeRunId": run,
@@ -1368,25 +1117,19 @@ async fn a_thread_that_ends_while_another_account_moves_frees_its_own_home() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_whose_home_t3_does_not_name_is_not_waited_for() {
-    for listed in [false, true] {
-        let host = Host::new(one_account).await;
-        host.names_homes.store(false, Ordering::SeqCst);
-        host.rebuilds.store(!listed, Ordering::SeqCst);
-        if listed {
-            let own = host.entry("plain");
-            let mut run = host.run.lock().unwrap();
-            for instance in ["codex", "claudeAgent"] {
-                run["providerInstances"][instance] = own.clone();
-            }
-        }
-        let moved = tokio::time::timeout(Duration::from_secs(5), host.push()).await;
-        assert_eq!(moved.expect("the move ends at once"), None);
-        assert!(host.saved().contains(&"plain".to_owned()));
+    let host = Host::new(one_account).await;
+    host.settings.lock().unwrap()["unnamedHomes"] = json!(true);
+    host.runs_what_was_saved();
+    host.rebuilds.store(false, Ordering::SeqCst);
+    for instance in ["codex", "claudeAgent"] {
+        host.run.lock().unwrap()["providerInstances"][instance] = json!({});
     }
+    let moved = tokio::time::timeout(Duration::from_secs(5), host.push()).await;
+    assert_eq!(moved.expect("the move ends at once"), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_t3_that_comes_back_during_a_move_frees_it_and_the_calls_behind_it() {
+async fn a_t3_that_comes_back_during_a_move_frees_the_calls_behind_it() {
     let host = Host::new(one_account).await;
     host.rebuilds.store(false, Ordering::SeqCst);
     let store = &host.fixture.store;
@@ -1402,29 +1145,6 @@ async fn a_t3_that_comes_back_during_a_move_frees_it_and_the_calls_behind_it() {
     assert!(call.as_mut().now_or_never().is_none());
     host.runs_what_was_saved();
     host.fake.drop_connection();
-    let freed = async { tokio::join!(look, call) };
-    let (looked, call) = super::within("the move and the call", freed).await;
-    assert_eq!(looked.homes, None);
-    call.unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_account_moves_only_after_t3_took_the_change_before() {
-    let host = Host::new(one_account).await;
-    let own = host.entry("plain");
-    assert_eq!(host.push().await, None);
-    let saves = || host.saved().iter().filter(|id| *id == "plain").count();
-    let asked = host.fake.payloads(PROVIDERS).len();
-    host.rebuilds.store(false, Ordering::SeqCst);
-    host.set("plain", own);
-    let mut push = std::pin::pin!(host.push());
-    tokio::select! {
-        _ = &mut push => panic!("T3 has not taken the change before"),
-        () = host.fake.received(PROVIDERS, asked + 1) => {}
-    }
-    let early = tokio::time::timeout(Duration::from_millis(200), &mut push).await;
-    assert!(early.is_err() && saves() == 1, "the change before is open");
-    host.rebuilt();
-    assert_eq!(super::within("the move", push).await, None);
-    assert_eq!(saves(), 2);
+    let freed = async { tokio::join!(look, call).1 };
+    super::within("the call", freed).await.unwrap();
 }

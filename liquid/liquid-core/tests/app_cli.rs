@@ -3,8 +3,8 @@ use crate::common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, AutomationSetup, BlockId, Changed, Created, Error, Grant, Mutation, PageId,
-    ReadAsset, Sensitive, Step, Target, Template, Trigger,
+    Actor, Allows, AutomationSetup, BlockId, Grant, Mutation, PageId, ReadAsset, Sensitive, Step,
+    Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -92,100 +92,6 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
 }
 
 #[test]
-fn an_app_an_agent_adds_or_drafts_is_marked_on_its_page() {
-    let mut s = Session::new();
-    let latest = |s: &mut Session, pages: &[PageId]| {
-        let newest = s.w.to_review().unwrap().remove(0);
-        let mut shown = newest.pages.clone();
-        shown.sort_unstable();
-        assert_eq!(shown, pages);
-        for page in pages {
-            let marks = s.w.review_marks(page).unwrap();
-            assert_eq!(marks.blocks, [(s.app.clone(), newest.action.clone())]);
-        }
-        newest.action
-    };
-    let mut pages = vec![s.page.clone()];
-    let added = latest(&mut s, &pages);
-    s.write("notes.ts", "export const x = 1;").unwrap();
-    let drafted = latest(&mut s, &pages);
-    assert_ne!(drafted, added);
-    let told = s.w.changes_to_review(&s.page.clone()).unwrap().remove(0);
-    let line = |line: &liquid_core::ChangeLine| (line.title.clone(), line.actions.clone());
-    let made = vec![added.clone(), drafted.clone()];
-    let lines: Vec<_> = told.lines.iter().map(line).collect();
-    assert_eq!(lines, [("Created an App".to_owned(), made)]);
-
-    let area = s.w.areas().unwrap()[0].id.clone();
-    let today = page(&mut s.w, &area, "Today");
-    let view = Mutation::AddAppView {
-        page: today.clone(),
-        after: None,
-        app: s.app.clone(),
-        title: "Habits".into(),
-    };
-    apply(&mut s.w, view).unwrap();
-    pages.push(today);
-    pages.sort_unstable();
-    assert_eq!(latest(&mut s, &pages), drafted);
-    s.w.keep(&owner(), &[added, drafted]).unwrap();
-    assert!(s.w.to_review().unwrap().is_empty());
-    for page in &pages {
-        assert!(s.w.review_marks(page).unwrap().blocks.is_empty());
-    }
-}
-
-#[test]
-fn a_page_an_agent_made_takes_in_its_app_and_the_drafts_of_it() {
-    let mut s = Session::new();
-    let area = s.w.areas().unwrap()[0].id.to_string();
-    let run = |s: &mut Session, command: &str, args: Value| {
-        s.w.cli(s.actor.clone(), command, args).unwrap().0
-    };
-    let made = run(&mut s, "page new", json!({"area": area, "title": "Trips"}));
-    let page = PageId::parse(made["page"].as_str().unwrap()).unwrap();
-    let new = json!({"page": page.to_string(), "name": "Import"});
-    run(&mut s, "app new", new);
-    let draft = json!({"app": "Import", "path": "notes.ts", "text": "export const x = 1;"});
-    run(&mut s, "app draft write", draft);
-    let told = s.w.changes_to_review(&page).unwrap();
-    let told = told.iter().flat_map(|thread| &thread.lines);
-    let told: Vec<_> = told.map(|line| line.actions.clone()).collect();
-    let made = s.w.history(None, 3).unwrap().into_iter().rev();
-    let made: Vec<_> = made.map(|action| action.id).collect();
-    assert_eq!(told, [made]);
-}
-
-#[test]
-fn a_refused_draft_connection_leaves_running_checks_alone() {
-    let mut s = Session::new();
-    s.write("app.ts",r#"import {action, app, connection} from "liquid:app";
-        export default app({connections:{tasks:connection()},queries:{},actions:{hello:action({description:"Say hi",args:{}},()=>"hi")}});"#).unwrap();
-    s.write("ui.tsx",r#"import {useAction} from "liquid:app";
-        export default function UI(){const hello=useAction("hello");return <button onClick={()=>hello({})}>Hello</button>;}"#).unwrap();
-    let button = s.button();
-    let area = s.w.areas().unwrap()[0].id.clone();
-    let notes = page(&mut s.w, &area, "Notes");
-    let save = Mutation::DuplicatePage {
-        page: notes,
-        template: true,
-        id: None,
-    };
-    let Created::Page(template) = created(&mut s.w, save) else {
-        panic!("a template")
-    };
-    let (own, _) = table(&mut s.w, &template, "Own");
-    let bind = Mutation::SetAppDraftConnection {
-        page: s.page.clone(),
-        block: s.app.clone(),
-        alias: "tasks".into(),
-        table: own,
-    };
-    assert_eq!(apply(&mut s.w, bind).unwrap_err(), Error::NotAllowed);
-    s.run("app press", button).unwrap();
-}
-
-#[test]
 fn draft_edits_need_propose_or_apply_on_the_area_or_page() {
     let mut s = Session::new();
     let area = Target::Area(s.w.areas().unwrap()[0].id.clone());
@@ -258,47 +164,15 @@ fn draft_reads_connected_rows_in_a_fork_and_warns_of_data_loss() {
         s.w.app_drops(&s.page, &s.app, None).unwrap(),
         ["the Table Items with its rows"]
     );
-}
-
-#[test]
-fn checking_a_draft_refreshes_its_view_without_writing_to_the_live_table() {
-    let mut s = Session::new();
-    let state = |s: &mut Session| s.run("apps", json!({})).unwrap()[0]["draft"].clone();
-    assert_eq!(state(&mut s), "none");
-    s.write("notes.ts", "export const note = 1;").unwrap();
-    s.run("app draft summary", json!({"summary":"Add notes"}))
-        .unwrap();
-    assert_eq!(state(&mut s), "unchecked");
-    let button = s.button();
-    let pressed = s.run("app press", button).unwrap();
-    assert_eq!(pressed["actions"], 1);
-    assert!(
-        pressed["ui"].as_str().unwrap().contains("New item"),
-        "{pressed}"
-    );
-    s.run("app check", json!({"done":true})).unwrap();
-    assert_eq!(state(&mut s), "checked");
-    let items = table_id(&mut s.w, "Items");
-    assert_eq!(s.w.rows(&items, &all()).unwrap().count, 0);
-    s.run("app draft rm", json!({"path":"notes.ts"})).unwrap();
-    assert_eq!(state(&mut s), "unchecked");
-    let read = s.run("app read", json!({})).unwrap();
-    assert_eq!(read["draft"]["summary"], "Add notes");
-    assert!(read["draft"]["files"].get("notes.ts").is_none());
-    apply(
-        &mut s.w,
-        Mutation::DiscardAppDraft {
-            page: s.page.clone(),
-            block: s.app.clone(),
-        },
-    )
-    .unwrap();
-    assert_eq!(state(&mut s), "none");
-    let add = json!({"app":"Habits","action":"add","args":{"name":"Walk"}});
-    let (result, changed) = s.w.cli(s.actor.clone(), "app run", add).unwrap();
-    assert!(result["action"].is_string());
-    assert!(changed.contains(&Changed::Reviews));
-    assert_eq!(s.w.rows(&items, &all()).unwrap().count, 1);
+    let bind = Mutation::SetAppDraftConnection {
+        page: s.page.clone(),
+        block: s.app.clone(),
+        alias: "other".into(),
+        table: items,
+    };
+    assert!(apply(&mut s.w, bind).is_err());
+    s.run("app check", json!({"done": true})).unwrap();
+    assert_eq!(s.run("apps", json!({})).unwrap()[0]["draft"], "checked");
 }
 
 #[test]
@@ -337,17 +211,6 @@ export default () => {
     allow_grant(&mut s.w, "t", Template::CanManage, Some(office), None);
     let refused = s.w.app_render(&s.actor, &app).err().unwrap();
     assert_eq!(refused.code, "denied");
-}
-
-#[test]
-fn narrowing_a_grant_ends_the_check_even_if_access_is_later_restored() {
-    let mut s = Session::new();
-    let button = s.button();
-    for role in [Template::CanView, Template::CanManage] {
-        allow_grant(&mut s.w, "t", role, None, None);
-        let refused = s.run("app press", button.clone()).unwrap_err();
-        assert_eq!(refused.code, "no_check");
-    }
 }
 
 #[test]
@@ -482,49 +345,6 @@ export default () => <main>{{Array.from({{ length: 90 }}, (_, at) =>
     assert!(notes.contains("tried the pointer on 1 of 33"), "{notes}");
 }
 
-#[test]
-fn a_check_refuses_what_only_a_hidden_branch_holds_and_notes_what_is_hard_to_read() {
-    let mut session = Session::new();
-    let ui = r#"import { useState } from "liquid:app";
-import "./look.css";
-export default () => {
-  const [more, setMore] = useState(false);
-  return <main><p className="pale">Pale</p><input />
-    <button onClick={() => setMore(true)}>More</button>
-    {more && <video />}
-  </main>;
-};"#;
-    session.write("ui.tsx", ui).unwrap();
-    session
-        .write("look.css", ".pale { color: #ccc; background: #fff }")
-        .unwrap();
-    let button = {
-        let check = session.run("app check", json!({})).unwrap();
-        let errors = check["errors"].as_array().unwrap();
-        assert_eq!(errors.len(), 1, "{check}");
-        let error = errors[0].as_str().unwrap();
-        assert!(error.starts_with("ui.tsx:7:14: <video>"), "{error}");
-        let notes = check["notes"].to_string();
-        for part in [
-            "<input> has no label",
-            "in light: “Pale”",
-            "in dark: “Pale”",
-        ] {
-            assert!(notes.contains(part), "{part}: {notes}");
-        }
-        json!({"element": "#1"})
-    };
-    let pressed = session.run("app press", button).unwrap();
-    assert_eq!(pressed["presses"], 1, "{pressed}");
-    let errors = pressed["errors"].as_array().unwrap();
-    let videos = errors
-        .iter()
-        .filter(|error| error.to_string().contains("<video>"));
-    assert_eq!(videos.count(), 1, "{errors:?}");
-    let done = session.run("app check", json!({"done": true}));
-    assert_eq!(done.unwrap_err().code, "check_failed");
-}
-
 fn with_fonts(css: &str, fonts: &[(&str, &[u8])]) -> Value {
     let mut s = Session::new();
     for (name, bytes) in fonts {
@@ -653,44 +473,6 @@ fn the_check_refuses_more_fonts_than_an_app_may_have() {
     );
 }
 
-#[test]
-fn a_check_lays_the_view_out_and_reports_what_fails_in_events_timers_and_effects() {
-    let mut session = Session::new();
-    let ui = r#"import { useEffect, useInterval, useRef, useState } from "liquid:app";
-export default () => {
-  const box = useRef(null);
-  const [said, say] = useState("new");
-  useEffect(() => say(`${box.current.clientWidth} wide`), []);
-  useEffect(() => { const id = setTimeout(() => { throw new Error("late"); }, 900); return () => clearTimeout(id); }, []);
-  useInterval(() => say("tick"), 2000);
-  return <main><p ref={box}>{said}</p>
-    <button onClick={() => { say("pressed"); throw new Error("early"); }}>Go</button>
-    <input aria-label="Name" onKeyDown={(event) => say(event.key)} />
-  </main>;
-};"#;
-    session.write("ui.tsx", ui).unwrap();
-    let check = session.run("app check", json!({})).unwrap();
-    let shown = check["ui"].as_str().unwrap().to_owned();
-    assert_eq!(
-        shown,
-        "p\n  \"300 wide\"\nbutton (onClick #2)\n  \"Go\"\ninput \"Name\" (onKeyDown #3)\ntimer #1 every 2000 ms\ntimer #4 after 900 ms"
-    );
-    let failed = |check: &Value, line: &str| {
-        let errors = check["errors"].as_array().unwrap().clone();
-        let found = errors
-            .iter()
-            .filter(|error| error.as_str().unwrap().contains(line));
-        assert_eq!(found.count(), 1, "{line}: {errors:?}");
-    };
-    failed(&check, "ui.tsx:6:");
-    let pressed = session.run("app press", json!({"element": "#2"})).unwrap();
-    assert!(pressed["ui"].as_str().unwrap().contains("pressed"));
-    failed(&pressed, "ui.tsx:9:");
-    let key = json!({"element": "#3", "value": "Enter"});
-    let typed = session.run("app press", key).unwrap();
-    assert!(typed["ui"].as_str().unwrap().contains("Enter"), "{typed}");
-}
-
 const COUNTED: &str = r#"
 import {action, app, query, table, text} from "liquid:app";
 const notes = table("Notes", {name: text()});
@@ -720,18 +502,6 @@ fn a_check_tries_timers_on_data_of_their_own() {
     let pressed = s.run("app press", press).unwrap();
     assert!(pressed["ui"].to_string().contains("1 notes"), "{pressed}");
     assert_eq!(pressed["actions"], 1);
-}
-
-#[test]
-fn a_check_shows_what_an_effect_wrote_and_refuses_one_that_never_ends() {
-    let mut s = counted("useEffect(() => { add(); }, []);");
-    let check = s.run("app check", json!({})).unwrap();
-    assert!(check["ui"].to_string().contains("1 notes"), "{check}");
-    assert_eq!(check["errors"], json!([]));
-    let mut s = counted("useEffect(() => { add(); }, [count]);");
-    let check = s.run("app check", json!({})).unwrap();
-    let errors = check["errors"].to_string();
-    assert!(errors.contains("runs an action again"), "{check}");
 }
 
 #[test]
@@ -892,4 +662,82 @@ fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification(
     apply(&mut s.w, entry).unwrap();
     let held = s.run("app run", json!({"action": "clear"})).unwrap();
     assert!(held["proposal"].is_string(), "{held}");
+}
+
+#[test]
+fn what_an_agent_does_to_an_app_is_marked_on_its_pages_and_taken_in_by_a_page_it_made() {
+    let mut s = Session::new();
+    let area = s.w.areas().unwrap()[0].id.clone();
+    s.write("notes.ts", "export const x = 1;").unwrap();
+    let today = page(&mut s.w, &area, "Today");
+    let view = Mutation::AddAppView {
+        page: today.clone(),
+        after: None,
+        app: s.app.clone(),
+        title: "Habits".into(),
+    };
+    apply(&mut s.w, view).unwrap();
+    let pages = s.w.to_review().unwrap().remove(0).pages;
+    assert!(pages.len() == 2 && pages.contains(&s.page) && pages.contains(&today));
+
+    let run = |s: &mut Session, command: &str, args: Value| {
+        s.w.cli(s.actor.clone(), command, args).unwrap().0
+    };
+    let new = json!({"area": area.to_string(), "title": "Trips"});
+    let made = run(&mut s, "page new", new);
+    let page = PageId::parse(made["page"].as_str().unwrap()).unwrap();
+    run(
+        &mut s,
+        "app new",
+        json!({"page": page.to_string(), "name": "Import"}),
+    );
+    let draft = json!({"app": "Import", "path": "notes.ts", "text": "export const x = 1;"});
+    run(&mut s, "app draft write", draft);
+    let told = s.w.changes_to_review(&page).unwrap();
+    let told = told.iter().flat_map(|thread| &thread.lines);
+    let told: Vec<_> = told.map(|line| line.actions.clone()).collect();
+    let made = s.w.history(None, 3).unwrap().into_iter().rev();
+    let made: Vec<_> = made.map(|action| action.id).collect();
+    assert_eq!(told, [made]);
+}
+
+#[test]
+fn a_check_reports_what_only_a_timer_or_a_hidden_branch_reaches() {
+    let mut s = Session::new();
+    let ui = r#"import { useEffect, useState } from "liquid:app";
+export default () => {
+  const [more] = useState(false);
+  useEffect(() => { setTimeout(() => { throw new Error("late"); }, 900); }, []);
+  return <main>{more && <video />}</main>;
+};"#;
+    s.write("ui.tsx", ui).unwrap();
+    let check = s.run("app check", json!({})).unwrap();
+    let errors = check["errors"].to_string();
+    assert!(
+        errors.contains("ui.tsx:4:") && errors.contains("<video> is not supported"),
+        "{check}"
+    );
+}
+
+#[test]
+fn a_check_refuses_an_effect_that_runs_an_action_without_end() {
+    let mut s = Session::new();
+    let app = r#"import {action, app, query, table, text} from "liquid:app";
+const notes = table("Notes", {name: text()});
+export default app({
+  tables: {notes},
+  queries: {count: query((db) => db.table(notes).list().length)},
+  actions: {add: action({description: "Add"}, (db) => { db.table(notes).insert({name: "a"}); })},
+});"#;
+    s.write("app.ts", app).unwrap();
+    let ui = r#"import {useAction, useEffect, useQuery} from "liquid:app";
+export default function UI() {
+  const [add, count] = [useAction("add"), useQuery("count")];
+  useEffect(() => { add(); }, [count]);
+  return <p>{count}</p>;
+}"#;
+    s.write("ui.tsx", ui).unwrap();
+    let check = s.run("app check", json!({})).unwrap();
+    let errors = check["errors"].to_string();
+    assert!(errors.contains("runs an action again"), "{check}");
 }

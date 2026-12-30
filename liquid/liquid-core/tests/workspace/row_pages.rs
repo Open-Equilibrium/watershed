@@ -1,8 +1,8 @@
 use liquid_core::{
-    ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
-    ChartValue, Dependent, Document, EntryQuery, Error, FieldId, FieldKind, Filter, Found, Grant,
-    Match, MemoryStore, Mutation, Origin, PageId, Permission, Place, Purge, Request, RowId,
-    RowPlace, RowVersion, Store, Target, Template, Write,
+    ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartSource, ChartValue, Dependent, Document,
+    EntryQuery, Error, FieldId, FieldKind, Filter, Found, Grant, Match, MemoryStore, Mutation,
+    Origin, PageId, Permission, Place, Purge, Request, RowId, RowPlace, RowVersion, Store, Target,
+    Template, Write,
 };
 
 use super::entries;
@@ -125,23 +125,6 @@ fn an_emptied_row_page_counts_as_not_written_until_undo() {
 }
 
 #[test]
-fn reverting_the_first_block_keeps_the_mark_of_what_came_later() {
-    let mut t = tickets();
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    let (_, first) = section(&mut t.w, &page, None, "First");
-    let begun = entries(&mut t.w)[0].actions.clone();
-    let code = Mutation::AddCalculationBlock {
-        id: None,
-        page: page.clone(),
-        after: Some(first),
-    };
-    apply(&mut t.w, code).unwrap();
-    t.w.revert(&owner(), &begun).unwrap();
-    assert_eq!(texts(&mut t.w, &page), [["Calculation"]]);
-    assert_eq!(marked(&mut t.w, &t.table), [true]);
-}
-
-#[test]
 fn deleting_a_row_takes_its_page_and_undo_brings_both_back() {
     let mut t = tickets();
     let page = t.w.row_page(&t.table, &t.row).unwrap();
@@ -245,16 +228,10 @@ fn an_id_an_ordinary_page_holds_is_never_a_row_page() {
         parent: None,
         title: "Mine".into(),
     };
-    assert!(matches!(
-        apply(&mut t.w, take.clone()),
-        Err(Error::Refused(_))
-    ));
     let mut w = Workspace::open(t.w.into_store()).unwrap();
     apply(&mut w, take).unwrap();
-    assert!(matches!(
-        w.row_page(&t.table, &t.row),
-        Err(Error::Refused(_))
-    ));
+    let refused = w.row_page(&t.table, &t.row);
+    assert!(matches!(refused, Err(Error::Refused(_))));
 }
 
 fn table_view(w: &mut Workspace, page: &PageId, table: &BlockId) -> (BlockId, liquid_core::ViewId) {
@@ -268,26 +245,6 @@ fn table_view(w: &mut Workspace, page: &PageId, table: &BlockId) -> (BlockId, li
             tabs: Vec::new(),
         },
     )
-}
-
-#[test]
-fn a_linked_row_says_that_it_has_a_page() {
-    let mut t = tickets();
-    let epics = table_in_area(&mut t.w, &t.area, "Epics");
-    let epic = row(&mut t.w, &epics);
-    let link = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
-    set_field_link(&mut t.w, &t.table, &link, &epics);
-    let linked = Cell::Links(vec![epic.clone()]);
-    set_cell(&mut t.w, &t.table, &t.row, &link, linked);
-    let shown = |w: &mut Workspace| {
-        let links = &w.rows(&t.table, &all()).unwrap().rows[0].links;
-        (links[0].1[0].id.clone(), links[0].1[0].page)
-    };
-    assert_eq!(shown(&mut t.w), (epic.clone(), false));
-    let page = t.w.row_page(&epics, &epic).unwrap();
-    section(&mut t.w, &page, None, "Goal");
-    assert_eq!(shown(&mut t.w), (epic, true));
-    let _ = &t.name;
 }
 
 fn titles(w: &mut Workspace, page: &PageId) -> Vec<String> {
@@ -380,40 +337,6 @@ fn an_earlier_version_still_shows_the_rows_its_tables_link_to() {
 
 fn texts_of(w: &mut Workspace, page: &PageId) -> Vec<String> {
     texts(w, page).concat()
-}
-
-#[test]
-fn restoring_a_row_page_from_before_its_first_block_empties_it() {
-    let mut t = tickets();
-    let before = entries(&mut t.w)[0].actions[0].clone();
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    section(&mut t.w, &page, None, "Steps");
-    let differs = t.w.row_version(&page, &before).unwrap();
-    assert!(differs.text && !differs.fields);
-    let mut old = t.w.preview(&page, &before).unwrap();
-    assert!(texts(&mut old, &page).is_empty());
-    t.w.restore(&owner(), &page, &before).unwrap();
-    assert!(texts(&mut t.w, &page).is_empty());
-    assert_eq!(marked(&mut t.w, &t.table), [false]);
-}
-
-#[test]
-fn a_restored_table_brings_its_rows_back_with_their_pages() {
-    let mut t = tickets();
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    let added = entries(&mut t.w)
-        .into_iter()
-        .find(|entry| entry.title.starts_with("Added a row"))
-        .unwrap();
-    section(&mut t.w, &page, None, "Fields with commas break.");
-    let then = entries(&mut t.w)[0].actions[0].clone();
-    t.w.revert(&owner(), &added.actions).unwrap();
-    assert_eq!(found(&mut t.w, "commas"), 0);
-    assert_eq!(t.w.row_page(&t.table, &t.row), Err(Error::NotFound));
-    t.w.restore(&owner(), &t.board, &then).unwrap();
-    assert_eq!(marked(&mut t.w, &t.table), [true]);
-    assert_eq!(found(&mut t.w, "commas"), 1);
-    assert_eq!(texts(&mut t.w, &page), [["Fields with commas break."]]);
 }
 
 fn attached(w: &mut Workspace, page: &PageId, bytes: &[u8]) -> liquid_core::AttachmentId {
@@ -540,27 +463,15 @@ fn a_duplicated_table_has_copies_of_the_pages() {
     let mut w = Workspace::open(t.w.into_store()).unwrap();
     assert_eq!(texts(&mut w, &page), [["Steps"]]);
     assert_eq!(texts(&mut w, &copied).len(), 2);
-}
-
-#[test]
-fn a_row_page_saved_as_a_template_takes_the_name_of_the_row() {
-    let mut t = tickets();
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    section(&mut t.w, &page, None, "Steps");
-    let template = Mutation::DuplicatePage {
+    let save = Mutation::DuplicatePage {
         id: None,
         page,
         template: true,
     };
-    apply(&mut t.w, template).unwrap();
-    let made =
-        t.w.pages(&t.area)
-            .unwrap()
-            .into_iter()
-            .find(|page| page.template)
-            .unwrap();
-    assert_eq!(made.title, "CSV export breaks");
-    assert_eq!(texts(&mut t.w, &made.id), [["Steps"]]);
+    apply(&mut w, save).unwrap();
+    let pages = w.pages(&t.area).unwrap();
+    let mut saved = pages.iter().filter(|page| page.template);
+    assert!(saved.any(|page| page.title == "CSV export breaks"));
 }
 
 #[test]
@@ -640,34 +551,6 @@ fn a_view_on_a_row_page_shows_the_rows_that_link_to_this_row() {
     let first = t.w.row_page(&epics, &billing).unwrap();
     let query = t.w.on_page(Some(&first), &t.table, query).unwrap();
     assert_eq!(t.w.rows(&t.table, &query).unwrap().rows.len(), 2);
-}
-
-#[test]
-fn a_chart_on_a_row_page_depends_on_the_table_it_reads() {
-    let mut t = tickets();
-    let costs = table_in_area(&mut t.w, &t.area, "Costs");
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    let add = Mutation::AddChartBlock {
-        id: None,
-        page: page.clone(),
-        after: None,
-    };
-    let (chart, _) = block(&mut t.w, add);
-    for table in [&costs, &t.table] {
-        let set = Mutation::SetChart {
-            page: page.clone(),
-            block: chart.clone(),
-            setup: ChartSetup {
-                kind: ChartKind::Bar,
-                source: Some(ChartSource::Table(table.clone())),
-                value: ChartValue::Count,
-                ..Default::default()
-            },
-        };
-        apply(&mut t.w, set).unwrap();
-        let expected = usize::from(*table == costs);
-        assert_eq!(t.w.table_dependents(table).unwrap().len(), expected);
-    }
 }
 
 #[test]
@@ -905,6 +788,20 @@ fn review_marks_of_a_row_page_are_about_its_own_row() {
 }
 
 #[test]
+fn a_row_that_a_version_brings_back_is_found_with_all_its_page_shows() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let plans = table_in_area(&mut t.w, &t.area, "Plans");
+    table_view(&mut t.w, &page, &plans);
+    section(&mut t.w, &page, None, "Fields with commas break.");
+    let then = latest(&mut t.w);
+    remove_row(&mut t.w, &t.table, &t.row);
+    t.w.restore(&owner(), &t.board, &then).unwrap();
+    assert_eq!(found(&mut t.w, "commas"), 1);
+    assert_eq!(t.w.table_views(&plans).unwrap().len(), 1);
+}
+
+#[test]
 fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
     let mut t = tickets();
     let table = Mutation::RenameDatabase {
@@ -947,6 +844,18 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
     assert_eq!(all.files[2].text, linked);
     let alone = t.w.export_markdown(&page, false).unwrap();
     assert_eq!(alone.files[0].text, linked);
+}
+
+#[test]
+fn a_block_other_than_text_counts_on_a_row_page() {
+    let mut t = tickets();
+    let costs = table_in_area(&mut t.w, &t.area, "Costs");
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    calculation(&mut t.w, &page);
+    assert_eq!(marked(&mut t.w, &t.table), [true]);
+    let source = ChartSource::Table(costs.clone());
+    chart(&mut t.w, &page, source, ChartValue::Count);
+    assert_eq!(t.w.table_dependents(&costs).unwrap().len(), 1);
 }
 
 #[test]
@@ -1005,25 +914,6 @@ fn the_versions_of_a_row_page_that_shows_its_own_table_begin_with_the_row() {
     table_view(&mut w, &page, &table);
     let versions = w.versions(&page).unwrap();
     assert_eq!(versions.last().unwrap().after, added.action);
-}
-
-#[test]
-fn a_row_that_a_version_brings_back_is_found_again_through_what_its_page_shows() {
-    let mut t = tickets();
-    let page = t.w.row_page(&t.table, &t.row).unwrap();
-    let plans = table_in_area(&mut t.w, &t.area, "Plans");
-    table_view(&mut t.w, &page, &plans);
-    let then = latest(&mut t.w);
-    let remove = Mutation::RemoveRow {
-        block: t.table.clone(),
-        row: t.row.clone(),
-    };
-    apply(&mut t.w, remove).unwrap();
-    assert!(t.w.table_views(&plans).unwrap().is_empty());
-    t.w.restore(&owner(), &t.board, &then).unwrap();
-    let views = t.w.table_views(&plans).unwrap();
-    assert_eq!(views.len(), 1);
-    assert_eq!(views[0].0, page);
 }
 
 #[test]

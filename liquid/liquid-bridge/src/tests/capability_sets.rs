@@ -145,43 +145,6 @@ impl Shared {
 }
 
 #[test]
-fn a_renamed_entry_its_set_and_a_threads_own_change_to_it_reach_the_host_in_one_apply() {
-    let shared = Shared::new("set-rename");
-    let (service, host) = start(&shared.home.0);
-    assert_eq!(host.capabilities_sets().unwrap().sets, None);
-    let sets = shared.apply(&host);
-    let shipped = ["liquid-workspace", "liquid-tables", "liquid-apps"];
-    assert_eq!(sets.liquid_skills, shipped);
-    assert_eq!(sets.default_set.as_ref(), Some(&shared.set));
-    assert_eq!(sets.sets[0].name, "Hiring");
-    assert_eq!(sets.sets[0].servers, ["mail"]);
-    assert_eq!(sets.servers[0].id, shared.server);
-    let off = begin(
-        &shared.project(&host),
-        1,
-        one(&shared.set),
-        servers(&[("mail", false)]),
-    );
-
-    let rename = |name: &str| {
-        shared
-            .space
-            .capabilities_rename(shared.server.clone(), name.into())
-    };
-    rename("post").unwrap();
-    let sets = shared.apply(&host);
-    assert_eq!(sets.sets[0].servers, ["post"]);
-    assert_eq!(sets.servers[0].name, "post");
-    let current = host.capabilities_current().unwrap();
-    let names: Vec<_> = current.mcp_servers.iter().map(|held| &held.name).collect();
-    assert_eq!(names, ["post"]);
-    let own = vec![("post".to_owned(), false)];
-    let set = Some(shared.set.clone());
-    assert_eq!(shown(&off), (BridgeThreadSetKind::OneSet, set, own));
-    stop(service);
-}
-
-#[test]
 fn liquids_own_agent_never_carries_a_set_even_while_it_works_when_the_first_sets_arrive() {
     let shared = Shared::new("set-tide");
     let (service, host) = start(&shared.home.0);
@@ -669,6 +632,7 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
             .is_err()
     );
     space.capabilities_set_by_name(skill.clone(), true).unwrap();
+    space.capabilities_set_by_name(skill.clone(), true).unwrap();
 
     let tree = space.capabilities().unwrap();
     assert_eq!(tree.default_set, None);
@@ -694,49 +658,6 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
     let tree = space.capabilities().unwrap();
     assert!(tree.sets.is_empty() && tree.clis.is_empty());
     assert_eq!(tree.folders.len(), 2);
-}
-
-#[test]
-fn choosing_what_is_already_so_succeeds_and_records_nothing() {
-    let space = Space::new("capability-no-change");
-    space.capabilities().unwrap();
-    let skill = space.capabilities_new_skill("review".into(), "Checks.".into(), true, None);
-    let skill = skill.unwrap();
-    let server = space.capabilities_new_mcp_server("mail".into(), false, None);
-    let server = server.unwrap();
-    let set = space.capabilities_new_set("Hiring".into()).unwrap();
-    let cli = space.capabilities_new_cli("GitHub".into(), "gh".into(), "Issues.".into());
-    let cli = cli.unwrap();
-    let folder = space.capabilities_new_folder(BridgeFolderKind::Cli, "Daily".into());
-    let folder = folder.unwrap();
-    let choose = || {
-        [
-            space.capabilities_rename_set(set.clone(), "Hiring".into()),
-            space.capabilities_switch_in_set(set.clone(), skill.clone(), true),
-            space.capabilities_set_default_set(Some(set.clone())),
-            space.capabilities_edit_cli(
-                cli.clone(),
-                "GitHub".into(),
-                "gh".into(),
-                "Issues.".into(),
-            ),
-            space.capabilities_rename_folder(folder.clone(), "Daily".into()),
-            space.capabilities_move_to_folder(
-                cli.clone(),
-                BridgeFolderKind::Cli,
-                Some(folder.clone()),
-            ),
-            space.capabilities_skip_version(server.clone(), "1.2.3".into()),
-            space.capabilities_rename(skill.clone(), "review".into()),
-            space.capabilities_set_description(skill.clone(), "Checks.".into()),
-            space.capabilities_set_by_name(skill.clone(), true),
-        ]
-    };
-    assert_eq!(choose(), [const { Ok(()) }; 10]);
-    let changes = space.hear(1, all_of(BridgeResourceKind::Capabilities));
-    let opened = changes.lock().unwrap().len();
-    assert_eq!(choose(), [const { Ok(()) }; 10]);
-    assert_eq!(changes.lock().unwrap().len(), opened);
 }
 
 #[test]

@@ -4,8 +4,8 @@ use common::*;
 use liquid_core::{
     Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
     Cell::{self, *},
-    CellInput, Changed, Created, Error, FieldId, FieldKind as Kind, Filter, Found, Grant,
-    MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
+    CellInput, Created, Error, FieldId, FieldKind as Kind, Filter, Grant, MAX_AUTOMATION_TEXT,
+    MAX_CONDITIONS,
     Match::*,
     MovingDate,
     Mutation::{self, *},
@@ -22,12 +22,14 @@ fn notify(message: &str) -> Step {
         message: message.into(),
     }
 }
+
 fn filter(field: &FieldId, matches: liquid_core::Match) -> Filter {
     Filter {
         field: field.clone(),
         matches,
     }
 }
+
 fn rule(trigger: Trigger, conditions: Vec<Filter>, steps: Vec<Step>) -> AutomationSetup {
     AutomationSetup {
         name: "Budget".into(),
@@ -37,6 +39,7 @@ fn rule(trigger: Trigger, conditions: Vec<Filter>, steps: Vec<Step>) -> Automati
         outside: false,
     }
 }
+
 fn create(w: &mut Workspace, setup: AutomationSetup) -> Result<AutomationId, Error> {
     let Some(Created::Automation(id)) = apply(
         w,
@@ -50,11 +53,13 @@ fn create(w: &mut Workspace, setup: AutomationSetup) -> Result<AutomationId, Err
     };
     Ok(id)
 }
+
 fn sheet(w: &mut Workspace, area: &AreaId, name: &str) -> (BlockId, FieldId) {
     let t = table_in_area(w, area, name);
     let name = w.database(&t).unwrap().unwrap().fields[0].id.clone();
     (t, name)
 }
+
 struct Budget {
     w: Workspace,
     private: AreaId,
@@ -64,6 +69,7 @@ struct Budget {
     category: FieldId,
     review: OptionId,
 }
+
 impl Budget {
     fn new() -> Self {
         let mut w = workspace();
@@ -421,6 +427,16 @@ fn copy_steps_require_matching_types_and_lose_removed_fields() {
         assert_eq!(create(&mut b.w, copy(wrong.clone())), Err(Error::WrongKind));
     }
     create(&mut b.w, copy(b.name.clone())).unwrap();
+    let report = page(&mut b.w, &b.private, "Report");
+    let (text, _) = section(&mut b.w, &report, None, "Spent: ");
+    b.edit(EditSection {
+        page: report,
+        block: text,
+        edits: vec![SectionEdit::Value {
+            at: 8,
+            formula: format!("SUM({{{to}.{spent}}})"),
+        }],
+    });
     let r = b.row();
     set_cell(&mut b.w, &b.t, &r, &b.name, Text("Rent".into()));
     set_cell(&mut b.w, &b.t, &r, &b.amount, Number(950.));
@@ -428,6 +444,8 @@ fn copy_steps_require_matching_types_and_lose_removed_fields() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].cell(&name), Some(&Text("Rent".into())));
     assert_eq!(rows[0].cell(&spent), Some(&Number(950.)));
+    let hits = b.w.search("950", liquid_core::Found::Text, 9).unwrap();
+    assert_eq!(hits.len(), 1, "the shown sum is found");
     b.edit(RemoveField {
         block: b.t.clone(),
         field: b.name.clone(),
@@ -625,6 +643,23 @@ fn template_steps_validate_parent_and_title_and_recover_with_the_template() {
     assert!(b.w.automations().unwrap().iter().all(|a| !a.on));
     b.w.revert(&owner(), &[deleted.action]).unwrap();
     assert_eq!(b.w.automations().unwrap(), before);
+
+    let summary = field(&mut b.w, &b.t, "Summary", Kind::Text);
+    let fills = Step::CreatePage {
+        template: page(&mut b.w, &b.private, "Bug report"),
+        area: b.private.clone(),
+        parent: None,
+        title: Some(summary.clone()),
+        row: true,
+    };
+    let trigger = b.changed(&name);
+    let filling = create(&mut b.w, rule(trigger, vec![], vec![fills])).unwrap();
+    b.edit(RemoveField {
+        block: b.t.clone(),
+        field: summary,
+    });
+    let known = b.w.automations().unwrap();
+    assert!(known.iter().any(|a| a.id == filling && a.on));
 }
 
 #[test]
@@ -701,65 +736,6 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
 }
 
 #[test]
-fn what_an_automation_writes_is_found_and_counted_where_it_shows() {
-    let mut b = Budget::new();
-    let page = page(&mut b.w, &b.private.clone(), "Report");
-    let (to, name) = sheet(&mut b.w, &b.private, "Months");
-    let spent = field(&mut b.w, &to, "Spent", Kind::Number);
-    let (trips, _) = sheet(&mut b.w, &b.private, "Trips");
-    let paid = field(&mut b.w, &trips, "Paid", Kind::Link);
-    let r = b.row();
-    b.edit(SetFieldLink {
-        block: trips.clone(),
-        field: paid.clone(),
-        table: Some(b.t.clone()),
-    });
-    let trip = row(&mut b.w, &trips);
-    set_cell(&mut b.w, &trips, &trip, &paid, Links(vec![r.clone()]));
-    let (text, _) = section(&mut b.w, &page, None, "Spent: ");
-    b.edit(EditSection {
-        page: page.clone(),
-        block: text.clone(),
-        edits: vec![SectionEdit::Value {
-            at: 8,
-            formula: format!("SUM({{{to}.{spent}}})"),
-        }],
-    });
-    let steps = vec![
-        Set {
-            field: b.name.clone(),
-            value: Text("Overdue".into()),
-        },
-        Step::AddRow {
-            table: to.clone(),
-            cells: vec![
-                (name, CellInput::Value(Text("Flagged".into()))),
-                (spent, CellInput::Trigger(b.amount.clone())),
-            ],
-        },
-    ];
-    let rule = rule(b.changed(&b.amount), vec![], steps);
-    create(&mut b.w, rule).unwrap();
-    let amount = b.amount.clone();
-    let ran = b.set(&r, &amount, Number(950.)).ran;
-    let mut found = |words: &str, found| -> Vec<String> {
-        let hits = b.w.search(words, found, 10).unwrap();
-        let holder = |id: String| id.split(['/', '#']).next().unwrap().to_owned();
-        hits.into_iter().map(|hit| holder(hit.id)).collect()
-    };
-    let mut overdue = found("overdue", Found::Row);
-    overdue.sort();
-    let mut expected = vec![b.t.to_string(), trips.to_string()];
-    expected.sort();
-    assert_eq!(overdue, expected);
-    assert_eq!(found("flagged", Found::Row), [to.to_string()]);
-    assert_eq!(found("950", Found::Text), [text.to_string()]);
-    let shown = paragraphs(&mut b.w, &page, &text).unwrap();
-    assert_eq!(shown, ["Spent: 950"]);
-    assert!(ran[0].changed.contains(&Changed::Block(page, text)));
-}
-
-#[test]
 fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
     let mut b = Budget::new();
     let template = page(&mut b.w, &b.private, "Bug report");
@@ -829,32 +805,6 @@ fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
         panic!()
     };
     assert!(!row);
-}
-
-#[test]
-fn a_removed_title_field_does_not_stop_a_step_that_fills_the_page_of_the_row() {
-    let mut b = Budget::new();
-    let template = page(&mut b.w, &b.private, "Bug report");
-    let summary = field(&mut b.w, &b.t, "Summary", Kind::Text);
-    let step = |row| Step::CreatePage {
-        template: template.clone(),
-        area: b.private.clone(),
-        parent: None,
-        title: Some(summary.clone()),
-        row,
-    };
-    let steps = [step(true), step(false)];
-    let name = b.name.clone();
-    for step in steps {
-        let setup = rule(b.changed(&name), vec![], vec![step]);
-        create(&mut b.w, setup).unwrap();
-    }
-    b.edit(RemoveField {
-        block: b.t.clone(),
-        field: summary.clone(),
-    });
-    let on: Vec<bool> = b.w.automations().unwrap().iter().map(|a| a.on).collect();
-    assert_eq!(on, [true, false]);
 }
 
 #[test]

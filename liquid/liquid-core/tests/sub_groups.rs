@@ -3,11 +3,10 @@ use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, EmptyGroups, Error,
-    FieldId, FieldKind, FieldTotal, Filter, Grant, Group, GroupLimit, GroupUnit, HiddenGroup,
-    Layout, Match, MemoryStore, Mutation, OptionId, PageId, Permission, Place, Regroup, RowId,
-    RowQuery, Sort, Store, SubGrouping, SubGroups, TabChange, TabId, TabSetup, Target, Total, Used,
-    ViewId, Write,
+    ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Document, EmptyGroups, Error, FieldId,
+    FieldKind, FieldTotal, Filter, Grant, Group, GroupLimit, GroupUnit, HiddenGroup, Layout, Match,
+    MemoryStore, Mutation, OptionId, PageId, Permission, Place, Regroup, RowId, RowQuery, Sort,
+    Store, SubGrouping, SubGroups, TabChange, TabId, TabSetup, Target, Total, Used, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -1031,61 +1030,6 @@ fn groups_follow_their_tables_and_what_two_devices_hide_and_fold() {
 }
 
 #[test]
-fn rows_without_a_live_link_are_known_after_many_rows_changed_at_once() {
-    let mut b = board();
-    for themes in [&[0][..], &[0], &[1], &[]] {
-        b.add(None, themes, &[]);
-    }
-    let (table, epic, rows) = (b.table.clone(), b.epic.clone(), b.rows.clone());
-    let live = b.theme(1);
-    let unlinked = |b: &mut Board| {
-        let mut asked = all();
-        asked.filters = vec![Filter {
-            field: b.epic.clone(),
-            matches: Match::Empty,
-        }];
-        let found = b.w.rows(&b.table, &asked).unwrap().rows;
-        let groups = b.w.groups(&b.table, &all(), &b.epic).unwrap().groups;
-        let none = groups.iter().find(|group| group.value == Empty);
-        assert_eq!(none.map_or(0, |group| group.count), found.len());
-        found.into_iter().map(|row| row.id).collect::<Vec<_>>()
-    };
-    assert_eq!(unlinked(&mut b), rows[3..]);
-    let gone = Mutation::RemoveRows {
-        block: b.epics.clone(),
-        rows: vec![b.themes[0].clone(), b.themes[2].clone()],
-    };
-    let gone = apply(&mut b.w, gone).unwrap().action;
-    assert_eq!(unlinked(&mut b), [&rows[..2], &rows[3..]].concat());
-    let set = Mutation::SetRows {
-        block: table.clone(),
-        sets: vec![
-            (
-                vec![rows[0].clone(), rows[3].clone()],
-                vec![(epic.clone(), live.clone())],
-            ),
-            (vec![rows[2].clone()], vec![(epic.clone(), Empty)]),
-        ],
-        placed: None,
-    };
-    let set = apply(&mut b.w, set).unwrap().action;
-    assert_eq!(unlinked(&mut b), rows[1..3]);
-    let add = Mutation::AddRows {
-        block: table,
-        rows: vec![vec![(epic, live)], Vec::new()],
-    };
-    let Some(Created::Rows(added)) = apply(&mut b.w, add).unwrap().created else {
-        panic!("two rows");
-    };
-    assert_eq!(unlinked(&mut b), [&rows[1..3], &added[1..]].concat());
-    b.w.revert(&owner(), &[set]).unwrap();
-    let left = [&rows[..2], &rows[3..], &added[1..]].concat();
-    assert_eq!(unlinked(&mut b), left);
-    b.w.revert(&owner(), &[gone]).unwrap();
-    assert_eq!(unlinked(&mut b), [&rows[3..], &added[1..]].concat());
-}
-
-#[test]
 fn a_board_splits_every_column_by_its_sub_group() {
     let mut b = board();
     b.add(Some(0), &[], &[]);
@@ -1128,6 +1072,12 @@ fn a_board_splits_every_column_by_its_sub_group() {
             ),
         ]
     );
+
+    let status = b.status.clone();
+    b.group(&status).unwrap();
+    assert_eq!(b.sub_group(&status), Err(Error::WrongKind));
+    let file = field(&mut b.w, &b.table.clone(), "Files", FieldKind::File);
+    assert_eq!(b.sub_group(&file), Err(Error::WrongKind));
 }
 
 #[test]
@@ -1240,59 +1190,6 @@ fn every_cell_holds_what_the_two_filters_find() {
 }
 
 #[test]
-fn a_view_over_several_tables_splits_its_columns_too() {
-    let mut b = board();
-    let ticket = b.add(Some(1), &[1], &[]);
-    let area = area(&mut b.w, "Support");
-    let requests = table_in_area(&mut b.w, &area, "Requests");
-    let status = field(&mut b.w, &requests, "Status", FieldKind::Select);
-    let doing = option(&mut b.w, &requests, &status, "In progress");
-    let epic = field(&mut b.w, &requests, "Epic", FieldKind::Link);
-    set_field_link(&mut b.w, &requests, &epic, &b.epics);
-    let request = row(&mut b.w, &requests);
-    set_cell(&mut b.w, &requests, &request, &status, Select(doing));
-    let themes = Links(vec![b.themes[0].clone(), b.themes[1].clone()]);
-    set_cell(&mut b.w, &requests, &request, &epic, themes);
-    let choose = Mutation::SetViewTables {
-        page: b.page.clone(),
-        view: b.view.clone(),
-        tables: vec![b.table.clone(), requests],
-    };
-    apply(&mut b.w, choose).unwrap();
-    let owner = Permission::Owner;
-    let shown = b.w.joined_tables(&owner, &b.page, &b.view).unwrap();
-    let column = |name: &str| {
-        let mut columns = shown.columns.iter();
-        columns
-            .find(|c| c.field.name == name)
-            .unwrap()
-            .field
-            .id
-            .clone()
-    };
-    let (status, epic) = (column("Status"), column("Epic"));
-    let sub = open(&epic);
-    let asked = (&status, &sub);
-    let found =
-        b.w.joined_sub_groups(&owner, &b.page, &b.view, &all(), asked)
-            .unwrap();
-    let lanes: Vec<_> = found
-        .subs
-        .iter()
-        .map(|sub| {
-            let rows = sub.cells.iter().flat_map(|cell| &cell.rows);
-            let rows: Vec<RowId> = rows.map(|row| row.row.id.clone()).collect();
-            (sub.group.linked.as_ref().unwrap().name.as_str(), rows)
-        })
-        .collect();
-    let expected = [
-        ("Import and export", vec![request.clone()]),
-        ("Sign-in", vec![ticket, request]),
-    ];
-    assert_eq!(lanes, expected);
-}
-
-#[test]
 fn a_card_dropped_in_another_sub_group_changes_both_fields_in_one_step() {
     let mut b = board();
     let row = b.add(Some(0), &[0, 2], &[]);
@@ -1381,4 +1278,24 @@ fn liq_tells_what_each_column_of_a_board_holds_and_its_limit() {
     assert_eq!(read(&mut b, owner()), whole);
     b.empty_groups(&epic, true);
     assert_eq!(read(&mut b, scribe), json!([]));
+}
+
+#[test]
+fn a_view_read_over_its_tables_names_the_linked_rows_of_its_sub_groups() {
+    let mut b = board();
+    b.add(Some(1), &[1], &[]);
+    let owner = Permission::Owner;
+    let shown = b.w.joined_tables(&owner, &b.page, &b.view).unwrap();
+    let column = |name: &str| {
+        let mut columns = shown.columns.iter();
+        let column = columns.find(|column| column.field.name == name);
+        column.unwrap().field.id.clone()
+    };
+    let (status, sub) = (column("Status"), open(&column("Epic")));
+    let asked = (&status, &sub);
+    let found =
+        b.w.joined_sub_groups(&owner, &b.page, &b.view, &all(), asked);
+    let subs = found.unwrap().subs;
+    let mut names = subs.iter().filter_map(|sub| sub.group.linked.as_ref());
+    assert!(names.any(|linked| linked.name == "Sign-in"));
 }

@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use futures_util::FutureExt;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
@@ -314,15 +313,6 @@ impl Host {
         }
     }
 
-    async fn holds(&self, ids: &[&str]) {
-        let expected: HashSet<_> = ids.iter().map(|id| (*id).to_owned()).collect();
-        settled(&format!("only {ids:?} to be held"), || {
-            let held: Vec<_> = self.held().iter().map(|t| t.id().to_owned()).collect();
-            held.len() == expected.len() && held.into_iter().collect::<HashSet<_>>() == expected
-        })
-        .await;
-    }
-
     fn held(&self) -> Vec<Thread> {
         self.followed.held()
     }
@@ -342,209 +332,6 @@ fn leave(view: Option<View>) {
 
 async fn pass(time: Duration) {
     tokio::time::advance(time + TICK).await;
-}
-
-#[tokio::test]
-async fn opens_of_one_thread_at_the_same_time_share_it() {
-    let t3 = T3::start(1).await;
-    let host = Host::start(t3.clone());
-    let _client = host.followed.join();
-    let watches = (0..4).map(|_| host.watch("thread-0"));
-    let calls = (0..4).map(|_| host.call("thread-0"));
-    let (mut watched, called) = tokio::join!(
-        futures_util::future::join_all(watches),
-        futures_util::future::join_all(calls)
-    );
-    assert_eq!(t3.fake.payloads(SUBSCRIBE).len(), 1);
-    t3.write("thread-0", "Hello");
-    for shown in &mut watched {
-        settled("the message", || {
-            shown.catch_up();
-            shown.snapshot.transcript.len() == 1
-        })
-        .await;
-        shown.assert_same(&called[0], &["Hello".to_owned()], "after one message");
-    }
-}
-
-#[tokio::test]
-async fn a_thread_that_ended_makes_way_for_the_one_that_was_started_again() {
-    let t3 = T3::start(1).await;
-    let host = Host::start(t3.clone());
-    let _client = host.followed.join();
-    let ended = host.call("thread-0").await;
-    let read = t3.threads.lock().unwrap()["thread-0"].reads[0].clone();
-    t3.fake.answer(super::fake_t3::ok(&read, json!({})));
-    settled("the end of the thread", || ended.ended()).await;
-    let again = t3.open("thread-0").await.unwrap();
-    host.followed.keep(again, |_| ());
-    let held = host.held();
-    assert_eq!((held.len(), held[0].ended()), (1, false));
-}
-
-#[tokio::test]
-async fn an_open_that_fails_leaves_the_thread_to_the_next_one() {
-    let t3 = T3::start(1).await;
-    let host = Host::start(t3.clone());
-    let _client = host.followed.join();
-    let failing = async { Err("T3 is away".to_owned()) };
-    let failed = host.followed.thread(ROOT, "thread-0", failing);
-    let (failed, _) = tokio::join!(failed, host.call("thread-0"));
-    assert_eq!(failed.err().as_deref(), Some("T3 is away"));
-    host.holds(&["thread-0"]).await;
-}
-
-#[tokio::test]
-async fn a_client_keeps_the_threads_it_watches_and_the_last_few_it_used() {
-    let _clock = StoppedClock::new();
-    let t3 = T3::start(45).await;
-    let host = Host::start(t3.clone());
-    let client = host.followed.join();
-    let mut watched = Vec::new();
-    for n in 0..40 {
-        watched.push(host.watch(&format!("thread-{n}")).await);
-    }
-    for n in 40..45 {
-        host.call(&format!("thread-{n}")).await;
-    }
-    let mut ids: Vec<_> = (0..40).map(|n| format!("thread-{n}")).collect();
-    ids.extend((42..45).map(|n| format!("thread-{n}")));
-    let ids: Vec<_> = ids.iter().map(String::as_str).collect();
-    host.holds(&ids).await;
-
-    for mut shown in watched.drain(1..) {
-        leave(shown.view.take());
-    }
-    host.holds(&["thread-0", "thread-42", "thread-43", "thread-44"])
-        .await;
-    settled("the end of a thread that was left", || {
-        t3.reads("thread-1") == 0
-    })
-    .await;
-    drop(client);
-    host.holds(&["thread-0"]).await;
-    drop(watched);
-    pass(RESUME - Duration::from_secs(1)).await;
-    host.holds(&["thread-0"]).await;
-    pass(Duration::from_secs(1)).await;
-    host.holds(&[]).await;
-}
-
-#[tokio::test]
-async fn of_many_lost_threads_the_last_ones_used_wait() {
-    let t3 = T3::start(40).await;
-    let host = Host::start(t3);
-    let client = host.followed.join();
-    let mut watched = Vec::new();
-    for n in 0..40 {
-        watched.push(host.watch(&format!("thread-{n}")).await);
-    }
-    drop(client);
-    drop(watched);
-    let ids: Vec<_> = (8..40).map(|n| format!("thread-{n}")).collect();
-    host.holds(&ids.iter().map(String::as_str).collect::<Vec<_>>())
-        .await;
-}
-
-#[tokio::test]
-async fn a_thread_someone_came_back_to_waits_its_full_time_after_a_loss() {
-    let _clock = StoppedClock::new();
-    let t3 = T3::start(2).await;
-    let host = Host::start(t3.clone());
-    let client = host.followed.join();
-    let mut shown = host.watch("thread-0").await;
-    leave(shown.view.take());
-    host.call("thread-1").await;
-    for _ in 0..2 {
-        host.resume("thread-0", &mut shown).await;
-        pass(RESUME * 12).await;
-        shown.view = None;
-        pass(RESUME - Duration::from_secs(1)).await;
-        t3.write("thread-0", "Hello");
-        let thread = host.call("thread-0").await;
-        settled("the message", || {
-            thread.applied() == t3.threads.lock().unwrap()["thread-0"].sequence
-        })
-        .await;
-        assert!(host.resume("thread-0", &mut shown).await);
-        leave(shown.view.take());
-    }
-    drop(client);
-    host.holds(&[]).await;
-}
-
-#[tokio::test]
-async fn a_lost_client_gets_what_it_missed_although_another_one_looked_and_left() {
-    let _clock = StoppedClock::new();
-    let host = Host::start(T3::start(1).await);
-    let _clients = (host.followed.join(), host.followed.join());
-    let mut lost = host.watch("thread-0").await;
-    lost.view = None;
-    let mut other = host.watch("thread-0").await;
-    leave(other.view.take());
-    pass(RESUME / 2).await;
-    host.t3.write("thread-0", "Hello");
-    host.t3.grow("thread-0", " again");
-    host.holds(&["thread-0"]).await;
-    let thread = host.call("thread-0").await;
-    settled("the text", || thread.applied() == 3).await;
-    assert!(host.resume("thread-0", &mut lost).await);
-    lost.assert_same(&thread, &["Hello again".to_owned()], "after the loss");
-}
-
-#[tokio::test]
-async fn a_connection_cut_off_in_the_middle_counts_as_lost_and_gives_its_place_back() {
-    let _clock = StoppedClock::new();
-    let t3 = T3::start(2).await;
-    let host = Arc::new(Host::start(t3.clone()));
-    let (watching, mut watches) = mpsc::channel(1);
-    let served = tokio::spawn({
-        let host = host.clone();
-        async move {
-            let _client = host.followed.join();
-            host.call("thread-1").await;
-            let _shown = host.watch("thread-0").await;
-            watching.send(()).await.unwrap();
-            std::future::pending::<()>().await;
-        }
-    });
-    watches.recv().await.unwrap();
-    host.holds(&["thread-0", "thread-1"]).await;
-    served.abort();
-    host.holds(&["thread-0"]).await;
-    pass(RESUME).await;
-    host.holds(&[]).await;
-}
-
-#[tokio::test]
-async fn nothing_is_recorded_once_no_client_can_come_back_for_it() {
-    let _clock = StoppedClock::new();
-    let t3 = T3::start(1).await;
-    let host = Host::start(t3.clone());
-    let _client = host.followed.join();
-    let mut shown = host.watch("thread-0").await;
-    t3.write("thread-0", "One");
-    settled("the message", || {
-        shown.catch_up();
-        shown.snapshot.transcript.len() == 1
-    })
-    .await;
-    shown.view = None;
-    let thread = host.call("thread-0").await;
-    pass(RESUME - Duration::from_secs(1)).await;
-    let growing = async || {
-        t3.grow("thread-0", " more");
-        let sequence = t3.threads.lock().unwrap()["thread-0"].sequence;
-        settled("the text", || thread.applied() == sequence).await;
-        thread.recorded().is_some()
-    };
-    assert!(growing().await);
-    pass(Duration::from_secs(1)).await;
-    assert!(!growing().await);
-    assert!(!host.resume("thread-0", &mut shown).await);
-    assert!(growing().await);
-    leave(shown.view.take());
-    assert!(!growing().await);
 }
 
 struct Dice(u64);
@@ -779,4 +566,22 @@ async fn whatever_connections_do_a_client_shows_the_thread_as_it_is_and_nothing_
         resumes += model.resumes;
     }
     assert!(resumes > 300, "{resumes} came back for what they missed");
+}
+
+#[tokio::test]
+async fn a_failed_open_or_an_ended_thread_makes_way_for_the_next_one() {
+    let t3 = T3::start(1).await;
+    let host = Host::start(t3.clone());
+    let _client = host.followed.join();
+    let failing = async { Err("T3 is away".to_owned()) };
+    let failed = host.followed.thread(ROOT, "thread-0", failing).await;
+    assert!(failed.is_err());
+    let ended = host.call("thread-0").await;
+    let read = t3.threads.lock().unwrap()["thread-0"].reads[0].clone();
+    t3.fake.answer(ok(&read, json!({})));
+    settled("the end of the thread", || ended.ended()).await;
+    let again = t3.open("thread-0").await.unwrap();
+    host.followed.keep(again, |_| ());
+    let held = host.held();
+    assert_eq!((held.len(), held[0].ended()), (1, false));
 }

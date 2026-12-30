@@ -4,7 +4,7 @@ use super::*;
 use crate::database::{self, Index};
 use crate::{
     AddressKind, Cell, Conversion, Field, FieldId, FieldMove, GroupUnit, Match, NumberFormat,
-    NumberStyle, RowId, RowQuery, Sort,
+    RowId, RowQuery, Sort,
 };
 
 const HELD: [&str; 5] = [
@@ -151,62 +151,20 @@ fn text_becomes_an_address_and_text_again_without_changing_a_value() {
     assert_eq!(contacts.kind(FieldKind::Text).unwrap_err(), Error::NoChange);
     apply_undo(&mut contacts.shown.workspace);
     assert_eq!(contacts.liq_kind(), "phone");
-}
 
-#[test]
-fn a_number_becomes_a_phone_number_in_one_step_and_leaves_it_as_a_plain_number() {
-    let mut contacts = Contacts::new(FieldKind::Number, [15.0, 7.5].map(Cell::Number));
+    let mut number = Contacts::new(FieldKind::Number, []);
     let format = Mutation::SetFieldFormat {
-        block: contacts.table(),
-        field: contacts.field.clone(),
-        format: NumberFormat {
-            style: NumberStyle::Currency("EUR".into()),
-            ..NumberFormat::default()
-        },
+        block: number.table(),
+        field: number.field.clone(),
+        format: NumberFormat::of_address(AddressKind::Url),
     };
-    apply(&mut contacts.shown.workspace, format).unwrap();
-    let (before, held) = (contacts.read(), contacts.told());
-    contacts.address(AddressKind::Phone).unwrap();
-    let texts = ["15", "7.5"].map(|text| Some(Cell::Text(text.into())));
-    assert_eq!(contacts.told(), texts);
-    assert_eq!(contacts.liq_kind(), "phone");
-    apply_undo(&mut contacts.shown.workspace);
-    assert_eq!((contacts.read(), contacts.told()), (before, held));
+    let set = apply(&mut number.shown.workspace, format);
+    assert_eq!(set.unwrap_err(), Error::WrongKind);
 
-    contacts.address(AddressKind::Phone).unwrap();
-    contacts.kind(FieldKind::Number).unwrap();
-    assert_eq!(contacts.read().format, NumberFormat::default());
-    assert_eq!(
-        contacts.told(),
-        [7.5, 15.0].map(|number| Some(Cell::Number(number)))
-    );
-}
-
-#[test]
-fn only_what_can_be_text_becomes_an_address() {
-    for kind in [FieldKind::File, FieldKind::Formula, FieldKind::Link] {
-        let mut contacts = Contacts::new(kind, []);
-        let before = contacts.read();
-        assert_eq!(
-            contacts.address(AddressKind::Url).unwrap_err(),
-            Error::WrongKind
-        );
-        assert_eq!(contacts.read(), before);
-    }
-    for kind in [FieldKind::Number, FieldKind::Text] {
-        let mut contacts = Contacts::new(kind, []);
-        let address = kind == FieldKind::Number;
-        let format = Mutation::SetFieldFormat {
-            block: contacts.table(),
-            field: contacts.field.clone(),
-            format: match address {
-                true => NumberFormat::of_address(AddressKind::Url),
-                false => NumberFormat::default(),
-            },
-        };
-        let set = apply(&mut contacts.shown.workspace, format);
-        assert_eq!(set.unwrap_err(), Error::WrongKind);
-    }
+    let mut phone = Contacts::new(FieldKind::Number, [Cell::Number(15.0)]);
+    phone.address(AddressKind::Phone).unwrap();
+    phone.kind(FieldKind::Number).unwrap();
+    assert_eq!(phone.told(), [Some(Cell::Number(15.0))]);
 }
 
 #[test]

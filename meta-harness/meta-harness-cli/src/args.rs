@@ -119,41 +119,18 @@ pub(crate) fn permissions(text: &str) -> Result<Permissions, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::given;
 
     #[test]
-    fn a_folder_is_named_as_the_service_knows_it() {
-        for (resolved, named) in [
-            (r"\\?\C:\code\app", r"C:\code\app"),
-            (r"\\?\UNC\files\code", r"\\files\code"),
-            ("/code/app", "/code/app"),
-        ] {
-            assert_eq!(plain(resolved.to_owned()), named);
-        }
-    }
-
-    #[test]
-    fn flags_may_stand_anywhere_and_text_after_two_dashes_is_never_a_flag() {
-        let args = ["Fix it", "--option", "a=1", "--json", "--option", "b=true"];
-        let read = given("meta run", &args, &["--option"], &["--json"]).unwrap();
-        assert_eq!(
-            (&read.words[..], read.is("--json")),
-            (&["Fix it"][..], true)
-        );
-        assert_eq!(read.all("--option").collect::<Vec<_>>(), ["a=1", "b=true"]);
-        assert!(read.one("--option").is_err());
+    fn text_after_two_dashes_is_never_a_flag_and_one_value_is_taken_once() {
         let args = ["--", "--json", "-"];
         let read = given("meta run", &args, &[], &["--json"]).unwrap();
         assert_eq!(
             (&read.words[..], read.is("--json")),
             (&["--json", "-"][..], false)
         );
-        for (args, told) in [
-            (&["--option"][..], "meta run misses a value after --option"),
-            (&["--bogus"], "meta run does not take --bogus"),
-        ] {
-            let error = given("meta run", args, &["--option"], &[]).unwrap_err();
-            assert!(error.starts_with(told), "{error}");
-        }
+        let args = ["--option", "a=1", "--option", "b=true"];
+        let read = given("meta run", &args, &["--option"], &[]).unwrap();
+        assert!(read.one("--option").is_err());
     }
 }

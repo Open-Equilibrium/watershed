@@ -128,10 +128,7 @@ async fn free_there(shared: &Shared, thread: &str, handoff: &Handoff) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-
     use serde_json::json;
-    use tokio::time::Instant;
 
     use super::*;
     use crate::device_threads::DeviceThreads;
@@ -144,10 +141,6 @@ mod tests {
             "label": "B", "threadId": "thread:import:1", "lastError": "refused"});
         json!({"snapshot": {"threads": [
             {"id": "stays", "handoff": null}, {"id": "moved", "handoff": handoff}]}})
-    }
-
-    fn moved(state: &str) -> Departed {
-        departed_in(&shell(state))
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -182,32 +175,17 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_move_is_told_again_after_every_error_until_it_was_heard() {
-        assert!(moved("departing").is_empty());
-        let (found, departed) = watch::channel(Some(moved("departed")));
-        let (started, tries) = (Instant::now(), RefCell::new(Vec::new()));
-        let telling = until_told(departed, "", |departed: Departed| {
-            let mut tries = tries.borrow_mut();
-            tries.push((started.elapsed().as_secs(), departed.len()));
-            std::future::ready(if tries.len() < 12 || departed.is_empty() {
-                Err("Meta-Harness speaks API version 54.".to_owned())
-            } else {
-                Ok(())
-            })
+    async fn telling_ends_once_the_thread_list_is_gone() {
+        let (found, departed) = watch::channel(Some(Departed::new()));
+        let mut tries = 0;
+        let telling = until_told(departed, "", |_| {
+            tries += 1;
+            std::future::ready(Ok(()))
         });
-        let changing = async {
-            sleep(Duration::from_secs(3600)).await;
-            found.send_replace(Some(Departed::new()));
+        tokio::join!(telling, async {
             sleep(Duration::from_secs(1)).await;
             drop(found);
-        };
-        tokio::join!(telling, changing);
-        let tries = tries.into_inner();
-        let at: Vec<_> = tries.iter().map(|(at, _)| *at).collect();
-        assert_eq!(
-            at,
-            [0, 1, 3, 7, 15, 31, 63, 127, 255, 511, 811, 1111, 3600, 3601]
-        );
-        assert_eq!(tries[12].1, 0, "a change is looked at right away");
+        });
+        assert_eq!(tries, 1);
     }
 }

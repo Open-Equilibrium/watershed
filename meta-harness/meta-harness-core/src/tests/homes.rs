@@ -207,6 +207,22 @@ fn a_tampered_skill_list_never_removes_folders_outside_the_skills() {
 }
 
 #[test]
+fn a_failed_write_leaves_nothing_behind() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let broken = skill("review", &[("a", "a file"), ("a/b", "under a file")]);
+    assert!(homes.write(&broken, &dir.join("person")).is_err());
+    write(&homes, &Blocks::default(), &dir);
+    assert!(!homes.claude.join("skills/review").exists());
+
+    let homes = Homes::under(&dir.join("other"));
+    std::fs::create_dir_all(homes.claude.join("CLAUDE.md")).unwrap();
+    assert!(homes.write(&blocks(), &dir.join("person")).is_err());
+    let temporary = |path: &PathBuf| path.to_string_lossy().ends_with(".meta-harness-tmp");
+    assert!(!listing(&homes.claude).iter().any(temporary));
+}
+
+#[test]
 fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand() {
     let dir = Dir::new();
     let homes = Homes::under(&dir.join("meta"));
@@ -271,26 +287,6 @@ fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand()
     }
 }
 
-#[cfg(target_os = "linux")]
-#[test]
-fn a_file_whose_name_is_no_text_does_not_stand_for_the_one_it_resembles() {
-    use std::os::unix::ffi::OsStrExt;
-    let dir = Dir::new();
-    let homes = Homes::under(&dir.join("meta"));
-    let name = "a\u{fffd}.md";
-    let wanted = skill(
-        "ship",
-        &[("SKILL.md", "---\nname: ship\n---\n"), (name, "a")],
-    );
-    write(&homes, &wanted, &dir);
-    let folder = homes.claude.join("skills/ship");
-    let odd = folder.join(std::ffi::OsStr::from_bytes(b"a\xff.md"));
-    std::fs::rename(folder.join(name), &odd).unwrap();
-    write(&homes, &wanted, &dir);
-    assert_eq!(read(&folder.join(name)), "a");
-    assert!(!odd.exists());
-}
-
 #[test]
 fn a_skill_or_file_renamed_only_in_case_is_there_under_its_new_name() {
     for (old, new, file) in [
@@ -342,16 +338,6 @@ fn a_link_in_place_of_a_skill_or_its_file_is_replaced_by_the_real_one() {
         assert!(!std::fs::symlink_metadata(&link).unwrap().is_symlink());
         assert_eq!(read(&outside), text);
     }
-}
-
-#[test]
-fn a_skill_left_half_written_by_a_failed_write_is_removed_by_the_next_write() {
-    let dir = Dir::new();
-    let homes = Homes::under(&dir.join("meta"));
-    let broken = skill("review", &[("a", "a file"), ("a/b", "under a file")]);
-    assert!(homes.write(&broken, &dir.join("person")).is_err());
-    write(&homes, &Blocks::default(), &dir);
-    assert!(!homes.claude.join("skills/review").exists());
 }
 
 fn listing(root: &Path) -> Vec<PathBuf> {
@@ -429,20 +415,6 @@ fn a_link_planted_at_the_temporary_name_is_never_written_through() {
     );
 }
 
-#[test]
-fn a_write_that_cannot_replace_its_file_leaves_no_temporary_file() {
-    let dir = Dir::new();
-    let homes = Homes::under(&dir.join("meta"));
-    std::fs::create_dir_all(homes.claude.join("CLAUDE.md")).unwrap();
-    assert!(homes.write(&blocks(), &dir.join("person")).is_err());
-    let leftover: Vec<_> = std::fs::read_dir(&homes.claude)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .filter(|name| name.to_string_lossy().ends_with(".meta-harness-tmp"))
-        .collect();
-    assert!(leftover.is_empty(), "{leftover:?}");
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn a_sign_out_of_codex_ends_the_login_it_shares_with_the_person() {
@@ -483,4 +455,24 @@ async fn a_sign_out_of_codex_ends_the_login_it_shares_with_the_person() {
         .unwrap();
     assert_eq!(read(&own), "next login");
     assert!(!linked.exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_file_whose_name_is_no_text_does_not_stand_for_the_one_it_resembles() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let name = "a\u{fffd}.md";
+    let wanted = skill(
+        "ship",
+        &[("SKILL.md", "---\nname: ship\n---\n"), (name, "a")],
+    );
+    write(&homes, &wanted, &dir);
+    let folder = homes.claude.join("skills/ship");
+    let odd = folder.join(std::ffi::OsStr::from_bytes(b"a\xff.md"));
+    std::fs::rename(folder.join(name), &odd).unwrap();
+    write(&homes, &wanted, &dir);
+    assert_eq!(read(&folder.join(name)), "a");
+    assert!(!odd.exists());
 }
