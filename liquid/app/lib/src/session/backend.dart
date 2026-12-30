@@ -983,8 +983,6 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.filesRead(path: path);
   Future<BridgeFileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
-  Future<BridgeFilePart> readAssetPart(String path, int offset, int length) =>
-      _session.filesAssetPart(path: path, offset: offset, length: length);
   Future<FileDatabase> openDatabase(String path) =>
       _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents) =>

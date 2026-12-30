@@ -381,13 +381,21 @@ impl Pass<'_, '_, '_> {
         &mut self.tree.nodes[usize::from(id)]
     }
 
+    pub(crate) fn edges(&self, id: NodeId, parent: Option<f32>) -> (Rect<f32>, Rect<f32>) {
+        let style = &self.node(id).style;
+        let calc = |handle, basis| self.tree.resolve(handle, basis);
+        (
+            style.border.resolve_or_zero(parent, calc),
+            style.padding.resolve_or_zero(parent, calc),
+        )
+    }
+
     pub(crate) fn inner_room(&self, id: NodeId, inputs: LayoutInput) -> Option<f32> {
         let style = &self.node(id).style;
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let parent = inputs.parent_size.width;
-        let edges = style.padding.resolve_or_zero(parent, calc)
-            + style.border.resolve_or_zero(parent, calc);
-        let edges = edges.horizontal_axis_sum();
+        let (border, padding) = self.edges(id, parent);
+        let edges = (border + padding).horizontal_axis_sum();
         let sized = style.size.width.maybe_resolve(parent, calc);
         let sized = sized.map(|width| match style.box_sizing {
             BoxSizing::BorderBox => width,
@@ -470,9 +478,8 @@ impl Pass<'_, '_, '_> {
         }
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let parent = inputs.parent_size;
-        let edges = node.style.padding.resolve_or_zero(parent.width, calc)
-            + node.style.border.resolve_or_zero(parent.width, calc);
-        let (edges, known) = (edges.sum_axes(), &mut inputs.known_dimensions);
+        let (border, padding) = self.edges(id, parent.width);
+        let (edges, known) = ((border + padding).sum_axes(), &mut inputs.known_dimensions);
         let auto = node.style.size.maybe_resolve(parent, calc);
         if inputs.available_space.width.into_option().is_none() && auto.width.is_none() {
             known.width = known.width.or(width.map(|width| width + edges.width));
@@ -691,10 +698,7 @@ impl Pass<'_, '_, '_> {
         }
         if let Some(baseline) = baseline {
             let from = if node.centers {
-                let calc = |handle, basis| self.tree.resolve(handle, basis);
-                let parent = inputs.parent_size.width;
-                let border = node.style.border.resolve_or_zero(parent, calc);
-                let padding = node.style.padding.resolve_or_zero(parent, calc);
+                let (border, padding) = self.edges(id, inputs.parent_size.width);
                 let edges = border + padding;
                 let inner = output.size.height - edges.vertical_axis_sum();
                 edges.top + (inner - tall) / 2.0

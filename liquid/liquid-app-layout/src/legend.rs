@@ -1,7 +1,7 @@
 use crate::tree::Pass;
 use taffy::prelude::*;
-use taffy::tree::{LayoutInput, LayoutOutput, RequestedAxis, RunMode, SizingMode};
-use taffy::{BlockContext, Direction, LayoutPartialTree, MaybeResolve, Point, ResolveOrZero};
+use taffy::tree::{LayoutInput, LayoutOutput, RunMode};
+use taffy::{BlockContext, Direction, LayoutPartialTree, MaybeResolve, Point};
 
 struct Placed {
     size: Size<f32>,
@@ -31,15 +31,8 @@ impl Pass<'_, '_, '_> {
                 width: space.map_definite_value(|width| (width - away).max(0.0)),
                 height: AvailableSpace::MaxContent,
             },
-            known_dimensions: Size::NONE,
-            known_dimensions_are_definite: Size {
-                width: true,
-                height: true,
-            },
-            sizing_mode: SizingMode::InherentSize,
-            axis: RequestedAxis::Both,
             run_mode: RunMode::ComputeSize,
-            vertical_margins_are_collapsible: Line::FALSE,
+            ..LayoutInput::HIDDEN
         };
         if style.size.width.is_auto() {
             self.node_mut(legend).style.size.width = Dimension::fit_content();
@@ -71,9 +64,7 @@ impl Pass<'_, '_, '_> {
         let legend = NodeId::from(children[at]);
         let parent = inputs.parent_size.width;
         let style = self.node(id).style.clone();
-        let calc = |handle, basis| self.tree.resolve(handle, basis);
-        let border = style.border.resolve_or_zero(parent, calc);
-        let padding = style.padding.resolve_or_zero(parent, calc);
+        let (border, padding) = self.edges(id, parent);
         let edges = (border + padding).horizontal_axis_sum();
         let room = self.inner_room(id, inputs);
         let space = room.map_or(inputs.available_space.width, AvailableSpace::Definite);

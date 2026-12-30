@@ -3,9 +3,9 @@ use crate::seen::{self, Seen};
 use crate::style::taken;
 use crate::tree::Pass;
 use serde_json::{Map, Value};
+use taffy::CalcHandle;
 use taffy::prelude::*;
 use taffy::tree::{LayoutInput, RequestedAxis, RunMode, SizingMode};
-use taffy::{CalcHandle, ResolveOrZero};
 
 #[derive(Clone, Copy, Debug)]
 enum Content {
@@ -115,29 +115,21 @@ impl Pass<'_, '_, '_> {
 
     fn content_width(&mut self, id: NodeId, width: AvailableSpace) -> f32 {
         let inputs = LayoutInput {
-            parent_size: Size::NONE,
             available_space: Size {
                 width,
                 height: AvailableSpace::MaxContent,
             },
-            known_dimensions: Size::NONE,
-            known_dimensions_are_definite: Size {
-                width: true,
-                height: true,
-            },
             sizing_mode: SizingMode::ContentSize,
             axis: RequestedAxis::Horizontal,
             run_mode: RunMode::ComputeSize,
-            vertical_margins_are_collapsible: Line::FALSE,
+            ..LayoutInput::HIDDEN
         };
         let wide = self.child(id, inputs, None).size.width;
         let style = &self.node(id).style;
         if style.box_sizing == BoxSizing::BorderBox {
             return wide;
         }
-        let calc = |handle, basis| self.tree.resolve(handle, basis);
-        let padding = style.padding.resolve_or_zero(None, calc);
-        let border = style.border.resolve_or_zero(None, calc);
+        let (border, padding) = self.edges(id, None);
         (wide - (padding + border).horizontal_axis_sum()).max(0.0)
     }
 }

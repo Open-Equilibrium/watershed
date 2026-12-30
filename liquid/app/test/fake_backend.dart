@@ -2299,23 +2299,6 @@ class FakeSession({@override var String id = 'thread-1'})
     return asset;
   }
 
-  var refusesParts = false;
-
-  @override
-  Future<BridgeFilePart> readAssetPart(
-    String path,
-    int offset,
-    int length,
-  ) async {
-    calls.add('read part $path $offset+$length');
-    final bytes = assets[path]?.bytes;
-    if (bytes == null || refusesParts) throw 'no parts';
-    return BridgeFilePart(
-      size: bytes.length,
-      bytes: .sublistView(bytes, offset, offset + length),
-    );
-  }
-
   final databases = <String, FakeDatabase>{};
 
   @override
