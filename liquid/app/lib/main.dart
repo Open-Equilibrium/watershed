@@ -89,7 +89,7 @@ Future<void> main(List<String> args) async {
       .setMethodCallHandler((_) async => links.networkChanged());
   followIncomingLinks().ignore();
   final workspaces = await Workspaces.load(
-    settings,
+    dataDirectory(Platform.environment, defaultTargetPlatform),
     (dir) => openWorkspace(dir, show: false),
     file: kept('workspaces'),
   );

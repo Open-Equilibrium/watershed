@@ -175,16 +175,28 @@ pub(crate) trait Tokens {
     fn delete(&self, address: &str) -> Result<(), String>;
 }
 
+pub(crate) fn refused(error: keyring::Error) -> String {
+    match error {
+        keyring::Error::NoDefaultStore => "Liquid keeps its keys in the system keyring, and none \
+            answered. Set up GNOME Keyring or KWallet, then start Liquid again."
+            .into(),
+        keyring::Error::NoStorageAccess(_) if cfg!(target_os = "linux") => {
+            "The system keyring is locked. Unlock it, then try again.".into()
+        }
+        error => error.to_string(),
+    }
+}
+
 impl Keychain {
     fn entry(service: &str, name: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(service, name).map_err(|error| error.to_string())
+        keyring::Entry::new(service, name).map_err(refused)
     }
 
     #[cfg(test)]
     pub(crate) fn delete(&self, name: &str) -> Result<(), String> {
         match Self::entry(self.0, name)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(refused(error)),
         }
     }
 }
@@ -197,14 +209,12 @@ impl Keys for Keychain {
                 .map(Some)
                 .map_err(|_| "the keychain holds a key of the wrong length".into()),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(refused(error)),
         }
     }
 
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
-        Self::entry(self.0, name)?
-            .set_secret(key)
-            .map_err(|error| error.to_string())
+        Self::entry(self.0, name)?.set_secret(key).map_err(refused)
     }
 }
 
@@ -215,20 +225,20 @@ impl Tokens for DeviceTokens {
         match Keychain::entry(TOKEN_SERVICE, address)?.get_password() {
             Ok(token) => Ok(Some(token)),
             Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(refused(error)),
         }
     }
 
     fn write(&self, address: &str, token: &str) -> Result<(), String> {
         Keychain::entry(TOKEN_SERVICE, address)?
             .set_password(token)
-            .map_err(|error| error.to_string())
+            .map_err(refused)
     }
 
     fn delete(&self, address: &str) -> Result<(), String> {
         match Keychain::entry(TOKEN_SERVICE, address)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(refused(error)),
         }
     }
 }

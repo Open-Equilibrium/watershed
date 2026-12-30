@@ -27,6 +27,7 @@ impl Home {
             .env_remove("T3CODE_THREAD_ID")
             .env_remove("META_HARNESS_HOME")
             .env("LIQ_WAIT", "0")
+            .env("XDG_RUNTIME_DIR", "")
             .args(args.split_ascii_whitespace());
         cmd
     }

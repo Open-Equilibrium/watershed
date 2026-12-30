@@ -41,7 +41,7 @@ pub(crate) struct Channel {
 }
 
 impl Channel {
-    pub(crate) fn start(path: &Path, door: Door) -> Result<Self, String> {
+    pub(crate) fn start(path: &Path, registry: PathBuf, door: Door) -> Result<Self, String> {
         let folder = path
             .parent()
             .ok_or_else(|| "the channel path has no folder".to_string())?;
@@ -65,8 +65,7 @@ impl Channel {
             let _ = std::fs::remove_file(path);
             return Err(error.to_string());
         }
-        let folder = folder.to_path_buf();
-        let accept = std::thread::spawn(move || accept_loop(listener, door, stopped, folder));
+        let accept = std::thread::spawn(move || accept_loop(listener, door, stopped, registry));
         Ok(Self {
             path: path.to_path_buf(),
             stop: Some(stop),
@@ -566,8 +565,12 @@ pub(crate) fn answer(out: &mut dyn Write, outcome: &Result<Value, Failure>) -> s
 
 impl LiquidWorkspace {
     pub(crate) fn serve(&mut self, path: &Path) -> Result<(), String> {
-        self.registry = Some(threads::folder_of(path));
-        self.channel = Some(Channel::start(path, self.door())?);
+        self.serve_in(path, threads::folder_of(path))
+    }
+
+    pub(crate) fn serve_in(&mut self, path: &Path, registry: PathBuf) -> Result<(), String> {
+        self.registry = Some(registry.clone());
+        self.channel = Some(Channel::start(path, registry, self.door())?);
         Ok(())
     }
 }

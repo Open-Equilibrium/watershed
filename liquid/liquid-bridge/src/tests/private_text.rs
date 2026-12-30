@@ -70,6 +70,12 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
     assert!(texts.read(NAME.into()).unwrap().text.is_some());
 }
 
+#[test]
+fn a_computer_without_a_keyring_is_told_to_set_one_up() {
+    let told = crate::keys::refused(keyring::Error::NoDefaultStore);
+    assert!(told.contains("Set up GNOME Keyring or KWallet"));
+}
+
 #[cfg(unix)]
 #[test]
 fn only_the_owner_may_enter_the_folder_also_one_that_was_open_before() {

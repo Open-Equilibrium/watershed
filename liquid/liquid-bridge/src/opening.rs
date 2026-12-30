@@ -287,9 +287,9 @@ impl LiquidWorkspace {
         }
     }
 
-    pub(crate) fn serve_or_note(&mut self, path: Result<PathBuf, String>) {
-        let reason = match path {
-            Ok(path) => match self.serve(&path) {
+    pub(crate) fn serve_or_note(&mut self, places: Result<(PathBuf, PathBuf), String>) {
+        let reason = match places {
+            Ok((path, registry)) => match self.serve_in(&path, registry) {
                 Ok(()) => return,
                 Err(reason) => {
                     let _ = std::fs::write(liquid_channel::off_path(&path), &reason);

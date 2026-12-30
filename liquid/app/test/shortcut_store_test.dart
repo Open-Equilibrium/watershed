@@ -25,6 +25,17 @@ void main() {
       settingsDirectory({'HOME': '/Users/b'}, .macOS),
       '/Users/b/Library/Application Support/Liquid',
     );
+    const home = {'HOME': '/home/b'};
+    expect(settingsDirectory(home, .linux), '/home/b/.config/liquid');
+    expect(dataDirectory(home, .linux), '/home/b/.local/share/liquid');
+    expect(
+      dataDirectory({...home, 'XDG_DATA_HOME': '/data'}, .linux),
+      '/data/liquid',
+    );
+    expect(
+      dataDirectory({'HOME': '/Users/b'}, .macOS),
+      settingsDirectory({'HOME': '/Users/b'}, .macOS),
+    );
   });
 
   test('a command the App menu runs keeps a fixed key of another area', () {

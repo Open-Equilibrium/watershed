@@ -82,7 +82,8 @@ fn rewrite(folder: &Path, change: impl FnOnce(&mut Vec<(String, String)>)) -> Re
 }
 
 pub(crate) fn folder() -> Result<PathBuf, String> {
-    Ok(folder_of(&liquid_channel::socket_path()?))
+    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    Ok(folder_of(&liquid_channel::socket_path_in(Path::new(&home))))
 }
 
 pub(crate) fn folder_of(socket: &Path) -> PathBuf {

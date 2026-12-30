@@ -74,10 +74,12 @@ fn refusals_and_limits() -> std::io::Result<()> {
     let home = Home::new();
     let err = |args: &str| home.call(args, "", false);
     let link = liquid_channel::liq_link_in(&home.0);
-    assert_eq!(
-        link,
-        home.0.join("Library/Application Support/Liquid/bin/liq")
-    );
+    let support = if cfg!(target_os = "linux") {
+        ".local/share/liquid"
+    } else {
+        "Library/Application Support/Liquid"
+    };
+    assert_eq!(link, home.0.join(support).join("bin/liq"));
     for target in ["old", env!("CARGO_BIN_EXE_liq"), env!("CARGO_BIN_EXE_liq")] {
         liquid_channel::point_liq_link(&link, std::path::Path::new(target)).unwrap();
     }
