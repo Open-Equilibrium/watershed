@@ -1479,7 +1479,13 @@ async fn restore_routine(
             if task["threadId"] == thread.id()
                 && agents::same_routine(expected, &before)
                 && to.as_ref().is_none_or(|target| replaces(task, target)) => {}
-        (None, Some(again)) if reviewed.is_some() && again["threadId"] == thread.id() => {
+        (None, Some(again))
+            if reviewed.is_some()
+                && again["threadId"] == thread.id()
+                && to
+                    .as_ref()
+                    .is_some_and(|target| made_again(target, &before)) =>
+        {
             if let Some(target) = &mut to {
                 let mode = routine_mode(target)?.min(routine_mode(again)?);
                 target["runtimeMode"] = json!(mode.mode());
@@ -1541,6 +1547,14 @@ async fn restore_routine(
     )
     .await
     .map(Some)
+}
+
+fn made_again(target: &Value, there: &Value) -> bool {
+    let mut made = target.clone();
+    for key in ["createdAt", "runtimeMode"] {
+        made[key] = there[key].clone();
+    }
+    agents::same_routine(&made, there)
 }
 
 async fn save_restored(

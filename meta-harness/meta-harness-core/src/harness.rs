@@ -139,7 +139,7 @@ pub mod mutation {
                     let _ = sent.send(());
                     let _ = resume.await;
                 };
-                return tokio::join!(answer, paused).0;
+                tokio::join!(answer, paused).0
             }
             Loss::AnswerFailure(until) => {
                 let _ = (answer.await, until.await);
