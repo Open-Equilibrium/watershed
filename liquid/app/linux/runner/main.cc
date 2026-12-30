@@ -51,7 +51,8 @@ static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer da
 
 static void choose_input_method(GDBusConnection* bus) {
   if (g_getenv("GTK_IM_MODULE")) return;
-  for (const gchar* name : {"org.freedesktop.IBus", "org.fcitx.Fcitx5"}) {
+  constexpr const gchar* kDaemons[] = {"org.freedesktop.IBus", "org.fcitx.Fcitx5"};
+  for (const gchar* name : kDaemons) {
     if (!bus) break;
     g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
         bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
