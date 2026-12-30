@@ -1,3 +1,4 @@
+use liquid_core::shared_types::*;
 use meta_harness_core::shared_types::*;
 
 use super::as_is;
@@ -31,4 +32,8 @@ as_is! {
     UsageLimits, UsagePeriod, UsageRead, UsageWindow, WebhookDelivery, WebhookFilter,
     WebhookSettings, WebhookSignature, WorkflowProblem, WorkflowRunSummary, WorkflowStepEntry,
     WorkflowWrite, WorktreeSetup, WorktreeSubmodules, WritingMode,
+}
+
+as_is! {
+    AddressKind, ChartKind, FieldKind, ImportMisfit, LineStyle, OutsideState, RowTurn,
 }

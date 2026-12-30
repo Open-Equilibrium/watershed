@@ -1,4 +1,4 @@
-use liquid_core::{Attention, Dependent};
+use liquid_core::{Attention, Dependent, FieldKind};
 
 use super::several_rows::{asks, every};
 use super::space::{
@@ -221,8 +221,8 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
 fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
     let space = Space::new("only-if");
     let table = space.table("Tickets");
-    let points = space.field(&table, "Points", BridgeFieldKind::Number);
-    let button = space.field(&table, "Check", BridgeFieldKind::Button);
+    let points = space.field(&table, "Points", FieldKind::Number);
+    let button = space.field(&table, "Check", FieldKind::Button);
     let only_large = BridgeStep {
         message: Some("Large".into()),
         only_if: vec![filter(&points, BridgeMatch::Above, Some(number(5.0)))],
@@ -296,13 +296,13 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
 fn a_stopped_run_reaches_history_and_last_run_with_its_reason() {
     let space = Space::new("stopped");
     let table = space.table("Tickets");
-    let button = space.field(&table, "Check", BridgeFieldKind::Button);
+    let button = space.field(&table, "Check", FieldKind::Button);
     let extra = mutation!(
         AddField,
         block = &table,
         last = true,
         text = "Extra",
-        field_kind = BridgeFieldKind::Text
+        field_kind = FieldKind::Text
     );
     let extra = space.make(extra);
     let notify = BridgeStep {
@@ -390,7 +390,7 @@ pub(super) fn new_thread(space: &Space) -> BridgeAssign {
 fn a_row_is_assigned_once_the_host_took_it() {
     let space = Space::new("assign");
     let table = space.table("Tickets");
-    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let button = space.field(&table, "Assign", FieldKind::Button);
     let row = space.row(&table);
     let to = new_thread(&space);
     let assign = BridgeStep {
@@ -470,7 +470,7 @@ fn a_row_is_assigned_once_the_host_took_it() {
 
 fn assigned_by_a_button(space: &Space) -> (String, impl Fn() -> String) {
     let table = space.table("Tickets");
-    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let button = space.field(&table, "Assign", FieldKind::Button);
     let row = space.row(&table);
     let assign = BridgeStep {
         assign: Some(new_thread(space)),
@@ -525,7 +525,7 @@ fn a_canceled_start_stays_only_while_a_host_may_have_it() {
 fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
     let space = Space::new("together");
     let table = space.table("Tickets");
-    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let button = space.field(&table, "Assign", FieldKind::Button);
     let rows: Vec<String> = (0..3).map(|_| space.row(&table)).collect();
     let mut to = new_thread(&space);
     to.thread.as_mut().unwrap().together = true;

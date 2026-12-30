@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 
 import 'core_kit.dart';
@@ -17,7 +18,7 @@ void main() {
   BridgeLineSetup setup(
     String label,
     String formula, [
-    BridgeLineStyle style = .plain,
+    LineStyle style = .plain,
   ]) => BridgeLineSetup(label: label, formula: formula, style: style);
 
   String blockOf(int index) => kit.views[index].block;
@@ -119,7 +120,7 @@ void main() {
     );
     await tap(tester, actions);
     await tap(tester, find.text('Subtotal'));
-    expect(linesOf(0)[3].style, BridgeLineStyle.subtotal);
+    expect(linesOf(0)[3].style, LineStyle.subtotal);
     expect(linesOf(0)[3].formula, 'SUM(ABOVE)');
 
     await tap(tester, actions);

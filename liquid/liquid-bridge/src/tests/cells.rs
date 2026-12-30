@@ -5,7 +5,7 @@ use crate::api::cells::{
     BridgePasteAnswerKind, BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable,
     BridgeTypedCell, cells_for_table,
 };
-use crate::api::database::{BridgeAddressKind, BridgeFieldKind};
+use liquid_core::{AddressKind, FieldKind};
 
 fn copied(text: &str) -> BridgeClipboard {
     BridgeClipboard {
@@ -33,7 +33,7 @@ fn range(table: &str, fields: &[&String], rows: &[&String]) -> BridgeCellRange {
 fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
     let space = Space::new("range");
     let table = space.table("Invoices");
-    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
+    let amount = space.field(&table, "Amount", FieldKind::Number);
     let rows = [space.row(&table), space.row(&table), space.row(&table)];
     let whole = || range(&table, &[&amount], &[&rows[0], &rows[1], &rows[2]]);
     let target = || BridgePasteTarget {
@@ -118,7 +118,7 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
 fn a_call_about_cells_ends_typing_first() {
     let space = Space::new("range-typing");
     let table = space.table("Invoices");
-    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
+    let amount = space.field(&table, "Amount", FieldKind::Number);
     let found = space.add_found_field(table.clone()).unwrap().field;
     let rows = [space.row(&table), space.row(&table)];
     let whole = || range(&table, &[&amount], &[&rows[0], &rows[1]]);
@@ -179,18 +179,18 @@ fn a_call_about_cells_ends_typing_first() {
             assert!(space.type_found(typed, region()).unwrap().applied.is_some());
         }),
         ("chosen kind", &|| {
-            let kind = BridgeFieldKind::Text;
+            let kind = FieldKind::Text;
             let chosen =
                 space.choose_found_kind(table.clone(), found.clone(), kind, None, region());
             chosen.unwrap();
         }),
         ("preview of a kind", &|| {
-            let (kind, field) = (BridgeFieldKind::Number, found.clone());
+            let (kind, field) = (FieldKind::Number, found.clone());
             let told = space.conversion(table.clone(), field, kind, false, region());
             assert_eq!(told.unwrap().fitting, 1);
         }),
         ("changed kind", &|| {
-            let (kind, field) = (BridgeFieldKind::Number, found.clone());
+            let (kind, field) = (FieldKind::Number, found.clone());
             let changed = space.convert_field(table.clone(), field, kind, false, None, region());
             changed.unwrap();
         }),
@@ -232,7 +232,7 @@ fn a_found_kind_is_told_as_found_until_a_person_chooses_it_with_its_address() {
     };
     space.type_found(typed, region()).unwrap();
     assert_eq!(read(), (None, true));
-    let (kind, phone) = (BridgeFieldKind::Text, Some(BridgeAddressKind::Phone));
+    let (kind, phone) = (FieldKind::Text, Some(AddressKind::Phone));
     let chosen = space.choose_found_kind(table.clone(), field.clone(), kind, phone, region());
     chosen.unwrap();
     assert_eq!(read(), (phone, false));

@@ -9,6 +9,7 @@ import '../editing/first_letters.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import 'ai_value.dart';
@@ -221,7 +222,7 @@ class CellSelection({
     }
   }
 
-  static bool _picks(BridgeFieldKind kind) =>
+  static bool _picks(FieldKind kind) =>
       kind == .select || kind == .date || kind == .file || kind == .link;
 
   BridgeRow? get pickedRow => target?.$1;
@@ -563,7 +564,7 @@ class CellSelection({
     }
   }
 
-  static bool _edits(BridgeFieldKind kind) => kind == .text || kind == .number;
+  static bool _edits(FieldKind kind) => kind == .text || kind == .number;
 
   void _startEdit(String text) {
     _edited = target;

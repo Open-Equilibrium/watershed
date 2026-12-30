@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show ShownKind;
 import 'package:liquid/src/workspace/host_names.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
@@ -377,7 +378,7 @@ void main() {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, find.byKey(const Key('sidebar history')));
-    for (final kind in BridgeFieldKind.values) {
+    for (final kind in FieldKind.values) {
       final made = kit.change(
         mutation(
           kind == .id ? .addIdField : .addField,

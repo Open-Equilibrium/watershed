@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 
@@ -148,7 +149,7 @@ void main() {
     expect(tester.getTopLeft(find.text('Aster')).dx, left);
     expectNone(find.text('Street'));
     await type(tester, '5');
-    expect(fields().last.kind, BridgeFieldKind.number);
+    expect(fields().last.kind, FieldKind.number);
     expect(tester.getTopLeft(find.text('Aster')).dx, left);
   });
 
@@ -179,7 +180,7 @@ void main() {
     await show(tester);
     await add(tester, 'Gross');
     await type(tester, '= Amount * (');
-    expect(fields().last.kind, BridgeFieldKind.text);
+    expect(fields().last.kind, FieldKind.text);
     expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
     await key(tester, .enter);
     expect(textIn(tester, editor).controller.text, '= Amount * (');
@@ -188,12 +189,12 @@ void main() {
     expect(textIn(tester, editor).controller.text, '');
     await typeInto(tester, editor, '= Amount * 2');
     await key(tester, .enter);
-    expect(fields().last.kind, BridgeFieldKind.formula);
+    expect(fields().last.kind, FieldKind.formula);
     expectOne(find.text('“Gross” is a Formula for every row.'));
     expect(find.text('20'), findsNWidgets(3));
     await tap(tester, find.text('Change…'));
     await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
-    expect(fields().last.kind, BridgeFieldKind.number);
+    expect(fields().last.kind, FieldKind.number);
   });
 
   testWidgets('a refused text goes once its cell holds another value', (
@@ -229,7 +230,7 @@ void main() {
       await typeInto(tester, editor, '= Amount * (');
       kit.workspace.open.value = .table(kit.core.tables.single.id);
       await tester.pumpAndSettle();
-      expect(fields().last.kind, BridgeFieldKind.text);
+      expect(fields().last.kind, FieldKind.text);
       expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
     },
   );
@@ -253,7 +254,7 @@ void main() {
     await show(tester);
     await add(tester, 'Due');
     await type(tester, '2026-04-03');
-    expect(fields().last.kind, BridgeFieldKind.date);
+    expect(fields().last.kind, FieldKind.date);
     await key(tester, .arrowDown);
     await tester.sendKeyEvent(.keyL, character: 'l');
     await tester.pumpAndSettle();
@@ -264,7 +265,7 @@ void main() {
       'later',
     );
     await key(tester, .enter);
-    expect(fields().last.kind, BridgeFieldKind.text);
+    expect(fields().last.kind, FieldKind.text);
     expect(last(), ['2026-04-03', 'later', null]);
   });
 
@@ -287,7 +288,7 @@ void main() {
     await tap(tester, inside(menu, find.byKey(const Key('field kind'))));
     await tap(tester, inside(menu, find.text('Button')));
     await tap(tester, find.text('Empty and change'));
-    expect(fields().last.kind, BridgeFieldKind.button);
+    expect(fields().last.kind, FieldKind.button);
     expect(last(), [null, null, null]);
     await undo(tester);
     expect(last(), ['Aster', null, null]);
@@ -316,7 +317,7 @@ void main() {
     await key(tester, .escape);
     await tapCell(tester, 1);
     await type(tester, 'none');
-    expect(fields().last.kind, BridgeFieldKind.number);
+    expect(fields().last.kind, FieldKind.number);
     expectOne(find.text('“none” is no number.'));
   });
 }

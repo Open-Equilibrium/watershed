@@ -1,5 +1,7 @@
+use liquid_core::FieldKind;
+
 use super::space::{Space, mutation, query, written};
-use crate::api::database::{BridgeCellKind, BridgeFieldKind};
+use crate::api::database::BridgeCellKind;
 use crate::api::workspace::BridgeFound;
 
 #[test]
@@ -65,7 +67,7 @@ fn ids_reach_the_app_and_lead_back_to_their_row() {
     let first = fields().remove(0);
     assert_eq!(
         (first.id, first.kind, first.prefix.as_str()),
-        (id.clone(), BridgeFieldKind::Id, "APP")
+        (id.clone(), FieldKind::Id, "APP")
     );
 
     let shown = space.find(query!(Rows, block = &table)).rows.remove(0);

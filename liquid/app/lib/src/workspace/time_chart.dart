@@ -8,6 +8,7 @@ import '../menu.dart' show MenuPlacement;
 import '../nice_scale.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'chart_tip.dart';
@@ -293,7 +294,7 @@ class TimePlot(final TimeScale scale, final Size size, final TextStyle style) {
 
 class TimeChartPainter({
   required final TimePlot plot,
-  required final BridgeChartKind kind,
+  required final ChartKind kind,
   required final int? hover,
   required final Color color,
   required final Color strong,

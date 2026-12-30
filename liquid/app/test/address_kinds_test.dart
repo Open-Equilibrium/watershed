@@ -5,6 +5,7 @@ import 'package:liquid/src/hidden_characters.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/address_view.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -91,13 +92,13 @@ void main() {
       'changing a value', (tester) async {
     await show(tester, ['example.com/a', 'ask Ben']);
     for (final (kind, address) in [
-      ('URL', BridgeAddressKind.url),
-      ('Email', BridgeAddressKind.email),
-      ('Phone', BridgeAddressKind.phone),
+      ('URL', AddressKind.url),
+      ('Email', AddressKind.email),
+      ('Phone', AddressKind.phone),
       ('Text', null),
     ]) {
       await choose(tester, kind);
-      expect((reach().kind, reach().address), (BridgeFieldKind.text, address));
+      expect((reach().kind, reach().address), (FieldKind.text, address));
       expectOne(inside(cellAt(0), find.text('example.com/a')));
       expectOne(inside(cellAt(1), find.text('ask Ben')));
     }
@@ -142,7 +143,7 @@ void main() {
     );
     await key(tester, .enter);
     final made = kit.core.database(kit.blockAt(0)).fields.last;
-    expect((made.name, made.address), ('Site', BridgeAddressKind.url));
+    expect((made.name, made.address), ('Site', AddressKind.url));
     expectOne(find.text('“Site” is a URL, from “www.example.com”.'));
   });
 
@@ -197,7 +198,7 @@ void main() {
 
   test('only complete addresses open, and exactly the one written', () {
     for (final (kind, text, address)
-        in const <(BridgeAddressKind, String, String?)>[
+        in const <(AddressKind, String, String?)>[
           (.url, 'example.com', 'https://example.com'),
           (
             .url,
@@ -273,10 +274,10 @@ void main() {
       final code = hidden.toRadixString(16).toUpperCase().padLeft(4, '0');
       expect(escapeHidden('a${sign}b'), 'a<U+$code>b');
       for (final (kind, text) in [
-        (BridgeAddressKind.url, 'https://google.com/${sign}a'),
-        (BridgeAddressKind.url, 'goo${sign}gle.com'),
-        (BridgeAddressKind.email, 'ann$sign@example.com'),
-        (BridgeAddressKind.phone, '030 90${sign}1820'),
+        (AddressKind.url, 'https://google.com/${sign}a'),
+        (AddressKind.url, 'goo${sign}gle.com'),
+        (AddressKind.email, 'ann$sign@example.com'),
+        (AddressKind.phone, '030 90${sign}1820'),
       ]) {
         expect(addressOf(kind, text), isNull, reason: 'U+$code in $kind');
       }

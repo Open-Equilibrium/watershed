@@ -3,6 +3,7 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/several_rows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 
 import 'package:liquid/src/workspace/cell_values.dart' show emptyValue;
 import 'package:liquid/src/workspace/workspace_state.dart' show query;
@@ -78,7 +79,7 @@ class AssigningTable(final CoreWorkspace core, final String table) {
   BridgeApplied _change(BridgeMutation mutation) =>
       core.now((bridge) => bridge.apply(mutation: mutation));
 
-  String _field(BridgeFieldKind kind) =>
+  String _field(FieldKind kind) =>
       core.database(table).fields.firstWhere((field) => field.kind == kind).id;
 
   String get button => _field(.button);

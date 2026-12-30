@@ -1,10 +1,10 @@
 use super::space::{Space, cell, filter, links_to, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
-    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
-    BridgeMatch, BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle,
-    BridgeSort, BridgeTab, BridgeTotal, values_that_stay,
+    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldTotal, BridgeFilter, BridgeGroupLimit,
+    BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow, BridgeMatch,
+    BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab,
+    BridgeTotal, values_that_stay,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
@@ -25,13 +25,13 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
     let trips = space.table("Trips");
     let name = first_field(&space, &table);
     let field = |name: &str, kind| space.field(&table, name, kind);
-    let amount = field("Amount", BridgeFieldKind::Number);
-    let category = field("Category", BridgeFieldKind::Select);
-    let date = field("Date", BridgeFieldKind::Date);
-    let paid = field("Paid", BridgeFieldKind::Checkbox);
-    let receipt = field("Receipt", BridgeFieldKind::File);
-    let trip = field("Trip", BridgeFieldKind::Link);
-    let half = field("Half", BridgeFieldKind::Formula);
+    let amount = field("Amount", FieldKind::Number);
+    let category = field("Category", FieldKind::Select);
+    let date = field("Date", FieldKind::Date);
+    let paid = field("Paid", FieldKind::Checkbox);
+    let receipt = field("Receipt", FieldKind::File);
+    let trip = field("Trip", FieldKind::Link);
+    let half = field("Half", FieldKind::Formula);
     let on = |field: &str| mutation!(SetFieldFormula, block = &table, field = field);
     let formula = format!("{{{amount}}} / 2");
     space.make(mutation!(
@@ -240,8 +240,8 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
     let space = Space::new("rows");
     let table = space.table("Expenses");
     let name = first_field(&space, &table);
-    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
-    let due = space.field(&table, "Due", BridgeFieldKind::Date);
+    let amount = space.field(&table, "Amount", FieldKind::Number);
+    let due = space.field(&table, "Due", FieldKind::Date);
     let day = |day: &str| written(BridgeCellKind::Date, day);
     let mut ids = Vec::new();
     for (item, euros, date) in [
@@ -369,7 +369,7 @@ fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
 fn groups_asked_through_a_view_follow_the_tables_their_formulas_use() {
     let space = Space::new("grouped");
     let rates = space.table("Rates");
-    let rate = space.field(&rates, "Rate", BridgeFieldKind::Number);
+    let rate = space.field(&rates, "Rate", FieldKind::Number);
     let table = space.table("Expenses");
     let cost = space.field(&table, "Cost", BridgeFieldKind::Formula);
     let text = format!("SUM({{{rates}.{rate}}})");
@@ -419,8 +419,8 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
     );
     let table = space.make(table).block.unwrap();
     let name = first_field(&space, &table);
-    let paid = space.field(&table, "Paid", BridgeFieldKind::Checkbox);
-    let due = space.field(&table, "Due", BridgeFieldKind::Date);
+    let paid = space.field(&table, "Paid", FieldKind::Checkbox);
+    let due = space.field(&table, "Due", FieldKind::Date);
     let view = shown(&space, &table);
     let first = view.tabs[0].clone();
     let sorts = vec![BridgeSort {
@@ -520,8 +520,8 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
     let space = Space::new("table-views");
     let (page, area) = (&space.page, &space.area);
     let table = space.table("Expenses");
-    let cost = space.field(&table, "Cost", BridgeFieldKind::Number);
-    let old = space.field(&table, "Old", BridgeFieldKind::Text);
+    let cost = space.field(&table, "Cost", FieldKind::Number);
+    let old = space.field(&table, "Old", FieldKind::Text);
     space.make(mutation!(SetTableIcon, block = &table, text = "📊"));
     space.make(mutation!(RenameDatabase, block = &table, text = "Costs"));
     space.make(mutation!(
@@ -534,7 +534,7 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
         SetFieldKind,
         block = &table,
         field = &cost,
-        field_kind = BridgeFieldKind::Text
+        field_kind = FieldKind::Text
     ));
     space.make(mutation!(RemoveField, block = &table, field = &old));
     let database = space
@@ -546,7 +546,7 @@ fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
         .iter()
         .map(|field| (field.name.as_str(), field.kind))
         .collect();
-    assert_eq!(fields, [("Price", BridgeFieldKind::Text)]);
+    assert_eq!(fields, [("Price", FieldKind::Text)]);
     let tables = || space.find(query!(Tables)).tables;
     let listed = tables().remove(0);
     assert_eq!((listed.id.as_str(), listed.icon.as_str()), (&*table, "📊"));

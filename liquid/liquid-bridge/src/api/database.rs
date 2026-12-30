@@ -1,23 +1,9 @@
 use flutter_rust_bridge::frb;
+use liquid_core::{AddressKind, FieldKind, OutsideState};
 
 use super::automation::BridgeWorker;
 use super::calculation::BridgeValueKind;
 use super::media::BridgeMedia;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeFieldKind {
-    Text,
-    Number,
-    Select,
-    Date,
-    Checkbox,
-    File,
-    Formula,
-    Button,
-    Link,
-    Agent,
-    Id,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeCellKind {
@@ -235,11 +221,11 @@ pub struct BridgeDatabase {
 pub struct BridgeField {
     pub id: String,
     pub name: String,
-    pub kind: BridgeFieldKind,
+    pub kind: FieldKind,
     pub options: Vec<BridgeOption>,
     pub formula: String,
     pub format: Option<BridgeNumberFormat>,
-    pub address: Option<BridgeAddressKind>,
+    pub address: Option<AddressKind>,
     pub link: Option<String>,
     #[frb(default = "")]
     pub prefix: String,
@@ -247,13 +233,6 @@ pub struct BridgeField {
     pub several: bool,
     #[frb(default = false)]
     pub found: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeAddressKind {
-    Url,
-    Email,
-    Phone,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -286,21 +265,12 @@ pub struct BridgeRow {
     pub computed: Vec<BridgeComputed>,
     #[frb(default = "const []")]
     pub marks: Vec<BridgeAiMark>,
-    pub outside: Option<BridgeOutside>,
+    pub outside: Option<OutsideState>,
     #[frb(default = false)]
     pub page: bool,
     #[frb(default = 0)]
     pub comments: i64,
     pub table: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeOutside {
-    Unchecked,
-    Held,
-    Unfit,
-    Passed,
-    LetThrough,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

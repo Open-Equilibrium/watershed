@@ -6,7 +6,7 @@ use std::thread::Builder;
 use std::time::{Duration, Instant};
 
 use liquid_channel::{Failure, MAX_CLIENTS, Response, socket_path_in};
-use liquid_core::{OTHER_AGENTS, Template};
+use liquid_core::{FieldKind, OTHER_AGENTS, Template};
 use meta_harness_core::remote::DeviceLine;
 use meta_harness_core::{ClientKind, DeviceCallRefusal};
 use serde_json::{Value, json};
@@ -19,7 +19,6 @@ use super::workspace::Folder;
 use crate::api::automation::{
     BridgeAssign, BridgeNewThread, BridgeStep, BridgeStepKind, BridgeTriggerKind,
 };
-use crate::api::database::BridgeFieldKind;
 use crate::api::history::BridgeActorKind;
 use crate::api::hosts::{BridgeHostAccess, pair_with};
 use crate::api::session::{AgentHost, BridgeNewSession, RUNTIME};
@@ -62,7 +61,7 @@ impl Device {
 
     fn started(&self, remote: &Remote, number: u32) -> String {
         let (space, table) = (&self.space, &self.table);
-        let button = space.field(table, &format!("Go {number}"), BridgeFieldKind::Button);
+        let button = space.field(table, &format!("Go {number}"), FieldKind::Button);
         let root = remote.home.0.to_string_lossy().into_owned();
         let to = new_thread(space);
         let assign = BridgeAssign {

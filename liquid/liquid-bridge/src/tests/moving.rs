@@ -14,8 +14,8 @@ struct Desk {
 fn desk(name: &str) -> Desk {
     let space = Space::new(name);
     let (tickets, requests) = (space.table("Tickets"), space.table("Requests"));
-    let points = space.field(&tickets, "Points", BridgeFieldKind::Number);
-    let weight = space.field(&requests, "points", BridgeFieldKind::Number);
+    let points = space.field(&tickets, "Points", FieldKind::Number);
+    let weight = space.field(&requests, "points", FieldKind::Number);
     let row = space.row(&tickets);
     space.fill(&tickets, &row, &points, number(5.0));
     Desk {

@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -271,7 +272,7 @@ class _LineState() extends State<_Line> {
 
   BridgeLineSetup get _setup => widget.pending.value;
 
-  Future<void> _set({String? label, String? formula, BridgeLineStyle? style}) =>
+  Future<void> _set({String? label, String? formula, LineStyle? style}) =>
       widget.pending
           .edit(
             (now) => BridgeLineSetup(
@@ -323,7 +324,7 @@ class _LineState() extends State<_Line> {
 
   void _saveLabel() => _set(label: _label.text).ignore();
 
-  void _restyle(BridgeLineStyle style) => _set(style: style).ignore();
+  void _restyle(LineStyle style) => _set(style: style).ignore();
 
   @override
   Widget build(BuildContext context) {

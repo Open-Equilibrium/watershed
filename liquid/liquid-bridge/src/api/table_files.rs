@@ -1,8 +1,7 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{ImportProgress, Origin, Permission, TableImport};
+use liquid_core::{FieldKind, ImportMisfit, ImportProgress, Origin, Permission, TableImport};
 
 use super::cells::{BridgeCellRange, BridgePasteMisfit, BridgeRegion};
-use super::database::BridgeFieldKind;
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeApplied;
 use crate::given::given;
@@ -21,13 +20,6 @@ pub enum BridgeColumnTo {
     LeaveOut,
     New,
     Field,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeImportMisfit {
-    AsText,
-    Empty,
-    AddRows,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +64,7 @@ pub struct BridgeColumnCheck {
     pub cut: bool,
     pub to: BridgeColumnTo,
     pub field: String,
-    pub kind: BridgeFieldKind,
+    pub kind: FieldKind,
     pub unsure: bool,
     pub options: Vec<String>,
     pub day_first: bool,
@@ -90,7 +82,7 @@ pub struct BridgeColumnMisfit {
     pub count: i64,
     pub examples: Vec<String>,
     pub as_text: Option<String>,
-    pub answer: BridgeImportMisfit,
+    pub answer: ImportMisfit,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

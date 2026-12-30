@@ -1,6 +1,6 @@
 part of 'table_block.dart';
 
-double _width(BridgeFieldKind kind) => switch (kind) {
+double _width(FieldKind kind) => switch (kind) {
   .text => 180,
   .number => 104,
   .select => 128,

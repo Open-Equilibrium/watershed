@@ -1,6 +1,7 @@
 import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'table_data.dart';
@@ -271,7 +272,7 @@ class JoinedData(
     String? value,
     List<String> values = const [],
     List<String> tables = const [],
-    BridgeFieldKind? fieldKind,
+    FieldKind? fieldKind,
     String? text,
     bool on = false,
   }) => mutation(
@@ -292,7 +293,7 @@ class JoinedData(
 
   Future<String?> addEverywhere(
     String name,
-    BridgeFieldKind kind, [
+    FieldKind kind, [
     List<String> options = const [],
   ]) async {
     final tables = [for (final table in joined.tables) table.id];

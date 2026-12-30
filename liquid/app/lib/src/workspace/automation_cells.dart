@@ -3,11 +3,11 @@ part of 'automation_editor.dart';
 typedef _Test = (String label, BridgeMatch match, bool? checked);
 
 const _settable = {
-  BridgeFieldKind.text,
-  BridgeFieldKind.number,
-  BridgeFieldKind.select,
-  BridgeFieldKind.date,
-  BridgeFieldKind.checkbox,
+  FieldKind.text,
+  FieldKind.number,
+  FieldKind.select,
+  FieldKind.date,
+  FieldKind.checkbox,
 };
 
 const _severalTests = <_Test>[
@@ -22,7 +22,7 @@ const _Test _isThisRow = ('is this row', .thisRow, null);
 
 bool _holdsSeveral(BridgeField field) => field.several && field.kind == .select;
 
-List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
+List<_Test> _tests(FieldKind kind) => switch (kind) {
   .text => const [
     ('is', .is_, null),
     ('is not', .isNot, null),
@@ -97,7 +97,7 @@ bool _needsValue(BridgeMatch match) => switch (match) {
 bool _conditionable(BridgeField field) =>
     field.kind != .button && field.kind != .agent && field.kind != .id;
 
-bool _copyable(BridgeFieldKind kind) =>
+bool _copyable(FieldKind kind) =>
     kind != .select && _settable.contains(kind);
 
 BridgeStepCell _firstCell(BridgeField field) => field.kind == .link

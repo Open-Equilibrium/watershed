@@ -7,12 +7,13 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/templates.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
-BridgeField _field(String id, String name, [BridgeFieldKind kind = .text]) =>
+BridgeField _field(String id, String name, [FieldKind kind = .text]) =>
     BridgeField(
       id: id,
       name: name,

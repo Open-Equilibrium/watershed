@@ -1,3 +1,5 @@
+use liquid_core::FieldKind;
+
 use super::automation::{new_thread, step, when};
 use super::space::{
     Space, all_of, every_entry, filter, links_to, mutation, number, query, written,
@@ -87,7 +89,7 @@ fn assign_when(space: &Space, kind: BridgeTriggerKind, table: &str, field: Optio
 fn a_question_about_many_agents_leaves_nothing_on_the_disk() {
     let space = Space::new("many-agents");
     let table = space.table("Tickets");
-    let note = space.field(&table, "Note", BridgeFieldKind::Text);
+    let note = space.field(&table, "Note", FieldKind::Text);
     let rows: Vec<String> = (0..6).map(|_| space.row(&table)).collect();
     assign_when(&space, BridgeTriggerKind::FieldChanged, &table, Some(&note));
     let heard = space.hear(9, all_of(BridgeResourceKind::Starts));
@@ -130,8 +132,8 @@ fn a_question_about_many_agents_leaves_nothing_on_the_disk() {
 fn move_picked_asks_for_visible_rows_before_assigning_them_at_the_destination() {
     let space = Space::new("move-picked");
     let (table, to) = (space.table("Requests"), space.table("Tickets"));
-    let points = space.field(&table, "Points", BridgeFieldKind::Number);
-    let weight = space.field(&to, "Weight", BridgeFieldKind::Number);
+    let points = space.field(&table, "Points", FieldKind::Number);
+    let weight = space.field(&to, "Weight", FieldKind::Number);
     let rows = [5.0, 1.0, 8.0].map(|value| {
         let row = space.row(&table);
         space.fill(&table, &row, &points, number(value));

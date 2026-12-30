@@ -1,24 +1,16 @@
 use liquid_core::{
-    Chart, ChartAxis, ChartEdge, ChartKind, ChartMoves, ChartPoint, ChartProblem, ChartSetup,
-    ChartSource, ChartValue, DrawnAt, GroupUnit, Line, LineSetup, LineStyle, MovedCell, MovedRow,
-    RowTurn, Value,
+    Chart, ChartAxis, ChartEdge, ChartMoves, ChartPoint, ChartProblem, ChartSetup, ChartSource,
+    ChartValue, DrawnAt, GroupUnit, Line, LineSetup, MovedCell, MovedRow, Value,
 };
 
 use super::database::linked;
-use super::{Mirror, mirrors, same_fields, same_kinds};
-use crate::api::calculation::{BridgeLine, BridgeLineSetup, BridgeLineStyle, BridgeValueKind};
+use super::{Mirror, mirrors, same_fields};
+use crate::api::calculation::{BridgeLine, BridgeLineSetup, BridgeValueKind};
 use crate::api::chart::{
-    BridgeChart, BridgeChartAxis, BridgeChartEdge, BridgeChartKind, BridgeChartMoves,
-    BridgeChartPoint, BridgeChartSetup, BridgeChartValue, BridgeDrawnAt, BridgeMovedCell,
-    BridgeMovedRow, BridgeRowTurn,
+    BridgeChart, BridgeChartAxis, BridgeChartEdge, BridgeChartMoves, BridgeChartPoint,
+    BridgeChartSetup, BridgeChartValue, BridgeDrawnAt, BridgeMovedCell, BridgeMovedRow,
 };
 use crate::given::given;
-
-same_kinds! {
-    BridgeChartKind = ChartKind { Bar, Line, Pie }
-    BridgeRowTurn = RowTurn { Added, Restored, Deleted, Changed }
-    BridgeLineStyle = LineStyle { Plain, Heading, Subtotal, Total }
-}
 
 same_fields! {
     BridgeLineSetup = LineSetup { label, formula, style }
@@ -91,7 +83,7 @@ impl Mirror<BridgeChartSetup> for ChartSetup {
             ChartValue::Average(field) => (BridgeChartValue::Average, Some(field)),
         };
         BridgeChartSetup {
-            kind: self.kind.mirror(),
+            kind: self.kind,
             table: table.mirror(),
             page: page.mirror(),
             block: block.mirror(),
@@ -123,7 +115,7 @@ impl BridgeChartSetup {
         };
         let field = || given(&self.field, "field");
         Ok(ChartSetup {
-            kind: self.kind.mirror(),
+            kind: self.kind,
             source,
             group: given(&self.group, "group")?,
             value: match self.value {

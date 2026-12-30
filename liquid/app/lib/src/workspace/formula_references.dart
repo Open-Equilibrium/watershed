@@ -1,4 +1,4 @@
-import '../rust/api/database.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'formula_text.dart';
 import 'link_cells.dart';
 import 'lookup.dart';
@@ -34,7 +34,7 @@ Future<FormulaReferences> loadFormulaReferences(
         ),
       );
       final target = field.link;
-      if (field.kind != BridgeFieldKind.link || target == null) continue;
+      if (field.kind != FieldKind.link || target == null) continue;
       final shown = (await state.read(query(.database, block: target)))
           .database;
       if (shown != null) {

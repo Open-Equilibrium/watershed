@@ -1,6 +1,8 @@
+use liquid_core::ChartKind;
+
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::typed;
-use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
+use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::section::BridgeSectionEditKind;
 use crate::api::source::{
@@ -105,7 +107,7 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
     let chart = space.make(mutation!(AddChartBlock, page = page));
     let chart = chart.block.unwrap();
     let setup = BridgeChartSetup {
-        kind: BridgeChartKind::Line,
+        kind: ChartKind::Line,
         table: None,
         page: None,
         block: None,

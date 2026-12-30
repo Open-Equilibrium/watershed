@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use liquid_channel::{
     Failure, HITS_PER_ROUND, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response,
 };
-use liquid_core::{AreaId, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Template};
+use liquid_core::{AreaId, ChartKind, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Template};
 use serde_json::{Value, json};
 
 use super::app::held_app;
@@ -14,7 +14,7 @@ use super::opening::Memory;
 use super::space::{all_of, mutation, query};
 use super::tidy::end_tidying;
 use super::workspace::Folder;
-use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
+use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
 use crate::channel::{answer, link_liq, runs_on, stop_signal};
@@ -205,7 +205,7 @@ fn a_chart_is_read_over_the_channel_with_the_rights_of_the_thread() {
     let chart = workspace.make(mutation!(AddChartBlock, page = &page));
     let chart = chart.block.unwrap();
     let setup = BridgeChartSetup {
-        kind: BridgeChartKind::Line,
+        kind: ChartKind::Line,
         table: Some(table.clone()),
         page: None,
         block: None,

@@ -21,6 +21,7 @@ import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
 import '../rust/api/moving.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
 import 'agent_work.dart';
@@ -94,8 +95,8 @@ BridgeMutation mutation(
   String? row,
   String? option,
   BridgeNumberFormat? format,
-  BridgeAddressKind? address,
-  BridgeFieldKind? fieldKind,
+  AddressKind? address,
+  FieldKind? fieldKind,
   String? link,
   int color = 0,
   BridgeCell? cell,

@@ -1,5 +1,7 @@
+use liquid_core::FieldKind;
+
 use super::space::{Space, mutation, query, region, written};
-use crate::api::database::{BridgeCellKind, BridgeFieldCell, BridgeFieldKind, BridgeRow};
+use crate::api::database::{BridgeCellKind, BridgeFieldCell, BridgeRow};
 use crate::api::joined::BridgeColumnMember;
 use crate::api::workspace::{BridgeDependentKind, BridgeResource, BridgeResourceKind};
 
@@ -15,7 +17,7 @@ fn sheet(space: &Space, name: &str, first: &str) -> Sheet {
     let table = space.table(name);
     let database = space.find(query!(Database, block = &table)).database;
     let title = database.unwrap().fields[0].id.clone();
-    let status = space.field(&table, "Status", BridgeFieldKind::Select);
+    let status = space.field(&table, "Status", FieldKind::Select);
     let backlog = mutation!(AddOption, block = &table, field = &status, text = "Backlog");
     let backlog = space.make(backlog).option.unwrap();
     let row = space.row(&table);
@@ -140,7 +142,7 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     assert_eq!(value(&requests.backlog), before);
 
     let (table, title) = (tickets.table.clone(), tickets.title.clone());
-    let to = BridgeFieldKind::Number;
+    let to = FieldKind::Number;
     let told = space.conversion(table, title, to, false, region()).unwrap();
     assert_eq!((told.values, told.fitting), (1, 0));
     assert_eq!(told.kept, ["Login fails"]);

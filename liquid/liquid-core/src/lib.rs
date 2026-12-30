@@ -400,7 +400,11 @@ pub use workspace_markdown::{
 };
 pub use workspace_table::Dependent;
 
-pub mod shared_types {}
+pub mod shared_types {
+    pub use crate::{
+        AddressKind, ChartKind, FieldKind, ImportMisfit, LineStyle, OutsideState, RowTurn,
+    };
+}
 
 #[cfg(test)]
 mod tests;

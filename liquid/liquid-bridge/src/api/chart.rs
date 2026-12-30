@@ -1,13 +1,7 @@
 use flutter_rust_bridge::frb;
+use liquid_core::{ChartKind, RowTurn};
 
 use super::database::{BridgeCell, BridgeFilter, BridgeGroupUnit, BridgeLinkedRow};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChartKind {
-    Bar,
-    Line,
-    Pie,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeChartValue {
@@ -34,7 +28,7 @@ pub struct BridgeChartAxis {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeChartSetup {
-    pub kind: BridgeChartKind,
+    pub kind: ChartKind,
     pub table: Option<String>,
     pub page: Option<String>,
     pub block: Option<String>,
@@ -78,14 +72,6 @@ pub struct BridgeDrawnAt {
     pub last_change: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeRowTurn {
-    Added,
-    Restored,
-    Deleted,
-    Changed,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeMovedCell {
     pub field: String,
@@ -96,7 +82,7 @@ pub struct BridgeMovedCell {
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeMovedRow {
     pub row: BridgeLinkedRow,
-    pub turn: BridgeRowTurn,
+    pub turn: RowTurn,
     pub before: Option<f64>,
     pub after: Option<f64>,
     pub changes: Vec<BridgeMovedCell>,

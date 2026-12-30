@@ -1,4 +1,5 @@
 use flutter_rust_bridge::frb;
+use liquid_core::{AddressKind, FieldKind};
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
@@ -6,10 +7,9 @@ use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
 use super::comment::BridgeComments;
 use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
-    BridgeAddressKind, BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell,
-    BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout,
-    BridgeNumberFormat, BridgeRegroup, BridgeRow, BridgeSort, BridgeSubGroup, BridgeSubGrouping,
-    BridgeTab,
+    BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldTotal, BridgeFilter,
+    BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRegroup, BridgeRow,
+    BridgeSort, BridgeSubGroup, BridgeSubGrouping, BridgeTab,
 };
 use super::diff_lines::BridgeFileLines;
 use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
@@ -181,9 +181,9 @@ pub struct BridgeMutation {
     pub edits: Vec<BridgeSectionEdit>,
     pub field: Option<String>,
     pub row: Option<String>,
-    pub field_kind: Option<BridgeFieldKind>,
+    pub field_kind: Option<FieldKind>,
     pub format: Option<BridgeNumberFormat>,
-    pub address: Option<BridgeAddressKind>,
+    pub address: Option<AddressKind>,
     pub link: Option<String>,
     pub color: i64,
     pub option: Option<String>,
@@ -379,7 +379,7 @@ pub struct BridgeLoss {
 pub struct BridgeFieldLoss {
     pub table: String,
     pub name: String,
-    pub kind: Option<BridgeFieldKind>,
+    pub kind: Option<FieldKind>,
     #[frb(default = false)]
     pub links: bool,
     #[frb(default = false)]

@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/format.dart';
@@ -921,7 +922,7 @@ void main() {
       second
         ..rows.addAll(before.rows)
         ..rowOf('q3');
-      String fieldOf(BridgeFieldKind kind) => kit.core
+      String fieldOf(FieldKind kind) => kit.core
           .database(second.table)
           .fields
           .firstWhere((field) => field.kind == kind)

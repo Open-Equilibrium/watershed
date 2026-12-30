@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/formula_text.dart';
 
@@ -13,7 +14,7 @@ const half = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 BridgeField fieldOf(
   String id,
   String name,
-  BridgeFieldKind kind, [
+  FieldKind kind, [
   String formula = '',
 ]) => BridgeField(
   id: id,

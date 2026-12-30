@@ -129,7 +129,7 @@ extension _TableBlockFill on _TableBlockState {
     return (wrote: applied != null, continues: done.continues);
   }
 
-  static bool _fills(BridgeFieldKind kind) => switch (kind) {
+  static bool _fills(FieldKind kind) => switch (kind) {
     .formula || .id || .button || .agent => false,
     _ => true,
   };

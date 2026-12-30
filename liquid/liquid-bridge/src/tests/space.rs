@@ -1,7 +1,9 @@
 use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 
-use liquid_core::{Actor, AgentProfileId, Mutation, Origin, PageId, PersonId, Request, Template};
+use liquid_core::{
+    Actor, AgentProfileId, FieldKind, Mutation, Origin, PageId, PersonId, Request, Template,
+};
 
 use super::opening::Memory;
 use super::workspace::{Folder, open_keyed};
@@ -222,7 +224,7 @@ impl LiquidWorkspace {
             .unwrap_or_else(|error| panic!("{kind:?}: {error}"))
     }
 
-    pub(super) fn field(&self, table: &str, name: &str, kind: BridgeFieldKind) -> String {
+    pub(super) fn field(&self, table: &str, name: &str, kind: FieldKind) -> String {
         let field = mutation!(
             AddField,
             block = table,

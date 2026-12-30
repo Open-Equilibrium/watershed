@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
@@ -19,7 +20,7 @@ import 'focus_kit.dart';
 BridgeField field(
   String id,
   String name,
-  BridgeFieldKind kind, [
+  FieldKind kind, [
   List<(String, String)> options = const [],
 ]) => BridgeField(
   id: id,
@@ -511,7 +512,7 @@ void main() {
     );
     await tap(tester, find.text('Change to Number'));
     final fields = kit.core.database(requests).fields;
-    expect(fields.byId(kit.id('size'))?.kind, BridgeFieldKind.number);
+    expect(fields.byId(kit.id('size'))?.kind, FieldKind.number);
     expectNone(find.text('Change to Number'));
   });
 
@@ -548,7 +549,7 @@ void main() {
         .singleWhere((field) => field.id == kit.id('size'));
     expect(
       (size.kind, size.address),
-      (BridgeFieldKind.text, BridgeAddressKind.phone),
+      (FieldKind.text, AddressKind.phone),
     );
     expectNone(find.text('Change to Phone'));
   });

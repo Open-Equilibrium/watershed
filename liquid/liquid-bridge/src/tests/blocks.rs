@@ -1,6 +1,8 @@
+use liquid_core::{ChartKind, LineStyle};
+
 use super::space::{Space, mutation, query};
-use crate::api::calculation::{BridgeLineSetup, BridgeLineStyle, BridgeValueKind};
-use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
+use crate::api::calculation::{BridgeLineSetup, BridgeValueKind};
+use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::conversation::{BridgeConversation, BridgeConversationThread};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::drawing::{
@@ -202,7 +204,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
         formula: formula.into(),
         style,
     };
-    let plain = BridgeLineStyle::Plain;
+    let plain = LineStyle::Plain;
     let on = |write| crate::api::workspace::BridgeMutation {
         page: Some(page.clone()),
         block: Some(block.clone()),
@@ -212,7 +214,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
     let flights = setup("Flights", "420", plain);
     space.make(on(mutation!(SetLine, line = &first, line_setup = flights)));
     let half = format!("{{{page}.{block}.{first}}} / 2");
-    let total = setup("Per person", &half, BridgeLineStyle::Total);
+    let total = setup("Per person", &half, LineStyle::Total);
     let total = space.make(on(mutation!(AddLine, after = &first, line_setup = total)));
     let total = total.line.unwrap();
     let note = setup("Note", "\"to pay\"", plain);
@@ -237,7 +239,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
                 "Per person",
                 "210",
                 BridgeValueKind::Number,
-                BridgeLineStyle::Total
+                LineStyle::Total
             ),
             ("Note", "to pay", BridgeValueKind::Text, plain),
         ]
@@ -248,7 +250,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
     let chart = space.make(mutation!(AddChartBlock, page = page));
     let chart = chart.block.unwrap();
     let drawn = BridgeChartSetup {
-        kind: BridgeChartKind::Pie,
+        kind: ChartKind::Pie,
         table: None,
         page: Some(page.clone()),
         block: Some(block.clone()),
