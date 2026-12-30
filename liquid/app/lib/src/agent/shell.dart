@@ -62,6 +62,7 @@ import '../workspace/page_history.dart';
 import '../workspace/repository_list.dart' show SwitchPartIntent;
 import '../workspace/roles.dart';
 import '../workspace/row_agents.dart';
+import '../workspace/section/section_links.dart' show Links;
 import '../workspace/unopened_workspace.dart';
 import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
@@ -334,6 +335,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _areas;
     _recent?.visited();
     _tabs.onLeave = _leaveTab;
+    Links.unopened = _linkUnopened;
     HardwareKeyboard.instance.addHandler(_keyDown);
     FocusManager.instance.addEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
@@ -505,6 +507,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _notifications?.dispose();
     _links?.dispose();
     widget.workspaces?.shellUnmounted();
+    if (Links.unopened == _linkUnopened) Links.unopened = null;
     HardwareKeyboard.instance.removeHandler(_keyDown);
     FocusManager.instance.removeEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
@@ -1092,6 +1095,13 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _settings.value = null;
     _page.value = null;
     _follow(.library);
+  }
+
+  void _linkUnopened(String url) {
+    final problem = 'No program on this device could open $url';
+    widget.state != null
+        ? widget.state!.notify(.error, problem)
+        : widget.workspace?.report(problem);
   }
 
   void _pickSection(RailItem item) {

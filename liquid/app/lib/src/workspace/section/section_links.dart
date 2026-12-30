@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../after_build.dart';
 import '../../controls.dart';
 import '../../links/thread_link.dart';
+import '../../reveal_file.dart' show runOpener;
 import '../../rust/api/source.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
@@ -111,6 +112,8 @@ final _number = RegExp(r'^\+?\d{3,15}$');
 abstract final class Links() {
   static bool Function(Uri url)? inApp;
 
+  static void Function(String url)? unopened;
+
   static bool openedInApp(String url) {
     final uri = Uri.tryParse(url);
     return uri != null &&
@@ -147,7 +150,9 @@ abstract final class Links() {
           await const MethodChannel('liquid/open')
               .invokeMethod(method, {'url': url});
         } else if (Platform.isLinux) {
-          await Process.run('xdg-open', [url]);
+          if (await runOpener(('xdg-open', [url])) != null) {
+            unopened?.call(url);
+          }
         } else if (Platform.isWindows) {
           await Process.run('rundll32', ['url.dll,FileProtocolHandler', url]);
         }
