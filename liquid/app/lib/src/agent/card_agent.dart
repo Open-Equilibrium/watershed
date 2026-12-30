@@ -180,8 +180,17 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
               ? () => unawaited(openInFileManager(widget.state, agent.memory))
               : null,
           children: [
-            const Expanded(child: OneLine('Memory', null)),
-            if (local) Text(revealLabel, style: link),
+            const OneLine('Memory', null),
+            if (local)
+              Expanded(
+                child: Text(
+                  revealLabel,
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  textAlign: .end,
+                  style: link,
+                ),
+              ),
           ],
         ),
         Padding(
