@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Liquid
+Comment=Pages, Tables and Chat with agents
+Exec=/opt/liquid/liquid
+Icon=org.openequilibrium.liquid
+Categories=Office;
+StartupWMClass=org.openequilibrium.liquid

@@ -1,0 +1,53 @@
+#include <flutter_linux/flutter_linux.h>
+#include <gtk/gtk.h>
+
+#include "flutter/generated_plugin_registrant.h"
+
+static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer window) {
+  const gboolean closes = g_strcmp0(fl_method_call_get_name(call), "close") == 0;
+  g_autoptr(GError) error = nullptr;
+  const gboolean answered = closes ? fl_method_call_respond_success(call, nullptr, &error)
+                                   : fl_method_call_respond_not_implemented(call, &error);
+  if (!answered) g_warning("The window did not answer Liquid: %s", error->message);
+  if (closes) gtk_window_close(GTK_WINDOW(window));
+}
+
+static void show_first_frame(FlView*, gpointer window) {
+  gtk_widget_show(GTK_WIDGET(window));
+}
+
+static void open_window(GApplication* application, gpointer) {
+  if (GtkWindow* shown = gtk_application_get_active_window(GTK_APPLICATION(application))) {
+    return gtk_window_present(shown);
+  }
+  GtkWidget* window = gtk_application_window_new(GTK_APPLICATION(application));
+  gtk_window_set_title(GTK_WINDOW(window), "Liquid");
+  gtk_window_set_icon_name(GTK_WINDOW(window), APPLICATION_ID);
+  gtk_window_set_default_size(GTK_WINDOW(window), 1280, 800);
+
+  g_autoptr(FlDartProject) project = fl_dart_project_new();
+  FlView* view = fl_view_new(project);
+  gtk_widget_set_size_request(GTK_WIDGET(view), 1050, 640);
+  gtk_widget_show(GTK_WIDGET(view));
+  gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
+  g_signal_connect(view, "first-frame", G_CALLBACK(show_first_frame), window);
+  gtk_widget_realize(GTK_WIDGET(view));
+  fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  FlMethodChannel* channel =
+      fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+                            "liquid/window", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(channel, answer_window_call, window, nullptr);
+  g_object_set_data_full(G_OBJECT(window), "liquid-window", channel, g_object_unref);
+
+  gtk_widget_grab_focus(GTK_WIDGET(view));
+}
+
+int main(int argc, char** argv) {
+  g_set_prgname(APPLICATION_ID);
+  g_autoptr(GtkApplication) application =
+      gtk_application_new(APPLICATION_ID, static_cast<GApplicationFlags>(0));
+  g_signal_connect(application, "activate", G_CALLBACK(open_window), nullptr);
+  return g_application_run(G_APPLICATION(application), argc, argv);
+}

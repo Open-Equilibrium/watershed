@@ -8,6 +8,12 @@ With [build prerequisites](../TESTING.md#development-toolchain), the Office view
 
 Agents require [Meta-Harness](../meta-harness/README.md) and a signed-in provider such as Claude Code or Codex. Set `META_HARNESS_HOME` to an absolute path to override `~/.meta-harness`. The start page works without the service and the sidebar explains connection failures. Quitting Liquid leaves the service and agents running.
 
+### Linux
+
+Install the [Linux packages](../TESTING.md#development-toolchain) and run `flutter run -d linux`. [package_liquid_deb.py](../scripts/package_liquid_deb.py) makes a `.deb` from `flutter build linux --release`. Built on Ubuntu 22.04 it installs there and on newer systems: `sudo apt install ./liquid.deb`, and `sudo apt remove liquid` leaves your data. [Meta-Harness](../meta-harness/README.md#install) is installed apart.
+
+Workspaces, `Threads/` and `liq` live in `~/.local/share/liquid`, settings in `~/.config/liquid`, the keys in the keyring. The socket of `liq` lives in `$XDG_RUNTIME_DIR/liquid` (by default `/run/user/<uid>`) if that folder belongs to the same account, otherwise beside them. Ctrl replaces ⌘, Ctrl+Shift does so in a terminal, where plain Ctrl belongs to the shell. Not there yet: PDFs, HTML renders and other web views, ink to text, notifications, `liquid` links, pasting pictures and files.
+
 ### Agent hosts and projects
 
 - In Settings → Agent hosts enter the address and code from [device pairing](../meta-harness/README.md#remote-access-and-host-links). Removing a host forgets its token and hides its threads locally. Revoke the exact name shown in the removal dialog on the remote host to end pairing there.

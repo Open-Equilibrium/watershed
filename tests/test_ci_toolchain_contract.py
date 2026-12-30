@@ -77,6 +77,10 @@ GATES = {
         "macos-rust", MAC_INSTALLER, "node scripts/run-python.mjs -m unittest discover -s tests -p test_meta_harness_install.py"),
     "Run Meta-Harness tests on Windows": ("windows", None, "node scripts/gate.mjs --ci windows"),
     "Analyze the Liquid app": ("liquid-checks", None, "flutter analyze"),
+    "Build the Liquid Linux app": ("liquid-checks", None, "flutter build linux --debug"),
+    "Check that the Linux app ships no test entry": (
+        "liquid-checks", None, "node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/linux/x64/debug/bundle"),
+    "Start the Liquid Linux app": ("liquid-checks", None, "sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle"),
     "Run a shard of the Liquid app tests": ("liquid", None, "node scripts/gate.mjs --ci dart-shard"),
     "Check the Liquid app coverage": ("liquid-coverage", None, "node scripts/gate.mjs --ci dart-coverage"),
     "Run the platform-dependent Liquid app tests": ("macos-liquid", MAC_FLUTTER, "node scripts/gate.mjs --ci flutter-platform"),
