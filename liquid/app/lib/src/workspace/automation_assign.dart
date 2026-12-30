@@ -6,23 +6,6 @@ const _allRows = 'all rows together';
 BridgeStep _assignStep(BridgeAssign assign) =>
     BridgeStep(kind: .assign, cells: const [], assign: assign);
 
-BridgeNewThread _threadWith(
-  BridgeNewThread now, {
-  (String, String)? project,
-  BridgeModelChoice? model,
-  (String?, String?)? access,
-  bool? together,
-}) => BridgeNewThread(
-  root: project?.$1 ?? now.root,
-  project: project?.$2 ?? now.project,
-  model: model ?? now.model,
-  permissions: now.permissions,
-  role: access == null ? now.role : access.$1,
-  area: access == null ? now.area : access.$2,
-  askAccess: now.askAccess && access == null,
-  together: together ?? now.together,
-);
-
 extension _AssignEditing on _AutomationEditorState {
   RowAgents? get _agents => _state.rowAgents;
 
@@ -285,20 +268,24 @@ extension _AssignEditing on _AutomationEditorState {
     BridgeModelChoice? model,
     (String?, String?)? access,
     bool? together,
-  }) => set(
-    (now) => BridgeAssign(
+  }) => set((now) {
+    final thread = now.thread!;
+    return BridgeAssign(
       host: host?.environment ?? now.host,
       hostName: host?.name ?? now.hostName,
-      thread: _threadWith(
-        now.thread!,
-        project: project,
-        model: model,
-        access: access,
-        together: together,
+      thread: BridgeNewThread(
+        root: project?.$1 ?? thread.root,
+        project: project?.$2 ?? thread.project,
+        model: model ?? thread.model,
+        permissions: thread.permissions,
+        role: access == null ? thread.role : access.$1,
+        area: access == null ? thread.area : access.$2,
+        askAccess: thread.askAccess && access == null,
+        together: together ?? thread.together,
       ),
       task: now.task,
-    ),
-  );
+    );
+  });
 
   Widget _settings(
     int index,
