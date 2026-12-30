@@ -15,7 +15,7 @@ import 'session_state.dart';
 
 class HostTasks(final String? address, final HostBackend host) {
   List<BridgeScheduledTask>? tasks;
-  List<BridgeMissingRoutines> mayMiss = const [];
+  List<MissingRoutines> mayMiss = const [];
   String? problem;
   StreamSubscription<Object?>? _heard;
 
@@ -98,7 +98,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
           ?.accessTo(routine) ??
       .unknown;
 
-  BridgeMissingRoutines? missingOf(HostAgent hosted) => _followed
+  MissingRoutines? missingOf(HostAgent hosted) => _followed
       .where((known) => identical(known.host, hosted.host))
       .expand((known) => known.mayMiss)
       .where((missing) => missing.agent == hosted.agent.id)

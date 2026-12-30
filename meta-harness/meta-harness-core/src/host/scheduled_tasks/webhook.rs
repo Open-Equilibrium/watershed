@@ -50,9 +50,9 @@ impl WebhookFilter {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct WebhookSignature {
-    pub header: String,
+    pub header: ShownName,
     pub encoding: String,
-    pub prefix: String,
+    pub prefix: ShownName,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -94,9 +94,9 @@ pub(super) fn settings(task: &Value) -> Option<WebhookSettings> {
     let signature = &schedule["signature"];
     Some(WebhookSettings {
         signature: signature.is_object().then(|| WebhookSignature {
-            header: text(&signature["header"]),
+            header: shown(&signature["header"]),
             encoding: text(&signature["encoding"]),
-            prefix: text(&signature["prefix"]),
+            prefix: shown(&signature["prefix"]),
         }),
         filters: each(&schedule["filters"])
             .map(WebhookFilter::from_t3)

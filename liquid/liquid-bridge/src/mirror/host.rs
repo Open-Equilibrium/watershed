@@ -1,12 +1,11 @@
 use meta_harness_core::{
     AddedRoutine, Agent, AgentChange, ArrivedRoutine, Attachment, Change, ContentMatch,
     ContentSearch, Difference, Elsewhere, FileContents, HandoffOption, HostProject, HostSettings,
-    HostSettingsPatch, Listing, Mention, MissingRoutines, ModelFallback, Permissions, ProjectChoice,
-    ProjectFile, ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule,
-    ScheduledTask, ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup,
-    TaskWorkspace, UnfinishedMove, UsageSource, UsageSummary, WebhookRequest, WebhookSettings,
-    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
+    HostSettingsPatch, Listing, Mention, ModelFallback, Permissions, ProjectChoice, ProjectFile,
+    ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduledTask,
+    ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace,
+    UnfinishedMove, UsageSource, UsageSummary, WebhookRequest, WorkflowChoice, WorkflowDefinitions,
+    WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -32,9 +31,8 @@ use crate::api::project_settings::{
     BridgeProjectFile, BridgeProjectSettings, BridgeProjectSettingsPatch,
 };
 use crate::api::scheduled_tasks::{
-    BridgeMissingRoutines, BridgeScheduledTask, BridgeScheduledTasks, BridgeTaskSetup,
-    BridgeTaskWorkspace, BridgeWebhookHeader, BridgeWebhookRequest, BridgeWebhookSettings,
-    BridgeWebhookSignature,
+    BridgeScheduledTask, BridgeScheduledTasks, BridgeTaskSetup, BridgeTaskWorkspace,
+    BridgeWebhookHeader, BridgeWebhookRequest,
 };
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{BridgeProviderLimits, BridgeUsageSource, BridgeUsageSummary};
@@ -96,11 +94,6 @@ mirrors! {
         created_ms,
     }
     (list: ScheduledTasks) -> BridgeScheduledTasks { tasks, may_miss }
-    (missing: MissingRoutines) -> BridgeMissingRoutines {
-        agent,
-        title: missing.title.name(),
-        unfinished,
-    }
     (task: ScheduledTask) -> BridgeScheduledTask {
         automation: convert::automation(task.automation),
         prompt: task.prompt.text(),
@@ -115,12 +108,6 @@ mirrors! {
         workspace,
         model: convert::model_choice(&setup.model),
         permissions,
-    }
-    (settings: WebhookSettings) -> BridgeWebhookSettings { signature, filters }
-    (signature: WebhookSignature) -> BridgeWebhookSignature {
-        header: signature.header.name(),
-        encoding,
-        prefix: signature.prefix.name(),
     }
     (request: WebhookRequest) -> BridgeWebhookRequest {
         delivery,

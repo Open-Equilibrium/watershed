@@ -1,7 +1,7 @@
 use meta_harness_core::{
-    Delivery, NewTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
-    TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookSignature, from_visible,
-    remote::answer_lost,
+    Delivery, MissingRoutines, NewTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit,
+    TaskProject, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookSettings,
+    WebhookSignature, from_visible, remote::answer_lost,
 };
 
 use crate::api::agents::BridgeAddedRoutine;
@@ -21,20 +21,13 @@ pub struct BridgeScheduledTask {
     pub thread: Option<String>,
     pub failure: Option<String>,
     pub setup: Option<BridgeTaskSetup>,
-    pub webhook: Option<BridgeWebhookSettings>,
+    pub webhook: Option<WebhookSettings>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeScheduledTasks {
     pub tasks: Vec<BridgeScheduledTask>,
-    pub may_miss: Vec<BridgeMissingRoutines>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMissingRoutines {
-    pub agent: String,
-    pub title: String,
-    pub unfinished: bool,
+    pub may_miss: Vec<MissingRoutines>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,15 +82,8 @@ fn filters(filters: &[WebhookFilter]) -> Vec<WebhookFilter> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWebhookSignature {
-    pub header: String,
-    pub encoding: String,
-    pub prefix: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSignatureEdit {
-    pub check: Option<BridgeWebhookSignature>,
+    pub check: Option<WebhookSignature>,
     pub secret: Option<BridgeSecretValue>,
 }
 
@@ -108,9 +94,9 @@ impl BridgeSignatureEdit {
         };
         SignatureEdit::Check {
             signature: WebhookSignature {
-                header: from_visible(&check.header),
+                header: from_visible(&check.header).into(),
                 encoding: check.encoding.clone(),
-                prefix: from_visible(&check.prefix),
+                prefix: from_visible(&check.prefix).into(),
             },
             secret: (self.secret.as_ref()).map(|secret| secret.value.clone().into()),
         }
@@ -129,12 +115,6 @@ pub(crate) fn told_if_lost(error: String, secret: bool) -> String {
 
 fn enters_secret(signature: &Option<BridgeSignatureEdit>) -> bool {
     signature.as_ref().is_some_and(|edit| edit.secret.is_some())
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWebhookSettings {
-    pub signature: Option<BridgeWebhookSignature>,
-    pub filters: Vec<WebhookFilter>,
 }
 
 #[derive(Clone, PartialEq, Eq)]

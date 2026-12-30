@@ -56,7 +56,7 @@ impl<'a> Missing<'a> {
             }
             missing.push(MissingRoutines {
                 agent: agent.id,
-                title: agent.title,
+                title: agent.title.into(),
                 unfinished,
             });
         }

@@ -7,7 +7,6 @@ import '../format.dart';
 import '../hidden_characters.dart';
 import '../menu.dart';
 import '../rust/api/details.dart';
-import '../rust/api/scheduled_tasks.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/agents_state.dart';
 import '../session/arrived_routines.dart';
@@ -168,7 +167,7 @@ class const AutomationsSection({
         : Tooltip(message: refused, child: text);
   }
 
-  BridgeMissingRoutines? get _missing => switch (hosted) {
+  MissingRoutines? get _missing => switch (hosted) {
     final hosted? => state.scheduledTasks.missingOf(hosted),
     null => null,
   };

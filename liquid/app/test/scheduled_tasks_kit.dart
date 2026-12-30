@@ -14,7 +14,7 @@ BridgeScheduledTask scheduledTaskOf(
   BridgeSchedule? schedule,
   String? policy,
   BridgeTaskSetup? setup,
-  BridgeWebhookSettings? webhook,
+  WebhookSettings? webhook,
 }) => BridgeScheduledTask(
   automation: BridgeAutomation(
     id: id,

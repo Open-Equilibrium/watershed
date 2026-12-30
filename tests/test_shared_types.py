@@ -21,9 +21,9 @@ PLAIN = {
         IssueScope.scope IssueScope.tracker IssueThread.id IssueThread.project_id IssueTracker.host
         IssueTracker.tracker LimitSource.account LimitSource.id LimitSource.instance
         LimitsAccount.instance LineageRow.stop_subagent LineageRow.thread MediaSize.source
-        ModelLabel.id ProjectScript.id ProjectScriptConfig.id PromptSuggestion.run
-        ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance ProviderStatus.driver
-        ProviderStatus.instance ProviderUpdate.driver ProviderUpdate.instance
+        MissingRoutines.agent ModelLabel.id ProjectScript.id ProjectScriptConfig.id
+        PromptSuggestion.run ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
+        ProviderStatus.driver ProviderStatus.instance ProviderUpdate.driver ProviderUpdate.instance
         PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
         PullRequestKey.host PullRequestKey.repository PullRequestSummary.project Repository.branch
         Repository.cwd Repository.name Repository.repository_path ResetCreditOption.credit_id
@@ -46,7 +46,7 @@ PLAIN = {
         PullRequestAbilities.verdicts PullRequestAbilities.viewed_files PullRequestCheck.status
         PullRequestSummary.checks_state PullRequestSummary.review_decision PullRequestSummary.state
         Reaction.content ResetCreditUse.outcome ResolvedPullRequest.state StackLayer.state
-        TimelineEvent.kind TimelineEvent.state UsageWindow.kind
+        TimelineEvent.kind TimelineEvent.state UsageWindow.kind WebhookSignature.encoding
     """,
     "a time or a color, which the app parses": """
         ArrivedChoice.created_at IssueComment.at IssueEvent.at LimitsAccount.accent_color

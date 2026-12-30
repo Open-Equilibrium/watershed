@@ -202,13 +202,14 @@ pub mod shared_types {
         ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContextWindow, Delivery,
         EarlierTurns, FileAsset, FileChange, FileOperation, GitHubAccountHost, HandoffRequest,
         HostResources, InstructionOrigin, ItemKind, Lineage, LineageGroup, LineageRelation,
-        LineageRow, LinkedThreadProblem, LocalServer, McpSignIn, MediaSize, Pace, PastedBack,
-        Placement, ProjectScript, PromptSuggestion, ProviderProblem, ProviderStatus,
+        LineageRow, LinkedThreadProblem, LocalServer, McpSignIn, MediaSize, MissingRoutines, Pace,
+        PastedBack, Placement, ProjectScript, PromptSuggestion, ProviderProblem, ProviderStatus,
         ProviderStatusKey, PullRequestState, Repository, Revertible, RunPhase, ScheduleKind,
         SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, SignInMethod, SignInPhase,
         Signals, SubagentAsk, SubagentRow, SubagentState, ThreadFailure, ThreadPullRequest,
         ThreadState, TokenUsage, ToolAction, ToolApproval, TurnStatus, UnusedHome,
-        UsageAccessRequest, UsageLimits, UsageWindow, WorktreeSetup,
+        UsageAccessRequest, UsageLimits, UsageWindow, WebhookSettings, WebhookSignature,
+        WorktreeSetup,
     };
     pub use crate::agents::{AgentChangeOutcome, ArrivedChoice, ElsewhereStanding};
     pub use crate::git::{

@@ -988,7 +988,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     sync: true,
   );
 
-  List<BridgeMissingRoutines> mayMiss = const [];
+  List<MissingRoutines> mayMiss = const [];
 
   BridgeScheduledTasks _listed(List<BridgeScheduledTask> tasks) =>
       BridgeScheduledTasks(tasks: tasks, mayMiss: mayMiss);

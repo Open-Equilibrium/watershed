@@ -20,7 +20,7 @@ use crate::event::Secret;
 use crate::t3::{Client, Watch};
 use crate::thread::details::routine;
 use crate::util::echoes;
-use crate::{Automation, Delivery, ModelChoice, Permissions, Schedule};
+use crate::{Automation, Delivery, ModelChoice, Permissions, Schedule, ShownName};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct ScheduledTask {
@@ -66,7 +66,7 @@ pub struct ScheduledTasks {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct MissingRoutines {
     pub agent: String,
-    pub title: String,
+    pub title: ShownName,
     pub unfinished: bool,
 }
 

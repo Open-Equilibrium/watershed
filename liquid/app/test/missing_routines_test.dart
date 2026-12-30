@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_harness.dart';
@@ -16,8 +17,8 @@ const _unfinishedHere = '$_here The change to a new thread is not finished.';
 const _missing = 'Routines of news-bot may be missing from this list.';
 const _unfinished = '$_missing Its change to a new thread is not finished.';
 
-BridgeMissingRoutines _of(String agent, {bool unfinished = false}) =>
-    BridgeMissingRoutines(
+MissingRoutines _of(String agent, {bool unfinished = false}) =>
+    MissingRoutines(
       agent: 'agent-$agent',
       title: agent,
       unfinished: unfinished,
@@ -47,7 +48,7 @@ void main() {
 
   void tell(
     List<BridgeScheduledTask> tasks, [
-    List<BridgeMissingRoutines> mayMiss = const [],
+    List<MissingRoutines> mayMiss = const [],
   ]) {
     host.mayMiss = mayMiss;
     host.taskNews.add(tasks);
