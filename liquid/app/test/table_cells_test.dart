@@ -98,6 +98,26 @@ void main() {
     expect(tester.widget<TextField>(editor()).controller!.text, 'ét');
   }, variant: TargetPlatformVariant.only(.linux));
 
+  testWidgets('an arrow or ⇥ after a dead key leaves the focus in the Table', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'name'));
+    final cells = primaryFocus!;
+    for (final next in <LogicalKeyboardKey>[.arrowDown, .tab]) {
+      cells.onKeyEvent!(
+        cells,
+        const KeyDownEvent(
+          physicalKey: .equal,
+          logicalKey: .equal,
+          timeStamp: .zero,
+        ),
+      );
+      await key(tester, next);
+      expect(primaryFocus, cells);
+    }
+  }, variant: TargetPlatformVariant.only(.linux));
+
   testWidgets('Space ticks a checkbox', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r2', 'paid'));
