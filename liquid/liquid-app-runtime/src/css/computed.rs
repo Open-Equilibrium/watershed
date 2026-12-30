@@ -90,7 +90,6 @@ pub struct Computed {
     pub size: f64,
     pub line: f64,
     pub face: Face,
-    pub own_faces: Option<Json>,
     pub colour: Rgba,
     pub decorated: bool,
     pub dark: bool,
@@ -138,7 +137,6 @@ impl Computed {
             size: 16.0 * scale,
             line: 18.0 * scale,
             face: Face::default(),
-            own_faces: None,
             colour: BLACK,
             decorated: false,
             dark: false,
@@ -148,21 +146,20 @@ impl Computed {
     }
 
     fn dress(
-        &mut self,
         values: &Values,
         context: &mut Context,
         (faces, ranks): (&Faces, &[Option<u32>]),
-    ) {
+    ) -> (Face, Option<Json>) {
         let number = |name: &str| values.get(name).and_then(Json::as_f64);
         let colour = values.get("color").and_then(Json::as_str);
         let colour = colour.and_then(|text| colour::from_hex(text.trim_start_matches('#')));
-        self.size = number("font-size").unwrap_or(16.0 * context.zoom);
-        self.colour = colour.unwrap_or(BLACK);
+        let size = number("font-size").unwrap_or(16.0 * context.zoom);
         let wish = Wish::of(|name| values.get(name));
-        (self.face, self.own_faces) = faces.find(values.get("font-family"), wish, ranks);
-        self.face = self.face.sized(wish, self.size / self.zoom);
-        context.colour = self.colour;
-        context.own = self.face.metrics(self.size, context.own.line);
+        let (face, own) = faces.find(values.get("font-family"), wish, ranks);
+        let face = face.sized(wish, size / context.zoom);
+        context.colour = colour.unwrap_or(BLACK);
+        context.own = face.metrics(size, context.own.line);
+        (face, own)
     }
 
     fn hands_down_visibility(&self) -> bool {
@@ -473,7 +470,6 @@ impl Pass<'_, '_> {
         if generated.is_none() && !spoken.is_empty() {
             computed.values.insert("font-locale", json!(spoken));
         }
-        computed.id = self.table.len();
         let values = computed.told(parent);
         computed.hand_down_visibility();
         self.weigh(values.to_string().len())?;
@@ -664,27 +660,14 @@ impl Pass<'_, '_> {
             variables: &settled.all,
         };
         self.set_up(&declared, &mut values, &base, &mut context)?;
-        let mut made = Computed {
-            values: Values::new(),
-            variables: settled.all.clone(),
-            size: parent.size,
-            line: parent.line,
-            face: parent.face,
-            own_faces: None,
-            colour: parent.colour,
-            decorated: false,
-            dark: context.dark,
-            zoom: context.zoom,
-            id: 0,
-        };
+        let (mut face, mut own_faces) = (parent.face, None);
         let layered = |held: &&Match| is_wide(&held.declaration.value) == Some("revert-layer");
         let layered = declared.iter().any(layered);
         for stage in [Stage::Font, Stage::Line, Stage::Rest] {
-            let variables = settled.all.clone();
             let base = Base {
                 parent,
                 usual: &usual,
-                variables: &variables,
+                variables: &settled.all,
             };
             if stage == Stage::Line {
                 lost = self.held_by_line(&declared, parent, &settled, &mut kept)?;
@@ -712,57 +695,58 @@ impl Pass<'_, '_> {
                     None => values.remove(name),
                 };
             }
-            match stage {
-                Stage::Scheme => {}
+            let refresh = match stage {
                 Stage::Font => {
                     fixed(&mut values, parent, context.zoom);
                     let faces = (&self.styles.faces, &self.open.fonts[..]);
-                    made.dress(&values, &mut context, faces);
-                    if parent.id == usize::MAX {
-                        context.root = made
-                            .face
-                            .metrics(made.size / made.zoom, context.own.line / made.zoom);
-                    }
-                    if !settled.needs.is_empty() {
-                        settled = self.variables(matched, parent, &context, &kept)?;
-                    }
+                    (face, own_faces) = Computed::dress(&values, &mut context, faces);
+                    !settled.needs.is_empty()
                 }
                 Stage::Line => {
-                    made.line = line_height(values.get("line-height"), made.size, made.face);
-                    context.own.line = made.line;
-                    if parent.id == usize::MAX {
-                        context.root = made
-                            .face
-                            .metrics(made.size / made.zoom, made.line / made.zoom);
-                    }
-                    if settled.needs.values().any(|need| need.line) {
-                        settled = self.variables(matched, parent, &context, &kept)?;
-                    }
+                    context.own.line = line_height(values.get("line-height"), context.own.em, face);
+                    settled.needs.values().any(|need| need.line)
                 }
-                Stage::Rest => {}
+                Stage::Scheme | Stage::Rest => continue,
+            };
+            if parent.id == usize::MAX {
+                context.root = face.metrics(
+                    context.own.em / context.zoom,
+                    context.own.line / context.zoom,
+                );
+            }
+            if refresh {
+                settled = self.variables(matched, parent, &context, &kept)?;
             }
         }
         values.retain(|name, value| !name.starts_with("border-image-") || *value != json!([]));
-        made.variables = settled.all;
-        self.animate(&mut values, matched, &made.variables, &context)?;
+        self.animate(&mut values, matched, &settled.all, &context)?;
         if let Some(thick) = values.get_mut("text-decoration-thickness")
             && *thick == "from-font"
         {
-            *thick = json!(made.face.underline * made.size);
+            *thick = json!(face.underline * context.own.em);
         }
         if self.elements.nodes[self.at].tag == "text" {
             values.insert("x-height", json!(context.own.ex));
         }
-        if let Some(faces) = made.own_faces.take() {
+        if let Some(faces) = own_faces {
             values.insert("font-faces", faces);
         }
         let inline = values.get("display").is_none_or(|kind| kind == "inline");
         if inline && upright(&values) != upright(&parent.values) {
             values.insert("display", json!("inline-block"));
         }
-        made.values = values;
-        made.decorated = decorated(&declared);
-        Ok(made)
+        Ok(Computed {
+            values,
+            variables: settled.all,
+            size: context.own.em,
+            line: context.own.line,
+            face,
+            colour: context.colour,
+            decorated: decorated(&declared),
+            dark: context.dark,
+            zoom: context.zoom,
+            id: self.table.len(),
+        })
     }
 
     fn set_up(
