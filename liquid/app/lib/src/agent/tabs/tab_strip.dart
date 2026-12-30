@@ -103,7 +103,6 @@ class const TabStrip({
       address: false,
       preview: false,
       status: null,
-      sound: null,
       icon: (context, selected) => _icon(context, tab.label, selected),
     ),
     onSelect: onSelect,

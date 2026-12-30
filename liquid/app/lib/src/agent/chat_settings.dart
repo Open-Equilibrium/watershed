@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../browser/browser_defaults.dart';
-import '../browser/browser_profiles.dart';
 import '../rust/api/session.dart';
 import '../settings_file.dart';
 
@@ -179,27 +178,13 @@ class ChatSettingsController([
         'the Chat settings',
       );
 
-  StreamSubscription<BrowserAllowed> keepBrowserPermissions() =>
-      BrowserProfileData.allowed.listen(
-        (told) => changeBrowserProfiles(
-          (profiles) => profiles.withPlain(told.profile, told.host),
-        ),
-      );
-
-  void changeBrowserProfiles(
-    BrowserProfiles Function(BrowserProfiles profiles) edit,
-  ) {
-    final browser = value.browser;
-    final profiles = edit(browser.profiles);
-    change(value.copyWith(browser: browser.copyWith(profiles: profiles)));
-    BrowserProfileData.tell(profiles);
-  }
-
   static Future<ChatSettingsController> load(SettingsFile file) async {
     final json = await file.load();
-    return ChatSettingsController(
+    final settings = ChatSettingsController(
       json == null ? const ChatSettings() : .fromJson(json),
       file,
     );
+    if (json case {'browser': {'profiles': _}}) await settings.save();
+    return settings;
   }
 }

@@ -186,7 +186,6 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   final startReviewComments = <BridgeReviewComment>[];
-  final startPreviewAnnotations = <BridgePreviewAnnotation>[];
   Object? cloneError;
   List<BridgeHostProject> projectList = [];
   List<BridgeHostProject> gitProjectList = [acmeGitProject];
@@ -230,7 +229,6 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     bool builtIn = false,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
-    List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
@@ -244,7 +242,6 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
       'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}${branch == null ? '' : ' branch=$branch'}${title == null ? '' : ' title=$title'}',
     );
     startReviewComments.addAll(reviewComments);
-    startPreviewAnnotations.addAll(previewAnnotations);
     startReferences.addAll(threads);
     await hook('start');
     final gate = hold;
@@ -1622,7 +1619,6 @@ class FakeSession({@override var String id = 'thread-1'})
   void dropEarlier() => calls.add('drop earlier');
 
   final reviewComments = <BridgeReviewComment>[];
-  final previewAnnotations = <BridgePreviewAnnotation>[];
   final threads = <BridgeThreadReference>[];
 
   @override
@@ -1631,7 +1627,6 @@ class FakeSession({@override var String id = 'thread-1'})
     required bool steer,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
-    List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeThreadReference> threads = const [],
     bool fresh = false,
     bool compact = false,
@@ -1643,7 +1638,6 @@ class FakeSession({@override var String id = 'thread-1'})
     await hook('send');
     if (sendError case final error?) throw error;
     this.reviewComments.addAll(reviewComments);
-    this.previewAnnotations.addAll(previewAnnotations);
     this.threads.addAll(threads);
   }
 
@@ -1948,6 +1942,7 @@ class FakeSession({@override var String id = 'thread-1'})
   BridgeServerBrowserTab Function(String? url, BridgeBrowserViewport? viewport)?
   onBrowserOpen;
   Object? browserError;
+  var _browserOpens = 0;
 
   @override
   Future<List<BridgeServerBrowserTab>> browserTabs() async {
@@ -1973,7 +1968,10 @@ class FakeSession({@override var String id = 'thread-1'})
     );
     if (browserError case final error?) throw error;
     return onBrowserOpen?.call(url, viewport) ??
-        browserTabOf('opened', url: url);
+        browserTabOf(
+          ++_browserOpens == 1 ? 'opened' : 'opened-$_browserOpens',
+          url: url,
+        );
   }
 
   @override
@@ -2049,15 +2047,6 @@ class FakeSession({@override var String id = 'thread-1'})
     await uploadGate?.future;
     if (browserError case final error?) throw error;
   }
-
-  @override
-  Future<void> previewOpen(int port) async {
-    await hook('preview open');
-    calls.add('preview open $port');
-  }
-
-  @override
-  Future<void> previewClose() async => calls.add('preview close');
 
   @override
   Future<List<BridgeAutomation>> automations() async {

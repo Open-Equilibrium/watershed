@@ -8,7 +8,7 @@ use meta_harness_core::{
     BrowserAdjust, BrowserFile, BrowserLook, MAX_BROWSER_FILE_BYTES, ServerBrowserTab, visible_name,
 };
 
-use super::files::{download_name, save_download};
+use super::files::save_download;
 use super::record::download_dir;
 use super::session::{AgentSession, RUNTIME, run};
 use crate::frb_generated::StreamSink;
@@ -130,11 +130,6 @@ pub(crate) fn uploads(chosen: &[BridgeBrowserUpload]) -> Result<Vec<BrowserFile>
             })
         })
         .collect()
-}
-
-#[flutter_rust_bridge::frb(sync)]
-pub fn browser_download_name(name: String) -> String {
-    download_name(&name)
 }
 
 pub fn browser_keep_download(file: String, name: String) -> Result<String, String> {

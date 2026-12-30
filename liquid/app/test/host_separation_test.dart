@@ -7,7 +7,6 @@ import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/card_lineage.dart';
 import 'package:liquid/src/agent/threads_section.dart';
-import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
@@ -24,8 +23,6 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 const _remote = 'remote';
-const _note = 'Make this larger.';
-final _chip = find.text(_note);
 
 class _TwoHosts(final ChatBench chat, final FakeAgentHost there) {
   WidgetTester get tester => chat.tester;
@@ -625,7 +622,7 @@ void main() {
         size: const Size(2200, 900),
         requests: [approvalOf('r1', prompt: 'rm old')],
       );
-      await chat.openPanel('Browser');
+      await chat.openPanel('Diff');
       final next = chat.host.session = FakeSession()
         ..sessionTitle = 'Fix sign-in'
         ..current = snapshotOf(requests: [approvalOf('r2', prompt: 'rm new')]);
@@ -686,126 +683,23 @@ void main() {
     expectNone(find.text('Work remote'));
   });
 
-  group('a Browser annotation', () {
-    testWidgets('and its screenshot of a send that fails after the switch '
-        'return to their own host only', (tester) async {
-      final hosts = await _show(tester);
-      final chat = hosts.chat;
-      await chat.attachPick(_note);
+  for (final (name, end) in <(String, Future<bool> Function(ChatBench))>[
+    ('archived', (chat) => chat.state.archive(_listed(chat), archived: true)),
+    ('deleted', (chat) => chat.state.delete(_listed(chat), worktree: false)),
+  ]) {
+    testWidgets('a send that fails once its thread was $name gives the text '
+        'back only to a thread that is still there', (tester) async {
+      final chat = (await _show(tester)).chat;
       final sending = chat.session.gates['send'] = Completer<void>();
       chat.session.sendError = StateError('offline');
       await chat.submit('Fix this page');
-
-      await hosts.cross();
-      await tester.pumpAndSettle();
+      expect(await end(chat), isTrue);
       sending.complete();
       await tester.pumpAndSettle();
-      expectNone(_chip);
-      expect(chat.draft.text, isEmpty);
-      await chat.submit('Unrelated');
-      expect(hosts.elsewhere, ['send Unrelated']);
-      expect(hosts.there.session.previewAnnotations, isEmpty);
-      expect(hosts.there.calls, isNot(contains(startsWith('upload '))));
-
-      chat.session.sendError = null;
-      await hosts.back();
-      expectOne(_chip);
-      expect(chat.draft.text, 'Fix this page');
-      await chat.submit();
-      expect(chat.session.previewAnnotations.single.comment, _note);
-      expect(chat.host.calls, contains(startsWith('upload ')));
-      expect(hosts.there.calls, isNot(contains(startsWith('upload '))));
+      await chat.open('thread-1');
+      expect(chat.draft.text, name == 'deleted' ? isEmpty : 'Fix this page');
     });
-
-    testWidgets('waits through the archive and delete of the thread with the '
-        'same id on the other host', (tester) async {
-      final hosts = await _show(tester);
-      final chat = hosts.chat;
-      await chat.attachPick(_note);
-      await hosts.cross();
-      await tester.pumpAndSettle();
-      expectNone(_chip);
-      await chat.openPanel('Browser');
-      await hosts.back();
-      final listed = chat.state.listedThread(
-        'thread-1',
-        chat.state.hostOf(_remote),
-      )!;
-      for (final end in [
-        () => chat.state.archive(listed, archived: true),
-        () => chat.state.delete(listed, worktree: false),
-      ]) {
-        expect(await end(), isTrue);
-        await tester.pumpAndSettle();
-        expectOne(_chip);
-        expect([for (final e in chat.engines) e.disposed], [false, true]);
-      }
-    });
-
-    for (final (name, end) in <(String, Future<bool> Function(ChatBench))>[
-      ('archived', (chat) => chat.state.archive(_listed(chat), archived: true)),
-      ('deleted', (chat) => chat.state.delete(_listed(chat), worktree: false)),
-    ]) {
-      testWidgets('is not put back by a send that fails once its thread was '
-          '$name', (tester) async {
-        final chat = (await _show(tester)).chat;
-        await chat.attachPick(_note);
-        final sending = chat.session.gates['send'] = Completer<void>();
-        chat.session.sendError = StateError('offline');
-        await chat.submit('Fix this page');
-        expect(await end(chat), isTrue);
-        sending.complete();
-        await tester.pumpAndSettle();
-        await chat.open('thread-1');
-        expectNone(_chip);
-        expect(chat.draft.text, name == 'deleted' ? isEmpty : 'Fix this page');
-      });
-    }
-
-    testWidgets('attached as the other host’s thread opens stays with the page '
-        'it was drawn on', (tester) async {
-      final hosts = await _show(tester);
-      final chat = hosts.chat;
-      await chat.pickElement(_note);
-      final shot = chat.engines.single.snapshotGate = Completer<void>();
-      await tester.tap(find.byKey(const Key('browser annotation attach')));
-      await tester.pump();
-      await hosts.cross();
-      shot.complete();
-      await tester.pumpAndSettle();
-      expectNone(_chip);
-      await chat.submit('Unrelated');
-      expect(hosts.there.session.previewAnnotations, isEmpty);
-    });
-  });
-
-  testWidgets('the Browser page of a thread stays on its host, floating too', (
-    tester,
-  ) async {
-    final hosts = await _show(tester);
-    final chat = hosts.chat;
-    await chat.openPanel('Browser');
-    await chat.browseTo('example.com');
-    chat.engines.single.navigated(
-      BrowserStatus(url: Uri.parse('https://example.com')),
-    );
-    await tester.pump();
-    await hosts.cross();
-    await tester.pumpAndSettle();
-    await chat.openPanel('Browser');
-    expect(chat.addressText, isEmpty);
-    await hosts.back();
-    expect(chat.addressText, 'https://example.com');
-
-    final player = find.byKey(const Key('browser mini player'));
-    await tap(tester, find.byTooltip('Float preview over chat'));
-    expectOne(player);
-    await hosts.cross();
-    await tester.pumpAndSettle();
-    expectNone(player);
-    await hosts.back();
-    expectOne(player);
-  });
+  }
 
   testWidgets('a server browser tab with the same id on another host shows and '
       'steers that host’s page', (tester) async {
@@ -816,12 +710,12 @@ void main() {
       ],
     );
     final chat = hosts.chat;
-    await chat.openPanel('Browser');
+    await chat.openPanel('Diff');
     await tap(tester, find.text('App'));
     expect(hosts.here, contains(startsWith('browser view t1')));
     await hosts.cross();
     await tester.pumpAndSettle();
-    await chat.openPanel('Browser');
+    await chat.openPanel('Diff');
     await tap(tester, find.text('App'));
     expect(hosts.elsewhere, contains(startsWith('browser view t1')));
   });

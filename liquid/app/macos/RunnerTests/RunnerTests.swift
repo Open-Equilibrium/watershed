@@ -533,6 +533,115 @@ class RunnerTests: XCTestCase {
     }
   }
 
+  func testAnHtmlRenderReachesHttpOnlyOnThisComputer() throws {
+    let listener = try NWListener(using: .tcp, on: .any)
+    var asked: Set<String> = []
+    listener.newConnectionHandler = { connection in
+      connection.start(queue: .main)
+      connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+        let text = String(decoding: data ?? Data(), as: UTF8.self)
+        if text.hasPrefix("GET ") { asked.insert(String(text.split(separator: " ")[1])) }
+        connection.cancel()
+      }
+    }
+    listener.start(queue: .main)
+    defer { listener.cancel() }
+    spin(until: { listener.port.map { $0.rawValue != 0 } ?? false })
+    let port = try XCTUnwrap(listener.port).rawValue
+    let view = WKWebView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+    var ready = false
+    keepEncrypted(view) {
+      XCTAssertNil($0)
+      ready = true
+    }
+    spin(until: { ready })
+    view.loadHTMLString("<title>Render</title>", baseURL: nil)
+    spin(until: { view.title == "Render" })
+    for (path, host) in [
+      ("a", "localhost"), ("b", "127.0.0.1"), ("c", "a.localhost"), ("d", "localhost:1@a.localhost"),
+    ] {
+      var over = false
+      view.callAsyncJavaScript(
+        """
+        const picture = new Image()
+        return new Promise((over) => {
+          picture.onload = picture.onerror = () => over(true)
+          picture.src = url
+        })
+        """, arguments: ["url": "http://\(host):\(port)/\(path)"], in: nil, in: .page
+      ) { _ in over = true }
+      spin(until: { over })
+    }
+    XCTAssertEqual(asked, ["/a", "/b"])
+  }
+
+  func testWhatTheOldBrowserKeptIsRemovedOnce() throws {
+    let suite = "\(TestHost.identity).old-browser"
+    let marks = try XCTUnwrap(UserDefaults(suiteName: suite))
+    marks.removePersistentDomain(forName: suite)
+    defer { marks.removePersistentDomain(forName: suite) }
+    let secret = "stand-in-\(UUID().uuidString.lowercased())"
+    let library = try XCTUnwrap(
+      FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first)
+    let kept = {
+      ["WebKit", "Caches", "HTTPStorages", "Cookies"].flatMap { folder -> [String] in
+        let root = library.appendingPathComponent(folder)
+        let own = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        return own.filter { $0.hasPrefix(TestHost.identity) }.flatMap { name -> [String] in
+          let top = root.appendingPathComponent(name)
+          let inside = FileManager.default.enumerator(at: top, includingPropertiesForKeys: nil)
+          return ([top] + (inside?.compactMap { $0 as? URL } ?? [])).filter { file in
+            guard let data = try? Data(contentsOf: file) else { return false }
+            return [String.Encoding.utf8, .utf16LittleEndian].contains {
+              data.range(of: secret.data(using: $0)!) != nil
+            }
+          }.map(\.path)
+        }
+      }
+    }
+    let fill = { (store: WKWebsiteDataStore) in
+      let configuration = WKWebViewConfiguration()
+      configuration.websiteDataStore = store
+      let view = WKWebView(frame: .zero, configuration: configuration)
+      view.loadHTMLString(
+        """
+        <script>
+          document.cookie = 'signed-in=\(secret); max-age=99999';
+          localStorage.setItem('kept', '\(secret)');
+          indexedDB.open('\(secret)').onsuccess = () => { document.title = 'kept' };
+        </script>
+        """, baseURL: URL(string: "https://\(secret).example/"))
+      self.spin(until: { view.title == "kept" })
+      endPage(view) { [] }
+    }
+    var profile: UUID?
+    fill(.default())
+    if #available(macOS 14, *) {
+      let id = UUID()
+      profile = id
+      fill(WKWebsiteDataStore(forIdentifier: id))
+    }
+    spin(until: { kept().contains { $0.contains(profile?.uuidString.lowercased() ?? "/Default/") } })
+    let remove = {
+      var done = false
+      Task {
+        await removeOldBrowserData(marks: marks)
+        done = true
+      }
+      self.spin(until: { done })
+    }
+    remove()
+    spin(until: { kept().isEmpty })
+    XCTAssertEqual(kept(), [])
+    XCTAssertTrue(marks.bool(forKey: "oldBrowserDataRemoved"))
+    fill(.default())
+    remove()
+    var cookies: [HTTPCookie]?
+    WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies = $0 }
+    spin(until: { cookies != nil })
+    XCTAssertEqual(cookies?.map(\.value), [secret])
+  }
+
   func testAPageTellsNothingLongerThanItsLimit() throws {
     let told = try sealedPage(
       [],

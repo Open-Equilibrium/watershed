@@ -1,16 +1,11 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../browser/browser_engine.dart';
 import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'browser_dialog_card.dart';
-import 'browser_tab.dart';
-import 'browser_unreachable.dart';
 
 const _gap = 12.0;
 const _radius = 12.0;
@@ -36,14 +31,10 @@ enum _Side() {
 
 class const BrowserMiniPlayer({
   super.key,
-  final BrowserPage? page,
-  final Widget? view,
+  required final Widget view,
   required final VoidCallback onDock,
   required final VoidCallback onClose,
-  required final ValueChanged<String> onError,
 }) extends StatefulWidget {
-  this : assert(page != null || view != null);
-
   @override
   State<BrowserMiniPlayer> createState() => _BrowserMiniPlayerState();
 }
@@ -51,53 +42,8 @@ class const BrowserMiniPlayer({
 class _BrowserMiniPlayerState() extends State<BrowserMiniPlayer> {
   Rect? _chosen;
   var _frame = Rect.zero;
-  StreamSubscription<String>? _failures;
-
-  @override
-  void initState() {
-    super.initState();
-    _failures = widget.page?.failures.listen(widget.onError);
-  }
-
-  @override
-  void didUpdateWidget(BrowserMiniPlayer old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.page, widget.page)) {
-      unawaited(_failures?.cancel());
-      _failures = widget.page?.failures.listen(widget.onError);
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_failures?.cancel());
-    super.dispose();
-  }
-
-  Size _shaped(double width, Size page, Size most, {double? least}) {
-    final shape = page.width / page.height;
-    final fitted = math.min(
-      math.max(width, least ?? _min.height * shape),
-      math.max(1.0, math.min(most.width, most.height * shape)),
-    );
-    return Size(fitted, fitted / shape);
-  }
 
   Rect _fit(Rect frame, Size area) {
-    if (widget.page?.layoutSize case final page?) {
-      final size = _shaped(
-        frame.width,
-        page,
-        Size(area.width - 2 * _gap, area.height - 2 * _gap),
-        least: math.min(frame.width, _min.height * page.width / page.height),
-      );
-      return .fromLTWH(
-        frame.left.clamp(_gap, math.max(_gap, area.width - _gap - size.width)),
-        frame.top.clamp(_gap, math.max(_gap, area.height - _gap - size.height)),
-        size.width,
-        size.height,
-      );
-    }
     final width = frame.width.clamp(
       math.min(_min.width, area.width),
       math.max(_min.width, area.width - 2 * _gap),
@@ -125,50 +71,7 @@ class _BrowserMiniPlayerState() extends State<BrowserMiniPlayer> {
   void _move(Offset delta, Size area) =>
       setState(() => _chosen = _frame = _fit(_frame.shift(delta), area));
 
-  void _resizeShaped(_Side side, Offset delta, Size area, Size page) {
-    final frame = _frame;
-    final shape = page.width / page.height;
-    final width =
-        frame.width +
-        (side.right
-            ? delta.dx
-            : side.left
-            ? -delta.dx
-            : 0);
-    final height =
-        frame.height +
-        (side.bottom
-            ? delta.dy
-            : side.top
-            ? -delta.dy
-            : 0);
-    final across = side.left || side.right;
-    final size = _shaped(
-      across && (side.top || side.bottom)
-          ? (width + height / shape) / (1 + 1 / (shape * shape))
-          : across
-          ? width
-          : height * shape,
-      page,
-      Size(
-        side.left ? frame.right - _gap : area.width - _gap - frame.left,
-        side.top ? frame.bottom - _gap : area.height - _gap - frame.top,
-      ),
-    );
-    setState(
-      () => _chosen = _frame = Rect.fromLTWH(
-        side.left ? frame.right - size.width : frame.left,
-        side.top ? frame.bottom - size.height : frame.top,
-        size.width,
-        size.height,
-      ),
-    );
-  }
-
   void _resize(_Side side, Offset delta, Size area) {
-    if (widget.page?.layoutSize case final page?) {
-      return _resizeShaped(side, delta, area, page);
-    }
     var frame = _frame;
     var left = frame.left;
     var top = frame.top;
@@ -182,39 +85,27 @@ class _BrowserMiniPlayerState() extends State<BrowserMiniPlayer> {
     setState(() => _chosen = _frame = _fit(frame, area));
   }
 
-  Rect _first(Size area) {
-    final page = widget.page?.layoutSize;
-    final size = page == null ? _start : _shaped(_start.width, page, _start);
-    return .fromLTWH(
-      area.width - _gap - size.width,
-      area.height - _gap - size.height,
-      size.width,
-      size.height,
-    );
-  }
+  Rect _first(Size area) => .fromLTWH(
+    area.width - _gap - _start.width,
+    area.height - _gap - _start.height,
+    _start.width,
+    _start.height,
+  );
 
   @override
   Widget build(BuildContext context) => Positioned.fill(
-    child: switch (widget.page) {
-      final page? => ListenableBuilder(
-        listenable: page,
-        builder: (context, _) => _placed(),
-      ),
-      null => _placed(),
-    },
-  );
-
-  Widget _placed() => LayoutBuilder(
-    builder: (context, box) {
-      final area = box.biggest;
-      final frame = _fit(_chosen ?? _first(area), area);
-      _frame = frame;
-      return Stack(
-        children: [
-          Positioned.fromRect(rect: frame, child: _player(context, area)),
-        ],
-      );
-    },
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final area = box.biggest;
+        final frame = _fit(_chosen ?? _first(area), area);
+        _frame = frame;
+        return Stack(
+          children: [
+            Positioned.fromRect(rect: frame, child: _player(context, area)),
+          ],
+        );
+      },
+    ),
   );
 
   Widget _player(BuildContext context, Size area) {
@@ -234,7 +125,7 @@ class _BrowserMiniPlayerState() extends State<BrowserMiniPlayer> {
               ),
               child: ClipRRect(
                 borderRadius: .circular(_radius),
-                child: widget.view ?? _FloatingPage(page: widget.page!),
+                child: widget.view,
               ),
             ),
           ),
@@ -253,28 +144,6 @@ class _BrowserMiniPlayerState() extends State<BrowserMiniPlayer> {
                   child: Row(
                     mainAxisSize: .min,
                     children: [
-                      if (widget.page case final page?)
-                        ListenableBuilder(
-                          listenable: page,
-                          builder: (context, _) => LiquidIconButton(
-                            icon: LucideIcons.pictureInPicture2,
-                            on: page.separate,
-                            tooltip: page.separate
-                                ? 'Close separate window'
-                                : 'Pop into separate window',
-                            semanticsLabel: page.separate
-                                ? 'Close popped-out preview'
-                                : 'Pop preview into separate window',
-                            disabledReason: 'Open a page first.',
-                            onPressed: page.target == null
-                                ? null
-                                : () => unawaited(
-                                    page.separate
-                                        ? page.closeSeparate()
-                                        : page.openSeparate(),
-                                  ),
-                          ),
-                        ),
                       LiquidIconButton(
                         icon: LucideIcons.panelRightOpen,
                         tooltip: 'Open preview in right panel',
@@ -320,42 +189,4 @@ class _BrowserMiniPlayerState() extends State<BrowserMiniPlayer> {
       ),
     );
   }
-}
-
-class const _FloatingPage({required final BrowserPage page})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: page,
-    builder: (context, _) {
-      final BrowserStatus(address: url, :failure, :loading) = page.status;
-      return Stack(
-        children: [
-          Positioned.fill(
-            child: BrowserPageView(
-              page: page,
-              layoutWidth: page.layoutSize.width,
-            ),
-          ),
-          if (url != null && failure != null && !loading)
-            Positioned.fill(
-              child: BrowserUnreachable(
-                url: url,
-                failure: failure,
-                onReload: () => unawaited(page.load(url, person: true)),
-              ),
-            ),
-          if (page.offers.isNotEmpty)
-            Positioned(
-              left: WsMetrics.space2,
-              right: WsMetrics.space2,
-              bottom: WsMetrics.space2,
-              child: BrowserOffers(page: page),
-            ),
-          if (page.dialog != null)
-            Positioned.fill(child: BrowserDialogCard(page: page)),
-        ],
-      );
-    },
-  );
 }

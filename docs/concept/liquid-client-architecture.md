@@ -21,7 +21,6 @@ flowchart TD
 
 - Rust owns Workspace state, the mutation pipeline, History, queries, storage and sync. Dart holds only rendering state, the in-progress edit of the focused Block, a shown Section's Paragraphs with its edits not yet written (ADR-0329), and a Table's cell writes not yet read back (ADR-0248).
 - Widgets read typed view models and emit intents. No widget writes storage or bypasses the mutation pipeline.
-- The Browser stands behind `BrowserEngine`. Liquid's own WebKit view makes one data store per Browser profile possible.
 
 ## Rules
 

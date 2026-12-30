@@ -1,10 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{
-    Attachment, PreviewAnnotation, ReviewComment, ThreadReference, annotation, review,
-    thread_reference,
-};
+use crate::{Attachment, ReviewComment, ThreadReference, review, thread_reference};
 
 const RECORDS_MAX: usize = 200;
 const SERIALIZED_MAX: usize = 16_000_000;
@@ -13,7 +10,6 @@ const SERIALIZED_MAX: usize = 16_000_000;
 pub struct Outgoing {
     pub attachments: Vec<Attachment>,
     pub review_comments: Vec<ReviewComment>,
-    pub preview_annotations: Vec<PreviewAnnotation>,
     pub threads: Vec<ThreadReference>,
     pub fresh: bool,
     pub compact: bool,
@@ -22,22 +18,14 @@ pub struct Outgoing {
 pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option<Value>), String> {
     let Outgoing {
         review_comments: comments,
-        preview_annotations: annotations,
-        attachments,
         threads,
         ..
     } = outgoing;
-    let too_many = || format!("A message carries at most {RECORDS_MAX} context records.");
-    if comments.len() + annotations.len() + threads.len() > RECORDS_MAX {
-        return Err(too_many());
-    }
-    let shots: Vec<Option<Value>> = annotations
-        .iter()
-        .map(|annotation| annotation::screenshot(annotation, attachments))
-        .collect();
-    let count = comments.len() + annotations.len() + threads.len() + shots.iter().flatten().count();
+    let count = comments.len() + threads.len();
     if count > RECORDS_MAX {
-        return Err(too_many());
+        return Err(format!(
+            "A message carries at most {RECORDS_MAX} context records."
+        ));
     }
     let mut references = Vec::with_capacity(count);
     let mut records = Vec::with_capacity(count);
@@ -45,12 +33,6 @@ pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option
         let (reference, record) = review::entry(comment)?;
         references.push(reference);
         records.push(record);
-    }
-    for (annotation, shot) in annotations.iter().zip(shots) {
-        let (reference, record) = annotation::entry(annotation, shot.as_ref());
-        references.push(reference);
-        records.push(record);
-        records.extend(shot);
     }
     for thread in threads {
         let (reference, record) = thread_reference::entry(thread);

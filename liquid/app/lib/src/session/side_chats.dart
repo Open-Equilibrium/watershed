@@ -7,7 +7,6 @@ typedef SideMessage = ({
   String text,
   List<BridgeAttachment> attachments,
   List<BridgeReviewComment> reviewComments,
-  List<BridgePreviewAnnotation> previewAnnotations,
   List<BridgeThreadReference> threads,
 });
 
@@ -175,9 +174,7 @@ extension SideChatActions on ThreadSession {
     if (_modelChange case final change?) await change;
     final held = await from.permissions();
     final allowed = held == null ? null : _permissionsOver(held);
-    final host = this.host!;
-    final shots = <BridgeAttachment>[];
-    final opened = await host.open(root!, side);
+    final opened = await host!.open(root!, side);
     try {
       if (allowed != null && await opened.permissions() != allowed) {
         await opened.setPermissions(allowed);
@@ -185,19 +182,10 @@ extension SideChatActions on ThreadSession {
       await opened.send(
         message.text,
         steer: false,
-        attachments: await _state._withShots(
-          message.attachments,
-          message.previewAnnotations,
-          host,
-          shots,
-        ),
+        attachments: message.attachments,
         reviewComments: message.reviewComments,
-        previewAnnotations: message.previewAnnotations,
         threads: message.threads,
       );
-    } on Object {
-      unawaited(_state._discardShots(host, shots));
-      rethrow;
     } finally {
       opened.close();
     }

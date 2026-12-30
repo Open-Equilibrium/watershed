@@ -7,7 +7,6 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/agent/thread_link_opener.dart';
-import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/links/incoming_links.dart';
 import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -364,9 +363,9 @@ void main() {
     expect(await press(), pullRequestOf().url);
     expect(bench.state.notice.value!.text, 'PR link copied');
     await bench.press(.keyJ, shift: true);
-    bench.engines.last.report(
-      BrowserStatus(url: Uri.parse('https://example.com/docs')),
-    );
+    bench.session.browserTabUpdates.add([
+      browserTabOf('opened', url: 'https://example.com/docs'),
+    ]);
     await tester.pumpAndSettle();
     expect(await press(), 'https://example.com/docs');
     expect(bench.state.notice.value!.text, 'Browser URL copied');

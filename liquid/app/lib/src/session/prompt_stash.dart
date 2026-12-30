@@ -19,25 +19,19 @@ class StashedPrompt({
   final List<StashedFile> files = const [],
   final AssistantCitation? reply,
   final List<BridgeReviewComment> reviews = const [],
-  final List<PageAnnotation> annotations = const [],
   final List<BridgeThreadReference> threads = const [],
 }) {
   this : environment = securedKeysIn(prompt).isEmpty ? null : environment;
 
   final String? environment;
-  Iterable<Uint8List> get _contents => [
-    for (final file in files) file.bytes,
-    for (final entry in annotations) ?entry.screenshot,
-  ];
+  Iterable<Uint8List> get _contents => files.map((file) => file.bytes);
 
   late final int bytes = _contents.fold(
     utf8.encode(prompt).length,
     (sum, bytes) => sum + bytes.length,
   );
 
-  int get images =>
-      files.where((file) => file.image).length +
-      annotations.where((entry) => entry.screenshot != null).length;
+  int get images => files.where((file) => file.image).length;
 
   Uint8List encode() {
     final head = utf8.encode(
@@ -54,11 +48,6 @@ class StashedPrompt({
           'reviews': reviews.map(reviewCommentJson).toList(),
         if (threads.isNotEmpty)
           'threads': threads.map(threadReferenceJson).toList(),
-        if (annotations.isNotEmpty)
-          'annotations': [
-            for (final (:annotation, :screenshot) in annotations)
-              {...pageAnnotationJson(annotation), 'size': screenshot?.length},
-          ],
       }),
     );
     final text = BytesBuilder(copy: false)
@@ -90,20 +79,23 @@ class StashedPrompt({
             return null;
           }
         }
-        final annotations = <PageAnnotation>[];
+        final notes = <String>[];
         for (final json in _list(head['annotations'])) {
-          final annotation = pageAnnotationOf(json);
-          if (annotation == null || json is! Map) return null;
-          final size = json['size'];
-          annotations.add((
-            annotation: annotation,
-            screenshot: size is int ? .sublistView(text, at, at += size) : null,
-          ));
+          if (json is! Map) return null;
+          notes.add(_noteOf(json));
+          if (json['size'] case final int size) {
+            final bytes = Uint8List.sublistView(text, at, at += size);
+            files.add((
+              name: '${json['screenshot']}',
+              image: true,
+              bytes: bytes,
+            ));
+          }
         }
         if (at != text.length) return null;
         return StashedPrompt(
           stashedMs: stashedMs,
-          prompt: prompt,
+          prompt: [if (prompt.isNotEmpty) prompt, ...notes].join('\n\n'),
           environment: switch (head['environment']) {
             final String environment => environment,
             _ => null,
@@ -118,7 +110,6 @@ class StashedPrompt({
           reviews: [
             for (final json in _list(head['reviews'])) ?reviewCommentOf(json),
           ],
-          annotations: annotations,
           threads: [
             for (final json in _list(head['threads'])) ?threadReferenceOf(json),
           ],
@@ -129,6 +120,16 @@ class StashedPrompt({
     return null;
   }
 }
+
+String _noteOf(Map<Object?, Object?> annotation) => [
+  annotation['comment'],
+  annotation['pageUrl'],
+  for (final element in _list(annotation['elements']))
+    if (element is Map) element['selector'] ?? element['tagName'],
+  for (final change in _list(annotation['styleChanges']))
+    if (change is Map)
+      '${change['property']}: ${change['previousValue']} → ${change['value']}',
+].whereType<String>().where((line) => line.isNotEmpty).join('\n');
 
 List<Object?> _list(Object? json) => json is List<Object?> ? json : const [];
 

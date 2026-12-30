@@ -1033,7 +1033,6 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
         fake.payloads("threadHandoff.start"),
         [json!({"threadId":"thread-1","environmentId":"b","turnItemId":"ask"})]
     );
-    assert!(thread.forward(&PreviewOpen(1234)).await.is_err());
 }
 
 #[tokio::test]

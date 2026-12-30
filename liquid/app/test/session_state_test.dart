@@ -1101,32 +1101,6 @@ void main() {
     expect(started.composerEnvironment, project.environment);
   });
 
-  test('a thread that is archived or deleted forgets the Browser annotations '
-      'it has not sent', () async {
-    project.threadList = [threadOf('thread-1')];
-    await state.loadStart();
-    for (final end in [
-      () => state.archive(state.thread.listed!, archived: true),
-      () => state.delete(state.thread.listed!, worktree: false),
-    ]) {
-      await open();
-      state.thread.annotate(
-        BridgePreviewAnnotation(
-          pageUrl: 'https://example.com',
-          comment: 'Make this larger.',
-          elements: const [],
-          regionCount: 0,
-          strokeCount: 0,
-          styleChanges: const [],
-        ),
-        send: false,
-      );
-      await end();
-      await open();
-      expect(state.annotations.value, isEmpty);
-    }
-  });
-
   test('a handed-off thread opens on the click and fills when its host '
       'answers', () async {
     final studio = FakeAgentHost(session: FakeSession(id: 'thread-9'))

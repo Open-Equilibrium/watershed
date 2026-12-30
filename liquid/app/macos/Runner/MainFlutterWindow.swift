@@ -45,11 +45,9 @@ class MainFlutterWindow: NSWindow {
     FlutterMethodChannel(
       name: "liquid/ink", binaryMessenger: flutterViewController.engine.binaryMessenger
     ).setMethodCallHandler(recognizeInk)
-    let browser = BrowserChannel.register(
-      with: flutterViewController.registrar(forPlugin: "LiquidBrowser"))
     FlutterMethodChannel(
       name: "liquid/pages", binaryMessenger: flutterViewController.engine.binaryMessenger
-    ).setMethodCallHandler(pagesCall(of: flutterViewController, beside: browser))
+    ).setMethodCallHandler(pagesCall(of: flutterViewController))
     watchAccessibility(
       FlutterMethodChannel(
         name: "liquid/accessibility",
@@ -67,6 +65,7 @@ class MainFlutterWindow: NSWindow {
       messenger: flutterViewController.engine.binaryMessenger, window: self)
     incomingLinks.attach(flutterViewController.engine.binaryMessenger)
     removeLiquidKey()
+    Task { await removeOldBrowserData() }
 
     super.awakeFromNib()
     placeWindowButtons()

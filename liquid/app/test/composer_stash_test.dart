@@ -9,7 +9,6 @@ import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/prompt_stash.dart';
-import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
@@ -370,45 +369,15 @@ void main() {
     diff: '+let a = 1;',
     fenceLanguage: 'diff',
   );
-  const annotation = BridgePreviewAnnotation(
-    pageUrl: 'http://localhost:3000/pricing',
-    pageTitle: 'Pricing',
-    comment: 'Make this larger',
-    elements: [
-      BridgePreviewElement(
-        id: 'element-1',
-        selector: 'main > button',
-        tagName: 'BUTTON',
-        htmlPreview: '<button>Start</button>',
-        styles: 'font-size: 16px',
-        rect: BridgePreviewRect(x: 10, y: 20.5, width: 80, height: 32),
-      ),
-    ],
-    regionCount: 1,
-    strokeCount: 2,
-    screenshot: 'page.png',
-    styleChanges: [
-      BridgeStyleChange(
-        targetId: 'element-1',
-        property: 'gap',
-        previousValue: '',
-        value: '8px',
-      ),
-    ],
-  );
-
   void addContext(ChatBench chat) {
     final thread = chat.state.thread;
     chat.state.composerDrafts.replyTo(quote);
     thread.diff.comments.value = [comment];
     thread.intent.threads.value = [other];
-    thread.annotate(annotation, send: false, screenshot: .fromList([7, 8]));
   }
 
-  testWidgets('⌘S takes the pending reply, review comments and Browser '
-      'annotations along; the reply returns only to its own thread', (
-    tester,
-  ) async {
+  testWidgets('⌘S takes the pending reply and review comments along; '
+      'the reply returns only to its own thread', (tester) async {
     final chat = await showTwoThreads(tester);
     final drafts = chat.state.composerDrafts;
     addContext(chat);
@@ -416,15 +385,12 @@ void main() {
     expect(drafts.reply, isNull);
     expect(chat.state.thread.diff.comments.value, isEmpty);
     expect(chat.state.thread.intent.threads.value, isEmpty);
-    expect(chat.state.annotations.value, isEmpty);
 
     await stash(chat);
     expect(chat.draft.text, 'Plan the release');
     expect(drafts.reply?.messageId, 'msg-1');
     expect(chat.state.thread.diff.comments.value, [comment]);
     expect(chat.state.thread.intent.threads.value, [other]);
-    final back = chat.state.annotations.value.single;
-    expect(chat.state.screenshotOf(back), [7, 8]);
 
     await stash(chat);
     await chat.open('thread-2');
@@ -433,7 +399,6 @@ void main() {
     expect(chat.draft.text, 'Plan the release');
     expect(drafts.reply, isNull);
     expect(chat.state.thread.diff.comments.value, [comment]);
-    expect(chat.state.annotations.value, hasLength(1));
     expect(chat.state.stash.value.single.reply?.messageId, 'msg-1');
     expectOne(
       find.text(
@@ -457,7 +422,7 @@ void main() {
     );
   });
 
-  testWidgets('a comment, annotation, thread or reply changed while ⌘S stashes '
+  testWidgets('a comment, thread or reply changed while ⌘S stashes '
       'stays in the composer alone', (tester) async {
     final store = FakePrivateText();
     final chat = await showChat(
@@ -483,7 +448,6 @@ void main() {
       ('comment', () => comments.value = [edited]),
       ('reply', () => chat.state.composerDrafts.replyTo(null)),
       ('thread', () => thread.intent.threads.value = []),
-      ('annotation', () => thread.removeAnnotation(annotation)),
     ]) {
       final writing = store.gates['write'] = Completer<void>();
       await stash(chat);
@@ -497,8 +461,9 @@ void main() {
     }
   });
 
-  testWidgets('a page picture or a thread alone can be stashed, comments alone '
-      'cannot', (tester) async {
+  testWidgets('a thread alone can be stashed, comments alone cannot', (
+    tester,
+  ) async {
     final chat = await showChat(tester);
     await tap(tester, chat.composer);
     chat.state.thread.diff.comments.value = [comment];
@@ -506,16 +471,12 @@ void main() {
     expectOne(find.text('Nothing stashed yet.'));
     await key(tester, .escape);
     addContext(chat);
-    final references = chat.state.thread.intent.threads..value = [];
-    await stash(chat);
-    expect(stashSnippet(chat.state.stash.value.single), '(1 image)');
-    references.value = [other];
     await stash(chat);
     expect(stashSnippet(chat.state.stash.value.first), 'Add tests');
   });
 
-  test('a stored prompt keeps its reply, comments, annotations and page '
-      'pictures, and one stored without them still opens', () {
+  test('a stored prompt keeps its reply, comments and files, and one stored '
+      'without them still opens', () {
     final entry = StashedPrompt(
       stashedMs: 5,
       prompt: 'Plan',
@@ -525,22 +486,13 @@ void main() {
       reply: quote,
       reviews: const [comment],
       threads: const [other],
-      annotations: [
-        (annotation: annotation, screenshot: .fromList([7, 8])),
-        (annotation: annotation, screenshot: null),
-      ],
     );
     final read = StashedPrompt.decode(entry.encode())!;
     expect(read.files.single.bytes, [1]);
     expect(read.reply?.text, 'Use the cache');
     expect(read.reviews, [comment]);
     expect(read.threads, [other]);
-    expect(read.annotations.first.screenshot, [7, 8]);
-    expect(read.annotations.last.screenshot, isNull);
-    final page = read.annotations.first.annotation;
-    expect(page.elements.single.rect.y, 20.5);
-    expect(page.styleChanges.single.value, '8px');
-    expect((entry.bytes, read.bytes), (7, 7));
+    expect((entry.bytes, read.bytes), (5, 5));
 
     final head = utf8.encode(
       '{"stashedMs":5,"prompt":"Old","files":'
@@ -551,6 +503,43 @@ void main() {
     )!;
     expect((old.prompt, old.files.single.bytes.single), ('Old', 9));
     expect(old.reply, isNull);
-    expect([...old.reviews, ...old.annotations, ...old.threads], isEmpty);
+    expect([...old.reviews, ...old.threads], isEmpty);
+  });
+
+  test('a prompt stored with a Browser annotation keeps its words and picture '
+      'as text and a file', () {
+    final head = utf8.encode(
+      jsonEncode({
+        'stashedMs': 5,
+        'prompt': 'Plan',
+        'files': <Object>[],
+        'annotations': [
+          {
+            'pageUrl': 'http://localhost:3000/pricing',
+            'pageTitle': 'Pricing',
+            'comment': 'Make this larger',
+            'screenshot': 'page.png',
+            'size': 2,
+            'elements': [
+              {'selector': 'main > button', 'tagName': 'BUTTON'},
+            ],
+            'styleChanges': [
+              {'property': 'gap', 'previousValue': '4px', 'value': '8px'},
+            ],
+          },
+        ],
+      }),
+    );
+    final size = Uint8List(4)..buffer.asByteData().setUint32(0, head.length);
+    final read = StashedPrompt.decode(.fromList([...size, ...head, 7, 8]))!;
+    expect(
+      read.prompt,
+      'Plan\n\nMake this larger\nhttp://localhost:3000/pricing\n'
+      'main > button\ngap: 4px → 8px',
+    );
+    final picture = read.files.single;
+    expect((picture.name, picture.image), ('page.png', true));
+    expect(picture.bytes, [7, 8]);
+    expect(StashedPrompt.decode(read.encode())!.prompt, read.prompt);
   });
 }

@@ -22,7 +22,7 @@ fn stored_under(home: &Path, file: &str) -> bool {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_message_keeps_its_attachments_and_annotations() {
+async fn a_message_keeps_its_attachments_comments_and_threads() {
     let (_dir, repo, home) = fixture();
     let (_, host) = &start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
@@ -54,11 +54,6 @@ async fn a_message_keeps_its_attachments_and_annotations() {
         stored_under(&home, &format!("{own}.png")),
         "the thread keeps its own copy of a discarded upload"
     );
-    let shot = host
-        .upload_attachment(AttachmentKind::Image, "pixel.png", "image/png", PIXEL)
-        .await
-        .unwrap();
-
     let comment = ReviewComment {
         section_id: "turn:1".into(),
         section_title: "Turn 1".into(),
@@ -70,30 +65,12 @@ async fn a_message_keeps_its_attachments_and_annotations() {
         diff: "+let a = 1;\n+let b = 2;".into(),
         fence_language: Some("diff".into()),
     };
-    let annotation = serde_json::from_value(json!({
-        "pageUrl":"http://localhost:3000/pricing","pageTitle":"Pricing","comment":"Make this larger",
-        "elements":[{"id":"element-1","selector":"main > button","tagName":"BUTTON",
-            "htmlPreview":"<button>Start</button>","styles":"font-size: 16px",
-            "rect":{"x":10,"y":20,"width":80,"height":32}}],
-        "regionCount":1,"strokeCount":2,"screenshot":"pixel.png",
-        "styleChanges":[
-            {"targetId":"element-1","selector":"main > button","property":"font-size","previousValue":"16px","value":"20px"},
-            {"targetId":"element-1","property":"gap","previousValue":"","value":"8px"}
-        ]
-    })).unwrap();
-    let bare = serde_json::from_value(json!({
-        "pageUrl":"http://localhost:3000/pricing","comment":"","elements":[],
-        "regionCount":0,"strokeCount":0,"styleChanges":[]
-    }))
-    .unwrap();
     thread
         .send_with(
             "Please fix it",
             false,
             Outgoing {
                 review_comments: vec![comment.clone()],
-                preview_annotations: vec![annotation, bare],
-                attachments: vec![shot.clone()],
                 threads: vec![ThreadReference {
                     environment: host.environment_id().await.unwrap(),
                     thread: thread.id().to_owned(),
@@ -109,29 +86,13 @@ async fn a_message_keeps_its_attachments_and_annotations() {
     let record = thread.record().await.unwrap();
     let message = user_message(&record, "Please fix it");
     let records = message["context"]["records"].as_array().unwrap();
-    assert_eq!(records.len(), 5);
+    assert_eq!(records.len(), 2);
     let find = |kind: &str| records.iter().find(|r| r["kind"] == kind).unwrap();
     assert_eq!(find("thread")["threadId"], thread.id());
-    let image = find("image");
-    let stored = find("preview-annotation");
-    assert_eq!(
-        records
-            .iter()
-            .filter(|r| r["kind"] == "preview-annotation")
-            .count(),
-        2
-    );
-    assert_eq!(message["attachments"][0]["id"], image["attachmentId"]);
-    assert_eq!(image["name"], shot.name);
-    assert_eq!(stored["screenshotContextId"], image["contextId"]);
-    assert_eq!(
-        stored["styleChanges"],
-        json!(["font-size: 16px → 20px", "gap: (unset) → 8px"])
-    );
     let review = find("review-comment");
     assert_eq!(review["diff"], comment.diff);
     assert_eq!(review["text"], comment.text);
-    for record in [stored, review] {
+    for record in [find("thread"), review] {
         let kind = record["kind"].as_str().unwrap();
         let id = record["contextId"].as_str().unwrap();
         assert!(

@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/diagram_file.dart';
 import 'package:liquid/src/agent/diagram_page.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
-import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/downloads_folder.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -140,7 +139,7 @@ void main() {
       saved = File(file).readAsBytesSync();
       return '/Downloads/$name';
     };
-    final ended = BrowserDownloads.ended.first;
+    final ended = Downloads.ended.first;
     await tester.runAsync(() async {
       tester
           .widget<ImageViewer>(find.byType(ImageViewer))
@@ -148,7 +147,7 @@ void main() {
           .single
           .onDownload!();
       final end = await ended;
-      expect((end as BrowserSaved).path, '/Downloads/Mermaid diagram.png');
+      expect(end.path, '/Downloads/Mermaid diagram.png');
     });
     expect(saved, base64Decode(_dot));
     await tester.pump(const Duration(seconds: 2));

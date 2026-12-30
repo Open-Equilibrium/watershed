@@ -235,27 +235,19 @@ class ComposerStash(
     final comments = thread.diff.comments;
     final reviews = comments.value;
     final threads = thread.intent.threads.value;
-    annotated() => [
-      for (final annotation in _state.annotations.value)
-        (annotation: annotation, screenshot: _state.screenshotOf(annotation)),
-    ];
-    final annotations = annotated();
-    final shots = annotations.map((entry) => entry.screenshot).nonNulls;
     bool same() =>
         drafts.key == key &&
         drafts.composer.text.trimRight() == prompt &&
         identical(drafts.reply, reply) &&
         listEquals(attachments.unsent, items) &&
         listEquals(comments.value, reviews) &&
-        listEquals(thread.intent.threads.value, threads) &&
-        listEquals(annotated(), annotations);
+        listEquals(thread.intent.threads.value, threads);
     _working = true;
     final opened = await _opened();
     _working = false;
     if (!opened || !same()) return;
     if (prompt.isEmpty &&
         items.isEmpty &&
-        shots.isEmpty &&
         threads.isEmpty &&
         attachments.canSend) {
       if (entries.length == 1) return restore(entries.single);
@@ -271,10 +263,10 @@ class ComposerStash(
     if (!attachments.canSend) {
       return _refuse('Wait for file uploads before stashing this prompt');
     }
-    final bytes = [
-      for (final item in items) item.size,
-      for (final shot in shots) shot.length,
-    ].fold(utf8.encode(prompt).length, (sum, size) => sum + size);
+    final bytes = items.fold(
+      utf8.encode(prompt).length,
+      (sum, item) => sum + item.size,
+    );
     if (_stash.refusal(bytes) case final refusal?) return _refuse(refusal);
     _working = true;
     try {
@@ -294,7 +286,6 @@ class ComposerStash(
         files: files,
         reply: reply,
         reviews: reviews,
-        annotations: annotations,
         threads: threads,
       );
       await _stash.add(entry);
@@ -307,9 +298,6 @@ class ComposerStash(
       drafts.replyTo(null);
       comments.value = const [];
       thread.intent.threads.value = const [];
-      thread.takeAnnotations([
-        for (final entry in annotations) entry.annotation,
-      ]);
       drafts.setAside();
     } on Object catch (error) {
       _refuse('Could not stash this prompt: $error');
@@ -376,9 +364,6 @@ class ComposerStash(
       for (final reference in entry.threads)
         if (!references.value.contains(reference)) reference,
     ];
-    for (final (:annotation, :screenshot) in entry.annotations) {
-      thread.annotate(annotation, send: false, screenshot: screenshot);
-    }
   }
 
   void delete(StashedPrompt entry) {

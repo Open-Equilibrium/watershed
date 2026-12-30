@@ -274,7 +274,6 @@ extension SessionLifecycle on SessionState {
     open.value = next.key;
     current.value = next;
     _syncDraftKey();
-    _showPending();
     _updateSessionProblem();
   }
 

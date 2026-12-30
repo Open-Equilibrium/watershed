@@ -1,18 +1,16 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../browser/browser_address.dart';
-import '../browser/browser_engine.dart';
-import '../browser/browser_history.dart';
-import '../browser/browser_pages.dart';
-import '../browser/browser_profiles.dart';
+import '../browser/browser_defaults.dart' show BrowserAppearance;
 import '../browser/server_tabs.dart';
 import '../controls.dart';
+import '../downloads_folder.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
+import '../rust/api/browser.dart' show BridgeServerBrowserTab;
 import '../rust/api/conversation.dart';
 import '../rust/api/details.dart';
 import '../menu.dart';
@@ -24,9 +22,8 @@ import '../terminal/thread_terminals.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'agent_cards.dart';
-import '../workspace/section/section_links.dart' show Links;
+import '../workspace/section/section_links.dart' show Links, linkModifierHeld;
 import 'browser_mini_player.dart';
-import 'browser_tab.dart';
 import 'chat_settings.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
@@ -96,46 +93,27 @@ class _ThreadPanel() {
   }
 }
 
-const popupLimit = 5;
-const popupLimitText =
-    'Pages already opened $popupLimit tabs or windows here. Close one to let '
-    'them open more.';
-
-const pageAsks = 'asks you';
-
 class RightPanels({
   required final SessionState state,
-  required BrowserEngineFactory engine,
   required final ChatSettingsController chatSettings,
   required final VoidCallback onShowThread,
   required final bool Function() showsThread,
 }) extends ChangeNotifier implements SideChats {
   this {
-    _browsers = BrowserPages(
-      engine,
-      histories: browserHistories,
-      defaults: () => chatSettings.value.browser,
-      onRequest: _pageAsked,
-    );
     Links.inApp = _openLink;
     state.current.addListener(_threadChanged);
-    _browsers.addListener(_pagesChanged);
-    _floating.addListener(notifyListeners);
     state.panelMemory.addListener(_restorePanels);
     _moves = state.threadMoves.listen(_threadMoved);
-    _downloads = BrowserDownloads.ended.listen(_downloadEnded);
+    _downloads = Downloads.ended.listen(_downloadEnded);
     state.sideChats = this;
   }
 
-  late final BrowserPages _browsers;
-  final _popups = <String, String>{};
   final _threads = <ThreadKey, _ThreadPanel>{};
   final _openers = <String, String>{};
-  var _pagesMade = 0;
   var _keeping = false;
   var _disposed = false;
   late final StreamSubscription<ThreadMove> _moves;
-  late final StreamSubscription<BrowserDownloadEnd> _downloads;
+  late final StreamSubscription<DownloadEnd> _downloads;
 
   final focus = FocusNode(debugLabel: 'right panel');
   final contentFocus = FocusNode(debugLabel: 'file contents');
@@ -145,7 +123,6 @@ class RightPanels({
   String? _sideAwaitsFocus;
   final adding = ValueNotifier(0);
   final picked = ValueNotifier(const <String>{});
-  final _floating = ValueNotifier<({ThreadKey thread, String page})?>(null);
   final _floatingServer = ValueNotifier<({ThreadKey thread, String tab})?>(
     null,
   );
@@ -164,6 +141,11 @@ class RightPanels({
 
   void _inform(String text) => state.notify(.info, text);
 
+  void _downloadEnded(DownloadEnd end) => switch (end) {
+    (path: final path?, failure: _) => _inform('Saved to $path'),
+    (path: _, :final failure) => _fail(failure!),
+  };
+
   _ThreadPanel get _panel => _panelOf(state.thread.key);
 
   _ThreadPanel _panelOf(ThreadKey key) => _threads.putIfAbsent(key, () {
@@ -176,13 +158,7 @@ class RightPanels({
   void _restore(ThreadKey key, _ThreadPanel panel) {
     final saved = state.panelMemory.of(key);
     if (saved == null || panel.tabs.all.isNotEmpty) return;
-    restorePanel(
-      panel.tabs,
-      saved,
-      _browsers,
-      chatSettings.value.browser.profiles,
-      () => '${_pagesMade++}',
-    );
+    restorePanel(panel.tabs, saved);
     if (panel.tabs.active case FilePanelTab(:final path)) {
       panel.files.open(path);
     }
@@ -196,17 +172,12 @@ class RightPanels({
     for (final key in [..._threads.keys]) {
       if (key != state.thread.key &&
           state.panelMemory.forgot(key.environment)) {
-        _drop(_threads.remove(key)!);
+        _threads.remove(key)!.dispose();
       }
     }
     for (final MapEntry(:key, :value) in _threads.entries) {
       _restore(key, value);
     }
-    notifyListeners();
-  }
-
-  void _pagesChanged() {
-    _keepPanels();
     notifyListeners();
   }
 
@@ -218,7 +189,7 @@ class RightPanels({
       if (_disposed) return;
       for (final MapEntry(:key, value: _ThreadPanel(:tabs))
           in _threads.entries) {
-        state.panelMemory.keep(key, savedPanel(tabs, _browsers));
+        state.panelMemory.keep(key, savedPanel(tabs));
       }
     });
   }
@@ -260,12 +231,6 @@ class RightPanels({
   }
 
   PanelTabs get tabs => _panel.tabs;
-
-  bool get asksHidden =>
-      !tabs.shown &&
-      tabs.all.whereType<BrowserPanelTab>().any(
-        (tab) => _browsers.asks(tab.page) && _floating.value?.page != tab.page,
-      );
 
   FilesController get files => _panel.files;
 
@@ -434,13 +399,6 @@ class RightPanels({
     unawaited(state.closeSideChat(key));
   }
 
-  void _drop(_ThreadPanel panel) {
-    for (final tab in panel.tabs.all.whereType<BrowserPanelTab>()) {
-      _browsers.discard(tab.page);
-    }
-    panel.dispose();
-  }
-
   void _threadMoved(ThreadMove move) {
     final (:from, :to) = move;
     if (to == null) {
@@ -455,7 +413,7 @@ class RightPanels({
     final panel = _threads.remove(from);
     if (panel == null) return;
     if (to == null) {
-      _drop(panel);
+      panel.dispose();
     } else {
       _threads.remove(to)?.dispose();
       _threads[to] = panel;
@@ -511,7 +469,6 @@ class RightPanels({
   void _floatServer(String id) {
     final thread = state.thread;
     if (thread.session == null) return;
-    _floating.value = null;
     if (tabs.active?.id == ServerPanelTab(id).id) tabs.hide();
     _floatingServer.value = (thread: thread.key, tab: id);
   }
@@ -521,164 +478,63 @@ class RightPanels({
 
   void hide() {
     if (tabs.shown && chatSettings.value.autoShowFloatingPreview) {
-      switch (active) {
-        case BrowserPanelTab(:final page) when _floats(page):
-          _floatBrowser(page);
-        case ServerPanelTab(:final tab)
-            when _servers.value?.tab(tab)?.url != null:
-          _floatServer(tab);
-        default:
+      if (active case ServerPanelTab(:final tab)
+          when _servers.value?.tab(tab)?.url != null) {
+        _floatServer(tab);
       }
     }
     tabs.hide();
   }
 
-  bool _floats(String id) {
-    final page = _browsers.pageOf(id);
-    final url = page.target;
-    return url != null &&
-        page.unloadedUrl == null &&
-        !page.separate &&
-        !(state.thread.address != null && browserIsLoopback(url));
-  }
-
   void _dock(PanelTab? front) {
-    switch (front) {
-      case BrowserPanelTab(:final page) when _floating.value?.page == page:
-        _floating.value = null;
-      case ServerPanelTab(:final tab) when _floatingServer.value?.tab == tab:
-        _floatingServer.value = null;
-      default:
+    if (front case ServerPanelTab(:final tab)
+        when _floatingServer.value?.tab == tab) {
+      _floatingServer.value = null;
     }
-  }
-
-  void _floatBrowser(String page) {
-    _floatingServer.value = null;
-    final thread = state.thread;
-    _floating.value = thread.session == null
-        ? null
-        : (thread: thread.key, page: page);
-    tabs.hide();
-  }
-
-  Future<void> _moveToServer(String id) async {
-    final servers = serverTabs;
-    final from = tabs;
-    final page = _browsers.pageOf(id);
-    final url = page.target;
-    if (servers == null || url == null) return;
-    onShowThread();
-    final opened = await servers.open(
-      url: url.toString(),
-      viewport: page.viewport == null ? null : serverViewport(page.viewport),
-      appearance: page.appearance,
-      zoom: page.zoom,
-    );
-    if (opened == null) return;
-    from
-      ..close([BrowserPanelTab(id).id])
-      ..open(ServerPanelTab(opened.tab));
-    _browsers.discard(id);
-  }
-
-  void _moveHere(String id) {
-    final servers = _servers.value;
-    final server = servers?.tab(id);
-    final url = Uri.tryParse(server?.url ?? '');
-    if (servers == null || url == null) return;
-    final page = '${_pagesMade++}';
-    _browsers.park(page, (
-      url: url,
-      zoom: server?.zoomFactor ?? 1,
-      viewport: deviceViewport(server?.viewport),
-      appearance: .values.asNameMap()[server?.colorScheme] ?? .system,
-      profile: chatSettings.value.browser.profiles.start,
-      reach: null,
-      muted: false,
-    ));
-    _browsers.pageOf(page).allowRelay(url);
-    if (_floatingServer.value?.tab == id) _floatingServer.value = null;
-    _open(BrowserPanelTab(page));
-    unawaited(servers.close(id, failure: serverMoveFailed));
   }
 
   bool _openLink(Uri url) {
-    if (!chatSettings.value.browser.openLinksInApp ||
+    final elsewhere = state.thread.address != null;
+    if (!browserIsLoopback(url) ||
         !showsThread() ||
-        state.thread.session == null) {
+        !elsewhere && (linkModifierHeld || state.thread.session == null)) {
       return false;
     }
-    final page = '${_pagesMade++}';
-    _browsers.pageOf(page).openWhenShown(url, mayRelay: true);
-    _open(BrowserPanelTab(page));
+    if (state.thread.session == null) {
+      _inform(
+        '${browserHostOf(url)} runs on another agent host, which is not '
+        'connected.',
+      );
+    } else {
+      unawaited(_browse(url: '$url'));
+    }
     return true;
   }
 
-  void _pageAsked(String from, BrowserRequest request) {
-    final tab = BrowserPanelTab(from);
-    final panel = _threads.values
-        .where((panel) => panel.tabs.of(tab.id) != null)
-        .firstOrNull;
-    if (panel == null) return;
-    switch (request) {
-      case BrowserPopup():
-        _openPopup(panel, from, request);
-      case BrowserLeft():
-        scheduleMicrotask(() {
-          final opener = BrowserPanelTab(_popups[from] ?? '');
-          panel.tabs.close([tab.id], next: opener.id);
-          release([tab]);
-        });
-      case BrowserRefused(:final url):
-        _refuseLoopback(url);
-      case BrowserOffer() || BrowserDialog():
+  Future<void> _browse({String? url, BridgeServerBrowserTab? like}) async {
+    final servers = serverTabs;
+    final from = tabs;
+    if (servers == null) {
+      return _inform(
+        'This thread is not connected, so its Browser cannot open yet.',
+      );
     }
-  }
-
-  void _refuseLoopback(Uri url) => _inform(
-    'A page asked for ${browserHostOf(url)} on the agent host. Enter the '
-    'address yourself to open it.',
-  );
-
-  void _downloadEnded(BrowserDownloadEnd download) => switch (download) {
-    BrowserSaved(:final path) => _inform('Saved to $path'),
-    BrowserSaveFailed(:final name, :final reason) => _fail(
-      'Could not save $name: $reason',
-    ),
-  };
-
-  void _openPopup(_ThreadPanel panel, String from, BrowserPopup popup) {
-    final BrowserPopup(:url, :asking) = popup;
-    final shown = identical(panel, _threads[state.thread.key]);
-    final opener = _browsers.pageOf(from);
-    popup.remote = !(shown && state.thread.address == null);
-    final relayed = popup.remote && url != null && browserIsLoopback(url);
-    if (relayed && !(asking != null && browserIsLoopback(asking))) {
-      return _refuseLoopback(url);
-    }
-    var open = 0;
-    for (final BrowserPanelTab(:page)
-        in panel.tabs.all.whereType<BrowserPanelTab>()) {
-      open += _browsers.windowsOf(page) + (_popups.containsKey(page) ? 1 : 0);
-    }
-    if (open >= popupLimit) {
-      _inform(popupLimitText);
-      return;
-    }
-    final reached =
-        !relayed || opener.mayRelay(url) && popup.relayPort == url.port;
-    if (popup.window && reached) {
-      popup.place = .window;
-      return;
-    }
-    popup.place = .tab;
-    final page = '${_pagesMade++}';
-    _popups[page] = from;
-    _browsers
-        .pageOf(page, made: popup.engine, profile: opener.profile)
-        .openFor(popup, opener);
-    final tab = BrowserPanelTab(page);
-    shown ? _open(tab) : panel.tabs.open(tab);
+    onShowThread();
+    takeFocus();
+    final defaults = chatSettings.value.browser;
+    final opened = await servers.open(
+      url: url,
+      viewport: like == null
+          ? defaults.viewport == null
+                ? null
+                : serverViewport(defaults.viewport)
+          : like.viewport,
+      appearance:
+          BrowserAppearance.values.asNameMap()[like?.colorScheme] ??
+          defaults.appearance,
+      zoom: like?.zoomFactor ?? defaults.zoom,
+    );
+    if (opened != null) from.open(ServerPanelTab(opened.tab));
   }
 
   void _open(PanelTab tab) {
@@ -717,24 +573,17 @@ class RightPanels({
   }
 
   String? addressOf(PanelTab tab) => switch (tab) {
-    BrowserPanelTab(:final page) => '${_browsers.memoOf(page)?.url ?? ''}',
     ServerPanelTab(:final tab) => _servers.value?.tab(tab)?.url,
     _ => null,
   };
 
   bool shows(PanelKind kind) => tabs.shown && active?.kind == kind;
 
-  void add(PanelKind kind) => _open(switch (kind) {
-    .browser => BrowserPanelTab('${_pagesMade++}'),
-    .terminal => TerminalPanelTab.of(tabs.freeTerminal()),
-    _ => SinglePanelTab(kind),
-  });
-
-  void addBrowser(String profile) {
-    final page = '${_pagesMade++}';
-    _browsers.pageOf(page, profile: profile);
-    _open(BrowserPanelTab(page));
-  }
+  void add(PanelKind kind) => switch (kind) {
+    .browser => unawaited(_browse()),
+    .terminal => _open(TerminalPanelTab.of(tabs.freeTerminal())),
+    _ => _open(SinglePanelTab(kind)),
+  };
 
   void select(String id) {
     tabs.select(id);
@@ -748,37 +597,9 @@ class RightPanels({
     takeFocus();
   }
 
-  void _toggleMute(String id) {
-    final page = _browsers.pageOf(id);
-    unawaited(page.setMuted(!page.muted));
-  }
-
-  void duplicate(String page) {
-    final from = _browsers.pageOf(page);
-    final next = '${_pagesMade++}';
-    final memo = from.memo;
-    _browsers.park(next, (
-      url: memo.url,
-      zoom: memo.zoom,
-      viewport: memo.viewport,
-      appearance: memo.appearance,
-      profile: memo.profile,
-      reach: memo.reach,
-      muted: false,
-    ));
-    if (memo.url case final url? when from.mayRelay(url)) {
-      _browsers.pageOf(next).allowRelay(url);
-    }
-    _open(BrowserPanelTab(next));
-  }
-
   void release(Iterable<PanelTab> closed) {
     for (final tab in closed) {
       switch (tab) {
-        case BrowserPanelTab(:final page):
-          if (_floating.value?.page == page) _floating.value = null;
-          _popups.remove(page);
-          _browsers.discard(page);
         case ServerPanelTab(:final tab):
           unawaited(serverTabs?.close(tab));
         case TerminalPanelTab(terminals: final ids):
@@ -844,7 +665,7 @@ class RightPanels({
     unawaited(_downloads.cancel());
     _servers.dispose();
     _shells.dispose();
-    for (final shown in [_floating, _floatingServer, picked, adding]) {
+    for (final shown in [_floatingServer, picked, adding]) {
       shown.dispose();
     }
     for (final panel in _threads.values) {
@@ -858,7 +679,6 @@ class RightPanels({
     focus.dispose();
     contentFocus.dispose();
     sideComposer.dispose();
-    _browsers.dispose();
     super.dispose();
   }
 }
@@ -912,7 +732,6 @@ class const ThreadRightPanel({
   List<PanelOffer> _offers(bool git, bool pullRequest) {
     final project = panels.state.thread.session != null;
     final sideChat = panels.state.thread.sideChatRefusal;
-    final profiles = panels.chatSettings.value.browser.profiles.all;
     PanelOffer offer(PanelKind kind, String? missing, String? unavailable) => (
       kind: kind,
       open: () => switch (kind) {
@@ -922,14 +741,13 @@ class const ThreadRightPanel({
       },
       missing: missing,
       unavailable: unavailable,
-      profiles: [
-        if (kind == .browser && profiles.length > 1)
-          for (final BrowserProfile(:id, :name) in profiles)
-            (name: name, open: () => panels.addBrowser(id)),
-      ],
     );
     return [
-      offer(.browser, null, null),
+      offer(
+        .browser,
+        project ? null : 'Available when a project is open.',
+        'The Browser is only available when a project is open.',
+      ),
       offer(
         .terminal,
         project ? null : 'Available when a project is open.',
@@ -970,7 +788,6 @@ class const ThreadRightPanel({
 
   SlidingTab _look(PanelTab tab) => (
     title: switch (tab) {
-      BrowserPanelTab(:final page) => panels._browsers.titleOf(page).text,
       ServerPanelTab(:final tab) => switch (panels._servers.value?.tab(tab)) {
         final server? => serverTabTitle(server),
         null => PanelKind.browser.label,
@@ -985,7 +802,6 @@ class const ThreadRightPanel({
       SinglePanelTab(:final kind) => kind.label,
     },
     address: switch (tab) {
-      BrowserPanelTab(:final page) => panels._browsers.titleOf(page).address,
       ServerPanelTab(:final tab) =>
         panels._servers.value?.tab(tab)?.title?.isEmpty ?? true,
       _ => false,
@@ -994,14 +810,6 @@ class const ThreadRightPanel({
     status: switch (tab) {
       ThreadPanelTab(:final thread) => sideChatStatus(
         panels._listedSide(thread),
-      ),
-      BrowserPanelTab(:final page) when panels._browsers.asks(page) => pageAsks,
-      _ => null,
-    },
-    sound: switch (tab) {
-      BrowserPanelTab(:final page) when panels._browsers.audible(page) => (
-        muted: panels._browsers.muted(page),
-        toggle: () => panels._toggleMute(page),
       ),
       _ => null,
     },
@@ -1013,8 +821,6 @@ class const ThreadRightPanel({
           subagent: subagent,
           color: color,
         ),
-        BrowserPanelTab(:final page) when panels._browsers.asks(page) =>
-          SmallIcon(LucideIcons.bell, context.ws.warning),
         _ => SmallIcon(switch (tab) {
           FilePanelTab() => LucideIcons.file,
           LinkedThreadPanelTab() => LucideIcons.bot,
@@ -1037,15 +843,14 @@ class const ThreadRightPanel({
             onTap: () => choose(() => unawaited(_copyPath(path))),
           ),
         ],
-        BrowserPanelTab(:final page) => [
-          MenuRow(
-            label: 'Duplicate',
-            onTap: () => choose(() => panels.duplicate(page)),
-          ),
-          MenuRow(
-            label: panels._browsers.muted(page) ? 'Unmute tab' : 'Mute tab',
-            onTap: () => choose(() => panels._toggleMute(page)),
-          ),
+        ServerPanelTab(:final tab) => [
+          if (panels._servers.value?.tab(tab) case final server?)
+            MenuRow(
+              label: 'Duplicate',
+              onTap: () => choose(
+                () => unawaited(panels._browse(url: server.url, like: server)),
+              ),
+            ),
         ],
         ThreadPanelTab(:final thread, :final subagent) => [
           MenuRow(
@@ -1088,43 +893,6 @@ class const ThreadRightPanel({
     final thread = state.thread;
     final session = thread.session;
     switch (tab) {
-      case BrowserPanelTab(:final page):
-        return BrowserTab(
-          key: ValueKey(page),
-          page: panels._browsers.pageOf(page),
-          defaults: panels.chatSettings.value.browser,
-          remote: thread.address != null,
-          relay: session,
-          history: panels._browsers.historyOf(
-            '${thread.address}|${thread.root}',
-          ),
-          servers: thread.servers,
-          onError: panels._fail,
-          onInfo: panels._inform,
-          onOpenInBrowser: (url) => openInBrowser(state, url.toString()),
-          onAttach: (path) {
-            if (identical(thread, state.thread)) {
-              state.attachPaths.value = [...state.attachPaths.value, path];
-            }
-          },
-          onReveal: (path) => unawaited(Process.run('open', ['-R', path])),
-          onFloat: () => panels._floatBrowser(page),
-          onAskAgain: (host) => panels.chatSettings.changeBrowserProfiles(
-            (profiles) => profiles.withoutPlain(
-              panels._browsers.pageOf(page).profile,
-              host,
-            ),
-          ),
-          onMoveToServer:
-              session == null || panels._browsers.pageOf(page).incognito
-              ? null
-              : () => unawaited(panels._moveToServer(page)),
-          onAnnotate: (pick) => thread.annotate(
-            pick.annotation,
-            send: pick.send,
-            screenshot: pick.screenshot,
-          ),
-        );
       case TerminalPanelTab():
         final terminals = panels.terminals;
         if (terminals == null) return nothing;
@@ -1207,7 +975,7 @@ class const ThreadRightPanel({
           defaults: panels.chatSettings.value.browser,
           session: session,
           tab: server,
-          onMoveHere: () => panels._moveHere(server.tab),
+          servers: thread.servers,
           onInfo: panels._inform,
           onPopup: panels._showPopup,
           opener: (url) => openerOf(state, url),
@@ -1229,30 +997,6 @@ class const ThreadRightPanel({
         return SubagentsPanel(state: state);
     }
   }
-}
-
-class const FloatingBrowser({super.key, required final RightPanels panels})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: panels._floating,
-    builder: (context, floating, _) {
-      final thread = panels.state.thread;
-      if (floating == null ||
-          thread.session == null ||
-          floating.thread != thread.key) {
-        return const SizedBox.shrink();
-      }
-      final page = panels._browsers.pageOf(floating.page);
-      if (page.unloadedUrl != null) return const SizedBox.shrink();
-      return BrowserMiniPlayer(
-        page: page,
-        onDock: () => panels._open(BrowserPanelTab(floating.page)),
-        onClose: () => panels._floating.value = null,
-        onError: panels._fail,
-      );
-    },
-  );
 }
 
 class const FloatingServerBrowser({
@@ -1285,7 +1029,6 @@ class const FloatingServerBrowser({
         ),
         onDock: () => panels._selectServer(floating.tab),
         onClose: () => panels._floatingServer.value = null,
-        onError: panels._fail,
       );
     },
   );
