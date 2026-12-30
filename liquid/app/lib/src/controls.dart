@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
+import 'app_locale.dart';
 import 'editing/line_field.dart' show inTextField;
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_reveal.dart';
@@ -552,13 +553,28 @@ class const LargeDialog({
     child: Stack(
       children: [
         Positioned.fill(
-          child: GestureDetector(
-            onTap: onClose,
-            child: ColoredBox(color: context.ws.scrim),
-          ),
+          child: CloseArea(onClose: onClose, colour: context.ws.scrim),
         ),
         Align(alignment: alignment, child: child),
       ],
+    ),
+  );
+}
+
+class const CloseArea({
+  super.key,
+  required final VoidCallback onClose,
+  final Color colour = Colors.transparent,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    label: closeArea,
+    child: GestureDetector(
+      behavior: .opaque,
+      onTap: onClose,
+      child: ColoredBox(color: colour),
     ),
   );
 }
