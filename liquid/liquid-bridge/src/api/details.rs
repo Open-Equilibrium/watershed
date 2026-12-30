@@ -1,6 +1,4 @@
-use meta_harness_core::{
-    Delivery, LineageGroup, LineageRelation, Pace, ScheduleKind, SubagentAsk, SubagentState,
-};
+use meta_harness_core::{Delivery, Pace, ScheduleKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLocalServer {
@@ -41,57 +39,6 @@ pub struct BridgeAutomation {
     pub last_run: BridgeRunStatus,
     pub blocked_by_policy: Option<String>,
     pub delivery: Option<Delivery>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLineageRow {
-    pub thread_id: String,
-    pub relation: LineageRelation,
-    pub group: LineageGroup,
-    pub title: String,
-    pub status: Option<String>,
-    pub status_label: String,
-    pub failed: bool,
-    pub started_ms: Option<i64>,
-    pub ended_ms: Option<i64>,
-    pub merge_target: bool,
-    pub stop_subagent: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLineage {
-    pub rows: Vec<BridgeLineageRow>,
-    pub running: i64,
-    pub side_chats_running: i64,
-    pub can_disconnect: bool,
-    pub merge_target_title: Option<String>,
-    pub merge_ready: bool,
-    pub can_merge: bool,
-    pub subagents: Vec<BridgeSubagent>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSubagent {
-    pub key: String,
-    pub depth: i64,
-    pub thread_id: Option<String>,
-    pub title: String,
-    pub state: SubagentState,
-    pub ask: Option<SubagentAsk>,
-    pub children: i64,
-    pub workflow: bool,
-    pub phase: Option<String>,
-    pub cached: bool,
-    pub place: Option<String>,
-    pub place_environment: Option<String>,
-    pub place_thread: Option<String>,
-    pub model: Option<String>,
-    pub branch: Option<String>,
-    pub detail: Option<String>,
-    pub started_ms: Option<i64>,
-    pub ended_ms: Option<i64>,
-    pub updated_ms: Option<i64>,
-    pub stop: Option<String>,
 }
 
 #[flutter_rust_bridge::frb]

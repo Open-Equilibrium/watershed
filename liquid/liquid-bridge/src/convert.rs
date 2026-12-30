@@ -1,17 +1,16 @@
 use liquid_core::{ignoring_spaces, patch_lines};
 use meta_harness_core::{
     AgentEvent, Attached, Automation, ChatItem, DiffFile, DiffSource, EarlierItems, FileChange,
-    FilePatch, GitStatus, GuideRun, GuideStop, ItemDetail, ItemKind, ItemStatus, Lineage,
-    LineageRow, LocalServer, ModelChoice, OptionValue, PendingRequest, Placement, Provider,
-    PullRequestDetail, PullRequestFile, Question, QueuedMessage, QueuedSource, Request,
-    ReviewGuideState, ReviewThread, RunStatus, Snapshot, Statistics, StepStatus, SubagentRow,
-    ThreadChange, ThreadEvent, ThreadSummary, Turn, TurnDiff, Undoable, UsageLimits, visible,
-    visible_lines, visible_name,
+    FilePatch, GitStatus, GuideRun, GuideStop, ItemDetail, ItemKind, ItemStatus, LocalServer,
+    ModelChoice, OptionValue, PendingRequest, Placement, Provider, PullRequestDetail,
+    PullRequestFile, Question, QueuedMessage, QueuedSource, Request, ReviewGuideState, ReviewThread,
+    RunStatus, Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadSummary, Turn,
+    TurnDiff, Undoable, UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
-    BridgeAutomation, BridgeLineage, BridgeLineageRow, BridgeLocalServer, BridgeRunStatus,
-    BridgeSchedule, BridgeSubagent, BridgeUsageLimits, BridgeUsageWindow,
+    BridgeAutomation, BridgeLocalServer, BridgeRunStatus, BridgeSchedule, BridgeUsageLimits,
+    BridgeUsageWindow,
 };
 use crate::api::diff_lines::{BridgeDiffLines, status_of};
 use crate::api::events::{
@@ -985,60 +984,6 @@ pub(crate) fn automation(task: Automation) -> BridgeAutomation {
         },
         blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
         delivery: task.delivery,
-    }
-}
-
-pub(crate) fn lineage(lineage: Lineage) -> BridgeLineage {
-    BridgeLineage {
-        rows: lineage.rows.into_iter().map(lineage_row).collect(),
-        running: int(lineage.running),
-        side_chats_running: int(lineage.side_chats_running),
-        can_disconnect: lineage.can_disconnect,
-        merge_target_title: lineage.merge_target_title.map(|title| visible_name(&title)),
-        merge_ready: lineage.merge_ready,
-        can_merge: lineage.can_merge,
-        subagents: lineage.subagents.into_iter().map(subagent).collect(),
-    }
-}
-
-fn subagent(row: SubagentRow) -> BridgeSubagent {
-    BridgeSubagent {
-        key: row.key,
-        depth: int(row.depth),
-        thread_id: row.thread,
-        title: visible_name(&row.title),
-        state: row.state,
-        ask: row.ask,
-        children: int(row.children),
-        workflow: row.workflow,
-        phase: row.phase.map(|phase| visible_name(&phase)),
-        cached: row.cached,
-        place: row.place.map(|place| visible_name(&place)),
-        place_environment: row.place_environment,
-        place_thread: row.place_thread,
-        model: row.model.map(|model| visible_name(&model)),
-        branch: row.branch.map(|branch| visible_name(&branch)),
-        detail: row.detail.map(|detail| visible_name(&detail)),
-        started_ms: row.started_ms.map(int),
-        ended_ms: row.ended_ms.map(int),
-        updated_ms: row.updated_ms.map(int),
-        stop: row.stop,
-    }
-}
-
-fn lineage_row(row: LineageRow) -> BridgeLineageRow {
-    BridgeLineageRow {
-        thread_id: row.thread,
-        relation: row.relation,
-        group: row.group,
-        title: visible_name(&row.title),
-        status: row.status.map(|status| visible_name(&status)),
-        status_label: row.status_label,
-        failed: row.failed,
-        started_ms: row.started_ms.map(int),
-        ended_ms: row.ended_ms.map(int),
-        merge_target: row.merge_target,
-        stop_subagent: row.stop_subagent,
     }
 }
 

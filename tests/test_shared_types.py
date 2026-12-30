@@ -12,20 +12,20 @@ PLAIN = {
     "names a thing for T3 or Git, which get it back unchanged": """
         ArrivedChoice.id ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
         FileEntry.path HandoffRequest.environment HandoffRequest.id HandoffRequest.project
-        IssueComment.id IssueEvent.id
-        IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
-        IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
-        IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
-        LimitSource.id LimitSource.instance LimitsAccount.instance MediaSize.source ModelLabel.id
-        ProjectScript.id ProjectScriptConfig.id
-        ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
-        ProviderUpdate.driver ProviderUpdate.instance PullRequestArtifact.commit
-        PromptSuggestion.run PullRequestAt.project PullRequestAt.repository PullRequestKey.host
-        PullRequestKey.repository PullRequestSummary.project Repository.branch Repository.cwd
-        Repository.name Repository.repository_path ResetCreditOption.credit_id
-        ResetCredits.next_credit_id SavedLimitSource.id Signals.request Signals.run
-        SetupScript.terminal Signals.side_chat_of StackLayer.head_sha TaskProject.id
-        TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
+        IssueComment.id IssueEvent.id IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope
+        IssueRef.tracker IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker
+        IssueThread.id IssueThread.project_id IssueTracker.host IssueTracker.tracker
+        LimitSource.account LimitSource.id LimitSource.instance LimitsAccount.instance
+        LineageRow.stop_subagent LineageRow.thread MediaSize.source ModelLabel.id ProjectScript.id
+        ProjectScriptConfig.id PromptSuggestion.run ProviderInstall.operation ProviderLabel.driver
+        ProviderLabel.instance ProviderUpdate.driver ProviderUpdate.instance
+        PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
+        PullRequestKey.host PullRequestKey.repository PullRequestSummary.project Repository.branch
+        Repository.cwd Repository.name Repository.repository_path ResetCreditOption.credit_id
+        ResetCredits.next_credit_id SavedLimitSource.id SetupScript.terminal Signals.request
+        Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
+        SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
+        TaskProject.id TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
         TimelineEvent.oid WebhookDelivery.id WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """

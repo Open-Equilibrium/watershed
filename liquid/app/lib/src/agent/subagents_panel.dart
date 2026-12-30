@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -15,7 +15,7 @@ import 'model_options.dart';
 import 'side_thread_trigger.dart';
 import 'ticking.dart';
 
-extension on BridgeSubagent {
+extension on SubagentRow {
   bool get active => switch (state) {
     .queued || .running || .waiting => endedMs == null,
     _ => false,
@@ -43,7 +43,7 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
 
   void _toggle(String key, bool open) => setState(() => _open[key] = !open);
 
-  ({String? title, VoidCallback open})? _remote(BridgeSubagent row) {
+  ({String? title, VoidCallback open})? _remote(SubagentRow row) {
     final (environment, thread) = (row.placeEnvironment, row.placeThread);
     if (environment == null || thread == null) return null;
     final state = widget.state;
@@ -62,11 +62,11 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
     );
   }
 
-  static List<BridgeSubagent> _below(List<BridgeSubagent> all, int at) => [
+  static List<SubagentRow> _below(List<SubagentRow> all, int at) => [
     ...all.skip(at + 1).takeWhile((row) => row.depth > all[at].depth),
   ];
 
-  List<Widget> _rows(List<BridgeSubagent> all) {
+  List<Widget> _rows(List<SubagentRow> all) {
     final rows = <Widget>[];
     var at = 0;
     while (at < all.length) {
@@ -83,11 +83,11 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
           open: row.workflow ? open : null,
           onToggle: () => _toggle(row.key, open),
           stopping: _stopping.contains(row.stop),
-          onOpen: row.threadId == null
+          onOpen: row.thread == null
               ? null
               : (intent) => unawaited(
                   widget.state.thread.openRelated(
-                    row.threadId!,
+                    row.thread!,
                     intent: intent,
                   ),
                 ),
@@ -105,8 +105,8 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
     return rows;
   }
 
-  List<Widget> _phases(BridgeSubagent workflow, List<BridgeSubagent> below) {
-    final groups = <({String? phase, List<BridgeSubagent> rows})>[];
+  List<Widget> _phases(SubagentRow workflow, List<SubagentRow> below) {
+    final groups = <({String? phase, List<SubagentRow> rows})>[];
     for (final row in below) {
       final member = row.depth == workflow.depth + 1;
       if (groups.isEmpty || (member && row.phase != groups.last.phase)) {
@@ -151,12 +151,12 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
     return slug;
   }
 
-  static String _summary(List<BridgeSubagent> all) {
+  static String _summary(List<SubagentRow> all) {
     final counted = [
       for (final row in all)
         if (!row.workflow) row,
     ];
-    int count(bool Function(BridgeSubagent row) test) =>
+    int count(bool Function(SubagentRow row) test) =>
         counted.where(test).length;
     final counts = {
       'working': count((row) => row.active),
@@ -231,7 +231,7 @@ String? _elapsed(int? started, int? ended) {
 
 class const _SubagentRow({
   super.key,
-  required final BridgeSubagent row,
+  required final SubagentRow row,
   required final String? model,
   required final bool? open,
   required final VoidCallback onToggle,
@@ -382,7 +382,7 @@ class const _SubagentRow({
 class const _PhaseRow({
   required final String title,
   required final int depth,
-  required final List<BridgeSubagent> members,
+  required final List<SubagentRow> members,
   required final bool open,
   required final VoidCallback onToggle,
 }) extends StatelessWidget {
@@ -430,9 +430,9 @@ class const _PhaseRow({
   }
 }
 
-class const SubagentStatus(final BridgeSubagent row, {super.key})
+class const SubagentStatus(final SubagentRow row, {super.key})
     extends StatelessWidget {
-  static String of(BridgeSubagent row) => switch (row.ask) {
+  static String of(SubagentRow row) => switch (row.ask) {
     .approval => 'Needs approval',
     .input => 'Needs input',
     null when row.cached => 'Cached',

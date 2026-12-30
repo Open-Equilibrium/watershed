@@ -58,7 +58,7 @@ class ThreadSession._(
   final repositories = ValueNotifier<List<Repository>>(const []);
   final projectScripts = ValueNotifier<List<ProjectScript>>(const []);
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
-  final lineage = ValueNotifier<BridgeLineage?>(null);
+  final lineage = ValueNotifier<Lineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);
   final sourceLimits = ValueNotifier<List<BridgeProviderLimits>?>(null);
   final hostName = ValueNotifier<String?>(null);

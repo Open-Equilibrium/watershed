@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/side_chat.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -12,7 +11,7 @@ import 'focus_kit.dart';
 
 final _pane = find.byType(SideChatPane);
 
-BridgeSubagent agentOf(
+SubagentRow agentOf(
   String key, {
   int depth = 0,
   String? thread,
@@ -23,10 +22,10 @@ BridgeSubagent agentOf(
   String? detail,
   String? stop,
   (String, String, String)? elsewhere,
-}) => BridgeSubagent(
+}) => SubagentRow(
   key: key,
   depth: depth,
-  threadId: thread,
+  thread: thread,
   title: key,
   state: state,
   ask: ask,
@@ -46,7 +45,7 @@ void main() {
 
   Future<ChatBench> show(
     WidgetTester tester,
-    List<BridgeSubagent> agents, {
+    List<SubagentRow> agents, {
     ChatSettingsController? chat,
     bool provider = false,
   }) => showChat(

@@ -6,18 +6,18 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, AttachmentKind, ContextWindow, Delivery, FileAsset, HostResources, LineageChanges,
-    LocalServer, ModelFavorite, Outgoing, Placement, ProjectScript, ProviderStatusKey,
-    ProviderUpdate, Reach, Repository, Resumed, ReviewComment, SetupOffer, Signals, StartThread,
-    StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest, ThreadReference, ThreadState,
-    ThreadSummary, TurnStatus, Workspace, default_home, from_visible, visible, visible_lines,
-    visible_name,
+    Attachment, AttachmentKind, ContextWindow, Delivery, FileAsset, HostResources, Lineage,
+    LineageChanges, LocalServer, ModelFavorite, Outgoing, Placement, ProjectScript,
+    ProviderStatusKey, ProviderUpdate, Reach, Repository, Resumed, ReviewComment, SetupOffer,
+    Signals, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest,
+    ThreadReference, ThreadState, ThreadSummary, TurnStatus, Workspace, default_home, from_visible,
+    visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::bridge_permissions;
 use crate::api::attachments::BridgeAttachment;
-use crate::api::details::{BridgeAutomation, BridgeLineage, BridgeLocalServer, BridgeUsageLimits};
+use crate::api::details::{BridgeAutomation, BridgeLocalServer, BridgeUsageLimits};
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFilePatch, BridgeTurnDiff};
 use crate::api::file_database::FileDatabase;
 use crate::api::files::{BridgeContentSearch, BridgeFileContents, BridgeFileListing};
@@ -1474,21 +1474,21 @@ impl AgentSession {
         run(self.thread.restart_session())
     }
 
-    pub fn lineage_subscribe(&self) -> Result<BridgeLineage, String> {
+    pub fn lineage_subscribe(&self) -> Result<Lineage, String> {
         let changes = run(self.thread.lineage_changes())?;
         let lineage = run(self.thread.lineage())?;
         *locked(&self.lineage) = Some(changes);
-        Ok(convert::lineage(lineage))
+        Ok(lineage)
     }
 
-    pub fn lineage_events(&self, sink: StreamSink<BridgeLineage>) -> Result<(), String> {
+    pub fn lineage_events(&self, sink: StreamSink<Lineage>) -> Result<(), String> {
         attach_results(sink, |deliver| self.lineage_with(deliver))
     }
 
     #[flutter_rust_bridge::frb(ignore)]
     pub fn lineage_with(
         &self,
-        mut deliver: impl FnMut(Result<BridgeLineage, String>) -> bool + Send + 'static,
+        mut deliver: impl FnMut(Result<Lineage, String>) -> bool + Send + 'static,
     ) -> Result<(), String> {
         let mut changes = locked(&self.lineage)
             .take()
@@ -1519,7 +1519,7 @@ impl AgentSession {
                     }
                 }
                 let delivered = match until_ended(&mut ended, thread.lineage()).await {
-                    Some(Ok(lineage)) => deliver(Ok(convert::lineage(lineage))),
+                    Some(Ok(lineage)) => deliver(Ok(lineage)),
                     Some(Err(error)) if meta_harness_core::remote::connection_lost(&error) => true,
                     Some(Err(error)) => deliver(Err(error)),
                     None => break,

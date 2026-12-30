@@ -263,13 +263,13 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
 }
 
 #[test]
-fn a_lineage_keeps_each_relation_group_and_count() {
-    let row = |relation, group| LineageRow {
+fn a_lineage_crosses_whole_with_its_hidden_characters_spelled_out() {
+    let row = LineageRow {
         thread: "t".into(),
-        relation,
-        group,
-        title: "Run tests".into(),
-        status: Some("running".into()),
+        relation: LineageRelation::Subagent,
+        group: LineageGroup::Active,
+        title: "Run\u{200b}".into(),
+        status: Some("run\u{200b}".into()),
         status_label: "Running".into(),
         failed: false,
         started_ms: Some(5),
@@ -277,63 +277,86 @@ fn a_lineage_keeps_each_relation_group_and_count() {
         merge_target: false,
         stop_subagent: Some("sub-1".into()),
     };
+    let agent = SubagentRow {
+        key: "thread:t".into(),
+        depth: 1,
+        thread: Some("t".into()),
+        title: "Sc\u{200b}".into(),
+        state: SubagentState::Idle,
+        ask: Some(SubagentAsk::Input),
+        children: 2,
+        workflow: true,
+        phase: Some("Fi\u{200b}".into()),
+        cached: true,
+        place: Some("st\u{200b}".into()),
+        place_environment: Some("studio-id".into()),
+        place_thread: Some("far".into()),
+        model: Some("op\u{200b}".into()),
+        branch: Some("sc\u{200b}".into()),
+        detail: Some("Re\u{200b}".into()),
+        started_ms: Some(5),
+        ended_ms: Some(6),
+        updated_ms: Some(7),
+        stop: Some("sub-1".into()),
+    };
+    let shown = |text: &str| format!("{text}<U+200B>");
+    assert_wire!(
+        row.clone(),
+        "t".to_owned(),
+        LineageRelation::Subagent,
+        LineageGroup::Active,
+        shown("Run"),
+        Some(shown("run")),
+        "Running".to_owned(),
+        false,
+        Some(5_u64),
+        None::<u64>,
+        false,
+        Some("sub-1".to_owned()),
+    );
+    assert_wire!(
+        agent.clone(),
+        "thread:t".to_owned(),
+        1_u32,
+        Some("t".to_owned()),
+        shown("Sc"),
+        SubagentState::Idle,
+        Some(SubagentAsk::Input),
+        2_u64,
+        true,
+        Some(shown("Fi")),
+        true,
+        Some(shown("st")),
+        Some("studio-id".to_owned()),
+        Some("far".to_owned()),
+        Some(shown("op")),
+        Some(shown("sc")),
+        Some(shown("Re")),
+        Some(5_u64),
+        Some(6_u64),
+        Some(7_u64),
+        Some("sub-1".to_owned()),
+    );
     let lineage = Lineage {
-        rows: vec![
-            row(LineageRelation::ContextTransfer, LineageGroup::Related),
-            row(LineageRelation::Subagent, LineageGroup::Active),
-            row(LineageRelation::ParentAgent, LineageGroup::Previous),
-            row(LineageRelation::Fork, LineageGroup::SideChats),
-            row(LineageRelation::ParentThread, LineageGroup::Related),
-            row(LineageRelation::SideChat, LineageGroup::SideChats),
-        ],
+        rows: vec![row.clone()],
         running: 2,
         side_chats_running: 1,
         can_disconnect: true,
-        merge_target_title: Some("Main".into()),
+        merge_target_title: Some("Main\u{200b}".into()),
         merge_ready: false,
         can_merge: true,
-        subagents: [
-            SubagentState::Queued,
-            SubagentState::Running,
-            SubagentState::Waiting,
-            SubagentState::Done,
-            SubagentState::Failed,
-            SubagentState::Stopped,
-            SubagentState::Idle,
-        ]
-        .map(|state| SubagentRow {
-            key: "thread:t".into(),
-            depth: 1,
-            thread: Some("t".into()),
-            title: "Scout".into(),
-            state,
-            ask: Some(SubagentAsk::Input),
-            children: 2,
-            workflow: true,
-            phase: Some("Find".into()),
-            cached: true,
-            place: Some("studio".into()),
-            place_environment: Some("studio-id".into()),
-            place_thread: Some("far".into()),
-            model: Some("claude-opus-5-5".into()),
-            branch: Some("scout".into()),
-            detail: Some("Reading".into()),
-            started_ms: Some(5),
-            ended_ms: Some(6),
-            updated_ms: Some(7),
-            stop: Some("sub-1".into()),
-        })
-        .into(),
+        subagents: vec![agent.clone()],
     };
-    let shown = convert::lineage(lineage.clone());
-    assert_eq!(shown.rows[0].thread_id, "t");
-    let shown = format!("{shown:?}").replace("thread_id", "thread");
-    let kept = format!("{lineage:?}");
-    assert_eq!(
-        shown
-            .replace("BridgeLineageRow", "LineageRow")
-            .replace("BridgeSubagent", "SubagentRow"),
-        kept.replace("Lineage {", "BridgeLineage {")
+    assert_wire!(
+        lineage,
+        vec![row],
+        2_u64,
+        1_u64,
+        true,
+        Some(shown("Main")),
+        false,
+        true,
+        vec![agent],
     );
 }
 

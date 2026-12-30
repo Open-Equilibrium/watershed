@@ -1670,8 +1670,8 @@ class FakeSession({@override var String id = 'thread-1'})
   final automationUpdates =
       StreamController<List<BridgeAutomation>>.broadcast();
   var visits = 0;
-  BridgeLineage family = lineageOf();
-  final lineageUpdates = StreamController<BridgeLineage>.broadcast();
+  Lineage family = lineageOf();
+  final lineageUpdates = StreamController<Lineage>.broadcast();
   BridgeUsageLimits? limits;
   List<String> editorList = const ['cursor', 'vscode'];
   bool closed = false;
@@ -2232,13 +2232,13 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> visit() async => visits++;
 
   @override
-  Future<BridgeLineage> lineage() async {
+  Future<Lineage> lineage() async {
     _firstRead.add('lineage');
     return family;
   }
 
   @override
-  Stream<BridgeLineage> lineageChanges() =>
+  Stream<Lineage> lineageChanges() =>
       _changes('lineage', () => lineageUpdates.stream);
 
   @override
@@ -3729,10 +3729,10 @@ BridgeGitProgress progressOf(
   pullRequest: pullRequest,
 );
 
-BridgeLineage lineageOf({
-  List<BridgeLineageRow> rows = const [],
-  List<BridgeSubagent> subagents = const [],
-}) => BridgeLineage(
+Lineage lineageOf({
+  List<LineageRow> rows = const [],
+  List<SubagentRow> subagents = const [],
+}) => Lineage(
   rows: rows,
   running: 0,
   sideChatsRunning: 0,

@@ -47,8 +47,8 @@ fn lineage_orders_relations_and_resolves_unlisted_titles() {
                 r.thread.as_str(),
                 r.relation,
                 r.group,
-                r.title.as_str(),
-                r.status_label.as_str(),
+                &*r.title,
+                &*r.status_label,
             )
         })
         .collect::<Vec<_>>();
@@ -276,7 +276,7 @@ fn a_running_subagent_is_listed_without_its_launcher_and_stops_only_with_a_targe
     let rows = derive(&root, &[], &HashMap::new()).lineage.subagents;
     let mut read: Vec<_> = rows
         .iter()
-        .map(|row| (row.title.as_str(), row.stop.as_deref()))
+        .map(|row| (&*row.title, row.stop.as_deref()))
         .collect();
     read.sort_unstable();
     assert_eq!(
@@ -315,7 +315,7 @@ fn a_later_record_wins_and_a_reverted_run_or_ended_workflow_keeps_nothing_runnin
     let rows = derive(&root, &[], &HashMap::new()).lineage.subagents;
     let read: Vec<_> = rows
         .iter()
-        .map(|row| (row.title.as_str(), row.state))
+        .map(|row| (&*row.title, row.state))
         .collect();
     assert_eq!(read, [("Review", Stopped), ("Verify", Stopped)]);
 }

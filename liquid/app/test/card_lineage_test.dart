@@ -1,13 +1,12 @@
 import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
 
-BridgeLineageRow rowOf(
+LineageRow rowOf(
   String id, {
   String title = 'Thread',
   LineageRelation relation = .subagent,
@@ -16,8 +15,8 @@ BridgeLineageRow rowOf(
   bool failed = false,
   bool mergeTarget = false,
   String? stopSubagent,
-}) => BridgeLineageRow(
-  threadId: id,
+}) => LineageRow(
+  thread: id,
   relation: relation,
   group: group,
   title: title,
@@ -27,15 +26,15 @@ BridgeLineageRow rowOf(
   stopSubagent: stopSubagent,
 );
 
-BridgeLineage lineageWith(
-  List<BridgeLineageRow> rows, {
+Lineage lineageWith(
+  List<LineageRow> rows, {
   int running = 0,
   int sideChatsRunning = 0,
   bool canDisconnect = false,
   String? mergeTargetTitle,
   bool mergeReady = false,
   bool canMerge = false,
-}) => BridgeLineage(
+}) => Lineage(
   rows: rows,
   running: running,
   sideChatsRunning: sideChatsRunning,

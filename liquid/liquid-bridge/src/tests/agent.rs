@@ -663,7 +663,7 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
         parent
             .rows
             .iter()
-            .any(|row| { row.thread_id == fork_id && row.relation == LineageRelation::Fork })
+            .any(|row| row.thread == fork_id && row.relation == LineageRelation::Fork)
     );
     let lineage = fork.lineage_subscribe().expect("the fork's lineage");
     assert!(lineage.can_merge && lineage.rows.iter().any(|row| row.merge_target));

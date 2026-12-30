@@ -983,8 +983,8 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> runAutomationNow(BridgeAutomation task) =>
       _session.runAutomationNow(id: task.id, createdAt: task.createdAt);
   Future<void> visit() => _session.visit();
-  Future<BridgeLineage> lineage() => _session.lineageSubscribe();
-  Stream<BridgeLineage> lineageChanges() => _sessionStream(
+  Future<Lineage> lineage() => _session.lineageSubscribe();
+  Stream<Lineage> lineageChanges() => _sessionStream(
     (session) => session.lineageEvents(),
     (session) => session.lineageStop(),
   );

@@ -1072,7 +1072,7 @@ extension ThreadActions on ThreadSession {
     final target = lineage.value?.rows
         .where((row) => row.mergeTarget)
         .firstOrNull
-        ?.threadId;
+        ?.thread;
     if (!await _state.act(() => _open.mergeBack(), 'merge back')) return;
     if (target != null && !_left) {
       await openRelated(target);

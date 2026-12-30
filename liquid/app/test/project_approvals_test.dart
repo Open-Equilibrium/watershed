@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/approval_card.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/project_approvals.dart';
@@ -30,11 +29,11 @@ final _request = approvalOf(
   ],
 );
 
-BridgeLineage _childOf(String parent, LineageRelation relation) =>
+Lineage _childOf(String parent, LineageRelation relation) =>
     lineageOf(
       rows: [
-        BridgeLineageRow(
-          threadId: parent,
+        LineageRow(
+          thread: parent,
           relation: relation,
           group: .active,
           title: 'Parent',
@@ -67,7 +66,7 @@ void main() {
     late SessionState state;
     late SessionState beside;
 
-    Future<void> start(WidgetTester tester, {BridgeLineage? family}) async {
+    Future<void> start(WidgetTester tester, {Lineage? family}) async {
       host = FakeAgentHost()
         ..threadList = [
           threadOf('thread-1'),

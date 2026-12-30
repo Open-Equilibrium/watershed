@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::lineage::{agent_title, display_title, later_run, status_of, stoppable, work_active};
 use crate::git::optional;
+use crate::shown::ShownName;
 use crate::t3::{Projection, millis};
 use crate::util::{collapse, truncated};
 
@@ -30,21 +31,21 @@ pub enum SubagentAsk {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SubagentRow {
     pub key: String,
-    pub depth: usize,
+    pub depth: u32,
     pub thread: Option<String>,
-    pub title: String,
+    pub title: ShownName,
     pub state: SubagentState,
     pub ask: Option<SubagentAsk>,
-    pub children: usize,
+    pub children: u64,
     pub workflow: bool,
-    pub phase: Option<String>,
+    pub phase: Option<ShownName>,
     pub cached: bool,
-    pub place: Option<String>,
+    pub place: Option<ShownName>,
     pub place_environment: Option<String>,
     pub place_thread: Option<String>,
-    pub model: Option<String>,
-    pub branch: Option<String>,
-    pub detail: Option<String>,
+    pub model: Option<ShownName>,
+    pub branch: Option<ShownName>,
+    pub detail: Option<ShownName>,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
     pub updated_ms: Option<u64>,
@@ -218,7 +219,7 @@ fn flatten(nodes: Vec<Node>, rows: &mut Vec<SubagentRow>) {
 }
 
 impl<'a> Tree<'a> {
-    fn recorded(&mut self, record: &'a Value, depth: usize) -> Option<Node> {
+    fn recorded(&mut self, record: &'a Value, depth: u32) -> Option<Node> {
         let thread = record["childThreadId"].as_str();
         if thread.is_some_and(|id| !self.seen.insert(id)) {
             return None;
@@ -267,7 +268,7 @@ impl<'a> Tree<'a> {
             title: named(&name),
             state,
             ask: shell.and_then(ask_of),
-            children: count,
+            children: count as u64,
             workflow: !workflow.is_null(),
             phase: None,
             cached: false,
@@ -297,7 +298,7 @@ impl<'a> Tree<'a> {
         Some(node(row, active, members))
     }
 
-    fn launched(&mut self, id: &'a str, depth: usize) -> Option<Node> {
+    fn launched(&mut self, id: &'a str, depth: u32) -> Option<Node> {
         if !self.seen.insert(id) {
             return None;
         }
@@ -318,7 +319,7 @@ impl<'a> Tree<'a> {
             title: named(shell["title"].as_str().unwrap_or_default()),
             state,
             ask: ask_of(shell),
-            children: children.len(),
+            children: children.len() as u64,
             workflow: false,
             phase: None,
             cached: false,
@@ -338,7 +339,7 @@ impl<'a> Tree<'a> {
         Some(node(row, active, children))
     }
 
-    fn below(&mut self, thread: Option<&str>, depth: usize) -> Vec<Node> {
+    fn below(&mut self, thread: Option<&str>, depth: u32) -> Vec<Node> {
         let below = thread
             .and_then(|id| self.launched.get(id).cloned())
             .unwrap_or_default();
@@ -353,7 +354,7 @@ impl<'a> Tree<'a> {
         record: &'a Value,
         parent: SubagentState,
         ended: Option<u64>,
-        depth: usize,
+        depth: u32,
     ) -> Vec<Node> {
         let mut members: Vec<&Value> = agents(record).iter().collect();
         members.sort_by_key(|agent| {
@@ -395,12 +396,12 @@ impl<'a> Tree<'a> {
                     ),
                     depth: depth + 1,
                     thread: thread.map(str::to_owned),
-                    title: agent["label"].as_str().unwrap_or_default().to_owned(),
+                    title: agent["label"].as_str().unwrap_or_default().into(),
                     state,
                     ask: thread
                         .and_then(|id| self.shells.get(id).copied())
                         .and_then(ask_of),
-                    children: children.len(),
+                    children: children.len() as u64,
                     workflow: false,
                     phase: agent["phaseIndex"]
                         .as_u64()
@@ -428,7 +429,7 @@ impl<'a> Tree<'a> {
             .collect()
     }
 
-    fn branch_of(&self, shell: Option<&Value>) -> Option<String> {
+    fn branch_of(&self, shell: Option<&Value>) -> Option<ShownName> {
         let branch = &shell?["branch"];
         (branch != self.branch).then(|| optional(branch)).flatten()
     }
@@ -447,7 +448,7 @@ fn node(row: SubagentRow, active: bool, children: Vec<Node>) -> Node {
     }
 }
 
-fn phase_title(record: &Value, agent: &Value, index: u64) -> String {
+fn phase_title(record: &Value, agent: &Value, index: u64) -> ShownName {
     record["workflow"]["phases"]
         .as_array()
         .into_iter()
@@ -455,19 +456,19 @@ fn phase_title(record: &Value, agent: &Value, index: u64) -> String {
         .find(|phase| phase["index"].as_u64() == Some(index))
         .and_then(|phase| phase["title"].as_str())
         .or_else(|| agent["phaseTitle"].as_str())
-        .map_or_else(|| format!("Phase {}", index + 1), str::to_owned)
+        .map_or_else(|| format!("Phase {}", index + 1).into(), ShownName::from)
 }
 
-fn named(title: &str) -> String {
+fn named(title: &str) -> ShownName {
     let title = display_title(title.trim());
     if title.is_empty() {
-        "Subagent".to_owned()
+        "Subagent".into()
     } else {
-        title
+        title.into()
     }
 }
 
-fn model_of(record: &Value, shell: Option<&Value>) -> Option<String> {
+fn model_of(record: &Value, shell: Option<&Value>) -> Option<ShownName> {
     let child = shell.map(|shell| &shell["modelSelection"]["model"]);
     optional(&record["model"])
         .or_else(|| child.and_then(optional))
@@ -490,7 +491,7 @@ fn ask_of(shell: &Value) -> Option<SubagentAsk> {
     }
 }
 
-fn detail(record: &Value, active: bool) -> Option<String> {
+fn detail(record: &Value, active: bool) -> Option<ShownName> {
     let (first, other) = if active {
         ("progress", "result")
     } else {
@@ -499,14 +500,14 @@ fn detail(record: &Value, active: bool) -> Option<String> {
     brief(record[first].as_str()).or_else(|| brief(record[other].as_str()))
 }
 
-fn spoken(shell: &Value) -> Option<String> {
+fn spoken(shell: &Value) -> Option<ShownName> {
     let message = &shell["latestVisibleMessage"];
     (message["role"] == "assistant")
         .then(|| brief(message["text"].as_str()))
         .flatten()
 }
 
-fn brief(text: Option<&str>) -> Option<String> {
+fn brief(text: Option<&str>) -> Option<ShownName> {
     let text = text?.trim_start();
     if text.starts_with("Child task ended with status") {
         return None;
@@ -529,5 +530,5 @@ fn brief(text: Option<&str>) -> Option<String> {
         })
         .collect();
     let line = collapse(&plain.join(" "));
-    (!line.is_empty()).then(|| truncated(&line, DETAIL_MAX, "…"))
+    (!line.is_empty()).then(|| truncated(&line, DETAIL_MAX, "…").into())
 }
