@@ -389,8 +389,9 @@ class _SessionCardState() extends State<SessionCard> {
     _saveOrder(order);
   }
 
-  void _saveOrder(List<String> order) =>
-      unawaited(widget.settings.change(widget.settings.value.withOrder(order)));
+  void _saveOrder(List<String> order) => unawaited(
+    widget.settings.change(widget.settings.value.copyWith(order: order)),
+  );
 
   Future<void> _openMenu(Offset at) => showContextMenu<bool>(
     context,

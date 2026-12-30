@@ -85,18 +85,16 @@ class const SessionCardSettings({
 
   bool get isDefault => hidden.isEmpty && shown.isEmpty && order.isEmpty;
 
-  SessionCardSettings withOrder(List<String> order) => SessionCardSettings(
-    hidden: hidden,
-    shown: shown,
-    order: order,
-    editor: editor,
-  );
-
-  SessionCardSettings withEditor(String editor) => SessionCardSettings(
-    hidden: hidden,
-    shown: shown,
-    order: order,
-    editor: editor,
+  SessionCardSettings copyWith({
+    Set<CardItem>? hidden,
+    Set<CardItem>? shown,
+    List<String>? order,
+    String? editor,
+  }) => SessionCardSettings(
+    hidden: hidden ?? this.hidden,
+    shown: shown ?? this.shown,
+    order: order ?? this.order,
+    editor: editor ?? this.editor,
   );
 
   bool shows(CardItem item) =>
@@ -104,18 +102,10 @@ class const SessionCardSettings({
 
   SessionCardSettings withItem(CardItem item, bool visible) =>
       item.shownByDefault
-      ? SessionCardSettings(
+      ? copyWith(
           hidden: visible ? hidden.difference({item}) : {...hidden, item},
-          shown: shown,
-          order: order,
-          editor: editor,
         )
-      : SessionCardSettings(
-          hidden: hidden,
-          shown: visible ? {...shown, item} : shown.difference({item}),
-          order: order,
-          editor: editor,
-        );
+      : copyWith(shown: visible ? {...shown, item} : shown.difference({item}));
 
   Map<String, Object?> toJson() => {
     'hidden': [
