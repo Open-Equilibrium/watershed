@@ -627,13 +627,6 @@ impl<S: Store> Workspace<S> {
         };
         let mut changed = vec![crate::Changed::Reviews];
         self.record(action, &[], Vec::new(), Vec::new(), &mut changed)?;
-        Ok(crate::Applied {
-            action: id,
-            created: None,
-            changed,
-            ran: Vec::new(),
-            left: crate::Left::default(),
-            went: Vec::new(),
-        })
+        Ok(crate::Applied::new(id, changed))
     }
 }

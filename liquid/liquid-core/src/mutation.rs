@@ -1350,6 +1350,19 @@ pub struct Applied {
     pub went: Vec<crate::Went>,
 }
 
+impl Applied {
+    pub(crate) fn new(action: ActionId, changed: Vec<Changed>) -> Self {
+        Self {
+            action,
+            created: None,
+            changed,
+            ran: Vec::new(),
+            left: Left::default(),
+            went: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Left {
     pub cells: usize,

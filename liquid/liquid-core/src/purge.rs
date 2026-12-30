@@ -849,13 +849,6 @@ impl<S: Store> Workspace<S> {
             self.docs.remove(gone);
         }
         changed.dedup();
-        Ok(Applied {
-            action: id,
-            created: None,
-            changed,
-            ran: Vec::new(),
-            left: crate::Left::default(),
-            went: Vec::new(),
-        })
+        Ok(Applied::new(id, changed))
     }
 }

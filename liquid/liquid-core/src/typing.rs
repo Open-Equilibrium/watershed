@@ -10,7 +10,7 @@ use crate::store::{KeptKind, Store, Write};
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_commit::{Stamp, Turn};
 use crate::{
-    Action, ActionId, Applied, AreaId, BlockId, Changed, Created, Document, Error, Left, Mutation,
+    Action, ActionId, Applied, AreaId, BlockId, Changed, Created, Document, Error, Mutation,
     Operation, Origin, PageId, Permission, Request, TextMark, clock,
 };
 
@@ -314,14 +314,7 @@ impl<S: Store> Workspace<S> {
         let changed = vec![Changed::Block(typing.page.clone(), typing.block.clone())];
         let action = typing.id.clone();
         self.typing = Some(typing);
-        Ok(Applied {
-            action,
-            created: None,
-            changed,
-            ran: Vec::new(),
-            left: Left::default(),
-            went: Vec::new(),
-        })
+        Ok(Applied::new(action, changed))
     }
 
     fn apply_apart(&mut self, request: Request) -> Result<Applied, Error> {

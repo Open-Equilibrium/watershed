@@ -369,12 +369,9 @@ impl<S: Store> Workspace<S> {
             self.was_about(&table);
         }
         Ok(Applied {
-            action: id,
             created: written.created,
-            changed: written.changed,
             ran,
-            left: crate::Left::default(),
-            went: Vec::new(),
+            ..Applied::new(id, written.changed)
         })
     }
 

@@ -360,12 +360,8 @@ impl<S: Store> Workspace<S> {
         self.settle_files(&mut changed);
         let ran = self.run_fired(&call.actor, &fired, &id, &mut changed);
         Ok(Some(Applied {
-            action: id,
-            created: None,
-            changed,
             ran,
-            left: crate::Left::default(),
-            went: Vec::new(),
+            ..Applied::new(id, changed)
         }))
     }
 }
