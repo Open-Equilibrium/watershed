@@ -607,6 +607,7 @@ pub(crate) fn write_lines(
     text: &ObjId,
     gap: Gap,
     lines: &[crate::markdown::Line],
+    home: Option<&str>,
 ) -> Result<usize, Error> {
     let fresh = doc.length(text) == 0;
     let mut marked: Vec<(usize, usize, &TextMark)> = Vec::new();
@@ -632,7 +633,7 @@ pub(crate) fn write_lines(
                     let (kind, id) = (*kind, id.clone());
                     Some(Callout { kind, id }.stored())
                 }
-                None => None,
+                None => home.map(str::to_owned),
             };
             callout::set(doc, &made, callout)?;
         }
@@ -668,7 +669,11 @@ pub(crate) fn write_lines(
     Ok(at)
 }
 
-pub(crate) fn part(doc: &mut AutoCommit, text: &ObjId, at: usize) -> Result<Gap, Error> {
+pub(crate) fn part(
+    doc: &mut AutoCommit,
+    text: &ObjId,
+    at: usize,
+) -> Result<(Gap, Option<String>), Error> {
     if !inside(doc, text, at) {
         return Err(Error::OutOfRange);
     }
@@ -686,14 +691,15 @@ pub(crate) fn part(doc: &mut AutoCommit, text: &ObjId, at: usize) -> Result<Gap,
         };
         edit(doc, text, &SectionEdit::Split { at, style })?;
     }
-    Ok(Gap {
+    let gap = Gap {
         at: match (typed, rest) {
             (true, true) => at,
             (true, false) => end,
             (false, _) => start,
         },
         empty: !typed && !rest,
-    })
+    };
+    Ok((gap, model::string(doc, &found, CALLOUT)))
 }
 
 pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error> {

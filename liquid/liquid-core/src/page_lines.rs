@@ -618,7 +618,7 @@ impl<'a> Laid<'a> {
         own.next().cloned()
     }
 
-    pub(crate) fn callout_edits(&self) -> Vec<SectionEdit> {
+    pub(crate) fn callout_edits(&self, marked: &mut [bool]) -> Vec<SectionEdit> {
         let read: HashSet<&CalloutId> = (0..self.filled.len())
             .filter_map(|old| Some(&self.callout_of(old)?.id))
             .collect();
@@ -644,6 +644,7 @@ impl<'a> Laid<'a> {
                 }
             };
             if callout.as_ref() != stood {
+                marked[index] = callout.is_some();
                 let at = self.starts[index];
                 edits.push(SectionEdit::Callout { at, callout });
             }

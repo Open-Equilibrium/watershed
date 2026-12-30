@@ -244,6 +244,14 @@ void main() {
     semantics.dispose();
   });
 
+  test('choosing the current callout kind sends no edit', () {
+    final section = Section([paragraph('One')]);
+    section.model.callOut(0);
+    final before = section.sends;
+    section.model.turnCallout(0, .note);
+    expect(section.sends, before);
+  });
+
   testWidgets('a whole callout is copied and pasted as a new one, a part of it '
       'as plain text', (tester) async {
     const note = BridgeCallout(kind: .note, id: 'a');

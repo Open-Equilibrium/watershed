@@ -780,9 +780,10 @@ class SectionEditorState() extends State<SectionEditor> {
         var at = _insertPasted(model.delete(a, b), items);
         if (!plain.endsWith('\n')) return at;
         at = model.split(at);
-        model
-          ..restyle(at.para, style)
-          ..setCallout(at.para, at.para, callout);
+        model.restyle(at.para, style);
+        if (model.paras[at.para].callout != callout) {
+          model.setCallout(at.para, at.para, null);
+        }
         return at;
       }),
     );

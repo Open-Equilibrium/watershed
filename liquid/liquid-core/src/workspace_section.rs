@@ -139,7 +139,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(BlockId, ViewId), Error> {
         let (doc, order) = self.page(page)?;
         let (block, view, text) = new_block(doc, order, after, SECTION, None)?;
-        section::write_lines(doc, &text, Gap::default(), lines)?;
+        section::write_lines(doc, &text, Gap::default(), lines, None)?;
         Ok((block, view))
     }
 
@@ -172,7 +172,7 @@ impl<S: Store> Workspace<S> {
             group.is_some_and(|items| matches!(items[0], Item::Line(_)))
         };
         if let Some(last) = groups.len().checked_sub(1) {
-            let gap = section::part(doc, &own, at)?;
+            let (gap, home) = section::part(doc, &own, at)?;
             let rest = (gap.below(), doc.length(&own));
             let continues = rest.0 < rest.1;
             let leads = written_lines(groups.first());
@@ -231,7 +231,7 @@ impl<S: Store> Workspace<S> {
                         };
                         let doc = self.page_doc(page)?;
                         let text = text_of(doc, &made.0)?;
-                        let end = section::write_lines(doc, &text, gap, &lines)?;
+                        let end = section::write_lines(doc, &text, gap, &lines, home.as_deref())?;
                         below = Some(text);
                         (made.0, made.1, end - 1)
                     }

@@ -917,6 +917,7 @@ fn an_agent_writes_changes_and_removes_callouts_as_github_writes_them() {
         (note, "Ask Jonas", "Ask Jonas\n\nSoon."),
         (note, ">\n> - Ask", "\n> [!NOTE]\n> - Ask"),
         (note, "Two are open.\n>\n> ", ""),
+        ("End.", "End.", "Above\n\n> [!TIP]\n> End."),
         ("End.", "End.", "> [!TIP]\n> A\n\n> [!TIP]\n> B\n\nEnd."),
     ] {
         let mut desk = Desk::new(text, Template::CanEdit);

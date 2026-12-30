@@ -292,6 +292,40 @@ fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
 }
 
 #[test]
+fn mixed_markdown_inherits_the_callout_around_the_caret() {
+    let (mut w, area, _) = private_page("Trip");
+    let page = import(&mut w, &area, &[("Plan.md", "> [!TIP]\n> Plan")]);
+    let view = w.views(&page, 0, 1).unwrap().remove(0);
+    let home = w
+        .section(&page, &view.block)
+        .unwrap()
+        .unwrap()
+        .remove(0)
+        .callout
+        .unwrap();
+    let paste = Mutation::PasteMarkdown {
+        ours: false,
+        page: page.clone(),
+        view: view.id,
+        at: 3,
+        delete: 0,
+        text: "Intro\n\n| Header |\n| --- |\n| Cell |\n\n```\ncode\n```\nOutro\n\n> [!NOTE]\n> Own"
+            .into(),
+    };
+    apply(&mut w, paste).unwrap();
+    let sections = w.views(&page, 0, 3).unwrap();
+    let mut read = |i: usize| w.section(&page, &sections[i].block).unwrap().unwrap();
+    let (top, bottom) = (read(0), read(2));
+    assert_eq!(top.len(), 5);
+    assert!(top.iter().all(|p| p.callout.as_ref() == Some(&home)));
+    assert_eq!(bottom[0].callout.as_ref(), Some(&home));
+    assert_eq!(
+        bottom[1].callout.as_ref().unwrap().kind,
+        liquid_core::CalloutKind::Note
+    );
+}
+
+#[test]
 fn pasted_markdown_keeps_its_own_look_and_the_section_the_block_people_link_to() {
     let (mut workspace, _, page) = private_page("Trip");
     let (block, view) = section(&mut workspace, &page, None, "Plan");

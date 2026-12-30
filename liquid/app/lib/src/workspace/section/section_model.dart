@@ -646,10 +646,13 @@ class SectionModel(
   }
 
   void setCallout(int from, int to, BridgeCallout? callout) => change(() {
-    write([
+    final edits = [
       for (var index = from; index <= to; index++)
-        edit(.callout, at: marker(index), callout: callout),
-    ]);
+        if (paras[index].callout != callout)
+          edit(.callout, at: marker(index), callout: callout),
+    ];
+    if (edits.isEmpty) return;
+    write(edits);
     for (final para in paras.getRange(from, to + 1)) {
       para.callout = callout;
     }

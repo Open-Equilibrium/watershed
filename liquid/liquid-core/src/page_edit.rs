@@ -138,33 +138,35 @@ pub(crate) fn inserted(mut at: usize, runs: &[(String, Vec<TextMark>)]) -> Vec<S
     edits
 }
 
-fn line_at(at: usize, line: &Line) -> Vec<SectionEdit> {
-    let indent = SectionEdit::Indent {
+fn line_at(at: usize, line: &Line, inside: bool) -> Vec<SectionEdit> {
+    let mut edits = vec![SectionEdit::Indent {
         at,
         level: line.indent,
-    };
-    let callout = SectionEdit::Callout {
-        at,
-        callout: line.callout.clone(),
-    };
-    let text = inserted(at + 1, &line.runs);
-    [indent, callout].into_iter().chain(text).collect()
+    }];
+    if inside || line.callout.is_some() {
+        edits.push(SectionEdit::Callout {
+            at,
+            callout: line.callout.clone(),
+        });
+    }
+    edits.extend(inserted(at + 1, &line.runs));
+    edits
 }
 
-fn added(at: usize, line: &Line) -> Vec<SectionEdit> {
-    let split = SectionEdit::Split {
-        at: at.max(1),
-        style: line.style,
-    };
-    std::iter::once(split).chain(line_at(at, line)).collect()
-}
-
-fn added_all(at: usize, items: &[Item]) -> Vec<SectionEdit> {
-    let lines = items.iter().rev().filter_map(|item| match item {
-        Item::Line(line) => Some(line),
-        _ => None,
-    });
-    lines.flat_map(|line| added(at, line)).collect()
+fn added_all(at: usize, items: &[Item], mut inside: bool) -> Vec<SectionEdit> {
+    let mut edits = Vec::new();
+    for item in items.iter().rev() {
+        let Item::Line(line) = item else { continue };
+        edits.push(SectionEdit::Split {
+            at: at.max(1),
+            style: line.style,
+        });
+        edits.extend(line_at(at, line, inside));
+        if at == 0 {
+            inside = line.callout.is_some();
+        }
+    }
+    edits
 }
 
 fn spliced(old: &str, new: &str) -> Option<(usize, usize, String)> {
@@ -543,7 +545,13 @@ impl<S: Store> Workspace<S> {
         written: &mut Written,
     ) -> Result<(), Error> {
         let sources = &laid.sources;
-        let mut edits = laid.callout_edits();
+        let mut marked: Vec<_> = laid
+            .sheet
+            .paragraphs
+            .iter()
+            .map(|p| p.callout.is_some())
+            .collect();
+        let mut edits = laid.callout_edits(&mut marked);
         let (mut open, mut end) = (laid.filled.len(), laid.items());
         loop {
             let start = sources[..end].iter().rposition(Option::is_some);
@@ -551,11 +559,14 @@ impl<S: Store> Workspace<S> {
             let first = above.map_or(0, |(_, old)| old + 1);
             let added = start.map_or(0, |new| new + 1)..end;
             let added: Vec<Item> = added.map(|new| laid.item(new)).collect();
+            let blank = laid.blank_end(newer).filter(|_| open == laid.filled.len());
+            let prior = open.checked_sub(1).map_or(0, |i| laid.filled[i]);
             let place = Gap {
+                inside: marked.get(prior).copied().unwrap_or(false),
                 at: laid.end_of(open),
                 first: above.is_none(),
                 last: open == laid.filled.len(),
-                blank: laid.blank_end(newer).filter(|_| open == laid.filled.len()),
+                blank: blank.map(|at| (at, marked[marked.len() - 1])),
             };
             self.add_items(page, view, &place, &added, &mut edits, written)?;
             for at in laid.filled[first..open].iter().copied().rev() {
@@ -609,7 +620,7 @@ impl<S: Store> Workspace<S> {
             false => rest.iter().rev().take_while(is_line).count(),
         };
         let (blocks, tail) = rest.split_at(rest.len() - tail);
-        edits.extend(added_all(gap.at, tail));
+        edits.extend(added_all(gap.at, tail, gap.inside));
         self.edit_section(page, view, std::mem::take(edits), written)?;
         if gap.last && !alone {
             self.fill_after(page, Some(view.id.clone()), blocks.to_vec(), written)?;
@@ -623,22 +634,25 @@ impl<S: Store> Workspace<S> {
 }
 
 struct Gap {
+    inside: bool,
     at: usize,
     first: bool,
     last: bool,
-    blank: Option<usize>,
+    blank: Option<(usize, bool)>,
 }
 
 impl Gap {
     fn filled(&self, items: &[Item]) -> Vec<SectionEdit> {
-        let (Some(at), Some((Item::Line(line), rest))) = (self.blank, items.split_first()) else {
-            return added_all(self.at, items);
+        let (Some((at, inside)), Some((Item::Line(line), rest))) =
+            (self.blank, items.split_first())
+        else {
+            return added_all(self.at, items, self.inside);
         };
         let style = line.style;
         let below = at + 1 + width(&line.text());
         let mut edits = vec![SectionEdit::Style { at, style }];
-        edits.extend(line_at(at, line));
-        edits.extend(added_all(below, rest));
+        edits.extend(line_at(at, line, inside));
+        edits.extend(added_all(below, rest, line.callout.is_some()));
         edits
     }
 }

@@ -181,6 +181,37 @@ void main() {
     },
   );
 
+  testWidgets('cutting and pasting a whole callout leaves one callout', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('One\nTwo\nAfter')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    final editor = editorOf(tester, 0);
+    editor.model.setCallout(
+      0,
+      1,
+      const BridgeCallout(kind: .tip, id: 'abababababababababababababababab'),
+    );
+    final original = writeClipboard;
+    addTearDown(() => writeClipboard = original);
+    var clip = '';
+    writeClipboard = (text) async => clip = text;
+    editor.select((para: 0, offset: 0), (para: 1, offset: 3));
+    await chord(tester, .meta, .keyX);
+    editor.paste(clip);
+    await settle(tester);
+    final lines = kit.core
+        .ask(.section, page: kit.page, block: kit.blockAt(0))
+        .section;
+    expect(lines.map((line) => line.callout?.kind), [
+      BridgeCalloutKind.tip,
+      BridgeCalloutKind.tip,
+      null,
+      null,
+    ]);
+    expect(lines[0].callout, lines[1].callout);
+  });
+
   testWidgets('pasted Markdown replaces what is selected', (tester) async {
     await kit.show(tester, const [TextPart('Plot\nIdeas\nEnd')]);
     await place(tester, 0, (para: 0, offset: 2));
