@@ -88,6 +88,14 @@ void main() {
     await settle(tester);
 
     expectOne(inSidebar('bank-export.csv'));
+    final field = inSource(find.byKey(const Key('source name')));
+    await tester.tap(field);
+    await tester.pump();
+    final focus = tester.widget<TextField>(field).focusNode!;
+    expect(focus.hasFocus, isTrue);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(focus.hasFocus, isFalse);
     expectNone(inSource(find.text('REWE')));
     expectOne(inSource(find.text('-84.20')));
     expect(

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'confirm_danger.dart';
-import 'explorer.dart' show untitled;
 import '../agent/bounded_picture.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -402,17 +401,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
           const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: _inside.isEmpty
-                ? TextField(
-                    key: const Key('source name'),
-                    controller: name.controller,
-                    focusNode: nameFocus,
-                    onSubmitted: (_) => nameFocus.unfocus(),
-                    style: Theme.of(context).textTheme.displaySmall,
-                    decoration: .collapsed(
-                      hintText: untitled,
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
-                  )
+                ? nameField('source name')
                 : Text(title, style: Theme.of(context).textTheme.displaySmall),
           ),
         ],
