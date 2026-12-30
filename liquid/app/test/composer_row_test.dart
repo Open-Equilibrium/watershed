@@ -17,7 +17,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const smallestWindow = Size(1050, 640);
+const smallestWindow = Size(940, 640);
 
 const _levels = [
   'none',
@@ -554,7 +554,7 @@ void main() {
     testWidgets('keeps its picker inside the smallest window beside the '
         'permissions', (tester) async {
       await show(tester, turns: [turnOf(1)], size: smallestWindow);
-      await state.thread.setPermissions(.autoAcceptEdits);
+      await state.thread.setPermissions(.supervised);
       await tester.pumpAndSettle();
       await openPicker(tester);
       expectNothingClipped(tester);

@@ -28,7 +28,7 @@ static void open_window(GApplication* application, gpointer) {
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   FlView* view = fl_view_new(project);
-  gtk_widget_set_size_request(GTK_WIDGET(view), 1050, 640);
+  gtk_widget_set_size_request(GTK_WIDGET(view), 940, 640);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
   g_signal_connect(view, "first-frame", G_CALLBACK(show_first_frame), window);
