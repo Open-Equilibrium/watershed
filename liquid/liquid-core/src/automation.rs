@@ -147,19 +147,13 @@ pub struct LastRun {
     #[serde(default, skip_serializing_if = "is_none")]
     pub changed: usize,
     pub notified: usize,
-    #[serde(default)]
     pub pages: usize,
-    #[serde(default)]
     pub kept: usize,
-    #[serde(default)]
     pub assigned: usize,
     #[serde(default, skip_serializing_if = "is_none")]
     pub threads: usize,
-    #[serde(default)]
     pub skipped: usize,
-    #[serde(default)]
     pub filled: usize,
-    #[serde(default)]
     pub unsure: usize,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<ActionId>,

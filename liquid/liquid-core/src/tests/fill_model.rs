@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ROOT, ReadDoc};
 use serde_json::Value;
 
 use super::commands::agent;
+use super::wander::Dice;
 use super::{Flaky, apply, created, new_page};
 use crate::ai_mark::{AiMark, choices, mark_key};
 use crate::local_model::{Answer, Ask};
@@ -25,22 +26,6 @@ const TURNS: usize = 150;
 const LIKE: u8 = 3;
 
 type Example = (String, Vec<Cell>);
-
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        ((mixed ^ (mixed >> 31)) % sides as u64) as usize
-    }
-
-    fn pick<'a, T>(&mut self, from: &'a [T]) -> Option<&'a T> {
-        (!from.is_empty()).then(|| &from[self.roll(from.len())])
-    }
-}
 
 fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
@@ -803,7 +788,7 @@ impl Shop {
 
     fn name(&mut self, from: &str) -> String {
         self.names += 1;
-        let poison = if self.dice.roll(8) == 0 {
+        let poison = if self.dice.below(8) == 0 {
             " poison"
         } else {
             ""
@@ -815,8 +800,8 @@ impl Shop {
         let table = self.table.clone();
         let rows: Vec<RowId> = self.rows(&table).into_iter().map(|row| row.id).collect();
         let again = self.hot.take_if(|hot| rows.contains(hot));
-        let again = again.filter(|_| self.dice.roll(2) == 0);
-        self.hot = again.or_else(|| self.dice.pick(&rows).cloned());
+        let again = again.filter(|_| self.dice.below(2) == 0);
+        self.hot = again.or_else(|| self.dice.one_of(&rows).cloned());
         self.hot.clone()
     }
 
@@ -837,7 +822,7 @@ impl Shop {
         let done = self.known.keys().filter(|spot| spot.1 == self.done);
         let mut done: Vec<Spot> = done.cloned().collect();
         done.sort();
-        let Some((row, ..)) = self.dice.pick(&done).cloned() else {
+        let Some((row, ..)) = self.dice.one_of(&done).cloned() else {
             return Ok(());
         };
         if self.other.is_some() {
@@ -860,7 +845,7 @@ impl Shop {
         if self.other.is_none() {
             self.sync()?;
         }
-        match self.dice.roll(2) {
+        match self.dice.below(2) {
             0 => {
                 for _ in 0..4 {
                     self.work()?;
@@ -876,7 +861,7 @@ impl Shop {
         let Some(spot) = self.clash.take() else {
             return Ok(());
         };
-        if self.dice.roll(3) == 0 {
+        if self.dice.below(3) == 0 {
             self.conversions += 1;
             return self.there_and_back();
         }
@@ -887,11 +872,11 @@ impl Shop {
     }
 
     fn sorting(&mut self) -> (FieldId, Cell) {
-        match self.dice.roll(6) {
+        match self.dice.below(6) {
             0 => (self.sort.clone(), Cell::Empty),
             1 => (self.done.clone(), Cell::Empty),
             2 | 3 => {
-                let option = self.dice.roll(2);
+                let option = self.dice.below(2);
                 (
                     self.sort.clone(),
                     Cell::Select(self.options[option].clone()),
@@ -915,7 +900,7 @@ impl Shop {
 
     fn cells_set(&mut self, row: RowId, cells: Vec<(FieldId, Cell)>) -> Mutation {
         let block = self.table.clone();
-        if self.dice.roll(2) == 0 {
+        if self.dice.below(2) == 0 {
             return Mutation::SetCells { block, row, cells };
         }
         let tables = vec![TableChange {
@@ -933,7 +918,7 @@ impl Shop {
         let rows = self.rows(&table);
         let known = rows.iter().find(|known| known.id == row).unwrap();
         let withheld = known.outside.is_some_and(OutsideState::withheld);
-        let (field, value) = match self.dice.roll(4) {
+        let (field, value) = match self.dice.below(4) {
             0 if !withheld => {
                 let from = match known.outside {
                     Some(_) => "outside",
@@ -942,7 +927,7 @@ impl Shop {
                 (self.name.clone(), Cell::Text(self.name(from)))
             }
             1 => {
-                let points = [1., 9.][self.dice.roll(2)];
+                let points = [1., 9.][self.dice.below(2)];
                 (self.points.clone(), Cell::Number(points))
             }
             roll => {
@@ -951,7 +936,7 @@ impl Shop {
             }
         };
         let set = self.cells_set(row, vec![(field.clone(), value)]);
-        let by_agent = field == self.name && self.dice.roll(3) == 0;
+        let by_agent = field == self.name && self.dice.below(3) == 0;
         let written = match by_agent {
             true => self.apply(self.agent.clone(), Origin::Cli, set),
             false => self.quietly(set),
@@ -963,7 +948,7 @@ impl Shop {
     }
 
     fn drag(&mut self) -> Result<(), Error> {
-        let (Some(row), option) = (self.row(), self.dice.roll(3)) else {
+        let (Some(row), option) = (self.row(), self.dice.below(3)) else {
             return Ok(());
         };
         let cell = match self.options.get(option) {
@@ -1005,7 +990,7 @@ impl Shop {
         let by = if by_agent { By::Other } else { By::Person };
         let (block, row) = (self.table.clone(), row.clone());
         let mut picked = None;
-        let set = if self.dice.roll(2) == 0 {
+        let set = if self.dice.below(2) == 0 {
             let (field, value) = self.sorting();
             let spot = (row.clone(), field.clone(), String::new());
             let cell = self.stored_as(&value);
@@ -1017,7 +1002,7 @@ impl Shop {
                 known.insert(spot, Held::by(cell.clone(), by));
             }
             let cells = vec![(field, cell)];
-            match by_agent && self.dice.roll(2) == 0 {
+            match by_agent && self.dice.below(2) == 0 {
                 true => Mutation::SetRows {
                     block,
                     sets: vec![(vec![row], cells)],
@@ -1027,9 +1012,9 @@ impl Shop {
             }
         } else {
             let field = self.labels.clone();
-            let tag = self.dice.pick(&self.tags).unwrap().clone();
+            let tag = self.dice.one_of(&self.tags).unwrap().clone();
             let value = Cell::Options(vec![tag.clone()]);
-            let (add, remove) = match self.dice.roll(3) {
+            let (add, remove) = match self.dice.below(3) {
                 0 => (Cell::Empty, value),
                 _ => (value, Cell::Empty),
             };
@@ -1172,7 +1157,7 @@ impl Shop {
         let Some(row) = self.row() else {
             return Ok(());
         };
-        let clears = self.dice.roll(2) == 0;
+        let clears = self.dice.below(2) == 0;
         self.press_on(row, clears)
     }
 
@@ -1265,7 +1250,7 @@ impl Shop {
         if self.other.is_some() || self.saved.is_empty() {
             return Ok(());
         }
-        let at = self.dice.roll(self.saved.len());
+        let at = self.dice.below(self.saved.len());
         let Version {
             after,
             known,
@@ -1290,7 +1275,7 @@ impl Shop {
         self.owns(&restored.action, Vec::new(), true);
         self.kinds.insert(restored.action.clone());
         self.kinds.extend(self.gone.keys().cloned());
-        if self.dice.roll(2) == 0 {
+        if self.dice.below(2) == 0 {
             let undone = self.w.undo(&owner())?.expect("the restored Page goes back");
             self.hear(&undone);
             let stored = self.w.store.inner.action(&undone.action)?.unwrap();
@@ -1330,10 +1315,10 @@ impl Shop {
             return Ok(());
         }
         self.conversions += 1;
-        if self.dice.roll(3) == 0 {
+        if self.dice.below(3) == 0 {
             return self.there_and_back();
         }
-        if self.dice.roll(3) == 0
+        if self.dice.below(3) == 0
             && let Some(last) = self.converted.take()
         {
             let of = |known: &Known| -> Known {
@@ -1366,10 +1351,10 @@ impl Shop {
             self.known.extend(read.filter(|(spot, _)| again(spot)));
             return Ok(());
         }
-        let through_text = self.dice.roll(2) == 0;
+        let through_text = self.dice.below(2) == 0;
         let before = self.known.clone();
         let mut after = before.clone();
-        if self.dice.roll(3) == 0 {
+        if self.dice.below(3) == 0 {
             let field = self.labels.clone();
             let noted: HashSet<RowId> = (before.iter())
                 .filter(|((_, of, _), held)| *of == field && held.by != By::Person)
@@ -1463,7 +1448,7 @@ impl Shop {
         let cells = [(self.name.clone(), Cell::Text(self.name("outside")))];
         let table = self.table.clone();
         let (row, _) = self.w.receive_row(&table, &cells)?;
-        if self.dice.roll(3) == 0 {
+        if self.dice.below(3) == 0 {
             let document = Document::Table(table.clone());
             let mut doc = stored(&mut self.w.store.inner, &document);
             let mut at = ROOT;
@@ -1480,10 +1465,10 @@ impl Shop {
     fn judge(&mut self) -> Result<(), Error> {
         let table = self.table.clone();
         let held = self.w.held_rows(&owner(), &table)?;
-        let Some(held) = self.dice.pick(&held).cloned() else {
+        let Some(held) = self.dice.one_of(&held).cloned() else {
             return Ok(());
         };
-        let state = match self.dice.roll(3) {
+        let state = match self.dice.below(3) {
             0 => OutsideState::Held,
             _ => OutsideState::LetThrough,
         };
@@ -1508,7 +1493,7 @@ impl Shop {
         let asks = self.w.asks()?;
         let mut confirmed = Vec::new();
         for waiting in asks {
-            if self.dice.roll(3) > 0 {
+            if self.dice.below(3) > 0 {
                 confirmed.push(waiting.id);
             }
         }
@@ -1522,7 +1507,7 @@ impl Shop {
             .map(|run| run.id)
             .collect();
         ids.sort();
-        let Some(id) = self.dice.pick(&ids).cloned() else {
+        let Some(id) = self.dice.one_of(&ids).cloned() else {
             return Ok(());
         };
         let changed = self.w.confirm_asks(&[], std::slice::from_ref(&id))?;
@@ -1532,7 +1517,7 @@ impl Shop {
     }
 
     fn work(&mut self) -> Result<(), Error> {
-        let ready = self.dice.roll(5) > 0;
+        let ready = self.dice.below(5) > 0;
         if let Work::Decide(task, ask) = self.w.next_work(ready)? {
             assert!(ready, "nothing is asked without a model");
             self.flying.push((task, ask));
@@ -1631,8 +1616,8 @@ impl Shop {
         if self.flying.is_empty() {
             return Ok(());
         }
-        let at = self.dice.roll(self.flying.len());
-        let (task, ask) = match self.dice.roll(4) {
+        let at = self.dice.below(self.flying.len());
+        let (task, ask) = match self.dice.below(4) {
             0 => self.flying[at].clone(),
             _ => self.flying.swap_remove(at),
         };
@@ -1645,7 +1630,7 @@ impl Shop {
             self.poisoned.insert(tried.clone());
         }
         let tried = self.tried.entry(tried).or_default();
-        let roll = match self.dice.roll(6) {
+        let roll = match self.dice.below(6) {
             _ if poison => 0,
             0 | 1 if *tried + 1 >= MAX_FAILURES => 2,
             roll => roll,
@@ -1667,7 +1652,7 @@ impl Shop {
             0 => self.w.undecided(&task, "It stopped"),
             1 => {
                 let mut wrong = answered(&ask);
-                wrong[0].percents[0] = [101, 255][self.dice.roll(2)];
+                wrong[0].percents[0] = [101, 255][self.dice.below(2)];
                 self.w.decided(&task, &ask, &wrong)
             }
             _ => self.w.decided(&task, &ask, &answered(&ask)),
@@ -1698,10 +1683,10 @@ impl Shop {
     }
 
     fn change(&mut self) -> Result<(), Error> {
-        let at = self.dice.roll(self.automations.len());
+        let at = self.dice.below(self.automations.len());
         let automation = self.automations[at].clone();
-        if self.dice.roll(2) == 0 {
-            let on = self.dice.roll(3) > 0;
+        if self.dice.below(2) == 0 {
+            let on = self.dice.below(3) > 0;
             return self.switch(&automation, on);
         }
         if at == 4 {
@@ -1725,7 +1710,7 @@ impl Shop {
     }
 
     fn once(&mut self) -> Result<(), Error> {
-        let at = self.dice.roll(4);
+        let at = self.dice.below(4);
         let automation = self.automations[at].clone();
         let before = self.going();
         let (_, changed) = self.w.fill_empty_rows(&owner(), &automation)?;
@@ -1739,7 +1724,7 @@ impl Shop {
 
     fn start(&mut self) -> Result<(), Error> {
         let starts = self.w.starts()?;
-        let Some(start) = self.dice.pick(&starts).cloned() else {
+        let Some(start) = self.dice.one_of(&starts).cloned() else {
             return Ok(());
         };
         let ids = [start.id.clone()];
@@ -1764,7 +1749,7 @@ impl Shop {
                     self.w.cancel_start(&start.id)?;
                 }
             }
-            StartState::Sending if self.dice.roll(4) == 0 => {
+            StartState::Sending if self.dice.below(4) == 0 => {
                 self.w.refuse_start(&start.id, "no")?;
             }
             StartState::Sending => {
@@ -1832,12 +1817,12 @@ impl Shop {
         for _ in 0..3 {
             let rows = other.rows(&table, &whole())?.rows;
             let ids: Vec<RowId> = rows.iter().map(|row| row.id.clone()).collect();
-            let row = self.dice.pick(&ids).cloned();
+            let row = self.dice.one_of(&ids).cloned();
             let (Some(mut row), (mut field, mut value)) = (row, self.sorting()) else {
                 continue;
             };
-            if self.dice.roll(3) > 0
-                && let Some(spot) = self.dice.pick(&at_once)
+            if self.dice.below(3) > 0
+                && let Some(spot) = self.dice.one_of(&at_once)
                 && ids.contains(&spot.0)
             {
                 row.clone_from(&spot.0);
@@ -1926,9 +1911,9 @@ impl Shop {
             entry.revertable
                 && (automation || self.written.iter().any(|(id, ..)| *id == entry.actions[0]))
         });
-        let several = 1 + self.dice.roll(2);
+        let several = 1 + self.dice.below(2);
         let mut chosen: Vec<_> = (0..several)
-            .filter_map(|_| self.dice.pick(&entries).cloned())
+            .filter_map(|_| self.dice.one_of(&entries).cloned())
             .collect();
         chosen.dedup_by(|one, other| one.actions == other.actions);
         self.revert_all(&chosen)
@@ -2190,15 +2175,15 @@ impl Shop {
         let waiting = self.waiting();
         let newest = self.newest().id;
         self.heard.clear();
-        let fails = self.dice.roll(6) == 0;
+        let fails = self.dice.below(6) == 0;
         if fails {
-            match self.dice.roll(3) {
+            match self.dice.below(3) {
                 0 => self.w.store.device_failing = true,
                 left => self.w.store.writes_left = Some(left - 1),
             }
         }
         let before = self.values();
-        let choice = self.dice.roll(42);
+        let choice = self.dice.below(42);
         let outcome = match choice {
             0..=2 => self.add(),
             3..=6 => self.write(),
@@ -2245,10 +2230,10 @@ impl Shop {
             assert!(told, "{choice}: what waits changed");
         }
         self.holds();
-        if finished && !fails && !matches!(choice, 7 | 39 | 40) && self.dice.roll(6) == 0 {
+        if finished && !fails && !matches!(choice, 7 | 39 | 40) && self.dice.below(6) == 0 {
             self.save(&newest);
         }
-        match self.dice.roll(12) {
+        match self.dice.below(12) {
             0 => self.restart(),
             1 => self.sync().unwrap(),
             _ => return,
@@ -2313,7 +2298,7 @@ impl Shop {
         for page in [None, Some(self.page.clone())] {
             let whole = self.w.entries(&asked(page.clone(), None, 10_000));
             let whole = whole.unwrap().entries;
-            let limit = 1 + self.dice.roll(7);
+            let limit = 1 + self.dice.below(7);
             let mut paged = Vec::new();
             let mut before = None;
             for _ in 0..=whole.len() {

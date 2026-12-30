@@ -1,10 +1,8 @@
-use crate::before;
 use crate::common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ROOT, ReadDoc};
+use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
     BlockId, CapabilityKind, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created,
@@ -202,16 +200,6 @@ fn merged(mut one: MemoryStore, mut other: MemoryStore, area: &Document) -> Work
     Workspace::open(with_area(one, area, &mut doc)).unwrap()
 }
 
-fn from_before_sets(mut w: Workspace) -> (MemoryStore, Document) {
-    let area = area_document(&mut w);
-    let mut store = w.into_store();
-    let bytes = store.chunks(&area).unwrap().concat();
-    let mut doc = AutoCommit::load(&before::from_before(&bytes, &["sets"])).unwrap();
-    let mut store = with_area(store, &area, &mut doc);
-    store.index(&[], Some(0)).unwrap();
-    (store, area)
-}
-
 fn names<const N: usize>(names: [&str; N]) -> BTreeSet<String> {
     names.map(String::from).into()
 }
@@ -344,33 +332,6 @@ fn two_people_who_choose_different_tools_at_once_both_keep_their_choice() {
     let mut both = merged(one.into_store(), other.into_store(), &area);
     let kept = selected(&[("read", true), ("write", true)]);
     assert_eq!(only_set(&mut both).tools, [(github, kept)].into());
-}
-
-#[test]
-fn two_people_who_first_limit_two_servers_of_an_older_set_at_once_both_keep_their_limit() {
-    let mut w = capabilities();
-    let hiring = set(&mut w, "Hiring");
-    let [github, mail] = ["github", "mail"].map(|name| server(&mut w, name));
-    for server in [&github, &mail] {
-        done(&mut w, switch(&hiring, server, true));
-    }
-    let area = area_document(&mut w);
-    let mut store = w.into_store();
-    let mut doc = area_bytes(&mut store, &area);
-    let (_, sets) = doc.get(ROOT, "sets").unwrap().unwrap();
-    let (_, older) = doc.get(&sets, hiring.as_str()).unwrap().unwrap();
-    if doc.get(&older, "tools").unwrap().is_some() {
-        doc.delete(&older, "tools").unwrap();
-    }
-    let base = with_area(store, &area, &mut doc);
-    let mut one = Workspace::open(base.clone()).unwrap();
-    let mut other = Workspace::open(base).unwrap();
-    let chosen = selected(&[("read", true), ("write", false)]);
-    done(&mut one, limit(&hiring, &github, ToolChoice::ReadOnly));
-    done(&mut other, limit(&hiring, &mail, chosen.clone()));
-    let mut both = merged(one.into_store(), other.into_store(), &area);
-    let kept = [(github, ToolChoice::ReadOnly), (mail, chosen)];
-    assert_eq!(only_set(&mut both).tools, kept.into());
 }
 
 #[test]
@@ -687,68 +648,6 @@ fn a_new_mcp_server_takes_a_name_every_agent_accepts_and_an_old_name_stays() {
     };
     assert!(apply(&mut w, rename("GitHub-2")).is_err());
     done(&mut w, rename("github_2"));
-}
-
-#[test]
-fn a_workspace_from_before_sets_keeps_every_entry_on_through_one_default_set() {
-    let mut w = capabilities();
-    let review = skill(&mut w, "review");
-    let github = server(&mut w, "github");
-    created(&mut w, Mutation::NewInstruction { id: None });
-    let (old, area) = from_before_sets(w);
-
-    let mut w = Workspace::open(old.clone()).unwrap();
-    let everyday = only_set(&mut w);
-    assert_eq!(everyday.name, "Everyday");
-    assert_eq!(
-        (&everyday.skills, &everyday.servers),
-        (&vec![review], &vec![github])
-    );
-    assert_eq!(tree(&mut w).default_set, Some(everyday.id.clone()));
-    skill(&mut w, "later");
-    done(
-        &mut w,
-        Mutation::DeleteSet {
-            set: everyday.id.clone(),
-        },
-    );
-    let mut w = Workspace::open(w.into_store()).unwrap();
-    assert!(tree(&mut w).sets.is_empty(), "a migration runs once");
-
-    let replicas = [(); 2].map(|()| Workspace::open(old.clone()).unwrap().into_store());
-    let [one, other] = replicas;
-    for (one, other) in [(one.clone(), other.clone()), (other, one)] {
-        let mut both = merged(one, other, &area);
-        assert_eq!(only_set(&mut both), everyday);
-        assert_eq!(tree(&mut both).default_set, Some(everyday.id.clone()));
-    }
-}
-
-#[test]
-fn a_set_added_after_an_unfinished_migration_does_not_end_it() {
-    let mut w = capabilities();
-    let review = skill(&mut w, "review");
-    let (mut old, _) = from_before_sets(w);
-    old.index(&[], Some(liquid_core::INDEX_VERSION)).unwrap();
-    let mut w = Workspace::open(old).unwrap();
-    set(&mut w, "Hiring");
-    let mut store = w.into_store();
-    store.index(&[], Some(0)).unwrap();
-
-    let mut w = Workspace::open(store).unwrap();
-    let mut sets = tree(&mut w).sets;
-    sets.sort_by(|a, b| a.name.cmp(&b.name));
-    let held: Vec<_> = sets.iter().map(|set| (&*set.name, &set.skills)).collect();
-    assert_eq!(held, [("Everyday", &vec![review]), ("Hiring", &vec![])]);
-}
-
-#[test]
-fn a_workspace_without_entries_starts_without_a_set() {
-    let (old, _) = from_before_sets(capabilities());
-    let mut w = Workspace::open(old).unwrap();
-    skill(&mut w, "review");
-    let mut w = Workspace::open(w.into_store()).unwrap();
-    assert!(tree(&mut w).sets.is_empty());
 }
 
 #[test]

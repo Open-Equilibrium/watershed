@@ -362,14 +362,14 @@ class RunnerTests: XCTestCase {
 
   func testAnArchiveOpensInsideTheSealedPage() throws {
     let told = try sealedPage(
-      ["unpack", "disk", "image_size", "archive"],
+      ["unpack", "image_size", "archive"],
       #"""
       const picture = await blank(30, 20);
       const huge = await blank(5000, 5000);
       report(toBase64(huge));
       const bytes = zipped([['../notes/a.txt', 'one'], ['b.txt', 'two'], ['c.png', picture], ['d.png', huge],
         ['e.png', picture.slice(0, 40)]]);
-      const engine = startArchive({ name: 'a.zip', bytes, size: bytes.length }, tell);
+      const engine = startArchive({ name: 'a.zip', bytes }, tell);
       const { entries } = await next();
       report(entries.map(({ path, size }) => `${path} ${size}`).slice(0, 2).join(', ') + ` of ${entries.length}`);
       engine.read(1);
@@ -396,7 +396,7 @@ class RunnerTests: XCTestCase {
 
   func testAPictureLeftWhileItLoadedNeverReplacesTheNext() throws {
     let told = try sealedPage(
-      ["unpack", "disk", "image_size", "archive"],
+      ["unpack", "image_size", "archive"],
       #"""
       let arrive;
       const slow = new Promise((resolve) => (arrive = resolve));

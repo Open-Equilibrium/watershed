@@ -145,11 +145,12 @@ fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(),
         .map_err(|error| format!("the chosen file {}: {}", file.display(), message(error)))?;
     Sqlite::open(&staged, key)
         .and_then(|disk| Workspace::open(Replica::Disk(disk)).map(drop))
-        .map_err(|error| {
-            format!(
+        .map_err(|error| match error {
+            Error::Unopened(Unopened::Older) => message(error),
+            error => format!(
                 "the chosen file is not this Workspace's: {}",
                 message(error)
-            )
+            ),
         })?;
     set_aside(path).map_err(|error| format!("a file beside {}: {error}", path.display()))?;
     std::fs::rename(&staged, path).map_err(|error| error.to_string())
@@ -169,6 +170,7 @@ impl From<Error> for BridgeUnopened {
     fn from(error: Error) -> Self {
         let (why, untouched) = match &error {
             Error::Unopened(Unopened::Newer { .. }) => (BridgeUnopenedWhy::Newer, true),
+            Error::Unopened(Unopened::Older) => (BridgeUnopenedWhy::Older, true),
             Error::Unopened(Unopened::Held) => (BridgeUnopenedWhy::Held, false),
             Error::Unopened(Unopened::WrongKey) => (BridgeUnopenedWhy::WrongKey, true),
             _ => (BridgeUnopenedWhy::Other, false),

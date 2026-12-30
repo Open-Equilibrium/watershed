@@ -20,7 +20,7 @@ use crate::workspace::{Workspace, Written};
 use crate::{
     Action, ActionId, Actor, Applied, AreaId, BlockId, Changed, CopiedRun, Database, Document,
     Error, Left, Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target,
-    ViewId, row_move, section,
+    ViewId, row_move,
 };
 
 #[derive(Default)]
@@ -1082,7 +1082,6 @@ impl<S: Store> Workspace<S> {
             .collect();
         let none = Copies::none();
         let mut touched = documents.to_vec();
-        let mut sections: Vec<(PageId, BlockId)> = Vec::new();
         let mut all = Taken::default();
         for document in documents {
             let mut gone = self.gone_from(document)?;
@@ -1132,31 +1131,6 @@ impl<S: Store> Workspace<S> {
             all.left.cells += taken.left.cells;
             all.left.texts += taken.left.texts;
             all.left.blocks += taken.left.blocks;
-            if let Document::Page(page) = document {
-                let migrated = match parts.get(document) {
-                    Some(Part::Texts(blocks)) => section::migrate_texts(doc, blocks)?,
-                    Some(Part::Entries(ids))
-                        if !section::any_legacy(doc, ids.iter().map(String::as_str)) =>
-                    {
-                        crate::entry_map::complete(doc)?;
-                        let blocks: Vec<BlockId> =
-                            ids.iter().map(|id| BlockId::stored(id)).collect();
-                        section::migrate_texts(doc, &blocks)?
-                    }
-                    _ => {
-                        let migrated = section::migrate_page(doc)?;
-                        crate::workspace_table::adopt_views(doc, &tables)?;
-                        crate::entry_map::complete(doc)?;
-                        migrated
-                    }
-                };
-                sections.extend(migrated.into_iter().map(|block| (page.clone(), block)));
-            }
-        }
-        for (page, block) in &sections {
-            if self.register_section(page, block)? {
-                touched.push(Document::Workspace);
-            }
         }
         self.relink(&tables, &mut touched)?;
         Ok(Ok((touched, all)))

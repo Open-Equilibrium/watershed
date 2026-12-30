@@ -1,4 +1,5 @@
 use crate::parts;
+use crate::repeat::fixed;
 use crate::subgrid::{ACROSS, DOWN, widths};
 use crate::tree::Pass;
 use taffy::prelude::*;
@@ -11,14 +12,7 @@ use taffy::{
 type Tracks = DetailedGridTracksInfo<String>;
 
 fn listed(template: &[GridTemplateComponent<String>], many: usize) -> Vec<TrackSizingFunction> {
-    let tracks = |part: &GridTemplateComponent<String>| match part {
-        GridTemplateComponent::Single(_) => 1,
-        GridTemplateComponent::Repeat(held) => match held.count {
-            RepetitionCount::Count(count) => usize::from(count) * held.tracks.len(),
-            _ => 0,
-        },
-    };
-    let fixed: usize = template.iter().map(tracks).sum();
+    let fixed = fixed(template);
     let mut found = Vec::new();
     for part in template {
         match part {

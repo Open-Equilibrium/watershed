@@ -9,6 +9,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/unopened_workspace.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
@@ -45,15 +46,18 @@ void main() {
     });
   });
 
+  Future<Workspaces> load() => Workspaces.load(root, (dir) {
+    Directory(dir).createSync();
+    return openWorkspace(dir, show: true);
+  }, file: SettingsFile(File('$root/workspaces.json')));
+
   Future<Workspaces> show(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     late final Workspaces workspaces;
     await IOOverrides.runZoned(
       () => tester.runAsync(() async {
-        workspaces = await Workspaces.load(
-          root,
-          (dir) => openWorkspace(dir, show: true),
-        );
+        workspaces = await load();
+        await workspaces.saved;
       }),
       stderr: () => told,
     );
@@ -95,7 +99,7 @@ void main() {
 
   testWidgets('a file a newer Liquid saved says to update, and stays as it is; '
       'the Chat goes on', (tester) async {
-    core.saveByANewerLiquid(folder);
+    core.saveByAnotherLiquid(folder, newer: true);
     final file = File('$folder/replica.db');
     final before = file.readAsBytesSync();
     await show(tester);
@@ -117,6 +121,43 @@ void main() {
     expectOne(find.text(title));
     await chord(tester, .meta, .keyT);
     expectNone(find.text(title));
+  });
+
+  testWidgets('a Workspace of an older Liquid stays as it is, and a new one '
+      'opens in its place now and at the next start', (tester) async {
+    core.saveByAnotherLiquid(folder, newer: false);
+    final file = File('$folder/replica.db');
+    final before = file.readAsBytesSync();
+    final workspaces = await show(tester);
+
+    expectOne(find.text(title));
+    expectOne(find.textContaining('It comes from an older version of Liquid'));
+    expectOne(find.text(kept));
+    expectNone(find.text('Try again'));
+
+    await tester.tap(
+      find.widgetWithText(PrimaryButton, 'Start a new, empty Workspace'),
+    );
+    await answer(tester, 'The Workspace', () => workspaces.current != null);
+    await tester.pumpAndSettle();
+    expectNone(find.text(title));
+    expect(file.readAsBytesSync(), before);
+    final list = File('$root/workspaces.json');
+    await answer(
+      tester,
+      'The list of Workspaces',
+      () => list.readAsStringSync().contains('Workspace-'),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await workspaces.current!.dispose();
+      workspaces.current!.workspace.dispose();
+      final again = await load();
+      await again.saved;
+      expect((again.entries.length, again.at), (2, 1));
+      await again.current!.dispose();
+      again.current!.workspace.dispose();
+    });
   });
 
   testWidgets('a file another Liquid holds opens once that one is closed', (
@@ -177,7 +218,8 @@ void main() {
       tester,
       const .new(why: .noKey, text: 'no key', untouched: true),
     );
-    expectOne(find.textContaining('Its key is missing from the keychain.'));
+    expectOne(find.textContaining('did not find its key in the keychain.'));
+    expectOne(find.textContaining('choose New Workspace in the sidebar'));
     await card(
       tester,
       const .new(why: .other, text: 'disk I/O error', untouched: false),

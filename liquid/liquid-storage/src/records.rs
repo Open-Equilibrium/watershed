@@ -8,12 +8,12 @@ use rusqlite::{Connection, params};
 use crate::{collect, execute, failed, lookup};
 
 pub(crate) const SCHEMA: &str = "
-    CREATE TABLE IF NOT EXISTS packs (first INTEGER PRIMARY KEY, last INTEGER NOT NULL,
+    CREATE TABLE packs (first INTEGER PRIMARY KEY, last INTEGER NOT NULL,
                                       size INTEGER NOT NULL, records BLOB NOT NULL);
-    CREATE TABLE IF NOT EXISTS packed_actions (id BLOB PRIMARY KEY, seq INTEGER NOT NULL)
+    CREATE TABLE packed_actions (id BLOB PRIMARY KEY, seq INTEGER NOT NULL)
         WITHOUT ROWID;
-    CREATE TABLE IF NOT EXISTS documents (number INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE);
-    CREATE TABLE IF NOT EXISTS packed_documents (document INTEGER NOT NULL, seq INTEGER NOT NULL,
+    CREATE TABLE documents (number INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE);
+    CREATE TABLE packed_documents (document INTEGER NOT NULL, seq INTEGER NOT NULL,
                                                  PRIMARY KEY (document, seq)) WITHOUT ROWID;
 ";
 

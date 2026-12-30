@@ -144,7 +144,7 @@ BridgeModelChoice? _choiceOf(Object? json) {
   final model = json['model'];
   final optionIds = json['optionIds'];
   final values = json['values'];
-  final toggleIds = json['toggleIds'] ?? const <Object?>[];
+  final toggleIds = json['toggleIds'];
   if (instance is! String ||
       model is! String ||
       optionIds is! List<Object?> ||

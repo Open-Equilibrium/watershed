@@ -6,18 +6,16 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::calculation::{self, Used, used_key, used_of};
-use crate::model;
 use crate::moving_date::Today;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::source_read::FileState;
 use crate::store::{KeptKind, Store, Write};
 use crate::value_link;
-use crate::workspace::{Workspace, Written};
-use crate::workspace_index::unindexed;
+use crate::workspace::Workspace;
 use crate::{
-    BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId, Paragraph, SourceId,
-    TextMark,
+    BlockId, BlockKind, Changed, Document, Error, IndexWrite, PageId, Paragraph, SourceId,
+    TextMark, model,
 };
 
 pub(crate) const REGISTRY: &str = "section-values";
@@ -536,144 +534,6 @@ impl<S: Store> Workspace<S> {
             formula: formula.to_owned(),
             of,
         }
-    }
-
-    pub(crate) fn register_section(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-    ) -> Result<bool, Error> {
-        let section = (page.clone(), block.clone());
-        let runs = self.page_runs(&section)?;
-        if runs.is_empty() {
-            return self.unregister(&section);
-        }
-        let mut values = Vec::new();
-        for (formula, runs) in by_formula(&runs) {
-            let now = self.evaluated(&runs[0].formula, Some(page));
-            values.push(self.reads_of(&formula, &now, page));
-        }
-        self.register(&section, &values)
-    }
-
-    pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
-        let mut pages = Vec::new();
-        for area in self.all_areas()? {
-            for page in self.pages(&area.id)? {
-                pages.push(page.id);
-            }
-        }
-        let tables = self.migrate_each(&pages, Self::migrate_tables);
-        let sections = self.migrate_each(&pages, Self::migrate_sections);
-        let rows = self.pages_beside_the_live(&mut pages)?;
-        let entries = self.migrate_each(&pages, Self::migrate_entries);
-        Ok(tables && sections && rows && entries)
-    }
-
-    fn pages_beside_the_live(&mut self, pages: &mut Vec<PageId>) -> Result<bool, Error> {
-        for area in self.all_areas()? {
-            let doc = self.doc(&Document::Area(area.id))?;
-            for (page, _, deleted) in model::placements(doc, model::PAGES) {
-                let page = PageId::stored(&page);
-                let document = Document::Page(page.clone());
-                if deleted && !self.store.chunks(&document)?.is_empty() {
-                    pages.push(page);
-                }
-            }
-        }
-        let mut complete = true;
-        let doc = self.doc(&Document::Workspace)?;
-        for (table, _, deleted) in model::placements(doc, model::TABLES) {
-            let table = BlockId::stored(&table);
-            let held = self.visiting(Document::Table(table.clone()), |w| {
-                let gone = w.documents_of_gone_rows(&table)?.into_iter();
-                let mut held: Vec<PageId> = gone
-                    .filter_map(|document| match document {
-                        Document::Page(page) => Some(page),
-                        _ => None,
-                    })
-                    .collect();
-                if !deleted {
-                    held.extend(w.written_row_pages(&table)?);
-                }
-                Ok(held)
-            });
-            match held {
-                Ok(held) => pages.extend(held),
-                Err(Error::NotFound) if deleted => {}
-                Err(_) => complete = false,
-            }
-        }
-        Ok(complete)
-    }
-
-    fn migrate_each(
-        &mut self,
-        pages: &[PageId],
-        pass: fn(&mut Self, &PageId) -> Result<(), Error>,
-    ) -> bool {
-        let mut complete = true;
-        for page in pages {
-            if self.page_doc(page).is_err() {
-                complete = false;
-                continue;
-            }
-            if pass(self, page).is_err() {
-                self.docs.clear();
-                complete = false;
-            }
-            self.close_page(page);
-        }
-        complete
-    }
-
-    fn migrate_tables(&mut self, page: &PageId) -> Result<(), Error> {
-        let written = self.migrate_database_blocks(page)?;
-        if written.new.is_empty() {
-            return Ok(());
-        }
-        self.write_migrated(written.also(vec![Document::Page(page.clone()), Document::Workspace]))
-    }
-
-    fn migrate_sections(&mut self, page: &PageId) -> Result<(), Error> {
-        let absorbed = section::absorbed_blocks(self.page_doc(page)?);
-        let migrated = section::migrate_page(self.page_doc(page)?)?;
-        if migrated.is_empty() {
-            return Ok(());
-        }
-        for block in &migrated {
-            self.register_section(page, block)?;
-        }
-        self.write_migrated(
-            Written::default().also(vec![Document::Page(page.clone()), Document::Workspace]),
-        )?;
-        let mut removed = Vec::new();
-        for block in &absorbed {
-            removed.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
-        }
-        self.store.index(&removed, None)
-    }
-
-    fn migrate_entries(&mut self, page: &PageId) -> Result<(), Error> {
-        if !crate::entry_map::complete(self.page_doc(page)?)? {
-            return Ok(());
-        }
-        self.write_migrated(Written::default().also(vec![Document::Page(page.clone())]))
-    }
-
-    fn write_migrated(&mut self, written: Written) -> Result<(), Error> {
-        let mut writes = Vec::new();
-        for (document, mut doc) in written.new {
-            writes.push(Write::Replace {
-                document,
-                snapshot: doc.save(),
-            });
-        }
-        for document in written.touched {
-            let snapshot = self.doc(&document)?.save();
-            writes.push(Write::Replace { document, snapshot });
-        }
-        self.store.migrate(&writes)
     }
 
     pub(crate) fn results_on(&mut self, documents: &[Document]) -> Result<Results, Error> {

@@ -11,12 +11,7 @@ fn first_field(w: &mut Workspace, table: &BlockId) -> FieldId {
 }
 
 fn fills(g: &mut Guest, table: &BlockId, row: &RowId, field: &FieldId, value: Cell) {
-    g.adds(Mutation::SetCell {
-        block: table.clone(),
-        row: row.clone(),
-        field: field.clone(),
-        value,
-    });
+    g.adds(cell_change(table, row, field, value));
 }
 
 fn hides(hidden: usize) -> Left {

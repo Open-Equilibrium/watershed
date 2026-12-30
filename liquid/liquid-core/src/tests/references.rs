@@ -78,8 +78,6 @@ const REFERS: &[&str] = &[
     "SetTabSubFolded",
     "SetTabSubGroup",
     "SetTabTotal",
-    "SetViewFilter",
-    "SetViewSort",
     "SetViewTable",
     "SetViewTables",
     "ShowColumn",
@@ -119,7 +117,6 @@ const PLAIN: &[&str] = &[
     "EditDrawing",
     "EditTemplate",
     "EditText",
-    "EditWhiteboard",
     "FollowConversationTitle",
     "FollowRepositoryRename",
     "LeaveAutomationsOff",
@@ -192,7 +189,6 @@ const PLAIN: &[&str] = &[
     "SetTemplateTables",
     "SetTile",
     "SetTools",
-    "SetWhiteboardStyle",
     "SetWorkspaceIcon",
     "SkipVersion",
     "StartCapabilities",
@@ -254,7 +250,7 @@ impl Bench {
             panic!("a Page")
         };
         let field = |name: &str, kind| {
-            json!({"name": name, "kind": kind, "options":
+            json!({"name": name, "kind": kind, "several": false, "options":
                 if name == "State" { vec!["Done"] } else { Vec::new() }})
         };
         let add = json!({"AddTableBlock": {"page": page, "name": "Clients", "fields": [
@@ -356,7 +352,8 @@ impl Bench {
         ids.extend(ids_in(crate::joined::own_value(&table, &done).as_str()));
         let setup = json!({"name": "T", "layout": "Table", "group": fields["state"],
             "group_unit": "Day",
-            "date": fields["due"], "cards": [fields["budget"]], "filters": [],
+            "date": fields["due"], "week": false, "cards": [fields["budget"]], "filters": [],
+            "totals": [],
             "sorts": [{"field": fields["budget"], "descending": true}], "folded": []});
         let given = BTreeMap::from([
             ("area", json!(area)),
@@ -375,7 +372,7 @@ impl Bench {
             ("field", json!(fields["budget"])),
             (
                 "fields",
-                json!([{"name": "Of", "kind": "Link", "table": clients}]),
+                json!([{"name": "Of", "kind": "Link", "several": false, "table": clients}]),
             ),
             ("option", json!(done)),
             ("row", json!(row)),
@@ -420,6 +417,8 @@ impl Bench {
             ("icon", json!("bug")),
             ("color", json!(2)),
             ("several", json!(true)),
+            ("confirm", json!(false)),
+            ("with", json!({"pages": false, "tables": [], "apps": []})),
             ("format", json!("Percent")),
             ("tile", Value::Null),
             ("on", json!(true)),
@@ -532,10 +531,13 @@ export default app({ connections: { ours: connection() }, actions: {} });
     }
 
     fn role(&mut self, on: &str) -> Vec<(&'static str, Value)> {
-        let allows = json!({"read": true, "propose": false, "apply": false,
+        let allows = json!({"read": true, "comment": false, "propose": false, "apply": false,
             "approve": false, "manage": false});
         let grants = json!([{"target": {"Table": self.text(on)}, "allows": allows}]);
-        vec![("setup", json!({"name": "R", "grants": grants}))]
+        vec![(
+            "setup",
+            json!({"name": "R", "grants": grants, "sensitive": []}),
+        )]
     }
 
     fn automation(&self, on: &str) -> Vec<(&'static str, Value)> {
@@ -583,7 +585,7 @@ export default app({ connections: { ours: connection() }, actions: {} });
             }
             "AddTableBlock" => {
                 let mut fields = self.given["fields"].clone();
-                let first = json!({"name": "Name", "kind": "Text"});
+                let first = json!({"name": "Name", "kind": "Text", "several": false});
                 fields.as_array_mut().unwrap().insert(0, first);
                 vec![of("fields", fields)]
             }
@@ -795,7 +797,8 @@ export default app({ connections: { ours: connection() }, actions: {} });
                 let change = json!({
                     "table": table,
                     "fields": [{"field": field, "added": true, "name": "Client", "kind": "Link",
-                        "several": true, "link": self.given["clients"]}],
+                        "several": true, "format": {}, "found": false,
+                        "link": self.given["clients"]}],
                     "rows": [{"row": row, "added": made,
                         "cells": [[field, {"Links": [self.given["mara"]]}]]}],
                 });

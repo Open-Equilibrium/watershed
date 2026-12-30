@@ -25,7 +25,6 @@ pub struct TakenSet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
-    #[serde(default)]
     pub tools: BTreeMap<String, ToolChoice>,
 }
 

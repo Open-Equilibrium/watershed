@@ -2,9 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 #[cfg(debug_assertions)]
+use automerge::ObjId;
+#[cfg(debug_assertions)]
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::{CommitOptions, Transactable};
-use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjId, ObjType, ROOT, ReadDoc};
+use automerge::{ActorId, AutoCommit, Change, ChangeHash, ObjType, ROOT};
 use sha2::{Digest, Sha256};
 
 use crate::model::{self, APPS, AREAS, BLOCKS, PAGES, TABLES, VIEWS};
@@ -98,37 +100,14 @@ pub(crate) fn is_name(key: &str) -> bool {
     CHANGES.contains_key(key)
 }
 
-pub(crate) fn is_shared(doc: &AutoCommit, name: &str) -> bool {
-    let author = CHANGES[name].actor_id();
-    matches!(model::child(doc, &ROOT, name), Some(ObjId::Id(_, by, _)) if by == *author)
-}
-
 pub(crate) fn is_fixed(hash: &ChangeHash) -> bool {
     CHANGES.values().any(|change| change.hash() == *hash)
-}
-
-pub(crate) fn chunk(names: &[&str]) -> Vec<u8> {
-    let changes = names.iter().map(|name| CHANGES[name].raw_bytes());
-    changes.collect::<Vec<_>>().concat()
 }
 
 pub(crate) fn heads(doc: &mut AutoCommit) -> Vec<ChangeHash> {
     let mut heads = doc.get_heads();
     heads.retain(|hash| !is_fixed(hash));
     heads
-}
-
-pub(crate) fn complete(
-    doc: &mut AutoCommit,
-    names: &[&'static str],
-) -> Result<Vec<&'static str>, Error> {
-    let mut added = names.to_vec();
-    added.retain(|name| !matches!(doc.get(ROOT, *name), Ok(Some(_))));
-    if !added.is_empty() {
-        let changes = added.iter().map(|name| CHANGES[name].clone());
-        doc.apply_changes(changes)?;
-    }
-    Ok(added)
 }
 
 #[cfg(debug_assertions)]
@@ -172,6 +151,7 @@ pub(crate) fn check(document: &Document, doc: &mut AutoCommit, made: &ChangeHash
 
 pub(crate) fn document(names: &[&'static str], device: &ActorId) -> AutoCommit {
     let mut doc = model::document(device);
-    complete(&mut doc, names).expect("a new document takes every fixed change");
+    doc.apply_changes(names.iter().map(|name| CHANGES[name].clone()))
+        .expect("a new document takes every fixed change");
     doc
 }

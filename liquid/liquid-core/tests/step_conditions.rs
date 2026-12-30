@@ -13,7 +13,6 @@ use liquid_core::{
     Step::{self, Notify, Set},
     Target, Template, ThreadPermissions, Trigger,
 };
-use serde_json::json;
 
 struct Desk {
     w: Workspace,
@@ -661,25 +660,6 @@ fn a_removed_option_or_field_leaves_the_condition_and_turns_the_automation_off()
     let kept = d.w.automations().unwrap().remove(0);
     assert!(!kept.on && matches!(kept.attention, Some(Attention::FieldRemoved { .. })));
     assert_eq!(left(&kept.setup.steps), [0, 0]);
-}
-
-#[test]
-fn a_step_without_a_condition_is_stored_as_before() {
-    let old = json!({"Notify": {"message": "Hello"}});
-    let step: AutomationStep = serde_json::from_value(old.clone()).unwrap();
-    assert_eq!(step, notify("Hello").into());
-    assert_eq!(serde_json::to_value(&step).unwrap(), old);
-    let field = FieldId::parse(&"1".repeat(32)).unwrap();
-    let guarded = only_if(notify("Hello"), &field, Above(Number(0.1)));
-    let stored = serde_json::to_string(&guarded).unwrap();
-    assert_eq!(
-        serde_json::from_str::<AutomationStep>(&stored).unwrap(),
-        guarded
-    );
-    assert!(
-        serde_json::from_str::<Step>(&stored).is_err(),
-        "an earlier Liquid never runs it without its condition"
-    );
 }
 
 #[test]

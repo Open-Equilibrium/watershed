@@ -143,32 +143,6 @@ fn what_replaces_an_element_stays_above_it_when_a_removed_neighbour_returns() {
 }
 
 #[test]
-fn an_element_stored_before_bindings_existed_reads_as_unbound() {
-    let stored: Element = serde_json::from_str(
-        r#"{"color":"Data1","content":{"Shape":{"seed":7,"shape":"Rectangle"}},"doc_page":0,"frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"width":1}"#,
-    )
-    .unwrap();
-    assert_eq!(stored, rectangle());
-
-    let stored: ElementChange = serde_json::from_str(
-        r#"{"arrowhead":null,"color":"Data1","frame":{"height":70.0,"rotation":0.0,"width":150.0,"x":40.0,"y":66.0},"id":"00000000000000000000000000000000","text":null,"width":1}"#,
-    )
-    .unwrap();
-    assert_eq!(
-        stored,
-        ElementChange {
-            id: ElementId::parse(&"0".repeat(32)).unwrap(),
-            frame: frame(40.0, 66.0, 150.0, 70.0),
-            color: InkColor::Data1,
-            width: 1,
-            text: None,
-            arrowhead: None,
-            binding: Binding::default(),
-        }
-    );
-}
-
-#[test]
 fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() {
     use liquid_core::{Anchor, DrawingStyle};
     let (mut w, _, page) = private_page("Plan");

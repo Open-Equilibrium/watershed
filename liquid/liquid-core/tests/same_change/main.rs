@@ -15,7 +15,8 @@ mod views;
 
 use std::collections::BTreeSet;
 
-use allocated::{Counting, asked};
+use allocated::{ASKED, Counting, asked};
+use common::change::{change, change_of, made, pair, same};
 use common::*;
 use liquid_core::{
     AreaId, BlockId, CommentId, Created, Error, FieldId, FieldKind, Mutation as M, OptionId,
@@ -61,12 +62,6 @@ const NEW_THINGS: &[&str] = &[
     "NewInstruction",
     "NewMcpServer",
     "AddSkillFile",
-];
-const EARLIER_NAMES: &[&str] = &[
-    "SetViewFilter",
-    "SetViewSort",
-    "SetWhiteboardStyle",
-    "EditWhiteboard",
 ];
 const ONE_TIME: &[&str] = &[
     "RemoveSource",
@@ -285,7 +280,9 @@ impl Repeated {
             let mut made = None;
             let mut kinds = BTreeSet::new();
             self.run(&mut w, name, &mut |w, at| {
+                let before = ASKED.get();
                 let mutation = turn(at, made.as_ref());
+                ASKED.set(before);
                 if at < 2 {
                     kinds.insert(kind(&mutation));
                 }
@@ -387,7 +384,7 @@ fn every_kind_of_change_is_made_again_here() {
         refused.extend(group.slower);
     }
     assert!(refused.is_empty(), "{refused:#?}");
-    let known = [NEW_THINGS, ONE_TIME, EARLIER_NAMES].concat();
+    let known = [NEW_THINGS, ONE_TIME].concat();
     kinds.extend(known.into_iter().map(Into::into));
     assert_eq!(kinds, every_kind());
 }

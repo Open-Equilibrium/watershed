@@ -5,7 +5,6 @@ use automerge::{AutoCommit, ChangeHash, ObjId, ROOT, ReadDoc, Value};
 use crate::app::OWNING_APP;
 use crate::connection::{self, Connection};
 use crate::database::Waiting;
-use crate::entry_map;
 use crate::inverse::Gone;
 use crate::joined;
 use crate::model::{self, Earlier};
@@ -19,7 +18,7 @@ use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, BlockKind, Cell, ChartSource, Document, Error,
     Field, FieldId, FieldKind, FieldMove, MemoryStore, Mutation, Operation, Origin, Outside,
-    PageId, Permission, Purge, RowId, chart, database, inverse, root_map, section, source,
+    PageId, Permission, Purge, RowId, chart, database, inverse, root_map, source,
 };
 
 fn all_gone(
@@ -762,18 +761,9 @@ impl<S: Store> Workspace<S> {
         }
         let mut workspace_changed = false;
         let mut pages = Vec::new();
-        let tables: Vec<BlockId> = self
-            .every_table()?
-            .into_iter()
-            .map(|table| table.id)
-            .collect();
         for document in &touched {
             match document {
                 Document::Page(page) => {
-                    let doc = self.doc(document)?;
-                    section::migrate_page(doc)?;
-                    crate::workspace_table::adopt_views(doc, &tables)?;
-                    entry_map::complete(doc)?;
                     pages.push(page.clone());
                 }
                 Document::Table(table) => {
