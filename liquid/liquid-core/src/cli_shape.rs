@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use liquid_channel::Failure;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
 use crate::cli_table::{readable_field, sorted_by};
@@ -73,25 +73,22 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn shape(
-        &mut self,
-        call: &Call,
-        shown: &Shown,
-        setup: &mut TabSetup,
-    ) -> Result<TabChange, Failure> {
-        let mut change = TabChange::default();
+    fn shape(&mut self, call: &Call, shown: &Shown, setup: &mut TabSetup) -> Result<(), Failure> {
+        let group = setup.group.clone();
         for cleared in call.strings("clear")? {
             match cleared {
-                "group" => change.group = Some(None),
-                "date" => change.date = Some(None),
-                "where" => change.filters = Some(Vec::new()),
-                "sort" => change.sorts = Some(Vec::new()),
+                "group" => setup.group = None,
+                "date" => setup.date = None,
+                "where" => setup.filters.clear(),
+                "sort" => setup.sorts.clear(),
                 _ => return Err(usage(format!("--clear takes {}.", KEYS.join(", ")))),
             }
         }
-        change.layout = call.text("layout")?.map(layout_named).transpose()?;
+        if let Some(name) = call.text("layout")? {
+            setup.layout = layout_named(name)?;
+        }
         if let Some(name) = call.text("group")? {
-            change.group = Some(Some(shown.field(name)?.id));
+            setup.group = Some(shown.field(name)?.id);
         }
         if let Some(name) = call.text("date")? {
             let field = shown.field(name)?;
@@ -99,13 +96,13 @@ impl<S: Store> Workspace<S> {
                 let told = format!("{} is no date field.", field.name);
                 return Err(Failure::new("bad_value", told));
             }
-            change.date = Some(Some(field.id));
+            setup.date = Some(field.id);
         }
         let given = call.strings("where")?;
         if !given.is_empty() {
             let filters = given.into_iter();
             let filters = filters.map(|pair| self.filter_for(call, shown, pair));
-            change.filters = Some(filters.collect::<Result<_, _>>()?);
+            setup.filters = filters.collect::<Result<_, _>>()?;
         }
         let given = call.strings("sort")?;
         if !given.is_empty() {
@@ -113,13 +110,15 @@ impl<S: Store> Workspace<S> {
                 let (name, descending) = sorting(spec)?;
                 sorted_by(shown.database(), &shown.field(name)?, descending)
             });
-            change.sorts = Some(sorts.collect::<Result<_, _>>()?);
+            setup.sorts = sorts.collect::<Result<_, _>>()?;
         }
-        change.onto(setup);
+        if setup.group != group {
+            setup.folded.clear();
+        }
         match setup.layout {
             Layout::Board if setup.group.is_none() => Err(usage("A board needs --group.")),
             Layout::Calendar if setup.date.is_none() => Err(usage("A calendar needs --date.")),
-            _ => Ok(change),
+            _ => Ok(()),
         }
     }
 
@@ -183,11 +182,31 @@ impl<S: Store> Workspace<S> {
             (None, _) => return Err(usage("This View has several tabs. Name one with --tab.")),
         };
         let known = tabs.into_iter().find(|known| known.id == tab);
-        let mut setup = known
-            .map(|known| known.setup)
-            .unwrap_or_else(|| TabSetup::of(Layout::Table));
-        let mut change = self.shape(call, &shown, &mut setup)?;
-        change.name = call.text("name")?.map(str::to_owned);
+        let was = known.map_or_else(|| TabSetup::of(Layout::Table), |known| known.setup);
+        let mut now = was.clone();
+        self.shape(call, &shown, &mut now)?;
+        if let Some(name) = call.text("name")? {
+            now.name = name.to_owned();
+        }
+        let cleared = call.strings("clear")?;
+        let asked = |key: &str| {
+            let given = match call.args.get(key) {
+                None | Some(Value::Null) => false,
+                Some(Value::Array(items)) => !items.is_empty(),
+                Some(_) => true,
+            };
+            given || cleared.contains(&key)
+        };
+        let change = TabChange {
+            folded: TabChange::between(&was, &now).folded,
+            name: asked("name").then_some(now.name),
+            layout: asked("layout").then_some(now.layout),
+            group: asked("group").then_some(now.group),
+            date: asked("date").then_some(now.date),
+            filters: asked("where").then_some(now.filters),
+            sorts: asked("sort").then_some(now.sorts),
+            ..TabChange::default()
+        };
         let set = Mutation::SetTab {
             page,
             view,

@@ -618,11 +618,11 @@ fn a_view_on_a_row_page_shows_the_rows_that_link_to_this_row() {
         field: link,
         matches: Match::ThisRow,
     };
-    let filter = Mutation::SetTabFilter {
+    let filter = Mutation::SetTab {
         page: page.clone(),
         view,
         tab,
-        filters: vec![this_row.clone()],
+        change: tab_change(|it| it.filters = Some(vec![this_row.clone()])),
     };
     apply(&mut t.w, filter).unwrap();
     let query = liquid_core::RowQuery {

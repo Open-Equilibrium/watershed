@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_groups.dart';
 
@@ -13,18 +14,8 @@ void main() {
 
   final rows = [...expenseRows, namedRow(4)];
 
-  BridgeView view() => kit.views.firstWhere((view) => view.kind == .database);
-
   Future<void> groupBy(WidgetTester tester, String field) async {
-    await kit.workspace.apply(
-      mutation(
-        .setTabGroup,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        field: kit.id(field),
-      ),
-    );
+    kit.retab((tab) => copiedTab(tab, group: (kit.id(field),)));
     await tester.pumpAndSettle();
   }
 
@@ -32,14 +23,10 @@ void main() {
       'under its rows, and a folded group none', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
     await groupBy(tester, 'category');
-    await kit.workspace.apply(
-      mutation(
-        .setTabTotal,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        field: kit.id('amount'),
-        total: .sum,
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        totals: [BridgeFieldTotal(field: kit.id('amount'), total: .sum)],
       ),
     );
     await tester.pumpAndSettle();
@@ -114,7 +101,7 @@ void main() {
     expect(kit.nameOf(applied(.addRow).single.after), 'r1');
     await openMenu();
     await kit.workspace.apply(
-      mutation(.addRow, page: kit.page, block: view().block),
+      mutation(.addRow, page: kit.page, block: kit.views.first.block),
     );
     await tester.pumpAndSettle();
     expectNone(find.byKey(const Key('row menu')));

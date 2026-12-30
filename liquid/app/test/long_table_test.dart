@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'builds.dart';
 import 'core_kit.dart';
@@ -35,16 +36,7 @@ void main() {
         'no other', (tester) async {
       final kit = CoreKit();
       await kit.show(tester, [TablePart(rows(count))]);
-      final view = kit.views.first;
-      kit.change(
-        mutation(
-          .setTabLayout,
-          page: kit.page,
-          view: view.id,
-          tab: view.tabs.first.id,
-          layout: BridgeLayout.calendar,
-        ),
-      );
+      kit.retab((tab) => copiedTab(tab, layout: BridgeLayout.calendar));
       await tester.pumpAndSettle();
       final pointer = await mouse(tester);
       Finder day(int day) => find.byKey(

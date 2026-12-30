@@ -153,21 +153,21 @@ impl Board {
         let tab = w.view(&page, &view).unwrap().unwrap().tabs[0].id.clone();
         apply(
             &mut w,
-            SetTabLayout {
+            SetTab {
                 page: page.clone(),
                 view: view.clone(),
                 tab: tab.clone(),
-                layout: Layout::Board,
+                change: tab_change(|it| it.layout = Some(Layout::Board)),
             },
         )
         .unwrap();
         apply(
             &mut w,
-            SetTabGroup {
+            SetTab {
                 page: page.clone(),
                 view: view.clone(),
                 tab,
-                group: Some(status.clone()),
+                change: tab_change(|it| it.group = Some(Some(status.clone()))),
             },
         )
         .unwrap();

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/lookup.dart';
@@ -147,22 +148,14 @@ void main() {
     BridgeMutationKind kind, {
     List<String> tables = const [],
     String? column,
-    BridgeLayout layout = .table,
-    String? field,
-    List<BridgeFilter> filters = const [],
     bool on = false,
-    bool tab = false,
   }) => kit.change(
     mutation(
       kind,
       page: kit.page,
       view: view().id,
-      tab: tab ? view().tabs.first.id : null,
       tables: tables,
       column: column,
-      layout: layout,
-      field: field,
-      filters: filters,
       on: on,
     ),
   );
@@ -236,7 +229,7 @@ void main() {
       change(.setViewTables, tables: [tickets, requests]);
     }
     if (layout != .table) {
-      change(.setTabLayout, layout: layout, tab: true);
+      kit.retab((tab) => copiedTab(tab, layout: layout));
     }
     await tester.pumpAndSettle();
   }
@@ -316,16 +309,17 @@ void main() {
   testWidgets('a filter by ID keeps New for every Table and gives the new row '
       'no ID', (tester) async {
     await showBoth(tester, numbered: true);
-    change(
-      .setTabFilter,
-      tab: true,
-      filters: [
-        BridgeFilter(
-          field: columnId('ID'),
-          matches: .contains,
-          value: text('REQ'),
-        ),
-      ],
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          BridgeFilter(
+            field: columnId('ID'),
+            matches: .contains,
+            value: text('REQ'),
+          ),
+        ],
+      ),
     );
     await tester.pumpAndSettle();
     expectNone(find.text('Login fails'));
@@ -567,7 +561,7 @@ void main() {
     final hidden = kit.applied(.showColumn).single;
     expect((hidden.column, hidden.on_), (tableColumn, false));
     expectNone(header('Table'));
-    change(.setTabLayout, layout: .board, tab: true);
+    kit.retab((tab) => copiedTab(tab, layout: .board));
     await tester.pumpAndSettle();
     expectNone(inside(card('Refund'), find.text('Requests')));
     await tap(tester, card('Refund'));
@@ -730,19 +724,15 @@ void main() {
         ),
       );
     }
-    kit.change(
-      mutation(
-        .setTabTotal,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        field: columnId('Size'),
-        total: .sum,
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        totals: [BridgeFieldTotal(field: columnId('Size'), total: .sum)],
       ),
     );
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Several currencies', findRichText: true));
-    change(.setTabGroup, field: columnId('Status'), tab: true);
+    kit.retab((tab) => copiedTab(tab, group: (columnId('Status'),)));
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Several currencies', findRichText: true),
@@ -793,8 +783,8 @@ void main() {
       ),
     );
     final due = kit.core.database(requests).fields.last.id;
-    change(.setTabDate, field: columnId('Due'), tab: true);
-    change(.setTabLayout, layout: .calendar, tab: true);
+    kit.retab((tab) => copiedTab(tab, date: (columnId('Due'),)));
+    kit.retab((tab) => copiedTab(tab, layout: .calendar));
     await tester.pumpAndSettle();
     final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
@@ -861,17 +851,12 @@ void main() {
     tester,
   ) async {
     await showBoth(tester);
-    change(
-      .setTabFilter,
-      tab: true,
-      filters: [
-        BridgeFilter(
-          field: columnId('Status'),
-          matches: .is_,
-          value: pick(valueId('Status', 'Waiting')),
-        ),
-      ],
+    final waiting = BridgeFilter(
+      field: columnId('Status'),
+      matches: .is_,
+      value: pick(valueId('Status', 'Waiting')),
     );
+    kit.retab((tab) => copiedTab(tab, filters: [waiting]));
     await tester.pumpAndSettle();
     await tap(tester, find.text('New in Requests'));
     await tester.enterText(find.byKey(const Key('new row title')), 'Export');

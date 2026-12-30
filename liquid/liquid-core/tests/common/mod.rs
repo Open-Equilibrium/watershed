@@ -11,7 +11,7 @@ use liquid_core::{
     Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error,
     FieldId, FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin,
     PageId, PersonId, Place, Ran, Region, Request, RoleId, RoleSetup, RowId, RowQuery, RowsDeed,
-    RowsShown, SectionEdit, Sensitive, Store, Template, ViewId, Write,
+    RowsShown, SectionEdit, Sensitive, Store, TabChange, Template, ViewId, Write,
 };
 
 pub use worker::{confinement, worker_program};
@@ -72,6 +72,12 @@ pub fn receive(w: &mut Workspace, other: &mut Workspace, document: &Document) {
 
 pub fn created<S: Store>(workspace: &mut liquid_core::Workspace<S>, mutation: Mutation) -> Created {
     apply(workspace, mutation).unwrap().created.unwrap()
+}
+
+pub fn tab_change(change: impl FnOnce(&mut TabChange)) -> Box<TabChange> {
+    let mut changed = Box::default();
+    change(&mut changed);
+    changed
 }
 
 pub fn all() -> RowQuery {

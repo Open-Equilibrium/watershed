@@ -880,8 +880,6 @@ class BridgeMutation {
   final String? field;
   final String? row;
   final BridgeFieldKind? fieldKind;
-  final BridgeGroupUnit? groupUnit;
-  final List<String>? cardFields;
   final BridgeNumberFormat? format;
   final BridgeAddressKind? address;
   final String? link;
@@ -889,8 +887,6 @@ class BridgeMutation {
   final String? option;
   final BridgeCell? cell;
   final BridgeCell? from;
-  final List<BridgeSort> sorts;
-  final List<BridgeFilter> filters;
   final String? tab;
   final BridgeTile? tile;
   final String? lastView;
@@ -902,7 +898,6 @@ class BridgeMutation {
   final BridgeDrawingEdit? drawing;
   final String? line;
   final BridgeLineSetup? lineSetup;
-  final BridgeTotal? total;
   final BridgeChartSetup? chart;
   final BridgeConversationThread? conversation;
   final int? height;
@@ -927,7 +922,6 @@ class BridgeMutation {
   final List<BridgeFieldCell> cells;
   final String? prefix;
   final BridgeRegroup? sub;
-  final int? limit;
   final String? comment;
   final List<String> rows;
   final List<BridgeFieldMove> moves;
@@ -949,8 +943,6 @@ class BridgeMutation {
     this.field,
     this.row,
     this.fieldKind,
-    this.groupUnit,
-    this.cardFields,
     this.format,
     this.address,
     this.link,
@@ -958,8 +950,6 @@ class BridgeMutation {
     this.option,
     this.cell,
     this.from,
-    required this.sorts,
-    required this.filters,
     this.tab,
     this.tile,
     this.lastView,
@@ -971,7 +961,6 @@ class BridgeMutation {
     this.drawing,
     this.line,
     this.lineSetup,
-    this.total,
     this.chart,
     this.conversation,
     this.height,
@@ -996,7 +985,6 @@ class BridgeMutation {
     required this.cells,
     this.prefix,
     this.sub,
-    this.limit,
     this.comment,
     this.rows = const [],
     this.moves = const [],
@@ -1020,8 +1008,6 @@ class BridgeMutation {
       field.hashCode ^
       row.hashCode ^
       fieldKind.hashCode ^
-      groupUnit.hashCode ^
-      cardFields.hashCode ^
       format.hashCode ^
       address.hashCode ^
       link.hashCode ^
@@ -1029,8 +1015,6 @@ class BridgeMutation {
       option.hashCode ^
       cell.hashCode ^
       from.hashCode ^
-      sorts.hashCode ^
-      filters.hashCode ^
       tab.hashCode ^
       tile.hashCode ^
       lastView.hashCode ^
@@ -1042,7 +1026,6 @@ class BridgeMutation {
       drawing.hashCode ^
       line.hashCode ^
       lineSetup.hashCode ^
-      total.hashCode ^
       chart.hashCode ^
       conversation.hashCode ^
       height.hashCode ^
@@ -1067,7 +1050,6 @@ class BridgeMutation {
       cells.hashCode ^
       prefix.hashCode ^
       sub.hashCode ^
-      limit.hashCode ^
       comment.hashCode ^
       rows.hashCode ^
       moves.hashCode;
@@ -1093,8 +1075,6 @@ class BridgeMutation {
           field == other.field &&
           row == other.row &&
           fieldKind == other.fieldKind &&
-          groupUnit == other.groupUnit &&
-          cardFields == other.cardFields &&
           format == other.format &&
           address == other.address &&
           link == other.link &&
@@ -1102,8 +1082,6 @@ class BridgeMutation {
           option == other.option &&
           cell == other.cell &&
           from == other.from &&
-          sorts == other.sorts &&
-          filters == other.filters &&
           tab == other.tab &&
           tile == other.tile &&
           lastView == other.lastView &&
@@ -1115,7 +1093,6 @@ class BridgeMutation {
           drawing == other.drawing &&
           line == other.line &&
           lineSetup == other.lineSetup &&
-          total == other.total &&
           chart == other.chart &&
           conversation == other.conversation &&
           height == other.height &&
@@ -1140,7 +1117,6 @@ class BridgeMutation {
           cells == other.cells &&
           prefix == other.prefix &&
           sub == other.sub &&
-          limit == other.limit &&
           comment == other.comment &&
           rows == other.rows &&
           moves == other.moves;
@@ -1164,22 +1140,7 @@ enum BridgeMutationKind {
   setTile,
   moveViews,
   addTab,
-  renameTab,
-  setTabLayout,
-  setTabGroup,
-  setTabGroupUnit,
-  setTabWeek,
-  setTabCards,
-  setTabDate,
-  setTabSort,
-  setTabFilter,
-  setTabTotal,
-  setTabFolded,
-  setTabSubGroup,
-  setTabSubFolded,
-  setTabLimit,
-  setTabEmptyGroups,
-  setTabHidden,
+  setTab,
   moveTab,
   removeTab,
   turnIntoCode,

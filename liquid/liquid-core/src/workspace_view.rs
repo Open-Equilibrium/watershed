@@ -2,7 +2,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ReadDoc};
 
 use crate::connection;
-use crate::database_query::{self, Filter};
+use crate::database_query;
 use crate::model::{
     self, APP, BLOCK, BLOCKS, GRID_COLUMNS, NAME, PAGE, SORT, TABLE, TILE, TITLE, VIEWS,
 };
@@ -408,12 +408,12 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn write_tab(
+    pub(crate) fn write_set_tab(
         &mut self,
         page: &PageId,
         view: &ViewId,
         tab: &TabId,
-        change: impl FnOnce(&mut TabSetup),
+        change: &TabChange,
     ) -> Result<Written, Error> {
         let order = self.page(page)?.1;
         let table = table_of(order, view)?;
@@ -423,52 +423,18 @@ impl<S: Store> Workspace<S> {
             .ok_or(Error::NotFound)?
             .setup
             .clone();
-        let mut after = before.clone();
-        change(&mut after);
         let database = self.view_database(page, view, &table)?;
+        let mut change = change.clone();
+        if let Some(filters) = &mut change.filters {
+            database_query::numbered(&database, filters)?;
+        }
+        let mut after = before.clone();
+        change.onto(&mut after);
         tab::check(&database, Some(&before), &after)?;
         self.settle_joined(page, view)?;
         self.write_tabs(page, view, |doc, entry| {
             tab::set(doc, entry, tab, &before, &after).map(|()| None)
         })
-    }
-
-    pub(crate) fn write_tab_filters(
-        &mut self,
-        page: &PageId,
-        view: &ViewId,
-        tab: &TabId,
-        filters: &[Filter],
-    ) -> Result<Written, Error> {
-        let filters = self.numbered_filters(page, view, filters)?;
-        self.write_tab(page, view, tab, |setup| setup.filters = filters)
-    }
-
-    pub(crate) fn write_set_tab(
-        &mut self,
-        page: &PageId,
-        view: &ViewId,
-        tab: &TabId,
-        change: &TabChange,
-    ) -> Result<Written, Error> {
-        let mut change = change.clone();
-        if let Some(filters) = &mut change.filters {
-            *filters = self.numbered_filters(page, view, filters)?;
-        }
-        self.write_tab(page, view, tab, |setup| change.onto(setup))
-    }
-
-    fn numbered_filters(
-        &mut self,
-        page: &PageId,
-        view: &ViewId,
-        filters: &[Filter],
-    ) -> Result<Vec<Filter>, Error> {
-        let table = table_of(self.page(page)?.1, view)?;
-        let database = self.view_database(page, view, &table)?;
-        let mut filters = filters.to_vec();
-        database_query::numbered(&database, &mut filters)?;
-        Ok(filters)
     }
 
     pub(crate) fn write_tabs(

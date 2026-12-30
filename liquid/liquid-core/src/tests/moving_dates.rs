@@ -9,7 +9,7 @@ use crate::section_value::RECALCULATED;
 use crate::{
     AgentsAnswer, AutomationSetup, AutomationStep, Cell, Changed, ChartSetup, ChartSource, FieldId,
     Filter, GroupUnit, GroupsShown, LineSetup, Match, MovingDate, OptionId, Permission, RowId,
-    RowQuery, RowsDeed, RowsEdit, RowsShown, SectionEdit, Sort, Step, Trigger, Used,
+    RowQuery, RowsDeed, RowsEdit, RowsShown, SectionEdit, Sort, Step, TabChange, Trigger, Used,
 };
 
 const HOUR: i64 = 3_600;
@@ -369,11 +369,14 @@ fn a_tab_keeps_the_words_and_liq_names_the_days_they_meant() {
         views.find(|shown| shown.id == view).unwrap().tabs.remove(0)
     };
     let filters = vec![moving(&plans.due, MovingDate::NextSevenDays)];
-    let set = Mutation::SetTabFilter {
+    let set = Mutation::SetTab {
         page: page.clone(),
         view: view.clone(),
         tab: tab(&mut plans.shown.workspace).id,
-        filters: filters.clone(),
+        change: Box::new(TabChange {
+            filters: Some(filters.clone()),
+            ..TabChange::default()
+        }),
     };
     apply(&mut plans.shown.workspace, set).unwrap();
     plans.shown = plans.shown.reopened(|_| {});

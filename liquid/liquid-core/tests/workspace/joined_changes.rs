@@ -42,11 +42,11 @@ fn group_by_status(desk: &mut Desk) -> FieldId {
     let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0]
         .id
         .clone();
-    let group = Mutation::SetTabGroup {
+    let group = Mutation::SetTab {
         page: desk.page.clone(),
         view: desk.view.clone(),
         tab,
-        group: Some(status.clone()),
+        change: tab_change(|it| it.group = Some(Some(status.clone()))),
     };
     apply(&mut desk.w, group).unwrap();
     status
@@ -402,14 +402,16 @@ fn a_view_back_on_one_table_keeps_its_tabs_on_that_tables_fields() {
     let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0]
         .id
         .clone();
-    let filter = Mutation::SetTabFilter {
+    let filter = Mutation::SetTab {
         page: desk.page.clone(),
         view: desk.view.clone(),
         tab,
-        filters: vec![Filter {
-            field: status,
-            matches: Match::Is(Cell::Select(waiting)),
-        }],
+        change: tab_change(|it| {
+            it.filters = Some(vec![Filter {
+                field: status,
+                matches: Match::Is(Cell::Select(waiting)),
+            }])
+        }),
     };
     apply(&mut desk.w, filter).unwrap();
     desk.choose(std::slice::from_ref(&requests));

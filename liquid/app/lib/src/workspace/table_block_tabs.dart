@@ -4,7 +4,6 @@ extension _TableBlockTabs on _TableBlockState {
   void _toggleFold(BridgeCell value) {
     final shut = folds(_tab.folded, value);
     _edit(
-      .setTabFolded,
       (now) => folds(now.folded, value) == shut
           ? copiedTab(now, folded: foldedToggled(now.folded, value))
           : now,
@@ -14,27 +13,17 @@ extension _TableBlockTabs on _TableBlockState {
   void _toggleSubFold(BridgeCell value) {
     final shut = folds(_tab.subFolded, value);
     _edit(
-      .setTabSubFolded,
       (now) => folds(now.subFolded, value) == shut
           ? copiedTab(now, subFolded: foldedToggled(now.subFolded, value))
           : now,
     );
   }
 
-  void _setHidden(BridgeField field, BridgeCell value, bool hidden) => _edit(
-    .setTabHidden,
-    (now) => hidingGroup(now, field.id, value, hidden: hidden),
-    field: field.id,
-    cell: unnamed(value),
-    on: hidden,
-  );
+  void _setHidden(BridgeField field, BridgeCell value, bool hidden) =>
+      _edit((now) => hidingGroup(now, field.id, value, hidden: hidden));
 
   void _setLimit(String field, BridgeCell value, int? rows) => _edit(
-    .setTabLimit,
     (now) => copiedTab(now, limits: limitedTo(now, field, value, rows)),
-    field: field,
-    cell: unnamed(value),
-    limit: rows,
   );
 
   BridgeTab get _tab {
@@ -59,30 +48,15 @@ extension _TableBlockTabs on _TableBlockState {
     });
   }
 
-  void _edit(
-    BridgeMutationKind kind,
-    BridgeTab Function(BridgeTab now) change, {
-    String? tab,
-    String? field,
-    BridgeCell? cell,
-    int? limit,
-    bool? on,
-  }) {
+  void _edit(BridgeTab Function(BridgeTab now) change, {String? tab}) {
     final shown = widget.view.tabs.byId(tab ?? _tab.id);
     if (shown == null) return;
+    final was = _shown(shown);
     _pendingTab(shown)
         .edit(
           change,
           (next) => widget.views.write(
-            _tabWrite(
-              kind,
-              tab: next.id,
-              setup: next,
-              field: field,
-              cell: cell,
-              limit: limit,
-              on: on,
-            ),
+            _tabWrite(.setTab, tab: next.id, tabs: [was, next]),
             const [],
             shouldReport: unreported,
           ),
@@ -139,37 +113,15 @@ extension _TableBlockTabs on _TableBlockState {
   BridgeMutation _tabWrite(
     BridgeMutationKind kind, {
     String? tab,
-    BridgeTab? setup,
-    String? text,
-    String? field,
     String? after,
     List<BridgeTab> tabs = const [],
-    BridgeTotal? total,
-    BridgeCell? cell,
-    int? limit,
-    bool? on,
   }) => mutation(
     kind,
     page: _page,
     view: widget.view.id,
     tab: tab ?? _tab.id,
-    text: text ?? setup?.name,
-    field: switch (kind) {
-      .setTabDate => setup?.date,
-      .setTabSubGroup => setup?.subGroup,
-      _ => field ?? setup?.group,
-    },
-    layout: setup?.layout ?? .table,
-    sorts: setup?.sorts ?? const [],
-    filters: setup?.filters ?? const [],
-    groupUnit: setup?.groupUnit,
-    cardFields: setup?.cards,
-    on: on ?? setup?.week ?? false,
     after: after,
-    tabs: [...tabs, ?setup],
-    total: total,
-    cell: cell,
-    limit: limit,
+    tabs: tabs,
   );
 
   Future<void> _addTab(BridgeTab tab, {String? after}) async {
@@ -204,9 +156,9 @@ extension _TableBlockTabs on _TableBlockState {
     onSelect: _select,
     onAdd: (layout) => unawaited(_addTab(tabOfLayout(layout))),
     onRename: (tab, name) =>
-        _edit(.renameTab, (now) => copiedTab(now, name: name), tab: tab),
+        _edit((now) => copiedTab(now, name: name), tab: tab),
     onLayout: (tab, layout) =>
-        _edit(.setTabLayout, (now) => copiedTab(now, layout: layout), tab: tab),
+        _edit((now) => copiedTab(now, layout: layout), tab: tab),
     onDuplicate: (tab) => unawaited(
       _addTab(_tabs.firstWhere((shown) => shown.id == tab), after: tab),
     ),

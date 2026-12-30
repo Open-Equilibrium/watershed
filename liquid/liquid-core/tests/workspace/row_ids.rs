@@ -735,14 +735,16 @@ fn a_filter_by_id_is_kept_as_its_number_and_refused_when_it_is_no_id() {
     let field = give_ids(&mut t.w, &t.table, "REQ");
     set_prefix(&mut t.w, &t.table, &field, "APP");
     let view = t.w.views(&t.page, 0, usize::MAX).unwrap().remove(0);
-    let filtered = |matches: Match| Mutation::SetTabFilter {
+    let filtered = |matches: Match| Mutation::SetTab {
         page: t.page.clone(),
         view: view.id.clone(),
         tab: view.tabs[0].id.clone(),
-        filters: vec![Filter {
-            field: field.clone(),
-            matches,
-        }],
+        change: tab_change(|it| {
+            it.filters = Some(vec![Filter {
+                field: field.clone(),
+                matches,
+            }])
+        }),
     };
     apply(&mut t.w, filtered(Match::Is(typed("req 2")))).unwrap();
     let kept = t.w.views(&t.page, 0, usize::MAX).unwrap().remove(0);

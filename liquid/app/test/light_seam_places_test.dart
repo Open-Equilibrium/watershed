@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/theme/light_seam.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -228,15 +229,7 @@ void main() {
         ..letAgentDelete()
         ..set(kit.epics, 'e1', 'Title=Exports that last');
       if (layout != .table) {
-        kit.change(
-          mutation(
-            .setTabLayout,
-            page: kit.page,
-            view: view.id,
-            tab: view.tabs.first.id,
-            layout: layout,
-          ),
-        );
+        kit.retab((tab) => copiedTab(tab, layout: layout));
       }
       final added = kit.addByAgent(kit.epics, [
         'Title=Faster search',

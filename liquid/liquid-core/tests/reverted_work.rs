@@ -157,29 +157,33 @@ type InTab = fn((PageId, ViewId, TabId), FieldId) -> Mutation;
 
 #[test]
 fn what_a_view_a_formula_a_link_or_an_app_used_is_named() {
-    let group = |(page, view, tab), field| Mutation::SetTabGroup {
+    let group = |(page, view, tab), field| Mutation::SetTab {
         page,
         view,
         tab,
-        group: Some(field),
+        change: tab_change(|it| it.group = Some(Some(field))),
     };
-    let filter = |(page, view, tab), field| Mutation::SetTabFilter {
+    let filter = |(page, view, tab), field| Mutation::SetTab {
         page,
         view,
         tab,
-        filters: vec![Filter {
-            field,
-            matches: Match::Contains("x".into()),
-        }],
+        change: tab_change(|it| {
+            it.filters = Some(vec![Filter {
+                field,
+                matches: Match::Contains("x".into()),
+            }])
+        }),
     };
-    let sort = |(page, view, tab), field| Mutation::SetTabSort {
+    let sort = |(page, view, tab), field| Mutation::SetTab {
         page,
         view,
         tab,
-        sorts: vec![Sort {
-            field,
-            descending: true,
-        }],
+        change: tab_change(|it| {
+            it.sorts = Some(vec![Sort {
+                field,
+                descending: true,
+            }])
+        }),
     };
     let mut desk = Desk::new();
     for change in [group as InTab, filter, sort] {
@@ -355,14 +359,16 @@ fn a_sort_by_a_joined_column_that_goes_is_named() {
     let columns = joined.unwrap().columns;
     let column = columns.iter().find(|column| column.field.name == "Region");
     let field = column.unwrap().field.id.clone();
-    desk.person(Mutation::SetTabSort {
+    desk.person(Mutation::SetTab {
         page,
         view,
         tab,
-        sorts: vec![Sort {
-            field,
-            descending: true,
-        }],
+        change: tab_change(|it| {
+            it.sorts = Some(vec![Sort {
+                field,
+                descending: true,
+            }])
+        }),
     });
     let told = went(&mut desk, &[added]);
     assert!(!told.is_empty(), "the sort went unnamed");

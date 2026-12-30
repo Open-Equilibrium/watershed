@@ -684,62 +684,8 @@ mutations! {
         }
     }
     tab {
-        RenameTab {
-            name: String,
-        }
-        SetTabLayout {
-            layout: Layout,
-        }
         SetTab {
             change: Box<crate::TabChange>,
-        }
-        SetTabGroup {
-            group: Option<FieldId>,
-        }
-        SetTabGroupUnit {
-            unit: crate::GroupUnit,
-        }
-        SetTabWeek {
-            week: bool,
-        }
-        SetTabCards {
-            cards: Option<Vec<FieldId>>,
-        }
-        SetTabDate {
-            date: Option<FieldId>,
-        }
-        SetTabSort {
-            sorts: Vec<crate::Sort>,
-        }
-        SetTabFilter {
-            filters: Vec<crate::Filter>,
-        }
-        SetTabTotal {
-            field: FieldId,
-            total: Option<crate::Total>,
-        }
-        SetTabFolded {
-            folded: Vec<Cell>,
-        }
-        SetTabSubGroup {
-            group: Option<FieldId>,
-        }
-        SetTabSubFolded {
-            folded: Vec<Cell>,
-        }
-        SetTabLimit {
-            field: FieldId,
-            value: Cell,
-            rows: Option<u32>,
-        }
-        SetTabEmptyGroups {
-            field: FieldId,
-            shown: bool,
-        }
-        SetTabHidden {
-            field: FieldId,
-            value: Cell,
-            hidden: bool,
         }
         MoveTab {
             after: Option<TabId>,
