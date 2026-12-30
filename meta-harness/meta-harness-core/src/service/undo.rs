@@ -1,9 +1,10 @@
-use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
+
+use super::HomeLock;
 
 const TRIES: u32 = 300;
 const WAIT: Duration = Duration::from_millis(100);
@@ -23,7 +24,7 @@ pub(super) fn note_creation(home: &Path) -> Result<(), String> {
         .map_err(|e| format!("Could not write {}: {e}", note.display()))
 }
 
-pub(super) fn retained_meta(home: &Path, lock: Option<&File>) -> Result<bool, String> {
+pub(super) fn retained_meta(home: &Path, lock: Option<&HomeLock>) -> Result<bool, String> {
     check_database(
         home,
         "",
@@ -33,7 +34,7 @@ pub(super) fn retained_meta(home: &Path, lock: Option<&File>) -> Result<bool, St
     )
 }
 
-pub(super) fn retained_t3(home: &Path, lock: Option<&File>) -> Result<bool, String> {
+pub(super) fn retained_t3(home: &Path, lock: Option<&HomeLock>) -> Result<bool, String> {
     check_database(home, "t3/userdata", DATABASE, lock, |db| {
         let mut query = db.prepare(
             "SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id",
@@ -57,7 +58,7 @@ fn check_database(
     home: &Path,
     folder: &str,
     name: &str,
-    lock: Option<&File>,
+    lock: Option<&HomeLock>,
     matches: impl FnOnce(&Connection) -> rusqlite::Result<bool>,
 ) -> Result<bool, String> {
     let folder = home.join(folder);
@@ -137,7 +138,7 @@ pub async fn undo(home: &Path, copies: &str) -> Result<(), String> {
     Ok(())
 }
 
-async fn alone(home: &Path) -> Result<File, String> {
+async fn alone(home: &Path) -> Result<HomeLock, String> {
     let mut tries = 0;
     loop {
         match super::take_lock(home) {
@@ -148,7 +149,7 @@ async fn alone(home: &Path) -> Result<File, String> {
     }
 }
 
-async fn stop_t3(home: &Path, alone: File) -> Result<File, String> {
+async fn stop_t3(home: &Path, alone: HomeLock) -> Result<HomeLock, String> {
     let t3_home = home.join("t3");
     tokio::task::spawn_blocking(move || crate::t3::stop_left_behind(&t3_home).map(|()| alone))
         .await

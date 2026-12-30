@@ -495,3 +495,27 @@ async fn a_request_without_an_answer_stays_uncertain_once_a_move_carried_its_id(
         assert_eq!(told, "untraced", "confirmed: {confirmed}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_program_that_starts_meanwhile_does_not_keep_the_home_locked() {
+    let dir = crate::tests::Dir::new();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let mut program = std::process::Command::new("true");
+                    program.status().unwrap();
+                }
+            });
+        }
+        let kept = (0..2_000).filter(|_| {
+            drop(take_lock(&dir));
+            take_lock(&dir).is_err()
+        });
+        let kept = kept.count();
+        done.store(true, Ordering::Relaxed);
+        assert_eq!(kept, 0);
+    });
+}

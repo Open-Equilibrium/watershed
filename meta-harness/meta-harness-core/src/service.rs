@@ -118,7 +118,7 @@ struct Shared {
     tools: config::Tools,
     token: String,
     stopping: tokio::sync::watch::Receiver<bool>,
-    _lock: std::fs::File,
+    _lock: HomeLock,
     revoked: tokio::sync::broadcast::Sender<String>,
     announced: tokio::sync::broadcast::Sender<()>,
     name: String,
@@ -376,7 +376,15 @@ impl Drop for Relay {
     }
 }
 
-fn take_lock(home: &Path) -> Result<std::fs::File, String> {
+struct HomeLock(std::fs::File);
+
+impl Drop for HomeLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn take_lock(home: &Path) -> Result<HomeLock, String> {
     let path = home.join("service.lock");
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -386,7 +394,7 @@ fn take_lock(home: &Path) -> Result<std::fs::File, String> {
         .map_err(|e| format!("Could not open {}: {e}", path.display()))?;
     file.try_lock()
         .map_err(|_| format!("Another Meta-Harness service runs on {}.", home.display()))?;
-    Ok(file)
+    Ok(HomeLock(file))
 }
 
 async fn accept(
