@@ -26,32 +26,7 @@ pub const FIELDS: usize = 17;
 const MEASURE_STEPS: usize = 20;
 const SCANS: usize = 16;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Available {
-    Definite(f32),
-    MinContent,
-    MaxContent,
-}
-
-impl From<AvailableSpace> for Available {
-    fn from(space: AvailableSpace) -> Self {
-        match space {
-            AvailableSpace::Definite(px) => Self::Definite(px),
-            AvailableSpace::MinContent => Self::MinContent,
-            AvailableSpace::MaxContent => Self::MaxContent,
-        }
-    }
-}
-
-impl From<Available> for AvailableSpace {
-    fn from(space: Available) -> Self {
-        match space {
-            Available::Definite(px) => Self::Definite(px),
-            Available::MinContent => Self::MinContent,
-            Available::MaxContent => Self::MaxContent,
-        }
-    }
-}
+pub use taffy::prelude::AvailableSpace as Available;
 
 #[derive(Clone, Debug, Default)]
 pub struct Measured {
@@ -288,7 +263,7 @@ impl LayoutTree {
         fit: bool,
         measure: &mut Measure<'_>,
     ) -> Option<()> {
-        let [width, height] = room.map(AvailableSpace::from);
+        let [width, height] = room;
         let room = Size { width, height };
         let floats = |node: &Node| node.floats > 0 || node.style.float.is_floated();
         self.floating = self.nodes.iter().any(floats);
@@ -671,7 +646,7 @@ impl Pass<'_, '_, '_> {
                     usize::from(id),
                     Asked {
                         known: asked,
-                        room: [available.width.into(), available.height.into()],
+                        room: [available.width, available.height],
                         basis: inputs.parent_size.height,
                         around: around.clone(),
                         floats: node.floats,
