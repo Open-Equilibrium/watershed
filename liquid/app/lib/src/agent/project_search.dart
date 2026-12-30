@@ -178,16 +178,65 @@ class _ProjectSearchState() extends State<ProjectSearch> {
         before[index] = MenuHeading(match.path);
       }
     }
-    return LargeDialog(
+    final choices = _choices(matches, before);
+    return SearchPanel(
+      panelKey: const Key('project search'),
+      hint: 'Search project contents…',
+      width: 640,
+      choices: choices,
+      onChanged: (_) => _changed(),
       onClose: widget.onClose,
+      options: [for (final match in _Match.values) _option(context, match)],
+      children: [
+        _status(context),
+        if (matches.isNotEmpty)
+          Flexible(
+            child: choices.menu((index, take) {
+              final match = matches[index];
+              return .custom(
+                child: Text.rich(
+                  _line(context, match),
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                ),
+                leading: Text(
+                  '${match.line}',
+                  style: monoStyle(context, color: ws.textFaint),
+                ),
+                onTap: take,
+              );
+            }),
+          ),
+      ],
+    );
+  }
+}
+
+class const SearchPanel({
+  super.key,
+  required final Key panelKey,
+  final Key? fieldKey,
+  required final String hint,
+  required final double width,
+  required final Picker choices,
+  required final ValueChanged<String> onChanged,
+  required final VoidCallback onClose,
+  final List<Widget> options = const [],
+  required final List<Widget> children,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return LargeDialog(
+      onClose: onClose,
       alignment: .topCenter,
       child: Padding(
         padding: const .only(top: 96),
         child: Focus(
-          onKeyEvent: (node, event) => _choices(matches, before).key(event),
+          onKeyEvent: (node, event) => choices.key(event),
           child: FloatingPanel(
-            key: const Key('project search'),
-            width: 640,
+            key: panelKey,
+            width: width,
             constraints: const BoxConstraints(maxHeight: 520),
             child: Material(
               type: .transparency,
@@ -209,43 +258,25 @@ class _ProjectSearchState() extends State<ProjectSearch> {
                         const SizedBox(width: WsMetrics.space3),
                         Expanded(
                           child: TextField(
-                            controller: _text,
+                            key: fieldKey,
+                            controller: choices.field,
                             autofocus: true,
-                            onChanged: (_) => _changed(),
+                            onChanged: onChanged,
                             style: TextStyle(
                               fontSize: WsMetrics.fsProse,
                               color: ws.text,
                             ),
                             decoration: .collapsed(
-                              hintText: 'Search project contents…',
+                              hintText: hint,
                               hintStyle: TextStyle(color: ws.textFaint),
                             ),
                           ),
                         ),
-                        for (final match in _Match.values)
-                          _option(context, match),
+                        ...options,
                       ],
                     ),
                   ),
-                  _status(context),
-                  if (matches.isNotEmpty)
-                    Flexible(
-                      child: _choices(matches, before).menu((index, take) {
-                        final match = matches[index];
-                        return .custom(
-                          child: Text.rich(
-                            _line(context, match),
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                          ),
-                          leading: Text(
-                            '${match.line}',
-                            style: monoStyle(context, color: ws.textFaint),
-                          ),
-                          onTap: take,
-                        );
-                      }),
-                    ),
+                  ...children,
                 ],
               ),
             ),
