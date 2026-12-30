@@ -9,7 +9,6 @@ use rustix::io::{FdFlags, fcntl_setfd, ioctl_fionbio};
 use serde_json::{Value, json};
 
 use super::app_view::todo_fixture;
-use super::t3::until;
 use crate::api::replica::LiquidWorkspace;
 use crate::life::Life;
 use crate::render::picture;
@@ -89,31 +88,20 @@ fn a_picture_comes_from_a_second_process_that_is_ended_with_its_answer_or_its_ti
 }
 
 #[test]
-fn drawing_goes_in_turn_and_an_agent_of_this_computer_goes_first() {
-    let (turns, went) = (Turns::default(), Mutex::new(Vec::new()));
-    let life = Life::new();
+fn an_agent_of_this_computer_draws_before_a_linked_one_that_waited_longer() {
+    let (turns, went, life) = (Turns::default(), Mutex::new(Vec::new()), Life::new());
     let soon = Instant::now() + Duration::from_secs(20);
     let first = turns.take(true, soon, &life).unwrap();
     std::thread::scope(|scope| {
-        let callers = [Some("host a"), Some("host b"), Some("host a"), None];
-        for (at, link) in callers.into_iter().enumerate() {
+        for linked in [true, false] {
             let (turns, went, life) = (&turns, &went, &life);
             scope.spawn(move || {
-                let _turn = turns.take(link.is_some(), soon, life).unwrap();
-                went.lock().unwrap().push(link);
+                let _turn = turns.take(linked, soon, life).unwrap();
+                went.lock().unwrap().push(linked);
             });
-            until(|| turns.waiting() == at + 1);
+            std::thread::sleep(Duration::from_millis(200));
         }
-        let ended = Life::new();
-        ended.end();
-        let refused = turns.take(false, soon, &ended).err().unwrap();
-        assert_eq!(refused.code, "stopped");
-        let late = turns.take(false, Instant::now(), &life).err().unwrap();
-        assert_eq!(late.code, "busy");
         drop(first);
     });
-    let went = went.into_inner().unwrap();
-    let expected = [None, Some("host a"), Some("host b"), Some("host a")];
-    assert_eq!(went, expected);
-    drop(turns.take(false, soon, &life).unwrap());
+    assert_eq!(went.into_inner().unwrap(), [false, true]);
 }

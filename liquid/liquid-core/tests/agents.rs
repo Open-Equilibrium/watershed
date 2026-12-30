@@ -1084,9 +1084,6 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         if name.ends_with("Line") && name != "AddLine" {
             given["line"] = json!(any);
         }
-        if ["SetTabLimit", "SetTabHidden"].contains(&name.as_str()) {
-            given["value"] = json!("Empty");
-        }
         if name == "EditPage" {
             given["hidden"] = json!([]);
         }

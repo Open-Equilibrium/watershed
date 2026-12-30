@@ -176,7 +176,11 @@ extension _TableBlockPicks on _TableBlockState {
   Widget? _tickTarget(int index) => !_tapTicks
       ? null
       : Positioned.fill(
-          child: GestureDetector(behavior: .opaque, onTap: () => _tick(index)),
+          child: GestureDetector(
+            behavior: .opaque,
+            excludeFromSemantics: true,
+            onTap: () => _tick(index),
+          ),
         );
 
   Widget _pickBox(int index, BridgeRow row) => PickBox(

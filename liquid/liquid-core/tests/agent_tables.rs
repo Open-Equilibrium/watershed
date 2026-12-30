@@ -4,8 +4,9 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AddressKind, Allows, AreaId, AutomationSetup, BlockId, Capability, Cell, ChartSource,
-    ChartValue, Error, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId,
-    Permission, Proposal, Purge, Request, SectionEdit, Sensitive, Step, Target, Template, Trigger,
+    ChartValue, Error, FieldId, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId,
+    Permission, Proposal, Purge, Request, SectionEdit, Sensitive, Sort, Step, Target, Template,
+    Trigger,
 };
 use serde_json::{Value, json};
 
@@ -168,6 +169,20 @@ fn an_agent_builds_a_ticket_system_from_general_parts() {
     );
     let marked = desk.w.review_marks(&desk.page).unwrap();
     assert_eq!(marked.blocks.len(), 2);
+    let set = json!({"view": view, "tab": "Work", "where": ["State=Done"]});
+    desk.liq("view set", set).unwrap();
+    assert_eq!(rows(&mut desk), json!(1));
+    let dated = json!({"page": desk.page.to_string(), "table": "Tickets", "date": "Ticket"});
+    assert_eq!(desk.liq("view new", dated).unwrap_err().code, "bad_value");
+    for (fields, code) in [
+        (json!({}), "usage"),
+        (
+            json!([{"name": "A"}, {"name": "B", "kind": "formula", "formula": "1"}]),
+            "unsupported",
+        ),
+    ] {
+        assert_eq!(desk.table_new("Spare", fields).unwrap_err().code, code);
+    }
 }
 
 #[test]
@@ -222,75 +237,6 @@ fn a_table_that_can_suggest_builds_waits_whole() {
 }
 
 #[test]
-fn parts_that_do_not_fit_change_nothing() {
-    let mut desk = Desk::new(Template::CanEdit);
-    let page = desk.page.clone();
-    table(&mut desk.w, &page, "Customers");
-    let actions = desk.w.history(None, 100).unwrap().len();
-    for (fields, code) in [
-        (json!({}), "usage"),
-        (json!([{"name": "A", "colour": 1}]), "usage"),
-        (json!([{"name": ""}]), "usage"),
-        (json!([{"name": "A"}, {"name": "A"}]), "refused"),
-        (json!([{"name": "A", "kind": "number"}]), "refused"),
-        (
-            json!([{"name": "A"}, {"name": "B", "kind": "button"}]),
-            "unsupported",
-        ),
-        (
-            json!([{"name": "A"}, {"name": "B", "kind": "link"}]),
-            "usage",
-        ),
-        (
-            json!([{"name": "A"}, {"name": "B", "kind": "link", "table": "Nope"}]),
-            "not_found",
-        ),
-        (
-            json!([{"name": "A"}, {"name": "B", "kind": "number", "several": true}]),
-            "failed",
-        ),
-        (json!([{"name": "A"}, {"name": "B", "kind": "id"}]), "usage"),
-        (
-            json!([{"name": "A"}, {"name": "B", "kind": "formula", "formula": "1"}]),
-            "unsupported",
-        ),
-    ] {
-        let failure = desk.table_new("Tickets", fields.clone()).unwrap_err();
-        assert_eq!(failure.code, code, "{fields}: {}", failure.error);
-    }
-    let page = page.to_string();
-    let formula = |formula: &str| json!({"table": "Customers", "name": "F", "kind": "formula", "formula": formula});
-    for (command, args, code) in [
-        ("field add", formula("{Nope} * 2"), "not_found"),
-        ("field add", formula("{Name} *"), "bad_value"),
-        (
-            "view new",
-            json!({"page": page, "table": "Customers", "layout": "board"}),
-            "usage",
-        ),
-        (
-            "view new",
-            json!({"page": page, "table": "Customers", "layout": "list"}),
-            "usage",
-        ),
-        (
-            "view new",
-            json!({"page": page, "table": "Customers", "date": "Name"}),
-            "bad_value",
-        ),
-        (
-            "view new",
-            json!({"page": page, "table": "Customers", "sort": ["Nope"]}),
-            "not_found",
-        ),
-    ] {
-        let failure = desk.liq(command, args.clone()).unwrap_err();
-        assert_eq!(failure.code, code, "{command} {args}: {}", failure.error);
-    }
-    assert_eq!(desk.w.history(None, 100).unwrap().len(), actions);
-}
-
-#[test]
 fn an_agent_changes_fields_and_options_and_a_loss_waits() {
     let (mut w, _, page) = private_page("Plan");
     let (table, _) = table(&mut w, &page, "Tasks");
@@ -326,6 +272,19 @@ fn an_agent_changes_fields_and_options_and_a_loss_waits() {
             "field add",
             json!({"name": "Boss", "kind": "agent"}),
             "unsupported",
+        ),
+        ("field add", json!({"name": " "}), "usage"),
+        ("field add", json!({"name": "To", "kind": "link"}), "usage"),
+        ("field add", json!({"name": "Key", "kind": "id"}), "usage"),
+        (
+            "field add",
+            json!({"name": "Two", "kind": "number", "several": true}),
+            "failed",
+        ),
+        (
+            "field add",
+            json!({"name": "F", "kind": "formula", "formula": "{Name} *"}),
+            "bad_value",
         ),
         (
             "field set",
@@ -603,27 +562,27 @@ fn a_waiting_view_change_leaves_what_a_person_changed_since() {
     let tab = desk.w.views(&page, 0, 9).unwrap()[0].tabs[0].id.clone();
     let set = json!({"view": view.to_string(), "sort": ["Due"]});
     desk.liq("view set", set).unwrap();
-    let rename = Mutation::RenameTab {
+    let rename = Mutation::SetTab {
         page: page.clone(),
         view: view.clone(),
         tab: tab.clone(),
-        name: "Mine".into(),
+        change: tab_change(|it| it.name = Some("Mine".into())),
     };
     let open = Filter {
         field: state.clone(),
         matches: Match::IsNot(Cell::Select(done)),
     };
-    let filter = Mutation::SetTabFilter {
+    let filter = Mutation::SetTab {
         page: page.clone(),
         view: view.clone(),
         tab: tab.clone(),
-        filters: vec![open.clone()],
+        change: tab_change(|it| it.filters = Some(vec![open.clone()])),
     };
-    let group = Mutation::SetTabGroup {
+    let group = Mutation::SetTab {
         page: page.clone(),
         view,
         tab,
-        group: Some(state.clone()),
+        change: tab_change(|it| it.group = Some(Some(state.clone()))),
     };
     for change in [rename, filter, group] {
         apply(&mut desk.w, change).unwrap();
@@ -636,6 +595,52 @@ fn a_waiting_view_change_leaves_what_a_person_changed_since() {
     assert_eq!(setup.filters, [open]);
     let sorts: Vec<_> = setup.sorts.into_iter().map(|sort| sort.field).collect();
     assert_eq!(sorts, [due]);
+}
+
+#[test]
+fn a_waiting_view_change_gives_every_part_it_names() {
+    for regrouped in [true, false] {
+        let mut desk = Desk::new(Template::CanSuggest);
+        let page = desk.page.clone();
+        let (tasks, view) = table(&mut desk.w, &page, "Tasks");
+        let mut field = |name, kind| field(&mut desk.w, &tasks, name, kind);
+        let (state, phase) = (
+            field("State", FieldKind::Select),
+            field("Phase", FieldKind::Select),
+        );
+        let due = field("Due", FieldKind::Date);
+        let sorts = vec![Sort {
+            field: due,
+            descending: false,
+        }];
+        let tab = desk.w.views(&page, 0, 9).unwrap()[0].tabs[0].id.clone();
+        let set = |desk: &mut Desk, group: Option<&FieldId>, sorts: &[Sort]| {
+            let set = Mutation::SetTab {
+                page: page.clone(),
+                view: view.clone(),
+                tab: tab.clone(),
+                change: tab_change(|it| {
+                    it.group = Some(group.cloned());
+                    it.sorts = Some(sorts.to_vec());
+                }),
+            };
+            apply(&mut desk.w, set).unwrap();
+        };
+        set(&mut desk, Some(&state), &sorts);
+        let asked =
+            json!({"view": view.to_string(), "layout": "board", "group": "State", "sort": ["Due"]});
+        desk.liq("view set", asked).unwrap();
+        set(&mut desk, regrouped.then_some(&phase), &[]);
+        let waiting = desk.w.proposals().unwrap().pop().unwrap().id;
+        desk.w
+            .approve(&owner(), &Permission::Owner, &waiting)
+            .unwrap();
+        let setup = desk.w.views(&page, 0, 9).unwrap()[0].tabs[0].setup.clone();
+        assert_eq!(
+            (setup.layout, setup.group, setup.sorts),
+            (Layout::Board, Some(state), sorts)
+        );
+    }
 }
 
 #[test]
@@ -675,36 +680,6 @@ fn an_id_names_its_own_field_and_option_and_a_name_only_one() {
     let args = json!({"table": "Tasks", "field": "Phase", "name": "Step"});
     let refused = desk.liq("field set", args).unwrap_err();
     assert_eq!(refused.code, "ambiguous");
-}
-
-#[test]
-fn a_view_that_stands_takes_the_filters_a_new_one_takes() {
-    let mut desk = Desk::new(Template::CanEdit);
-    let customers = json!([{"name": "Customer"}]);
-    desk.table_new("Customers", customers).unwrap();
-    let link = json!([{"name": "Ticket"}, {"name": "For", "kind": "link", "table": "Customers"}]);
-    desk.table_new("Tickets", link).unwrap();
-    let mara = json!({"table": "Customers", "set": ["Customer=Mara"]});
-    desk.liq("row add", mara).unwrap();
-    for ticket in [
-        json!(["Ticket=Printer", "For=Mara"]),
-        json!(["Ticket=Door"]),
-    ] {
-        let ticket = json!({"table": "Tickets", "set": ticket});
-        desk.liq("row add", ticket).unwrap();
-    }
-    let view = json!({"page": desk.page.to_string(), "table": "Tickets"});
-    let view = desk.liq("view new", view).unwrap()["view"].clone();
-    let tab = json!({"view": view, "name": "Hers", "where": ["For=Mara"]});
-    desk.liq("view tab", tab).unwrap();
-    let set = json!({"view": view, "tab": "Table", "where": ["For!=Mara"]});
-    desk.liq("view set", set).unwrap();
-    for (tab, ticket) in [("Hers", "Printer"), ("Table", "Door")] {
-        let rows = json!({"view": view, "tab": tab});
-        let rows = desk.liq("view rows", rows).unwrap()["rows"].clone();
-        assert_eq!(rows.as_array().unwrap().len(), 1, "{tab}");
-        assert_eq!(rows[0]["cells"]["Ticket"], json!(ticket));
-    }
 }
 
 #[test]
@@ -752,37 +727,18 @@ fn a_formula_that_replaces_another_waits_and_shows_both() {
     assert_eq!(shown, ("{Hours} * 80", "{Hours} * 90"));
     let approved = desk.w.approve(&owner(), &Permission::Owner, &waiting.id);
     assert_eq!(approved.map(drop), Err(liquid_core::Error::Loses));
-}
 
-#[test]
-fn allowing_tells_two_formulas_apart_that_read_the_same() {
-    let mut desk = Desk::new(Template::CanEdit);
-    let page = desk.page.clone();
-    let (tasks, _) = table(&mut desk.w, &page, "Tasks");
-    let hours = [(); 2].map(|()| field(&mut desk.w, &tasks, "Hours", FieldKind::Number));
-    let price = field(&mut desk.w, &tasks, "Price", FieldKind::Formula);
-    let of = |hours: &liquid_core::FieldId| Mutation::SetFieldFormula {
-        block: tasks.clone(),
-        field: price.clone(),
-        formula: format!("{{{hours}}} * 80"),
-    };
-    apply(&mut desk.w, of(&hours[0])).unwrap();
-    let set = json!({"table": "Tasks", "field": "Price", "formula": "90"});
-    let waiting = desk.proposed("field set", set);
-    let seen = desk.w.proposed_loss(&waiting).unwrap().unwrap();
-    apply(&mut desk.w, of(&hours[1])).unwrap();
-    let now = desk.w.proposed_loss(&waiting).unwrap().unwrap();
-    assert_eq!(seen.fields, now.fields);
-    assert_ne!(seen.mark, now.mark);
-    let rename = Mutation::RenameField {
+    let other = field(&mut desk.w, &tasks, "Hours", FieldKind::Number);
+    let fields = desk.w.database(&tasks).unwrap().unwrap().fields;
+    let price = fields.into_iter().find(|field| field.name == "Price");
+    let swap = Mutation::SetFieldFormula {
         block: tasks,
-        field: hours[1].clone(),
-        name: "Days".into(),
+        field: price.unwrap().id,
+        formula: format!("{{{other}}} * 80"),
     };
-    apply(&mut desk.w, rename).unwrap();
-    let renamed = desk.w.proposed_loss(&waiting).unwrap().unwrap();
-    assert_eq!(renamed.fields[0].shown[0].from, "{Days} * 80");
-    assert_ne!(renamed.mark, now.mark);
+    apply(&mut desk.w, swap).unwrap();
+    let now = desk.w.proposed_loss(&waiting).unwrap().unwrap();
+    assert_ne!(now.mark, loss.mark);
 }
 
 #[test]

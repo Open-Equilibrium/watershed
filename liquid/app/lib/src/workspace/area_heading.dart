@@ -185,6 +185,7 @@ class _AreaHeadingState() extends State<AreaHeading> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: .opaque,
+        excludeFromSemantics: true,
         onSecondaryTapUp: _editing
             ? null
             : (details) => unawaited(_menu(details.globalPosition)),

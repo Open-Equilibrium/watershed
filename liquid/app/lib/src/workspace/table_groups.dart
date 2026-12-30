@@ -445,26 +445,23 @@ class _GroupHeaderState() extends State<GroupHeader> {
   bool _hovered = false;
   bool _focused = false;
 
-  Widget _hide(VoidCallback onHide) => Semantics(
-    button: true,
-    label: 'Hide group',
-    child: Tooltip(
-      message: 'Hide group',
-      excludeFromSemantics: true,
-      child: InkWell(
-        key: const Key('hide group'),
-        borderRadius: .circular(WsMetrics.radius),
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        onTap: onHide,
-        child: SizedBox.square(
-          dimension: 24,
-          child: Icon(
-            LucideIcons.eyeOff,
-            size: 14,
-            color: _hovered || _focused || touchFirst
-                ? context.ws.textMuted
-                : const Color(0x00000000),
-          ),
+  Widget _hide(VoidCallback onHide) => Tooltip(
+    message: 'Hide group',
+    excludeFromSemantics: true,
+    child: InkButton(
+      label: 'Hide group',
+      key: const Key('hide group'),
+      borderRadius: .circular(WsMetrics.radius),
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      onTap: onHide,
+      child: SizedBox.square(
+        dimension: 24,
+        child: Icon(
+          LucideIcons.eyeOff,
+          size: 14,
+          color: _hovered || _focused || touchFirst
+              ? context.ws.textMuted
+              : const Color(0x00000000),
         ),
       ),
     ),
@@ -493,20 +490,16 @@ class _GroupHeaderState() extends State<GroupHeader> {
       decoration: ruledBox(ws, ws.card),
       child: Row(
         children: [
-          Semantics(
-            button: true,
+          TapButton(
+            key: const Key('fold group'),
             label: folded ? 'Unfold the group' : 'Fold the group',
-            child: GestureDetector(
-              key: const Key('fold group'),
-              behavior: .opaque,
-              onTap: onToggle,
-              child: Padding(
-                padding: const .all(WsMetrics.space1),
-                child: Icon(
-                  folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
-                  size: 14,
-                  color: ws.textFaint,
-                ),
+            onTap: onToggle,
+            child: Padding(
+              padding: const .all(WsMetrics.space1),
+              child: Icon(
+                folded ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+                size: 14,
+                color: ws.textFaint,
               ),
             ),
           ),
@@ -552,7 +545,7 @@ class const HiddenGroup({
     final ws = context.ws;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
+      child: InkButton(
         borderRadius: .circular(WsMetrics.radius),
         onTap: onShow,
         child: Container(

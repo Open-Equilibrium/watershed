@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -517,7 +518,7 @@ void main() {
 
     kit.core.failures.remove('preview');
     final versions = find.widgetWithText(ListView, 'Save point');
-    final newest = inside(versions, find.byType(InkWell)).first;
+    final newest = inside(versions, find.byType(InkButton)).first;
     await tester.tap(newest);
     await settled();
     expectNone(refusal);

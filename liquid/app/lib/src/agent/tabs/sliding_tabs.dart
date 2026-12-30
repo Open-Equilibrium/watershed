@@ -327,6 +327,7 @@ class _TabState() extends State<_Tab> {
       sortKey: OrdinalSortKey(widget.index.toDouble()),
       container: true,
       explicitChildNodes: true,
+      button: true,
       selected: selected,
       label: [look.title, ?look.status].join(', '),
       onTap: widget.onSelect,

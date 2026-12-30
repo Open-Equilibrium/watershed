@@ -266,11 +266,14 @@ class _OneValueDialogState() extends State<OneValueDialog> {
                 alignment: .centerLeft,
                 padding: const .symmetric(horizontal: WsMetrics.space2),
                 decoration: roundedBox(ws.card, border: ws.borderStrong),
-                child: TextField(
-                  key: const Key('others field'),
-                  controller: _name,
-                  style: compactStyle(ws.text),
-                  decoration: const .collapsed(hintText: null),
+                child: Semantics(
+                  label: 'Field name',
+                  child: TextField(
+                    key: const Key('others field'),
+                    controller: _name,
+                    style: compactStyle(ws.text),
+                    decoration: const .collapsed(hintText: null),
+                  ),
                 ),
               ),
           ],

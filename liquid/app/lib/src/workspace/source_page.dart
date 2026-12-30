@@ -291,7 +291,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
                                   )
                                 : muted,
                           )
-                        : InkWell(
+                        : InkButton(
                             onTap: () => _open(target),
                             child: Text(label, maxLines: 1, style: muted),
                           ),

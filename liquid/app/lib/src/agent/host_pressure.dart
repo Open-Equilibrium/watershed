@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../workspace/confirm_danger.dart';
 import 'host_pressure_text.dart';
 import 'side_row.dart';
@@ -314,9 +315,9 @@ class const HostPressureMark({
   required final HostThread listed,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: state.hostNotices.pressures,
-    builder: (context, _, _) => switch (threadPressure(state, listed)) {
+  Widget build(BuildContext context) => WhileShown(
+    listenable: state.hostNotices.pressures,
+    builder: (context) => switch (threadPressure(state, listed)) {
       final note? => Tooltip(
         message: note,
         child: SmallIcon(LucideIcons.triangleAlert, context.ws.warning),

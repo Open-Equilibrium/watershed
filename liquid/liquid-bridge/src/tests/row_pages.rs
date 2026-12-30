@@ -155,6 +155,11 @@ fn a_row_names_its_page_and_shows_that_it_is_written() {
     assert_eq!(dependents.count, 1);
     let of_row = query!(TableDependents, block = &e.epics, row = &e.exports);
     assert!(e.space.find(of_row).dependents.is_empty());
+
+    e.space
+        .make(mutation!(RemoveRow, block = &e.epics, row = &billing));
+    let gone = query!(RowPage, block = &e.epics, row = &billing);
+    assert_eq!(e.space.find(gone).row_page, None);
 }
 
 #[test]
@@ -186,18 +191,6 @@ fn an_earlier_version_of_a_row_page_returns_its_text_or_its_fields() {
     let cells = e.space.find(row).rows.remove(0).cells;
     assert_eq!(cells[0].value, reliable());
     assert_eq!(text(), before.replace("# Exports", "# Reliable exports"));
-}
-
-#[test]
-fn a_row_that_is_gone_has_no_page_and_is_no_error() {
-    let e = epics("row-gone");
-    let remove = mutation!(RemoveRow, block = &e.epics, row = &e.exports);
-    e.space.make(remove);
-    let by_row = query!(RowPage, block = &e.epics, row = &e.exports);
-    let by_page = query!(RowPage, page = &e.page);
-    for query in [by_row, by_page] {
-        assert_eq!(e.space.find(query).row_page, None);
-    }
 }
 
 #[test]

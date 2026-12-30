@@ -25,6 +25,7 @@ fn path() -> PathBuf {
 fn store() -> Sqlite {
     Sqlite::open(&path(), &KEY).unwrap()
 }
+
 fn reopen() -> Replica {
     Replica::open(store()).unwrap()
 }

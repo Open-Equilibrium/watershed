@@ -44,11 +44,11 @@ class const Explorer({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OncePerActivation(
-    child: ValueListenableBuilder(
-      valueListenable: state.areas,
-      builder: (context, areas, _) => SliverMainAxisGroup(
+    child: WhileShown(
+      listenable: state.areas,
+      builder: (context) => SliverMainAxisGroup(
         slivers: [
-          for (final (index, area) in areas.indexed)
+          for (final (index, area) in state.areas.value.indexed)
             _Area(
               key: ValueKey(area.id),
               state: state,
@@ -56,7 +56,10 @@ class const Explorer({
               area: area,
               underRow: underRow && index == 0,
             ),
-          _Tables(state: state, underRow: underRow && areas.isEmpty),
+          _Tables(
+            state: state,
+            underRow: underRow && state.areas.value.isEmpty,
+          ),
           _Templates(state: state),
         ],
       ),
@@ -113,15 +116,11 @@ class const SidebarHeading(
                 alignment: .centerStart,
                 child: onToggle == null
                     ? label
-                    : Semantics(
-                        button: true,
+                    : TapButton(
+                        key: Key('fold $text'),
                         label: '${folded! ? 'Unfold' : 'Fold'} $text',
-                        child: GestureDetector(
-                          key: Key('fold $text'),
-                          behavior: .opaque,
-                          onTap: onToggle,
-                          child: ExcludeSemantics(child: label),
-                        ),
+                        onTap: onToggle,
+                        child: ExcludeSemantics(child: label),
                       ),
               ),
             ),
@@ -371,17 +370,15 @@ class const _RowShell({
     );
     final onOpen = this.onOpen;
     if (onOpen == null) return row;
-    return Semantics(
-      selected: selected,
-      child: OpensRow(
-        onOpen: () {
-          if (!OncePerActivation.repeats(context)) onOpen();
-        },
-        builder: (context, onTap) => InkWell(
-          onTap: onTap,
-          customBorder: sideRowShape,
-          child: selected ? SoftStart(child: row) : row,
-        ),
+    return OpensRow(
+      onOpen: () {
+        if (!OncePerActivation.repeats(context)) onOpen();
+      },
+      builder: (context, onTap) => InkButton(
+        selected: selected,
+        onTap: onTap,
+        customBorder: sideRowShape,
+        child: selected ? SoftStart(child: row) : row,
       ),
     );
   }
@@ -745,9 +742,10 @@ class _AreaState() extends State<_Area> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: widget.state.folded,
-    builder: (_, folded, _) => _build(folded: folded.contains(widget.area.id)),
+  Widget build(BuildContext context) => WhileShown(
+    listenable: widget.state.folded,
+    builder: (_) =>
+        _build(folded: widget.state.folded.value.contains(widget.area.id)),
   );
 
   Widget _build({required bool folded}) {
@@ -968,20 +966,17 @@ class const _PageRow({
           SizedBox(
             width: 12,
             child: nests
-                ? Semantics(
+                ? InkButton(
+                    key: const Key('disclosure'),
                     label: expanded ? 'Collapse' : 'Expand',
-                    button: true,
-                    child: InkWell(
-                      key: const Key('disclosure'),
-                      onTap: onToggle,
-                      borderRadius: .circular(WsMetrics.radius),
-                      child: Icon(
-                        expanded
-                            ? LucideIcons.chevronDown
-                            : LucideIcons.chevronRight,
-                        size: 11,
-                        color: ws.textFaint,
-                      ),
+                    onTap: onToggle,
+                    borderRadius: .circular(WsMetrics.radius),
+                    child: Icon(
+                      expanded
+                          ? LucideIcons.chevronDown
+                          : LucideIcons.chevronRight,
+                      size: 11,
+                      color: ws.textFaint,
                     ),
                   )
                 : null,
@@ -1027,7 +1022,8 @@ class _AddInsideState() extends State<_AddInside> {
     alwaysIncludeSemantics: true,
     child: Tooltip(
       message: 'Add a Page inside',
-      child: InkWell(
+      child: InkButton(
+        label: 'Add a Page inside',
         borderRadius: .circular(WsMetrics.radius),
         onFocusChange: (focused) => setState(() => _focused = focused),
         onTap: widget.onAdd,

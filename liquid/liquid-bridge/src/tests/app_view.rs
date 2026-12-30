@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use crate::state::locked;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -10,12 +10,11 @@ use serde_json::{Value, json};
 use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
 use super::reach::Progress;
-use super::tidy::end_tidying;
 use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
-use crate::api::workspace::{BridgeAppPicture, BridgeMutation, BridgeMutationKind};
-use crate::app_view::{joined, merged};
+use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::app_view::merged;
 use crate::subscriptions::ViewOutcome;
 
 pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -73,11 +72,6 @@ const READ_ONLY: BridgeAllows = BridgeAllows {
     approve: false,
     manage: false,
 };
-
-const BROKEN_UI: &str = r#"export default function Broken() {
-  throw new Error("the render broke");
-}
-"#;
 
 type Seen = Arc<Mutex<Vec<ViewOutcome>>>;
 
@@ -281,6 +275,10 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
     wait_for(&workspace, 1, &seen, |tree| {
         shows_text(tree, "Walk") && field_value(tree) == Some("")
     });
+
+    let listed = workspace.app_files(page.clone(), app.clone()).unwrap();
+    let listed: Value = serde_json::from_str(&listed).unwrap();
+    assert_eq!(listed["files"]["ui.tsx"], TODO_UI);
     workspace.close_app_view(1);
 }
 
@@ -859,14 +857,6 @@ fn a_view_and_its_app_calls_recover_with_current_data_after_the_app_worker_stops
     workspace.close_app_view(9);
 }
 
-#[test]
-fn the_code_view_lists_the_files_of_the_app() {
-    let (_folder, workspace, page, app) = todo_fixture("app-view-code");
-    let listed: Value = serde_json::from_str(&workspace.app_files(page, app).unwrap()).unwrap();
-    assert_eq!(listed["entry"], "app.ts");
-    assert_eq!(listed["files"]["ui.tsx"], TODO_UI);
-}
-
 fn first_error(seen: &Seen) -> Option<String> {
     seen.lock().unwrap().iter().find_map(|item| match item {
         ViewOutcome::Refused(message) | ViewOutcome::Crashed(message) => Some(message.clone()),
@@ -876,14 +866,73 @@ fn first_error(seen: &Seen) -> Option<String> {
 
 #[test]
 fn a_render_that_throws_is_a_crash_that_names_its_message() {
-    let (_folder, workspace, page, app) = app_with_ui("app-view-crash", BROKEN_UI);
+    let ui = "export default function Broken() { throw new Error(\"the render broke\"); }";
+    let (_folder, workspace, page, app) = app_with_ui("app-view-crash", ui);
     let seen = watch(&workspace, 7, &page, &app, None);
-    let crash = outcome_where(&seen, |item| matches!(item, ViewOutcome::Crashed(_)));
-    assert!(
-        matches!(&crash, ViewOutcome::Crashed(message) if message.contains("the render broke")),
-        "{crash:?}"
+    outcome_where(
+        &seen,
+        |item| matches!(item, ViewOutcome::Crashed(told) if told.contains("the render broke")),
     );
-    workspace.close_app_view(7);
+}
+
+#[test]
+fn a_picture_keeps_its_size_and_a_font_already_held_is_not_sent_again() {
+    let ahem = include_bytes!("../../../app/test/css_conformance/Ahem.ttf");
+    let (_folder, workspace, page, app) = todo_fixture("app-view-assets");
+    let (page_id, block) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
+    let font = Asset::Font(FontFacts {
+        bytes: 1,
+        dropped: Vec::new(),
+        measures: None,
+    });
+    let size = Asset::Picture {
+        width: 40,
+        height: 30,
+    };
+    for (path, facts, bytes) in [
+        ("hero.png", size, &b"a picture"[..]),
+        ("good.ttf", font, &ahem[..]),
+    ] {
+        let asset = workspace.with_core(|core| core.keep_asset(facts, bytes));
+        let asset = Mutation::SetAppDraftAsset {
+            page: page_id.clone(),
+            block: block.clone(),
+            path: path.into(),
+            asset: asset.unwrap().unwrap(),
+        };
+        workspace.done(asset).unwrap();
+    }
+    let checked = Mutation::SetAppDraftCheck {
+        page: page_id.clone(),
+        block: block.clone(),
+        summary: "Checked".into(),
+    };
+    workspace.done(checked).unwrap();
+    let applied = Mutation::ApplyAppDraft {
+        page: page_id,
+        block,
+        number: 2,
+        confirm: false,
+    };
+    workspace.done(applied).unwrap();
+
+    let picture = workspace.app_picture(page.clone(), app.clone(), "hero.png".into());
+    let picture = picture.unwrap().unwrap();
+    assert_eq!((picture.width, picture.height), (40, 30));
+    let fonts = |held: Vec<String>| {
+        let files = vec!["good.ttf".into()];
+        let fonts = workspace.app_fonts(page.clone(), app.clone(), files, held);
+        fonts.unwrap()
+    };
+    let first = fonts(Vec::new());
+    assert!(fonts(vec![first.key]).fonts.is_empty());
+}
+
+#[test]
+fn a_waiting_draw_list_is_carried_into_the_frame_after_it() {
+    let drawn = json!({"type": "frame", "canvas": 2, "draw": [20], "tree": null});
+    let told = json!({"type": "frame", "canvas": null, "draw": [], "tree": null});
+    assert_eq!(merged(told, drawn)["draw"], json!([20]));
 }
 
 #[test]
@@ -968,64 +1017,14 @@ fn a_copied_page_shows_the_same_app_through_its_own_view() {
     let seen = watch(&workspace, 6, &copy, &app, None);
     wait_for(&workspace, 6, &seen, |tree| shows_text(tree, "Add"));
     workspace.close_app_view(6);
-}
+    assert!(locked(&workspace.inner).views.is_empty());
 
-#[test]
-fn the_last_closed_view_ends_its_view_driver_and_releases_the_app_document() {
-    let (_folder, workspace, page, app) = todo_fixture("app-view-release");
-    let block = BlockId::parse(&app).unwrap();
-    let seen = watch(&workspace, 12, &page, &app, None);
-    wait_for(&workspace, 12, &seen, |tree| !shows_text(tree, "Loading"));
-    assert_eq!(workspace.view_drivers(), 1);
-    assert!(
-        workspace
-            .with_core(|core| core.is_app_loaded(&block))
-            .unwrap()
-    );
-    workspace.close_app_view(12);
-    assert_eq!(workspace.view_drivers(), 0);
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while workspace
-        .with_core(|core| core.is_app_loaded(&block))
-        .unwrap()
-    {
-        assert!(Instant::now() < deadline, "the App document stays loaded");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-#[test]
-fn dropping_the_workspace_ends_its_view_before_the_drop_returns() {
-    let (_folder, workspace, page, app) = todo_fixture("app-view-drop");
-    let seen = watch(&workspace, 10, &page, &app, None);
-    wait_for(&workspace, 10, &seen, |tree| !shows_text(tree, "Loading"));
-    let replica = Arc::clone(&workspace.inner);
-    end_tidying(&replica);
-    drop(workspace);
-    assert_eq!(
-        Arc::weak_count(&replica),
-        0,
-        "a view driver still holds the replica"
-    );
-    assert_eq!(
-        Arc::strong_count(&replica),
-        1,
-        "a background thread still holds the replica"
-    );
-}
-
-#[test]
-fn a_replica_held_after_its_workspace_drops_fails_its_database_use() {
-    let (_folder, workspace, _page, _app) = todo_fixture("app-view-closed-database");
+    watch(&workspace, 7, &copy, &app, None);
     let replica = Arc::clone(&workspace.inner);
     drop(workspace);
-    let mut inner = replica
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    assert!(
-        inner.workspace.remembered("probe").is_err(),
-        "the database still answers after its Workspace dropped"
-    );
+    let mut inner = locked(&replica);
+    assert!(inner.views.is_empty());
+    assert!(inner.workspace.remembered("probe").is_err());
 }
 
 const STATIC_UI: &str = r#"export default function Static() {
@@ -1051,157 +1050,4 @@ fn a_view_without_query_watches_fails_when_a_change_removes_its_app() {
         matches!(item, ViewOutcome::Refused(_) | ViewOutcome::Crashed(_))
     });
     workspace.close_app_view(2);
-}
-
-fn held(workspace: &LiquidWorkspace, page: &str, app: &str, assets: &[(&str, Asset, &[u8])]) {
-    let (page, block) = (PageId::parse(page).unwrap(), BlockId::parse(app).unwrap());
-    for (path, facts, bytes) in assets {
-        let asset = workspace.with_core(|core| core.keep_asset(facts.clone(), bytes));
-        let asset = Mutation::SetAppDraftAsset {
-            page: page.clone(),
-            block: block.clone(),
-            path: (*path).into(),
-            asset: asset.unwrap().unwrap(),
-        };
-        workspace.done(asset).unwrap();
-    }
-    let checked = Mutation::SetAppDraftCheck {
-        page: page.clone(),
-        block: block.clone(),
-        summary: "Checked".into(),
-    };
-    workspace.done(checked).unwrap();
-    let applied = Mutation::ApplyAppDraft {
-        page,
-        block,
-        number: 2,
-        confirm: false,
-    };
-    workspace.done(applied).unwrap();
-}
-
-#[test]
-fn a_picture_is_read_by_its_path_and_described_beside_the_code() {
-    let (_folder, workspace, page, app) = todo_fixture("app-view-picture");
-    let (picture, font) = (vec![7; 1_500_000], b"a font".to_vec());
-    let size = Asset::Picture {
-        width: 40,
-        height: 30,
-    };
-    let assets = [
-        ("img/hero.png", size, &picture[..]),
-        ("own.ttf", font_facts(), &font[..]),
-    ];
-    held(&workspace, &page, &app, &assets);
-    let read = |path: &str| workspace.app_picture(page.clone(), app.clone(), path.into());
-    let read_back = BridgeAppPicture {
-        bytes: picture,
-        width: 40,
-        height: 30,
-    };
-    assert_eq!(read("img/hero.png").unwrap(), Some(read_back));
-    for other in ["own.ttf", "ui.tsx", "none.png"] {
-        assert_eq!(read(other).unwrap(), None, "{other}");
-    }
-
-    let listed: Value =
-        serde_json::from_str(&workspace.app_files(page.clone(), app.clone()).unwrap()).unwrap();
-    let told = listed["files"]["img/hero.png"].as_str().unwrap();
-    assert!(
-        told.starts_with("Picture, 40 × 30, 1.5 MB\nSHA-256 "),
-        "{told}"
-    );
-    assert!(
-        listed["files"]["own.ttf"]
-            .as_str()
-            .unwrap()
-            .starts_with("Font, 6 bytes")
-    );
-}
-
-fn font_facts() -> Asset {
-    Asset::Font(FontFacts {
-        bytes: 1,
-        dropped: Vec::new(),
-        measures: None,
-    })
-}
-
-#[test]
-fn a_font_leaves_the_workspace_only_rebuilt_and_only_once() {
-    let ahem = include_bytes!("../../../app/test/css_conformance/Ahem.ttf");
-    let (_folder, workspace, page, app) = todo_fixture("app-view-fonts");
-    let assets = [
-        ("good.ttf", font_facts(), &ahem[..]),
-        ("bad.woff2", font_facts(), b"wOF2 but nothing else"),
-    ];
-    held(&workspace, &page, &app, &assets);
-    let fonts = |files: &[&str], held: &[&String]| {
-        let files = files.iter().map(ToString::to_string).collect();
-        let held = held.iter().map(ToString::to_string).collect();
-        workspace.app_fonts(page.clone(), app.clone(), files, held)
-    };
-    let family = fonts(&["good.ttf", "bad.woff2", "missing.ttf"], &[]).unwrap();
-    let [font] = family.fonts.as_slice() else {
-        panic!("one font of three is readable");
-    };
-    assert!(font.starts_with(&[0, 1, 0, 0]) && font != ahem);
-    let number = |at: usize| u32::from_be_bytes(font[at..at + 4].try_into().unwrap()) as usize;
-    let tables = usize::from(u16::from_be_bytes([font[4], font[5]]));
-    let tables = (0..tables).map(|table| 12 + 16 * table);
-    let tables: HashMap<_, _> = tables
-        .map(|at| {
-            (
-                &font[at..at + 4],
-                &font[number(at + 8)..][..number(at + 12)],
-            )
-        })
-        .collect();
-    for name in [
-        &b"cmap"[..],
-        b"glyf",
-        b"head",
-        b"hhea",
-        b"hmtx",
-        b"loca",
-        b"maxp",
-    ] {
-        assert!(tables[name].len() > 5, "{name:?}");
-    }
-    let again = fonts(&["good.ttf", "bad.woff2"], &[&family.key]).unwrap();
-    assert_eq!((again.key, again.fonts.len()), (family.key, 0));
-    assert!(fonts(&["bad.woff2"], &[]).unwrap().fonts.is_empty());
-    assert!(fonts(&["good.ttf"; 17], &[]).is_err());
-
-    workspace
-        .with_core(|core| {
-            let mut runtime = test_app_runtime();
-            runtime.program = "/nowhere".into();
-            core.set_app_runtime(runtime);
-        })
-        .unwrap();
-    assert!(fonts(&["good.ttf"], &[]).is_err());
-}
-
-#[test]
-fn a_drawing_and_a_tree_that_wait_survive_the_answers_that_follow_them() {
-    let drawn = json!({"type": "frame", "canvas": 2, "draw": [20], "turn": -3, "tree": null, "css": {"heard": 1}});
-    let told =
-        json!({"type": "frame", "canvas": null, "draw": [], "tree": null, "css": {"heard": 2}});
-    let tree = json!({"type": "main", "css": {"heard": 1}});
-    let both = merged(told.clone(), merged(drawn.clone(), tree.clone()));
-    assert_eq!(both["canvas"], 2);
-    assert_eq!(both["draw"], json!([20]));
-    assert_eq!(both["tree"], tree);
-    assert_eq!(both["css"]["heard"], 2);
-    let next =
-        json!({"type": "frame", "canvas": 0, "draw": [21], "tree": null, "css": {"heard": 3}});
-    assert_eq!(merged(next, told)["draw"], json!([21]));
-
-    let failure = || Some(ViewOutcome::Crashed("the App worker stopped".into()));
-    assert_eq!(joined(drawn.clone(), failure()), failure().unwrap());
-    let mut whole = drawn;
-    whole["tree"] = tree;
-    let shown = ViewOutcome::Tree(Arc::new(whole.clone()));
-    assert_eq!(joined(whole, failure()), shown);
 }

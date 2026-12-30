@@ -451,7 +451,7 @@ class const _Row({
         borderRadius: .circular(WsMetrics.radius),
         side: recording ? BorderSide(color: ws.accent) : .none,
       ),
-      child: InkWell(
+      child: InkButton(
         onTap: onTap,
         canRequestFocus: onTap != null,
         borderRadius: .circular(WsMetrics.radius),

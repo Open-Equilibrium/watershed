@@ -393,50 +393,45 @@ class _ChangedItemState() extends State<_ChangedItem> {
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
-          Semantics(
-            button: true,
+          InkButton(
             expanded: _open,
-            child: InkWell(
-              borderRadius: .circular(WsMetrics.radius),
-              onTap: () => setState(() => _open = !_open),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
-                child: Row(
-                  spacing: WsMetrics.space2,
-                  children: [
-                    SmallIcon(
-                      _open
-                          ? LucideIcons.chevronDown
-                          : LucideIcons.chevronRight,
-                      ws.textMuted,
+            borderRadius: .circular(WsMetrics.radius),
+            onTap: () => setState(() => _open = !_open),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 36),
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  SmallIcon(
+                    _open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                    ws.textMuted,
+                  ),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      block.name,
+                      style: compactStyle(ws.text)
+                          .copyWith(fontWeight: WsMetrics.fwMedium),
                     ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        block.name,
-                        style: compactStyle(ws.text)
-                            .copyWith(fontWeight: WsMetrics.fwMedium),
-                      ),
+                  ),
+                  Expanded(
+                    flex: 3,
+                    child: Text(
+                      [
+                        switch (block.kind) {
+                          .instruction => 'Instruction',
+                          .skill => 'Skill',
+                          .mcpServer => 'MCP server',
+                        },
+                        widget.also.isEmpty
+                            ? state
+                            : 'also changed on ${listed(widget.also)}',
+                      ].join(' · '),
+                      textAlign: .end,
+                      style: smallStyle(ws.textMuted),
                     ),
-                    Expanded(
-                      flex: 3,
-                      child: Text(
-                        [
-                          switch (block.kind) {
-                            .instruction => 'Instruction',
-                            .skill => 'Skill',
-                            .mcpServer => 'MCP server',
-                          },
-                          widget.also.isEmpty
-                              ? state
-                              : 'also changed on ${listed(widget.also)}',
-                        ].join(' · '),
-                        textAlign: .end,
-                        style: smallStyle(ws.textMuted),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

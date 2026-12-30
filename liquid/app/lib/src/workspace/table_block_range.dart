@@ -133,9 +133,6 @@ extension _TableBlockRange on _TableBlockState {
     }
   }
 
-  void _undoable(String text, {bool wrote = true}) =>
-      _state.inform(text, undo: wrote ? () => unawaited(_state.undo()) : null);
-
   Future<void> _copyCells({bool names = false, bool cut = false}) => _work(
     cut ? 'cut the cells' : 'copy the cells',
     cut ? 'Cutting…' : 'Copying…',
@@ -244,7 +241,10 @@ extension _TableBlockRange on _TableBlockState {
       if (done?.report case final report?) {
         final BridgePasteReport(:rows, :columns, :fields, :options) = report;
         if (rows * columns > 1 || fields.isNotEmpty || options.isNotEmpty) {
-          _undoable(pastedText(report), wrote: report.applied != null);
+          _state.inform(
+            pastedText(report),
+            undo: _state.undoFor(report.applied),
+          );
         }
         await _selectWritten(
           CellRange(top, left, top + rows - 1, left + columns - 1),

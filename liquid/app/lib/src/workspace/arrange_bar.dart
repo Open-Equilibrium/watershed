@@ -19,22 +19,18 @@ class const ArrangeBar({
       valueListenable: views.narrowPreview,
       builder: (context, shown, _) {
         final on = shown == narrow;
-        return Semantics(
-          button: true,
+        return TapButton(
+          key: Key('preview $label'),
           selected: on,
-          child: GestureDetector(
-            key: Key('preview $label'),
-            behavior: .opaque,
-            onTap: () => views.narrowPreview.value = narrow,
-            child: Container(
-              height: 26,
-              padding: const .symmetric(horizontal: WsMetrics.space3),
-              alignment: .center,
-              decoration: roundedBox(on ? ws.surface : null),
-              child: Text(
-                label,
-                style: compactStyle(on ? ws.text : ws.textMuted),
-              ),
+          onTap: () => views.narrowPreview.value = narrow,
+          child: Container(
+            height: 26,
+            padding: const .symmetric(horizontal: WsMetrics.space3),
+            alignment: .center,
+            decoration: roundedBox(on ? ws.surface : null),
+            child: Text(
+              label,
+              style: compactStyle(on ? ws.text : ws.textMuted),
             ),
           ),
         );

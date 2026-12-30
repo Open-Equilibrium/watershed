@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -19,7 +20,7 @@ class const CardRow({
     final ws = context.ws;
     return Material(
       type: .transparency,
-      child: InkWell(
+      child: InkButton(
         borderRadius: .circular(WsMetrics.radius),
         hoverColor: ws.hover,
         highlightColor: Colors.transparent,

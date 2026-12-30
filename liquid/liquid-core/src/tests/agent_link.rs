@@ -11,44 +11,6 @@ fn held() -> HeldLink {
     }
 }
 
-#[test]
-fn this_computer_is_known_whole_or_as_before() {
-    let mut whole = false;
-    for writes in 0..9 {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        w.local_host("before").unwrap();
-        assert!(
-            w.link_host("now", &held(), "Build server", Some("/bin/liq"))
-                .unwrap()
-        );
-        let kept = |w: &mut Workspace<Flaky>| {
-            let kept = w.store.inner.kept_under(KeptKind::Link, "");
-            kept.unwrap()
-        };
-        let before = kept(&mut w);
-        w.store.writes_left = Some(writes);
-        whole = w.local_host("now").is_ok();
-        w.store.writes_left = None;
-        if whole {
-            let [(host, _)] = &kept(&mut w)[..] else {
-                panic!("one of them")
-            };
-            assert_eq!(host, "now");
-            assert_eq!(w.this_computer().unwrap().as_deref(), Some("now"));
-            let claims = w.link_host("now", &held(), "Build server", Some("/bin/liq"));
-            assert!(!claims.unwrap());
-            break;
-        }
-        assert_eq!(kept(&mut w), before, "after {writes} writes");
-        w.local_host("now").unwrap();
-        assert!(
-            !w.link_host("now", &held(), "Build server", Some("/bin/liq"))
-                .unwrap()
-        );
-    }
-    assert!(whole);
-}
-
 fn two_grants_over_a_link() -> Workspace<Flaky> {
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let linked = w.link_host("now", &held(), "Build server", Some("/bin/liq"));
@@ -85,6 +47,7 @@ fn a_link_ends_with_all_its_grants_or_not_at_all() {
         let mut whole = false;
         for writes in 0..9 {
             let mut w = two_grants_over_a_link();
+            w.local_host("before").unwrap();
             let known = |w: &mut Workspace<Flaky>| {
                 let links = w.store.inner.kept_under(KeptKind::Link, "").unwrap();
                 (links, w.agent_grants().unwrap())

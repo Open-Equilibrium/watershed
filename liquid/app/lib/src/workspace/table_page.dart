@@ -442,7 +442,7 @@ class const _ShownIn({
             child: Text('Shown in', style: smallStyle(ws.textFaint)),
           ),
           for (final at in shown)
-            InkWell(
+            InkButton(
               borderRadius: .circular(WsMetrics.radius),
               onTap: () => onOpen(at),
               child: Container(

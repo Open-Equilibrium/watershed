@@ -685,8 +685,10 @@ impl Thread {
         };
         match (record["origin"].as_str(), record["childThreadId"].as_str()) {
             (Some("app_owned"), Some(child)) => {
-                if !record["runId"].is_null() {
-                    let _ = self.client.dispatch(stop(&record["runId"])).await;
+                if !record["runId"].is_null()
+                    && self.client.dispatch(stop(&record["runId"])).await.is_err()
+                {
+                    eprintln!("meta: Could not stop the subagent run in its parent thread.");
                 }
                 self.client
                     .dispatch(json!({"type": "thread.stop", "threadId": child}))

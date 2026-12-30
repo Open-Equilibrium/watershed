@@ -162,32 +162,6 @@ mod tests {
 
     use super::*;
 
-    fn program(name: &str, script: &str) -> std::io::Result<(PathBuf, PathBuf)> {
-        let home = std::env::temp_dir().join(format!("liq-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&home)?;
-        let meta = home.join("meta");
-        std::fs::write(&meta, script)?;
-        std::fs::set_permissions(&meta, std::fs::Permissions::from_mode(0o755))?;
-        Ok((home, meta))
-    }
-
-    #[test]
-    fn a_meta_that_passes_a_long_request_on_slowly_is_not_silent() {
-        let slowly = concat!(
-            "#!/bin/sh\necho '{\"state\":\"open\"}'\nat=0\n",
-            "while [ $at -lt 24 ]; do dd bs=4096 count=1 of=/dev/null 2> /dev/null\n",
-            "sleep 0.1; at=$((at + 1)); done\nexec cat > /dev/null\n",
-        );
-        let (home, meta) = program("slow", slowly).unwrap();
-        let opened = called(&meta, "thread", true, Duration::from_millis(700));
-        let mut open = opened.unwrap().unwrap();
-        let started = Instant::now();
-        let long = vec![b'x'; 192 * 1024];
-        assert!(open.writer.write_all(&long).is_ok());
-        assert!(started.elapsed() > Duration::from_secs(1));
-        std::fs::remove_dir_all(&home).unwrap();
-    }
-
     #[test]
     fn a_meta_that_falls_silent_is_ended_and_leaves_no_process() {
         let home = std::env::temp_dir().join(format!("liq-silent-{}", std::process::id()));
@@ -218,6 +192,17 @@ mod tests {
             let alive = Command::new("kill").args(["-0", pid.trim()]).output();
             assert!(!alive.unwrap().status.success(), "meta still runs");
         }
+        let slowly = concat!(
+            "#!/bin/sh\necho '{\"state\":\"open\"}'\nat=0\n",
+            "while [ $at -lt 24 ]; do dd bs=4096 count=1 of=/dev/null 2> /dev/null\n",
+            "sleep 0.1; at=$((at + 1)); done\nexec cat > /dev/null\n",
+        );
+        std::fs::write(&meta, slowly).unwrap();
+        let opened = called(&meta, "thread", true, Duration::from_millis(700));
+        let mut open = opened.unwrap().unwrap();
+        let started = Instant::now();
+        assert!(open.writer.write_all(&vec![b'x'; 192 * 1024]).is_ok());
+        assert!(started.elapsed() > Duration::from_secs(1));
         std::fs::remove_dir_all(&home).unwrap();
     }
 }

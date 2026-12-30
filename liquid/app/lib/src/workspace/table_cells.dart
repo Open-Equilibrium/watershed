@@ -142,7 +142,7 @@ class const CellButton({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return InkWell(
+    return InkButton(
       borderRadius: .circular(WsMetrics.radius),
       onTap: onPressed,
       child: Container(

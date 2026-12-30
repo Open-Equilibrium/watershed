@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -123,16 +124,7 @@ class TicketKit() extends CoreKit {
       ),
     ]);
     if (layout != .table) {
-      final view = views.first;
-      change(
-        mutation(
-          .setTabLayout,
-          page: page,
-          view: view.id,
-          tab: view.tabs.first.id,
-          layout: layout,
-        ),
-      );
+      retab((tab) => copiedTab(tab, layout: layout));
       await tester.pumpAndSettle();
     }
   }

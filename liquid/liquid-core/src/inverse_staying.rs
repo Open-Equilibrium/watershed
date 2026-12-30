@@ -17,13 +17,11 @@ pub(crate) const LISTS: [&str; 3] = [LINES, ELEMENTS, TABS];
 pub(crate) struct Others(HashMap<ActorId, BTreeMap<u64, u64>>);
 
 impl Others {
-    pub(crate) fn of(doc: &mut AutoCommit, changes: &[ChangeHash]) -> Self {
+    pub(crate) fn of(changes: impl IntoIterator<Item = Change>) -> Self {
         let mut others = Self::default();
-        for hash in changes {
-            if let Some(change) = doc.get_change_by_hash(hash) {
-                let made = others.0.entry(change.actor_id().clone()).or_default();
-                made.insert(change.start_op().get(), change.max_op());
-            }
+        for change in changes {
+            let made = others.0.entry(change.actor_id().clone()).or_default();
+            made.insert(change.start_op().get(), change.max_op());
         }
         others
     }

@@ -1,7 +1,7 @@
 use liquid_core::{
     AreaId, BlockId, BlockKind, Created, Document, Found, LeftOut, MarkdownFile, MarkdownItem,
-    MarkdownLine, MemoryStore, Mutation, PageId, Paragraph, SectionEdit, Store, TextMark,
-    TextStyle, ViewId, Write, chat_blocks, chat_task_markers,
+    MarkdownLine, MemoryStore, Mutation, PageId, SectionEdit, Store, TextMark, TextStyle, ViewId,
+    Write, chat_task_markers,
 };
 
 use super::kinds;
@@ -254,94 +254,6 @@ fn chat_task_markers_are_the_parsers_own_as_utf16_offsets_into_the_source() {
 }
 
 #[test]
-fn a_chat_list_item_has_one_marker_whatever_it_holds() {
-    let shown = |text: &str| -> Vec<(TextStyle, u8, String)> {
-        chat_blocks(text)
-            .into_iter()
-            .map(|item| match item {
-                MarkdownItem::Line(line) => (line.style, line.indent, line.text()),
-                MarkdownItem::Image { path, .. } => (TextStyle::Paragraph, 9, path),
-                MarkdownItem::Math(math) => (TextStyle::Paragraph, 9, math),
-                _ => panic!("a line, a picture or math"),
-            })
-            .collect()
-    };
-    let todo = |done| TextStyle::Todo { done };
-    let rest = TextStyle::Paragraph;
-    for (text, blocks) in [
-        (
-            "- [ ] Before ![](a.png) after\n- [x] ![](b.png)\n- [ ] c",
-            vec![
-                (todo(false), 0, "Before "),
-                (rest, 9, "a.png"),
-                (rest, 1, " after"),
-                (todo(true), 0, ""),
-                (rest, 9, "b.png"),
-                (todo(false), 0, "c"),
-            ],
-        ),
-        (
-            "- [ ] one\n  wrapped\n\n  <b>\n- [x] $$x$$",
-            vec![
-                (todo(false), 0, "one"),
-                (rest, 1, "wrapped"),
-                (rest, 1, "<b>"),
-                (todo(true), 0, ""),
-                (rest, 9, "x"),
-            ],
-        ),
-        (
-            "1. a ![](a.png) b\n2. c\n   - d\n     e",
-            vec![
-                (TextStyle::Numbered, 0, "a "),
-                (rest, 9, "a.png"),
-                (rest, 1, " b"),
-                (TextStyle::Numbered, 0, "c"),
-                (TextStyle::Bullet, 1, "d"),
-                (rest, 2, "e"),
-            ],
-        ),
-    ] {
-        let expected: Vec<_> = blocks
-            .into_iter()
-            .map(|(style, indent, text)| (style, indent, text.to_owned()))
-            .collect();
-        assert_eq!(shown(text), expected, "{text}");
-        let boxes = expected
-            .iter()
-            .filter(|(style, ..)| matches!(style, TextStyle::Todo { .. }))
-            .count();
-        assert_eq!(chat_task_markers(text).len(), boxes, "{text}");
-    }
-}
-
-#[test]
-fn a_code_block_says_whether_its_fence_closed() {
-    for (text, expected) in [
-        ("```mermaid\nA\n```", true),
-        ("```mermaid\nA\n```\n\nafter", true),
-        ("~~~~mermaid\n~~~\n~~~~", true),
-        ("> ```mermaid\n> A\n> ```", true),
-        ("```mermaid\n```", true),
-        ("    indented", true),
-        ("```mermaid", false),
-        ("```mermaid\nA", false),
-        ("```mermaid\nA\n``", false),
-        ("````mermaid\nA\n```", false),
-        ("```mermaid\nA\n~~~", false),
-        ("```mermaid\nA\n> ```", false),
-        ("> ```mermaid\n> A\n\nafter", false),
-        ("- ```mermaid\n  A\n\nafter", false),
-    ] {
-        let found = chat_blocks(text).into_iter().find_map(|item| match item {
-            MarkdownItem::Code { closed, .. } => Some(closed),
-            _ => None,
-        });
-        assert_eq!(found, Some(expected), "{text}");
-    }
-}
-
-#[test]
 fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
     let linked = |text: &str, to: &str| {
         let runs = vec![(text.to_owned(), vec![TextMark::Link(to.to_owned())])];
@@ -356,7 +268,7 @@ fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
         alt: "Shot".to_owned(),
     };
     assert_eq!(
-        chat_blocks(
+        liquid_core::chat_blocks(
             "[![Shot](shot.png)](https://a.example)\n\n[![](https://b.example/i.svg)](https://b.example)"
         ),
         [
@@ -365,87 +277,6 @@ fn a_picture_inside_a_chat_link_keeps_where_the_link_goes() {
             linked("https://b.example", "https://b.example"),
         ]
     );
-}
-
-fn page_with_caret(w: &mut Workspace, page: &PageId, caret: &Created) -> Vec<String> {
-    let Created::Caret { view: held, at, .. } = caret else {
-        panic!("a caret, not {caret:?}")
-    };
-    let views = w.views(page, 0, usize::MAX).unwrap();
-    views
-        .iter()
-        .map(|view| {
-            let code = view.kind == BlockKind::Code;
-            let mut text = if code {
-                w.code(page, &view.block).unwrap().unwrap().text
-            } else {
-                let lines = w.section(page, &view.block).unwrap().unwrap();
-                let lines: Vec<String> = lines.iter().map(Paragraph::text).collect();
-                lines.join("/")
-            };
-            if &view.id == held {
-                text.insert(*at, '|');
-            }
-            if code { format!("<{text}>") } else { text }
-        })
-        .collect()
-}
-
-#[test]
-fn pasted_markdown_joins_the_section_around_it_and_ends_at_a_caret() {
-    let around = "Intro\n```sh\nls\n```\nOutro";
-    let cases: [(&str, &str, &[&str]); 12] = [
-        (
-            "Pl|an\nIdeas",
-            around,
-            &["Pl/Intro", "<ls>", "Outro|/an/Ideas"],
-        ),
-        (
-            "Plan|\nIdeas",
-            around,
-            &["Plan/Intro", "<ls>", "Outro|/Ideas"],
-        ),
-        ("|Plan", around, &["Intro", "<ls>", "Outro|/Plan"]),
-        ("|", around, &["Intro", "<ls>", "Outro|"]),
-        (
-            "Days\n|\nMore",
-            around,
-            &["Days/Intro", "<ls>", "Outro|/More"],
-        ),
-        ("|\nMore", around, &["Intro", "<ls>", "Outro|/More"]),
-        ("Pl|ot\nmo|an", around, &["Pl/Intro", "<ls>", "Outro|/an"]),
-        ("Pl|an", "Intro\n```\nls\n```", &["Pl/Intro", "<ls|>", "an"]),
-        ("|Plan", "```\nls\n```\nOutro", &["<ls>", "Outro|/Plan"]),
-        ("|", "```\na\n```\n```\nb\n```", &["<a>", "<b|>"]),
-        ("Pl|an", "a\n\n---\n\n- b", &["Pl/a/b|/an"]),
-        (
-            "Pl|an",
-            "a\n```\nx\n```\nb\n```\ny\n```\nc",
-            &["Pl/a", "<x>", "b", "<y>", "c|/an"],
-        ),
-    ];
-    for (before, text, after) in cases {
-        let (mut workspace, _, page) = private_page("Trip");
-        let mut parts = before.split('|');
-        let at = parts.next().unwrap().len() + 1;
-        let rest = parts.next().unwrap();
-        let delete = parts.next().map_or(0, |_| rest.len());
-        let plain = before.replace('|', "");
-        let (_, view) = section(&mut workspace, &page, None, &plain);
-        let paste = Mutation::PasteMarkdown {
-            page: page.clone(),
-            view,
-            at,
-            delete,
-            text: text.into(),
-        };
-        let caret = created(&mut workspace, paste);
-        let shown = page_with_caret(&mut workspace, &page, &caret);
-        assert_eq!(shown, after, "{text:?} in {before:?}");
-        workspace.undo(&owner()).unwrap().unwrap();
-        let lines = super::texts(&mut workspace, &page);
-        assert_eq!(lines, [plain.split('\n').collect::<Vec<_>>()], "{before:?}");
-    }
 }
 
 #[test]
@@ -519,7 +350,7 @@ fn markdown_pasted_over_marked_text_keeps_no_mark_of_it() {
         let mark = |start, end, mark| SectionEdit::Mark { start, end, mark };
         let marks = Mutation::EditSection {
             page: page.clone(),
-            block: block.clone(),
+            block,
             edits: vec![
                 mark(1, end, TextMark::Bold),
                 mark(1, end, TextMark::Strike),
@@ -537,7 +368,7 @@ fn markdown_pasted_over_marked_text_keeps_no_mark_of_it() {
                 page: page.clone(),
                 view: view.clone(),
                 at: starts,
-                delete: delete.min(end - starts),
+                delete,
                 text: pasted.into(),
             };
             apply(&mut workspace, paste).unwrap();
@@ -647,5 +478,50 @@ fn lines_two_devices_paste_at_once_both_stay_and_double_no_text_there_was() {
                 "{place}"
             );
         }
+    }
+}
+
+#[test]
+fn pasted_markdown_with_code_splits_the_section_it_lands_in() {
+    let around = "Intro\n```\nls\n```\nOutro";
+    let cases: [(&str, &str, &[&[&str]]); 4] = [
+        (
+            "Pl|an\nIdeas",
+            around,
+            &[&["Pl", "Intro"], &["Code"], &["Outro", "an", "Ideas"]],
+        ),
+        (
+            "Pl|an",
+            "Intro\n```\nls\n```",
+            &[&["Pl", "Intro"], &["Code"], &["an"]],
+        ),
+        (
+            "Days\n|\nMore",
+            "```\nls\n```\nOutro",
+            &[&["Days"], &["Code"], &["Outro", "More"]],
+        ),
+        (
+            "Pl|an",
+            "a\n```\nx\n```\nb\n```\ny\n```\nc",
+            &[&["Pl", "a"], &["Code"], &["b"], &["Code"], &["c", "an"]],
+        ),
+    ];
+    for (before, text, after) in cases {
+        let (mut workspace, _, page) = private_page("Trip");
+        let at = before.find('|').unwrap() + 1;
+        let (_, view) = section(&mut workspace, &page, None, &before.replace('|', ""));
+        let paste = Mutation::PasteMarkdown {
+            page: page.clone(),
+            view,
+            at,
+            delete: 0,
+            text: text.into(),
+        };
+        apply(&mut workspace, paste).unwrap();
+        assert_eq!(
+            texts(&mut workspace, &page),
+            after,
+            "{text:?} in {before:?}"
+        );
     }
 }

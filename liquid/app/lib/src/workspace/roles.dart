@@ -361,14 +361,17 @@ class _RolesPaneState() extends State<RolesPane> {
                   _editing = focused;
                   if (!focused) _rename(role, _name.text);
                 },
-                child: TextField(
-                  key: const Key('role name'),
-                  controller: _name,
-                  enabled: !fixed,
-                  onSubmitted: (name) => _rename(role, name),
-                  decoration: .collapsed(
-                    hintText: untitled,
-                    hintStyle: TextStyle(color: ws.textFaint),
+                child: Semantics(
+                  label: 'Name',
+                  child: TextField(
+                    key: const Key('role name'),
+                    controller: _name,
+                    enabled: !fixed,
+                    onSubmitted: (name) => _rename(role, name),
+                    decoration: .collapsed(
+                      hintText: untitled,
+                      hintStyle: TextStyle(color: ws.textFaint),
+                    ),
                   ),
                 ),
               ),
@@ -571,7 +574,8 @@ class const _RoleRow({
       if (role.template == .canManage) 'you',
       if (assigned > 0) '$assigned',
     ].join(' · ');
-    return InkWell(
+    return InkButton(
+      selected: chosen,
       onTap: onTap,
       borderRadius: .circular(WsMetrics.radius),
       child: Container(

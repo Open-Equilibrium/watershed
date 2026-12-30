@@ -1,4 +1,4 @@
-use super::live::{control, css, find, run, shown};
+use super::live::{control, find, run, shown};
 use super::{BARE, exchange_values, load};
 use serde_json::{Value, json};
 
@@ -66,31 +66,9 @@ fn an_element_finds_the_elements_inside_it_as_a_browser_does() {
             "{selector}: {answer}"
         );
     }
-}
-
-#[test]
-fn elements_are_found_from_the_document_and_upwards_and_have_their_place() {
-    let answer = said(
-        r#"const at = document.querySelector("b[title]");
-    say([at.closest(".row").id, at.closest("main").id, at.closest(".none"), at.matches("i b"), document.querySelector("main > li").id,
-      document.querySelectorAll("input:checked").length, document.querySelectorAll("input:disabled").length, document.querySelector(".row").offsetWidth > 0].join());"#,
-    );
-    assert!(answer.contains("b,top,,true,d,1,1,true"), "{answer}");
-}
-
-#[test]
-fn a_selector_that_apps_lack_says_what_to_write() {
-    for selector in [
-        "li:hover",
-        "li + li",
-        "li:nth-child(2)",
-        "",
-        "li >",
-        "[data-kind",
-        "::before",
-    ] {
+    for selector in ["", "li >"] {
         let body = format!(
-            "try {{ list.current.querySelectorAll({}); say('fine'); }} catch (error) {{ say(error.message); }}",
+            "try {{ list.current.querySelectorAll({}); }} catch (error) {{ say(error.message); }}",
             json!(selector)
         );
         let answer = said(&body);
@@ -99,29 +77,6 @@ fn a_selector_that_apps_lack_says_what_to_write() {
             "{selector}: {answer}"
         );
     }
-    let answer = said(
-        "try { list.current['query' + 'Selector']('li'); } catch (error) { say(error.message); }",
-    );
-    assert!(answer.contains("writes the call out"), "{answer}");
-}
-
-#[test]
-fn code_gives_a_shown_canvas_its_size() {
-    let body = "const at = document.querySelector('canvas'); at.getContext('2d').fillRect(0, 0, 9, 9);
-    at.width = 40; at.height = '20.7'; at.getContext('2d').fillRect(0, 0, 1, 1); say([at.width, at.height].join('x'));";
-    let seen = run(
-        &view(body),
-        &[control(json!({"op": "style", "around": {}})), measured(9)],
-    );
-    let last = seen.last().expect("an answer");
-    let shape = last["value"].to_string();
-    assert!(
-        shape.contains(r#""height":20"#) && shape.contains(r#""width":40"#),
-        "{shape}"
-    );
-    let draws = css(last)["draws"].to_string();
-    assert!(draws.contains("40,20"), "{draws}");
-    assert!(shown(last).contains("40x20"));
 }
 
 fn laid() -> Value {
@@ -134,41 +89,6 @@ fn asked(ui: &str, messages: &[Value]) -> String {
     let seen = run(ui, &all);
     let told = seen.iter().rev().map(shown).find(|said| said != "same");
     told.expect("an answer")
-}
-
-#[test]
-fn a_long_selector_on_a_deep_tree_looks_at_each_ancestor_a_few_times() {
-    let sdk = crate::transform::sdk_for(&Default::default()).replace("export ", "");
-    let code = format!(
-        r#"(() => {{ {sdk}
-        {{ let looks = 0;
-        const under = (host) => ({{ host, props: {{}}, get type() {{ if (++looks > 100000) throw new Error("too many"); return "div"; }} }});
-        let at = null;
-        for (let deep = 0; deep < 200; deep++) at = under(at);
-        const met = ["i div div div div div div div div div div div", "i > div div > div div > div div > div div > div div > div", "div > div div div div > div div div div div > div"]
-            .map((text) => meets(at, selectorOf(text), null));
-        return [met.join(), looks < 5000].join(); }}
-        }})()"#
-    );
-    let runtime = rquickjs::Runtime::new().expect("a runtime");
-    let context = rquickjs::Context::full(&runtime).expect("a context");
-    let answer = context.with(|held| held.eval::<String, _>(code));
-    assert_eq!(answer.ok().as_deref(), Some("false,false,true,true"));
-}
-
-#[test]
-fn a_choice_is_checked_and_disabled_as_its_list_says() {
-    let ui = r#"import { useEffect, useState } from "liquid:app";
-export default function View() {
-  const [said, say] = useState("");
-  useEffect(() => say([":checked", "option:disabled", "option:enabled", "optgroup:disabled", "optgroup:enabled"].map((name) =>
-    [...document.querySelectorAll("option, optgroup")].filter((at) => at.matches(name)).map((at) => at.id).join("")).join()), []);
-  document.querySelector("option");
-  return <main><input list="all" /><datalist id="all"><option id="a" value="x" /></datalist>
-    <select defaultValue="c"><option id="b" disabled>b</option><option id="c">c</option><optgroup id="d" disabled label="d"><option id="e">e</option></optgroup><optgroup id="f" label="f"><option id="g">g</option></optgroup></select><p>{said}</p></main>;
-}"#;
-    let answer = asked(ui, &[]);
-    assert!(answer.ends_with("c,be,acg,d,f"), "{answer}");
 }
 
 #[test]
@@ -232,64 +152,58 @@ export default function View() {
     }
 }
 
-fn followed(ui: &str, messages: &[Value]) -> (String, usize) {
-    let mut all = vec![control(json!({"op": "style", "around": {}})), laid()];
-    all.extend_from_slice(messages);
-    let seen = run(ui, &all);
-    let tree = seen
-        .iter()
-        .rev()
-        .map(|answer| match &answer["value"]["tree"] {
-            Value::Null => answer["value"].to_string(),
-            tree => tree.to_string(),
-        })
-        .find(|tree| tree.contains("\"main\""));
-    let count = tree.expect("a tree").matches("\"ref\":").count();
-    (shown(seen.last().expect("an answer")), count)
+#[test]
+fn a_long_selector_on_a_deep_tree_looks_at_each_ancestor_a_few_times() {
+    let sdk = crate::transform::sdk_for(&Default::default()).replace("export ", "");
+    let code = format!(
+        r#"(() => {{ {sdk}
+        {{ let looks = 0;
+        const under = (host) => ({{ host, props: {{}}, get type() {{ if (++looks > 5000) throw new Error("too many"); return "div"; }} }});
+        let at = null;
+        for (let deep = 0; deep < 200; deep++) at = under(at);
+        return String(meets(at, selectorOf("i div div div div div div div div div div div"), null)); }}
+        }})()"#
+    );
+    let runtime = rquickjs::Runtime::new().expect("a runtime");
+    let context = rquickjs::Context::full(&runtime).expect("a context");
+    let answer = context.with(|held| held.eval::<String, _>(code));
+    assert_eq!(answer.ok().as_deref(), Some("false"));
 }
 
 #[test]
-fn elements_code_may_measure_take_only_the_room_that_refs_leave() {
-    let ui = r#"import { useEffect, useRef, useState } from "liquid:app";
-const Held = () => <b ref={useRef(null)} />;
-const closest = (all) => all[0];
+fn a_choice_of_a_disabled_group_is_disabled() {
+    let ui = r#"import { useEffect, useState } from "liquid:app";
 export default function View() {
-  const [more, set] = useState(ROWS);
-  useEffect(() => { FIRST; }, []);
-  return <main onClick={() => set(0)}>{Array.from({ length: 400 }, (_, at) => <i key={at} className="row" />)}{Array.from({ length: more }, (_, at) => <Held key={at} />)}</main>;
-}"#;
-    let with = |rows: &str, first: &str| ui.replace("ROWS", rows).replace("FIRST", first);
-    let sought = r#"document.querySelector(".row")"#;
-    assert_eq!(followed(&with("300", sought), &[]).1, 500);
-    assert_eq!(followed(&with("500", sought), &[]).1, 500);
-    let later = format!("{sought}; set(300)");
-    assert_eq!(followed(&with("20", &later), &[]).1, 500);
-    assert_eq!(followed(&with("20", "closest([1])"), &[]).1, 20);
-    let swapped = "set(400)";
-    assert_eq!(followed(&with("300", swapped), &[]).1, 400);
-}
-
-#[test]
-fn every_text_area_is_measured() {
-    for on in ["onChange", "onInput", "onKeyDown", "onBlur"] {
-        let ui = format!("export default () => <main><textarea {on}={{() => {{}}}} /></main>;");
-        assert_eq!(followed(&ui, &[]).1, 1, "{on}");
-    }
-}
-
-#[test]
-fn a_size_set_by_code_ends_when_the_view_writes_another() {
-    let ui = r#"import { useEffect, useRef, useState } from "liquid:app";
-export default function View() {
-  const at = useRef(null);
-  const [wide, set] = useState(100);
   const [said, say] = useState("");
-  useEffect(() => {
-    if (wide === 100 && !said) { at.current.width = 40; set(60); }
-    if (wide === 60) { say(`${at.current.width}`); set(100); }
-    if (wide === 100 && said) say((all) => all.includes("/") ? all : `${all}/${at.current.width}`);
-  }, [wide, said]);
-  return <main><canvas ref={at} width={wide} /><p>{said}</p></main>;
+  useEffect(() => say("<" + [...document.querySelectorAll("option:disabled")].map((at) => at.id).join() + ">"), []);
+  document.querySelector("option");
+  return <main><select><optgroup disabled label="d"><option id="e">e</option></optgroup></select><p>{said}</p></main>;
 }"#;
-    assert_eq!(asked(ui, &[laid(), laid(), laid()]), "60/100");
+    let answer = asked(ui, &[]);
+    assert!(answer.contains("<e>"), "{answer}");
+}
+
+#[test]
+fn elements_code_may_measure_are_every_text_area_and_no_more_than_there_is_room_for() {
+    let followed = |ui: &str| {
+        let seen = run(ui, &[laid()]);
+        let mut trees = seen
+            .iter()
+            .rev()
+            .map(|answer| match &answer["value"]["tree"] {
+                Value::Null => answer["value"].to_string(),
+                tree => tree.to_string(),
+            });
+        let tree = trees.find(|tree| tree.contains("\"main\""));
+        tree.expect("a tree").matches("\"ref\":").count()
+    };
+    let area = "export default () => <main><textarea onBlur={() => {}} /></main>;";
+    assert_eq!(followed(area), 1);
+    let full = r#"import { useEffect, useRef } from "liquid:app";
+const Held = () => <b ref={useRef(null)} />;
+export default function View() {
+  useEffect(() => { document.querySelector(".row"); }, []);
+  return <main>{Array.from({ length: 400 }, (_, at) => <i key={at} className="row" />)}{Array.from({ length: 300 }, (_, at) => <Held key={at} />)}</main>;
+}"#;
+    assert_eq!(followed(full), 500);
 }

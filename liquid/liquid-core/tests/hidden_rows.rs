@@ -109,23 +109,23 @@ impl Desk {
         });
         let (page, view) = (self.page.clone(), view.clone());
         let steps = [
-            Mutation::SetTabLayout {
+            Mutation::SetTab {
                 page: page.clone(),
                 view: view.clone(),
                 tab: tab.clone(),
-                layout: Layout::Board,
+                change: tab_change(|it| it.layout = Some(Layout::Board)),
             },
-            Mutation::SetTabGroup {
+            Mutation::SetTab {
                 page: page.clone(),
                 view: view.clone(),
                 tab: tab.clone(),
-                group: Some(field),
+                change: tab_change(|it| it.group = Some(Some(field))),
             },
-            Mutation::SetTabFilter {
+            Mutation::SetTab {
                 page,
                 view,
                 tab,
-                filters: filters.into_iter().collect(),
+                change: tab_change(|it| it.filters = Some(filters.into_iter().collect())),
             },
         ];
         for step in steps {

@@ -191,12 +191,9 @@ void main() {
 
   Future<void> holdFilters(WidgetTester tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    await kit.workspace.apply(
-      mutation(
-        .setTabFilter,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.single.id,
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
         filters: [
           for (final field in ['name', 'date', 'paid'])
             BridgeFilter(field: kit.id(field), matches: .notEmpty),
@@ -426,13 +423,9 @@ void main() {
     tester,
   ) async {
     await holdFilters(tester);
-    final tab = view().tabs.single;
-    kit.change(
-      mutation(
-        .setTabFilter,
-        page: kit.page,
-        view: view().id,
-        tab: tab.id,
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
         filters: [
           BridgeFilter(field: kit.id('amount'), matches: .notEmpty),
           ...tab.filters,

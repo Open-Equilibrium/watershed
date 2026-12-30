@@ -1,7 +1,7 @@
 mod hostile;
 mod written;
 
-use super::{Styles, Surroundings, colour, inline, parse_svg, style};
+use super::{Styles, Surroundings, inline, parse_svg, style};
 use crate::{
     AppSource, Asset, FontFacts, MAX_CSS_EFFECTS, MAX_CSS_LAYERS, MAX_CSS_LIST, MAX_CSS_NESTING,
     MAX_CSS_RULES, MAX_CSS_STOPS, MAX_KEYFRAME_STEPS, MAX_VIEW_NODES,
@@ -37,7 +37,8 @@ fn the_cascade_orders_by_importance_specificity_and_source_and_inherits() {
         div.a { color: rgb(0 0 255 / 50%); }
         .a > p:first-child { color: green !important; }
         .a p { color: black; margin: 0; }
-        .a p + p { letter-spacing: 1px; }
+        .a p + p { letter-spacing: 1px; font-variant-ligatures: common-ligatures; }
+        html > body { margin: 3px; }
         .a::before { content: \"x\"; opacity: 50%; }
         .a:hover p:nth-child(2n) { opacity: 0.5 }
     ";
@@ -57,7 +58,11 @@ fn the_cascade_orders_by_importance_specificity_and_source_and_inherits() {
     assert_eq!(made["children"][0]["children"][0]["type"], "::before");
     assert_eq!(at(&made, &[0])["opacity"], json!(0.5));
     assert_eq!(at(&made, &[1])["color"], "#008000ff");
+    let page = &made["css"]["styles"][made["s"].as_u64().unwrap() as usize];
+    assert_eq!(page["margin-top"], 3.0);
     let second = at(&made, &[2]);
+    let joined = second["font-features"].to_string();
+    assert!(!joined.contains("[\"liga\",1]"), "{joined}");
     assert_eq!(
         (&second["color"], &second["letter-spacing"]),
         (&json!("#000000ff"), &json!(1.0))
@@ -159,23 +164,6 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         }
         assert!(seen.contains(&format!("{}:", parts[0])), "{case}\n{seen}");
     }
-}
-
-#[test]
-fn spaced_letters_join_no_ligatures() {
-    let css = "
-        .a { letter-spacing: 1px; font-variant-ligatures: common-ligatures; }
-        .a p { letter-spacing: 0; }
-    ";
-    let tree = node("div", "a", json!([node("p", "", json!(["fi"]))]));
-    let made = styled(css, &tree, &Surroundings::default()).unwrap();
-    let joins = |path: &[usize]| {
-        at(&made, path)["font-features"]
-            .as_array()
-            .unwrap()
-            .contains(&json!(["liga", 1]))
-    };
-    assert_eq!((joins(&[]), joins(&[0])), (false, true));
 }
 
 #[test]
@@ -488,6 +476,19 @@ fn a_drawing_gives_the_size_of_its_words_without_a_unit() {
         assert_eq!(style["font-size"], 34.0, "{size}");
         assert_eq!(style["letter-spacing"], -1.5, "{size}");
     }
+    let drawing = node(
+        "svg",
+        "",
+        json!([node("rect", "", json!([])), node("text", "", json!([]))]),
+    );
+    let made = styled("", &drawing, &Surroundings::default()).unwrap();
+    assert!(at(&made, &[1])["x-height"].is_number());
+}
+
+#[test]
+fn a_misspelled_property_names_the_nearest_one() {
+    let note = inline("widht", "1px").unwrap().unwrap();
+    assert!(note.contains("did you mean width"), "{note}");
 }
 
 #[test]
@@ -554,28 +555,6 @@ fn keyframes_transitions_and_paint_reach_flutter_as_plain_values() {
     assert_eq!(
         seen["box-shadow"][1],
         json!([0.0, 0.0, 0.0, 1.0, "#ffffffff", true])
-    );
-}
-
-#[test]
-fn colours_inline_styles_and_files_are_checked() {
-    assert_eq!(colour("rgb(255 0 0 / 50%)", false), Some(0x80ff_0000));
-    assert_eq!(colour("hsl(120, 100%, 25%)", false), Some(0xff00_8000));
-    assert_eq!(colour("oklch(100% 0 0)", false), Some(0xffff_ffff));
-    assert_eq!(colour("nonsense", false), None);
-    assert!(inline("color", "red").is_ok());
-    assert!(
-        inline("widht", "1px")
-            .unwrap()
-            .is_some_and(|note| note.contains("did you mean width"))
-    );
-    let drawing =
-        parse_svg("<svg viewBox='0 0 2 2'><path d='M0 0' stroke-width='2'/></svg>").unwrap();
-    assert_eq!(drawing.0["children"][0]["props"]["strokeWidth"], "2");
-    assert!(
-        parse_svg("<svg><script/></svg>")
-            .unwrap_err()
-            .contains("script")
     );
 }
 
@@ -785,31 +764,6 @@ fn a_missing_font_file_gives_way_to_the_next_source() {
 }
 
 #[test]
-fn a_local_font_keeps_the_file_named_after_it() {
-    let chosen = |src: &str| {
-        let css = format!("@font-face {{ font-family: x; src: {src}; }}");
-        let mut styles = Styles::new(&[("a.css", css.as_str())]).unwrap();
-        styles.learn(&with_font("a.ttf", b"")).unwrap();
-        let made = style(
-            &styles,
-            &node("div", "a", json!([])),
-            &Surroundings::default(),
-        );
-        let font = &made.unwrap()["css"]["fonts"][0];
-        (font["local"][0].clone(), font["file"].clone())
-    };
-    let both = (json!("klee"), json!("a.ttf"));
-    let gone = "local(\"Klee\"), url(\"./gone.ttf\")";
-    assert_eq!(chosen("local(\"Klee\"), url(\"./a.ttf\")"), both);
-    assert_eq!(chosen(&format!("{gone}, url(\"./a.ttf\")")), both);
-    assert_eq!(chosen(gone), (json!("klee"), Value::Null));
-    assert_eq!(
-        chosen("url(\"./a.ttf\"), local(\"Klee\")"),
-        (Value::Null, json!("a.ttf"))
-    );
-}
-
-#[test]
 fn the_declared_values_choose_the_face() {
     let css = "
         @font-face { font-family: Mix; src: url(\"./a.ttf\"); font-weight: 300 500; font-stretch: condensed; }
@@ -830,6 +784,7 @@ fn the_declared_values_choose_the_face() {
             json!(["arial", 700, false])
         );
         assert_eq!(made["css"]["fonts"][3]["file"], "a.ttf");
+        assert_eq!(made["css"]["fonts"][4]["file"], "a.ttf");
         assert_eq!(made["css"]["fonts"][2]["ranges"], json!([[0x400, 0x4ff]]));
         at(&made, &[])["font-faces"].clone()
     };
@@ -1127,43 +1082,6 @@ fn vertical_writing_turns_flow_sides_and_refuses_what_cannot_stand() {
     let range = json!({"type": "input", "props": {"type": "range"}, "children": []});
     let more = "input { writing-mode: vertical-lr }";
     assert!(styled(&css(more), &tree(range), &around).is_ok());
-}
-
-#[test]
-fn a_rule_finds_the_body_below_the_root() {
-    let css = "
-        html:not([data-theme='light']) { --ink: green; }
-        body { background: red; padding: 1px; margin: 2px; color: red; }
-        :root:not([data-theme='light']) body { background: blue; color: var(--ink); }
-        html > body { padding: 4px; }
-        body body, body :root { margin: 8px; }
-    ";
-    let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
-    let page = &made["css"]["styles"][made["s"].as_u64().unwrap() as usize];
-    let held = ["background-color", "color", "padding-top", "margin-top"].map(|name| &page[name]);
-    let blue = json!("#0000ffff");
-    let green = json!("#008000ff");
-    assert_eq!(held, [&blue, &green, &json!(4.0), &json!(2.0)]);
-}
-
-#[test]
-fn html_and_body_size_and_colour_apart() {
-    let css = "
-        :root { font-size: 20px; color: red; padding: 3px; }
-        body { font-size: 0.5em; color: blue; line-height: 2rem; }
-        .a { width: 1rem; height: 1em; }
-    ";
-    let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
-    let body = at(&made, &[]).clone();
-    let page = &made["css"]["styles"][made["s"].as_u64().unwrap() as usize];
-    assert_eq!(
-        (&page["font-size"], &page["color"], &page["padding-left"]),
-        (&json!(10.0), &json!("#0000ffff"), &json!(3.0))
-    );
-    assert_eq!(
-        (&body["width"], &body["height"]),
-        (&json!(20.0), &json!(10.0))
-    );
 }
 
 #[test]

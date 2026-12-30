@@ -12,11 +12,15 @@ void main() {
     expect(system.of('understanding', ''), isEmpty);
   });
 
-  test('a flood of languages keeps the first ones working', () {
+  test('new and old languages work after a flood', () {
     system.of('hyphenation', 'en');
     for (var at = 0; at < 200; at++) {
       system.of('understanding', 'x$at');
     }
+    expect(
+      system.of('understanding', 'en-US'),
+      Platform.isMacOS ? contains(5) : isEmpty,
+    );
     expect(
       system.of('understanding', 'en'),
       Platform.isMacOS ? contains(5) : isEmpty,

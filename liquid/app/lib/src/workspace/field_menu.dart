@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../text.dart';
@@ -218,16 +219,19 @@ class _FieldMenuState() extends State<FieldMenu> {
               border: ws.focus,
               width: WsMetrics.focusWidth,
             ),
-            child: TextField(
-              key: const Key('option name'),
-              controller: _optionName,
-              selectAllOnFocus: false,
-              style: uiStyle(ws.text),
-              decoration: const .collapsed(hintText: null),
-              onSubmitted: (name) => widget.onOption(
-                option,
-                name.trim().isEmpty ? option.name : name.trim(),
-                option.color,
+            child: Semantics(
+              label: 'Name',
+              child: TextField(
+                key: const Key('option name'),
+                controller: _optionName,
+                selectAllOnFocus: false,
+                style: uiStyle(ws.text),
+                decoration: const .collapsed(hintText: null),
+                onSubmitted: (name) => widget.onOption(
+                  option,
+                  name.trim().isEmpty ? option.name : name.trim(),
+                  option.color,
+                ),
               ),
             ),
           ),
@@ -238,9 +242,10 @@ class _FieldMenuState() extends State<FieldMenu> {
               runSpacing: WsMetrics.space2,
               children: [
                 for (final (at, tone) in _tones(ws).indexed)
-                  GestureDetector(
+                  TapButton(
                     key: Key('option color $at'),
-                    behavior: .opaque,
+                    label: 'Color ${at + 1}',
+                    selected: at == option.color,
                     onTap: () => widget.onOption(
                       option,
                       _optionName.text.trim().isEmpty
@@ -319,19 +324,22 @@ class _FieldMenuState() extends State<FieldMenu> {
             border: ws.focus,
             width: WsMetrics.focusWidth,
           ),
-          child: TextField(
-            controller: widget.name,
-            focusNode: _focus,
-            selectAllOnFocus: false,
-            style: uiStyle(ws.text),
-            decoration: const .collapsed(hintText: null),
+          child: Semantics(
+            label: 'Name',
+            child: TextField(
+              controller: widget.name,
+              focusNode: _focus,
+              selectAllOnFocus: false,
+              style: uiStyle(ws.text),
+              decoration: const .collapsed(hintText: null),
+            ),
           ),
         ),
       ),
       MenuWidget(
-        GestureDetector(
+        TapButton(
           key: const Key('field kind'),
-          behavior: .opaque,
+          expanded: _open == .kind,
           onTap: choices.contains(shown) ? () => _toggle(.kind) : null,
           child: _kindRow(context, shown),
         ),

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
@@ -225,7 +226,9 @@ void _onThePage() {
     expect(kit.applied(.removeRow).single.row, kit.id('t1'));
     expect(kit.workspace.rowPages.gone(page), isTrue);
     expectOne(find.textContaining('Deleted “CSV export breaks” with its Page'));
+    final later = kit.change(mutation(.addRow, block: kit.epics)).row;
     await tap(tester, find.byKey(const Key('status undo')));
+    expect(kit.core.rowsOf(kit.epics).map((row) => row.id), contains(later));
     expect(kit.core.rowsOf(kit.tickets), hasLength(2));
     expect(kit.core.textsOf(kit.pageOf('t1')), ['Steps to see it']);
 
@@ -357,16 +360,7 @@ void _cards() {
       layout: .calendar,
       written: {'t1': 'Steps to see it'},
     );
-    final view = kit.views.first;
-    await kit.workspace.apply(
-      mutation(
-        .setTabDate,
-        page: kit.page,
-        view: view.id,
-        tab: view.tabs.first.id,
-        field: kit.id('due'),
-      ),
-    );
+    kit.retab((tab) => copiedTab(tab, date: (kit.id('due'),)));
     await tester.pumpAndSettle();
     expectOne(find.text('Quotes are lost'));
     expectOne(rowPageMark);
@@ -473,13 +467,18 @@ void _elsewhere() {
       mutation(.addTableView, page: page, block: kit.tickets, text: 'Own'),
     );
     final view = kit.core.viewsOf(page).single;
+    final tab = view.tabs.first;
+    final own = BridgeFilter(field: kit.id('epic'), matches: .thisRow);
     await kit.workspace.apply(
       mutation(
-        .setTabFilter,
+        .setTab,
         page: page,
         view: view.id,
-        tab: view.tabs.first.id,
-        filters: [BridgeFilter(field: kit.id('epic'), matches: .thisRow)],
+        tab: tab.id,
+        tabs: [
+          tab,
+          copiedTab(tab, filters: [own]),
+        ],
       ),
     );
     await tester.pumpAndSettle();

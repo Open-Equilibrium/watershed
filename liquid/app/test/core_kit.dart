@@ -528,6 +528,20 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     return ids;
   }
 
+  BridgeApplied retab(BridgeTab Function(BridgeTab now) edit) {
+    final view = views.firstWhere((view) => view.kind == .database);
+    final tab = view.tabs.first;
+    return change(
+      mutation(
+        .setTab,
+        page: page,
+        view: view.id,
+        tab: tab.id,
+        tabs: [tab, edit(tab)],
+      ),
+    );
+  }
+
   Iterable<BridgeMutation> applied(BridgeMutationKind kind) =>
       core.applied.where((applied) => applied.kind == kind);
 

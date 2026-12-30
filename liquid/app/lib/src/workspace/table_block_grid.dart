@@ -19,21 +19,17 @@ class const _NewRow({required final VoidCallback onTap})
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: .opaque,
-        onTap: onTap,
-        child: Container(
-          height: WsMetrics.rowTable,
-          padding: const .symmetric(horizontal: 10),
-          child: Row(
-            children: [
-              Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
-              const SizedBox(width: WsMetrics.space2),
-              Text('New', style: compactStyle(ws.textFaint)),
-            ],
-          ),
+    return TapButton(
+      onTap: onTap,
+      child: Container(
+        height: WsMetrics.rowTable,
+        padding: const .symmetric(horizontal: 10),
+        child: Row(
+          children: [
+            Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+            const SizedBox(width: WsMetrics.space2),
+            Text('New', style: compactStyle(ws.textFaint)),
+          ],
         ),
       ),
     );
@@ -45,21 +41,17 @@ class const _ColumnMenuButton({
   required final VoidCallback onTap,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
+  Widget build(BuildContext context) => TapButton(
+    key: const Key('column menu'),
     label: 'Column menu',
-    child: GestureDetector(
-      key: const Key('column menu'),
-      behavior: .opaque,
-      onTap: onTap,
-      child: SizedBox(
-        width: 18,
-        height: 24,
-        child: Icon(
-          LucideIcons.chevronDown,
-          size: 12,
-          color: shown ? context.ws.textMuted : const Color(0x00000000),
-        ),
+    onTap: onTap,
+    child: SizedBox(
+      width: 18,
+      height: 24,
+      child: Icon(
+        LucideIcons.chevronDown,
+        size: 12,
+        color: shown ? context.ws.textMuted : const Color(0x00000000),
       ),
     ),
   );
@@ -68,15 +60,39 @@ class const _ColumnMenuButton({
 const _rowSeam = 3.0;
 
 extension _TableBlockGrid on _TableBlockState {
-  void _setTotal(BridgeField field, BridgeTotal? total) =>
-      _setQuery(_tabWrite(.setTabTotal, field: field.id, total: total));
+  BridgeMutation _totalled(String field, BridgeFieldTotal? total) {
+    BridgeTab holding(BridgeFieldTotal? own) => copiedTab(
+      _tab,
+      totals: [
+        for (final kept in _tab.totals)
+          if (kept.field != field) kept,
+        ?own,
+      ],
+    );
+    final ended = BridgeFieldTotal(field: field, total: .count);
+    return _tabWrite(
+      .setTab,
+      tabs: [holding(total == null ? ended : null), holding(total)],
+    );
+  }
+
+  void _setTotal(BridgeField field, BridgeTotal? total) => _setQuery(
+    _totalled(
+      field.id,
+      total == null ? null : BridgeFieldTotal(field: field.id, total: total),
+    ),
+  );
 
   Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
-    _tabWrite(
-      .setTabTotal,
-      field: field.id,
-      total: formula.isEmpty ? null : .formula,
-      text: formula,
+    _totalled(
+      field.id,
+      formula.isEmpty
+          ? null
+          : BridgeFieldTotal(
+              field: field.id,
+              total: .formula,
+              formula: formula,
+            ),
     ),
   );
 
@@ -174,6 +190,7 @@ extension _TableBlockGrid on _TableBlockState {
       return _totalFormula(field, () => _update(() => _formulaTotal = null));
     }
     return AnchoredMenu(
+      opener: true,
       controller: menu,
       onTapOutside: (_) => menu.hide(),
       menu: (_) => TotalMenu(
@@ -189,9 +206,9 @@ extension _TableBlockGrid on _TableBlockState {
           }
         },
       ),
-      child: GestureDetector(
+      child: TapButton(
         key: ValueKey('total ${field.id}'),
-        behavior: .opaque,
+        label: 'Total of ${titled(field.name)}',
         onTap: () => _update(menu.toggle),
         child: Align(
           alignment: .centerRight,
@@ -367,6 +384,9 @@ extension _TableBlockGrid on _TableBlockState {
       void Function(int index)? onHold,
       Widget Function(int index, Widget cell)? over,
       Key? Function(int index)? keyOf,
+      String Function(int index)? named,
+      bool Function(int index)? checks,
+      bool Function(int index)? chosen,
       bool Function(int index)? editing,
       bool Function(int index)? picking,
       bool Function(int index)? menu,
@@ -401,8 +421,11 @@ extension _TableBlockGrid on _TableBlockState {
             child: cell(index),
           );
           if (onTap == null) return box;
-          final tapped = GestureDetector(
-            behavior: .opaque,
+          final tapped = TapButton(
+            excludeFromSemantics: index >= fields.length,
+            button: !(checks?.call(index) ?? false),
+            label: named?.call(index),
+            selected: chosen?.call(index),
             onTap: () => onTap(index),
             onSecondaryTap: onMenu == null ? null : () => onMenu(index),
             onSecondaryTapUp: onCellMenu == null
@@ -542,6 +565,10 @@ extension _TableBlockGrid on _TableBlockState {
                                         ? LucideIcons.arrowDown
                                         : LucideIcons.arrowUp,
                                     key: const Key('column sorted'),
+                                    semanticLabel: sortDirection(
+                                      fields[index],
+                                      sort,
+                                    ),
                                     size: 12,
                                     color: ws.accent,
                                   ),
@@ -683,6 +710,14 @@ extension _TableBlockGrid on _TableBlockState {
                               row == null || index == fields.length
                               ? null
                               : ValueKey('cell $key ${fields[index].id}'),
+                          named: (index) => index < fields.length
+                              ? titled(fields[index].name)
+                              : '',
+                          checks: (index) =>
+                              index < fields.length &&
+                              fields[index].kind == .checkbox,
+                          chosen: (index) =>
+                              _cells.selected == (rowIndex, index),
                           fill: (index) => absent(index) ? ws.recess : null,
                           explained: (index) =>
                               row != null &&

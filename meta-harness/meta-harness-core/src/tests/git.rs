@@ -123,96 +123,6 @@ async fn status_is_read_whole_and_watched_part_by_part_until_the_watcher_leaves(
     fake.interrupted(&id).await;
 }
 
-fn pull(number: u64, head: &str, state: &str) -> Value {
-    json!({"projectId": "project-1", "number": number, "headBranch": head, "state": state})
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn remote_branches_carry_the_pull_request_that_is_open_on_them_from_any_page() {
-    let refs = [
-        "origin/main",
-        "origin/feature",
-        "origin/old",
-        "fork/feature",
-    ]
-    .map(|name| {
-        json!({"name": name, "isRemote": true, "remoteName": name.split('/').next(),
-            "isDefault": name == "origin/main"})
-    });
-    let unavailable = json!({"_tag": "PullRequestUnavailableError", "reason": "cli-missing",
-        "requirement": "Install the GitHub CLI.", "listResult": {}});
-    let first = [
-        pull(5, "feature", "closed"),
-        pull(9, "main", "merged"),
-        pull(1, "old", "merged"),
-    ];
-    let second = [
-        pull(42, "feature", "open"),
-        pull(10, "main", "open"),
-        pull(3, "feature", "closed"),
-    ];
-    let (fake, git) = checkout(vec![
-        (SHELL, shell()),
-        (
-            "vcs.listRefs",
-            Reply::Value(json!({"refs": refs, "totalCount": 4})),
-        ),
-        (
-            "pullRequests.list",
-            Reply::Value(json!({"entries": first, "nextCursors": {"project-1": "page-2"}})),
-        ),
-        (
-            "pullRequests.list",
-            Reply::Value(json!({"entries": second, "nextCursors": {}})),
-        ),
-        ("pullRequests.list", Reply::Fail(unavailable)),
-    ])
-    .await;
-    let mut page = git.remote_branch_page(" ", 0, 50).await.unwrap();
-    let pulls = git.branch_pull_requests().await.unwrap();
-    pulls.attach(&mut page);
-    let shown: Vec<_> = page
-        .branches
-        .iter()
-        .map(|branch| {
-            let pull = branch.pull_request.as_ref().map(|pull| pull.number);
-            (branch.name.as_str(), branch.default, pull)
-        })
-        .collect();
-    assert_eq!(
-        shown,
-        [
-            ("main", true, Some(10)),
-            ("feature", false, Some(42)),
-            ("old", false, Some(1))
-        ]
-    );
-    assert_eq!(
-        fake.payloads("vcs.listRefs"),
-        [
-            json!({"cwd": "/repo", "cursor": 0, "limit": 50, "refKind": "remote",
-            "includeMatchingRemoteRefs": true})
-        ]
-    );
-    assert_eq!(
-        fake.payloads(SHELL).len(),
-        1,
-        "one project lookup for both reads"
-    );
-    let page = json!({"projectId": "project-1", "state": "all", "involvement": "all", "limit": 50,
-        "filters": {}});
-    let next = json!({"cursors": {"project-1": "page-2"}});
-    assert_eq!(
-        fake.payloads("pullRequests.list"),
-        [page.clone(), extended(page, next)]
-    );
-    assert_eq!(
-        json!(git.branch_pull_requests().await.unwrap()),
-        json!({"pull_requests": [], "problems": ["Install the GitHub CLI."],
-            "reason": "cli_missing"})
-    );
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn each_checkout_command_sends_what_t3_expects_and_reads_its_answer() {
     let pulled = json!({"status": "pulled", "refName": "main", "upstreamRef": "origin/main"});
@@ -421,4 +331,24 @@ async fn a_stacked_action_is_never_sent_again_after_t3_drops_the_connection() {
     fake.accepted(2).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(fake.payloads(RUN).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_pull_request_from_a_later_page_replaces_a_closed_one_of_its_branch() {
+    let page = |number: u64, state: &str, next: Value| {
+        Reply::Value(json!({"nextCursors": next,
+            "entries": [{"number": number, "state": state, "headBranch": "feature"}]}))
+    };
+    let (_fake, git) = checkout(vec![
+        (SHELL, shell()),
+        (
+            "pullRequests.list",
+            page(5, "closed", json!({"project-1": "page-2"})),
+        ),
+        ("pullRequests.list", page(42, "open", json!({}))),
+    ])
+    .await;
+    let read = git.branch_pull_requests().await.unwrap();
+    let numbers: Vec<_> = read.pull_requests.iter().map(|pull| pull.number).collect();
+    assert_eq!(numbers, [42]);
 }

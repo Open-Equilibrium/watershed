@@ -57,10 +57,7 @@ impl Served {
     }
 
     fn send(&self, line: &[u8]) -> Response {
-        let mut stream = UnixStream::connect(&self.path).unwrap();
-        let _ = stream.write_all(line);
-        let _ = stream.write_all(b"\n");
-        read(stream)
+        say(UnixStream::connect(&self.path).unwrap(), line)
     }
 
     fn status(&self, thread: &str) -> Result<Value, Failure> {
@@ -105,6 +102,12 @@ impl Served {
     }
 }
 
+fn say(mut stream: UnixStream, line: &[u8]) -> Response {
+    let _ = stream.write_all(line);
+    let _ = stream.write_all(b"\n");
+    read(stream)
+}
+
 fn read(stream: UnixStream) -> Response {
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).unwrap();
@@ -123,12 +126,11 @@ fn requests_clients_and_answers_over_their_cap_are_refused_naming_it() {
         let error = answer.error.unwrap();
         assert_eq!((&*error.code, error.limit), (code, Some(limit as u64)));
     };
-    let oversize = served.send(&vec![b'x'; MAX_REQUEST_BYTES + 1]);
-    refused(oversize, "too_large", MAX_REQUEST_BYTES);
     let connect = |_| UnixStream::connect(&served.path).unwrap();
-    let idle: Vec<_> = (0..MAX_CLIENTS).map(connect).collect();
+    let mut idle: Vec<_> = (0..MAX_CLIENTS).map(connect).collect();
     refused(served.send(b"{}"), "busy", MAX_CLIENTS);
-    drop(idle);
+    let oversize = say(idle.pop().unwrap(), &vec![b'x'; MAX_REQUEST_BYTES + 1]);
+    refused(oversize, "too_large", MAX_REQUEST_BYTES);
     let (near, far) = UnixStream::pair().unwrap();
     answer(&mut &near, &Ok(json!("x".repeat(MAX_RESPONSE_BYTES)))).unwrap();
     refused(read(far), "too_large", MAX_RESPONSE_BYTES);

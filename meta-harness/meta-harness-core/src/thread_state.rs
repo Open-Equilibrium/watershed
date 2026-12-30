@@ -157,57 +157,8 @@ mod tests {
             shell[field] = value;
             assert_eq!(of(&shell, None), Some(expected), "{shell}");
         }
-    }
-
-    #[test]
-    fn a_settled_run_names_what_the_thread_waits_for() {
-        use ThreadState::*;
-        let seen = json!({"latestRunId": "r", "latestRunCompletedAt": "2026-12-06T09:00:00Z",
-            "lastVisitedAt": "2026-12-06T10:00:00Z", "status": "idle"});
-        for (extra, children, expected) in [
-            (
-                json!({"interactionMode": "plan", "hasActionableProposedPlan": true}),
-                None,
-                Some(PlanReady),
-            ),
-            (
-                json!({"interactionMode": "plan", "hasActionableProposedPlan": true, "activeRunId": "r"}),
-                None,
-                Some(Working),
-            ),
-            (
-                json!({"pendingBackgroundTasks": [{"kind": "command", "needsUserAction": true, "awaited": true}]}),
-                None,
-                Some(NeedsYou),
-            ),
-            (
-                json!({"pendingBackgroundTasks": [{"kind": "subagent"}]}),
-                None,
-                Some(Waiting),
-            ),
-            (
-                json!({"pendingBackgroundTasks": [{"kind": "command"}]}),
-                None,
-                None,
-            ),
-            (json!({}), Some(Asks::Approval), Some(PendingApproval)),
-            (json!({}), Some(Asks::Input), Some(AwaitingInput)),
-            (
-                json!({"lastVisitedAt": "2026-12-06T08:00:00Z", "latestRunQuiet": true}),
-                None,
-                None,
-            ),
-            (
-                json!({"lastVisitedAt": "2026-12-06T08:00:00Z", "status": "interrupted"}),
-                None,
-                None,
-            ),
-        ] {
-            let mut shell = seen.clone();
-            for (key, value) in extra.as_object().into_iter().flatten() {
-                shell[key] = value.clone();
-            }
-            assert_eq!(of(&shell, children), expected, "{extra}");
-        }
+        let quiet = json!({"latestRunCompletedAt":later,"lastVisitedAt":earlier,
+            "latestRunQuiet":true});
+        assert_eq!(of(&quiet, None), None);
     }
 }

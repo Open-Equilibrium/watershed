@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
@@ -437,10 +438,9 @@ void main() {
 
   Future<void> onTab(
     WidgetTester tester,
-    BridgeMutation Function(String view, String tab) change,
+    BridgeTab Function(BridgeTab now) edit,
   ) async {
-    final view = kit.views.first;
-    await kit.workspace.apply(change(view.id, view.tabs.first.id));
+    kit.retab(edit);
     await tester.pumpAndSettle();
   }
 
@@ -458,11 +458,8 @@ void main() {
     await show(tester);
     await onTab(
       tester,
-      (view, tab) => mutation(
-        .setTabFilter,
-        page: kit.page,
-        view: view,
-        tab: tab,
+      (tab) => copiedTab(
+        tab,
         filters: [
           BridgeFilter(
             field: kit.id('customer'),
@@ -474,11 +471,8 @@ void main() {
     );
     await onTab(
       tester,
-      (view, tab) => mutation(
-        .setTabSort,
-        page: kit.page,
-        view: view,
-        tab: tab,
+      (tab) => copiedTab(
+        tab,
         sorts: [BridgeSort(field: kit.id('customer'), descending: true)],
       ),
     );
@@ -496,16 +490,7 @@ void main() {
 
   testWidgets('a range goes over the lines of groups', (tester) async {
     await show(tester);
-    await onTab(
-      tester,
-      (view, tab) => mutation(
-        .setTabGroup,
-        page: kit.page,
-        view: view,
-        tab: tab,
-        field: kit.id('customer'),
-      ),
-    );
+    await onTab(tester, (tab) => copiedTab(tab, group: (kit.id('customer'),)));
     await drag(tester, at(tester, 1, 1), at(tester, 5, 1));
     expect(status(tester), '3 cells · Sum 60 · Average 20');
     await command(tester, .keyD);

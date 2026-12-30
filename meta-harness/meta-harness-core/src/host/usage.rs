@@ -40,6 +40,8 @@ pub struct UsageSummary {
     pub sources: Vec<UsageSource>,
     pub pricing_source: Option<String>,
     pub priced_at_ms: Option<u64>,
+    #[serde(default)]
+    pub prices_stale: bool,
     pub chatgpt_sharing: bool,
     pub access_requests: Vec<UsageAccessRequest>,
     pub access_problem: Option<String>,
@@ -361,9 +363,11 @@ pub(crate) async fn read(
     period: &UsagePeriod,
     how: UsageRead,
 ) -> Result<UsageSummary, String> {
-    if how == UsageRead::Refresh {
-        let _ = client.call("server.refreshUsageRates", json!({})).await;
-    }
+    let failed = how == UsageRead::Refresh
+        && client
+            .call("server.refreshUsageRates", json!({}))
+            .await
+            .is_err();
     let bounds = match (&period.since_time, &period.until_time) {
         (Some(since), Some(until)) => Some((since, until)),
         (None, None) => None,
@@ -394,6 +398,7 @@ pub(crate) async fn read(
     }
     let reply = client.call("server.getUsageSummary", input).await?;
     let mut summary = summary(&reply);
+    summary.prices_stale |= failed;
     if each(&reply["accessRequests"]).next().is_some() {
         match client.call("server.getConfig", json!({})).await {
             Ok(live) => {
@@ -643,6 +648,7 @@ fn summary(reply: &Value) -> UsageSummary {
         sources,
         pricing_source: trimmed(&pricing["source"]),
         priced_at_ms: millis(&pricing["fetchedAt"]),
+        prices_stale: pricing["status"] == "cached",
         chatgpt_sharing: false,
         access_requests: Vec::new(),
         access_problem: None,

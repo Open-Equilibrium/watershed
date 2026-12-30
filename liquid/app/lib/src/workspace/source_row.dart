@@ -28,20 +28,17 @@ class const _SourceRow({
         SizedBox(
           width: 12,
           child: folder
-              ? Semantics(
+              ? InkButton(
+                  key: const Key('source disclosure'),
                   label: expanded ? 'Collapse' : 'Expand',
-                  button: true,
-                  child: InkWell(
-                    key: const Key('source disclosure'),
-                    onTap: onToggle,
-                    borderRadius: .circular(WsMetrics.radius),
-                    child: Icon(
-                      expanded
-                          ? LucideIcons.chevronDown
-                          : LucideIcons.chevronRight,
-                      size: 11,
-                      color: ws.textFaint,
-                    ),
+                  onTap: onToggle,
+                  borderRadius: .circular(WsMetrics.radius),
+                  child: Icon(
+                    expanded
+                        ? LucideIcons.chevronDown
+                        : LucideIcons.chevronRight,
+                    size: 11,
+                    color: ws.textFaint,
                   ),
                 )
               : null,

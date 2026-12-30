@@ -947,23 +947,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetDrawingStyle { page: on, .. }
                 | Mutation::EditDrawing { page: on, .. }
                 | Mutation::AddTab { page: on, .. }
-                | Mutation::RenameTab { page: on, .. }
-                | Mutation::SetTabLayout { page: on, .. }
                 | Mutation::SetTab { page: on, .. }
-                | Mutation::SetTabGroup { page: on, .. }
-                | Mutation::SetTabGroupUnit { page: on, .. }
-                | Mutation::SetTabWeek { page: on, .. }
-                | Mutation::SetTabCards { page: on, .. }
-                | Mutation::SetTabDate { page: on, .. }
-                | Mutation::SetTabSort { page: on, .. }
-                | Mutation::SetTabFilter { page: on, .. }
-                | Mutation::SetTabTotal { page: on, .. }
-                | Mutation::SetTabFolded { page: on, .. }
-                | Mutation::SetTabSubGroup { page: on, .. }
-                | Mutation::SetTabSubFolded { page: on, .. }
-                | Mutation::SetTabLimit { page: on, .. }
-                | Mutation::SetTabEmptyGroups { page: on, .. }
-                | Mutation::SetTabHidden { page: on, .. }
                 | Mutation::MoveTab { page: on, .. }
                 | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }
@@ -1304,6 +1288,7 @@ impl<S: Store> Workspace<S> {
                     mutation,
                     Mutation::SetFieldKind { .. }
                         | Mutation::SetFieldAddress { .. }
+                        | Mutation::SetFieldSeveral { .. }
                         | Mutation::RemoveOption { .. }
                         | Mutation::ChangeTables { .. }
                         | Mutation::ImportTables { .. }

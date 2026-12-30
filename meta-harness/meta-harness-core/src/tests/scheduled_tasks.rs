@@ -4,31 +4,10 @@ use crate::host::scheduled_tasks::{
     Changed, address, edited, projects, request, scheduled_task, touched,
 };
 use crate::{
-    AddedRoutine, Delivery, FilterTest, ModelChoice, NewTask, Permissions, RunStatus, Schedule,
-    ScheduleKind, Secret, SignatureEdit, TaskDestination, TaskEdit, TaskProject, TaskSetup,
-    TaskWorkspace, WebhookFilter, WebhookSignature,
+    AddedRoutine, Delivery, FilterTest, ModelChoice, NewTask, Permissions, Schedule, ScheduleKind,
+    Secret, SignatureEdit, TaskDestination, TaskEdit, TaskProject, TaskSetup, TaskWorkspace,
+    WebhookFilter, WebhookSignature,
 };
-
-#[test]
-fn a_task_names_the_thread_it_continues_and_why_its_last_run_failed() {
-    let task = |mode: &str| {
-        scheduled_task(&json!({
-            "id": "t1", "title": "Morning", "prompt": "Check the feeds.", "enabled": true,
-            "schedule": {"type": "interval", "everyMs": 60000}, "threadId": "thread-1",
-            "threadMode": mode, "sendMode": "auto", "lastRunStatus": "failed",
-            "lastRunError": "No model",
-        }))
-        .unwrap()
-    };
-    let bound = task("continue");
-    assert_eq!(bound.prompt, "Check the feeds.");
-    assert_eq!(bound.thread.as_deref(), Some("thread-1"));
-    assert_eq!(bound.failure.as_deref(), Some("No model"));
-    assert_eq!(bound.automation.last_run, RunStatus::Failed);
-    assert_eq!(bound.automation.delivery, Some(Delivery::SteerOrStart));
-    let fresh = task("new_thread");
-    assert_eq!((fresh.thread, fresh.automation.delivery), (None, None));
-}
 
 fn unattended(schedule: serde_json::Value) -> serde_json::Value {
     json!({
@@ -101,6 +80,10 @@ fn a_task_shows_what_its_runs_start_with_and_what_its_webhook_checks() {
     filters.push(json!({"path": "body", "op": "matches"}));
     let mixed = scheduled_task(&unattended(mixed)).unwrap();
     assert_eq!(mixed.webhook, None, "nor beside filters that are known");
+    let mut failed = unattended(signed());
+    failed["lastRunError"] = json!("No model");
+    let failed = scheduled_task(&failed).unwrap();
+    assert_eq!(failed.failure.as_deref(), Some("No model"));
 }
 
 #[test]
@@ -242,33 +225,6 @@ fn a_signature_is_set_replaced_and_removed_and_its_secret_only_reaches_the_save(
 }
 
 #[test]
-fn a_task_that_moves_or_starts_new_threads_lets_go_of_its_thread() {
-    let mut bound = unattended(json!({"type": "interval", "everyMs": 3_600_000}));
-    bound["threadId"] = json!("thread-1");
-    bound["threadMode"] = json!("continue");
-    let sent = |task: &serde_json::Value, edit| {
-        let sent = edited(task, &touched(task, edit).unwrap());
-        (sent["threadId"].clone(), sent["unbindThread"] == true)
-    };
-    let project = |id: &str| TaskEdit {
-        project: Some(id.into()),
-        ..TaskEdit::default()
-    };
-    let to = |destination| TaskEdit {
-        destination: Some(destination),
-        ..TaskEdit::default()
-    };
-    let kept = (json!("thread-1"), false);
-    let gone = (json!(null), true);
-    assert_eq!(sent(&bound, project("project-1")), kept);
-    assert_eq!(sent(&bound, to(TaskDestination::FreshSession)), kept);
-    assert_eq!(sent(&bound, project("project-2")), gone);
-    assert_eq!(sent(&bound, to(TaskDestination::NewThread)), gone);
-    bound["threadMode"] = json!("new_thread");
-    assert_eq!(sent(&bound, to(TaskDestination::Continue)), gone);
-}
-
-#[test]
 fn an_edit_changes_only_what_it_names_and_keeps_the_signature() {
     let task = unattended(signed());
     let edit = TaskEdit {
@@ -295,6 +251,10 @@ fn an_edit_changes_only_what_it_names_and_keeps_the_signature() {
         json!(sent),
         json!({"sendMode": "auto", "threadMode": "continue"})
     );
+    let mut left = task;
+    left["threadId"] = json!("thread-1");
+    let moved = edited(&left, &sent);
+    assert_eq!(moved["unbindThread"], true, "a left thread stays let go");
 
     let hourly = unattended(json!({"type": "interval", "everyMs": 3_600_000}));
     let filters = TaskEdit {

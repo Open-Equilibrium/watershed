@@ -91,28 +91,6 @@ fn scrolling_a_sorted_table_sorts_its_rows_once() {
     assert_eq!((&shown[0].id, after), (&first, [count, count]));
 }
 
-#[test]
-fn a_search_by_an_option_ends_with_its_name() {
-    let mut tasks = tasks();
-    let labels = tasks.label_rows();
-    let (table, workspace) = (tasks.tasks.clone(), &mut tasks.workspace);
-    let home = RowQuery {
-        search: Some("home".into()),
-        ..every_row()
-    };
-    assert!(workspace.rows(&table, &home).unwrap().count > 0);
-    let database = workspace.database(&table).unwrap().unwrap();
-    let rename = Mutation::SetOption {
-        block: table.clone(),
-        option: database.field(&labels).unwrap().options[0].id.clone(),
-        field: labels,
-        name: "Garden".into(),
-        color: 0,
-    };
-    apply(workspace, rename).unwrap();
-    assert_eq!(workspace.rows(&table, &home).unwrap().count, 0);
-}
-
 fn shown(row: &Row, field: &FieldId) -> Option<Cell> {
     match row.computed(field) {
         Some(value) => value_cell(value),
@@ -620,4 +598,26 @@ fn a_table_read_after_undo_merge_or_purge_stands_as_sorted_anew() {
             wander.step();
         }
     }
+}
+
+#[test]
+fn a_search_by_an_option_follows_its_new_name() {
+    let mut tasks = tasks();
+    let labels = tasks.label_rows();
+    let (table, workspace) = (tasks.tasks.clone(), &mut tasks.workspace);
+    let home = RowQuery {
+        search: Some("home".into()),
+        ..every_row()
+    };
+    assert!(workspace.rows(&table, &home).unwrap().count > 0);
+    let database = workspace.database(&table).unwrap().unwrap();
+    let rename = Mutation::SetOption {
+        block: table.clone(),
+        option: database.field(&labels).unwrap().options[0].id.clone(),
+        field: labels,
+        name: "Garden".into(),
+        color: 0,
+    };
+    apply(workspace, rename).unwrap();
+    assert_eq!(workspace.rows(&table, &home).unwrap().count, 0);
 }

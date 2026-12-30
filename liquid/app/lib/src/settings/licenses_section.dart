@@ -58,25 +58,22 @@ class _LicensesSectionState() extends State<LicensesSection> {
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        Semantics(
-          button: true,
+        InkButton(
           expanded: open,
-          child: InkWell(
-            borderRadius: .circular(WsMetrics.radius),
-            onTap: () => setState(() => _open = open ? null : name),
-            child: Padding(
-              padding: const .all(WsMetrics.space2),
-              child: Row(
-                spacing: WsMetrics.space2,
-                children: [
-                  Icon(
-                    open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                    size: 14,
-                    color: ws.textMuted,
-                  ),
-                  Expanded(child: Text(name)),
-                ],
-              ),
+          borderRadius: .circular(WsMetrics.radius),
+          onTap: () => setState(() => _open = open ? null : name),
+          child: Padding(
+            padding: const .all(WsMetrics.space2),
+            child: Row(
+              spacing: WsMetrics.space2,
+              children: [
+                Icon(
+                  open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                  size: 14,
+                  color: ws.textMuted,
+                ),
+                Expanded(child: Text(name)),
+              ],
             ),
           ),
         ),

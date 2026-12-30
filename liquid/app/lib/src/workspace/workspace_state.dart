@@ -95,15 +95,11 @@ BridgeMutation mutation(
   String? option,
   BridgeNumberFormat? format,
   BridgeAddressKind? address,
-  BridgeGroupUnit? groupUnit,
-  List<String>? cardFields,
   BridgeFieldKind? fieldKind,
   String? link,
   int color = 0,
   BridgeCell? cell,
   BridgeCell? from,
-  List<BridgeSort> sorts = const [],
-  List<BridgeFilter> filters = const [],
   String? tab,
   BridgeTile? tile,
   String? lastView,
@@ -115,7 +111,6 @@ BridgeMutation mutation(
   BridgeDrawingEdit? drawing,
   String? line,
   BridgeLineSetup? lineSetup,
-  BridgeTotal? total,
   BridgeChartSetup? chart,
   String? automation,
   BridgeAutomationSetup? automationSetup,
@@ -143,7 +138,6 @@ BridgeMutation mutation(
   List<String> rows = const [],
   List<BridgeFieldMove> moves = const [],
   BridgeRegroup? sub,
-  int? limit,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -163,15 +157,11 @@ BridgeMutation mutation(
   option: option,
   format: format,
   address: address,
-  groupUnit: groupUnit,
-  cardFields: cardFields,
   fieldKind: fieldKind,
   link: link,
   color: color,
   cell: cell,
   from: from,
-  sorts: sorts,
-  filters: filters,
   tab: tab,
   tile: tile,
   lastView: lastView,
@@ -183,7 +173,6 @@ BridgeMutation mutation(
   drawing: drawing,
   line: line,
   lineSetup: lineSetup,
-  total: total,
   chart: chart,
   automation: automation,
   automationSetup: automationSetup,
@@ -211,7 +200,6 @@ BridgeMutation mutation(
   rows: rows,
   moves: moves,
   sub: sub,
-  limit: limit,
 );
 
 BridgeQuery query(
@@ -1389,8 +1377,9 @@ class WorkspaceState(
       _leave(.table(place.table));
     }
     final title = place.title.isEmpty ? 'Untitled' : place.title;
+    final BridgeApplied deleted;
     try {
-      await apply(
+      deleted = await apply(
         mutation(.removeRow, block: place.table, row: place.row),
         shouldReport: unreported,
       );
@@ -1401,7 +1390,7 @@ class WorkspaceState(
     _notify(
       .info,
       place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
-      undo: () => unawaited(undo()),
+      undo: undoFor(deleted),
     );
   }
 
@@ -1829,6 +1818,10 @@ class WorkspaceState(
     }
     return rowPages[page]?.title ?? '';
   }
+
+  VoidCallback? undoFor(BridgeApplied? applied) => applied == null
+      ? null
+      : () => unawaited(revertChanges([applied.action], undoes: true));
 
   void inform(
     String text, {

@@ -673,7 +673,8 @@ class const _EntryRow({
       overflow: .ellipsis,
       style: faint,
     );
-    return InkWell(
+    return InkButton(
+      selected: chosen,
       onTap: onTap,
       child: Container(
         padding: const .fromLTRB(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -128,16 +129,7 @@ void main() {
         '${board ? 'a card’s popover' : 'the Table'}', (tester) async {
       await showHosts(tester);
       if (board) {
-        final view = kit.views.single;
-        await kit.workspace.apply(
-          mutation(
-            .setTabLayout,
-            page: kit.page,
-            view: view.id,
-            tab: view.tabs.first.id,
-            layout: .board,
-          ),
-        );
+        kit.retab((tab) => copiedTab(tab, layout: .board));
         await tester.pumpAndSettle();
         await tap(tester, find.text('Groceries'));
         await tap(tester, find.byKey(Key('pick ${kit.id('host')}')));

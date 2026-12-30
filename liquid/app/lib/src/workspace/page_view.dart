@@ -1033,9 +1033,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
           ),
           if (_comments case final comments?) ...[
             SliverToBoxAdapter(
-              child: GestureDetector(
+              child: TapButton(
                 key: const Key('page end'),
-                behavior: .opaque,
+                label: 'Write at the end',
                 onTap: _views.arranging.value || widget.closed
                     ? null
                     : _tailTapped,
@@ -1056,9 +1056,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
           ],
           SliverLayoutBuilder(
             builder: (context, constraints) => SliverToBoxAdapter(
-              child: GestureDetector(
+              child: TapButton(
                 key: const Key('page-tail'),
-                behavior: .opaque,
+                label: 'Write at the end',
                 onTap: _views.arranging.value || widget.closed
                     ? null
                     : _tailTapped,
@@ -1361,8 +1361,9 @@ class const _Breadcrumb({
                         tooltip: 'Page history',
                         onPressed: () => state.pageHistory.value = open.page,
                       ),
-                      InkWell(
+                      InkButton(
                         key: const Key('arrange'),
+                        label: narrow ? 'Arrange' : null,
                         borderRadius: .circular(WsMetrics.radius),
                         onTap: onArrange,
                         child: Tooltip(

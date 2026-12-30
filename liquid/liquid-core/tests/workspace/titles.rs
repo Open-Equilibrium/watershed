@@ -117,60 +117,59 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
         panic!("a tab")
     };
     let tab_changes = [
-        Mutation::RenameTab {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            name: "Due soon".into(),
+            change: tab_change(|it| it.name = Some("Due soon".into())),
         },
-        Mutation::SetTabLayout {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            layout: Layout::Board,
+            change: tab_change(|it| it.layout = Some(Layout::Board)),
         },
-        Mutation::SetTabGroup {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            group: Some(due.clone()),
+            change: tab_change(|it| it.group = Some(Some(due.clone()))),
         },
-        Mutation::SetTabGroupUnit {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            unit: GroupUnit::Week,
+            change: tab_change(|it| it.group_unit = Some(GroupUnit::Week)),
         },
-        Mutation::SetTabCards {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            cards: Some(vec![paid.clone()]),
+            change: tab_change(|it| it.cards = Some(Some(vec![paid.clone()]))),
         },
-        Mutation::SetTabDate {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            date: Some(due.clone()),
+            change: tab_change(|it| it.date = Some(Some(due.clone()))),
         },
-        Mutation::SetTabWeek {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            week: true,
+            change: tab_change(|it| it.week = Some(true)),
         },
-        Mutation::SetTabTotal {
+        Mutation::SetTab {
             page: page.clone(),
             view: view.clone(),
             tab: tab.clone(),
-            field: paid.clone(),
-            total: Some(Total::Filled),
-        },
-        Mutation::SetTabFolded {
-            page: page.clone(),
-            view: view.clone(),
-            tab: tab.clone(),
-            folded: vec![Cell::Empty],
+            change: tab_change(|it| {
+                it.folded.set.push(Cell::Empty);
+                it.totals.set.push(FieldTotal {
+                    field: paid.clone(),
+                    total: Total::Filled,
+                });
+            }),
         },
         Mutation::MoveTab {
             page: page.clone(),

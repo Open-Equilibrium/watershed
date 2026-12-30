@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import '../latex.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
@@ -135,8 +136,8 @@ class _MathBlockState() extends TextBlockState<MathBlock> {
               problem: problem,
             ),
           );
-    return GestureDetector(
-      behavior: .opaque,
+    return TapButton(
+      label: _editing ? null : 'Edit the formula',
       onTap: _editing ? null : () => _open(null),
       child: Container(
         padding: const .symmetric(

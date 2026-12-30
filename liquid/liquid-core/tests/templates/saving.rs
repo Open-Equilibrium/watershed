@@ -12,14 +12,16 @@ impl Board {
         let views = self.w.views(page, 0, usize::MAX).unwrap().into_iter();
         let mut shown = views.filter(|view| view.kind == BlockKind::Database);
         let view = shown.next().unwrap();
-        let filter = SetTabFilter {
+        let filter = SetTab {
             page: page.clone(),
             view: view.id,
             tab: view.tabs[0].id.clone(),
-            filters: vec![Filter {
-                field: field.clone(),
-                matches: Match::ThisRow,
-            }],
+            change: tab_change(|it| {
+                it.filters = Some(vec![Filter {
+                    field: field.clone(),
+                    matches: Match::ThisRow,
+                }])
+            }),
         };
         apply(&mut self.w, filter).unwrap();
     }

@@ -15,6 +15,7 @@ import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import 'host_pressure.dart';
 import 'side_row.dart';
 import 'session_card_statistics.dart';
@@ -57,10 +58,8 @@ class const ThreadCard({
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: state.hostNotices.providers,
-    builder: (context, _, _) => _card(context),
-  );
+  Widget build(BuildContext context) =>
+      WhileShown(listenable: state.hostNotices.providers, builder: _card);
 
   Widget _card(BuildContext context) {
     final ws = context.ws;

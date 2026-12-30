@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -47,24 +48,20 @@ class const _OpenRow(final VoidCallback onOpen) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        key: const Key('open row'),
-        behavior: .opaque,
-        onTap: onOpen,
-        child: Container(
-          height: 22,
-          padding: const .symmetric(horizontal: WsMetrics.space2),
-          decoration: roundedBox(ws.surface, border: ws.borderStrong),
-          child: Row(
-            mainAxisSize: .min,
-            children: [
-              Icon(LucideIcons.maximize2, size: 12, color: ws.text),
-              const SizedBox(width: WsMetrics.space1),
-              Text('Open', style: smallStyle(ws.text)),
-            ],
-          ),
+    return TapButton(
+      key: const Key('open row'),
+      onTap: onOpen,
+      child: Container(
+        height: 22,
+        padding: const .symmetric(horizontal: WsMetrics.space2),
+        decoration: roundedBox(ws.surface, border: ws.borderStrong),
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            Icon(LucideIcons.maximize2, size: 12, color: ws.text),
+            const SizedBox(width: WsMetrics.space1),
+            Text('Open', style: smallStyle(ws.text)),
+          ],
         ),
       ),
     );

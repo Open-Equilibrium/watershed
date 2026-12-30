@@ -92,10 +92,6 @@ impl LiquidWorkspace {
         locked(&self.inner).workspace.app_hosted(block)
     }
 
-    pub(crate) fn view_drivers(&self) -> usize {
-        locked(&self.inner).views.len()
-    }
-
     pub(crate) fn newest_action(&self) -> Option<ActionId> {
         let newest = locked(&self.inner).workspace.history(None, 1).unwrap();
         newest.into_iter().next().map(|action| action.id)
@@ -117,9 +113,5 @@ impl LiquidWorkspace {
             );
             std::thread::sleep(Duration::from_millis(1));
         }
-    }
-
-    pub(crate) fn lifecycle_markers(&self) -> usize {
-        locked(&self.inner).subscriptions.lifecycle_markers()
     }
 }

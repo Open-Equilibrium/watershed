@@ -383,7 +383,7 @@ class const _ImportDialog({required final List<ProjectScriptConfig> actions})
         style: TextStyle(color: context.ws.textMuted),
       ),
       for (final action in actions)
-        InkWell(
+        InkButton(
           onTap: () => Navigator.of(context).pop(action),
           child: Padding(
             padding: const .symmetric(vertical: WsMetrics.space2),

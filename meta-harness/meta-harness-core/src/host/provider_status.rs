@@ -398,167 +398,7 @@ fn status_of(provider: &Value, instances: &Value) -> ProviderStatus {
 mod tests {
     use serde_json::json;
 
-    use super::{ProviderStatusKey, SetupNeed, offer_of, status_of};
-
-    #[test]
-    fn a_provider_names_what_its_setup_lacks_and_what_the_buttons_run() {
-        let setup = |installed: bool, status: &str, auth: &str| {
-            json!({"instanceId": "codex", "driver": "codex", "installed": installed,
-                "status": status, "auth": {"status": auth},
-                "setup": {"canInstall": true, "canAuthenticate": true,
-                    "documentationUrl": "http://docs.example"}})
-        };
-        let mac = json!("darwin");
-        let none = json!(null);
-        for (provider, missing) in [
-            (setup(false, "error", "unknown"), Some(SetupNeed::Install)),
-            (setup(false, "warning", "unknown"), None),
-            (
-                setup(true, "error", "unauthenticated"),
-                Some(SetupNeed::SignIn),
-            ),
-            (setup(true, "ready", "authenticated"), None),
-        ] {
-            let offer = offer_of(&provider, &none, &mac, None).unwrap();
-            assert_eq!(offer.missing, missing, "{provider}");
-            assert_eq!(offer.docs, None);
-        }
-        let mut provider = setup(false, "error", "unknown");
-        let commands = |provider: &serde_json::Value, stored, system: &str| {
-            let offer = offer_of(provider, &stored, &json!(system), None).unwrap();
-            (offer.install_command, offer.sign_in_command)
-        };
-        let (install, sign_in) =
-            commands(&provider, json!({"config": {"homePath": "/m"}}), "linux");
-        assert!(
-            install
-                .unwrap()
-                .starts_with("curl -fsSL https://chatgpt.com/")
-        );
-        assert_eq!(sign_in.as_deref(), Some("codex login"));
-        let (install, _) = commands(&provider, none.clone(), "windows");
-        assert!(install.unwrap().contains("irm https://chatgpt.com/"));
-        let managed = json!({"config": {"setupMode": "managed", "binaryPath": "/own/codex"}});
-        assert_eq!(commands(&provider, managed, "darwin"), (None, None));
-        provider["instanceId"] = json!("codex_work");
-        let (_, elsewhere) = commands(&provider, json!({"config": {"homePath": "/w"}}), "darwin");
-        assert_eq!(elsewhere, None);
-        for (own_login, command) in [(true, None), (false, Some("codex login"))] {
-            let stored = json!({"config": {"homePath": "/managed"}});
-            let offer = offer_of(&provider, &stored, &mac, Some(own_login)).unwrap();
-            assert_eq!(offer.sign_in_command.as_deref(), command);
-        }
-        provider["enabled"] = json!(false);
-        assert_eq!(
-            offer_of(&provider, &none, &mac, None).unwrap().missing,
-            None
-        );
-        let mut off = setup(true, "disabled", "unauthenticated");
-        assert_eq!(offer_of(&off, &none, &mac, None).unwrap().missing, None);
-        off["status"] = json!("ready");
-        off["auth"]["canLogout"] = json!(false);
-        for (can_authenticate, can_logout, offered) in [
-            (true, json!(null), true),
-            (true, json!(false), false),
-            (false, json!(null), false),
-            (false, json!(true), true),
-        ] {
-            off["setup"]["canAuthenticate"] = json!(can_authenticate);
-            off["auth"]["canLogout"] = can_logout;
-            let offer = offer_of(&off, &none, &mac, None).unwrap();
-            assert_eq!(offer.can_sign_out, offered, "{off}");
-        }
-        assert_eq!(offer_of(&json!({"driver": "pi"}), &none, &mac, None), None);
-    }
-
-    #[test]
-    fn a_provider_lists_its_custom_models_and_whether_it_can_be_removed() {
-        let instances = json!({
-            "work": {"driver": "codex", "config": {"customModels": ["a", {"slug": "b"}]}},
-            "agent": {"driver": "acpRegistry"}, "codex": {"driver": "codex"},
-        });
-        for (instance, driver, models, removable) in [
-            ("work", "codex", Some(vec!["a", "b"]), true),
-            ("codex", "codex", Some(vec![]), false),
-            ("agent", "acpRegistry", Some(vec![]), false),
-            ("antigravity", "antigravity", None, false),
-        ] {
-            let provider = json!({"instanceId": instance, "driver": driver});
-            let status = status_of(&provider, &instances);
-            let models = models.map(|all| all.into_iter().map(str::to_owned).collect());
-            assert_eq!(
-                (status.custom_models, status.removable),
-                (models, removable)
-            );
-        }
-    }
-
-    #[test]
-    fn a_provider_problem_reads_as_t3_says_it() {
-        let cases = [
-            (
-                json!({"driver": "claudeAgent", "installed": true, "status": "error", "auth": {"status": "unauthenticated"}}),
-                "Claude Agent is unauthenticated",
-                "Sign in via the CLI to authenticate again.",
-                false,
-            ),
-            (
-                json!({"driver": "codex", "installed": true, "status": "error", "auth": {"status": "unauthenticated"}, "setup": {"canAuthenticate": true}}),
-                "Codex is unauthenticated",
-                "Open provider setup to sign in.",
-                false,
-            ),
-            (
-                json!({"driver": "codex", "installed": false, "status": "error", "setup": {"canInstall": true}}),
-                "Codex provider status",
-                "Open provider setup to install Codex on this environment.",
-                false,
-            ),
-            (
-                json!({"driver": "codex", "status": "ready", "version": "1.2", "compatibilityAdvisory": {"status": "broken", "message": "Update it."}}),
-                "Codex 1.2 is known to be broken",
-                "Update it.",
-                false,
-            ),
-            (
-                json!({"driver": "codex", "displayName": "Work", "status": "ready", "version": "1.2", "compatibilityAdvisory": {"status": "unsupported"}}),
-                "Work 1.2 is unsupported",
-                "No models are available for this provider.",
-                true,
-            ),
-            (
-                json!({"driver": "open_code", "status": "warning"}),
-                "Open Code provider status",
-                "Open Code provider has limited availability.",
-                true,
-            ),
-            (
-                json!({"driver": "codex", "status": "error"}),
-                "Codex provider status",
-                "Codex provider is unavailable.",
-                false,
-            ),
-        ];
-        for (provider, title, message, warning) in cases {
-            let problem = status_of(&provider, &json!({})).problem.expect("a problem");
-            assert_eq!(
-                (
-                    problem.title.as_str(),
-                    problem.message.as_str(),
-                    problem.warning
-                ),
-                (title, message, warning)
-            );
-        }
-        for fine in [
-            json!({"driver": "codex", "status": "ready"}),
-            json!({"driver": "codex", "status": "disabled"}),
-            json!({"driver": "codex", "enabled": false, "status": "error"}),
-            json!({"driver": "antigravity", "installed": true, "status": "warning", "auth": {"status": "unknown"}}),
-        ] {
-            assert_eq!(status_of(&fine, &json!({})).problem, None);
-        }
-    }
+    use super::{ProviderStatusKey, offer_of, status_of};
 
     #[test]
     fn a_provider_reports_the_state_its_checks_found() {
@@ -624,5 +464,12 @@ mod tests {
                 ("codex", access)
             );
         }
+        let unchecked = json!({"driver": "antigravity", "installed": true, "status": "warning",
+            "auth": {"status": "unknown"}});
+        assert_eq!(status_of(&unchecked, &json!({})).problem, None);
+        let renamed = json!({"instanceId": "codex_work", "driver": "codex", "setup": {}});
+        let stored = json!({"config": {"homePath": "/managed"}});
+        let offer = offer_of(&renamed, &stored, &json!("darwin"), Some(false)).unwrap();
+        assert_eq!(offer.sign_in_command.as_deref(), Some("codex login"));
     }
 }

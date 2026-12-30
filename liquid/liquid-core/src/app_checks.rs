@@ -206,14 +206,13 @@ impl<S: Store> Workspace<S> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Checks, Key};
-    use crate::BlockId;
+    use super::*;
 
     #[test]
-    fn a_check_of_a_workspace_opened_before_never_ends_one_of_the_workspace_opened_since() {
+    fn a_check_turn_is_never_numbered_again_by_another_workspace() {
         let key: Key = ("thread".into(), BlockId::stored("app"));
-        let mut turns = [Checks::default(), Checks::default()].map(|mut checks| checks.begin(&key));
-        turns.sort_unstable();
-        assert!(turns[0] < turns[1]);
+        let [first, second] =
+            [Checks::default(), Checks::default()].map(|mut checks| checks.begin(&key));
+        assert!(first < second);
     }
 }

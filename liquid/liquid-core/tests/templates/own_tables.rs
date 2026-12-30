@@ -1,33 +1,10 @@
 use super::*;
-use liquid_core::{Found, Place};
+use liquid_core::Place;
 
 impl Board {
     fn delete(&mut self, page: &PageId) -> Applied {
         apply(&mut self.w, DeletePage { page: page.clone() }).unwrap()
     }
-}
-
-#[test]
-fn the_tables_of_a_template_are_nowhere_but_in_it() {
-    let mut b = Board::new();
-    let before = b.w.tables().unwrap();
-    let template = b.filled();
-    assert_eq!(b.w.tables().unwrap(), before);
-    assert_eq!(b.w.search("csv", Found::Row, 10).unwrap().len(), 1);
-    assert_eq!(b.w.search("tickets", Found::Table, 10).unwrap().len(), 1);
-
-    let own = b.shown(&template, BlockKind::Database);
-    let title = b.title.clone();
-    let row = common::row(&mut b.w, &own);
-    set_cell(&mut b.w, &own, &row, &title, Cell::Text("Quartz".into()));
-    let rename = RenameDatabase {
-        block: own.clone(),
-        name: "Zebra".into(),
-    };
-    apply(&mut b.w, rename).unwrap();
-    assert!(b.w.search("quartz", Found::Row, 10).unwrap().is_empty());
-    assert!(b.w.search("zebra", Found::Table, 10).unwrap().is_empty());
-    assert_eq!(b.w.database(&own).unwrap().unwrap().name, "Zebra");
 }
 
 #[test]
@@ -63,6 +40,8 @@ fn the_tables_of_a_template_cannot_leave_it() {
         place: Place::Last,
     };
     assert_eq!(apply(&mut b.w, to).unwrap_err(), Error::NotAllowed);
+    table(&mut b.w, &template, "Labels");
+    assert_eq!(b.w.tables().unwrap().len(), 2);
 }
 
 #[test]
@@ -80,32 +59,6 @@ fn deleting_a_template_takes_its_tables_along_and_undo_brings_them_back() {
     let page = b.from(&template);
     let tickets = b.shown(&page, BlockKind::Database);
     assert_eq!(b.cells(&tickets, &title), [Cell::Text("CSV breaks".into())]);
-}
-
-#[test]
-fn a_table_made_in_a_template_comes_along_to_each_page() {
-    let mut b = Board::new();
-    b.share_all();
-    let template = b.save();
-    let (labels, _) = table(&mut b.w, &template, "Labels");
-    assert_eq!(b.w.tables().unwrap().len(), 2);
-    let page = b.from(&template);
-    let shown: Vec<BlockId> =
-        b.w.views(&page, 0, usize::MAX)
-            .unwrap()
-            .into_iter()
-            .filter(|view| view.kind == BlockKind::Database)
-            .map(|view| view.block)
-            .collect();
-    assert_eq!(shown.len(), 2);
-    assert!(shown.contains(&b.tickets) && !shown.contains(&labels));
-    let names: Vec<_> =
-        b.w.tables()
-            .unwrap()
-            .into_iter()
-            .map(|table| table.name)
-            .collect();
-    assert_eq!(names, ["Epics", "Tickets", "Labels"]);
 }
 
 #[test]

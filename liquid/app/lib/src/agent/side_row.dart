@@ -24,7 +24,7 @@ class const SideTap({
     child: OpensRow(
       onOpen: onTap,
       builder: (context, onTap) =>
-          InkWell(onTap: onTap, customBorder: sideRowShape, child: child),
+          InkButton(onTap: onTap, customBorder: sideRowShape, child: child),
     ),
   );
 }

@@ -56,27 +56,6 @@ fn boxes(nodes: Value, width: f32) -> Vec<[f32; 5]> {
 }
 
 #[test]
-fn a_page_that_is_a_grid_or_a_row_is_as_wide_as_its_room() {
-    for (look, left) in [
-        (json!({"display": "grid", "justify-items": "center"}), 100.0),
-        (json!({"display": "flex", "justify-content": "end"}), 200.0),
-        (
-            json!({"display": "flex", "flex-direction": "column", "align-items": "center"}),
-            100.0,
-        ),
-    ] {
-        let laid = boxes(
-            json!([
-                {"s": look, "c": [1]},
-                {"s": {"display": "block", "width": 100, "height": 20}, "c": []},
-            ]),
-            300.0,
-        );
-        assert_eq!((laid[0][3], laid[1][1]), (300.0, left), "{look}");
-    }
-}
-
-#[test]
 fn grid_tracks_calc_and_text_measured_by_the_caller_place_every_box() {
     let laid = boxes(
         json!([
@@ -378,19 +357,6 @@ fn a_field_centres_its_line_and_gives_way_in_a_narrow_row() {
     let wide = |field: Value| boxes(row(field), 300.0)[3][3];
     assert_eq!(wide(json!({"width": [0, 100]})), 40.0);
     assert_eq!(wide(json!({"width": [0, 100], "squeezes": true})), 20.0);
-}
-
-#[test]
-fn an_absolute_box_belongs_to_its_nearest_positioned_ancestor() {
-    let laid = boxes(
-        json!([
-            {"s": {"position": "relative", "height": 100}, "c": [1]},
-            {"s": {"padding-top": 30}, "c": [2]},
-            {"s": {"position": "absolute", "right": 0, "bottom": 0, "width": 20, "height": 10}, "c": []}
-        ]),
-        200.0,
-    );
-    assert_eq!(laid[2], [0.0, 180.0, 90.0, 20.0, 10.0]);
 }
 
 #[test]

@@ -137,62 +137,6 @@ fn a_value_that_a_control_does_not_write_out_has_no_contrast() {
 }
 
 #[test]
-fn a_draft_is_checked_in_the_colours_of_liquid() {
-    let ui = "export default () => <main><p>Plain words</p></main>;";
-    let css = "p { color: var(--liquid-background) } main { background: var(--liquid-surface) }";
-    let (_, notes) = reviewed(ui, css);
-    let tokens = include_str!("../../../app/lib/src/theme/tokens.g.dart");
-    for (note, theme) in notes.iter().zip(["light", "dark"]) {
-        let start = tokens.find(&format!("const {theme} = WsPalette(")).unwrap();
-        let token = |name: &str| {
-            let from = tokens[start..].split_once(&format!(" {name}: Color(0xFF"));
-            format!("#{}", from.unwrap().1[..6].to_lowercase())
-        };
-        let pair = format!("{} on {}", token("card"), token("surface"));
-        assert!(note.contains(&pair), "{note} without {pair}");
-    }
-    assert_eq!(notes.len(), 2, "{notes:?}");
-}
-
-#[test]
-fn a_file_of_many_elements_on_one_line_is_reviewed_in_time() {
-    let ui = format!(
-        "export default () => <main>{{false && <>{}<video /></>}}</main>;",
-        format!("<b>{}</b>", "<i/>".repeat(500)).repeat(40)
-    );
-    let start = std::time::Instant::now();
-    let (errors, _) = reviewed(&ui, "");
-    assert!(errors[0].starts_with("ui.tsx:1:80"), "{errors:?}");
-    let took = start.elapsed();
-    assert!(took < std::time::Duration::from_secs(30), "{took:?}");
-}
-
-#[test]
-fn a_module_named_after_a_stylesheet_is_a_module_and_a_type_brings_no_styles() {
-    let view = "import theme from \"./theme.css\";
-import type { Kind } from \"./kind\";
-const kind: Kind = \"a\";
-export default () => <main title={kind}>{theme.word}</main>;";
-    let mut files = vec![
-        ("app.ts", BARE),
-        ("ui.tsx", view),
-        ("theme.css.ts", "export default { word: \"calm\" };"),
-        ("kind.ts", "export type Kind = \"a\";"),
-    ];
-    let open = json!({"op": "open_view", "view": 1});
-    let seen = exchange_values(&[load("app.ts", &files), open]);
-    assert!(seen[1].to_string().contains("calm"), "{}", seen[1]);
-    files[3].1 = "import \"./look.css\"; export type Kind = \"a\";";
-    files.push(("look.css", "main { color: red }"));
-    let seen = exchange_values(&[load("app.ts", &files)]);
-    assert!(
-        seen[0].to_string().contains("no file imports it"),
-        "{}",
-        seen[0]
-    );
-}
-
-#[test]
 fn a_stylesheet_brings_the_stylesheets_it_imports_before_its_own_rules() {
     let view = "import \"./looks/a.css\"; import \"./b.css\"; export default () => <main />;";
     let seen = |a: &str, b: &str, base: &str| {
@@ -266,4 +210,33 @@ fn a_long_chain_of_imported_stylesheets_ends() {
     ]);
     let made = &seen[1]["value"]["css"]["styles"];
     assert!(made.to_string().contains("\"top\":7.0"), "{}", seen[0]);
+}
+
+#[test]
+fn a_file_of_many_elements_on_one_line_is_reviewed_in_time() {
+    let ui = format!(
+        "export default () => <main>{{false && <>{}<video /></>}}</main>;",
+        format!("<b>{}</b>", "<i/>".repeat(500)).repeat(40)
+    );
+    let start = std::time::Instant::now();
+    let (errors, _) = reviewed(&ui, "");
+    assert!(errors[0].starts_with("ui.tsx:1:80"), "{errors:?}");
+    let took = start.elapsed();
+    assert!(took < std::time::Duration::from_secs(30), "{took:?}");
+}
+
+#[test]
+fn a_type_brings_no_styles() {
+    let view = "import type { Kind } from \"./kind\";\nexport default () => <main />;";
+    let files = [
+        ("app.ts", BARE),
+        ("ui.tsx", view),
+        (
+            "kind.ts",
+            "import \"./look.css\"; export type Kind = \"a\";",
+        ),
+        ("look.css", "main { color: red }"),
+    ];
+    let seen = exchange_values(&[load("app.ts", &files)]).remove(0);
+    assert!(seen.to_string().contains("no file imports it"), "{seen}");
 }

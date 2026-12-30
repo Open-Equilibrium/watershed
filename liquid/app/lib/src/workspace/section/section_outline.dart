@@ -57,8 +57,9 @@ class _SectionOutlineState() extends State<SectionOutline> {
               children: [
                 for (final para in headings)
                   if (_open)
-                    GestureDetector(
+                    TapButton(
                       key: Key('outline heading $para'),
+                      behavior: .deferToChild,
                       onTap: () => widget.onJump(para),
                       child: Padding(
                         padding: .only(

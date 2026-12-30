@@ -645,7 +645,7 @@ class SectionEditorState() extends State<SectionEditor> {
     ];
     for (final (index, line) in lines.indexed) {
       if (index > 0) at = model.split(at);
-      if (index > 0 || at.offset == 0) {
+      if (index > 0 || at.offset == 0 && line.style != .paragraph) {
         model.restyle(at.para, line.style);
         if (line.indent > 0) model.indentTo(at.para, line.indent);
       }
@@ -853,6 +853,7 @@ class SectionEditorState() extends State<SectionEditor> {
               onTag: _tapped,
               onDrag: widget.onDragOut,
               onMenu: (at) => unawaited(_menu(at)),
+              label: 'Text',
               semanticHint: _text.text.isEmpty ? widget.placeholder : null,
             ),
           ),

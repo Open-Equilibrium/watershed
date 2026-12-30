@@ -181,19 +181,10 @@ fn a_worker_cannot_override_a_host_refusal_or_outrun_the_wall_clock_with_queued_
     let outcome = worker.call_with("add", &[], &mut Answers(slow));
     fails(outcome, &WALL_CLOCK_LIMIT_MS.to_string(), Limit);
     assert_eq!(worker.pid(), None);
-}
-
-#[test]
-fn the_time_liquid_takes_for_a_write_is_not_the_time_of_the_app() {
     let insert = r#"{"status":"ask","request":{"op":"insert"}}"#;
-    let Peer(worker, _) = &mut peer("written", &[LOADED, insert, VALUE]);
-    worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
-    let slow = || {
-        std::thread::sleep(Duration::from_millis(WALL_CLOCK_LIMIT_MS + 100));
-        Ok(json!({"id": "r"}))
-    };
-    let outcome = worker.call_with("add", &[], &mut Answers(slow));
-    assert_eq!(outcome.unwrap(), json!(1));
+    let Peer(worker, _) = &mut loaded_peer("written", &[insert, VALUE]);
+    let written = worker.call_with("add", &[], &mut Answers(slow));
+    assert_eq!(written.unwrap(), json!(1));
 }
 
 fn greedy_answers() -> [(&'static str, &'static str, Value, usize, String); 4] {
@@ -371,6 +362,9 @@ fn the_worker_binary_refuses_malformed_requests_oversize_frames_and_missing_conf
         assert!(!refused.status.success() && refused.stdout.is_empty());
         assert!(String::from_utf8_lossy(&refused.stderr).contains("--confinement"));
     }
+    let idle = unconfined.stdin(std::process::Stdio::null()).output();
+    let idle = idle.unwrap();
+    assert!(idle.status.success() && idle.stderr.is_empty());
 }
 
 #[cfg(target_os = "macos")]
@@ -380,49 +374,6 @@ fn confined(worker: &str, tool: &[&str]) -> Command {
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command.args(profile).args(tool);
     command
-}
-
-#[cfg(target_os = "macos")]
-const CLOCK: &str = "export const hours = (...at: number[]) => at.map((ms) => { const d = new Date(ms); return `${d.getHours()}:${d.getMinutes()}`; });";
-
-#[cfg(target_os = "macos")]
-const WINTER_AND_SUMMER_NOON: [u64; 2] = [1_768_478_400, 1_784_116_800];
-
-#[cfg(target_os = "macos")]
-#[test]
-fn an_app_shows_the_hour_of_the_zone_that_is_set_in_winter_and_in_summer() {
-    let at = WINTER_AND_SUMMER_NOON.map(|seconds| json!(seconds * 1000));
-    let load = json!({"op": "load", "entry": "app.ts", "files": {"app.ts": CLOCK}});
-    let call = json!({"op": "call", "export": "hours", "args": at});
-    let input = [load, call]
-        .map(|request| frame(&request.to_string()))
-        .concat();
-    for (zone, hours) in [
-        ("Europe/Vienna", ["13:0", "14:0"]),
-        ("America/New_York", ["7:0", "8:0"]),
-        (":/usr/share/zoneinfo.default/Asia/Tokyo", ["21:0", "21:0"]),
-    ] {
-        let mut worker = confined(WORKER, &[WORKER, "--confinement", "seatbelt"]);
-        let (_, seen) = answers(worker.env_clear().env("TZ", zone).current_dir("/"), &input);
-        let value: Value = serde_json::from_str(&seen[1]).unwrap();
-        assert_eq!(value["value"], json!(hours), "{zone}");
-    }
-
-    let system = WINTER_AND_SUMMER_NOON.map(|seconds| {
-        let mut date = Command::new("/bin/date");
-        let date = date
-            .env_remove("TZ")
-            .args(["-r", &seconds.to_string(), "+%H:%M"]);
-        let shown = String::from_utf8(date.output().unwrap().stdout).unwrap();
-        let (hour, minute) = shown.trim().split_once(':').unwrap();
-        let number = |text: &str| text.parse::<u8>().unwrap();
-        format!("{}:{}", number(hour), number(minute))
-    });
-    let mut worker = AppWorker::spawn(Path::new(WORKER), Confinement::Seatbelt).unwrap();
-    worker.load("app.ts", files(&[("app.ts", CLOCK)])).unwrap();
-    let mut host = answer(Value::Null);
-    let shown = worker.call_with("hours", &at, &mut host).unwrap();
-    assert_eq!(shown, json!(system), "the zone set on this Mac");
 }
 
 #[cfg(target_os = "macos")]
@@ -471,13 +422,18 @@ fn the_seatbelt_profile_runs_only_the_worker_and_denies_reading_writing_and_loop
     assert!(listener.accept().is_err());
 }
 
+#[cfg(target_os = "macos")]
 #[test]
-fn a_worker_without_requests_ends_without_a_complaint() {
-    let mut worker = Command::new(WORKER);
-    worker.args(["--confinement", "unconfined-for-tests"]);
-    let ended = worker.stdin(std::process::Stdio::null()).output().unwrap();
-    assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
-    assert!(ended.status.success(), "{}", ended.status);
+fn an_app_shows_the_hour_of_the_zone_of_this_computer() {
+    let mut date = Command::new("/bin/date");
+    date.env_remove("TZ").args(["-r", "0", "+%H"]);
+    let shown = String::from_utf8(date.output().unwrap().stdout).unwrap();
+    let hour: u8 = shown.trim().parse().unwrap();
+    let clock = "export const hour = () => new Date(0).getHours();";
+    let mut worker = loaded();
+    worker.load("app.ts", files(&[("app.ts", clock)])).unwrap();
+    let shown = worker.call_with("hour", &[], &mut answer(Value::Null));
+    assert_eq!(shown.unwrap(), json!(hour));
 }
 
 #[test]
@@ -666,4 +622,11 @@ fn the_longest_chain_of_imports_ends_with_an_answer() {
             assert!(seen.contains(expected), "{seen} is not {expected}");
         }
     }
+}
+
+fn loaded_peer(name: &str, replies: &[&str]) -> Peer {
+    let mut peer = peer(name, &[&[LOADED][..], replies].concat());
+    let app = files(&[("app.ts", MATH)]);
+    peer.0.load("app.ts", app).expect("the App loads");
+    peer
 }

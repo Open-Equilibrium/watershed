@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::Hash;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc};
@@ -127,49 +128,10 @@ impl TabSetup {
         }
     }
 
-    pub(crate) fn set_group(&mut self, group: Option<&FieldId>) {
-        self.group = group.cloned();
-        if self.sub_group == self.group {
-            self.sub_group = None;
-        }
-    }
-
-    pub(crate) fn set_limit(&mut self, field: &FieldId, value: &Cell, rows: Option<u32>) {
-        self.limits
-            .retain(|known| known.field != *field || known.value != *value);
-        self.limits.extend(rows.map(|rows| GroupLimit {
-            field: field.clone(),
-            value: value.clone(),
-            rows,
-        }));
-    }
-
-    pub(crate) fn set_empty_groups(&mut self, field: &FieldId, shown: bool) {
-        self.empty_groups.retain(|known| known.field != *field);
-        self.empty_groups.push(EmptyGroups {
-            field: field.clone(),
-            shown,
-        });
-        self.empty_groups.sort_by(|a, b| a.field.cmp(&b.field));
-    }
-
     pub fn shows_empty_groups(&self, field: &FieldId) -> Option<bool> {
         let mut chosen = self.empty_groups.iter();
         let known = chosen.find(|known| known.field == *field);
         known.map(|known| known.shown)
-    }
-
-    pub(crate) fn set_hidden(&mut self, field: &FieldId, value: &Cell, hidden: bool) {
-        let group = HiddenGroup {
-            field: field.clone(),
-            value: value.clone(),
-        };
-        self.hidden.retain(|known| *known != group);
-        if hidden {
-            self.hidden.push(group);
-        } else {
-            self.folded.retain(|known| known != value);
-        }
     }
 
     pub(crate) fn limit(&self, field: &FieldId, value: &Cell) -> Option<u32> {
@@ -222,47 +184,149 @@ fn stored_empty((key, shown): (&str, &str)) -> Option<EmptyGroups> {
     })
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct TabChange {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub layout: Option<Layout>,
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "given")]
-    pub group: Option<Option<FieldId>>,
-    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "given")]
-    pub date: Option<Option<FieldId>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sorts: Option<Vec<Sort>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub filters: Option<Vec<Filter>>,
+pub trait Keyed: Clone + PartialEq {
+    type Key: Clone + Eq + Hash;
+
+    fn key(&self) -> Self::Key;
 }
 
-fn given<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<FieldId>>, D::Error> {
-    Deserialize::deserialize(from).map(Some)
+macro_rules! keyed {
+    ($($item:ty: $key:ty = |$it:ident| $of:expr;)*) => {
+        $(impl Keyed for $item {
+            type Key = $key;
+
+            fn key(&self) -> $key {
+                let $it = self;
+                $of
+            }
+        })*
+    };
 }
 
-impl TabChange {
-    pub(crate) fn onto(&self, setup: &mut TabSetup) {
-        let Self {
-            name,
-            layout,
-            group,
-            date,
-            sorts,
-            filters,
-        } = self.clone();
-        setup.name = name.unwrap_or_else(|| std::mem::take(&mut setup.name));
-        setup.layout = layout.unwrap_or(setup.layout);
-        if let Some(group) = group.filter(|group| *group != setup.group) {
-            setup.group = group;
-            setup.folded.clear();
+keyed! {
+    Cell: Cell = |value| value.clone();
+    crate::FieldTotal: FieldId = |total| total.field.clone();
+    EmptyGroups: FieldId = |chosen| chosen.field.clone();
+    GroupLimit: (FieldId, Cell) = |limit| (limit.field.clone(), limit.value.clone());
+    HiddenGroup: (FieldId, Cell) = |group| (group.field.clone(), group.value.clone());
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    default,
+    bound(
+        serialize = "T: Serialize, T::Key: Serialize",
+        deserialize = "T: Deserialize<'de>, T::Key: Deserialize<'de>"
+    )
+)]
+pub struct ItemsChange<T: Keyed> {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub set: Vec<T>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gone: Vec<T::Key>,
+}
+
+impl<T: Keyed> Default for ItemsChange<T> {
+    fn default() -> Self {
+        Self {
+            set: Vec::new(),
+            gone: Vec::new(),
         }
-        setup.date = date.unwrap_or_else(|| setup.date.take());
-        setup.sorts = sorts.unwrap_or_else(|| std::mem::take(&mut setup.sorts));
-        setup.filters = filters.unwrap_or_else(|| std::mem::take(&mut setup.filters));
     }
+}
+
+impl<T: Keyed> ItemsChange<T> {
+    fn is_empty(&self) -> bool {
+        self.set.is_empty() && self.gone.is_empty()
+    }
+
+    fn between(was: &[T], now: &[T]) -> Self {
+        let (was, now) = (unlike(was, now), unlike(now, was));
+        let by_key = |items: &[T]| -> HashMap<T::Key, T> {
+            let items = items.iter();
+            items.map(|item| (item.key(), item.clone())).collect()
+        };
+        let (had, has) = (by_key(was), by_key(now));
+        let set = now.iter().filter(|item| had.get(&item.key()) != Some(item));
+        let gone = was.iter().map(T::key).filter(|key| !has.contains_key(key));
+        Self {
+            set: set.cloned().collect(),
+            gone: gone.collect(),
+        }
+    }
+
+    fn onto(self, items: &mut Vec<T>) {
+        let mut replaced: HashSet<T::Key> = self.set.iter().map(T::key).collect();
+        replaced.extend(self.gone);
+        items.retain(|item| !replaced.contains(&item.key()));
+        items.extend(self.set);
+    }
+}
+
+fn unlike<'a, T: PartialEq>(items: &'a [T], other: &[T]) -> &'a [T] {
+    let same = |(one, two): &(&T, &T)| one == two;
+    let start = items.iter().zip(other).take_while(same).count();
+    let (items, other) = (&items[start..], &other[start..]);
+    let ends = items.iter().rev().zip(other.iter().rev());
+    &items[..items.len() - ends.take_while(same).count()]
+}
+
+macro_rules! tab_change {
+    (whole { $($part:ident: $kind:ty,)* } items { $($items:ident: $item:ty,)* }) => {
+        #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(default)]
+        pub struct TabChange {
+            $(#[serde(skip_serializing_if = "Option::is_none", deserialize_with = "given")]
+            pub $part: Option<$kind>,)*
+            $(#[serde(skip_serializing_if = "ItemsChange::is_empty")]
+            pub $items: ItemsChange<$item>,)*
+        }
+
+        impl TabChange {
+            pub fn between(was: &TabSetup, now: &TabSetup) -> Self {
+                Self {
+                    $($part: (was.$part != now.$part).then(|| now.$part.clone()),)*
+                    $($items: ItemsChange::between(&was.$items, &now.$items),)*
+                }
+            }
+
+            pub(crate) fn onto(self, setup: &mut TabSetup) {
+                $(if let Some(part) = self.$part {
+                    setup.$part = part;
+                })*
+                $(self.$items.onto(&mut setup.$items);)*
+            }
+        }
+    };
+}
+
+tab_change! {
+    whole {
+        name: String,
+        layout: Layout,
+        group: Option<FieldId>,
+        group_unit: GroupUnit,
+        date: Option<FieldId>,
+        week: bool,
+        cards: Option<Vec<FieldId>>,
+        sorts: Vec<Sort>,
+        filters: Vec<Filter>,
+        sub_group: Option<FieldId>,
+    }
+    items {
+        folded: Cell,
+        totals: crate::FieldTotal,
+        sub_folded: Cell,
+        limits: GroupLimit,
+        empty_groups: EmptyGroups,
+        hidden: HiddenGroup,
+    }
+}
+
+fn given<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    from: D,
+) -> Result<Option<T>, D::Error> {
+    Deserialize::deserialize(from).map(Some)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -602,109 +666,68 @@ fn write(
     before: Option<&TabSetup>,
     after: &TabSetup,
 ) -> Result<(), Error> {
-    let was = before.map(values).transpose()?;
-    for (at, (key, value)) in values(after)?.into_iter().enumerate() {
-        if was.as_ref().is_some_and(|was| was[at].1 == value) {
-            continue;
-        }
-        match value {
-            Some(value) => doc.put(entry, key, value)?,
-            None if doc.get(entry, key)?.is_some() => doc.delete(entry, key)?,
-            None => {}
-        }
-    }
     let nothing = TabSetup::of(after.layout);
-    let before = before.unwrap_or(&nothing);
-    if (&before.limits, &before.hidden, &before.empty_groups)
-        != (&after.limits, &after.hidden, &after.empty_groups)
-    {
-        let (was, now) = (group_entries(before)?, group_entries(after)?);
-        for key in was.keys().filter(|key| !now.contains_key(*key)) {
+    let was = before.map(|before| entries(before, after)).transpose()?;
+    let was = was.unwrap_or_default();
+    let now = entries(after, before.unwrap_or(&nothing))?;
+    for key in was.keys().filter(|key| !now.contains_key(*key)) {
+        if doc.get(entry, key.as_str())?.is_some() {
             doc.delete(entry, key.as_str())?;
         }
-        for (key, value) in now
-            .iter()
-            .filter(|(key, value)| was.get(*key) != Some(value))
-        {
-            doc.put(entry, key.as_str(), value.as_str())?;
+    }
+    for (key, value) in now {
+        if was.get(&key) != Some(&value) {
+            doc.put(entry, key, value)?;
         }
-    }
-    write_folds(doc, entry, FOLDED, [&before.folded, &after.folded])?;
-    let sub_folded = [&before.sub_folded, &after.sub_folded];
-    write_folds(doc, entry, SUB_FOLDED, sub_folded)
-}
-
-fn group_entries(setup: &TabSetup) -> Result<BTreeMap<String, String>, Error> {
-    let limits = setup.limits.iter().map(|limit| {
-        let key = group_key(LIMIT, &limit.field, &limit.value)?;
-        Ok((key, limit.rows.to_string()))
-    });
-    let hidden = setup.hidden.iter().map(|group| {
-        let key = group_key(HIDDEN, &group.field, &group.value)?;
-        Ok((key, "true".to_string()))
-    });
-    let empty = setup.empty_groups.iter().map(|chosen| {
-        let key = format!("{EMPTY_GROUPS}{}", chosen.field);
-        Ok((key, chosen.shown.to_string()))
-    });
-    limits.chain(hidden).chain(empty).collect()
-}
-
-fn write_folds(
-    doc: &mut AutoCommit,
-    entry: &ObjId,
-    kind: &str,
-    [was, now]: [&Vec<Cell>; 2],
-) -> Result<(), Error> {
-    if was == now {
-        return Ok(());
-    }
-    let keys = |folds: &[Cell]| folds.iter().map(encode).collect::<Result<BTreeSet<_>, _>>();
-    let (was, now) = (keys(was)?, keys(now)?);
-    for value in was.difference(&now) {
-        doc.delete(entry, format!("{kind}{value}"))?;
-    }
-    for value in now.difference(&was) {
-        doc.put(entry, format!("{kind}{value}"), "true")?;
     }
     Ok(())
 }
 
-fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 11], Error> {
-    let id = |field: &Option<FieldId>| field.as_ref().map(|field| field.as_str().to_string());
-    Ok([
+fn entries(setup: &TabSetup, other: &TabSetup) -> Result<BTreeMap<String, String>, Error> {
+    let id = |field: &FieldId| field.as_str().to_string();
+    let week = setup.week.then(|| "true".to_string());
+    let unit = (setup.group_unit != GroupUnit::default()).then_some(&setup.group_unit);
+    let single = [
         (NAME, Some(setup.name.clone())),
         (LAYOUT, Some(setup.layout.key().to_string())),
-        (GROUP, id(&setup.group)),
-        (
-            GROUP_UNIT,
-            (setup.group_unit != GroupUnit::default())
-                .then(|| encode(&setup.group_unit))
-                .transpose()?,
-        ),
-        (DATE, id(&setup.date)),
-        (WEEK, setup.week.then(|| "true".to_string())),
+        (GROUP, setup.group.as_ref().map(id)),
+        (GROUP_UNIT, unit.map(encode).transpose()?),
+        (DATE, setup.date.as_ref().map(id)),
+        (WEEK, week),
         (CARDS, setup.cards.as_ref().map(encode).transpose()?),
-        (
-            ROW_SORT,
-            (!setup.sorts.is_empty())
-                .then(|| encode(&setup.sorts))
-                .transpose()?,
-        ),
-        (
-            ROW_FILTER,
-            (!setup.filters.is_empty())
-                .then(|| encode(&setup.filters))
-                .transpose()?,
-        ),
-        (
-            TOTALS,
-            (!setup.totals.is_empty())
-                .then(|| encode(&setup.totals))
-                .transpose()?,
-        ),
-        (SUB_GROUP, id(&setup.sub_group)),
-    ])
+        (ROW_SORT, encoded(&setup.sorts)?),
+        (ROW_FILTER, encoded(&setup.filters)?),
+        (TOTALS, encoded(&setup.totals)?),
+        (SUB_GROUP, setup.sub_group.as_ref().map(id)),
+    ];
+    let single = single.into_iter();
+    let mut entries: BTreeMap<String, String> = single
+        .filter_map(|(key, value)| Some((key.to_string(), value?)))
+        .collect();
+    for limit in unlike(&setup.limits, &other.limits) {
+        let key = group_key(LIMIT, &limit.field, &limit.value)?;
+        entries.insert(key, limit.rows.to_string());
+    }
+    for group in unlike(&setup.hidden, &other.hidden) {
+        let key = group_key(HIDDEN, &group.field, &group.value)?;
+        entries.insert(key, "true".to_string());
+    }
+    for chosen in unlike(&setup.empty_groups, &other.empty_groups) {
+        let key = format!("{EMPTY_GROUPS}{}", chosen.field);
+        entries.insert(key, chosen.shown.to_string());
+    }
+    let folded = unlike(&setup.folded, &other.folded);
+    let sub_folded = unlike(&setup.sub_folded, &other.sub_folded);
+    for (kind, folds) in [(FOLDED, folded), (SUB_FOLDED, sub_folded)] {
+        for value in folds {
+            entries.insert(format!("{kind}{}", encode(value)?), "true".to_string());
+        }
+    }
+    Ok(entries)
+}
+
+fn encoded<T: Serialize>(items: &[T]) -> Result<Option<String>, Error> {
+    (!items.is_empty()).then(|| encode(&items)).transpose()
 }
 
 fn encode<T: Serialize>(value: &T) -> Result<String, Error> {

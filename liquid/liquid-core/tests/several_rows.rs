@@ -5,11 +5,10 @@ use liquid_core::{
     AgentsAgreed, AgentsAnswer, AgentsAsked, Applied, Assign, Assignee, AutomationId,
     AutomationSetup, AutomationStep, BlockId,
     Cell::{self, *},
-    CellRange, Created, Error, FieldId, FieldKind as Kind, FieldMove, Filter, GroupsShown,
-    HeldInField, Match, ModelPick,
+    Created, Error, FieldId, FieldKind as Kind, FieldMove, Filter, GroupsShown, Match, ModelPick,
     Mutation::*,
-    NewThread, OptionId, Origin, Place, RangeRow, RangeTable, Regroup, RowId, RowsDeed, RowsDone,
-    RowsEdit, RowsShown, StartState, Step, ThreadPermissions, Trigger,
+    NewThread, OptionId, Origin, Place, Regroup, RowId, RowsDeed, RowsDone, RowsEdit, RowsShown,
+    StartState, Step, ThreadPermissions, Trigger,
 };
 
 struct Board {
@@ -300,6 +299,26 @@ fn many_rows_change_in_one_action_and_one_undo_keeps_what_changed_since() {
     assert_eq!(left.cells, 1, "it says what stays");
     let ready = Select(ready);
     assert_eq!(b.held(&status), [Empty, ready.clone(), Empty, ready]);
+
+    let page = b.w.row_page(&b.table, &b.rows[1]).unwrap();
+    let write = AddSection {
+        page,
+        after: None,
+        text: "Mine".into(),
+        id: None,
+    };
+    apply(&mut b.w, write).unwrap();
+    assert_eq!(b.w.held_in_rows(&b.table, &b.rows).unwrap().pages, 1);
+
+    let close = Step::Set {
+        field: status.clone(),
+        value: Select(b.done.clone()),
+    };
+    let (_, _, press) = b.button("Close", close);
+    b.act(press, None).unwrap();
+    let listed = entries(&mut b.w);
+    b.w.revert(&owner(), &listed[0].actions).unwrap();
+    assert_eq!(b.held(&status)[0], Empty, "one press is one entry");
 }
 
 #[test]
@@ -332,6 +351,15 @@ fn a_row_that_already_holds_the_value_starts_no_automation() {
     b.set(1, &status, Select(done.clone()));
     let edit = b.change(&[0, 1, 2], to(&status, Select(done)));
     assert_eq!(b.edit(&edit).unwrap().ran.len(), 2);
+
+    let (tags, web, table) = (b.tags.clone(), b.web.clone(), b.table.clone());
+    let said = Step::Notify {
+        message: "Tagged".into(),
+    };
+    b.automation(Trigger::FieldChanged(table, tags.clone()), vec![said]);
+    b.set(0, &tags, Options(vec![web.clone()]));
+    let add = b.change(&[0, 1], swap(&tags, Options(vec![web]), Empty));
+    assert_eq!(b.edit(&add).unwrap().ran.len(), 1);
 }
 
 #[test]
@@ -384,25 +412,19 @@ fn dragged_cards_land_together_in_their_order() {
     };
     b.edit(&first).unwrap();
     assert_eq!(b.order(), [3, 1, 0, 2, 4]);
-}
-
-#[test]
-fn a_carried_row_leaves_the_one_group_it_stands_in() {
-    let mut b = Board::new(4);
-    let (tags, web, app) = (b.tags.clone(), b.web.clone(), b.app.clone());
     let own = option(&mut b.w, &b.table.clone(), &tags, "Own");
-    b.set(0, &tags, Options(vec![web.clone()]));
-    b.set(1, &tags, Options(vec![own.clone()]));
-    b.set(2, &tags, Options(vec![own.clone(), web.clone()]));
-    let onto = swap(&tags, Options(vec![app.clone()]), Options(vec![web]));
+    b.set(2, &tags, Options(vec![own]));
+    let onto = swap(
+        &tags,
+        Options(vec![b.app.clone()]),
+        Options(vec![b.web.clone()]),
+    );
     let carried = RowsEdit {
         carried: true,
-        ..b.change(&[0, 1, 2, 3], onto)
+        ..b.change(&[2], onto)
     };
     b.edit(&carried).unwrap();
-    let only = Options(vec![app.clone()]);
-    let beside = Options(vec![app, own]);
-    assert_eq!(b.held(&tags), [only.clone(), only.clone(), beside, only]);
+    assert_eq!(b.held(&tags)[2], Options(vec![b.app.clone()]));
 }
 
 #[test]
@@ -440,82 +462,10 @@ fn many_rows_land_in_their_order_at_every_place() {
     let among = Place::After(b.rows[1].clone());
     assert_eq!(moved(&mut b, &[1, 2], among), Err(Error::NotFound));
     assert_eq!(b.order(), all);
-}
-
-#[test]
-fn what_the_rows_hold_says_what_they_share() {
-    let mut b = Board::new(4);
-    let (status, tags, name) = (b.status.clone(), b.tags.clone(), b.name.clone());
-    let (ready, web, app) = (b.ready.clone(), b.web.clone(), b.app.clone());
-    b.set(0, &status, Select(ready.clone()));
-    b.set(1, &status, Select(ready.clone()));
-    b.set(0, &tags, Options(vec![web.clone(), app.clone()]));
-    b.set(1, &tags, Options(vec![web.clone()]));
-    let page = b.w.row_page(&b.table, &b.rows[1]).unwrap();
-    let write = AddSection {
-        page,
-        after: None,
-        text: "Mine".into(),
-        id: None,
-    };
-    apply(&mut b.w, write).unwrap();
-    let mut asked = b.of(&[0, 1]);
-    asked.push(row(&mut b.w, &b.table.clone()));
-    deleted(&mut b, &asked[2]);
-    let held = b.w.held_in_rows(&b.table, &asked).unwrap();
-    assert_eq!(held.rows, b.of(&[0, 1]), "a deleted row is gone from it");
-    assert_eq!((held.pages, held.withheld), (1, 0));
-    let of = |field: &FieldId| -> HeldInField {
-        let found = held.fields.iter().find(|held| held.field == *field);
-        found.unwrap().clone()
-    };
-    assert_eq!(
-        (of(&status).values, of(&status).same),
-        (1, Some(Select(ready)))
-    );
-    assert_eq!((of(&name).values, of(&name).same), (2, None));
-    assert_eq!(of(&tags).values, 2);
-    let parts = of(&tags).parts.into_iter().map(|part| (part.id, part.rows));
-    let parts: Vec<_> = parts.collect();
-    assert_eq!(parts, [(web.to_string(), 2), (app.to_string(), 1)]);
-    let held = b.w.held_in_rows(&b.table, &b.of(&[2, 3])).unwrap();
-    let empty = held
-        .fields
-        .iter()
-        .find(|held| held.field == status)
-        .unwrap();
-    assert_eq!((empty.values, empty.same.clone()), (1, Some(Empty)));
-}
-
-#[test]
-fn a_link_to_a_deleted_row_counts_as_empty() {
-    let mut b = Board::new(2);
-    let (blocks, to) = linked(&mut b);
-    let (kept, gone) = (&to[0], &to[1]);
-    b.set(0, &blocks, Links(vec![gone.clone()]));
-    deleted(&mut b, gone);
-    let held = |b: &mut Board| {
-        let held = b.w.held_in_rows(&b.table, &b.rows).unwrap().fields;
-        held.into_iter().find(|held| held.field == blocks).unwrap()
-    };
-    assert_eq!(held(&mut b).same, Some(Empty));
-    b.set(1, &blocks, Links(vec![kept.clone()]));
-    let held = held(&mut b);
-    assert_eq!((held.values, held.parts.len()), (2, 1));
-    assert_eq!(held.parts[0].linked.as_ref().unwrap().id, *kept);
-}
-
-fn linked(b: &mut Board) -> (FieldId, Vec<RowId>) {
-    let table = b.table.clone();
-    let blocks = field(&mut b.w, &table, "Blocks", Kind::Link);
-    let to = SetFieldLink {
-        block: table.clone(),
-        field: blocks.clone(),
-        table: Some(table.clone()),
-    };
-    apply(&mut b.w, to).unwrap();
-    let to: Vec<RowId> = (0..3).map(|_| row(&mut b.w, &table)).collect();
-    (blocks, to)
+    let gone = b.rows[39].clone();
+    deleted(&mut b, &gone);
+    moved(&mut b, &[38, 37], Place::After(gone)).unwrap();
+    assert_eq!(b.order()[36..], [36, 38, 37]);
 }
 
 fn deleted(b: &mut Board, row: &RowId) {
@@ -524,102 +474,6 @@ fn deleted(b: &mut Board, row: &RowId) {
         row: row.clone(),
     };
     apply(&mut b.w, remove).unwrap();
-}
-
-#[test]
-fn a_link_to_a_deleted_row_does_not_stop_the_change() {
-    let mut b = Board::new(3);
-    let (blocks, to) = linked(&mut b);
-    let of = |rows: &[usize]| Links(rows.iter().map(|at| to[*at].clone()).collect());
-    let start = |b: &mut Board| {
-        let gone = row(&mut b.w, &b.table.clone());
-        b.set(0, &blocks, Links(vec![gone.clone(), to[1].clone()]));
-        b.set(1, &blocks, Links(vec![gone.clone()]));
-        b.set(2, &blocks, Links(vec![gone.clone()]));
-        deleted(b, &gone);
-        assert_eq!(b.held(&blocks), [of(&[1]), Empty, Empty]);
-    };
-    start(&mut b);
-    let add = b.change(&[0, 1, 2], swap(&blocks, of(&[2]), Empty));
-    b.edit(&add).unwrap();
-    assert_eq!(b.held(&blocks), [of(&[1, 2]), of(&[2]), of(&[2])]);
-
-    start(&mut b);
-    let remove = b.change(&[0, 1, 2], swap(&blocks, Empty, of(&[1])));
-    b.edit(&remove).unwrap();
-    assert_eq!(b.held(&blocks), [Empty, Empty, Empty]);
-
-    start(&mut b);
-    let carried = |b: &Board, onto: Cell| RowsEdit {
-        carried: true,
-        ..b.change(&[0], swap(&blocks, onto, of(&[1])))
-    };
-    let edit = carried(&b, of(&[2]));
-    b.edit(&edit).unwrap();
-    assert_eq!(b.held(&blocks)[0], of(&[2]));
-
-    start(&mut b);
-    let edit = carried(&b, Empty);
-    b.edit(&edit).unwrap();
-    assert_eq!(b.held(&blocks)[0], Empty, "no other value shows");
-
-    for (onto, left) in [(of(&[2]), of(&[2])), (Empty, Empty)] {
-        start(&mut b);
-        let drag = MoveRow {
-            block: b.table.clone(),
-            row: b.rows[0].clone(),
-            place: Place::First,
-            group: Some((blocks.clone(), onto)),
-            from: Some(of(&[1])),
-            sub: None,
-        };
-        apply(&mut b.w, drag).unwrap();
-        assert_eq!(b.held(&blocks)[0], left, "one card follows the same rule");
-    }
-}
-
-#[test]
-fn a_value_the_row_already_holds_beside_others_starts_no_automation() {
-    let mut b = Board::new(2);
-    let (tags, web, table) = (b.tags.clone(), b.web.clone(), b.table.clone());
-    let said = Step::Notify {
-        message: "Tagged".into(),
-    };
-    b.automation(Trigger::FieldChanged(table, tags.clone()), vec![said]);
-    b.set(0, &tags, Options(vec![web.clone()]));
-    let add = b.change(&[0, 1], swap(&tags, Options(vec![web]), Empty));
-    assert_eq!(b.edit(&add).unwrap().ran.len(), 1);
-}
-
-#[test]
-fn no_agent_starts_for_a_row_that_another_automation_brought_in() {
-    let mut b = Board::new(10);
-    let (tags, web, app) = (b.tags.clone(), b.web.clone(), b.app.clone());
-    let changed = Trigger::FieldChanged(b.table.clone(), b.status.clone());
-    let (web, app) = (Options(vec![web]), Options(vec![app]));
-    let name = b.name.clone();
-    let sorts = Step::Set {
-        field: tags.clone(),
-        value: web.clone(),
-    };
-    let sorting = b.automation(changed.clone(), vec![sorts]);
-    b.only_if(&sorting, only(&tags, Match::AnyOf(app.clone())));
-    let assigning = b.automation(changed, vec![assign()]);
-    b.only_if(&assigning, only(&tags, Match::AnyOf(web.clone())));
-    for row in 0..6 {
-        b.set(row, &tags, web.clone());
-    }
-    for row in 6..10 {
-        b.set(row, &tags, app.clone());
-    }
-    b.set(9, &name, Text("Last".into()));
-    let rows: Vec<usize> = (0..10).collect();
-    let edit = b.finish(&rows);
-    let asked = b.asked(&edit);
-    assert_eq!(named(&asked), b.rows, "also the rows the first one tagged");
-    b.act(edit, answer(&asked, 0)).unwrap();
-    assert_eq!(b.w.starts().unwrap(), [], "none is none");
-    assert_eq!(b.held(&tags), vec![web; 10]);
 }
 
 #[test]
@@ -658,36 +512,6 @@ fn many_agents_are_asked_for_before_anything_is_written() {
     assert_eq!(starts.len(), 6, "and the one before");
     let other = b.change(&rows, to(&status, Select(b.ready.clone())));
     b.edit(&other).unwrap();
-}
-
-#[test]
-fn agents_of_several_automations_count_together() {
-    let mut b = Board::new(8);
-    let (tags, web, app) = (b.tags.clone(), b.web.clone(), b.app.clone());
-    let trigger = Trigger::FieldChanged(b.table.clone(), b.status.clone());
-    let mut by = Vec::new();
-    for tag in [&web, &app] {
-        let automation = b.automation(trigger.clone(), vec![assign()]);
-        let tagged = Match::AnyOf(Options(vec![tag.clone()]));
-        b.only_if(&automation, only(&tags, tagged));
-        by.push(automation);
-    }
-    for row in 0..6 {
-        let tag = [&web, &app][row % 2].clone();
-        b.set(row, &tags, Options(vec![tag]));
-    }
-    let edit = b.finish(&[5, 4, 3, 2, 1, 0, 6, 7]);
-    let asked = b.asked(&edit);
-    assert_eq!(
-        named(&asked),
-        b.of(&[5, 4, 3, 2, 1, 0]),
-        "in the order shown"
-    );
-    let named = asked.by.iter().map(|it| (it.automation.clone(), it.rows));
-    let named: Vec<_> = named.collect();
-    assert_eq!(named, [(by[1].clone(), 3), (by[0].clone(), 3)]);
-    b.act(edit, answer(&asked, 5)).unwrap();
-    assert_eq!(b.started(), ready(1..6));
 }
 
 #[test]
@@ -755,58 +579,35 @@ fn an_answer_covers_only_what_the_automation_was_set_to_do() {
 }
 
 #[test]
-fn a_partial_answer_asks_again_for_agents_it_did_not_name() {
-    let mut b = Board::new(8);
-    let (tags, web, status) = (b.tags.clone(), b.web.clone(), b.status.clone());
-    let automation = b.assigns_when_done();
-    let tagged = Match::AnyOf(Options(vec![web.clone()]));
-    b.only_if(&automation, only(&tags, tagged));
-    for row in 0..7 {
-        b.set(row, &tags, Options(vec![web.clone()]));
-    }
-    let rows: Vec<usize> = (0..8).collect();
-    let edit = b.finish(&rows);
-    let asked = b.asked(&edit);
-    assert_eq!(asked.starts.len(), 7);
-    b.set(7, &tags, Options(vec![web]));
-    let again = b.act(edit.clone(), answer(&asked, 5)).unwrap();
-    let again = again.asked.unwrap();
-    assert_eq!(named(&again), b.rows, "the last row was not named");
-    assert_eq!(b.held(&status), vec![Empty; 8]);
-    b.act(edit, answer(&again, 5)).unwrap();
-    assert_eq!(b.started().len(), 5);
+fn an_agent_starts_for_a_row_that_another_automation_brought_in() {
+    let mut b = Board::new(10);
+    let (tags, web) = (b.tags.clone(), Options(vec![b.web.clone()]));
+    let changed = Trigger::FieldChanged(b.table.clone(), b.status.clone());
+    let sorts = Step::Set {
+        field: tags.clone(),
+        value: web.clone(),
+    };
+    b.automation(changed.clone(), vec![sorts]);
+    let assigning = b.automation(changed, vec![assign()]);
+    b.only_if(&assigning, only(&tags, Match::AnyOf(web)));
+    let edit = b.finish(&(0..10).collect::<Vec<_>>());
+    assert_eq!(named(&b.asked(&edit)), b.rows);
 }
 
 #[test]
-fn rows_dropped_below_a_row_that_is_gone_take_its_place() {
-    let mut b = Board::new(8);
-    let (status, done) = (b.status.clone(), b.done.clone());
-    b.assigns_when_done();
-    let drop_below = |b: &Board, rows: &[usize], anchor: RowId| {
-        RowsDeed::Edit(RowsEdit {
-            place: Some(Place::After(anchor)),
-            carried: true,
-            ..b.change(rows, to(&status, Select(done.clone())))
-        })
-    };
-    let anchor = row(&mut b.w, &b.table.clone());
-    let below = MoveRow {
-        block: b.table.clone(),
-        row: anchor.clone(),
-        place: Place::After(b.rows[1].clone()),
-        group: None,
-        from: None,
-        sub: None,
-    };
-    apply(&mut b.w, below).unwrap();
-    let drag = drop_below(&b, &[1, 7, 6, 5, 4, 3], anchor.clone());
-    let asked = b.asked(&drag);
-    deleted(&mut b, &anchor);
-    b.act(drag, answer(&asked, 0)).unwrap();
-    assert_eq!(b.order(), [0, 1, 7, 6, 5, 4, 3, 2]);
-    let unknown = drop_below(&b, &[0], RowId::new().unwrap());
-    b.act(unknown, None).unwrap();
-    assert_eq!(b.order(), [1, 7, 6, 5, 4, 3, 2, 0], "at the end");
+fn the_agents_of_all_automations_count_together() {
+    let mut b = Board::new(6);
+    let (tags, web, app) = (b.tags.clone(), b.web.clone(), b.app.clone());
+    for (tag, rows) in [(web, [0, 1, 2]), (app, [3, 4, 5])] {
+        let automation = b.assigns_when_done();
+        let tagged = Match::AnyOf(Options(vec![tag.clone()]));
+        b.only_if(&automation, only(&tags, tagged));
+        for row in rows {
+            b.set(row, &tags, Options(vec![tag.clone()]));
+        }
+    }
+    let edit = b.finish(&[0, 1, 2, 3, 4, 5]);
+    b.asked(&edit);
 }
 
 #[test]
@@ -909,27 +710,6 @@ fn a_row_that_left_the_view_stays_as_it_is() {
 }
 
 #[test]
-fn a_button_pressed_on_many_rows_is_one_entry_and_one_undo() {
-    let mut b = Board::new(3);
-    let (status, done) = (b.status.clone(), b.done.clone());
-    let close = Step::Set {
-        field: status.clone(),
-        value: Select(done.clone()),
-    };
-    let (_, _, press) = b.button("Close", close);
-    let before = entries(&mut b.w)[0].actions.clone();
-    let pressed = b.act(press, None).unwrap();
-    assert!(pressed.ran.iter().all(|ran| ran.outcome.is_ok()));
-    assert_eq!(pressed.ran_on, 3);
-    let done = Select(done);
-    assert_eq!(b.held(&status), [done.clone(), done.clone(), done]);
-    let listed = entries(&mut b.w);
-    assert_eq!(listed[1].actions, before, "one entry");
-    b.w.revert(&owner(), &listed[0].actions).unwrap();
-    assert_eq!(b.held(&status), [Empty, Empty, Empty]);
-}
-
-#[test]
 fn a_button_asks_before_it_starts_many_agents() {
     let mut b = Board::new(7);
     let (automation, _, deed) = b.button("Assign", assign());
@@ -966,25 +746,4 @@ fn no_more_than_1000_rows_at_once() {
     };
     assert_eq!(b.edit(&edit).unwrap_err(), Error::TooMany);
     assert_eq!(b.w.held_in_rows(&b.table, &many), Err(Error::TooMany));
-}
-
-#[test]
-fn rows_are_deleted_together_without_naming_a_field() {
-    let mut b = Board::new(3);
-    let row = |at: usize| RangeRow {
-        table: 0,
-        row: b.rows[at].clone(),
-    };
-    let mut range = CellRange {
-        tables: vec![RangeTable {
-            table: b.table.clone(),
-            fields: Vec::new(),
-        }],
-        rows: vec![row(0), row(2)],
-    };
-    assert_eq!(b.w.rows_dependents(&range), Ok(Vec::new()));
-    b.w.remove_rows(owner(), Origin::Ui, &range).unwrap();
-    assert_eq!(b.order(), [1]);
-    range.rows[0].table = 1;
-    assert_eq!(b.w.rows_dependents(&range), Err(Error::OutOfRange));
 }

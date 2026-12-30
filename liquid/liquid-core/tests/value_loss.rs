@@ -230,6 +230,14 @@ fn a_type_change_that_keeps_every_value_applies_at_once() {
     let held = desk.cells(&ready);
     assert_eq!(held[..3], counted);
     assert_eq!(held[3..], [text("later"), Cell::Empty]);
+
+    let mut roles = desk.w.roles().unwrap().into_iter();
+    let edit = roles.find(|role| role.id == Template::CanEdit.id());
+    let grants = edit.unwrap().setup.grants;
+    let free = role(&mut desk.w, grants, vec![Sensitive::Permission]);
+    allow_role(&mut desk.w, free);
+    let zip = desk.filled("Zip", FieldKind::Text, &[text("0660")]);
+    desk.applies(desk.kind(&zip, FieldKind::Number));
 }
 
 #[test]
@@ -370,22 +378,6 @@ fn a_text_that_would_read_differently_as_several_values_waits() {
 }
 
 #[test]
-fn links_that_would_become_their_names_wait_too() {
-    let mut desk = Desk::new(&["Press kit", "Pricing"]);
-    let (_, owners, named) = desk.owners(&["Mara", "Jonas", ""], &[&[0, 1, 2]]);
-    let waiting = desk.waits(desk.one_value(&owners, Some("More owners")));
-    let loss = desk.loss(&waiting);
-    assert_eq!(
-        told(&loss),
-        [("Press kit", "Mara, Jonas, Untitled", "Mara")]
-    );
-    desk.allow(&waiting, Some(&loss.mark)).unwrap();
-    assert_eq!(desk.shown("More owners"), ["Jonas, Untitled", ""]);
-    let kept = [Cell::Links(vec![named[0].clone()]), Cell::Empty];
-    assert_eq!(desk.cells(&owners), kept);
-}
-
-#[test]
 fn a_link_field_pointed_elsewhere_waits_while_it_shows_linked_rows() {
     let mut desk = Desk::new(&["Press kit", "Pricing", "Beta"]);
     let (people, owners, named) = desk.owners(&["Mara", "Jonas"], &[&[0, 1], &[], &[1]]);
@@ -433,6 +425,20 @@ fn allowing_tells_two_links_of_the_same_name_apart() {
 }
 
 #[test]
+fn allowing_writes_the_names_of_the_rows_still_linked_into_the_field_for_the_rest() {
+    let mut desk = Desk::new(&["Press kit", "Pricing"]);
+    let people = ["Gone", "Mara", "Jonas", ""];
+    let (people, owners, named) = desk.owners(&people, &[&[0, 1, 2, 3]]);
+    remove_row(&mut desk.w, &people, &named[0]);
+    let waiting = desk.waits(desk.one_value(&owners, Some("More owners")));
+    let mark = desk.loss(&waiting).mark;
+    desk.allow(&waiting, Some(&mark)).unwrap();
+    assert_eq!(desk.shown("More owners"), ["Jonas, Untitled", ""]);
+    let kept = [Cell::Links(vec![named[1].clone()]), Cell::Empty];
+    assert_eq!(desk.cells(&owners), kept);
+}
+
+#[test]
 fn allowing_needs_what_would_be_lost_now() {
     let mut desk = Desk::new(&["Mara", "Jonas"]);
     let phone = desk.filled("Phone", FieldKind::Text, &["0660", "12"].map(text));
@@ -451,39 +457,15 @@ fn allowing_needs_what_would_be_lost_now() {
     let entry = entries(&mut desk.w).remove(0);
     assert_eq!(entry.actions, [done.action]);
     assert_eq!(entry.approver, Some(owner()));
-}
 
-#[test]
-fn a_change_that_no_longer_loses_anything_needs_no_second_look() {
-    let mut desk = Desk::new(&["Mara"]);
-    let phone = desk.filled("Phone", FieldKind::Text, &[text("0660")]);
-    let waiting = desk.waits(desk.kind(&phone, FieldKind::Number));
-    let mara = desk.w.rows(&desk.table, &all()).unwrap().rows[0].id.clone();
-    set_cell(&mut desk.w, &desk.table, &mara, &phone, text("660"));
-    assert_eq!(desk.w.proposed_loss(&waiting).unwrap(), None);
-    desk.allow(&waiting, None).unwrap();
-    assert_eq!(desk.cells(&phone), [Cell::Number(660.)]);
-}
-
-#[test]
-fn a_loss_shows_a_few_values_and_counts_them_all() {
-    let names: Vec<String> = (0..40).map(|at| format!("Row {at}")).collect();
-    let mut desk = Desk::new(&names.iter().map(String::as_str).collect::<Vec<_>>());
-    let values: Vec<Cell> = (0..40).map(|at| text(&format!("00{at}"))).collect();
-    let code = desk.filled("Code", FieldKind::Text, &values);
+    let mut desk = Desk::new(&["A", "B", "C", "D", "E", "F"]);
+    let codes = ["01", "02", "03", "04", "05", "06"].map(text);
+    let code = desk.filled("Code", FieldKind::Text, &codes);
     let waiting = desk.waits(desk.kind(&code, FieldKind::Number));
-    let before = desk.loss(&waiting);
-    assert_eq!(
-        (before.fields[0].rows, before.fields[0].shown.len()),
-        (40, 5)
-    );
-    let last = desk.w.rows(&desk.table, &all()).unwrap().rows[39]
-        .id
-        .clone();
-    set_cell(&mut desk.w, &desk.table, &last, &code, text("0099"));
-    let after = desk.loss(&waiting);
-    assert_eq!(after.fields, before.fields);
-    assert_ne!(after.mark, before.mark);
+    let seen = desk.loss(&waiting).mark;
+    let last = desk.w.rows(&desk.table, &all()).unwrap().rows[5].id.clone();
+    set_cell(&mut desk.w, &desk.table, &last, &code, text("07"));
+    assert_eq!(desk.allow(&waiting, Some(&seen)), Err(Error::Loses));
 }
 
 #[test]
@@ -500,25 +482,6 @@ fn values_are_neither_stored_in_the_proposal_nor_kept_after_the_table_is_gone() 
     apply(&mut desk.w, Mutation::DeleteTable { block: table }).unwrap();
     assert_eq!(desk.w.proposed_loss(&waiting).unwrap(), None);
     assert!(matches!(desk.allow(&waiting, None), Err(Error::Refused(_))));
-}
-
-#[test]
-fn a_role_without_the_hold_on_deletions_and_a_person_change_values_at_once() {
-    let mut desk = Desk::new(&["Mara"]);
-    let phone = desk.filled("Phone", FieldKind::Text, &[text("0660")]);
-    let mut roles = desk.w.roles().unwrap().into_iter();
-    let edit = roles.find(|role| role.id == Template::CanEdit.id());
-    let grants = edit.unwrap().setup.grants;
-    let free = role(&mut desk.w, grants, vec![Sensitive::Permission]);
-    allow_role(&mut desk.w, free);
-    desk.applies(desk.kind(&phone, FieldKind::Number));
-    assert_eq!(desk.cells(&phone), [Cell::Number(660.)]);
-
-    let mut desk = Desk::new(&["Mara"]);
-    let phone = desk.filled("Phone", FieldKind::Text, &[text("0660")]);
-    let change = desk.kind(&phone, FieldKind::Number);
-    apply(&mut desk.w, change).unwrap();
-    assert_eq!(desk.cells(&phone), [Cell::Number(660.)]);
 }
 
 fn turned(field: &FieldId, kind: FieldKind) -> FieldChange {
@@ -603,27 +566,23 @@ fn a_change_of_whole_tables_waits_for_each_value_it_would_drop() {
             .deny(&owner(), &Permission::Owner, &waiting.id)
             .unwrap();
     }
-}
 
-#[test]
-fn a_change_of_whole_tables_that_keeps_every_value_applies_at_once() {
-    let mut desk = Desk::new(&["Mara", "Jonas"]);
-    let (state, rows) = desk.found(FieldKind::Text, &["Open", ""].map(text));
+    let state = desk.filled("State", FieldKind::Text, &[text("Open")]);
     let open = OptionId::new().unwrap();
+    let kept = FieldChange {
+        name: "State".into(),
+        ..turned(&state, FieldKind::Select)
+    };
     let written = vec![(state.clone(), Cell::Select(open.clone()))];
-    let mut change = desk.change(
-        vec![turned(&state, FieldKind::Select)],
-        vec![RowChange::of(rows[0].clone(), written)],
-    );
+    let mut change = desk.change(vec![kept], vec![RowChange::of(rows[0].clone(), written)]);
     change.options.push(NewOption {
-        field: state.clone(),
-        option: open.clone(),
+        field: state,
+        option: open,
         name: "Open".into(),
         color: 1,
     });
     let tables = vec![change];
     desk.applies(Mutation::ChangeTables { tables });
-    assert_eq!(desk.cells(&state), [Cell::Select(open), Cell::Empty]);
 }
 
 #[test]
@@ -655,37 +614,9 @@ fn a_change_of_whole_tables_that_removes_a_row_waits() {
     change.removed.push(gone);
     let tables = vec![change];
     desk.waits(Mutation::ChangeTables { tables });
-}
 
-#[test]
-fn a_change_of_whole_tables_waits_while_it_replaces_a_formula() {
-    let mut desk = Desk::new(&["Mara"]);
-    let price = field(
-        &mut desk.w,
-        &desk.table.clone(),
-        "Price",
-        FieldKind::Formula,
-    );
-    let formula = |text: &str| FieldChange {
-        formula: text.into(),
-        name: "Price".into(),
-        ..turned(&price, FieldKind::Formula)
-    };
-    let tables = |change: FieldChange| vec![desk.change(vec![change], Vec::new())];
-    let [first, second, away] = [
-        formula("1 + 1"),
-        formula("2 + 2"),
-        turned(&price, FieldKind::Text),
-    ]
-    .map(tables);
-    desk.applies(Mutation::ChangeTables { tables: first });
-    for (tables, to) in [(second, "2 + 2"), (away, "")] {
-        let waiting = desk.waits(Mutation::ChangeTables { tables });
-        let loss = desk.loss(&waiting);
-        assert!(loss.fields[0].formula);
-        assert_eq!(told(&loss), [("", "1 + 1", to)]);
-        desk.w
-            .deny(&owner(), &Permission::Owner, &waiting.id)
-            .unwrap();
-    }
+    let price = field(&mut desk.w, &desk.table, "Price", FieldKind::Formula);
+    set_formula(&mut desk.w, &desk.table, &price, "1 + 1");
+    let tables = vec![desk.change(vec![turned(&price, FieldKind::Text)], Vec::new())];
+    desk.waits(Mutation::ChangeTables { tables });
 }

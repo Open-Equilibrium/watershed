@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -112,22 +113,9 @@ void main() {
 
   Future<void> set(
     WidgetTester tester,
-    BridgeMutationKind kind, {
-    String? field,
-    BridgeLayout layout = .table,
-    List<BridgeSort> sorts = const [],
-  }) async {
-    await kit.workspace.apply(
-      mutation(
-        kind,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        field: field,
-        layout: layout,
-        sorts: sorts,
-      ),
-    );
+    BridgeTab Function(BridgeTab now) edit,
+  ) async {
+    kit.retab(edit);
     await tester.pumpAndSettle();
   }
 
@@ -149,9 +137,13 @@ void main() {
       ),
       TablePart(rows ?? _tickets, fields: fields),
     ]);
-    if (layout != .table) await set(tester, .setTabLayout, layout: layout);
-    await set(tester, .setTabGroup, field: kit.id(group));
-    if (sub != null) await set(tester, .setTabSubGroup, field: kit.id(sub));
+    if (layout != .table) {
+      await set(tester, (tab) => copiedTab(tab, layout: layout));
+    }
+    await set(tester, (tab) => copiedTab(tab, group: (kit.id(group),)));
+    if (sub != null) {
+      await set(tester, (tab) => copiedTab(tab, subGroup: (kit.id(sub),)));
+    }
   }
 
   Finder lane(String name) => find.ancestor(
@@ -311,13 +303,25 @@ void main() {
     expectOne(find.text('CSV breaks'));
   });
 
+  testWidgets('a group folded in a Table is a column again once shown', (
+    tester,
+  ) async {
+    await show(tester, layout: .table, sub: null);
+    await tap(tester, find.byKey(const Key('fold group')).first);
+    expect(view().tabs.first.folded, hasLength(1));
+    await set(tester, (tab) => copiedTab(tab, layout: .board));
+    expectNone(head('Backlog'));
+    await tap(tester, find.byTooltip('Show column'));
+    expectOne(head('Backlog'));
+  });
+
   testWidgets('a Board without a chosen Group hides a column too', (
     tester,
   ) async {
     await kit.show(tester, [
       TablePart(_tickets.sublist(3), fields: const [_name, _status]),
     ]);
-    await set(tester, .setTabLayout, layout: .board);
+    await set(tester, (tab) => copiedTab(tab, layout: .board));
     expect(view().tabs.first.group, isNull);
     await openMenu(tester, 'Backlog');
     await tap(tester, find.text('Hide column'));
@@ -380,12 +384,12 @@ void main() {
     expectOne(inside(groupLines, find.text('Next')));
     await search(tester, 'CSV');
     expect(groupLines, findsOneWidget);
-    await set(tester, .setTabLayout, layout: .board);
+    await set(tester, (tab) => copiedTab(tab, layout: .board));
     expectOne(head('Import'));
     expectNone(head('Next'));
-    await set(tester, .setTabGroup, field: kit.id('status'));
+    await set(tester, (tab) => copiedTab(tab, group: (kit.id('status'),)));
     expectOne(head('Done'));
-    await set(tester, .setTabGroup, field: kit.id('epic'));
+    await set(tester, (tab) => copiedTab(tab, group: (kit.id('epic'),)));
     await search(tester, '');
     expectOne(head('Next'));
   });
@@ -537,10 +541,10 @@ void main() {
     expectOne(total('In progress', 'Points 8'));
     expectOne(total('Backlog', 'Points –'));
 
-    await set(tester, .setTabSubGroup, field: kit.id('epic'));
+    await set(tester, (tab) => copiedTab(tab, subGroup: (kit.id('epic'),)));
     expectOne(total('In progress', 'Points 8'));
 
-    await set(tester, .setTabLayout);
+    await set(tester, (tab) => copiedTab(tab, layout: .table));
     expect(find.textContaining('Sum 8', findRichText: true), findsWidgets);
   });
 
@@ -548,6 +552,19 @@ void main() {
     await show(tester, group: 'epic', sub: null);
     await drag(tester, card('Single sign-on'), card('Broken icon'));
     expect(valuesOf('sso', 'epic'), isEmpty);
+  });
+
+  testWidgets('a Group on the field of the Sub-group takes its place', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, find.byKey(const Key('table group')));
+    await tap(
+      tester,
+      inside(find.byKey(const Key('table query menu')), find.text('Epic')),
+    );
+    expect(view().tabs.first.group, kit.id('epic'));
+    expect(view().tabs.first.subGroup, isNull);
   });
 
   testWidgets('a row dropped on a Table Sub-group takes its value', (
@@ -566,17 +583,8 @@ void main() {
     );
     expect(valuesOf('icon', 'epic'), [kit.id('login')]);
 
-    await kit.workspace.apply(
-      mutation(
-        .setTabTotal,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        field: kit.id('status'),
-        total: .filled,
-      ),
-    );
-    await tester.pumpAndSettle();
+    final filled = BridgeFieldTotal(field: kit.id('status'), total: .filled);
+    await set(tester, (tab) => copiedTab(tab, totals: [filled]));
     await kit.workspace.apply(
       mutation(
         .setCell,

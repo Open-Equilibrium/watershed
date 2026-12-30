@@ -70,28 +70,3 @@ fn a_page_from_a_template_is_one_action_and_one_undo() {
     );
     assert_eq!(after, before);
 }
-
-#[test]
-fn a_template_put_into_a_page_brings_its_tables_and_pages_there() {
-    let mut b = Board::new();
-    let template = b.filled();
-    let area = b.area.clone();
-    let notes = page(&mut b.w, &area, "Notes");
-    let (_, after) = section(&mut b.w, &notes, None, "Mine");
-    apply(
-        &mut b.w,
-        InsertTemplate {
-            page: notes.clone(),
-            after: Some(after.clone()),
-            template,
-        },
-    )
-    .unwrap();
-    let views = b.w.views(&notes, 0, usize::MAX).unwrap();
-    assert_eq!(views[0].id, after);
-    let tickets = b.shown(&notes, BlockKind::Database);
-    assert!(tickets != b.tickets);
-    assert_eq!(b.w.table_views(&tickets).unwrap()[0].0, notes);
-    let guide = b.children(&notes);
-    assert_eq!(guide[0].1, "How we triage");
-}

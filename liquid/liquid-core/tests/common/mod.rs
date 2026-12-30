@@ -1,17 +1,18 @@
 #![allow(dead_code)]
 
 pub mod change;
+
 pub mod desk;
 mod worker;
 
 use std::path::PathBuf;
 
 use liquid_core::{
-    Actor, AgentProfileId, AgentsAnswer, Allows, AppAsset, AppRuntime, Applied, AreaId, BlockId,
-    Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery, Error,
-    FieldId, FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin,
-    PageId, PersonId, Place, Ran, Region, Request, RoleId, RoleSetup, RowId, RowQuery, RowsDeed,
-    RowsShown, SectionEdit, Sensitive, Store, Template, ViewId, Write,
+    ActionId, Actor, AgentProfileId, AgentsAnswer, Allows, AppAsset, AppRuntime, Applied, AreaId,
+    BlockId, Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Entry, EntryQuery,
+    Error, FieldId, FieldKind, Grant, GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId,
+    Origin, PageId, PersonId, Place, Ran, Region, Request, RoleId, RoleSetup, RowId, RowQuery,
+    RowsDeed, RowsShown, SectionEdit, Sensitive, Store, TabChange, Template, ViewId, Write,
 };
 
 pub use worker::{confinement, worker_program};
@@ -48,6 +49,49 @@ pub fn apply<S: Store>(
     })
 }
 
+#[track_caller]
+pub fn apply_as<S: Store>(
+    workspace: &mut liquid_core::Workspace<S>,
+    actor: &Actor,
+    mutation: Mutation,
+) -> Result<Applied, Error> {
+    let actor = actor.clone();
+    let origin = Origin::Cli;
+    workspace.apply(Request {
+        actor,
+        origin,
+        mutation,
+    })
+}
+
+#[track_caller]
+pub fn delete_page(w: &mut Workspace, page: &PageId) -> ActionId {
+    let page = page.clone();
+    apply(w, Mutation::DeletePage { page }).unwrap().action
+}
+
+#[track_caller]
+pub fn delete_table(w: &mut Workspace, table: &BlockId) -> ActionId {
+    let block = table.clone();
+    apply(w, Mutation::DeleteTable { block }).unwrap().action
+}
+
+#[track_caller]
+pub fn remove_row(w: &mut Workspace, table: &BlockId, row: &RowId) -> ActionId {
+    let (block, row) = (table.clone(), row.clone());
+    apply(w, Mutation::RemoveRow { block, row }).unwrap().action
+}
+
+#[track_caller]
+pub fn set_formula(w: &mut Workspace, table: &BlockId, field: &FieldId, formula: &str) -> ActionId {
+    let set = Mutation::SetFieldFormula {
+        block: table.clone(),
+        field: field.clone(),
+        formula: formula.into(),
+    };
+    apply(w, set).unwrap().action
+}
+
 pub fn receive(w: &mut Workspace, other: &mut Workspace, document: &Document) {
     let chunks = |w: &mut Workspace| {
         let mut store = w.replace_store(MemoryStore::default());
@@ -72,6 +116,12 @@ pub fn receive(w: &mut Workspace, other: &mut Workspace, document: &Document) {
 
 pub fn created<S: Store>(workspace: &mut liquid_core::Workspace<S>, mutation: Mutation) -> Created {
     apply(workspace, mutation).unwrap().created.unwrap()
+}
+
+pub fn tab_change(change: impl FnOnce(&mut TabChange)) -> Box<TabChange> {
+    let mut changed = Box::default();
+    change(&mut changed);
+    changed
 }
 
 pub fn all() -> RowQuery {
@@ -508,11 +558,6 @@ pub const READ: Allows = Allows {
 
 pub const EDIT: Allows = Allows {
     apply: true,
-    ..READ
-};
-
-pub const COMMENT: Allows = Allows {
-    comment: true,
     ..READ
 };
 

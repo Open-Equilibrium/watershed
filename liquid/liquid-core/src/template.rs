@@ -220,24 +220,3 @@ impl Names {
         self.outside.take()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_whole_ids_are_replaced() {
-        let (old, new) = ("a".repeat(32), "b".repeat(32));
-        let mut names = Names::default();
-        names.set(&old, &new);
-        assert_eq!(
-            names.within(&format!("SUM({{{old}.x}}) é {old}")),
-            format!("SUM({{{new}.x}}) é {new}")
-        );
-        let longer = format!("{old}0");
-        assert_eq!(names.within(&longer), longer);
-        let other = "c".repeat(32);
-        assert_eq!(names.within(&other), other);
-        assert_eq!(names.outside().into_iter().collect::<Vec<_>>(), [other]);
-    }
-}

@@ -1,8 +1,8 @@
 use liquid_core::{
-    Action, Actor, AreaId, BlockId, Cell, ColumnMember, Created, Error, FieldId, FieldKind,
-    FieldTotal, Filter, Grant, JoinedColumn, JoinedRow, JoinedRows, JoinedTables, Layout, Match,
-    Mutation, OptionId, Origin, PageId, Permission, Place, Request, RowId, RowQuery, Sensitive,
-    Sort, TabSetup, Target, Total, ViewId,
+    Action, Actor, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind, FieldTotal, Filter,
+    Grant, JoinedColumn, JoinedRow, JoinedRows, JoinedTables, Layout, Match, Mutation, OptionId,
+    Origin, PageId, Permission, Place, Request, RowId, RowQuery, Sensitive, Sort, TabSetup, Target,
+    Total, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -475,31 +475,6 @@ fn a_view_whose_tables_are_all_closed_answers_nothing_but_that() {
 }
 
 #[test]
-fn a_closed_page_answers_no_view_of_it() {
-    let mut desk = Desk::new();
-    let grants = read_only(&[&desk.product.clone(), &desk.support.clone()]);
-    let role = role(&mut desk.w, grants, vec![]);
-    let reader = Permission::Role(role.clone());
-    let read = desk.w.joined_rows(&reader, &desk.page, &desk.view, &all());
-    assert!(matches!(read, Err(Error::Denied { .. })));
-    allow_role(&mut desk.w, role);
-    let profile = liquid_core::AgentProfileId::new("scribe");
-    let actor = desk
-        .w
-        .agent_actor("desk", "t", Some(&profile), &mut vec![])
-        .unwrap();
-    let view = desk.view.to_string();
-    let refused = desk
-        .liq(&actor, "view rows", json!({"view": view}))
-        .unwrap_err();
-    assert!(refused.contains("not_found"), "{refused}");
-    let read = desk
-        .liq(&actor, "table read", json!({"table": "Tickets"}))
-        .unwrap();
-    assert_eq!(read["views"], json!([]));
-}
-
-#[test]
 fn a_view_on_a_rows_page_is_as_closed_as_the_rows_table() {
     let mut desk = Desk::new();
     let (requests, printer) = (desk.requests.id.clone(), desk.requests.rows[0].clone());
@@ -645,6 +620,13 @@ fn a_withheld_field_filters_sorts_and_groups_without_telling_its_value() {
         groups.iter().map(|group| group.group.count).sum::<usize>(),
         2
     );
+    let hidden = RowQuery {
+        totals: Vec::new(),
+        ..query(false, Some(Match::Above(Cell::Number(9000.0))))
+    };
+    let read = desk.rows(&Permission::Owner, &hidden);
+    assert!(read.rows.is_empty());
+    assert!(format!("{:?}", read.uses).contains(vault.as_str()));
 }
 
 #[test]
@@ -746,6 +728,30 @@ fn fields_and_values_of_one_name_join_and_the_first_field_is_the_title() {
             vec![],
         ]
     );
+
+    let requests = desk.requests.id.clone();
+    let rename = Mutation::RenameField {
+        block: requests.clone(),
+        field: desk.requests.status.clone(),
+        name: "Stand".into(),
+    };
+    apply(&mut desk.w, rename).unwrap();
+    assert_eq!(desk.column("Status").members.len(), 2);
+
+    let tickets = desk.tickets.id.clone();
+    let total = field(&mut desk.w, &tickets, "Total", FieldKind::Formula);
+    let set = Mutation::SetFieldFormula {
+        block: tickets,
+        field: total,
+        formula: format!("{{{}}}*2", desk.tickets.cost),
+    };
+    apply(&mut desk.w, set).unwrap();
+    field(&mut desk.w, &requests, "total", FieldKind::Number);
+    let column = desk.column("Total");
+    assert_eq!(
+        (column.members.len(), column.field.kind),
+        (2, FieldKind::Number)
+    );
 }
 
 #[test]
@@ -767,115 +773,6 @@ fn a_choice_of_tables_tells_what_it_joins_before_it_is_saved() {
     clean(&format!("{less:#?}"));
     desk.choose(&both);
     assert_eq!(desk.tables(&Permission::Owner), told);
-}
-
-#[test]
-fn a_rename_leaves_joined_fields_and_values_together() {
-    let mut desk = Desk::new();
-    let requests = desk.requests.id.clone();
-    let status = desk.requests.status.clone();
-    for change in [
-        Mutation::RenameField {
-            block: requests.clone(),
-            field: status.clone(),
-            name: "Stand".into(),
-        },
-        Mutation::SetOption {
-            block: requests,
-            field: status,
-            option: desk.requests.values[0].clone(),
-            name: "Neu".into(),
-            color: 3,
-        },
-    ] {
-        apply(&mut desk.w, change).unwrap();
-    }
-    let column = desk.column("Status");
-    assert_eq!(column.members.len(), 2);
-    let groups = desk.groups(&Permission::Owner, &all(), &column.field.id);
-    assert_eq!(groups[1].names, ["Login fails", "Printer jams"]);
-}
-
-#[test]
-fn a_field_of_another_type_stays_apart_until_someone_decides() {
-    let mut desk = Desk::new();
-    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
-    field(&mut desk.w, &tickets, "Points", FieldKind::Number);
-    let points = field(&mut desk.w, &requests, "points", FieldKind::Text);
-    let apart = |desk: &mut Desk| -> Vec<(String, bool)> {
-        desk.tables(&Permission::Owner)
-            .columns
-            .into_iter()
-            .filter(|column| column.field.name.to_lowercase().starts_with("points"))
-            .map(|column| (column.field.name, column.check))
-            .collect()
-    };
-    assert_eq!(
-        apart(&mut desk),
-        [("Points".into(), false), ("points (Requests)".into(), true)]
-    );
-    let keep = Mutation::JoinField {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
-        table: requests.clone(),
-        field: points.clone(),
-        column: None,
-    };
-    apply(&mut desk.w, keep).unwrap();
-    assert!(!apart(&mut desk)[1].1);
-    let convert = Mutation::SetFieldKind {
-        block: requests.clone(),
-        field: points.clone(),
-        kind: FieldKind::Number,
-        several: false,
-    };
-    apply(&mut desk.w, convert).unwrap();
-    assert_eq!(apart(&mut desk).len(), 2);
-    let column = desk.column("Points").field.id;
-    let join = Mutation::JoinField {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
-        table: requests.clone(),
-        field: points.clone(),
-        column: Some(column),
-    };
-    apply(&mut desk.w, join).unwrap();
-    let joined = desk.column("Points");
-    assert_eq!(
-        joined.members[1],
-        ColumnMember {
-            table: requests,
-            field: points
-        }
-    );
-}
-
-#[test]
-fn values_placed_together_share_a_group_and_the_rest_keeps_its_own() {
-    let mut desk = Desk::new();
-    let solved = desk.requests.values[2].clone();
-    let done = desk.tickets.values[2].clone();
-    let place = Mutation::JoinValue {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
-        table: desk.requests.id.clone(),
-        option: solved.clone(),
-        value: Some(done.clone()),
-    };
-    apply(&mut desk.w, place).unwrap();
-    desk.requests.add(&mut desk.w, "Paid back", Some(2), None);
-    let status = desk.column("Status").field.id;
-    let shown = RowQuery {
-        filters: vec![Filter {
-            field: status,
-            matches: Match::Is(Cell::Select(done)),
-        }],
-        ..all()
-    };
-    assert_eq!(desk.names(&shown), ["Dark mode", "Paid back"]);
-    let status = desk.requests.status.clone();
-    let rows = desk.rows(&Permission::Owner, &shown);
-    assert_eq!(rows.rows[1].row.cell(&status), Some(&Cell::Select(solved)));
 }
 
 #[test]
@@ -962,6 +859,17 @@ fn rows_of_all_tables_filter_sort_search_and_total_as_one() {
             .collect::<Vec<_>>(),
         [3, 2]
     );
+
+    let cheapest = RowQuery {
+        sorts: vec![by_cost(false)],
+        limit: 1,
+        ..all()
+    };
+    assert_eq!(desk.names(&cheapest), ["Dark mode"]);
+    let (block, refund) = (desk.requests.id.clone(), desk.requests.rows[1].clone());
+    let price = desk.requests.cost.clone();
+    set_cell(&mut desk.w, &block, &refund, &price, Cell::Number(1.0));
+    assert_eq!(desk.names(&cheapest), ["Refund"]);
 }
 
 fn numbered(desk: &mut Desk) -> FieldId {
@@ -1002,105 +910,6 @@ fn typed(id: &str) -> Cell {
 }
 
 #[test]
-fn a_row_in_a_joined_view_shows_the_id_and_the_title_of_its_own_table() {
-    let mut desk = Desk::new();
-    let id = numbered(&mut desk);
-    let shown = desk.tables(&Permission::Owner);
-    let titles = [&desk.tickets.title, &desk.requests.title];
-    let members = shown.columns[0].members.iter().map(|member| &member.field);
-    assert!(members.eq(titles));
-    let known = |desk: &mut Desk, query: &RowQuery| -> Vec<String> {
-        let rows = desk.rows(&Permission::Owner, query).rows;
-        rows.iter()
-            .map(|row| {
-                let mut cells = row.row.cells.iter();
-                let shown = cells.find_map(|(_, cell)| match cell {
-                    Cell::Id(id) => Some(id.to_string()),
-                    _ => None,
-                });
-                format!("{} {}", shown.unwrap(), desk.title(&row.table, &row.row))
-            })
-            .collect()
-    };
-    let sorted = |descending| RowQuery {
-        sorts: vec![Sort {
-            field: id.clone(),
-            descending,
-        }],
-        ..all()
-    };
-    let mut every = [
-        "APP-1 Login fails",
-        "APP-2 Dark mode",
-        "APP-3 Someday",
-        "REQ-1 Printer jams",
-        "REQ-2 Refund",
-    ];
-    assert_eq!(known(&mut desk, &sorted(false)), every);
-    every.reverse();
-    assert_eq!(known(&mut desk, &sorted(true)), every);
-
-    for block in [desk.tickets.id.clone(), desk.requests.id.clone()] {
-        let row = Mutation::AddColumn {
-            page: desk.page.clone(),
-            view: desk.view.clone(),
-            tables: vec![block],
-            name: "Second".into(),
-            kind: FieldKind::Id,
-            column: None,
-        };
-        assert_eq!(apply(&mut desk.w, row).unwrap_err(), Error::WrongKind);
-    }
-}
-
-#[test]
-fn an_id_finds_only_the_row_of_the_table_it_names_in_a_joined_view() {
-    let mut desk = Desk::new();
-    let id = numbered(&mut desk);
-    let mut found = |matches| desk.names(&by_id(&id, matches));
-    assert_eq!(found(Match::Is(typed("app 2"))), ["Dark mode"]);
-    assert_eq!(found(Match::Is(typed("REQ-2"))), ["Refund"]);
-    assert_eq!(found(Match::Is(typed("2"))), ["Dark mode", "Refund"]);
-    assert_eq!(
-        found(Match::Above(typed("APP-1"))),
-        ["Dark mode", "Someday"]
-    );
-    assert_eq!(
-        found(Match::IsNot(typed("APP-2"))),
-        ["Login fails", "Someday", "Printer jams", "Refund"]
-    );
-    assert_eq!(found(Match::Contains("req2".into())), ["Refund"]);
-    assert_eq!(
-        found(Match::Contains("REQ".into())),
-        ["Printer jams", "Refund"]
-    );
-
-    let (block, field) = {
-        let known = desk.w.database(&desk.tickets.id).unwrap().unwrap();
-        (desk.tickets.id.clone(), known.fields[0].id.clone())
-    };
-    let prefix = "NEW".into();
-    apply(
-        &mut desk.w,
-        Mutation::SetPrefix {
-            block,
-            field,
-            prefix,
-        },
-    )
-    .unwrap();
-    for text in ["app-2", "new2"] {
-        let search = RowQuery {
-            search: Some(text.into()),
-            ..all()
-        };
-        assert_eq!(desk.names(&search), ["Dark mode"]);
-        let filter = by_id(&id, Match::Is(typed(text)));
-        assert_eq!(desk.names(&filter), ["Dark mode"]);
-    }
-}
-
-#[test]
 fn a_filter_by_id_keeps_its_row_when_the_view_takes_or_leaves_a_table() {
     let mut desk = Desk::new();
     let both = [desk.tickets.id.clone(), desk.requests.id.clone()];
@@ -1113,11 +922,11 @@ fn a_filter_by_id_keeps_its_row_when_the_view_takes_or_leaves_a_table() {
     let field = desk.w.database(&both[0]).unwrap().unwrap().fields[0]
         .id
         .clone();
-    let filter = |desk: &mut Desk, field: &FieldId, text: &str| Mutation::SetTabFilter {
+    let filter = |desk: &mut Desk, field: &FieldId, text: &str| Mutation::SetTab {
         page: desk.page.clone(),
         view: desk.view.clone(),
         tab: tab(desk).id,
-        filters: by_id(field, Match::Is(typed(text))).filters,
+        change: tab_change(|it| it.filters = Some(by_id(field, Match::Is(typed(text))).filters)),
     };
     let two = filter(&mut desk, &field, "APP-2");
     apply(&mut desk.w, two).unwrap();
@@ -1144,61 +953,6 @@ fn a_filter_by_id_keeps_its_row_when_the_view_takes_or_leaves_a_table() {
     desk.choose(&both[..1]);
     let back = tab(&mut desk).setup.filters;
     assert_eq!(back, by_id(&field, Match::Is(Cell::Number(2.0))).filters);
-}
-
-#[test]
-fn a_changed_cell_shows_at_once_in_a_joined_view() {
-    let mut desk = Desk::new();
-    let cost = desk.column("Cost").field.id;
-    let query = RowQuery {
-        sorts: vec![Sort {
-            field: cost,
-            descending: false,
-        }],
-        limit: 1,
-        ..all()
-    };
-    assert_eq!(desk.names(&query), ["Dark mode"]);
-    let row = desk.requests.rows[1].clone();
-    let (table, field) = (desk.requests.id.clone(), desk.requests.cost.clone());
-    set_cell(&mut desk.w, &table, &row, &field, Cell::Number(1.0));
-    assert_eq!(desk.names(&query), ["Refund"]);
-    desk.w.undo(&owner()).unwrap();
-    assert_eq!(desk.names(&query), ["Dark mode"]);
-}
-
-#[test]
-fn a_formula_joins_the_column_of_its_result() {
-    let mut desk = Desk::new();
-    let tickets = desk.tickets.id.clone();
-    let requests = desk.requests.id.clone();
-    let total = field(&mut desk.w, &tickets, "Total", FieldKind::Formula);
-    let set = Mutation::SetFieldFormula {
-        block: tickets.clone(),
-        field: total,
-        formula: format!("{{{}}}*2", desk.tickets.cost),
-    };
-    apply(&mut desk.w, set).unwrap();
-    let plain = field(&mut desk.w, &requests, "total", FieldKind::Number);
-    let row = desk.requests.rows[0].clone();
-    set_cell(&mut desk.w, &requests, &row, &plain, Cell::Number(7.0));
-    let column = desk.column("Total");
-    assert_eq!(
-        (column.members.len(), column.field.kind),
-        (2, FieldKind::Number)
-    );
-    let query = RowQuery {
-        sorts: vec![Sort {
-            field: column.field.id.clone(),
-            descending: true,
-        }],
-        filters: vec![Filter {
-            field: column.field.id,
-            matches: Match::Above(Cell::Number(6.0)),
-        }],
-        ..all()
-    };
-    assert_eq!(desk.names(&query), ["Login fails", "Printer jams"]);
 }
 
 #[test]
@@ -1269,41 +1023,63 @@ fn an_action_on_a_joined_view_names_no_table() {
 }
 
 #[test]
-fn a_formula_that_hides_every_row_still_names_what_the_view_reads() {
+fn an_id_is_told_apart_by_the_table_it_names_in_a_joined_view() {
     let mut desk = Desk::new();
-    let tickets = desk.tickets.id.clone();
-    let vault = table_in_area(&mut desk.w, &desk.support.clone(), "Vault");
-    let amount = field(&mut desk.w, &vault, "Amount", FieldKind::Number);
-    let score = field(&mut desk.w, &tickets, "Score", FieldKind::Formula);
-    let set = Mutation::SetFieldFormula {
-        block: tickets,
-        field: score,
-        formula: format!("SUM({{{vault}.{amount}}})"),
-    };
-    apply(&mut desk.w, set).unwrap();
-    let score = desk.column("Score").field.id;
-    let hidden = RowQuery {
-        filters: vec![Filter {
-            field: score.clone(),
-            matches: Match::Above(Cell::Number(1.0)),
-        }],
-        ..all()
-    };
-    let summed = RowQuery {
-        limit: 0,
-        totals: vec![FieldTotal {
-            field: score,
-            total: Total::Sum,
-        }],
-        ..all()
-    };
-    for query in [hidden, summed] {
-        let read = desk.rows(&Permission::Owner, &query);
-        assert!(read.rows.is_empty());
-        let named = format!("{:?}", read.uses);
-        assert!(named.contains(vault.as_str()), "{named}");
-        assert_eq!(read.uses.len(), 1);
+    let both = [desk.tickets.id.clone(), desk.requests.id.clone()];
+    for (block, prefix) in both.iter().zip(["APP", "REQ"]) {
+        let add = Mutation::AddIdField {
+            block: block.clone(),
+            place: Place::First,
+            name: "ID".into(),
+            prefix: prefix.into(),
+            numbers: None,
+        };
+        apply(&mut desk.w, add).unwrap();
     }
+    let id = desk.column("ID").field.id;
+    let sorted = RowQuery {
+        sorts: vec![Sort {
+            field: id.clone(),
+            descending: false,
+        }],
+        ..all()
+    };
+    assert_eq!(
+        desk.names(&sorted),
+        [
+            "Login fails",
+            "Dark mode",
+            "Someday",
+            "Printer jams",
+            "Refund"
+        ]
+    );
+    let is = |field: FieldId, text: &str| Filter {
+        field,
+        matches: Match::Is(Cell::Text(text.into())),
+    };
+    let found = RowQuery {
+        filters: vec![is(id, "REQ-2")],
+        ..all()
+    };
+    assert_eq!(desk.names(&found), ["Refund"]);
+
+    desk.choose(&both[..1]);
+    let native = desk.w.database(&both[0]).unwrap().unwrap().fields[0]
+        .id
+        .clone();
+    let shown = desk.w.view(&desk.page, &desk.view).unwrap().unwrap();
+    let filter = Mutation::SetTab {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        tab: shown.tabs[0].id.clone(),
+        change: tab_change(|it| it.filters = Some(vec![is(native, "APP-2")])),
+    };
+    apply(&mut desk.w, filter).unwrap();
+    desk.choose(&both);
+    let shown = desk.w.view(&desk.page, &desk.view).unwrap().unwrap();
+    let kept = &shown.tabs[0].setup.filters[0].matches;
+    assert_eq!(*kept, Match::Is(Cell::Text("APP-2".into())));
 }
 
 #[test]

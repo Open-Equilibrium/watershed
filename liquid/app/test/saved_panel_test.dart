@@ -200,6 +200,40 @@ void main() {
     expect(store.files, isEmpty);
   });
 
+  testWidgets('a server listing before restore keeps the saved selection', (
+    tester,
+  ) async {
+    final before = await start(tester);
+    await before.openPanel('Diff');
+    final gate = Completer<LiquidPrivateText>();
+    await start(
+      tester,
+      opened: () => gate.future,
+      prepare: (session) =>
+          session.browserTabList = [browserTabOf('b', title: 'Preview')],
+    );
+    gate.complete(store);
+    await tester.pumpAndSettle();
+    expect(tabs(tester), ['[Diff]', 'Preview']);
+  });
+
+  testWidgets('saved tabs join a tab opened while the store loads', (
+    tester,
+  ) async {
+    final before = await start(tester);
+    await before.openPanel('Diff');
+    await before.openPanel('Files');
+    await before.openPanel('Diff');
+    final gate = Completer<LiquidPrivateText>();
+    final chat = await start(tester, opened: () => gate.future);
+    await chat.openPanel('Files');
+    gate.complete(store);
+    await tester.pumpAndSettle();
+    expect(tabs(tester), ['Diff', '[Files]']);
+    await start(tester);
+    expect(tabs(tester), ['Diff', '[Files]']);
+  });
+
   testWidgets('a tab opened before the store opened is written', (
     tester,
   ) async {

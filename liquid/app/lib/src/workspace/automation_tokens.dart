@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../addressed_text.dart';
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -36,42 +37,39 @@ class const Token({
       height:
           WsMetrics.rowMenu * (choices.length + means.length) +
           2 * WsMetrics.space2,
-      anchor: (toggle, _) => Semantics(
-        button: true,
-        child: InkWell(
-          key: Key('token $name'),
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: choices.isEmpty ? null : toggle,
-          child: Container(
-            height: tokenHeight,
-            padding: const .symmetric(horizontal: WsMetrics.space4),
-            decoration: roundedBox(fill, border: border),
-            child: Row(
-              mainAxisSize: .min,
-              children: [
-                if (add) ...[
-                  Icon(LucideIcons.plus, size: 14, color: color),
-                  const SizedBox(width: WsMetrics.space1),
-                ],
-                if (icon case final icon?) ...[
-                  Icon(icon, size: 14, color: color),
-                  const SizedBox(width: WsMetrics.space2),
-                ],
-                Flexible(
-                  child: AddressedText(
-                    label,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsUi,
-                      color: color,
-                      fontWeight: reference ? WsMetrics.fwMedium : null,
-                      decoration: danger ? .lineThrough : null,
-                    ),
+      anchor: (toggle, _) => InkButton(
+        key: Key('token $name'),
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: choices.isEmpty ? null : toggle,
+        child: Container(
+          height: tokenHeight,
+          padding: const .symmetric(horizontal: WsMetrics.space4),
+          decoration: roundedBox(fill, border: border),
+          child: Row(
+            mainAxisSize: .min,
+            children: [
+              if (add) ...[
+                Icon(LucideIcons.plus, size: 14, color: color),
+                const SizedBox(width: WsMetrics.space1),
+              ],
+              if (icon case final icon?) ...[
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: WsMetrics.space2),
+              ],
+              Flexible(
+                child: AddressedText(
+                  label,
+                  maxLines: 1,
+                  overflow: .ellipsis,
+                  style: TextStyle(
+                    fontSize: WsMetrics.fsUi,
+                    color: color,
+                    fontWeight: reference ? WsMetrics.fwMedium : null,
+                    decoration: danger ? .lineThrough : null,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

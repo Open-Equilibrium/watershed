@@ -78,7 +78,7 @@ fn sheet(w: &mut Workspace<MemoryStore>, page: &PageId, name: &str, rows: usize)
         page: page.clone(),
         after: None,
         name: name.into(),
-        layout: Layout::Board,
+        layout: Layout::Table,
     };
     let Some(Created::Block { block: id, .. }) = apply(w, add) else {
         panic!("a Table")
@@ -344,4 +344,23 @@ fn main() {
     let mut uneven = vec![100; TABLES];
     uneven[0] = ROWS - 100 * (TABLES - 1);
     joined("one large Table and nine of 100 rows", &uneven);
+}
+
+#[test]
+fn the_status_column_groups_the_rows_that_change() {
+    let (mut w, page) = workspace();
+    let sheet = sheet(&mut w, &page, "Tickets", 4);
+    let table = w.database(&sheet.id).unwrap().unwrap();
+    let status = table.fields.iter().find(|f| f.name == "Status").unwrap();
+    let counts = |w: &mut Workspace<MemoryStore>| {
+        w.groups(&sheet.id, &window(0, vec![]), &status.id)
+            .unwrap()
+            .groups
+            .into_iter()
+            .filter(|group| group.value != Cell::Empty && group.count > 0)
+            .count()
+    };
+    assert_eq!(counts(&mut w), 4);
+    change(&mut w, &sheet, 0);
+    assert_eq!(counts(&mut w), 3);
 }

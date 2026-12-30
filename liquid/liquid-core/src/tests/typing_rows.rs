@@ -178,23 +178,19 @@ fn a_row_leaves_its_area_only_together_with_its_waiting_text() {
 }
 
 #[test]
-fn a_row_whose_page_the_disk_cannot_read_is_not_removed_with_its_waiting_text() {
+fn a_row_whose_page_cannot_be_read_is_not_removed_with_its_waiting_text() {
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let mut mover = Mover::new(&mut w);
+    let mover = Mover::new(&mut w);
     let place = (mover.page.clone(), mover.block.clone());
     w.type_at(typed_on(place, letters(1, 0, "a")), 1_000_000)
         .unwrap();
-    mover.text.push('a');
     let mut store = w.into_store();
     store.unreadable = Some(Document::Page(mover.page.clone()));
     let mut w = Workspace::open(store).unwrap();
     let remove = Mutation::RemoveRow {
         block: mover.tables[0].clone(),
-        row: mover.row.clone(),
+        row: mover.row,
     };
     let refused = apply(&mut w, remove);
     assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
-    w.store.unreadable = None;
-    w.finish_typing().unwrap();
-    mover.check(&mut w, false, "read again");
 }

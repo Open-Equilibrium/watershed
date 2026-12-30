@@ -194,8 +194,10 @@ class const _Button({
     final enabled = onPressed != null;
     final color = enabled ? foreground : ws.textDisabled;
     final button = Semantics(
+      container: true,
       button: true,
       enabled: enabled,
+      expanded: MenuOpen.of(context),
       label: semanticsLabel,
       child: _Pressable(
         onTap: onPressed,
@@ -289,6 +291,72 @@ class _PressableState() extends State<_Pressable> {
   }
 }
 
+class const MenuOpen({
+  super.key,
+  required final bool open,
+  required super.child,
+}) extends InheritedWidget {
+  static bool? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MenuOpen>()?.open;
+
+  @override
+  bool updateShouldNotify(MenuOpen old) => old.open != open;
+}
+
+class const InkButton({
+  super.key,
+  super.onTap,
+  super.onSecondaryTap,
+  super.onSecondaryTapUp,
+  super.onLongPress,
+  super.onFocusChange,
+  super.focusNode,
+  super.canRequestFocus,
+  super.borderRadius,
+  super.customBorder,
+  super.hoverColor,
+  super.highlightColor,
+  super.splashColor,
+  super.child,
+  final String? label,
+  final bool? selected,
+  final bool? expanded,
+}) extends InkWell {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: onTap != null,
+    label: label,
+    selected: selected,
+    expanded: expanded ?? MenuOpen.of(context),
+    child: super.build(context),
+  );
+}
+
+class TapButton({
+  super.key,
+  super.behavior = .opaque,
+  super.excludeFromSemantics,
+  super.onTap,
+  super.onSecondaryTap,
+  super.onSecondaryTapUp,
+  super.onLongPress,
+  super.onLongPressStart,
+  super.child,
+  final String? label,
+  final bool? selected,
+  final bool? expanded,
+  final bool button = true,
+}) extends GestureDetector {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: button && onTap != null && !excludeFromSemantics,
+    label: label,
+    selected: selected,
+    expanded: expanded ?? MenuOpen.of(context),
+    child: super.build(context),
+  );
+}
+
 List<BoxShadow> focusRing(WsPalette ws) => [
   BoxShadow(color: ws.focus, spreadRadius: 2 * WsMetrics.focusWidth),
   BoxShadow(color: ws.card, spreadRadius: WsMetrics.focusWidth),
@@ -379,7 +447,7 @@ class _ChromeButtonState() extends State<ChromeButton> {
     final button = Semantics(
       button: true,
       selected: widget.selected,
-      expanded: widget.expanded,
+      expanded: widget.expanded ?? MenuOpen.of(context),
       label: widget.label,
       onTap: widget.onPressed,
       child: ExcludeSemantics(
@@ -929,6 +997,7 @@ class const LiquidIconButton({
       button: true,
       enabled: enabled,
       selected: on,
+      expanded: MenuOpen.of(context),
       label: semanticsLabel ?? tooltip,
       child: _Pressable(
         onTap: onPressed,
@@ -1184,7 +1253,7 @@ class const _Segment({
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Semantics(
-      selected: selected,
+      checked: selected,
       inMutuallyExclusiveGroup: true,
       child: Shortcuts(
         shortcuts: activateKeys,

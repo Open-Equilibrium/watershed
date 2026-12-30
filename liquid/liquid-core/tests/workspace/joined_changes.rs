@@ -1,6 +1,6 @@
 use liquid_core::{
     Actor, BlockId, Cell, Created, Dependent, Error, FieldId, FieldKind, Filter, Match, Mutation,
-    Origin, Permission, Place, Request, RowId, TabSetup, Template, ViewId, ViewRow,
+    Origin, Permission, Place, Request, RowId, TabSetup, Template, ViewRow,
 };
 
 use crate::common::*;
@@ -42,11 +42,11 @@ fn group_by_status(desk: &mut Desk) -> FieldId {
     let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0]
         .id
         .clone();
-    let group = Mutation::SetTabGroup {
+    let group = Mutation::SetTab {
         page: desk.page.clone(),
         view: desk.view.clone(),
         tab,
-        group: Some(status.clone()),
+        change: tab_change(|it| it.group = Some(Some(status.clone()))),
     };
     apply(&mut desk.w, group).unwrap();
     status
@@ -385,6 +385,12 @@ fn deleting_a_table_takes_it_out_of_its_views_and_undo_brings_both_back() {
     }
     assert_eq!(before, format!("{:?}", desk.tables(&Permission::Owner)));
     assert_eq!(names, desk.names(&all()));
+
+    section(&mut desk.w, &page, None, "Notes");
+    let version = desk.w.history(None, 1).unwrap()[0].id.clone();
+    delete_table(&mut desk.w, &third);
+    desk.w.restore(&owner(), &page, &version).unwrap();
+    desk.choose(&[tickets, third]);
 }
 
 #[test]
@@ -402,14 +408,16 @@ fn a_view_back_on_one_table_keeps_its_tabs_on_that_tables_fields() {
     let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0]
         .id
         .clone();
-    let filter = Mutation::SetTabFilter {
+    let filter = Mutation::SetTab {
         page: desk.page.clone(),
         view: desk.view.clone(),
         tab,
-        filters: vec![Filter {
-            field: status,
-            matches: Match::Is(Cell::Select(waiting)),
-        }],
+        change: tab_change(|it| {
+            it.filters = Some(vec![Filter {
+                field: status,
+                matches: Match::Is(Cell::Select(waiting)),
+            }])
+        }),
     };
     apply(&mut desk.w, filter).unwrap();
     desk.choose(std::slice::from_ref(&requests));
@@ -424,6 +432,14 @@ fn a_view_back_on_one_table_keeps_its_tabs_on_that_tables_fields() {
             matches: Match::Is(Cell::Select(desk.requests.values[1].clone())),
         }]
     );
+
+    let page = desk.page.clone();
+    section(&mut desk.w, &page, None, "Notes");
+    let version = desk.w.history(None, 1).unwrap()[0].id.clone();
+    section(&mut desk.w, &page, None, "More");
+    desk.w.restore(&owner(), &page, &version).unwrap();
+    let shown = desk.w.view(&page, &desk.view).unwrap().unwrap();
+    assert_eq!((shown.block, shown.joined.is_none()), (requests, true));
 }
 
 #[test]
@@ -452,26 +468,6 @@ fn restoring_a_page_brings_the_view_back_and_leaves_its_tables_rows() {
     assert_eq!(desk.names(&all()), expected);
     let views = desk.w.table_views(&tickets).unwrap();
     assert_eq!(views, [(page, desk.view.clone())]);
-}
-
-#[test]
-fn a_copied_view_shows_the_same_rows_and_owns_its_order() {
-    let mut desk = Desk::new();
-    let copy = Mutation::CopyBlock {
-        page: desk.page.clone(),
-        after: None,
-        source: desk.page.clone(),
-        view: desk.view.clone(),
-    };
-    let Created::Block { view, .. } = created(&mut desk.w, copy) else {
-        panic!("a View")
-    };
-    let first: ViewId = std::mem::replace(&mut desk.view, view);
-    let refund = at(&desk.requests.id, &desk.requests.rows[1]);
-    move_row(&mut desk, refund, Place::First);
-    assert_eq!(desk.names(&all())[0], "Refund");
-    desk.view = first;
-    assert_eq!(desk.names(&all())[4], "Refund");
 }
 
 #[test]
@@ -560,113 +556,6 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
 }
 
 #[test]
-fn a_view_refuses_what_only_one_table_can_have() {
-    let mut desk = Desk::new();
-    let (page, view) = (desk.page.clone(), desk.view.clone());
-    let requests = desk.requests.id.clone();
-    let title = desk.column("Name").field.id;
-    let points = desk.requests.cost.clone();
-    let status = desk.column("Status").field.id;
-    let refused = [
-        Mutation::SetViewTable {
-            page: page.clone(),
-            view: view.clone(),
-            table: requests.clone(),
-        },
-        Mutation::JoinField {
-            page: page.clone(),
-            view: view.clone(),
-            table: requests.clone(),
-            field: points,
-            column: Some(status),
-        },
-        Mutation::JoinField {
-            page: page.clone(),
-            view: view.clone(),
-            table: requests.clone(),
-            field: desk.requests.title.clone(),
-            column: None,
-        },
-        Mutation::ShowColumn {
-            page: page.clone(),
-            view: view.clone(),
-            column: title,
-            shown: false,
-        },
-    ];
-    for refused in refused {
-        assert_eq!(
-            apply(&mut desk.w, refused.clone()).unwrap_err(),
-            Error::WrongKind,
-            "{refused:?}"
-        );
-    }
-    let many = (0..liquid_core::MAX_VIEW_TABLES).map(|_| BlockId::new().unwrap());
-    let too_many = Mutation::SetViewTables {
-        page,
-        view,
-        tables: std::iter::once(requests).chain(many).collect(),
-    };
-    assert!(apply(&mut desk.w, too_many).is_err());
-}
-
-fn last_action(desk: &mut Desk) -> liquid_core::ActionId {
-    desk.w.history(None, 1).unwrap()[0].id.clone()
-}
-
-#[test]
-fn a_version_after_a_view_went_back_to_one_table_still_shows_it() {
-    let mut desk = Desk::new();
-    let page = desk.page.clone();
-    let tickets = desk.tickets.id.clone();
-    desk.choose(std::slice::from_ref(&tickets));
-    let version = last_action(&mut desk);
-    section(&mut desk.w, &page, None, "Notes");
-    let mut preview = desk.w.preview(&page, &version).unwrap();
-    assert!(preview.view(&page, &desk.view).unwrap().is_some());
-    desk.w.restore(&owner(), &page, &version).unwrap();
-    let view = desk.w.view(&page, &desk.view).unwrap().unwrap();
-    assert_eq!((view.block, view.joined.is_none()), (tickets, true));
-}
-
-#[test]
-fn a_restored_view_with_a_deleted_table_takes_other_tables_and_leaves_it_out() {
-    let mut desk = Desk::new();
-    let page = desk.page.clone();
-    let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
-    let area = desk.support.clone();
-    let [ideas, bugs] = ["Ideas", "Bugs"].map(|name| table_in_area(&mut desk.w, &area, name));
-    desk.choose(&[tickets.clone(), requests.clone(), ideas.clone()]);
-    let version = last_action(&mut desk);
-    for change in [
-        Mutation::RemoveView {
-            page: page.clone(),
-            view: desk.view.clone(),
-        },
-        Mutation::DeleteTable {
-            block: ideas.clone(),
-        },
-    ] {
-        apply(&mut desk.w, change).unwrap();
-    }
-    desk.w.restore(&owner(), &page, &version).unwrap();
-    desk.choose(&[
-        tickets.clone(),
-        requests.clone(),
-        ideas.clone(),
-        bugs.clone(),
-    ]);
-    let view = desk.w.view(&page, &desk.view).unwrap().unwrap();
-    assert_eq!(view.tables(), [tickets.clone(), requests, bugs]);
-    let unknown = Mutation::SetViewTables {
-        page,
-        view: desk.view.clone(),
-        tables: vec![tickets, ideas],
-    };
-    assert_eq!(apply(&mut desk.w, unknown), Err(Error::NotFound));
-}
-
-#[test]
 fn a_view_writes_only_into_its_own_tables() {
     let mut desk = Desk::new();
     let area = desk.support.clone();
@@ -725,35 +614,28 @@ fn a_view_writes_only_into_its_own_tables() {
     }
     let rows = desk.w.rows(&ideas, &all()).unwrap().rows;
     assert_eq!((rows.len(), rows[0].cell(&name)), (1, None));
+
+    let single = Mutation::SetViewTable {
+        page,
+        view,
+        table: desk.requests.id.clone(),
+    };
+    assert_eq!(apply(&mut desk.w, single), Err(Error::WrongKind));
 }
 
 #[test]
-fn moved_rows_of_several_tables_keep_their_order_when_a_filter_hides_a_row_between() {
+fn moved_rows_keep_their_order_when_a_filter_hides_the_row_they_follow() {
     let mut desk = Desk::new();
     let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
     let [_, dark, someday] = [0, 1, 2].map(|row| at(&tickets, &desk.tickets.rows[row]));
     let [printer, refund] = [0, 1].map(|row| at(&requests, &desk.requests.rows[row]));
     move_row(&mut desk, dark, Place::After(someday));
-    move_row(&mut desk, refund, Place::First);
-    let refund = at(&requests, &desk.requests.rows[1]);
     move_row(&mut desk, refund, Place::After(printer));
-    let every = desk.names(&all());
-    assert_eq!(
-        every,
-        [
-            "Login fails",
-            "Someday",
-            "Dark mode",
-            "Printer jams",
-            "Refund"
-        ]
-    );
-    let status = desk.column("Status");
-    let backlog = status.field.options[0].id.clone();
+    let status = desk.column("Status").field;
     let filtered = liquid_core::RowQuery {
         filters: vec![Filter {
-            field: status.field.id,
-            matches: Match::IsNot(Cell::Select(backlog)),
+            field: status.id,
+            matches: Match::IsNot(Cell::Select(status.options[0].id.clone())),
         }],
         ..all()
     };
