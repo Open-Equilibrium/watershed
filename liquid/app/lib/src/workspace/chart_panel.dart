@@ -17,11 +17,7 @@ import 'lookup.dart';
 import 'pending_setup.dart';
 import 'table_query.dart';
 
-class const ChartUser(
-  final String name,
-  final String detail, {
-  final bool table = false,
-});
+typedef ChartUser = ({String name, String? page});
 
 const chartPanelWidth = 320.0;
 
@@ -220,13 +216,13 @@ class const ChartPanel({
                   'No uses yet. A formula that reads this Chart appears here.',
                   style: caption,
                 ),
-              for (final user in usedBy)
+              for (final (:name, :page) in usedBy)
                 SizedBox(
                   height: 32,
                   child: use(
-                    user.table ? LucideIcons.table : LucideIcons.calculator,
-                    user.name,
-                    user.detail,
+                    page == null ? LucideIcons.table : LucideIcons.calculator,
+                    name,
+                    page == null ? 'Table' : 'Calculation · $page',
                   ),
                 ),
               Text(
