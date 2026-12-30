@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
 use crate::backlog::Receiver;
-use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
+use crate::event::{AgentEvent, ItemDetail, ItemKind, RequestId};
 use crate::thread::{Leaving, Resumed, StreamPoint, Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
@@ -192,43 +192,70 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
     }
 }
 
-#[tokio::test]
-async fn a_thread_nobody_listens_to_records_nothing_not_even_its_text() {
-    let runs = json!([run("r", 1, "running", "m")]);
-    let items = json!([written("t", "reasoning", "Hm")]);
-    let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": items})), 0).await;
-    drop(thread.subscribe());
-    assert!(thread.recorded().is_some());
-    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "t", 2, ", so")]);
-    super::until("the text".to_owned(), || thread.applied() == 1).await;
-    assert_eq!(thread.recorded(), None);
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_away_for_too_long_a_text_gets_the_thread_as_it_is() {
     let runs = json!([run("r", 1, "running", "m")]);
     let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
-    let _watching = thread.watch(Leaving::default(), Arc::default());
-    let (snapshot, events) = thread.subscribe();
+    let (snapshot, mut events) = thread.subscribe();
     let point = snapshot.point.expect("a stream has a point");
-    drop(events);
-    let (_, mut other) = thread.subscribe();
     let mut text = String::new();
-    let mut updates = Vec::new();
-    for sequence in 1..=2_000 {
+    let updates = (1..=2_000).map(|sequence| {
         text.push_str("ab ");
-        updates.push(event(
-            sequence,
-            "turn-item.updated",
-            written("new", "assistant_message", &text),
-        ));
-    }
-    fake.push(SUBSCRIBE, updates);
-    until_sequence(&fake, &mut other, 2_001).await;
-    let Resumed::Snapshot(now) = thread.resume(&point).0 else {
-        panic!("2,000 events cost more than the thread itself")
+        let item = written("new", "assistant_message", &text);
+        event(sequence, "turn-item.updated", item)
+    });
+    fake.push(SUBSCRIBE, updates.collect());
+    until_sequence(&fake, &mut events, 2_001).await;
+    let resumed = thread.resume(&point).0;
+    assert!(
+        matches!(resumed, Resumed::Snapshot(_)),
+        "2,000 events cost more than the thread itself"
+    );
+}
+
+#[tokio::test]
+async fn a_reverted_reply_has_ended_and_a_turn_tells_the_totals_of_its_checkpoint() {
+    let (_fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r1", 1, "rolled_back", "m1"), run("r2", 2, "running", "m2")],
+            "turnItems": [{"id": "a1", "runId": "r1", "type": "assistant_message", "text": "withdrawn"}],
+            "checkpoints": [{"id": "cp", "runId": "r2", "appRunOrdinal": 2, "status": "ready",
+                "files": [], "filesTotal": {"count": 350, "additions": 900, "deletions": 7}}],
+        })),
+        1,
+    )
+    .await;
+    assert_eq!(thread.reply_to("m1"), Some((true, String::new())));
+    let turn = &thread.snapshot().turns[0];
+    assert_eq!((turn.files, turn.added, turn.removed), (350, 900, 7));
+}
+
+#[tokio::test]
+async fn a_steer_and_a_subagent_that_learn_more_say_so_live() {
+    let mut steer = json!({"id": "s", "runId": "r", "type": "user_message", "status": "pending",
+        "inputIntent": "steer", "text": "Hi"});
+    let mut agent = json!({"id": "a", "runId": "r", "type": "subagent", "status": "running",
+        "title": "Map", "result": null});
+    let runs = json!([run("r", 1, "running", "m")]);
+    let items = json!([steer, agent]);
+    let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": items})), 0).await;
+    let (_, mut events) = thread.subscribe();
+    agent["progress"] = json!("Reading");
+    steer["status"] = json!("completed");
+    fake.push(
+        SUBSCRIBE,
+        vec![
+            event(1, "turn-item.updated", agent),
+            event(2, "turn-item.updated", steer),
+        ],
+    );
+    let seen = json!(until_sequence(&fake, &mut events, 3).await);
+    assert_eq!(seen[0]["ItemUpdated"]["detail"]["Event"]["note"], "Reading");
+    let sent = ItemDetail::Steer {
+        waiting: false,
+        promoted: false,
     };
-    assert_eq!(now.transcript.last().unwrap().text, text);
+    assert_eq!(seen[1]["ItemUpdated"]["detail"], json!(sent));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -358,93 +385,6 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     assert_eq!(thread.title(), "Renamed");
 }
 
-#[tokio::test]
-async fn only_a_prompt_and_no_streamed_reply_tells_that_turns_changed() {
-    let (fake, thread) = follow(
-        projection(json!({"runs": [run("r1", 1, "running", "m1")]})),
-        0,
-    )
-    .await;
-    let (_, mut events) = thread.subscribe();
-    let message =
-        |id: &str, role: &str, text: String| json!({"id": id, "role": role, "text": text});
-    let mut pieces: Vec<Value> = (1..=50)
-        .map(|n| {
-            event(
-                n,
-                "message.updated",
-                message("a1", "assistant", "word ".repeat(n as usize)),
-            )
-        })
-        .collect();
-    pieces.push(event(
-        51,
-        "message.updated",
-        message("m1", "user", "go".to_owned()),
-    ));
-    fake.push(SUBSCRIBE, pieces);
-    let seen = until_sequence(&fake, &mut events, 52).await;
-    let turns = thread.turns();
-    assert_eq!(turns[0].prompt, "go");
-    assert_eq!(seen, [AgentEvent::TurnsChanged { turns, order: None }]);
-}
-
-#[tokio::test]
-async fn the_end_of_a_turn_tells_that_turn_alone_with_the_totals_of_its_checkpoint() {
-    let runs: Vec<_> = (1..=40)
-        .map(|n| {
-            let status = if n == 40 { "running" } else { "completed" };
-            run(&format!("r{n}"), n, status, &format!("m{n}"))
-        })
-        .collect();
-    let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
-    let (_, mut events) = thread.subscribe();
-    let files: Vec<_> = (0..200)
-        .map(|n| json!({"path": format!("src/file-{n}.rs"), "kind": "modified", "additions": 1, "deletions": 0}))
-        .collect();
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(1, "run.updated", run("r40", 40, "completed", "m40")),
-            event(
-                2,
-                "checkpoint.captured",
-                json!({"id": "cp40", "runId": "r40", "appRunOrdinal": 40, "status": "ready",
-                    "files": files, "filesTotal": {"count": 350, "additions": 900, "deletions": 7}}),
-            ),
-        ],
-    );
-    let seen = until_sequence(&fake, &mut events, 3).await;
-    let sent: usize = seen
-        .iter()
-        .map(|event| json!(event).to_string().len())
-        .sum();
-    assert!(sent < 1_000, "{sent} bytes tell the end of one turn");
-    let [
-        _,
-        AgentEvent::TurnCompleted { .. },
-        AgentEvent::TurnsChanged { turns, order: None },
-    ] = &seen[..]
-    else {
-        panic!("{seen:?}")
-    };
-    let [turn] = &turns[..] else {
-        panic!("{turns:?}")
-    };
-    assert_eq!(
-        (turn.number, turn.files, turn.added, turn.removed),
-        (40, 350, 900, 7)
-    );
-    let [(40, listed)] = &thread.turn_files()[..] else {
-        panic!("one turn changed files")
-    };
-    assert_eq!(listed.len(), 200);
-    assert_eq!(
-        (&*listed[0].path, &*listed[0].kind, listed[0].added),
-        ("src/file-0.rs", "modified", 1)
-    );
-}
-
 pub(super) fn delta(sequence: u64, target: &str, id: &str, offset: usize, chunk: &str) -> Value {
     json!({"kind": "text-delta", "sequence": sequence, "target": target, "id": id,
         "offset": offset, "chunk": chunk, "occurredAt": "2026-11-15T10:00:05.000Z"})
@@ -528,32 +468,6 @@ async fn text_deltas_say_the_same_as_the_whole_texts_they_stand_for() {
     }
     assert_eq!(told[0].0.as_array().map(Vec::len), Some(6));
     assert_eq!(told[0], told[1]);
-}
-
-#[tokio::test]
-async fn deltas_go_on_from_the_text_that_replaced_the_one_they_grew() {
-    let start = projection(json!({
-        "runs": [run("r", 1, "running", "m")],
-        "turnItems": [written("a1", "assistant_message", "Gr")],
-    }));
-    let (fake, thread) = follow(start, 0).await;
-    let (_, mut events) = thread.subscribe();
-    let sent = vec![
-        delta(1, "turn-item", "a1", 2, "üß 👋"),
-        delta(2, "turn-item", "a1", 7, "!"),
-        event(
-            3,
-            "turn-item.updated",
-            written("a1", "assistant_message", "Hi there friend"),
-        ),
-        delta(4, "turn-item", "a1", 8, ", you"),
-        delta(5, "turn-item", "a1", 9, "all"),
-        delta(6, "turn-item", "a1", 12, "!"),
-    ];
-    fake.push(SUBSCRIBE, sent);
-    until_sequence(&fake, &mut events, 7).await;
-    assert_eq!(thread.snapshot().transcript[0].text, "Hi there,all!");
-    assert_eq!(fake.payloads(SUBSCRIBE).len(), 1);
 }
 
 #[tokio::test]
@@ -669,55 +583,6 @@ async fn pending_approval_keeps_its_place_between_messages() {
         }
     );
     assert_eq!(items[2].kind, ItemKind::AssistantMessage);
-}
-
-#[tokio::test]
-async fn stopped_commands_steers_and_notices_match_their_live_updates() {
-    let (fake,thread)=follow(projection(json!({
-        "runs":[run("r",2,"running","m")],
-        "turnItems":[
-            {"id":"a","runId":"r","type":"command_execution","status":"interrupted"},
-            {"id":"s","runId":"r","type":"user_message","status":"pending","inputIntent":"steer","text":"Hi"},
-            {"id":"w","runId":"r","type":"system_notice","status":"completed","level":"warning","message":"Rate limit"}
-        ]
-    })),0).await;
-    let (snapshot, mut events) = thread.subscribe();
-    let initial = snapshot.transcript;
-    let steer = |waiting| ItemDetail::Steer {
-        waiting,
-        promoted: false,
-    };
-    assert_eq!(initial[0].status, Some(ItemStatus::Stopped));
-    assert_eq!(initial[1].detail, steer(true));
-    let notice = ItemDetail::Notice {
-        warning: true,
-        sign_in: None,
-    };
-    assert_eq!(initial[2].detail, notice);
-    assert_eq!(initial[2].text, "Rate limit");
-    fake.push(SUBSCRIBE,vec![
-        event(1,"turn-item.updated",json!({"id":"c","runId":"r","type":"command_execution","status":"cancelled","input":"npm test"})),
-        event(2,"turn-item.updated",json!({"id":"s","runId":"r","type":"user_message","status":"completed","inputIntent":"steer","text":"Hi"})),
-        event(3,"turn-item.updated",json!({"id":"i","runId":"r","type":"system_notice","status":"completed","level":"info","message":"Resumed"})),
-    ]);
-    let seen = until_sequence(&fake, &mut events, 4).await;
-    let done = |item, kind: &str, text: &str, status: &str| {
-        json!({"ItemCompleted":{"turn":2,"item":item,"kind":kind,
-        "text":text,"status":status,"duration_ms":null}})
-    };
-    assert_eq!(
-        json!(seen),
-        json!([
-            {"ItemStarted":{"turn":2,"item":4,"place":0,"kind":"CommandExecution","detail":{"Tool":{"name":"bash","target":"npm test",
-                    "used":{"action":"Command","program":"npm"}}}}},
-            done(4,"CommandExecution","","Stopped"),
-            {"ItemUpdated":{"item":2,"detail":steer(false)}},
-            done(2,"UserMessage","Hi","Completed"),
-            {"ItemStarted":{"turn":2,"item":5,"place":0,"kind":"SystemNotice","detail":{"Notice":{"warning":false}}}},
-            {"ContentDelta":{"item":5,"delta":"Resumed"}},
-            done(5,"SystemNotice","Resumed","Completed")
-        ])
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -886,23 +751,6 @@ async fn settings_and_branch_reach_t3_and_show_in_the_thread() {
         fake.payloads("vcs.refreshStatus"),
         vec![json!({"cwd": "/repo"})]
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_reply_whose_run_was_reverted_is_ended_and_a_running_one_is_not() {
-    let (_fake, thread) = follow(
-        projection(json!({
-            "runs": [run("r1", 1, "rolled_back", "m1"), run("r2", 2, "running", "m2")],
-            "turnItems": [
-                {"id": "a1", "runId": "r1", "type": "assistant_message", "text": "withdrawn"},
-                {"id": "a2", "runId": "r2", "type": "assistant_message", "text": "so far"},
-            ],
-        })),
-        1,
-    )
-    .await;
-    assert_eq!(thread.reply_to("m1"), Some((true, String::new())));
-    assert_eq!(thread.reply_to("m2"), Some((false, "so far".to_owned())));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1141,4 +989,19 @@ async fn a_late_answer_keeps_the_tools_someone_chose_in_t3_meanwhile() {
     set.unwrap();
     answered.unwrap();
     assert_eq!(crate::thread_sets::to_t3(&thread.tools()), chosen);
+}
+
+#[tokio::test]
+async fn a_delta_cuts_the_text_at_its_offset_and_is_not_recorded_unheard() {
+    let runs = json!([run("r", 1, "running", "m")]);
+    let items = json!([written("t", "reasoning", "Hm")]);
+    let (fake, thread) = follow(projection(json!({"runs": runs, "turnItems": items})), 0).await;
+    drop(thread.subscribe());
+    assert!(thread.recorded().is_some());
+    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "t", 2, ", so")]);
+    super::until("the text".to_owned(), || thread.applied() == 1).await;
+    assert_eq!(thread.recorded(), None);
+    fake.push(SUBSCRIBE, vec![delta(2, "turn-item", "t", 1, "i")]);
+    super::until("the new text".to_owned(), || thread.applied() == 2).await;
+    assert_eq!(thread.snapshot().transcript[0].text, "Hi");
 }

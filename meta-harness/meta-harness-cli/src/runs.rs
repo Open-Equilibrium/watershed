@@ -404,9 +404,8 @@ mod tests {
         };
         let asks = Some(ThreadState::AwaitingInput);
         for (later, end) in [
-            ((None, TurnStatus::Completed), Some(End::Completed)),
-            ((Some(ThreadState::Working), TurnStatus::Running), None),
-            ((asks, TurnStatus::Completed), Some(End::Waits)),
+            ((None, TurnStatus::Completed), End::Completed),
+            ((asks, TurnStatus::Completed), End::Waits),
         ] {
             let reads = std::cell::RefCell::new(vec![later, (asks, TurnStatus::Completed)]);
             let mut follow = Follow {
@@ -422,7 +421,7 @@ mod tests {
                 let (state, status) = reads.borrow_mut().pop().unwrap();
                 Ok((state, snapshot(status)))
             };
-            assert_eq!(follow.standing(read).await, Ok(end));
+            assert_eq!(follow.standing(read).await, Ok(Some(end)));
         }
     }
 
@@ -432,10 +431,12 @@ mod tests {
             model_option("effort=high").unwrap(),
             ("effort".to_owned(), OptionValue::Text("high".to_owned()))
         );
-        assert_eq!(
-            model_option("fast=true").unwrap(),
-            ("fast".to_owned(), OptionValue::Toggle(true))
-        );
+        for (text, on) in [("fast=true", true), ("fast=false", false)] {
+            assert_eq!(
+                model_option(text).unwrap(),
+                ("fast".to_owned(), OptionValue::Toggle(on))
+            );
+        }
         assert!(model_option("effort").is_err() && model_option("=high").is_err());
     }
 }

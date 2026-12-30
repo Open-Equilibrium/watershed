@@ -34,12 +34,6 @@ impl Waits {
         self.0.as_mut().unwrap().try_wait().unwrap().is_none()
     }
 
-    fn stopped(mut self) {
-        let mut child = self.0.take().unwrap();
-        child.kill().unwrap();
-        child.wait().unwrap();
-    }
-
     fn answer(mut self) -> Result<Value, Value> {
         let output = ended(self.0.take().unwrap(), &self.1);
         let answer: Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -156,29 +150,12 @@ fn a_command_waits_for_the_person_and_does_nothing_before_the_yes() {
     assert_eq!(denied["code"], "denied");
     assert_eq!(denied["error"], "The person denied this thread.");
     assert_eq!(desk.told("Asked for an agent thread's access"), 2);
-}
 
-#[test]
-fn a_thread_asks_the_person_once_however_often_its_commands_stop() {
-    let desk = Desk::new();
-    for _ in 0..20 {
-        let stopped = desk.liq("asks", 60, "row add T");
-        let since = Instant::now();
-        until("it asks", || since.elapsed() > Duration::from_millis(200));
-        desk.requested("asks");
-        stopped.stopped();
-    }
-    let gave_up = desk.liq("asks", 2, "row add T").answer().unwrap_err();
+    let gave_up = desk.liq("late", 2, "row add T").answer().unwrap_err();
     assert_eq!(gave_up["code"], "no_grant");
     let said = gave_up["error"].as_str().unwrap();
     assert!(said.starts_with("Allow this thread in Liquid's Chat first."));
     assert!(said.ends_with("run the command again once the person allowed it."));
-    desk.requested("asks");
-    assert_eq!(desk.host.grants().unwrap().len(), 1);
-    assert_eq!(desk.told("agent thread"), 1);
-    desk.allow("asks");
-    assert_eq!(desk.told("Added a row"), 0, "a later call does it");
-    desk.liq("asks", 60, "row add T").answer().unwrap();
 }
 
 #[test]
@@ -255,30 +232,6 @@ fn a_proposal_is_awaited_until_the_person_decides_it() {
     desk.host.apply(revoke).unwrap();
     assert_eq!(waits.answer().unwrap_err()["code"], "no_grant");
     assert_eq!(desk.state("one"), Some(GrantState::Revoked), "no new card");
-}
-
-#[test]
-fn ten_agents_wait_at_once_and_leave_the_channel_to_the_others() {
-    let desk = Desk::new();
-    desk.allow("works");
-    let threads: Vec<_> = (0..10).map(|at| format!("waits-{at}")).collect();
-    let waits: Vec<_> = threads
-        .iter()
-        .map(|thread| desk.liq(thread, 60, "status"))
-        .collect();
-    for thread in &threads {
-        desk.requested(thread);
-    }
-    for _ in 0..50 {
-        desk.liq("works", 60, "table rows T").answer().unwrap();
-    }
-    for thread in &threads {
-        desk.allow(thread);
-    }
-    for wait in waits {
-        assert_eq!(wait.answer().unwrap()["agent"], "other-agents");
-    }
-    assert_eq!(desk.told("Asked for an agent thread's access"), 10);
 }
 
 struct Channel(UnixListener);

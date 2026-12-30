@@ -444,6 +444,7 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
         }],
         pricing_source: Some("LiteLLM".into()),
         priced_at_ms: Some(1_000),
+        prices_stale: true,
         chatgpt_sharing: true,
         access_requests: vec![UsageAccessRequest {
             instance: "claude\u{200b}work".into(),

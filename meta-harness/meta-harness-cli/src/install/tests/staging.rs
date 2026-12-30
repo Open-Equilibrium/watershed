@@ -1,56 +1,6 @@
 use super::*;
 
 #[test]
-fn windows_restarts_the_previous_executable_after_an_installer_refusal() {
-    for incoming in ["1.0.0", "2.0.0"] {
-        let root = Dir::new();
-        let prefix = root.join("prefix");
-        let installation = Installation::at(&prefix);
-        for version in ["0.9.0", "1.0.0"] {
-            let bundle = download(&root, version, "win32-x64");
-            install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
-        }
-        let before = installation.state().unwrap().unwrap();
-        let old = installation.program(&before.current, "meta").unwrap();
-        let bundle = download(&root, incoming, "win32-x64");
-        let mut restarted = false;
-        let error = install_with(
-            &bundle,
-            &prefix,
-            "win32-x64",
-            true,
-            || Ok(vec![]),
-            || Ok(Some(Installation::at(&prefix).launcher())),
-            |program, args, _| match args[0] {
-                "/End" => Ok(true),
-                "service" => {
-                    assert_ne!(program, old);
-                    Err(std::io::Error::other("installer unavailable"))
-                }
-                "/Run" => {
-                    assert!(installation.hold().is_err());
-                    let state = installation.state().unwrap().unwrap();
-                    assert_eq!(installation.program(&state.current, "meta").unwrap(), old);
-                    assert_eq!(state, before);
-                    installation
-                        .program(state.previous.as_ref().unwrap(), "meta")
-                        .unwrap();
-                    assert_eq!(read(installation.launcher()), "meta-launcher 1.0.0");
-                    restarted = true;
-                    Ok(true)
-                }
-                _ => unreachable!(),
-            },
-        )
-        .unwrap_err();
-        assert!(
-            restarted && error.contains("installer unavailable"),
-            "{error}"
-        );
-    }
-}
-
-#[test]
 fn a_previous_version_cannot_select_itself_as_a_staged_installer() {
     let root = Dir::new();
     let prefix = root.join("prefix");
@@ -426,5 +376,18 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
             assert!(installation.state().unwrap().is_none());
             assert!(!installation.launcher().exists());
         }
+        let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+        std::fs::remove_file(installation.versions().join("state.json")).unwrap();
+        let failed = install_with(
+            &bundle,
+            &prefix,
+            "win32-x64",
+            service,
+            || Ok(vec![]),
+            || Ok(Some(launcher.clone())),
+            |_, args, _| panic!("incomplete installation: {args:?}"),
+        );
+        assert!(failed.unwrap_err().contains("incomplete"));
+        assert!(installation.state().unwrap().is_none());
     }
 }

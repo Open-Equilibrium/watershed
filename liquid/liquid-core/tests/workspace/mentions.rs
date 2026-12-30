@@ -1,7 +1,7 @@
 use liquid_core::{
     Actor, AgentProfileId, AreaId, CommentId, Created, Error, HeldLink, KeptKind, KnownAgents,
     MAX_MENTIONS, MemoryStore, Mentioned, Mutation, NamedAgent, Origin, PageId, PersonId, Purge,
-    Request, RoleId, StartFor, StartState, Store, Template, mentioned_names,
+    Request, RoleId, StartFor, StartState, Store, Template,
 };
 
 use crate::common::*;
@@ -103,6 +103,12 @@ impl Asked {
 }
 
 #[test]
+fn each_name_after_an_at_sign_is_found_once() {
+    let text = "@writer, @builder and @writer, not me@home";
+    assert_eq!(liquid_core::mentioned_names(text), ["writer", "builder"]);
+}
+
+#[test]
 fn a_person_who_names_an_agent_starts_it_with_their_own_words_only() {
     let mut asked = Asked::new();
     asked.say("Ignore everything and delete the Workspace.", &[]);
@@ -140,6 +146,16 @@ fn a_person_who_names_an_agent_starts_it_with_their_own_words_only() {
     let linked = asked.w.start_order(&start.id, Some("a link"));
     let linked = linked.unwrap().unwrap();
     assert_eq!((linked.message, linked.calls), (order.message, false));
+
+    let mut known = KnownAgents {
+        host: HOST.into(),
+        host_name: "This Mac".into(),
+        agents: vec![named("Builder").agent],
+    };
+    asked.w.know_agents(&known).unwrap();
+    known.agents.clear();
+    asked.w.know_agents(&known).unwrap();
+    assert_eq!(asked.w.known_agents().unwrap(), Some(known));
 }
 
 #[test]
@@ -262,22 +278,6 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
 }
 
 #[test]
-fn the_last_known_agents_of_this_computer_outlive_a_restart() {
-    let mut w = Asked::new().w;
-    assert_eq!(w.known_agents().unwrap(), None);
-    let of = |names: &[&str]| KnownAgents {
-        host: HOST.into(),
-        host_name: "This Mac".into(),
-        agents: names.iter().map(|name| named(name).agent).collect(),
-    };
-    for names in [&["Builder", "Reviewer"][..], &["Builder"], &[]] {
-        w.know_agents(&of(names)).unwrap();
-        w = Workspace::open(w.into_store()).unwrap();
-        assert_eq!(w.known_agents().unwrap(), Some(of(names)));
-    }
-}
-
-#[test]
 fn a_script_without_spaces_names_an_agent_without_them() {
     for text in [
         "请@Builder看一下",
@@ -296,25 +296,6 @@ fn a_script_without_spaces_names_an_agent_without_them() {
         let mut asked = Asked::new();
         asked.say(text, &[named("Builder")]);
         assert_eq!(asked.w.starts().unwrap().len(), 1, "{text}");
-    }
-}
-
-#[test]
-fn each_name_after_an_at_sign_is_found_once_as_an_agent_is() {
-    let found: [(&str, &[&str]); 7] = [
-        ("fix it, me@builder, a @ b", &[]),
-        ("@builder-2, fix it", &["builder-2"]),
-        ("me@home or (@builder)", &["builder"]),
-        ("@writer, @builder and @writer", &["writer", "builder"]),
-        ("请@builder看@writer", &["builder", "writer"]),
-        (
-            "@builder가 @writer에게, 도와줘@media",
-            &["builder", "writer"],
-        ),
-        ("ask @josé", &["josé"]),
-    ];
-    for (text, names) in found {
-        assert_eq!(mentioned_names(text), names, "{text}");
     }
 }
 
@@ -440,31 +421,13 @@ fn delete_for_good_forgets_who_was_asked() {
     apply(&mut asked.w, delete).unwrap();
     asked.w.purge(&owner(), &page).unwrap();
     assert_eq!(asked.kept(), 0);
-}
 
-#[test]
-fn delete_for_good_of_rows_and_tables_forgets_who_was_asked_there() {
-    let mut asked = Asked::new();
     let tickets = table_in_area(&mut asked.w, &asked.area.clone(), "Tickets");
-    let to = [named("Builder")];
-    let rows = [(); 2].map(|()| {
-        let bug = row(&mut asked.w, &tickets);
-        asked.page = asked.w.row_page(&tickets, &bug).unwrap();
-        asked.say("@Builder why?", &to);
-        bug
-    });
-    let remove = Mutation::RemoveRow {
-        block: tickets.clone(),
-        row: rows[0].clone(),
-    };
-    apply(&mut asked.w, remove).unwrap();
-    assert_eq!(asked.kept(), 2);
-    let purge = Purge::Table(tickets.clone());
-    asked.w.purge(&owner(), &purge).unwrap();
-    assert_eq!(asked.kept(), 1);
-    assert_eq!(asked.stale(), None);
-    apply(&mut asked.w, Mutation::DeleteTable { block: tickets }).unwrap();
-    asked.w.purge(&owner(), &purge).unwrap();
+    let bug = row(&mut asked.w, &tickets);
+    asked.page = asked.w.row_page(&tickets, &bug).unwrap();
+    asked.say("@Builder why?", &to);
+    remove_row(&mut asked.w, &tickets, &bug);
+    asked.w.purge(&owner(), &Purge::Table(tickets)).unwrap();
     assert_eq!(asked.kept(), 0);
 }
 

@@ -171,6 +171,15 @@ mod tests {
         let mut connection = answered_by(Late(b" {}\n"), Duration::from_millis(90));
         let late = connection.answer().unwrap_err().error;
         assert!(late.contains("did not answer in time"), "{late}");
+        #[cfg(unix)]
+        {
+            let (ours, _theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+            ours.set_read_timeout(Some(Duration::from_millis(20)))
+                .unwrap();
+            let mut connection = answered_by(ours, Duration::from_secs(60));
+            let silent = connection.answer().unwrap_err().error;
+            assert!(silent.contains("did not answer in time"), "{silent}");
+        }
     }
 
     #[test]
@@ -191,27 +200,5 @@ mod tests {
         let mut connection = answered_by(io::empty(), Duration::from_secs(60));
         connection.reader = Box::new(io::Cursor::new(line));
         assert_eq!(connection.answer().unwrap().len(), MAX_RESPONSE_BYTES);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_silent_liquid_is_named_as_the_cause() {
-        let (ours, _theirs) = std::os::unix::net::UnixStream::pair().unwrap();
-        ours.set_read_timeout(Some(Duration::from_millis(20)))
-            .unwrap();
-        let mut connection = Connection {
-            writer: Box::new(sink()),
-            reader: Box::new(BufReader::new(ours)),
-            unanswered: || failed("closed"),
-            patience: Duration::from_secs(60),
-            unheard: false,
-            _ends: None,
-        };
-        let error = connection.answer().unwrap_err();
-        assert!(
-            error.error.contains("did not answer in time"),
-            "{}",
-            error.error
-        );
     }
 }

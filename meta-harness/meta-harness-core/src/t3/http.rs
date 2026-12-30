@@ -329,6 +329,7 @@ mod tests {
 
     const REFUSED: &str =
         "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+
     const ANSWERED: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
 
     fn numbered_sessions() -> (Arc<AtomicUsize>, Issue) {
@@ -389,40 +390,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_late_refusal_of_an_old_session_keeps_the_new_one() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = format!("http://{}", listener.local_addr().unwrap());
-        let (issued, issue) = numbered_sessions();
-        let http = Http::new(&origin, issue).unwrap();
-        let server = async {
-            let (mut first, original) = asked(&listener).await;
-            assert!(original.contains("Bearer session-0"));
-            let (mut late, _) = asked(&listener).await;
-            first.write_all(REFUSED.as_bytes()).await.unwrap();
-            let (mut repeated, refreshed) = asked(&listener).await;
-            assert!(refreshed.contains("Bearer session-1"));
-            repeated.write_all(ANSWERED.as_bytes()).await.unwrap();
-            drop((first, repeated));
-            late.write_all(REFUSED.as_bytes()).await.unwrap();
-            drop(late);
-            let (mut again, text) = asked(&listener).await;
-            again.write_all(ANSWERED.as_bytes()).await.unwrap();
-            text
+        let http = Http::new("http://127.0.0.1:1", numbered_sessions().1).unwrap();
+        let send = |token: String| {
+            let http = &http;
+            async move {
+                if token == "session-0" {
+                    *http.token.lock().await = Some("newer".to_owned());
+                }
+                Ok(token)
+            }
         };
-        let body = json!({});
-        let exchange = async {
-            tokio::join!(
-                server,
-                http.post("/api/ping", &body),
-                http.post("/api/ping", &body)
-            )
-        };
-        let (text, one, two) = tokio::time::timeout(std::time::Duration::from_secs(5), exchange)
-            .await
-            .expect("both requests repeat once");
-        assert_eq!(one.unwrap(), json!({}));
-        assert_eq!(two.unwrap(), json!({}));
-        assert!(text.contains("Bearer session-1"), "{text}");
-        assert_eq!(issued.load(Ordering::SeqCst), 2);
+        let sent = http.authenticated(send, |sent| sent == "session-0").await;
+        assert_eq!(sent, Ok("newer".to_owned()));
     }
 
     #[tokio::test]

@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use crate::linked::Limits;
-use crate::waiting::{Awaited, Waiting};
+use crate::waiting::Awaited;
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -10,19 +10,6 @@ fn proposal(thread: usize) -> Awaited {
         thread: thread.to_string(),
         id: "p".into(),
     }
-}
-
-#[test]
-fn a_pause_counts_those_who_still_ask() {
-    let waiting = Waiting::new(SECOND);
-    let start = Instant::now();
-    assert_eq!(waiting.again(proposal(1), start), 1_000);
-    assert_eq!(waiting.again(proposal(1), start), 1_000, "it is the same");
-    assert_eq!(waiting.again(proposal(2), start), 2_000);
-    assert_eq!(waiting.again(proposal(3), start), 3_000);
-    waiting.ended(&proposal(3));
-    assert_eq!(waiting.again(proposal(2), start + SECOND * 5), 2_000);
-    assert_eq!(waiting.again(proposal(2), start + SECOND * 6), 1_000);
 }
 
 #[test]

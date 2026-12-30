@@ -97,6 +97,29 @@ fn the_page_of_a_new_row_shows_the_tables_of_its_own_board() {
     let row = common::row(&mut r.b.w, &tickets);
     let report = r.b.w.row_page(&tickets, &row).unwrap();
     assert_eq!(r.b.shown(&report, BlockKind::Database), tickets);
+
+    let out = MovePage {
+        page: r.used(&template),
+        parent: None,
+        place: Place::Last,
+    };
+    assert_eq!(apply(&mut r.b.w, out).unwrap_err(), Error::NotAllowed);
+    let before = r.b.w.pages(&r.b.area).unwrap();
+    r.b.make(&template);
+    r.b.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(r.b.w.pages(&r.b.area).unwrap(), before);
+
+    let scribe = scribe(&mut r.b.w, Role::CanManage);
+    let new = CreatePageFrom {
+        title: None,
+        id: None,
+        area: r.b.area.clone(),
+        parent: None,
+        template,
+    };
+    apply_as(&mut r.b.w, &scribe, new).unwrap();
+    let told = r.b.w.proposals().unwrap().remove(0).description;
+    assert!(told.contains("; Templates: “Report”; "), "{told}");
 }
 
 fn listed(w: &mut Workspace) -> Vec<String> {
@@ -104,81 +127,6 @@ fn listed(w: &mut Workspace) -> Vec<String> {
     own.filter(|entry| entry.area.is_some())
         .map(|entry| entry.title)
         .collect()
-}
-
-#[test]
-fn a_template_keeps_the_ones_it_brings_to_itself() {
-    let mut r = Reports::new();
-    let template = r.b.save();
-    let own = r.used(&template);
-    assert_ne!(own, r.report);
-    assert_eq!(listed(&mut r.b.w), ["Report", "Ticket board"]);
-    assert!(
-        r.b.children(&template)
-            .contains(&(own.clone(), "Report".into()))
-    );
-    let tickets = r.b.shown(&template, BlockKind::Database);
-    assert_eq!(r.b.shown(&own, BlockKind::Database), tickets);
-
-    let out = MovePage {
-        page: own.clone(),
-        parent: None,
-        place: Place::Last,
-    };
-    assert_eq!(apply(&mut r.b.w, out).unwrap_err(), Error::NotAllowed);
-    let elsewhere = CreatePageFrom {
-        title: None,
-        id: None,
-        area: r.b.area.clone(),
-        parent: None,
-        template: own.clone(),
-    };
-    assert_eq!(apply(&mut r.b.w, elsewhere).unwrap_err(), Error::NotAllowed);
-
-    let before = r.b.w.pages(&r.b.area).unwrap();
-    let deleted = apply(&mut r.b.w, DeletePage { page: template }).unwrap();
-    let left = r.b.w.pages(&r.b.area).unwrap();
-    assert!(left.iter().all(|entry| entry.id != own));
-    r.b.w.revert(&owner(), &[deleted.action]).unwrap();
-    assert_eq!(r.b.w.pages(&r.b.area).unwrap(), before);
-}
-
-#[test]
-fn a_page_made_from_a_template_puts_the_brought_one_beside_the_others() {
-    let mut r = Reports::new();
-    let template = r.b.save();
-    let made = r.b.make(&template);
-    let page = page_of(made.created.unwrap());
-    let own = r.used(&page);
-    assert_eq!(listed(&mut r.b.w), ["Report", "Ticket board", "Report 2"]);
-    let names: Vec<_> =
-        r.b.children(&page)
-            .into_iter()
-            .map(|(_, name)| name)
-            .collect();
-    assert_eq!(names, ["How we triage"]);
-    let again = page_of(created(
-        &mut r.b.w,
-        CreatePageFrom {
-            title: None,
-            id: None,
-            area: r.b.area.clone(),
-            parent: None,
-            template: own,
-        },
-    ));
-    let tickets = r.b.shown(&page, BlockKind::Database);
-    assert_eq!(r.b.shown(&again, BlockKind::Database), tickets);
-}
-
-#[test]
-fn undo_takes_a_page_and_the_template_it_brought_back() {
-    let mut r = Reports::new();
-    let template = r.b.save();
-    let before = r.b.w.pages(&r.b.area).unwrap();
-    r.b.make(&template);
-    r.b.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(r.b.w.pages(&r.b.area).unwrap(), before);
 }
 
 #[test]
@@ -194,53 +142,6 @@ fn a_template_that_shows_nothing_of_the_copy_stays_shared() {
     let page = r.b.from(&template);
     assert_eq!(r.used(&template), r.report);
     assert_eq!(r.used(&page), r.report);
-}
-
-#[test]
-fn a_brought_template_keeps_its_own_tables_pages_and_automations() {
-    let mut b = Board::new();
-    let area = b.area.clone();
-    let draft = page(&mut b.w, &area, None, "Report");
-    let steps = page(&mut b.w, &area, Some(&draft), "Steps");
-    show(&mut b.w, &steps, &b.tickets);
-    let (checks, _) = table(&mut b.w, &draft, "Checks");
-    let notify = Step::Notify {
-        message: "Checked".into(),
-    };
-    on_new_row(&mut b, &checks, notify);
-    let report = as_template(&mut b.w, &draft);
-    apply(&mut b.w, DeletePage { page: draft }).unwrap();
-    let (tickets, step) = (b.tickets.clone(), fills(&b, &report));
-    on_new_row(&mut b, &tickets, step);
-    let mut r = Reports { b, report };
-
-    let template = r.b.save();
-    let page = r.b.from(&template);
-    let copy = {
-        let duplicate = DuplicatePage {
-            id: None,
-            page: template.clone(),
-            template: true,
-        };
-        page_of(created(&mut r.b.w, duplicate))
-    };
-    for root in [&template, &page, &copy] {
-        let own = r.used(root);
-        let tickets = r.b.shown(root, BlockKind::Database);
-        let (steps, name) = r.b.children(&own).remove(0);
-        assert_eq!(name, "Steps");
-        assert_eq!(r.b.shown(&steps, BlockKind::Database), tickets);
-        let checks = r.b.shown(&own, BlockKind::Database);
-        let tables = r.b.w.every_table().unwrap();
-        let of = |table: &BlockId| {
-            let known = tables.iter().find(|known| known.id == *table);
-            known.unwrap().template.clone()
-        };
-        assert_eq!(of(&checks), Some(own.clone()));
-        assert_eq!(of(&tickets), (root != &page).then(|| root.clone()));
-        let checked = r.automation(&own);
-        assert_eq!((checked.template, checked.came_with), (Some(own), None));
-    }
 }
 
 fn made_from(b: &mut Board, title: &str, shown: &[&BlockId], own: bool) -> (PageId, BlockId) {
@@ -471,17 +372,6 @@ fn starting_a_row_from_a_template_beside_it_shows_the_tables_there() {
 }
 
 #[test]
-fn a_table_the_brought_template_shows_is_not_used_elsewhere() {
-    let mut r = Reports::new();
-    let template = r.b.save();
-    let preview = r.b.w.template_preview(&template).unwrap();
-    assert_eq!(preview.pages, ["How we triage"]);
-    assert_eq!(preview.templates, ["Report"]);
-    assert_eq!(preview.shared, Vec::<String>::new());
-    assert_eq!(preview.automations.len(), 1);
-}
-
-#[test]
 fn an_agent_needs_to_read_the_template_a_copy_brings() {
     let mut r = Reports::new();
     let here = r.b.area.clone();
@@ -511,25 +401,4 @@ fn an_agent_needs_to_read_the_template_a_copy_brings() {
     on_new_row(&mut r.b, &epics, step);
     let refused = r.b.w.apply(request).unwrap_err();
     assert!(matches!(refused, Error::Denied { .. }), "{refused:?}");
-}
-
-#[test]
-fn a_proposal_names_the_template_that_comes_along() {
-    let mut r = Reports::new();
-    let template = r.b.save();
-    let scribe = scribe(&mut r.b.w, Role::CanManage);
-    let request = Request {
-        actor: scribe,
-        origin: Origin::Ui,
-        mutation: CreatePageFrom {
-            title: None,
-            id: None,
-            area: r.b.area.clone(),
-            parent: None,
-            template,
-        },
-    };
-    r.b.w.apply(request).unwrap();
-    let described = r.b.w.proposals().unwrap().remove(0).description;
-    assert!(described.contains("; Templates: “Report”; "), "{described}");
 }

@@ -212,6 +212,8 @@ fn a_new_entry_is_in_no_set_and_a_rename_keeps_it_where_it_was_put() {
     let github = server(&mut w, "github");
     let held = only_set(&mut w);
     assert!(held.skills.is_empty() && held.servers.is_empty());
+    let start = apply(&mut w, Mutation::StartCapabilities);
+    assert_eq!(start, Err(Error::NoChange));
 
     done(&mut w, switch(&hiring, &review, true));
     assert_eq!(newest(&mut w), "Added “review” to “Hiring”");
@@ -660,20 +662,14 @@ fn what_a_host_already_uses_stays_on_when_a_new_workspace_takes_it_over() {
     assert_eq!(tree(&mut w).default_set, Some(everyday.id));
     done(&mut w, take_over("linear"));
     assert_eq!(only_set(&mut w).servers.len(), 1);
-}
 
-#[test]
-fn a_take_over_that_was_undone_can_be_done_again() {
     let mut w = capabilities();
     for _ in 0..2 {
         done(&mut w, take_over("github"));
-        assert_eq!(only_set(&mut w).name, "Everyday");
-        assert_eq!(only_set(&mut w).servers.len(), 1);
         w.undo(&owner()).unwrap().unwrap();
-        assert!(tree(&mut w).sets.is_empty());
     }
-    w.redo(&owner()).unwrap().unwrap();
-    assert_eq!(only_set(&mut w).servers.len(), 1);
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert!(!w.capabilities_untouched().unwrap());
 }
 
 #[test]
@@ -727,29 +723,6 @@ fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_ta
     assert_eq!(left.default_set, None);
     w.redo(&owner()).unwrap();
     assert_eq!(w.export_capabilities().unwrap(), exported);
-}
-
-#[test]
-fn capabilities_are_untouched_only_until_something_was_ever_in_them() {
-    let untouched = |w: Workspace| {
-        let mut w = Workspace::open(w.into_store()).unwrap();
-        w.capabilities_untouched().unwrap()
-    };
-    assert!(untouched(capabilities()));
-
-    let mut held = capabilities();
-    set(&mut held, "Hiring");
-    assert!(!untouched(held));
-
-    let mut deleted = capabilities();
-    let hiring = set(&mut deleted, "Hiring");
-    done(&mut deleted, Mutation::DeleteSet { set: hiring });
-    assert!(!untouched(deleted));
-
-    let mut undone = capabilities();
-    done(&mut undone, take_over("github"));
-    undone.undo(&owner()).unwrap();
-    assert!(!untouched(undone));
 }
 
 #[test]
@@ -807,24 +780,6 @@ fn theirs(names: &[&str], text: &str) -> BTreeMap<String, Option<String>> {
     texts
         .map(|name| ((*name).to_owned(), Some(text.to_owned())))
         .collect()
-}
-
-#[test]
-fn a_server_counts_as_made_even_when_a_skill_has_the_same_id() {
-    let mut w = capabilities();
-    let page = skill(&mut w, "notes");
-    let linear = BlockId::parse(page.as_str()).unwrap();
-    let hiring = SetId::new().unwrap();
-    let sets = TakenSets {
-        sets: vec![taken(&hiring, "Hiring", &[], &["linear"])],
-        server_ids: [("linear".into(), linear.clone())].into(),
-        ..TakenSets::default()
-    };
-    let servers = theirs(&["linear"], "{\"command\": \"theirs\"}");
-    let items = (BTreeMap::new(), servers);
-    let made = w.add_sets(owner(), "Laptop".into(), items, sets).unwrap();
-    let name = (CapabilityKind::McpServer, "linear".into());
-    assert_eq!(made.created, [(name, linear.to_string())].into());
 }
 
 #[test]
@@ -909,69 +864,6 @@ fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back()
 }
 
 #[test]
-fn a_workspace_without_any_set_takes_the_default_of_the_sets_it_adds() {
-    let mut w = capabilities();
-    let own = set(&mut w, "Hiring");
-    done(&mut w, Mutation::DeleteSet { set: own });
-    let sets = TakenSets {
-        sets: empty_sets(2),
-        ..TakenSets::default()
-    };
-    let default = Some(sets.sets[1].id.clone());
-    let sets = TakenSets { default, ..sets };
-    let none = (BTreeMap::new(), BTreeMap::new());
-    w.add_sets(owner(), "Laptop".into(), none, sets.clone())
-        .unwrap();
-    assert_eq!(tree(&mut w).default_set, sets.default);
-}
-
-#[test]
-fn a_host_name_of_any_kind_keeps_a_taken_name_short_and_on_one_line() {
-    let long = "Ä".repeat(32);
-    for (host, kept) in [
-        ("Line\nbreak", "(Linebreak)"),
-        (
-            "A host with a name that never seems to end",
-            "(A host with a name that)",
-        ),
-        ("\n", " 2"),
-    ] {
-        let mut w = capabilities();
-        set(&mut w, &long);
-        let sets = TakenSets {
-            sets: vec![taken(&SetId::new().unwrap(), &long, &[], &[])],
-            ..TakenSets::default()
-        };
-        let none = (BTreeMap::new(), BTreeMap::new());
-        w.add_sets(owner(), host.into(), none, sets).unwrap();
-        let name = tree(&mut w).sets[1].name.clone();
-        assert!(name.ends_with(kept) && name.len() <= 64, "{name}");
-    }
-}
-
-#[test]
-fn starting_empty_is_one_step_that_undo_takes_back_and_only_of_empty_capabilities() {
-    let mut w = capabilities();
-    assert!(!tree(&mut w).started);
-    done(&mut w, Mutation::StartCapabilities);
-    assert_eq!(newest(&mut w), "Started Capabilities empty");
-    assert!(tree(&mut w).started && !w.capabilities_untouched().unwrap());
-    assert_eq!(
-        apply(&mut w, Mutation::StartCapabilities),
-        Err(Error::NoChange)
-    );
-    server(&mut w, "github");
-    w.undo(&owner()).unwrap();
-    w.undo(&owner()).unwrap();
-    assert!(!tree(&mut w).started);
-
-    let mut held = capabilities();
-    server(&mut held, "github");
-    let start = apply(&mut held, Mutation::StartCapabilities);
-    assert_eq!(start, Err(Error::NoChange));
-}
-
-#[test]
 fn a_take_over_with_more_sets_than_fit_is_refused_before_anything_is_written() {
     let mut w = capabilities();
     let own = set(&mut w, "Hiring");
@@ -1025,4 +917,27 @@ fn an_agent_changes_no_set() {
         };
         assert_eq!(w.apply(request), Err(Error::NotAllowed));
     }
+}
+
+#[test]
+fn added_sets_count_only_what_is_still_there_and_of_their_own_kind() {
+    let mut w = capabilities();
+    let old = set(&mut w, "Old");
+    done(&mut w, Mutation::DeleteSet { set: old });
+    let linear = BlockId::parse(skill(&mut w, "notes").as_str()).unwrap();
+    let hiring = SetId::new().unwrap();
+    let sets = TakenSets {
+        default: Some(hiring.clone()),
+        sets: vec![taken(&hiring, "Hiring", &[], &["linear"])],
+        server_ids: [("linear".into(), linear.clone())].into(),
+        ..TakenSets::default()
+    };
+    let items = (
+        BTreeMap::new(),
+        theirs(&["linear"], "{\"command\": \"theirs\"}"),
+    );
+    let made = w.add_sets(owner(), "Laptop".into(), items, sets).unwrap();
+    let name = (CapabilityKind::McpServer, "linear".into());
+    assert_eq!(made.created, [(name, linear.to_string())].into());
+    assert_eq!(tree(&mut w).default_set, Some(hiring));
 }

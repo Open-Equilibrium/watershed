@@ -3,8 +3,8 @@ use std::slice::from_ref;
 use super::{Flaky, add_text, apply, created, new_page, new_table, row_query};
 use crate::{
     Actor, AgentProfileId, Allows, AreaId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
-    Created, Document, Error, FieldKind, Grant, Mutation, Origin, PageId, PersonId, Place, Purge,
-    Repository, Request, RoleSetup, SectionEdit, SourceKind, Store, Target, Template, Workspace,
+    Created, Document, Error, FieldKind, Grant, Mutation, PageId, PersonId, Place, Purge,
+    Repository, RoleSetup, SectionEdit, SourceKind, Store, Target, Template, Workspace,
 };
 
 fn owner() -> Actor {
@@ -218,6 +218,85 @@ fn an_undo_in_an_area_that_cannot_be_read_says_so_and_takes_nothing_else_back() 
     assert_eq!(w.pages(&broken).unwrap()[0].title, "Porto");
 }
 
+#[test]
+fn beside_an_area_that_cannot_be_read_only_what_it_cannot_hold_is_changed() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (broken, lisbon) = new_page(&mut w);
+    let area = work(&mut w);
+    let Created::Sources(sources) = created(&mut w, repository(&area)) else {
+        panic!("a Source")
+    };
+    let source = sources[0].clone();
+    let removed = apply(&mut w, Mutation::RemoveSource { source }).unwrap();
+    let table = new_table(&mut w, &area, "Costs");
+    let shown = apply(
+        &mut w,
+        Mutation::AddTableView {
+            page: lisbon.clone(),
+            after: None,
+            table: table.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        },
+    )
+    .unwrap();
+    let Some(Created::Block { view, .. }) = shown.created else {
+        panic!("a View")
+    };
+    let page = lisbon.clone();
+    apply(&mut w, Mutation::RemoveView { page, view }).unwrap();
+    let deleted = apply(&mut w, Mutation::DeleteTable { block: table }).unwrap();
+    w.restore(&owner(), &lisbon, &shown.action).unwrap();
+    let name = format!("liquid-core-damaged-{}.csv", std::process::id());
+    let file = std::env::temp_dir().join(name);
+    std::fs::write(&file, "Boat\nSails\n").unwrap();
+    let added = w.add_source(&owner(), &broken, None, file.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let plan = page_in(&mut w, &area, "Plan");
+    let chart = Mutation::AddChartBlock {
+        id: None,
+        page: plan.clone(),
+        after: None,
+    };
+    let Created::Block { block, view } = created(&mut w, chart) else {
+        panic!("a chart")
+    };
+    let set = Mutation::SetChart {
+        page: plan.clone(),
+        block,
+        setup: ChartSetup {
+            kind: ChartKind::Bar,
+            source: Some(ChartSource::Source(source)),
+            group: None,
+            value: ChartValue::Count,
+            ..ChartSetup::default()
+        },
+    };
+    let drawn = apply(&mut w, set).unwrap().action;
+    add_text(&mut w, &plan, Some(view), "Boats");
+    let rows = new_table(&mut w, &area, "Rows");
+    let add = Mutation::AddRow {
+        block: rows.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
+    let Created::Row(row) = created(&mut w, add) else {
+        panic!("a row")
+    };
+    let ropes = w.row_page(&rows, &row).unwrap();
+    add_text(&mut w, &ropes, None, "Ropes");
+    let mut w = without(w, &broken);
+    assert_eq!(w.revert(&owner(), &[removed.action]), unreadable());
+    let refused = w.revert(&owner(), &[deleted.action]);
+    assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
+    w.restore(&owner(), &plan, &drawn).unwrap();
+    apply(&mut w, Mutation::DeleteTable { block: rows }).unwrap();
+    w.purge(&owner(), &Purge::Page(ropes)).unwrap();
+    std::fs::remove_file(file).unwrap();
+}
+
 fn grants(w: &mut Workspace<Flaky>) -> usize {
     let roles = w.roles().unwrap();
     roles.iter().map(|role| role.setup.grants.len()).sum()
@@ -261,25 +340,6 @@ fn an_undo_brings_back_no_right_whose_area_cannot_be_read() {
     assert_eq!(grants(&mut w), held + 2);
 }
 
-#[test]
-fn a_repository_returns_only_once_every_area_that_may_hold_it_can_be_read() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, _) = new_page(&mut w);
-    let area = work(&mut w);
-    let Created::Sources(sources) = created(&mut w, repository(&area)) else {
-        panic!("a Source")
-    };
-    let source = sources[0].clone();
-    let gone = apply(&mut w, Mutation::RemoveSource { source })
-        .unwrap()
-        .action;
-    let mut w = without(w, &broken);
-    assert_eq!(w.revert(&owner(), from_ref(&gone)), unreadable());
-    w.store.unreadable = None;
-    w.revert(&owner(), &[gone]).unwrap();
-    assert_eq!(w.sources(&area).unwrap().len(), 1);
-}
-
 pub(super) fn scribe<S: Store>(w: &mut Workspace<S>) -> Actor {
     let profile = AgentProfileId::new("scribe");
     let allow = Mutation::AllowAgentGrant {
@@ -298,228 +358,4 @@ pub(super) fn scribe<S: Store>(w: &mut Workspace<S>) -> Actor {
         host_name: String::new(),
         thread: "t1".into(),
     }
-}
-
-fn by(w: &mut Workspace<Flaky>, actor: &Actor, mutation: Mutation) -> Created {
-    let request = Request {
-        actor: actor.clone(),
-        origin: Origin::Cli,
-        mutation,
-    };
-    w.apply(request).unwrap().created.unwrap()
-}
-
-fn write(w: &mut Workspace<Flaky>, actor: &Actor, page: &PageId) {
-    let add = Mutation::AddSection {
-        id: None,
-        page: page.clone(),
-        after: None,
-        text: "Boats".into(),
-    };
-    by(w, actor, add);
-}
-
-#[test]
-fn what_others_did_beside_an_area_that_cannot_be_read_is_counted() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, lisbon) = new_page(&mut w);
-    let area = work(&mut w);
-    let table = new_table(&mut w, &area, "Costs");
-    let row = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
-    let added = apply(&mut w, row).unwrap().action;
-    let show = Mutation::AddTableView {
-        page: lisbon.clone(),
-        after: None,
-        table: table.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    apply(&mut w, show).unwrap();
-    let plan = page_in(&mut w, &area, "Plan");
-    let made = w.history(None, 1).unwrap()[0].id.clone();
-    let scribe = scribe(&mut w);
-    for page in [plan, lisbon] {
-        write(&mut w, &scribe, &page);
-    }
-    let mut w = without(w, &broken);
-    let hidden = w.revert(&owner(), &[made]).unwrap().left.hidden;
-    assert_eq!(hidden, 1);
-    w.revert(&owner(), &[added]).unwrap();
-    assert_eq!(w.rows(&table, &row_query()).unwrap().rows.len(), 0);
-}
-
-#[test]
-fn an_area_with_pages_of_others_goes_and_returns_beside_one_that_cannot_be_read() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, _) = new_page(&mut w);
-    let scribe = scribe(&mut w);
-    let home = work(&mut w);
-    let area = work(&mut w);
-    let create = Mutation::CreatePage {
-        table: None,
-        id: None,
-        area: area.clone(),
-        parent: None,
-        title: "Plan".into(),
-    };
-    let Created::Page(plan) = by(&mut w, &scribe, create) else {
-        panic!("a Page")
-    };
-    write(&mut w, &scribe, &plan);
-    let before = shown(&mut w, &area);
-    let mut w = without(w, &broken);
-    let undone = w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(undone.left.hidden, 2);
-    let areas = |w: &mut Workspace<Flaky>| -> Vec<AreaId> {
-        w.areas().unwrap().into_iter().map(|area| area.id).collect()
-    };
-    assert_eq!(areas(&mut w), [broken.clone(), home]);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(areas(&mut w), [broken]);
-    w.redo(&owner()).unwrap().unwrap();
-    w.redo(&owner()).unwrap().unwrap();
-    assert_eq!(shown(&mut w, &area), before);
-}
-
-#[test]
-fn the_history_of_a_row_page_is_deleted_for_good_beside_an_area_that_cannot_be_read() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, _) = new_page(&mut w);
-    let area = work(&mut w);
-    let table = new_table(&mut w, &area, "Costs");
-    let pages = ["Sails", "Ropes"].map(|text| {
-        let row = Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
-        let Created::Row(row) = created(&mut w, row) else {
-            panic!("a row")
-        };
-        let page = w.row_page(&table, &row).unwrap();
-        add_text(&mut w, &page, None, text);
-        page
-    });
-    let mut w = without(w, &broken);
-    let told = |w: &mut Workspace<Flaky>, text: &str| {
-        let actions = w.history(None, 1_000).unwrap();
-        format!("{actions:?}").contains(text)
-    };
-    let [sails, ropes] = pages;
-    assert!(told(&mut w, "Sails") && told(&mut w, "Ropes"));
-    w.purge(&owner(), &Purge::Page(sails)).unwrap();
-    assert!(!told(&mut w, "Sails") && told(&mut w, "Ropes"));
-    apply(&mut w, Mutation::DeleteTable { block: table }).unwrap();
-    w.purge(&owner(), &Purge::Page(ropes)).unwrap();
-    assert!(!told(&mut w, "Ropes"));
-}
-
-#[test]
-fn a_chart_of_a_source_that_cannot_be_reached_stays_out_of_the_way() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, lisbon) = new_page(&mut w);
-    let name = format!("liquid-core-damaged-{}.csv", std::process::id());
-    let file = std::env::temp_dir().join(name);
-    std::fs::write(&file, "City,Cost\nLisbon,900\n").unwrap();
-    let added = w.add_source(&owner(), &broken, None, file.to_str().unwrap());
-    let Some(Created::Source(source)) = added.unwrap().created else {
-        panic!("a Source")
-    };
-    let area = work(&mut w);
-    let plan = page_in(&mut w, &area, "Plan");
-    let [_, drawn] = [&lisbon, &plan].map(|page| {
-        let chart = Mutation::AddChartBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        };
-        let Created::Block { block: chart, view } = created(&mut w, chart) else {
-            panic!("a chart")
-        };
-        let set = Mutation::SetChart {
-            page: page.clone(),
-            block: chart.clone(),
-            setup: ChartSetup {
-                kind: ChartKind::Bar,
-                source: Some(ChartSource::Source(source.clone())),
-                group: None,
-                value: ChartValue::Count,
-                ..ChartSetup::default()
-            },
-        };
-        let drawn = apply(&mut w, set).unwrap().action;
-        let (text, _) = add_text(&mut w, page, Some(view), "Boats");
-        let value = SectionEdit::Value {
-            at: 5,
-            formula: format!("SUM({{{page}.{chart}}})"),
-        };
-        let edit = Mutation::EditSection {
-            page: page.clone(),
-            block: text,
-            edits: vec![value],
-        };
-        apply(&mut w, edit).unwrap();
-        drawn
-    });
-    let values = |w: &mut Workspace<Flaky>| {
-        let texts = [&lisbon, &plan].map(|page| {
-            let view = &w.views(page, 0, usize::MAX).unwrap()[1];
-            w.section(page, &view.block).unwrap()
-        });
-        format!("{texts:?}")
-    };
-    let before = values(&mut w);
-    assert_eq!(before.matches("shown: \"1\"").count(), 2, "{before}");
-    new_table(&mut w, &area, "Costs");
-    let mut w = without(w, &broken);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(w.tables().unwrap().len(), 0);
-    assert_eq!(values(&mut w), before);
-    w.redo(&owner()).unwrap().unwrap();
-    assert_eq!(w.tables().unwrap().len(), 1);
-    assert_eq!(values(&mut w), before);
-    w.restore(&owner(), &plan, &drawn).unwrap();
-    assert_eq!(w.views(&plan, 0, usize::MAX).unwrap().len(), 1);
-    std::fs::remove_file(file).unwrap();
-}
-
-#[test]
-fn a_table_returns_beside_a_page_that_cannot_be_reached_and_no_longer_shows_it() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, lisbon) = new_page(&mut w);
-    let area = work(&mut w);
-    let table = new_table(&mut w, &area, "Costs");
-    let show = Mutation::AddTableView {
-        page: lisbon.clone(),
-        after: None,
-        table: table.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    let shown = apply(&mut w, show).unwrap();
-    let Some(Created::Block { view, .. }) = shown.created else {
-        panic!("a View")
-    };
-    let page = lisbon.clone();
-    apply(&mut w, Mutation::RemoveView { page, view }).unwrap();
-    apply(&mut w, Mutation::DeleteTable { block: table }).unwrap();
-    w.restore(&owner(), &lisbon, &shown.action).unwrap();
-    let deleted = w.history(None, 2).unwrap().remove(1).id;
-    let mut w = without(w, &broken);
-    let before = w.history(None, 100).unwrap().len();
-    let refused = w.revert(&owner(), std::slice::from_ref(&deleted));
-    assert!(matches!(refused, Err(Error::Storage(_))));
-    assert_eq!(w.history(None, 100).unwrap().len(), before);
-
-    let mut store = w.into_store();
-    store.unreadable = None;
-    let mut w = Workspace::open(store).unwrap();
-    w.purge(&owner(), &Purge::Page(lisbon)).unwrap();
-    let mut w = without(w, &broken);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(w.tables().unwrap().len(), 1);
 }

@@ -1,4 +1,3 @@
-use liquid_core::DiffLine;
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
@@ -6,10 +5,10 @@ use meta_harness_core::{
     GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
     ItemKind, ItemStatus, LineCount, McpSignIn, ModelChoice, ModelUsage, OptionValue,
     PendingRequest, PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestLabel, PullRequestSummary, Question, Reaction, Request, RequestId,
-    ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest,
-    SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus,
-    TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
+    PullRequestFile, PullRequestLabel, Question, Reaction, Request, RequestId, ReviewGuide,
+    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
+    SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep,
+    ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
     ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
 };
 
@@ -25,7 +24,7 @@ use crate::api::git::{
     BridgeReviewPosition,
 };
 use crate::api::session::BridgeSecretValue;
-use crate::api::thread::{BridgeContext, BridgeRevertible, BridgeStatistics};
+use crate::api::thread::{BridgeContext, BridgeStatistics};
 use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
 
@@ -35,21 +34,13 @@ fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
 
 #[test]
 fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
-    let mut told = serde_json::json!({
+    let told = serde_json::json!({
         "number": 2, "status": "Completed", "prompt": "hello", "started_ms": null,
         "ended_ms": null, "files": 0, "added": 0, "removed": 0, "checkpoint": true,
         "repositories_changed": false, "retryable": false,
     });
-    let mut shown = |said: Option<&str>| {
-        if let Some(said) = said {
-            told["revertible"] = said.into();
-        }
-        convert::turn(serde_json::from_value(told.clone()).unwrap()).revertible
-    };
-    assert_eq!(shown(None), None);
-    assert_eq!(shown(Some("No")), Some(BridgeRevertible::No));
-    let shared = Some(BridgeRevertible::SharedFolder);
-    assert_eq!(shown(Some("SharedFolder")), shared);
+    let turn = convert::turn(serde_json::from_value(told).unwrap());
+    assert_eq!(turn.revertible, None);
 }
 
 #[test]
@@ -452,60 +443,6 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
         1_u32,
         vec!["an<U+200B>n".to_owned()],
         false
-    );
-}
-
-#[test]
-fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_characters_written_out()
- {
-    let summary = PullRequestSummary {
-        number: 42,
-        title: "Add\u{200b}it".into(),
-        url: "https://example.invalid/42".into(),
-        state: "open".into(),
-        draft: true,
-        base: "main".into(),
-        head: "feature\u{202e}".into(),
-        author: Some("octo\u{200b}".into()),
-        updated: "2026-11-16T10:00:00.000Z".into(),
-        checks_state: Some("failing".into()),
-        review_decision: None,
-        project: Some("/work/acme".into()),
-        repository: "owner/re\u{200b}po".into(),
-        created: "2026-11-15T10:00:00.000Z".into(),
-        labels: vec!["bug\u{202e}".into()],
-        review_requested: true,
-        conflicting: true,
-        authored: false,
-        lines: Some(LineCount {
-            added: 3,
-            removed: 1,
-        }),
-    };
-    assert_wire!(
-        summary,
-        42_u64,
-        "Add<U+200B>it".to_owned(),
-        "https://example.invalid/42".to_owned(),
-        "open".to_owned(),
-        true,
-        "main".to_owned(),
-        "feature<U+202E>".to_owned(),
-        Some("octo<U+200B>".to_owned()),
-        "2026-11-16T10:00:00.000Z".to_owned(),
-        Some("failing".to_owned()),
-        None::<String>,
-        Some("/work/acme".to_owned()),
-        "owner/re<U+200B>po".to_owned(),
-        "2026-11-15T10:00:00.000Z".to_owned(),
-        vec!["bug<U+202E>".to_owned()],
-        true,
-        true,
-        false,
-        Some(LineCount {
-            added: 3,
-            removed: 1
-        })
     );
 }
 
@@ -1137,18 +1074,4 @@ fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
         crossed(LinkedThreadFrame::Failure(None)),
         BridgeLinkedThreadFrame::default()
     );
-}
-
-#[test]
-fn a_long_line_is_measured_as_it_is_shown_and_the_widest_lines_are_named() {
-    let line = |text: String| DiffLine {
-        before: None,
-        after: Some(1),
-        text,
-    };
-    let mut lines: Vec<DiffLine> = (0..20).map(|n| line("\u{200b}".repeat(n))).collect();
-    lines.push(line("x".repeat(2000)));
-    let packed = BridgeDiffLines::of(&lines);
-    assert_eq!(packed.columns, 1002);
-    assert_eq!(packed.widest, (13..=20).collect::<Vec<u32>>());
 }

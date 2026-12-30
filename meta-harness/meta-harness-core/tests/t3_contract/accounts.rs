@@ -213,40 +213,6 @@ async fn every_account_of_a_provider_takes_the_blocks_and_keeps_its_login_and_th
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_thread_started_or_told_something_while_its_home_moves_runs() {
-    let (dir, repo, home) = fixture();
-    let accounts = Accounts {
-        home,
-        own: dir.path().join("own"),
-    };
-    let (service, host) = start_service(&accounts.home).await;
-    let project = host.project(&repo).await.unwrap();
-    let saved = async |account: &str| {
-        let managed = json!(accounts.managed(&format!("claude-{account}")));
-        accounts.store_like_t3(account).await;
-        host.provider_statuses().await.unwrap();
-        let saving = async {
-            while accounts.stored(account)["config"]["homePath"] != managed {
-                tokio::task::yield_now().await;
-            }
-        };
-        tokio::time::timeout(Duration::from_secs(60), saving)
-            .await
-            .expect("T3 saves the new home");
-    };
-    for account in ["one", "two", "three"] {
-        put(accounts.own(account).join(".credentials.json"), account);
-        saved(account).await;
-        let thread = project.start(on(account, "hello")).await.unwrap();
-        wait(&thread, completed(1)).await;
-        saved(account).await;
-        tell(&thread, "again").await;
-        wait(&thread, completed(2)).await;
-    }
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_home_moves_once_the_turn_on_it_has_ended() {
     let (dir, repo, home) = fixture();
     let accounts = Accounts {

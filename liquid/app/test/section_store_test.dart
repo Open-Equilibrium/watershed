@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
@@ -98,6 +99,25 @@ void main() {
       }
     }
   }, variant: TargetPlatformVariant.only(.macOS));
+
+  testWidgets('plain text at the start keeps headings and list items', (
+    tester,
+  ) async {
+    final stage = _Stage([
+      paragraph('a', style: .heading1),
+      paragraph('b', style: .bullet),
+    ]);
+    await stage.pump(tester);
+    for (var i = 0; i < 2; i++) {
+      stage.editor
+        ..select((para: i, offset: 0))
+        ..paste('new ');
+    }
+    expect(stage.model.paras.map((p) => (p.style, p.text)), [
+      (BridgeTextStyle.heading1, 'new a'),
+      (BridgeTextStyle.bullet, 'new b'),
+    ]);
+  });
 
   testWidgets('a pasted soft break is stored as a line break', (tester) async {
     final stage = _Stage([paragraph('one')]);

@@ -246,7 +246,7 @@ mirrors! {
     }
     (summary: UsageSummary) -> BridgeUsageSummary {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
-        chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
+        prices_stale, chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
     }
     (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
         instance, driver: request.driver.name(), name: request.name.name(),

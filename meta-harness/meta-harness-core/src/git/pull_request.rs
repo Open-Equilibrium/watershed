@@ -31,8 +31,6 @@ pub use review::{
     ThreadComment, TimelineEvent,
 };
 pub use stack::{PullRequestStack, StackHeads, StackLayer};
-#[cfg(test)]
-pub(crate) use {diff::files_of, review::timeline_of};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

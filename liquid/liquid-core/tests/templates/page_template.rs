@@ -95,6 +95,17 @@ impl Customers {
         })
     }
 
+    fn devices(self) -> [Self; 2] {
+        let store = self.w.into_store();
+        std::array::from_fn(|_| Self {
+            w: Workspace::open(store.clone()).unwrap(),
+            area: self.area.clone(),
+            table: self.table.clone(),
+            row: self.row.clone(),
+            template: self.template.clone(),
+        })
+    }
+
     fn receives(&mut self, other: &mut Self) {
         let documents = [
             Document::Table(self.table.clone()),
@@ -137,19 +148,25 @@ fn a_page_nobody_has_written_on_is_empty_until_it_starts_in_one_step() {
 }
 
 #[test]
+fn undoing_a_start_keeps_words_typed_on_another_device() {
+    let mut desk = Customers::new();
+    desk.starts();
+    let [mut desk, mut laptop] = desk.devices();
+    let page = laptop.page();
+    let block = laptop.w.views(&page, 0, 2).unwrap()[1].block.clone();
+    apply(&mut laptop.w, splice(&page, &block, 1, 0, "Ada")).unwrap();
+    desk.receives(&mut laptop);
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(desk.texts(), ["Ada"]);
+    assert!(desk.written());
+}
+
+#[test]
 fn devices_that_start_one_page_apart_keep_both_copies_and_every_word() {
     let twice = ["# Contact", "# Contact", "Ada calls them", "Who calls them"];
     let once = ["# Contact", "Ada calls them"];
     for before in [true, false] {
-        let c = Customers::new();
-        let store = c.w.into_store();
-        let [mut desk, mut laptop] = std::array::from_fn(|_| Customers {
-            w: Workspace::open(store.clone()).unwrap(),
-            area: c.area.clone(),
-            table: c.table.clone(),
-            row: c.row.clone(),
-            template: c.template.clone(),
-        });
+        let [mut desk, mut laptop] = Customers::new().devices();
         let started = desk.starts().action;
         laptop.starts();
         let page = laptop.page();

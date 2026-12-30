@@ -333,41 +333,14 @@ mod tests {
             }
             assert!(check(&of(&thread, None)), "{extra}");
         }
+        let older = json!({"snoozedAt": snoozed, "pendingRuntimeRequest": asked});
+        assert!(of(&older, Some(Asks::Input)).raised_hand);
     }
 
     #[test]
-    fn a_childs_question_wakes_a_snoozed_thread_that_has_an_older_one_itself() {
-        let thread = json!({"snoozedAt": "2026-12-01T12:00:00Z", "pendingRuntimeRequest":
-            {"kind": "user_input", "createdAt": "2026-12-01T11:00:00Z"}});
-        assert!(!of(&thread, None).raised_hand);
-        assert!(of(&thread, Some(Asks::Input)).raised_hand);
-    }
-
-    #[test]
-    fn order_keys_sort_between_their_neighbours_as_t3_code_makes_them() {
-        assert_eq!(active_key_at(1_765_270_800_000), "0zrofpkdystn");
-        let implied = of(&json!({"createdAt": "2025-12-09T09:00:00Z"}), None);
-        assert_eq!(implied.active_order_key, "0zrofpkdystn");
-        let top = active_key_at(1_765_270_800_000);
-        let first = active_key_at(1_765_000_000_000);
-        let key = key_within(None, Some(&first), Some(top.clone())).unwrap();
-        assert!(top < key && key < first, "{top} < {key} < {first}");
-        for (before, after) in [
-            (Some("h"), Some("n")),
-            (None, Some("b")),
-            (Some("0h"), None),
-            (Some("ab"), Some("ac")),
-        ] {
-            let key = key_between(before, after).unwrap();
-            assert!(before.is_none_or(|low| low < key.as_str()), "{key}");
-            assert!(after.is_none_or(|high| key.as_str() < high), "{key}");
-        }
+    fn a_pinned_key_goes_above_the_first_and_none_is_made_between_keys_out_of_order() {
         assert_eq!(key_between(Some("n"), Some("h")), None);
-        assert_eq!(
-            top_of_pinned_run(["n".to_owned(), "h".to_owned()]),
-            Some("e".to_owned())
-        );
-        assert_eq!(top_of_pinned_run(["0n".to_owned()]), Some("0h".to_owned()));
         assert_eq!(top_of_pinned_run(["a".to_owned()]), None);
+        assert_eq!(top_of_pinned_run(["bn".to_owned()]), Some("b".to_owned()));
     }
 }

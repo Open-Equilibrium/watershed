@@ -324,21 +324,11 @@ fn free_markup_is_styled_restyled_without_app_code_and_drawn_frame_by_frame() {
         (&json!("Grace"), &json!(2), &json!(7))
     );
     assert_eq!(seen[6]["type"], "same");
-}
-
-#[test]
-fn numbers_an_app_reckoned_are_sent_short_and_its_texts_whole() {
-    let source = "const third = 100 / 3;\nexport default () => <main style={{ width: `${third}%`, fontFamily: '\"A 1.23456789\"' }}><svg><path d={`M${third} 0L1 1`} /></svg><p>{third}</p></main>;\nimport \"./look.css\";";
-    let files = [("app.ts", BARE), ("ui.tsx", source), ("look.css", LOOK)];
-    let all = Value::from(exchange_values(&[
-        load("app.ts", &files),
-        json!({"op": "open_view", "view": 1}),
-    ]))
-    .to_string();
-    for part in ["M33.333333 0L1 1", "33.333333333333336", "A 1.23456789"] {
-        assert!(all.contains(part), "{part}\n{all}");
-    }
-    assert!(!all.contains("33.333333333333336%"), "{all}");
+    let quoted = "export default () => <main style={{ fontFamily: '\"A 1.23456789\"' }} />;\nimport \"./look.css\";";
+    let files = [("app.ts", BARE), ("ui.tsx", quoted), ("look.css", LOOK)];
+    let open = json!({"op": "open_view", "view": 1});
+    let seen = exchange_values(&[load("app.ts", &files), open]);
+    assert!(seen[1].to_string().contains("A 1.23456789"), "{}", seen[1]);
 }
 
 #[test]

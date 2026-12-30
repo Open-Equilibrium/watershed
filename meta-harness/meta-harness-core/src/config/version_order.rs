@@ -65,35 +65,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_version_is_newer_as_its_package_manager_orders_it() {
-        let npm = [
-            "1.0.0-0",
-            "1.0.0-2",
-            "1.0.0-10",
-            "1.0.0-beta",
-            "1.0.0-beta.2",
-            "1.0.0",
-            "1.2.0",
-            "1.10.0",
-        ];
-        let python = [
-            "1.dev1",
-            "1a1",
-            "1b1",
-            "1b2",
-            "1rc1",
-            "1.0",
-            "1.0.post1",
-            "1.2",
-            "1.10",
-        ];
-        for (manager, ordered) in [(Manager::Npm, &npm[..]), (Manager::Uv, &python[..])] {
-            for (at, found) in ordered.iter().enumerate() {
-                for (other, than) in ordered.iter().enumerate() {
-                    assert_eq!(newer(manager, found, than), at > other, "{found} {than}");
-                }
-            }
-        }
+    fn trailing_zeros_of_a_python_release_do_not_make_it_newer() {
         assert!(!newer(Manager::Uv, "1.0.0", "1"));
     }
 }

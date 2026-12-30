@@ -1,6 +1,6 @@
 use meta_harness_core::{
-    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SetupNeed,
-    SetupOffer, SignInMethod, SignInPhase, SignInStep,
+    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SignInMethod,
+    SignInPhase, SignInStep,
 };
 
 use crate::api::provider_setup::{
@@ -85,31 +85,4 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
         let step = shown.sign_in.unwrap().step.unwrap();
         assert!(step.kind == kind && step.url.is_none() && step.code.is_none());
     }
-}
-
-#[test]
-fn a_provider_says_what_its_setup_lacks() {
-    let offer = SetupOffer {
-        installed: false,
-        signed_in: false,
-        can_install: true,
-        can_sign_in: true,
-        missing: Some(SetupNeed::Install),
-        install_command: Some("install it".into()),
-        sign_in_command: None,
-        docs: Some("https://docs.example/".into()),
-        can_sign_out: true,
-    };
-    assert_wire!(
-        offer,
-        false,
-        false,
-        true,
-        true,
-        Some(SetupNeed::Install),
-        Some("install it".to_owned()),
-        None::<String>,
-        Some("https://docs.example/".to_owned()),
-        true
-    );
 }

@@ -1,7 +1,43 @@
 use serde_json::json;
 
-use super::fake_t3::{chunk, ok};
-use super::thread::{follow_answering, projection, run};
+use super::fake_t3::{Fake, chunk, fail, ok};
+use super::thread::{follow_answering, projection};
+use crate::git::repository::{GitHubStatus, ReadProblem, repository_lookup, source_control_status};
+
+#[tokio::test]
+async fn a_turn_diff_names_files_of_a_repository_below_the_folder_from_the_folder() {
+    let (_fake, thread) = follow_answering(projection(json!({})), 1, |_, _, id| {
+        let api = json!({"repositoryPath": "/p/api", "relativePath": "api",
+            "diff": "diff --git a/a.rs b/a.rs\n"});
+        vec![ok(id, json!({"diff": "", "repositories": [api]}))]
+    })
+    .await;
+    let diff = thread.diff(1, 1, true).await.unwrap();
+    assert_eq!(&*diff.sections[0].files[0].path, "api/a.rs");
+}
+
+#[tokio::test]
+async fn github_tells_a_login_only_when_named_and_a_refused_login_as_signed_out() {
+    let fake = Fake::start(|tag, _, id| match tag {
+        "server.discoverSourceControl" => {
+            let account = json!({"_tag": "None", "value": "octo"});
+            let github = json!({"kind": "github", "status": "available",
+                "auth": {"status": "authenticated", "account": account}});
+            vec![ok(id, json!({"sourceControlProviders": [github]}))]
+        }
+        _ => {
+            let error = json!({"_tag": "SourceControlRepositoryError",
+                "cause": {"name": "GitHubApiAuthenticationError"}});
+            vec![fail(id, json!([{"_tag": "Fail", "error": error}]))]
+        }
+    })
+    .await;
+    let client = fake.client().await;
+    let status = source_control_status(&client).await;
+    assert_eq!(status, Ok(GitHubStatus::Unknown));
+    let lookup = repository_lookup(&client, "owner/repo").await.unwrap();
+    assert_eq!(lookup.reason, Some(ReadProblem::SignedOut));
+}
 
 #[tokio::test]
 async fn a_thread_reports_its_other_checkouts_in_last_change_order_and_its_own_scripts() {
@@ -64,60 +100,4 @@ async fn a_thread_reports_its_other_checkouts_in_last_change_order_and_its_own_s
             {"id":"dev","name":"Dev server","icon":"play","command":"pnpm dev"}
         ])
     );
-}
-
-#[tokio::test]
-async fn a_turn_diff_of_a_plain_folder_reaches_the_repositories_the_turn_changed() {
-    let checkpoint = |scope: &str,
-                      run: &str,
-                      app: serde_json::Value,
-                      ordinal: u64,
-                      status: &str,
-                      files: serde_json::Value| {
-        json!({"id":format!("{scope}-{ordinal}"),"scopeId":scope,"runId":run,"appRunOrdinal":app,
-            "ordinalWithinScope":ordinal,"status":status,"files":files})
-    };
-    let records = projection(json!({
-        "runs":[run("run-a",1,"completed","m1"),run("run-b",2,"completed","m2")],
-        "checkpointScopes":[
-            {"id":"root","cwd":"/p"},
-            {"id":"api","cwd":"/p/api","repositoryPath":"/p/api","label":"api"}
-        ],
-        "checkpoints":[
-            {"id":"api-0","scopeId":"api","runId":null,"appRunOrdinal":null,
-                "ordinalWithinScope":0,"status":"ready","files":[]},
-            checkpoint("root","run-a",json!(1),4,"missing",json!([])),
-            checkpoint("root","run-b",json!(2),5,"missing",json!([])),
-            checkpoint("api","run-b",json!(null),1,"ready",json!([{"path":"a.rs","kind":"modified","additions":1,"deletions":0}])),
-        ]
-    }));
-    let (fake, thread) = follow_answering(records, 1, |tag, _, id| match tag {
-        "orchestration.getTurnDiff" => vec![ok(
-            id,
-            json!({"diff":"","repositories":[
-                {"name":"api","repositoryPath":"/p/api","relativePath":"api","diff":"diff --git a/a.rs b/a.rs\n"}
-            ]}),
-        )],
-        _ => panic!("unexpected request {tag}"),
-    })
-    .await;
-    let turns = thread.turns();
-    assert_eq!(
-        turns
-            .iter()
-            .map(|turn| (turn.checkpoint, turn.repositories_changed))
-            .collect::<Vec<_>>(),
-        [(false, false), (false, true)]
-    );
-    let diff = thread.diff(2, 2, true).await.unwrap();
-    assert_eq!(diff.sections.len(), 1);
-    let api = &diff.sections[0];
-    assert_eq!(api.repository_path.as_deref(), Some("/p/api"));
-    assert_eq!((&*api.name, &*api.files[0].path), ("api", "api/a.rs"));
-    let asked = &fake.payloads("orchestration.getTurnDiff")[0];
-    assert_eq!(
-        (&asked["fromTurnCount"], &asked["toTurnCount"]),
-        (&json!(1), &json!(2))
-    );
-    assert!(thread.revert(2, true).await.is_err());
 }

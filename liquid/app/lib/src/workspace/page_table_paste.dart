@@ -33,7 +33,7 @@ Future<void> pasteTable(
   }
   state.inform(
     'Made a Table from ${counted(made.rows, 'row')}',
-    undo: () => unawaited(state.undo()),
+    undo: state.undoFor(made.applied),
     open: text == null || text.isEmpty
         ? null
         : () => unawaited(_keepText(views, made, text)),

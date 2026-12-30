@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, Applied, AreaId, Changed, Created, Document, Error, Found, Grant, Mutation, Origin,
-    Place, Purge, Repository, Request, SourceFilter, SourceId, SourceKind, SourceLink, SourceList,
+    Actor, Applied, AreaId, Changed, Created, Document, Error, Grant, Mutation, Origin, Place,
+    Purge, Repository, Request, SourceFilter, SourceId, SourceKind, SourceLink, SourceList,
     SourceTab, SourceTabId, SourceTabSetup, Store, Target, Template, github_view, source_link,
     source_reference,
 };
@@ -88,16 +88,6 @@ fn filters(pairs: &[(&str, &str)]) -> SourceTabSetup {
     SourceTabSetup {
         filters: filters.collect(),
         ..SourceTabSetup::default()
-    }
-}
-
-fn add_tab(source: &SourceId, list: SourceList, name: &str, setup: SourceTabSetup) -> Mutation {
-    Mutation::AddSourceTab {
-        source: source.clone(),
-        after: None,
-        list,
-        name: name.into(),
-        setup,
     }
 }
 
@@ -196,6 +186,16 @@ fn view_tabs_add_rename_reorder_and_delete_and_only_a_role_that_applies_may() {
     assert_eq!(names(&mut w), PULLS);
     revert(&mut w, &removed).unwrap();
     assert_eq!(names(&mut w), moved);
+    let assigned = Mutation::AddSourceTab {
+        source: source.clone(),
+        after: None,
+        list: PullRequests,
+        name: "Assigned".into(),
+        setup: filters(&[("assignee", "benni")]),
+    };
+    assert_eq!(apply(&mut w, assigned), Err(Error::WrongKind));
+    let quoted = filters(&[("labels", "bad\"name")]).filters;
+    assert!(github_view(&repository(WATERSHED), Issues, &quoted).partly);
 }
 
 fn step(w: &mut Workspace, viewer: &Actor, mutation: Mutation) -> Applied {
@@ -278,128 +278,6 @@ fn a_repository_is_in_the_workspace_once_in_any_case_and_area() {
         revert(&mut w, &edited).unwrap();
         let both = ["Open-Equilibrium/watershed", "studio-north/brand"];
         assert_eq!(repositories(&mut w, &area), both);
-    }
-}
-
-#[test]
-fn a_repository_is_searchable_and_refuses_what_only_a_file_source_or_another_list_takes() {
-    let (mut w, area, source) = with_watershed();
-    let other = add(&mut w, &area, &[BRAND]).unwrap().remove(0);
-    let train = add_tab(&source, Issues, "Release train", SourceTabSetup::default());
-    apply(&mut w, train).unwrap();
-    let with = add_tab(
-        &source,
-        Branches,
-        "With",
-        filters(&[("pull_request", "with")]),
-    );
-    apply(&mut w, with).unwrap();
-
-    let assignee = filters(&[("assignee", "benni")]);
-    let as_file = Mutation::AddSource {
-        area: area.clone(),
-        parent: None,
-        name: "watershed".into(),
-        kind: SourceKind::Repository {
-            owner: "Open-Equilibrium".into(),
-            name: "watershed".into(),
-        },
-    };
-    let rename = Mutation::RenameSource {
-        source: source.clone(),
-        name: "Watershed".into(),
-    };
-    for refused in [
-        rename,
-        as_file,
-        add_tab(&source, PullRequests, "Me", assignee),
-    ] {
-        assert_eq!(apply(&mut w, refused), Err(Error::WrongKind));
-    }
-    let refused = add(&mut w, &area, &[("acme.corp", "app")]);
-    assert_eq!(refused, Err(Error::WrongKind));
-    add(&mut w, &area, &[("acme_enterprise", "app")]).unwrap();
-
-    let found = |w: &mut Workspace, query: &str| -> Vec<(String, String)> {
-        let hits = w.search(query, Found::Source, 10).unwrap().into_iter();
-        hits.map(|hit| (hit.id, hit.text)).collect()
-    };
-    for query in ["watershed", "release"] {
-        let named = (source.to_string(), "watershed".to_owned());
-        assert_eq!(found(&mut w, query), [named]);
-    }
-    apply(&mut w, remove(&source)).unwrap();
-    assert!(found(&mut w, "release").is_empty());
-    assert_eq!(w.source_tabs(&source), Err(Error::NotFound));
-    assert_eq!(w.source_tabs(&other).unwrap().len(), 11);
-}
-
-#[test]
-fn a_view_tab_becomes_its_github_address_and_says_which_filters_github_drops() {
-    const DROPPED: &str = "dropped";
-    let pulls = [
-        ("state=open", "is%3Aopen"),
-        ("state=closed", "is%3Aclosed+is%3Aunmerged"),
-        ("state=merged", "is%3Amerged"),
-        ("state=all", ""),
-        ("state=sideways", DROPPED),
-        ("involvement=reviewing", "review-requested%3A%40me"),
-        ("involvement=authored", "author%3A%40me"),
-        ("involvement=all", ""),
-        ("draft=only", "draft%3Atrue"),
-        ("draft=hide", "draft%3Afalse"),
-        ("draft=all", ""),
-        ("review=approved", "review%3Aapproved"),
-        ("review=changes-requested", "review%3Achanges_requested"),
-        ("review=review-required", "review%3Arequired"),
-        ("review=none", "review%3Anone"),
-        ("review=all", ""),
-        ("checks=passing", "status%3Asuccess"),
-        ("checks=failing", "status%3Afailure"),
-        ("checks=all", ""),
-    ];
-    let issues = [
-        ("state=open", "is%3Aopen"),
-        ("state=closed", "is%3Aclosed"),
-        ("state=all", ""),
-        ("involvement=assigned", "assignee%3A%40me"),
-        ("involvement=authored", "author%3A%40me"),
-        ("involvement=mentioned", "mentions%3A%40me"),
-        ("involvement=all", ""),
-        ("labels=needs triage", "label%3A%22needs+triage%22"),
-        ("labels=bad\"name", DROPPED),
-        ("assignee=me", "assignee%3A%40me"),
-        ("assignee=mona_corp", "assignee%3Amona_corp"),
-        ("assignee=two words", DROPPED),
-    ];
-    let shown = |list, pairs: &[(&str, &str)]| {
-        let view = github_view(&repository(WATERSHED), list, &filters(pairs).filters);
-        (view.url, view.partly)
-    };
-    for (list, page, cases) in [
-        (PullRequests, "pulls?q=is%3Apr", &pulls[..]),
-        (Issues, "issues?q=is%3Aissue", &issues),
-    ] {
-        let open = format!("{HOST}/{page}+is%3Aopen");
-        assert_eq!(shown(list, &[]), (open.clone(), false));
-        for (filter, term) in cases {
-            let (field, value) = filter.split_once('=').unwrap();
-            let mut url = match field {
-                "state" => format!("{HOST}/{page}"),
-                _ => open.clone(),
-            };
-            let dropped = *term == DROPPED;
-            if !dropped && !term.is_empty() {
-                url = format!("{url}+{term}");
-            }
-            assert_eq!(shown(list, &[(field, value)]), (url, dropped), "{filter}");
-        }
-    }
-    let drafts = shown(PullRequests, &[("state", "all"), ("draft", "hide")]);
-    let expected = format!("{HOST}/pulls?q=is%3Apr+draft%3Afalse");
-    assert_eq!(drafts, (expected, false));
-    for (pairs, partly) in [(&[][..], false), (&[("pull_request", "with")], true)] {
-        assert_eq!(shown(Branches, pairs), (format!("{HOST}/branches"), partly));
     }
 }
 

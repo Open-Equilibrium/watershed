@@ -65,6 +65,7 @@ pub struct BridgeUsageSummary {
     pub sources: Vec<BridgeUsageSource>,
     pub pricing_source: Option<String>,
     pub priced_at_ms: Option<i64>,
+    pub prices_stale: bool,
     pub chatgpt_sharing: bool,
     pub access_requests: Vec<BridgeUsageAccessRequest>,
     pub access_problem: Option<String>,

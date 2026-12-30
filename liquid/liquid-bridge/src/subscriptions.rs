@@ -352,9 +352,4 @@ impl Subscriptions {
     pub(crate) fn follows_app(&self, block: &BlockId) -> bool {
         self.queries.values().any(|query| query.block == *block)
     }
-
-    #[cfg(test)]
-    pub(crate) fn lifecycle_markers(&self) -> usize {
-        self.closed.len() + self.ended.len()
-    }
 }

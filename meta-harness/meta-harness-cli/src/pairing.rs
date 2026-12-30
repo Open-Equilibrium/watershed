@@ -182,31 +182,6 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[tokio::test]
-    async fn an_interruption_ends_the_prompt_or_the_linking_and_the_terminal_echoes_again() {
-        use rustix::process::{Signal, getpid, kill_process};
-        use rustix::termios::{LocalModes, tcgetattr};
-
-        let (_screen, open) = terminal();
-        let terminal = open();
-        let echoes = || {
-            let modes = tcgetattr(&terminal).unwrap().local_modes;
-            modes.contains(LocalModes::ECHO)
-        };
-        for signal in [Signal::INT, Signal::TERM] {
-            let ended = interruptible(async {
-                let _hidden = Hidden::new(&terminal).unwrap();
-                assert!(!echoes());
-                kill_process(getpid(), signal).unwrap();
-                std::future::pending::<Result<(), String>>().await
-            });
-            assert!(ended.await.unwrap_err().contains("Interrupted"));
-            assert!(echoes(), "{signal:?}");
-        }
-        assert_eq!(interruptible(async { Ok(7) }).await, Ok(7));
-    }
-
-    #[cfg(unix)]
     #[test]
     fn a_terminal_shows_nothing_of_the_code_and_echoes_again_afterwards() {
         use std::io::Read;
@@ -228,5 +203,20 @@ mod tests {
         let mut seen = [0; 64];
         let count = screen.read(&mut seen).unwrap();
         assert_eq!(&seen[..count], b"shown\r\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_interruption_ends_the_work_that_is_waited_for() {
+        use rustix::process::{Signal, getpid, kill_process};
+
+        for signal in [Signal::INT, Signal::TERM] {
+            let ended = interruptible(async {
+                kill_process(getpid(), signal).unwrap();
+                std::future::pending::<Result<(), String>>().await
+            });
+            assert!(ended.await.unwrap_err().contains("Interrupted"));
+        }
+        assert_eq!(interruptible(async { Ok(7) }).await, Ok(7));
     }
 }

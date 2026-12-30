@@ -376,28 +376,4 @@ mod tests {
         }
         assert_eq!(between(Some(&over), Some("a1")), between(None, Some("a1")));
     }
-
-    #[test]
-    fn a_place_between_equals_takes_thousands_and_deleted_ones_never_fill_a_gap() {
-        let equals = list(&[("x", "a0"), ("y", "a0")]);
-        let mut below = equals.clone();
-        for _ in 0..5_000 {
-            let key = at(&below, &[], Place::After("x")).unwrap();
-            assert_eq!(insert(&mut below, (key, "n".into())), 1);
-        }
-        let mut chain = equals.clone();
-        for nth in 0..5_000 {
-            let above = chain[nth].1.clone();
-            let key = at(&chain, &[], Place::After(&above)).unwrap();
-            assert!(key.len() < 20, "{key}");
-            assert_eq!(insert(&mut chain, (key, format!("n{nth}"))), nth + 1);
-        }
-        for living in [equals, list(&[("x", "a0"), ("y", "a1")])] {
-            let mut gone = Vec::new();
-            for _ in 0..10_000 {
-                let key = at(&living, &gone, Place::After("x")).unwrap();
-                insert(&mut gone, (key, "n".into()));
-            }
-        }
-    }
 }

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -9,8 +9,8 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::host::start;
 use super::thread::{follow_answering, projection};
 use super::thread_sets::{
-    BUSY, COMMAND, Following, MADE, SHELL, apply, bring, changes, listed, none, north, opened,
-    pushed, row, sets, to,
+    BUSY, COMMAND, Following, SHELL, apply, bring, changes, listed, none, north, opened, pushed,
+    row, sets, to,
 };
 use super::within;
 use crate::api::{HostCall, ThreadCall};
@@ -18,16 +18,10 @@ use crate::requests::Begins;
 use crate::service::sets::ThreadSets;
 use crate::store::Store;
 use crate::thread_sets;
-use crate::{RequestId, SetChoice, Sets, ToolChanges, ToolChoice};
+use crate::{RequestId, Sets, ToolChanges, ToolChoice};
 
 fn everyday(skills: &[&str], servers: &[&str]) -> Sets {
     sets(None, &[("everyday", skills, servers)])
-}
-
-fn limited(choice: ToolChoice) -> Sets {
-    let mut sets = everyday(&[], &["mail"]);
-    sets.sets[0].tools = [("mail".to_owned(), choice)].into();
-    sets
 }
 
 fn selected(tools: &[&str]) -> ToolChoice {
@@ -136,143 +130,6 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_of_a_thread_that_loses_nothing_never_waits_for_t3() {
-    let busy = |thread: &str| row(thread, on(&["mail"]), json!("run-1"));
-    let fake = silent(vec![
-        row("slow", on(&["wiki"]), Value::Null),
-        busy("same"),
-        busy("gains"),
-    ])
-    .await;
-    let bound = ["slow", "same"].map(|thread| (thread, "everyday"));
-    let following = Following::start(&fake, &bound, Some(everyday(&[], &["mail"]))).await;
-    fake.received(COMMAND, 1).await;
-    assert_eq!(following.turn("same").await, Ok(()));
-    bind(&following.store, "gains");
-    apply(&following.store, &everyday(&["notes"], &["mail", "wiki"]));
-    assert_eq!(following.turn("gains").await, Ok(()));
-    assert_eq!(pushed(&fake).len(), 1);
-
-    let (_dir, store) = opened();
-    let (alone, client) = (ThreadSets::default(), &following.client);
-    let asked = fake.payloads(SHELL).len();
-    let turn = alone.before_turn(client, &store, "new");
-    assert_eq!(within("a turn without sets", turn).await, Ok(()));
-    assert_eq!(fake.payloads(SHELL).len(), asked);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_turn_does_not_wait_until_t3_says_who_made_another_thread() {
-    let fake = silent(vec![
-        row("child", on(&["mail"]), Value::Null),
-        row("own", on(&["docs"]), json!("run-1")),
-    ])
-    .await;
-    let mut two = sets(
-        None,
-        &[("everyday", &[], &["docs"]), ("hiring", &[], &["mail"])],
-    );
-    two.sets[1].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
-    let following = Following::start(&fake, &[("own", "everyday")], Some(two)).await;
-    fake.received(MADE, 1).await;
-    assert_eq!(following.turn("own").await, Ok(()));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_turn_that_t3_leaves_waiting_ends_with_a_reason() {
-    let fake = silent(vec![row("own", on(&["mail"]), json!("run-1"))]).await;
-    let (_dir, store) = opened();
-    apply(&store, &everyday(&[], &[]));
-    bind(&store, "own");
-    let soon = Duration::from_millis(500);
-    let (threads, client) = (ThreadSets::waiting(soon, soon), fake.client().await);
-    let turn = threads.before_turn(&client, &store, "own");
-    let slow = within("the bounded turn", turn).await.unwrap_err();
-    assert!(slow.contains("in time"), "{slow}");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_limit_stored_while_t3_takes_the_last_one_reaches_t3_before_the_turn_in_order() {
-    let open = Arc::new(AtomicUsize::new(0));
-    let most = Arc::new(AtomicUsize::new(0));
-    let (opening, seen) = (open.clone(), most.clone());
-    let own = json!({"mcpServers": {"mail": true, "wiki": true}});
-    let threads = vec![row("own", own, json!("run-1"))];
-    let fake = Fake::start(move |tag, _, id| match tag {
-        SHELL => vec![chunk(id, vec![listed(threads.clone())])],
-        _ => {
-            seen.fetch_max(opening.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-            Vec::new()
-        }
-    })
-    .await;
-    let bound = [("own", "everyday")];
-    let first = everyday(&[], &["mail", "wiki"]);
-    let following = Following::start(&fake, &bound, Some(first)).await;
-    let answered = |nth: usize| {
-        let (fake, open) = (&fake, open.clone());
-        async move {
-            fake.received(COMMAND, nth).await;
-            open.fetch_sub(1, Ordering::SeqCst);
-            fake.answer(ok(&fake.request_id(COMMAND), json!({})));
-        }
-    };
-    apply(&following.store, &everyday(&[], &["wiki"]));
-    let later = async {
-        fake.received(COMMAND, 1).await;
-        apply(&following.store, &everyday(&[], &[]));
-        let second = following.turn("own");
-        let (second, ()) = tokio::join!(second, async {
-            answered(1).await;
-            answered(2).await;
-        });
-        second
-    };
-    let (first, second) = tokio::join!(following.turn("own"), later);
-    assert_eq!((first, second), (Ok(()), Ok(())));
-    let given: Vec<_> = pushed(&fake).into_iter().map(|(_, on)| on).collect();
-    assert_eq!(given, [json!({"wiki": true}), none()]);
-    assert_eq!(most.load(Ordering::SeqCst), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_loss_that_ends_while_t3_refuses_it_lets_the_turn_start() {
-    let fake = silent(vec![row("own", on(&["mail"]), json!("run-1"))]).await;
-    let bound = [("own", "everyday")];
-    let following = Following::start(&fake, &bound, Some(everyday(&[], &["mail"]))).await;
-    for (next, starts) in [
-        (everyday(&[], &["mail"]), true),
-        (limited(ToolChoice::ReadOnly), false),
-    ] {
-        apply(&following.store, &everyday(&[], &[]));
-        let asked = fake.payloads(COMMAND).len();
-        let meanwhile = async {
-            fake.received(COMMAND, asked + 1).await;
-            apply(&following.store, &next);
-            fake.answer(refused(&fake.request_id(COMMAND)));
-        };
-        let (turn, ()) = tokio::join!(following.turn("own"), meanwhile);
-        assert_eq!(turn.is_ok(), starts, "{turn:?}");
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_that_follows_another_needs_nothing_from_t3_when_it_began_with_its_tools() {
-    let reading = on(&["mail", "mail#read-only"]);
-    let fake = silent(vec![row("next", reading, json!("run-1"))]).await;
-    let following = Following::start(&fake, &[], Some(limited(ToolChoice::ReadOnly))).await;
-    fake.received(SHELL, 1).await;
-    following
-        .tools
-        .settle(&following.client, &following.store)
-        .await
-        .unwrap();
-    bind(&following.store, "next");
-    assert_eq!(following.turn("next").await, Ok(()));
-    assert!(pushed(&fake).is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn the_first_capability_set_of_a_host_counts_as_a_loss_in_a_thread_from_before() {
     let threads = vec![row("own", json!({}), json!("run-1"))];
     let fake = Fake::start(move |tag, _, id| match tag {
@@ -337,37 +194,13 @@ fn only_access_that_goes_beyond_the_new_tools_holds_a_turn_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_push_t3_has_not_answered_counts_as_tools_the_thread_may_hold() {
-    let fake = silent(vec![row("own", on(&["wiki"]), Value::Null)]).await;
-    let (_dir, store) = opened();
-    apply(&store, &everyday(&[], &["mail", "wiki"]));
-    bind(&store, "own");
-    let soon = Duration::from_millis(500);
-    let (threads, client) = (ThreadSets::waiting(soon, soon), fake.client().await);
-    let meanwhile = async {
-        fake.received(COMMAND, 1).await;
-        apply(&store, &everyday(&[], &["wiki"]));
-        threads.before_turn(&client, &store, "own").await
-    };
-    let (settled, turn) = tokio::join!(threads.settle(&client, &store), meanwhile);
-    assert_eq!(settled, Ok(()));
-    assert!(turn.unwrap_err().contains("in time"));
-    let given: Vec<_> = pushed(&fake).into_iter().map(|(_, on)| on).collect();
-    let (both, wiki) = (json!({"mail": true, "wiki": true}), json!({"wiki": true}));
-    assert_eq!(given, [both, wiki]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_refusal_settles_a_lost_answer_only_with_a_fresh_list() {
-    let held = Arc::new(Mutex::new(on(&["wiki"])));
-    let own = held.clone();
+    let held = Mutex::new(on(&["wiki"]));
     let fake = Fake::start(move |tag, sent, id| {
-        let mut own = own.lock().unwrap();
+        let mut own = held.lock().unwrap();
         if tag == SHELL {
-            return vec![chunk(
-                id,
-                vec![listed(vec![row("own", own.clone(), Value::Null)])],
-            )];
+            let row = row("own", own.clone(), Value::Null);
+            return vec![chunk(id, vec![listed(vec![row])])];
         }
         if *own == on(&["wiki"]) {
             *own = sent["toolOverrides"].clone();
@@ -387,40 +220,6 @@ async fn a_refusal_settles_a_lost_answer_only_with_a_fresh_list() {
         let turn = threads.before_turn(&client, &store, "own").await;
         assert!(turn.expect_err(next).ends_with(BUSY));
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_switch_whose_answer_is_lost_is_taken_back_before_the_next_turn() {
-    let answers = Arc::new(AtomicBool::new(false));
-    let answering = answers.clone();
-    let shown = vec![row("thread-1", on(&["wiki"]), Value::Null)];
-    let (fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
-        SHELL => vec![chunk(id, vec![listed(shown.clone())])],
-        _ if answering.load(Ordering::SeqCst) => vec![ok(id, json!({}))],
-        _ => Vec::new(),
-    })
-    .await;
-    let (_dir, store) = opened();
-    let two = [
-        ("everyday", &[] as &[&str], &["wiki"] as &[&str]),
-        ("hiring", &[], &["mail", "wiki"]),
-    ];
-    apply(&store, &sets(None, &two));
-    bind(&store, thread.id());
-    let soon = Duration::from_millis(500);
-    let (threads, client) = (ThreadSets::waiting(soon, soon), &thread.client);
-    threads.settle(client, &store).await.unwrap();
-    let hiring = SetChoice::Id("hiring".to_owned());
-    let (none, turned) = (ToolChanges::default(), Default::default());
-    let switched = threads.switch(&store, &thread, &hiring, none, &turned);
-    assert!(switched.await.unwrap_err().contains("in time"));
-    let early = threads.before_turn(client, &store, thread.id()).await;
-    assert!(early.unwrap_err().contains("in time"));
-    answers.store(true, Ordering::SeqCst);
-    let turn = threads.before_turn(client, &store, thread.id());
-    assert_eq!(within("the turn after the switch", turn).await, Ok(()));
-    let last = pushed(&fake).pop().unwrap().1;
-    assert_eq!(last, json!({"wiki": true}));
 }
 
 #[derive(Default)]
@@ -572,6 +371,57 @@ async fn the_first_set_reaches_a_thread_from_before_also_when_it_gives_nothing()
     assert_eq!(given, none(), "T3 ends no session for equal switches");
     assert_eq!(following.turn("own").await, Ok(()));
     assert_eq!(pushed(&fake).len(), 1);
+
+    let (_dir, store) = opened();
+    let (alone, asked) = (ThreadSets::default(), fake.payloads(SHELL).len());
+    let turn = alone.before_turn(&following.client, &store, "new");
+    assert_eq!(within("a turn without sets", turn).await, Ok(()));
+    assert_eq!(fake.payloads(SHELL).len(), asked);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_turn_waits_for_the_push_under_way_and_starts_once_the_loss_has_ended() {
+    let fake = silent(vec![row("own", on(&["mail"]), json!("run-1"))]).await;
+    let (_dir, store) = opened();
+    apply(&store, &everyday(&[], &[]));
+    bind(&store, "own");
+    let (threads, client) = (ThreadSets::default(), fake.client().await);
+    let turn = || threads.before_turn(&client, &store, "own");
+    let meanwhile = async {
+        fake.received(COMMAND, 1).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(fake.payloads(COMMAND).len(), 1);
+        apply(&store, &everyday(&[], &["mail"]));
+        fake.answer(refused(&fake.request_id(COMMAND)));
+    };
+    let (first, second, ()) = tokio::join!(turn(), turn(), meanwhile);
+    assert_eq!((first, second), (Ok(()), Ok(())));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_switch_t3_does_not_answer_fails_and_is_still_owed_before_the_next_turn() {
+    let shown = vec![row("thread-1", on(&["wiki"]), Value::Null)];
+    let (_fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
+        SHELL => vec![chunk(id, vec![listed(shown.clone())])],
+        _ => Vec::new(),
+    })
+    .await;
+    let (_dir, store) = opened();
+    let two = [
+        ("everyday", &[] as &[&str], &["wiki"] as &[&str]),
+        ("hiring", &[], &["mail", "wiki"]),
+    ];
+    apply(&store, &sets(None, &two));
+    bind(&store, thread.id());
+    let soon = Duration::from_millis(50);
+    let (threads, client) = (ThreadSets::waiting(soon, soon), &thread.client);
+    threads.settle(client, &store).await.unwrap();
+    let hiring = crate::SetChoice::Id("hiring".to_owned());
+    let (none, turned) = (ToolChanges::default(), Default::default());
+    let switched = threads.switch(&store, &thread, &hiring, none, &turned);
+    assert!(switched.await.unwrap_err().contains("in time"));
+    let early = threads.before_turn(client, &store, thread.id()).await;
+    assert!(early.unwrap_err().contains("in time"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

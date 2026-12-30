@@ -604,6 +604,11 @@ mod tests {
         assert_eq!(built.parent(), Some(&*root.join("debug")));
         let held = installation.hold().unwrap();
         assert!(install("1.1.0").unwrap_err().contains("Another"));
+        let home = root.join("unknown");
+        put(home.join("meta-harness.sqlite"), "unknown");
+        let bundle = download(&root, "1.1.0", "test-x64");
+        let refused = install_files(&bundle, &prefix, "test-x64", &[home]);
+        assert!(refused.unwrap_err().contains("Another"));
         drop(held);
         let interrupted = r#"{"current":"1.0.0_1","update":{"to":"1.1.0_1","home":"/","databases":[],"phase":"begun"}}"#;
         put(prefix.join("versions/state.json"), interrupted);
@@ -1063,29 +1068,6 @@ mod tests {
     }
 
     #[test]
-    fn windows_refuses_incomplete_task_before_stopping_it() {
-        for service in [false, true] {
-            let root = Dir::new();
-            let prefix = root.join("prefix");
-            let bundle = download(&root, "1.0.0", "win32-x64");
-            install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
-            let installation = Installation::at(&prefix);
-            std::fs::remove_file(installation.program("1.0.0_1", "meta").unwrap()).unwrap();
-            let error = install_with(
-                &bundle,
-                &prefix,
-                "win32-x64",
-                service,
-                || Ok(vec![]),
-                || Ok(Some(Installation::at(&prefix).launcher())),
-                |_, args, _| panic!("unexpected command {args:?}"),
-            )
-            .unwrap_err();
-            assert!(error.contains("not installed"), "{error}");
-        }
-    }
-
-    #[test]
     fn windows_recovery_rechecks_selection_and_data_before_restarting() {
         for changed in ["selection", "data"] {
             let root = Dir::new();
@@ -1122,28 +1104,6 @@ mod tests {
                 "{error}"
             );
         }
-    }
-
-    #[test]
-    fn a_failed_windows_restart_is_reported_even_without_service_installation() {
-        let root = Dir::new();
-        let bundle = download(&root, "1.0.0", "win32-x64");
-        let prefix = root.join("prefix");
-        install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
-        let failed = install_with(
-            &bundle,
-            &prefix,
-            "win32-x64",
-            false,
-            || Ok(vec![]),
-            || Ok(Some(Installation::at(&prefix).launcher())),
-            |_, args, _| match args[0] {
-                "/End" => Ok(true),
-                "/Run" => Err(std::io::Error::other("restart unavailable")),
-                _ => unreachable!(),
-            },
-        );
-        assert!(failed.unwrap_err().contains("restart unavailable"));
     }
 
     #[test]
@@ -1219,5 +1179,25 @@ mod tests {
         );
         assert!(failed.is_err());
         assert_eq!(ran, [end, start]);
+
+        download(&root, "1.0.0", "win32-x64");
+        let failed = install_with(
+            &bundle,
+            &prefix,
+            "win32-x64",
+            false,
+            || Ok(vec![]),
+            || Ok(Some(Installation::at(&prefix).launcher())),
+            |_, args, _| match args[0] {
+                "/Run" => Err(std::io::Error::other("restart unavailable")),
+                _ => Ok(true),
+            },
+        );
+        assert!(failed.unwrap_err().contains("restart unavailable"));
+        let installation = Installation::at(&prefix);
+        let current = installation.state().unwrap().unwrap().current;
+        std::fs::remove_file(installation.program(&current, "meta").unwrap()).unwrap();
+        let (refused, ran) = attempt(false, &[], true);
+        assert!(refused.unwrap_err().contains("not installed") && ran.is_empty());
     }
 }

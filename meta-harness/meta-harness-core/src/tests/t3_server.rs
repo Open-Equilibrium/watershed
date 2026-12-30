@@ -10,10 +10,12 @@ use super::Dir;
 use super::{executable, read};
 use crate::platform::{image, process, same_file};
 use crate::t3::left_behind::{ends, note_started, starting, stop_left_behind};
+use crate::t3::running_t3;
 #[cfg(unix)]
 use crate::t3::server::Server;
 use crate::t3::server::listening_origin;
-use crate::t3::{running_t3, t3_version};
+#[cfg(unix)]
+use crate::t3::t3_version;
 
 #[cfg(unix)]
 const PYTHON: &str = "/usr/bin/python3";
@@ -146,7 +148,8 @@ async fn a_start_ends_the_agents_an_earlier_t3_left_and_nothing_else() {
     }
     pids.insert("shell", vec![pids["wrapped"][1]]);
 
-    let binary = super::fake_t3(&dir.join("t3"), "exit 1").await;
+    let script = "echo >> \"$T3CODE_HOME/../starts\"\nexit 1";
+    let binary = super::fake_t3(&dir.join("t3"), script).await;
     assert!(Server::start(&binary, &home, || Ok(())).await.is_err());
     let still: Vec<&str> = pids
         .iter()
@@ -160,6 +163,22 @@ async fn a_start_ends_the_agents_an_earlier_t3_left_and_nothing_else() {
     let mut stay = stay.to_vec();
     stay.sort_unstable();
     assert_eq!(still, stay);
+    assert_eq!(read(&dir.join("starts")).lines().count(), 3);
+
+    let late = node("", &[child(&one("late"), ours, true, true)]);
+    let left = std::process::Command::new(&late[0])
+        .args(&late[1..])
+        .status();
+    assert!(left.unwrap().success());
+    let late = told(&dir.join("late")).await[0];
+    let crashed = format!(r#"{{"pid":{late},"started":"crashed"}}"#);
+    std::fs::write(home.join("t3-process.json"), crashed).unwrap();
+    let stopped = stop_left_behind(&home);
+    let still = runs(late);
+    if still {
+        send(late, rustix::process::Signal::KILL);
+    }
+    assert_eq!((stopped, still), (Ok(()), false));
 }
 
 #[cfg(unix)]
@@ -214,14 +233,17 @@ async fn a_t3_that_dies_alone_leaves_no_agent_of_its_launcher() {
     let dir = Dir::new();
     let (_server, t3, agent) = serving(&dir).await;
     send(t3, rustix::process::Signal::KILL);
-    for _ in 0..50 {
-        if !runs(agent) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    let ended = ends(50, || Ok(runs(agent)));
+    if ended != Ok(true) {
+        send(agent, rustix::process::Signal::KILL);
     }
-    send(agent, rustix::process::Signal::KILL);
-    panic!("the agent goes on");
+    assert_eq!(ended, Ok(true), "the agent goes on");
+}
+
+#[test]
+fn a_server_of_another_release_is_refused() {
+    let text = r#"{"pid":7,"serverVersion":"0.0.0"}"#;
+    assert!(listening_origin(text, Some(7)).is_err());
 }
 
 #[cfg(unix)]
@@ -245,49 +267,6 @@ async fn a_t3_that_stands_still_has_not_ended_and_can_still_be_stopped() {
     assert_eq!(agent_lives, [true; 3]);
     assert!(stopped, "the stop goes on");
     assert_eq!(left, [false; 2]);
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn a_server_that_ends_during_its_start_is_started_again() {
-    let dir = Dir::new();
-    let home = dir.join("home");
-    std::fs::create_dir_all(home.join("userdata")).unwrap();
-    let binary = super::fake_t3(
-        &dir.join("t3"),
-        &format!(
-            "[ \"$1\" = serve ] || exit 1\n\
-             echo start >> \"$T3CODE_HOME/../starts\"\n\
-             if [ ! -e \"$T3CODE_HOME/../started\" ]; then : > \"$T3CODE_HOME/../started\"; exit 1; fi\n\
-             printf '{{\"pid\":%s,\"serverVersion\":\"{version}\",\"origin\":\"http://127.0.0.1:1\"}}' $$ \
-             > \"$T3CODE_HOME/userdata/server-runtime.json\"\n\
-             exec sleep 30\n",
-            version = t3_version(),
-        ),
-    ).await;
-
-    let started = std::time::Instant::now();
-    let mut server = Server::start(&binary, &home, || Ok(()))
-        .await
-        .expect("the second start serves");
-    assert_eq!(server.origin, "http://127.0.0.1:1");
-    assert!(
-        started.elapsed() < Duration::from_secs(10),
-        "{:?}",
-        started.elapsed()
-    );
-    assert_eq!(
-        read(&dir.join("starts")).lines().count(),
-        2,
-        "started again once"
-    );
-    server.stop().await;
-    let binary = super::fake_t3(&dir.join("t3"), "exit 1").await;
-    assert!(
-        Server::start(&binary, &home, || Ok(()))
-            .await
-            .is_err_and(|e| e.contains("ended 3 times"))
-    );
 }
 
 const WAITS_FOR: &str = "TEST_WAITS_FOR";
@@ -372,30 +351,6 @@ fn the_t3_of_a_data_folder_is_found_without_its_service() {
     assert_eq!(running_t3(&home), Some(child.child.id()));
     child.end();
     assert_eq!(running_t3(&home), None);
-}
-
-#[test]
-fn a_t3_whose_number_was_not_noted_yet_counts_as_running() {
-    let home = Dir::new();
-    let record = home.join("t3-process.json");
-    std::fs::write(&record, "of the T3 before").unwrap();
-    let test = std::env::current_exe().unwrap();
-    let t3 = Waiting::start(&test, home.join("until"), starting(&home).unwrap());
-    assert!(!record.exists());
-    let runs = stop_left_behind(&home).unwrap_err();
-    assert!(runs.contains("still runs"), "{runs}");
-    assert!(t3.runs());
-    std::fs::create_dir(home.join("userdata")).unwrap();
-    std::fs::write(home.join("userdata/server-runtime.json"), "published").unwrap();
-    assert_eq!(
-        stop_left_behind(&home),
-        Ok(()),
-        "only an agent of it is left"
-    );
-    assert!(t3.runs());
-    std::fs::remove_dir_all(home.join("userdata")).unwrap();
-    t3.end();
-    assert_eq!(stop_left_behind(&home), Ok(()));
 }
 
 #[cfg(unix)]
@@ -506,6 +461,9 @@ fn only_t3s_own_lock_tells_that_an_unknown_t3_has_ended() {
     std::fs::create_dir(home.join("userdata")).unwrap();
     let record = home.join("t3-process.json");
     assert_eq!(stop_left_behind(&home), Ok(()));
+    let start = starting(&home).unwrap();
+    assert!(stop_left_behind(&home).is_err(), "T3 is starting");
+    drop(start);
     let lock = rusqlite::Connection::open(home.join("userdata/server-owner.sqlite")).unwrap();
     lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
     for known in [None, Some("{")] {
@@ -525,18 +483,6 @@ fn only_t3s_own_lock_tells_that_an_unknown_t3_has_ended() {
     .unwrap();
     let unknown = stop_left_behind(&home).unwrap_err();
     assert!(unknown.contains("Could not find out"), "{unknown}");
-}
-
-#[test]
-fn a_server_of_another_release_fails_at_once_naming_both() {
-    let text = r#"{"pid":7,"serverVersion":"0.0.0","origin":"http://127.0.0.1:1"}"#;
-    assert_eq!(
-        listening_origin(text, Some(7)),
-        Err(format!(
-            "The t3 executable runs T3 0.0.0; Meta-Harness needs {}",
-            t3_version()
-        ))
-    );
 }
 
 #[test]

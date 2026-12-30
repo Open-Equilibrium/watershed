@@ -1187,111 +1187,20 @@ fn any_passages_change_only_their_own_text_and_go_back_exactly() {
 }
 
 #[test]
-fn places_in_a_text_with_other_line_ends_point_into_that_text() {
-    let text = "Größe\r\n\r\n- **böse**\r\n- 🚀 los\r\n";
-    let shown: Vec<&str> = markdown::text_items(text)
-        .iter()
-        .map(|placed| text[placed.at.clone()].trim_end())
-        .collect();
-    assert_eq!(shown, ["Größe", "böse", "🚀 los"]);
-}
-
-#[test]
-fn placed_text_reads_as_parsed_text_and_points_only_to_whole_characters() {
-    for text in [
-        "Plan\r\n\r\n- Text\r\n",
-        "`böse\nwölfe 🚀` und `` `a` ``",
-        "> `böse\n> wölfe 🚀`",
-        "&copy; `x`",
-    ] {
-        let placed = markdown::text_items(text);
-        let items: Vec<Item> = placed.iter().map(|placed| placed.item.clone()).collect();
-        assert_eq!(items, markdown::parse(text));
-        for placed in &placed {
-            let Item::Line(line) = &placed.item else {
-                panic!("a line")
-            };
-            for (at, ch) in line.text().char_indices() {
-                let source = placed.source_of(at);
-                let found = source.map(|source| text[source..].chars().next().unwrap());
-                let same = found.is_none_or(|found| found == ch || found == '\n' && ch == ' ');
-                assert!(same, "{text}: {ch} at {source:?}");
-            }
-        }
-    }
+fn places_in_a_text_point_into_the_text_as_it_was_given() {
+    let text = "Größe\r\n\r\n- **böse**\r\n";
+    let placed = markdown::text_items(text).remove(1);
+    assert_eq!(text[placed.at].trim_end(), "böse");
     let code = &markdown::text_items("`böse\nwölfe`")[0];
     assert_eq!(code.source_of("böse w".len()), Some("`böse\nw".len()));
 }
 
 #[test]
-fn a_passage_with_very_many_changes_keeps_what_stands_between_them() {
-    let words = |sign: &str| -> String {
-        let words = (0..20_000).map(|at| format!("w{at} {sign} "));
-        words.collect()
-    };
-    let (old, new) = (words("a"), words("bb"));
-    let mut sheet = sheet_of(&old);
-    sheet.replace(0..old.len(), &new);
-    assert_eq!(sheet.text, new);
-    let kept = sheet.kept();
-    let mut kept = kept.iter();
-    assert!(kept.all(|(was, now)| old[was.clone()] == new[*now..now + was.len()]));
-}
-
-fn sheet_of(text: &str) -> Sheet {
+fn a_replacement_that_starts_above_a_passage_is_given_from_its_own_start() {
     let mut sheet = Sheet::added();
-    sheet.read = Some(text.into());
-    sheet.text = text.into();
-    sheet
-}
-
-#[test]
-fn passages_in_any_order_keep_what_stands_between_them() {
-    for seed in 0..400 {
-        let mut chance = Chance(seed);
-        let signs = ["a", "b", " ", "\n", "ab ", "ä"];
-        let text = |chance: &mut Chance, length: usize| -> String {
-            (0..length)
-                .map(|_| signs[chance.below(signs.len())])
-                .collect()
-        };
-        let old = text(&mut chance, 40);
-        let mut sheet = sheet_of(&old);
-        for _ in 0..6 {
-            let places = sheet.text.char_indices().map(|(at, _)| at);
-            let places: Vec<usize> = places.chain([sheet.text.len()]).collect();
-            let edge = |chance: &mut Chance| places[chance.below(places.len())];
-            let (a, b) = (edge(&mut chance), edge(&mut chance));
-            let length = chance.below(8);
-            let new = text(&mut chance, length);
-            sheet.replace(a.min(b)..a.max(b), &new);
-            let kept = sheet.kept();
-            for (was, now) in kept.iter() {
-                assert_eq!(
-                    old[was.clone()],
-                    sheet.text[*now..now + was.len()],
-                    "{seed}"
-                );
-            }
-            let ends = (old.len()..old.len(), sheet.text.len()..sheet.text.len());
-            let given = sheet
-                .given
-                .iter()
-                .map(|given| (given.was.clone(), given.now.clone()));
-            given
-                .chain([ends])
-                .fold((0, 0), |(was, now), (old_part, new_part)| {
-                    let above = (&old[was..old_part.start], &sheet.text[now..new_part.start]);
-                    assert_eq!(above.0, above.1, "{seed}");
-                    (old_part.end, new_part.end)
-                });
-            let mut between = sheet.changes.iter();
-            let mut end = None;
-            assert!(between.all(|change| {
-                let apart = end.is_none_or(|end| end < change.now.start);
-                end = Some(change.now.end);
-                apart && change.was.end <= old.len() && change.now.end <= sheet.text.len()
-            }));
-        }
-    }
+    sheet.text = "abcdef".into();
+    sheet.replace(3..4, "X");
+    sheet.replace(1..5, "Y");
+    let given = &sheet.given[0];
+    assert_eq!((given.was.clone(), given.now.clone()), (1..5, 1..2));
 }

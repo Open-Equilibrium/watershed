@@ -307,6 +307,15 @@ mod tests {
         assert!(side(Op::Add) == before && side(Op::Remove) == after);
     }
 
+    #[test]
+    fn differing_lines_keep_one_line_around_them_and_overlook_the_last_line_end() {
+        assert_eq!(
+            written(&differing_lines("1\n2\n3\n4\n5", "1\n2\n3!\n4\n5\n")),
+            "@@ -2,3 +2,3 @@\n2:2 2\n-3 3\n+3 3!\n4:4 4"
+        );
+        assert!(differing_lines("a\nb", "a\nb\n").is_empty());
+    }
+
     fn written(lines: &[DiffLine]) -> String {
         let sign = |line: &DiffLine| match (line.before, line.after) {
             (None, None) => String::new(),
@@ -339,32 +348,15 @@ mod tests {
     }
 
     #[test]
-    fn differing_lines_keep_one_line_around_them_and_overlook_the_last_line_end() {
-        let numbers = |changed: &[usize]| -> String {
-            let line = |n| format!("{n}{}\n", if changed.contains(&n) { "!" } else { "" });
-            (1..=9).map(line).collect()
-        };
-        assert_eq!(
-            written(&differing_lines(&numbers(&[]), &numbers(&[1, 4, 8]))),
-            "@@ -1,5 +1,5 @@\n-1 1\n+1 1!\n2:2 2\n3:3 3\n-4 4\n+4 4!\n5:5 5\n@@ -7,3 +7,3 @@\n7:7 7\n-8 8\n+8 8!\n9:9 9"
-        );
-        assert!(differing_lines("a\nb", "a\nb\n").is_empty());
-    }
-
-    #[test]
     fn a_patch_of_git_is_read_with_its_line_numbers() {
         let patch = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,2 +1,2 @@ fn a\n-old\n\\ No newline at end of file\n+--- new\n  kept\n@@ -9 +9,0 @@\n-gone\ndiff --git a/b b/b\nindex 1..2\n@@ -0,0 +4 @@\n+é\n";
         assert_eq!(
             written(&patch_lines(patch)),
             "@@ -1,2 +1,2 @@ fn a\n-1 old\n+1 --- new\n2:2  kept\n@@ -9 +9,0 @@\n-9 gone\n@@ -0,0 +4 @@\n+4 é"
         );
-    }
-
-    #[test]
-    fn lines_that_differ_only_in_spaces_are_no_change_when_spaces_are_ignored() {
-        let lines = patch_lines("@@ -1,3 +1,3 @@\n-  a\n-b\n+\ta \n+c\n end\n");
+        let spaced = patch_lines("@@ -1,3 +1,3 @@\n-  a\n-b\n+\ta \n+c\n end\n");
         assert_eq!(
-            written(&ignoring_spaces(&lines)),
+            written(&ignoring_spaces(&spaced)),
             "@@ -1,3 +1,3 @@\n1:1 \ta \n-2 b\n+2 c\n3:3 end"
         );
     }
