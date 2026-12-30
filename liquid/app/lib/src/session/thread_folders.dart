@@ -8,6 +8,7 @@ class ThreadFolders(final String root, {DateTime Function()? clock}) {
 
   static final _layout = RegExp(
     r'[/\\](Documents|Library[/\\]Application Support)[/\\]Liquid[/\\]Threads[/\\][^/\\]+$'
+    r'|/liquid/Threads/[^/]+$'
     r'|[/\\]t3[/\\]scratch$',
   );
 

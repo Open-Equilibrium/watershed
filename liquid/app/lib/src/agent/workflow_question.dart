@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/workflows.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -74,8 +75,8 @@ class _WorkflowQuestionCardState() extends State<WorkflowQuestionCard> {
     }
     if (_armed case final armed?) {
       return _reason.text.trim().isEmpty
-          ? '${armed.shown} needs a reason. Write it, then press ⌘ Enter'
-          : 'Answer ${armed.shown}? Press ⌘ Enter';
+          ? '${armed.shown} needs a reason. Write it, then press ${shownKeys('⌘ Enter')}'
+          : 'Answer ${armed.shown}? Press ${shownKeys('⌘ Enter')}';
     }
     return 'Click a choice.';
   }
@@ -127,7 +128,7 @@ class _WorkflowQuestionCardState() extends State<WorkflowQuestionCard> {
             ),
             CallbackShortcuts(
               bindings: {
-                const SingleActivator(.enter, meta: true): _confirm,
+                withLead(.enter): _confirm,
                 const SingleActivator(.enter, control: true): _confirm,
               },
               child: WithoutKeys(

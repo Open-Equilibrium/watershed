@@ -10,6 +10,7 @@ import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../session/thread_search.dart';
 import '../session/thread_selection.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
@@ -47,7 +48,7 @@ class const ThreadCard({
     if (selection != null) {
       final keys = HardwareKeyboard.instance;
       if (keys.isShiftPressed) return selection.extendTo(listed);
-      if (keys.isMetaPressed && selection.active) {
+      if (keys.isLeadPressed && selection.active) {
         return selection.toggle(listed);
       }
       selection.clear();

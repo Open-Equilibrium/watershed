@@ -1850,6 +1850,7 @@ dependencies = [
  "flutter_rust_bridge",
  "getrandom 0.4.4",
  "keyring",
+ "keyring-core",
  "libc",
  "liquid-app-layout",
  "liquid-app-runtime",
@@ -1860,6 +1861,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "tokio",
+ "zbus-secret-service-keyring-store",
 ]
 
 [[package]]

@@ -9,6 +9,7 @@ import '../rust/api/several_rows.dart';
 import '../rust/api/workspace.dart';
 import '../format.dart';
 import '../menu.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';

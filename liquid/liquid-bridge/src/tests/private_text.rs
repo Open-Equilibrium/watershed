@@ -63,11 +63,17 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
     let forgetful = LiquidPrivateText::open_with(&folder.0, &Scripted::default()).err();
     assert_eq!(
         forgetful.as_deref(),
-        Some("the keychain did not keep the key")
+        Some("the system keyring did not keep the key")
     );
     assert!(sealed(&folder).exists());
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();
     assert!(texts.read(NAME.into()).unwrap().text.is_some());
+}
+
+#[test]
+fn a_computer_without_a_keyring_is_told_to_set_one_up() {
+    let told = crate::keys::refused(keyring::Error::NoDefaultStore);
+    assert!(told.contains("Set up GNOME Keyring or KWallet"));
 }
 
 #[cfg(unix)]

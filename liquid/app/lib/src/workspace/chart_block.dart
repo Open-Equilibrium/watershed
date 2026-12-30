@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:intl/intl.dart' show NumberFormat;
 
 import '../controls.dart' show GhostButton;
 import '../menu.dart';
@@ -293,11 +293,9 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final chart = _chart;
-    final locale = Localizations.localeOf(context);
-    final numbers = NumberFormat.decimalPattern(
-      intlLocale(locale, NumberFormat.localeExists),
-    )..maximumFractionDigits = 2;
-    final days = intlLocale(locale, DateFormat.localeExists);
+    final numbers = NumberFormat.decimalPattern(numbersLocale(context))
+      ..maximumFractionDigits = 2;
+    final days = daysLocale(context);
     final faint = smallStyle(ws.textFaint);
     return AnchoredMenu(
       controller: _panel,

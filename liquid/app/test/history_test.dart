@@ -451,6 +451,16 @@ void main() {
     expect(kit.texts, ['October']);
   });
 
+  testWidgets('Ctrl+Y redoes the last change on Linux', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TextPart('October')]);
+    await tap(tester, section(0));
+    await chord(tester, .controlLeft, .keyZ);
+    await chord(tester, .controlLeft, .keyY);
+    expect(kit.core.called('undo'), hasLength(1));
+    expect(kit.core.called('redo'), hasLength(1));
+  }, variant: TargetPlatformVariant.only(.linux));
+
   testWidgets('Restore waits until the chosen version is shown', (
     tester,
   ) async {

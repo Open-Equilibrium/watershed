@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../settings_file.dart';
+import '../text.dart' show noNotificationsOnLinux;
 import 'system_notifications.dart';
 
 enum NotificationMode(
@@ -58,6 +59,9 @@ class NotificationSettingsController(
   }
 
   Future<String?> choose(NotificationMode mode) async {
+    if (mode != .off && defaultTargetPlatform == .linux) {
+      return noNotificationsOnLinux;
+    }
     if (mode.shown) {
       final bool allowed;
       try {

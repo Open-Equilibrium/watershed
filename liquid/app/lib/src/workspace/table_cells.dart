@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../app_locale.dart';
 import '../controls.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -108,6 +109,16 @@ String cellPlainText(
   .id => cell.text ?? '',
   _ => '',
 };
+
+String numbersLocale(BuildContext context) => intlLocale(
+  formatLocale('LC_NUMERIC') ?? Localizations.localeOf(context),
+  NumberFormat.localeExists,
+);
+
+String daysLocale(BuildContext context) => intlLocale(
+  formatLocale('LC_TIME') ?? Localizations.localeOf(context),
+  DateFormat.localeExists,
+);
 
 String intlLocale(Locale locale, bool Function(String) exists) {
   final Locale(:languageCode, :scriptCode, :countryCode) = locale;

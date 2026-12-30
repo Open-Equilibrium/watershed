@@ -66,7 +66,9 @@ impl LiquidWorkspace {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
         workspace.state()?.workspace.begin_weeks(week_begins);
-        workspace.serve_or_note(liquid_channel::socket_path());
+        workspace.serve_or_note(
+            liquid_channel::socket_path().and_then(|path| Ok((path, crate::threads::folder()?))),
+        );
         workspace.point_liq();
         if let Some(model) = built_in_model() {
             workspace.attach_model(model, &computer_name());

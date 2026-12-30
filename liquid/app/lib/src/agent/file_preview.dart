@@ -6,14 +6,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/pdf_pages.dart';
 import 'preview_failure.dart';
 
-Widget unavailableFilePreview(BuildContext context) => Center(
+Widget unavailableFilePreview(BuildContext context, [Object? error]) => Center(
   child: Text(
-    'Unable to load file preview.',
+    error is PdfUnsupported ? noPdfOnLinux : 'Unable to load file preview.',
     style: TextStyle(color: context.ws.textMuted),
   ),
 );
@@ -115,7 +116,9 @@ class _PdfPreviewState() extends State<PdfPreview> {
   Widget build(BuildContext context) => FutureBuilder<PdfPages>(
     future: _pages,
     builder: (context, snapshot) {
-      if (snapshot.hasError) return unavailableFilePreview(context);
+      if (snapshot.hasError) {
+        return unavailableFilePreview(context, snapshot.error);
+      }
       final pages = snapshot.data;
       if (pages == null) return const Center(child: LoadingRow());
       return ListView.builder(

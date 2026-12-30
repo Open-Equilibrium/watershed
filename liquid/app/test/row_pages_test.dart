@@ -62,6 +62,34 @@ void _opening() {
     expect(kit.workspace.open.value?.row, kit.id('t2'));
   });
 
+  testWidgets('Alt with an arrow goes back and forward on Linux, but not '
+      'while a Table or the caret in text takes it', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    String? shown() => kit.workspace.open.value?.rowOf;
+    Future<void> leaveText() async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+    }
+
+    await tap(tester, kit.gridCell('t2', 'title'));
+    await key(tester, .space);
+    expect(shown(), kit.tickets);
+    await leaveText();
+    await chord(tester, .altLeft, .arrowLeft);
+    expect(shown(), isNull);
+
+    await chord(tester, .altLeft, .arrowRight);
+    expect(shown(), isNull);
+    await leaveText();
+    await chord(tester, .altLeft, .arrowRight);
+    expect(shown(), kit.tickets);
+
+    await place(tester, 0, (para: 0, offset: 0));
+    await chord(tester, .altLeft, .arrowLeft);
+    expect(shown(), kit.tickets);
+  }, variant: TargetPlatformVariant.only(.linux));
+
   testWidgets('a row that is found late does not open over what came next', (
     tester,
   ) async {

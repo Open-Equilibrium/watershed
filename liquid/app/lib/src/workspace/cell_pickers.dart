@@ -338,7 +338,7 @@ class _DatePickerState() extends State<DatePicker> {
     final ws = context.ws;
     final chosen = _day;
     final symbols = DateFormat(null, widget.locale).dateSymbols;
-    final first = MaterialLocalizations.of(context).firstDayOfWeekIndex;
+    final first = (symbols.FIRSTDAYOFWEEK + 1) % 7;
     final lead = (_month.weekday % 7 - first + 7) % 7;
     final length = DateTime(_month.year, _month.month + 1, 0).day;
     final weeks = ((lead + length) / 7).ceil();

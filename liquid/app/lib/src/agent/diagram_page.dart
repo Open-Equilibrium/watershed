@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../text.dart';
 import 'formula_picture.dart';
 import 'sealed_engine.dart';
 
@@ -167,6 +168,7 @@ class DiagramPage() {
   }
 
   Future<Diagram> _drawn(DiagramWish wish) async {
+    if (!SealedEngine.draws) return UndrawnDiagram(notOnLinux);
     final over = _over = Completer<Never>()..future.ignore();
     final limit = Timer(
       _limit,

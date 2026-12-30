@@ -13,10 +13,22 @@ Locale appLocale(Iterable<Locale>? preferred) =>
         .firstOrNull ??
     const Locale('en');
 
+Map<String, String> systemFormats = const {};
+
+Locale? formatLocale(String category) {
+  final named = ['LC_ALL', category, 'LANG']
+      .map((name) => systemFormats[name] ?? '')
+      .where((value) => value.isNotEmpty)
+      .firstOrNull;
+  final parts = RegExp(r'^([a-z]{2,3})(?:_([A-Z]{2}))?(?=[.@]|$)')
+      .firstMatch(named ?? '');
+  return parts == null ? null : Locale(parts[1]!, parts[2]);
+}
+
 int weekBeginsAfterMonday(Iterable<Locale> preferred) {
   late final int afterSunday;
   GlobalMaterialLocalizations.delegate
-      .load(appLocale(preferred))
+      .load(appLocale([?formatLocale('LC_TIME'), ...preferred]))
       .then((known) => afterSunday = known.firstDayOfWeekIndex);
   return (afterSunday - 1) % 7;
 }

@@ -11,6 +11,7 @@ import '../entry_switch.dart';
 import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -201,7 +202,7 @@ class _TablesDialogState() extends State<_TablesDialog> {
         if (event is KeyRepeatEvent) break;
         if (pointed != null &&
             pointed < offers.length &&
-            !HardwareKeyboard.instance.isMetaPressed) {
+            !HardwareKeyboard.instance.isLeadPressed) {
           _toggle(offers[pointed].table.id);
         } else {
           _confirm?.call();
@@ -287,7 +288,7 @@ class _TablesDialogState() extends State<_TablesDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final numbers = NumberFormat.decimalPattern();
+    final numbers = NumberFormat.decimalPattern(numbersLocale(context));
     final offers = _offers();
     final typed = _search.text.trim().isNotEmpty;
     final pointed = _pointed ?? (typed ? 0 : null);

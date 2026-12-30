@@ -62,7 +62,7 @@ class PrivateText(
   var _movesPlain = false;
 
   Future<void> load() async {
-    _keepsNoComments('the keychain has not answered yet');
+    _keepsNoComments('the system keyring has not answered yet');
     try {
       await _opened();
     } on Object catch (error) {

@@ -559,6 +559,64 @@ void main() {
     }
   }, variant: TargetPlatformVariant.only(.macOS));
 
+  testWidgets('a composition over a selection replaces it on Linux, whose '
+      'engine reports only an insertion', (tester) async {
+    final kit = LineKit('one two three');
+    kit.text.selection = const TextSelection(baseOffset: 4, extentOffset: 7);
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field()));
+    system.hear();
+    await system.compose('´', plainInsertion: true);
+    await tester.pump();
+    expect(kit.text.text, 'one ´ three');
+    system.hear();
+    await system.compose('é');
+    await system.confirm();
+    await tester.pump();
+    system.hear();
+    expect(kit.text.text, 'one é three');
+    expect(system.text, kit.text.text);
+    expect(kit.text.selection, const TextSelection.collapsed(offset: 5));
+  }, variant: TargetPlatformVariant.only(.linux));
+
+  for (final collapses in [false, true]) {
+    testWidgets('a letter composed out of sight replaces the selection on '
+        'Linux (engine collapses it: $collapses)', (tester) async {
+      final kit = LineKit('one two three');
+      kit.text.selection = const TextSelection(baseOffset: 7, extentOffset: 4);
+      final system = MacInput(tester);
+      await kit.show(tester, lineApp(kit.field()));
+      system.hear();
+      if (collapses) {
+        await system.caret(4);
+        await tester.pump();
+        expect(kit.text.selection.textInside(kit.text.text), 'two');
+      }
+      await system.type('é', plainInsertion: true);
+      await tester.pump();
+      expect(kit.text.text, 'one é three');
+      expect(kit.text.selection, const TextSelection.collapsed(offset: 5));
+      system.hear();
+      await system.type('t');
+      expect(kit.text.text, 'one ét three');
+    }, variant: TargetPlatformVariant.only(.linux));
+  }
+
+  testWidgets('a composition begun before the system hears Select All erases '
+      'nothing', (tester) async {
+    final kit = LineKit('one two three');
+    kit.text.selection = const .collapsed(offset: 0);
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field()));
+    system.hear();
+    kit.text.selection = const TextSelection(baseOffset: 0, extentOffset: 13);
+    await tester.pump();
+    expect(system.waiting, isTrue);
+    await system.compose('´');
+    await tester.pump();
+    expect(kit.text.text, '´one two three');
+  }, variant: TargetPlatformVariant.only(.macOS));
+
   testWidgets('typing in a read-only text keeps its selection', (tester) async {
     final kit = LineKit('one two');
     kit.text.selection = const TextSelection(baseOffset: 4, extentOffset: 7);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -50,6 +51,10 @@ mixin SealedPreview<W extends StatefulWidget> on State<W> {
     Future<String> document, {
     required Duration within,
   }) async {
+    if (!SealedEngine.draws) {
+      document.ignore();
+      return Future.microtask(() => fail(notOnLinux));
+    }
     final page = await document;
     if (!mounted) return;
     this.within(within);

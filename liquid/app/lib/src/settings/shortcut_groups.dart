@@ -14,7 +14,7 @@ class ShortcutEntry {
   final (String, String)? system;
 
   String get label => command?.label ?? fixed?.label ?? system!.$1;
-  String get fixedKeys => fixed?.display ?? system!.$2;
+  String get fixedKeys => fixed?.display ?? shownKeys(system!.$2);
   bool matches(ShortcutSettings settings, String query) {
     if (label.toLowerCase().contains(query)) return true;
     final action = command;
@@ -161,6 +161,19 @@ const List<ShortcutGroup> rightGroups = [
     ],
   ),
 ];
+
+List<ShortcutGroup> get systemGroups => controlLeads
+    ? const [
+        (
+          'System',
+          [
+            .system('Redo', '⇧⌘Z ⌘Y'),
+            .system('Full screen', 'F11'),
+            .system('Quit', '⌘Q'),
+          ],
+        ),
+      ]
+    : const [];
 
 List<ShortcutGroup> matchingGroups(
   List<ShortcutGroup> groups,

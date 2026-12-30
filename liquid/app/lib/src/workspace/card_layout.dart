@@ -158,7 +158,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       return .handled;
     }
     if (event.logicalKey == .enter &&
-        !HardwareKeyboard.instance.isMetaPressed) {
+        !HardwareKeyboard.instance.isLeadPressed) {
       showRow(card);
       return .handled;
     }

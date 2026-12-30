@@ -447,10 +447,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         widget.onAddDate,
       );
     }
-    final locale = Localizations.localeOf(context).toString();
-    final weekdays = DateFormat.E(
-      DateFormat.localeExists(locale) ? locale : 'en',
-    );
+    final weekdays = DateFormat.E(daysLocale(context));
     Widget noDate = GestureDetector(
       onTap: () => _openList(''),
       child: Text(

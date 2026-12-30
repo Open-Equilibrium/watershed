@@ -193,7 +193,7 @@ impl LiquidWorkspace {
             return Err(format!("the Workspace file {} is present", path.display()));
         }
         let key = held_key(dir, keys)?
-            .ok_or_else(|| "the keychain holds no key for this Workspace".to_string())?;
+            .ok_or_else(|| "the system keyring holds no key for this Workspace".to_string())?;
         let staging = dir.join(format!("{DATABASE_FILE}{CHOSEN}{}", random_hex()?));
         std::fs::create_dir(&staging).map_err(|error| error.to_string())?;
         let adopted = stage(&staging, file, &key, &path);
@@ -287,9 +287,9 @@ impl LiquidWorkspace {
         }
     }
 
-    pub(crate) fn serve_or_note(&mut self, path: Result<PathBuf, String>) {
-        let reason = match path {
-            Ok(path) => match self.serve(&path) {
+    pub(crate) fn serve_or_note(&mut self, places: Result<(PathBuf, PathBuf), String>) {
+        let reason = match places {
+            Ok((path, registry)) => match self.serve_in(&path, registry) {
                 Ok(()) => return,
                 Err(reason) => {
                     let _ = std::fs::write(liquid_channel::off_path(&path), &reason);

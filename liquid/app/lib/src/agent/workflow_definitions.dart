@@ -10,6 +10,7 @@ import '../line_colours.dart';
 import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
@@ -461,7 +462,7 @@ class _EditorState() extends State<_Editor> {
         : null;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(.keyS, meta: true): _save,
+        withLead(.keyS): _save,
         const SingleActivator(.keyS, control: true): _save,
       },
       child: Column(

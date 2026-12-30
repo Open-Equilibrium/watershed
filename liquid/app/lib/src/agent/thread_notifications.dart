@@ -212,8 +212,8 @@ class ThreadNotifications(
       _refused = true;
       _state.notify(
         .warning,
-        'macOS did not show a thread notification. Allow notifications for '
-        'Liquid in your system settings.',
+        'The system did not show a thread notification. Allow notifications '
+        'for Liquid in your system settings.',
       );
     }
   }

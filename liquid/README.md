@@ -8,6 +8,12 @@ With [build prerequisites](../TESTING.md#development-toolchain), the Office view
 
 Agents require [Meta-Harness](../meta-harness/README.md) and a signed-in provider such as Claude Code or Codex. Set `META_HARNESS_HOME` to an absolute path to override `~/.meta-harness`. The start page works without the service and the sidebar explains connection failures. Quitting Liquid leaves the service and agents running.
 
+### Linux
+
+Install the [Linux packages](../TESTING.md#development-toolchain) and run `flutter run -d linux`. [package_liquid_deb.py](../scripts/package_liquid_deb.py) makes a `.deb` from `flutter build linux --release`. Built on Ubuntu 22.04 it installs there and on newer systems: `sudo apt install ./liquid.deb`, and `sudo apt remove liquid` leaves your data and the link `~/.local/share/liquid/bin/liq`, which then leads nowhere. [Meta-Harness](../meta-harness/README.md#install) is installed apart.
+
+Workspaces, `Threads/` and `liq` live in `~/.local/share/liquid`, settings in `~/.config/liquid`, the keys in the keyring. The socket of `liq` lives in `$XDG_RUNTIME_DIR/liquid` (by default `/run/user/<uid>`) if that folder belongs to the same account and no other may write to it, otherwise beside them. Dates, the first day of the week and numbers follow the system's formats (`LC_ALL`, then `LC_TIME` or `LC_NUMERIC`, then `LANG`), not the language of the interface. Ctrl replaces ⌘, Ctrl+Shift does so in a terminal, where plain Ctrl belongs to the shell. Alt+← and Alt+→ go back and forward too, unless a text field, a terminal or a control that moves by arrows, such as a Table, takes them; Ctrl+Q quits, F11 toggles full screen, also from a terminal, and Ctrl+Y redoes. Not there yet: PDFs, HTML renders and other web views, ink to text, notifications, `liquid` links, pasting pictures and files.
+
 ### Agent hosts and projects
 
 Before use, isolate the account, files, installed programs, services and networks the agent can reach. Use separate environments for separate trust domains. [Full Access](../SECURITY.md#meta-harness-agent-sessions) lets agents run commands without asking. Only after isolation, change any restricted thread explicitly in T3 Code and reopen it in Liquid.

@@ -138,7 +138,8 @@ fn requests_clients_and_answers_over_their_cap_are_refused_naming_it() {
 fn a_workspace_stays_open_with_the_channel_off_and_keeps_the_reason() {
     let served = Served::new("off");
     let mut off = unserved(&served.folder, "second");
-    off.serve_or_note(Ok(served.path.clone()));
+    let registry = threads::folder_of(&served.path);
+    off.serve_or_note(Ok((served.path.clone(), registry)));
     let reason = off.channel_notice().unwrap();
     assert!(reason.contains("another Liquid session serves the channel"));
     let kept = std::fs::read_to_string(liquid_channel::off_path(&served.path));

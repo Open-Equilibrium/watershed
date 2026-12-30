@@ -110,7 +110,11 @@ class MacInput(final WidgetTester tester) {
     );
   }
 
-  Future<void> type(String typed, {TextRange? over}) {
+  Future<void> type(
+    String typed, {
+    TextRange? over,
+    bool plainInsertion = false,
+  }) {
     if (over != null && !composing) {
       _base = over.start;
       _extent = over.end;
@@ -120,13 +124,19 @@ class MacInput(final WidgetTester tester) {
     text = text.replaceRange(range.start, range.end, typed);
     _base = _extent = range.start + typed.length;
     _marked = .empty;
-    return _say(old, range.start, range.end, typed);
+    return _say(
+      old,
+      range.start,
+      plainInsertion ? range.start : range.end,
+      typed,
+    );
   }
 
   Future<void> compose(
     String composed, {
     TextSelection? clause,
     TextRange? over,
+    bool plainInsertion = false,
   }) {
     final old = text;
     final chosen = TextRange(start: start, end: end);
@@ -136,7 +146,9 @@ class MacInput(final WidgetTester tester) {
       _base = _extent = over.start;
     }
     final before = _marked;
-    final reported = over == null && !chosen.isCollapsed ? chosen : before;
+    final reported = over == null && !chosen.isCollapsed && !plainInsertion
+        ? chosen
+        : before;
     if (composed.isNotEmpty || !before.isCollapsed) {
       final range = before.isCollapsed
           ? TextRange(start: start, end: end)
@@ -151,6 +163,11 @@ class MacInput(final WidgetTester tester) {
       _extent = before.start + inside.extentOffset;
     }
     return _say(old, reported.start, reported.end, composed);
+  }
+
+  Future<void> caret(int at) {
+    _base = _extent = at;
+    return _say(text, -1, -1, '');
   }
 
   Future<void> confirm() {

@@ -205,7 +205,11 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
     final ws = context.ws;
     final small = smallStyle(ws.textFaint);
     final left = matchingGroups(leftGroups, settings, _search.text);
-    final right = matchingGroups(rightGroups, settings, _search.text);
+    final right = matchingGroups(
+      [...rightGroups, ...systemGroups],
+      settings,
+      _search.text,
+    );
     final changed = settings.changes.length;
     return SingleChildScrollView(
       padding: const .fromLTRB(
