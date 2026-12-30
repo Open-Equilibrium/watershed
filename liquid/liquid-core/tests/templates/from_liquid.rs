@@ -17,6 +17,16 @@ impl Board {
         };
         page_of(created(&mut self.w, edit))
     }
+
+    fn views_on(&mut self, page: &PageId) -> Vec<String> {
+        let views = self.w.views(page, 0, usize::MAX).unwrap().into_iter();
+        let views = views.filter(|view| view.kind != BlockKind::Section);
+        let names = views.flat_map(|view| match view.tabs.is_empty() {
+            true => vec![view.title],
+            false => view.tabs.into_iter().map(|tab| tab.setup.name).collect(),
+        });
+        names.collect()
+    }
 }
 
 #[test]
@@ -36,31 +46,11 @@ fn a_template_of_liquid_is_there_without_anything_stored_and_makes_a_whole_page(
         tables,
         [("Tickets", 7, "Epics".into()), ("Epics", 4, String::new())]
     );
-    let views: Vec<_> = preview
-        .views
-        .iter()
-        .map(|view| (view.name.as_str(), view.by.as_deref()))
-        .collect();
-    assert_eq!(
-        views,
-        [
-            ("Board", Some("Status")),
-            ("Table", None),
-            ("Calendar", Some("Due"))
-        ]
-    );
-    assert_eq!(
-        preview.automations,
-        [(
-            "Assign a ticket".to_owned(),
-            vec![Missing::Project, Missing::Access]
-        )]
-    );
-    let ready = &preview.board[1];
-    assert_eq!((ready.0.name.as_str(), ready.1.len()), ("Ready", 2));
+    assert_eq!(preview.automations, ["Assign a ticket"]);
     assert_eq!(b.w.history(None, 100).unwrap().len(), before);
 
     let page = b.from(&board.id);
+    assert_eq!(b.views_on(&page), ["Board", "Table", "Calendar"]);
     let tickets = b.shown(&page, BlockKind::Database);
     let names: Vec<_> =
         b.w.tables()
@@ -135,13 +125,17 @@ fn a_crm_and_a_content_calendar_come_from_liquid_as_data() {
         let template = b.shipped(title).id;
         let preview = b.w.template_preview(&template).unwrap();
         let tables = preview.tables.into_iter();
-        let views = preview.views.into_iter();
+        let page = b.from(&template);
+        let views = b.views_on(&page);
+        let mut brought = b.w.automations().unwrap();
+        brought.retain(|known| known.came_with.as_ref() == Some(&page));
+        let missing = brought.into_iter().map(|known| known.setup.missing());
         (
             tables
                 .map(|table| (table.name, table.links.join(", ")))
                 .collect::<Vec<_>>(),
-            views.map(|view| view.name).collect::<Vec<_>>(),
-            preview.automations,
+            views,
+            missing.collect::<Vec<_>>(),
         )
     };
     let named = |tables: &[(&str, &str)]| {
@@ -150,7 +144,7 @@ fn a_crm_and_a_content_calendar_come_from_liquid_as_data() {
             .map(|(name, link)| ((*name).to_owned(), (*link).to_owned()))
             .collect::<Vec<_>>()
     };
-    let (tables, views, automations) = of("CRM");
+    let (tables, views, missing) = of("CRM");
     let linked = [
         ("Deals", "Companies"),
         ("Companies", ""),
@@ -162,13 +156,12 @@ fn a_crm_and_a_content_calendar_come_from_liquid_as_data() {
         views[..4],
         ["Board", "Open deals", "Calendar", "Value per stage"]
     );
-    assert!(automations.iter().all(|(_, missing)| missing.is_empty()));
+    assert!(missing.iter().all(Vec::is_empty));
 
-    let (tables, views, automations) = of("Content calendar");
+    let (tables, views, missing) = of("Content calendar");
     assert_eq!(tables, named(&[("Posts", "Campaigns"), ("Campaigns", "")]));
     assert_eq!(views[..3], ["Calendar", "Board", "Table"]);
-    let (_, missing) = automations.into_iter().next().unwrap();
-    assert_eq!(missing, [Missing::Project, Missing::Access]);
+    assert_eq!(missing[0], [Missing::Project, Missing::Access]);
 }
 
 #[test]

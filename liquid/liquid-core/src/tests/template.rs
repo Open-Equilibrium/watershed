@@ -223,18 +223,9 @@ fn a_definition_takes_nothing_private_along() {
 #[test]
 fn deleting_a_template_takes_only_what_search_holds_out_of_it() {
     let mut desk = desk();
-    let with = Copied {
-        pages: true,
-        tables: vec![CopiedPart {
-            part: desk.table.clone(),
-            rows: true,
-        }],
-        apps: Vec::new(),
-    };
     let save = Mutation::DuplicatePage {
         page: desk.page.clone(),
         template: true,
-        with,
         id: None,
     };
     let Created::Page(template) = created(&mut desk.w, save) else {

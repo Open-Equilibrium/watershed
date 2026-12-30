@@ -438,7 +438,6 @@ mutations! {
         }
         DuplicatePage {
             template: bool,
-            with: crate::Copied,
             #[serde(default, skip_serializing_if = "Option::is_none")]
             id: Option<PageId>,
         }
@@ -528,9 +527,6 @@ mutations! {
             table: BlockId,
             title: String,
             tabs: Vec<TabSetup>,
-        }
-        SetTemplateTables {
-            with: crate::Copied,
         }
         LeaveAutomationsOff {}
         ProtectPage {

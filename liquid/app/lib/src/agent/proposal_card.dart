@@ -80,7 +80,7 @@ class _ProposalCardState() extends State<ProposalCard> {
           Text('Proposed by ${widget.name}'),
           if (joins != null)
             Text('It becomes part of the template “${titled(joins)}”.'),
-          TemplateParts(preview, proposed: true),
+          TemplateParts(preview),
         ],
       ],
     );

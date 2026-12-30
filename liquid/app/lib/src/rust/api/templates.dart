@@ -4,91 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-import 'database.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
-
-class BridgeCopied {
-  final bool pages;
-  final List<BridgeCopiedPart> parts;
-
-  const BridgeCopied({required this.pages, required this.parts});
-
-  @override
-  int get hashCode => pages.hashCode ^ parts.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeCopied &&
-          runtimeType == other.runtimeType &&
-          pages == other.pages &&
-          parts == other.parts;
-}
-
-class BridgeCopiedPart {
-  final String id;
-  final bool app;
-  final bool rows;
-
-  const BridgeCopiedPart({
-    required this.id,
-    required this.app,
-    required this.rows,
-  });
-
-  @override
-  int get hashCode => id.hashCode ^ app.hashCode ^ rows.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeCopiedPart &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          app == other.app &&
-          rows == other.rows;
-}
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 enum BridgeMissing { agent, project, access }
-
-class BridgePreviewAutomation {
-  final String name;
-  final List<BridgeMissing> missing;
-
-  const BridgePreviewAutomation({required this.name, required this.missing});
-
-  @override
-  int get hashCode => name.hashCode ^ missing.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgePreviewAutomation &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          missing == other.missing;
-}
-
-class BridgePreviewColumn {
-  final BridgeOption option;
-  final List<String> cards;
-
-  const BridgePreviewColumn({required this.option, required this.cards});
-
-  @override
-  int get hashCode => option.hashCode ^ cards.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgePreviewColumn &&
-          runtimeType == other.runtimeType &&
-          option == other.option &&
-          cards == other.cards;
-}
 
 class BridgePreviewTable {
   final String name;
@@ -112,140 +33,6 @@ class BridgePreviewTable {
           name == other.name &&
           fields == other.fields &&
           links == other.links;
-}
-
-class BridgePreviewView {
-  final String name;
-  final BridgeLayout? layout;
-  final String? by;
-
-  const BridgePreviewView({required this.name, this.layout, this.by});
-
-  @override
-  int get hashCode => name.hashCode ^ layout.hashCode ^ by.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgePreviewView &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          layout == other.layout &&
-          by == other.by;
-}
-
-class BridgeTemplateAlong {
-  final List<BridgeTemplateAutomation> automations;
-  final List<String> templates;
-
-  const BridgeTemplateAlong({
-    required this.automations,
-    required this.templates,
-  });
-
-  @override
-  int get hashCode => automations.hashCode ^ templates.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTemplateAlong &&
-          runtimeType == other.runtimeType &&
-          automations == other.automations &&
-          templates == other.templates;
-}
-
-class BridgeTemplateAutomation {
-  final String name;
-  final String? staysFor;
-  final bool forRows;
-
-  const BridgeTemplateAutomation({
-    required this.name,
-    this.staysFor,
-    required this.forRows,
-  });
-
-  @override
-  int get hashCode => name.hashCode ^ staysFor.hashCode ^ forRows.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTemplateAutomation &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          staysFor == other.staysFor &&
-          forRows == other.forRows;
-}
-
-class BridgeTemplateChoice {
-  final String id;
-  final String name;
-  final String icon;
-  final bool app;
-  final int rows;
-  final bool own;
-  final bool always;
-  final int elsewhere;
-  final String? under;
-
-  const BridgeTemplateChoice({
-    required this.id,
-    required this.name,
-    required this.icon,
-    required this.app,
-    required this.rows,
-    required this.own,
-    required this.always,
-    required this.elsewhere,
-    this.under,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      name.hashCode ^
-      icon.hashCode ^
-      app.hashCode ^
-      rows.hashCode ^
-      own.hashCode ^
-      always.hashCode ^
-      elsewhere.hashCode ^
-      under.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTemplateChoice &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          name == other.name &&
-          icon == other.icon &&
-          app == other.app &&
-          rows == other.rows &&
-          own == other.own &&
-          always == other.always &&
-          elsewhere == other.elsewhere &&
-          under == other.under;
-}
-
-class BridgeTemplateChoices {
-  final List<String> pages;
-  final List<BridgeTemplateChoice> parts;
-
-  const BridgeTemplateChoices({required this.pages, required this.parts});
-
-  @override
-  int get hashCode => pages.hashCode ^ parts.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTemplateChoices &&
-          runtimeType == other.runtimeType &&
-          pages == other.pages &&
-          parts == other.parts;
 }
 
 class BridgeTemplateEntry {
@@ -285,38 +72,32 @@ class BridgeTemplateEntry {
 
 class BridgeTemplatePreview {
   final String title;
-  final String about;
   final List<String> pages;
   final List<String> templates;
   final List<BridgePreviewTable> tables;
+  final List<String> apps;
   final List<String> shared;
-  final List<BridgePreviewView> views;
-  final List<BridgePreviewAutomation> automations;
-  final List<BridgePreviewColumn> board;
+  final List<String> automations;
 
   const BridgeTemplatePreview({
     required this.title,
-    required this.about,
     required this.pages,
     required this.templates,
     required this.tables,
+    required this.apps,
     required this.shared,
-    required this.views,
     required this.automations,
-    required this.board,
   });
 
   @override
   int get hashCode =>
       title.hashCode ^
-      about.hashCode ^
       pages.hashCode ^
       templates.hashCode ^
       tables.hashCode ^
+      apps.hashCode ^
       shared.hashCode ^
-      views.hashCode ^
-      automations.hashCode ^
-      board.hashCode;
+      automations.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -324,12 +105,10 @@ class BridgeTemplatePreview {
       other is BridgeTemplatePreview &&
           runtimeType == other.runtimeType &&
           title == other.title &&
-          about == other.about &&
           pages == other.pages &&
           templates == other.templates &&
           tables == other.tables &&
+          apps == other.apps &&
           shared == other.shared &&
-          views == other.views &&
-          automations == other.automations &&
-          board == other.board;
+          automations == other.automations;
 }

@@ -8,8 +8,6 @@ import '../rust/api/workspace.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
-const nothingCopied = BridgeCopied(pages: false, parts: []);
-
 class WorkspaceTemplates(final WorkspaceState _state) {
   final fromLiquid = ValueNotifier<List<BridgeTemplateEntry>>(const []);
 
@@ -103,14 +101,16 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     ];
   }
 
+  Future<BridgeTemplatePreview?> _preview(String template) => _state.workspace
+      .templatePreview(template: template)
+      .then<BridgeTemplatePreview?>((read) => read, onError: (_) => null);
+
   Future<void> make(
     String area,
     BridgeTemplateEntry template, {
     String? parent,
   }) async {
-    final preview = _state.workspace
-        .templatePreview(template: template.id)
-        .then<BridgeTemplatePreview?>((read) => read, onError: (_) => null);
+    final preview = _preview(template.id);
     final made = await _state.makePage(
       area,
       (id) => mutation(
@@ -122,38 +122,78 @@ class WorkspaceTemplates(final WorkspaceState _state) {
       ),
       refused: 'Liquid did not make a Page from this template',
     );
-    if (made) _tell(await preview);
+    if (made == null) return;
+    final brought = _brought(await preview);
+    _tell(
+      'Made “${titled(template.title)}”'
+      '${brought.isEmpty ? '' : ' with ${joinedWithAnd(brought)}'}',
+      made,
+    );
   }
 
-  void _tell(BridgeTemplatePreview? preview) {
-    if (preview == null) return;
-    final brought = [
+  void _tell(String done, BridgeApplied applied) => _state.inform(
+    done,
+    undo: () => unawaited(_state.revertChanges([applied.action])),
+  );
+
+  static List<String> _brought(BridgeTemplatePreview? preview) => [
+    if (preview != null) ...[
       if (preview.tables.isNotEmpty) plural(preview.tables.length, 'Table'),
       if (preview.templates.isNotEmpty)
         plural(preview.templates.length, 'template'),
       if (preview.automations.isNotEmpty)
         plural(preview.automations.length, 'Automation'),
+    ],
+  ];
+
+  static String _kept(BridgeTemplatePreview preview) {
+    String named(Set<String> names) => names.length > 3
+        ? plural(names.length, 'Table')
+        : joinedWithAnd([for (final name in names) '“${titled(name)}”']);
+    final BridgeTemplatePreview(:pages, :templates, :automations) = preview;
+    final own = {
+      for (final table in preview.tables) table.name,
+      ...preview.apps,
+    };
+    final shared = {...preview.shared};
+    final each = [
+      if (own.isNotEmpty)
+        'gets its own ${named(own)}'
+            '${preview.tables.isEmpty ? '' : ' without the rows'}',
+      if (shared.isNotEmpty) 'uses the same ${named(shared)}',
     ];
-    if (brought.isEmpty) return;
-    _state.inform(
-      'Made “${titled(preview.title)}” with ${joinedWithAnd(brought)}',
-      undo: () => unawaited(_state.undo()),
-    );
+    final along = [
+      if (templates.isNotEmpty) plural(templates.length, 'template'),
+      if (automations.isNotEmpty) plural(automations.length, 'Automation'),
+    ];
+    return [
+      if (pages.isNotEmpty)
+        ' with the ${pages.length == 1 ? 'Page' : '${pages.length} Pages'} '
+            'inside',
+      if (each.isNotEmpty) ': each new Page ${each.join(' and ')}',
+      if (along.isNotEmpty)
+        '; ${joinedWithAnd(along)} '
+            '${templates.length + automations.length == 1 ? 'comes' : 'come'} '
+            'along',
+      if (automations.isNotEmpty)
+        templates.isEmpty ? ', switched off' : ', Automations switched off',
+    ].join();
   }
 
-  Future<void> save(String page, BridgeCopied copied) async {
+  Future<void> save(String page) async {
     final area = _state.areaOfPage(page);
     if (area == null) return;
-    await _state.makePage(
+    final title = titled(_state.titleOf(page));
+    final saved = await _state.makePage(
       area,
-      (id) => mutation(
-        .duplicatePage,
-        page: page,
-        on: true,
-        copied: copied,
-        id: id,
-      ),
+      (id) => mutation(.duplicatePage, page: page, on: true, id: id),
       refused: 'Liquid did not save this Page as a template',
+    );
+    if (saved == null) return;
+    final kept = await _preview(saved.page!);
+    _tell(
+      'Saved “$title” as a template${kept == null ? '' : _kept(kept)}',
+      saved,
     );
   }
 
@@ -171,21 +211,19 @@ class WorkspaceTemplates(final WorkspaceState _state) {
   }
 
   Future<void> remove(BridgeTemplateEntry template) async {
-    if (!await _setRemoved(template, true)) return;
-    _state.inform(
-      'Deleted the template “${titled(template.title)}”',
-      undo: () => unawaited(_state.undo()),
-    );
+    final removed = await _setRemoved(template, true);
+    if (removed == null) return;
+    _tell('Deleted the template “${titled(template.title)}”', removed);
   }
 
   Future<void> bringBack(BridgeTemplateEntry template) =>
       _setRemoved(template, false);
 
-  Future<bool> _setRemoved(BridgeTemplateEntry template, bool removed) =>
+  Future<BridgeApplied?> _setRemoved(
+    BridgeTemplateEntry template,
+    bool removed,
+  ) =>
       _apply(mutation(.setTemplateRemoved, template: template.id, on: removed));
-
-  Future<void> change(String page, BridgeCopied copied) =>
-      _apply(mutation(.setTemplateTables, page: page, copied: copied));
 
   Future<void> nameFor(String table, String? template) =>
       _apply(mutation(.setPageTemplate, block: table, template: template));
@@ -193,12 +231,11 @@ class WorkspaceTemplates(final WorkspaceState _state) {
   Future<void> leaveAutomationsOff(String page) =>
       _apply(mutation(.leaveAutomationsOff, page: page));
 
-  Future<bool> _apply(BridgeMutation change) async {
+  Future<BridgeApplied?> _apply(BridgeMutation change) async {
     try {
-      await _state.track(_state.apply(change));
-      return true;
+      return await _state.track(_state.apply(change));
     } on Object {
-      return false;
+      return null;
     }
   }
 

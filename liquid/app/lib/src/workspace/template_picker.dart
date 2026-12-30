@@ -13,7 +13,6 @@ import 'automation_tokens.dart';
 import 'automations.dart' show DialogHeader;
 import 'lookup.dart';
 import 'page_icon.dart';
-import 'template_parts.dart';
 import 'workspace_state.dart';
 
 Future<void> showTemplatePicker(
@@ -21,16 +20,10 @@ Future<void> showTemplatePicker(
   WorkspaceState state, {
   required String area,
   String? parent,
-  String? template,
 }) => showDialog<void>(
   context: context,
   barrierColor: context.ws.scrim,
-  builder: (_) => TemplatePicker(
-    state: state,
-    area: area,
-    parent: parent,
-    template: template,
-  ),
+  builder: (_) => TemplatePicker(state: state, area: area, parent: parent),
 );
 
 class const TemplatePicker({
@@ -38,7 +31,6 @@ class const TemplatePicker({
   required final WorkspaceState state,
   required final String area,
   final String? parent,
-  final String? template,
 }) extends StatefulWidget {
   @override
   State<TemplatePicker> createState() => _TemplatePickerState();
@@ -46,9 +38,8 @@ class const TemplatePicker({
 
 class _TemplatePickerState() extends State<TemplatePicker> {
   final _search = FocusNode(debugLabel: 'Template search');
-  final _previews = <String, Future<BridgeTemplatePreview>>{};
   late String _area = widget.area;
-  late String? _chosen = widget.template;
+  String? _chosen;
   var _query = '';
   var _removedShown = false;
 
@@ -82,10 +73,13 @@ class _TemplatePickerState() extends State<TemplatePicker> {
     ];
   }
 
-  void _move(List<BridgeTemplateEntry> entries, int by) {
-    if (entries.isEmpty) return;
-    final at = entries.indexWhere((entry) => entry.id == _chosen);
-    final next = (at + by).clamp(0, entries.length - 1);
+  void _move(
+    List<BridgeTemplateEntry> entries,
+    BridgeTemplateEntry? chosen,
+    int by,
+  ) {
+    if (chosen == null) return;
+    final next = (entries.indexOf(chosen) + by).clamp(0, entries.length - 1);
     setState(() => _chosen = entries[next].id);
   }
 
@@ -121,7 +115,7 @@ class _TemplatePickerState() extends State<TemplatePicker> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           child: FloatingPanel(
-            constraints: const BoxConstraints(maxWidth: 920, maxHeight: 492),
+            constraints: const BoxConstraints(maxWidth: 480, maxHeight: 492),
             child: Material(
               type: .transparency,
               child: Column(
@@ -132,32 +126,18 @@ class _TemplatePickerState() extends State<TemplatePicker> {
                     actions: const [],
                     onClose: () => Navigator.of(context).pop(),
                   ),
+                  _find(ws, entries, chosen),
                   Expanded(
-                    child: Row(
-                      crossAxisAlignment: .stretch,
-                      children: [
-                        Container(
-                          width: 272,
-                          decoration: BoxDecoration(
-                            border: BorderDirectional(
-                              end: BorderSide(color: ws.border),
+                    child: entries.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No template found',
+                              style: uiStyle(ws.textMuted),
                             ),
-                          ),
-                          child: _list(ws, groups, entries, chosen),
-                        ),
-                        Expanded(
-                          child: chosen == null
-                              ? Center(
-                                  child: Text(
-                                    'No template found',
-                                    style: uiStyle(ws.textMuted),
-                                  ),
-                                )
-                              : _shown(ws, chosen),
-                        ),
-                      ],
-                    ),
+                          )
+                        : _list(ws, groups, chosen),
                   ),
+                  _foot(ws),
                 ],
               ),
             ),
@@ -167,168 +147,103 @@ class _TemplatePickerState() extends State<TemplatePicker> {
     },
   );
 
+  Widget _find(
+    WsPalette ws,
+    List<BridgeTemplateEntry> entries,
+    BridgeTemplateEntry? chosen,
+  ) => Padding(
+    padding: const .all(WsMetrics.space3),
+    child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(.arrowDown): () => _move(entries, chosen, 1),
+        const SingleActivator(.arrowUp): () => _move(entries, chosen, -1),
+      },
+      child: TextField(
+        key: const Key('template search'),
+        focusNode: _search,
+        onChanged: (text) => setState(() => _query = text),
+        onSubmitted: (_) => chosen == null ? null : _use(chosen),
+        style: uiStyle(ws.text),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: 'Find a template',
+          prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
+          prefixIconConstraints: const BoxConstraints(minWidth: 28),
+          border: OutlineInputBorder(borderRadius: .circular(WsMetrics.radius)),
+        ),
+      ),
+    ),
+  );
+
   Widget _list(
     WsPalette ws,
     List<(String, List<BridgeTemplateEntry>)> groups,
-    List<BridgeTemplateEntry> entries,
     BridgeTemplateEntry? chosen,
-  ) => Column(
-    crossAxisAlignment: .stretch,
+  ) => ListView(
+    padding: const .symmetric(horizontal: WsMetrics.space3),
     children: [
-      Padding(
-        padding: const .all(WsMetrics.space3),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(.arrowDown): () => _move(entries, 1),
-            const SingleActivator(.arrowUp): () => _move(entries, -1),
-          },
-          child: TextField(
-            key: const Key('template search'),
-            focusNode: _search,
-            onChanged: (text) => setState(() => _query = text),
-            onSubmitted: (_) => chosen == null ? null : _use(chosen),
-            style: uiStyle(ws.text),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: 'Find a template',
-              prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
-              prefixIconConstraints: const BoxConstraints(minWidth: 28),
-              border: OutlineInputBorder(
-                borderRadius: .circular(WsMetrics.radius),
-              ),
-            ),
-          ),
-        ),
-      ),
-      Expanded(
-        child: ListView(
-          padding: const .symmetric(horizontal: WsMetrics.space3),
-          children: [
-            for (final (name, entries) in groups) ...[
-              Padding(
-                padding: const .fromLTRB(
-                  WsMetrics.space3,
-                  WsMetrics.space3,
-                  WsMetrics.space3,
-                  WsMetrics.space1,
-                ),
-                child: Text(
-                  name,
-                  style: smallStyle(ws.textMuted, WsMetrics.fwSemibold),
-                ),
-              ),
-              for (final entry in entries)
-                _Entry(
-                  key: ValueKey('pick ${entry.id}'),
-                  entry: entry,
-                  chosen: entry.id == chosen?.id,
-                  onChoose: () => setState(() => _chosen = entry.id),
-                ),
-            ],
-          ],
-        ),
-      ),
-      if (_state.templates.removed.isNotEmpty)
+      for (final (name, entries) in groups) ...[
         Padding(
-          padding: const .all(WsMetrics.space3),
-          child: Align(
-            alignment: .centerStart,
-            child: GhostButton(
-              key: const Key('show removed'),
-              label: _removedShown ? 'Hide removed' : 'Show removed',
-              onPressed: () => setState(() => _removedShown = !_removedShown),
-            ),
+          padding: const .fromLTRB(
+            WsMetrics.space3,
+            WsMetrics.space3,
+            WsMetrics.space3,
+            WsMetrics.space1,
+          ),
+          child: Text(
+            name,
+            style: smallStyle(ws.textMuted, WsMetrics.fwSemibold),
           ),
         ),
+        for (final entry in entries)
+          _Entry(
+            key: ValueKey('pick ${entry.id}'),
+            entry: entry,
+            chosen: entry.id == chosen?.id,
+            onUse: () => _use(entry),
+            onEdit: () => _finish(() => _state.templates.edit(entry, _area)),
+          ),
+      ],
     ],
   );
 
-  Widget _shown(WsPalette ws, BridgeTemplateEntry entry) => Padding(
-    padding: const .fromLTRB(
-      WsMetrics.space7,
-      WsMetrics.space5,
-      WsMetrics.space7,
-      WsMetrics.space5,
-    ),
-    child: Column(
-      crossAxisAlignment: .stretch,
+  Widget _foot(WsPalette ws) => Padding(
+    padding: const .all(WsMetrics.space3),
+    child: Row(
       spacing: WsMetrics.space3,
       children: [
-        Text(
-          titled(entry.title),
-          maxLines: 2,
-          overflow: .ellipsis,
-          style: TextStyle(
-            color: ws.text,
-            fontSize: WsMetrics.fsH2,
-            height: WsMetrics.lhH2 / WsMetrics.fsH2,
-            fontWeight: WsMetrics.fwBold,
+        if (_state.templates.removed.isNotEmpty)
+          GhostButton(
+            key: const Key('show removed'),
+            label: _removedShown ? 'Hide removed' : 'Show removed',
+            onPressed: () => setState(() => _removedShown = !_removedShown),
           ),
+        const Spacer(),
+        Text('in', style: compactStyle(ws.textMuted)),
+        Token(
+          name: 'template area',
+          label: titled(_state.areas.value.byId(_area)?.name),
+          reference: true,
+          choices: [
+            for (final area in _state.areas.value)
+              (
+                titled(area.name),
+                area.id == _area,
+                () => setState(() => _area = area.id),
+              ),
+          ],
         ),
-        Expanded(
-          child: entry.removed
-              ? Text(
-                  'You deleted this template, so it is not in your lists.',
-                  style: uiStyle(ws.textMuted),
-                )
-              : _Preview(
-                  key: ValueKey(entry.id),
-                  preview: _previews[entry.id] ??= _state.workspace
-                      .templatePreview(template: entry.id),
-                ),
-        ),
-        _actions(ws, entry),
       ],
     ),
   );
-
-  Widget _actions(WsPalette ws, BridgeTemplateEntry entry) => entry.removed
-      ? Align(
-          alignment: .centerEnd,
-          child: PrimaryButton(
-            key: const Key('bring back template'),
-            label: 'Bring back',
-            onPressed: () => _use(entry),
-          ),
-        )
-      : Row(
-          spacing: WsMetrics.space3,
-          children: [
-            SecondaryButton(
-              key: const Key('edit template'),
-              label: 'Edit template',
-              onPressed: () =>
-                  _finish(() => _state.templates.edit(entry, _area)),
-            ),
-            const Spacer(),
-            Text('in', style: compactStyle(ws.textMuted)),
-            Token(
-              name: 'template area',
-              label: titled(_state.areas.value.byId(_area)?.name),
-              reference: true,
-              choices: [
-                for (final area in _state.areas.value)
-                  (
-                    titled(area.name),
-                    area.id == _area,
-                    () => setState(() => _area = area.id),
-                  ),
-              ],
-            ),
-            PrimaryButton(
-              key: const Key('make from template'),
-              label: 'New Page',
-              onPressed: () => _use(entry),
-            ),
-          ],
-        );
 }
 
 class const _Entry({
   super.key,
   required final BridgeTemplateEntry entry,
   required final bool chosen,
-  required final VoidCallback onChoose,
+  required final VoidCallback onUse,
+  required final VoidCallback onEdit,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -338,7 +253,7 @@ class const _Entry({
       button: true,
       child: InkWell(
         borderRadius: .circular(WsMetrics.radius),
-        onTap: onChoose,
+        onTap: onUse,
         child: Container(
           height: WsMetrics.rowMenu,
           padding: const .symmetric(horizontal: WsMetrics.space3),
@@ -348,43 +263,20 @@ class const _Entry({
             children: [
               PageIcon(entry.icon, color: ws.textMuted),
               Expanded(child: OneLine(titled(entry.title), uiStyle(ws.text))),
+              if (entry.removed)
+                Text('Bring back', style: compactStyle(ws.textMuted))
+              else
+                LiquidIconButton(
+                  key: ValueKey('edit ${entry.id}'),
+                  icon: LucideIcons.pencil,
+                  tooltip: 'Edit template',
+                  onPressed: onEdit,
+                  size: WsMetrics.rowMenu,
+                ),
             ],
           ),
         ),
       ),
     );
   }
-}
-
-class const _Preview({
-  super.key,
-  required final Future<BridgeTemplatePreview> preview,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: preview,
-    builder: (context, read) {
-      final ws = context.ws;
-      if (read.hasError) {
-        return Text(
-          'Liquid could not read this template: ${read.error}',
-          style: uiStyle(ws.danger),
-        );
-      }
-      final preview = read.data;
-      if (preview == null) return const LoadingRow();
-      return SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: .stretch,
-          spacing: WsMetrics.space4,
-          children: [
-            if (preview.about.isNotEmpty)
-              Text(preview.about, style: uiStyle(ws.textMuted)),
-            if (preview.board.isNotEmpty) TemplateBoard(preview.board),
-            TemplateParts(preview),
-          ],
-        ),
-      );
-    },
-  );
 }

@@ -1,6 +1,6 @@
 use super::space::{Space, all_of, mutation, query, written};
 use crate::api::database::BridgeCellKind;
-use crate::api::templates::{BridgeCopied, BridgeCopiedPart, BridgeMissing};
+use crate::api::templates::BridgeMissing;
 use crate::api::workspace::BridgeResourceKind;
 
 #[test]
@@ -18,10 +18,7 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
         .map(|table| (table.name.as_str(), table.fields))
         .collect();
     assert_eq!(tables, [("Tickets", 7), ("Epics", 4)]);
-    assert_eq!(
-        shown.automations[0].missing,
-        [BridgeMissing::Project, BridgeMissing::Access]
-    );
+    assert_eq!(shown.automations, ["Assign a ticket"]);
 
     let from = mutation!(CreatePageFrom, area = &space.area, template = &board.id);
     let page = space.make(from).page.unwrap();
@@ -53,53 +50,39 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
 }
 
 #[test]
-fn saving_a_page_as_a_template_copies_what_was_chosen() {
+fn a_saved_template_says_which_tables_are_its_own_and_which_it_shares() {
     let space = Space::new("saving a template");
-    let table = space.table("Expenses");
-    let database = space.find(query!(Database, block = &table)).database;
-    let title = database.unwrap().fields.remove(0).id;
-    let row = space.row(&table);
+    let (own, shared) = (space.table("Expenses"), space.table("People"));
+    let title = |table: &String| {
+        let database = space.find(query!(Database, block = table)).database;
+        database.unwrap().fields.remove(0).id
+    };
+    let row = space.row(&own);
     let lunch = written(BridgeCellKind::Text, "A distinctive lunch");
-    space.fill(&table, &row, &title, lunch.clone());
-    space.make(mutation!(
-        AddTableView,
-        page = &space.page,
-        block = &table,
-        text = ""
-    ));
-    let choices = space.template_choices(space.page.clone()).unwrap();
-    let choice = choices.parts.iter().find(|part| part.id == table);
-    let choice = choice.unwrap();
-    assert_eq!((choice.own, choice.always, choice.rows), (true, false, 1));
-    for rows in [false, true] {
-        let copied = BridgeCopied {
-            pages: false,
-            parts: vec![BridgeCopiedPart {
-                id: table.clone(),
-                app: false,
-                rows,
-            }],
-        };
-        let brought = space
-            .template_along(space.page.clone(), copied.clone())
-            .unwrap();
-        assert!(brought.automations.is_empty() && brought.templates.is_empty());
-        let save = mutation!(
-            DuplicatePage,
-            page = &space.page,
-            on = true,
-            copied = copied
-        );
-        let template = space.make(save).page.unwrap();
-        let tables = space.find(query!(Tables)).tables;
-        let own: Vec<_> = tables
-            .iter()
-            .filter(|known| known.template.as_ref() == Some(&template))
-            .collect();
-        assert_eq!(own.len(), 1);
-        assert_eq!(own[0].name, "Expenses");
-        let kept = space.find(query!(Rows, block = &own[0].id)).rows;
-        let kept: Vec<_> = kept.iter().map(|row| &row.cells[0].value).collect();
-        assert_eq!(kept, vec![&lunch; usize::from(rows)]);
+    space.fill(&own, &row, &title(&own), lunch);
+    let other = mutation!(CreatePage, area = &space.area, text = "Team");
+    let other = space.make(other).page.unwrap();
+    for (page, table) in [
+        (&space.page, &own),
+        (&space.page, &shared),
+        (&other, &shared),
+    ] {
+        space.make(mutation!(
+            AddTableView,
+            page = page,
+            block = table,
+            text = ""
+        ));
     }
+    let save = mutation!(DuplicatePage, page = &space.page, on = true);
+    let template = space.make(save).page.unwrap();
+    let shown = space.template_preview(template.clone()).unwrap();
+    let names: Vec<_> = shown.tables.iter().map(|table| &table.name).collect();
+    assert_eq!(names, ["Expenses"]);
+    assert_eq!(shown.shared, ["People"]);
+    let tables = space.find(query!(Tables)).tables;
+    let mut copies = tables.iter();
+    let copy = copies.find(|known| known.template.as_ref() == Some(&template));
+    let rows = space.find(query!(Rows, block = &copy.unwrap().id)).rows;
+    assert!(rows.is_empty());
 }

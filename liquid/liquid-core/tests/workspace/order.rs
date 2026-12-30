@@ -422,7 +422,6 @@ fn a_copied_page_keeps_the_order_of_equals() {
         let copy = Mutation::DuplicatePage {
             page: lists.page.clone(),
             template: false,
-            with: Default::default(),
             id: None,
         };
         let Created::Page(copy) = created(&mut lists.w, copy) else {

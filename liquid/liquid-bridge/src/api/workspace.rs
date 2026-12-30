@@ -21,7 +21,6 @@ use super::role::{
     BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
 };
 use super::section::{BridgeParagraph, BridgeSectionEdit};
-use super::templates::BridgeCopied;
 
 pub const MAX_WINDOW: i64 = 500;
 
@@ -141,7 +140,6 @@ pub enum BridgeMutationKind {
     CreatePageFrom,
     InsertTemplate,
     EditTemplate,
-    SetTemplateTables,
     SetTemplateRemoved,
     LeaveAutomationsOff,
     DeletePage,
@@ -235,7 +233,6 @@ pub struct BridgeMutation {
     pub role_setup: Option<BridgeRoleSetup>,
     pub roles: Vec<String>,
     pub template: Option<String>,
-    pub copied: Option<BridgeCopied>,
     pub source: Option<String>,
     pub table: Option<String>,
     pub agent: Option<String>,

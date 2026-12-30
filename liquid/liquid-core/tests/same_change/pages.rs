@@ -38,8 +38,7 @@ pub fn pages(repeated: &mut Repeated) {
     let file = made(&mut w, "AddSource", file);
     let given = w.templates().unwrap()[0].id.clone();
     let ticket = common::page(&mut w, &area, "Ticket");
-    let with = json!({ "pages": false, "tables": [], "apps": [] });
-    let save = json!({ "page": ticket, "template": true, "with": with });
+    let save = json!({ "page": ticket, "template": true });
     let template = made(&mut w, "DuplicatePage", save);
     let grant = |kind: &str, thread: &str, more: Value| {
         change_of(kind, json!({ "host": "desk", "thread": thread }), more)

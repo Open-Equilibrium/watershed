@@ -16,7 +16,6 @@ import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
 import '../rust/api/section.dart';
 import '../rust/api/source.dart';
-import '../rust/api/templates.dart';
 import '../settings_file.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
@@ -122,7 +121,6 @@ BridgeMutation mutation(
   BridgeRoleSetup? roleSetup,
   List<String> roles = const [],
   String? template,
-  BridgeCopied? copied,
   String? source,
   String? table,
   String? prefix,
@@ -191,7 +189,6 @@ BridgeMutation mutation(
   roleSetup: roleSetup,
   roles: roles,
   template: template,
-  copied: copied,
   source: source,
   table: table,
   prefix: prefix,
@@ -1329,8 +1326,9 @@ class WorkspaceState(
     }
     final BridgePage(:title, :template) = tree[at];
     final what = template ? 'template' : 'Page';
+    final BridgeApplied deleted;
     try {
-      await apply(mutation(.deletePage, page: page));
+      deleted = await apply(mutation(.deletePage, page: page));
     } on Object catch (error) {
       report('Liquid did not delete this $what: $error');
       return;
@@ -1338,7 +1336,7 @@ class WorkspaceState(
     _notify(
       .info,
       'Deleted the $what “${title.isEmpty ? 'Untitled' : title}”',
-      undo: () => unawaited(undo()),
+      undo: () => unawaited(revertChanges([deleted.action])),
     );
   }
 
@@ -1592,7 +1590,7 @@ class WorkspaceState(
       linked != null &&
       (rowPages[page]?.table == linked || templates.holdingPage(page) == page);
 
-  Future<bool> makePage(
+  Future<BridgeApplied?> makePage(
     String area,
     BridgeMutation Function(String id) change, {
     required String refused,
@@ -1601,11 +1599,10 @@ class WorkspaceState(
     final made = created(id, change(id), shouldReport: unreported);
     openNew(() => open.value = OpenPage(area, id));
     try {
-      await made;
-      return true;
+      return await made;
     } on Object catch (error) {
       report('$refused: $error');
-      return false;
+      return null;
     }
   }
 
@@ -1614,12 +1611,7 @@ class WorkspaceState(
     if (area == null) return;
     await makePage(
       area,
-      (id) => mutation(
-        .duplicatePage,
-        page: page,
-        on: templates.holding(area, page) == page,
-        id: id,
-      ),
+      (id) => mutation(.duplicatePage, page: page, on: false, id: id),
       refused: 'Liquid did not duplicate this Page',
     );
   }

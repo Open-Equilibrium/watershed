@@ -8,7 +8,6 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
-import 'package:liquid/src/workspace/workspace_templates.dart';
 
 import 'core_kit.dart';
 import 'core_workspace.dart';
@@ -384,7 +383,7 @@ void main() {
       'area, a Page and the title field', (tester) async {
     final kit = CoreKit(statusBar: true);
     await showBudget(tester, kit);
-    await kit.workspace.templates.save(kit.page, nothingCopied);
+    await kit.workspace.templates.save(kit.page);
     await tester.pumpAndSettle();
     final area = kit.core.areas.single.id;
     final template = kit.core
@@ -564,7 +563,7 @@ void main() {
       );
     }
     final removed = date?.field;
-    await kit.workspace.templates.save(kit.page, nothingCopied);
+    await kit.workspace.templates.save(kit.page);
     await tester.pumpAndSettle();
     final area = kit.core.areas.single.id;
     final template = kit.core

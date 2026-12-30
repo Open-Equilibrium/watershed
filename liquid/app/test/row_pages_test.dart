@@ -3,13 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 import 'package:liquid/src/workspace/workspace_state.dart';
-import 'package:liquid/src/workspace/workspace_templates.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -156,7 +154,7 @@ void _onThePage() {
   testWidgets('an unwritten Page starts from a template', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    await kit.workspace.templates.save(kit.page, nothingCopied);
+    await kit.workspace.templates.save(kit.page);
     await tester.pumpAndSettle();
     final template = kit.workspace.templates.own.single;
     await kit.openRow(tester, kit.tickets, 't1');
@@ -171,17 +169,12 @@ void _onThePage() {
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
-    await kit.workspace.templates.save(
-      kit.page,
-      BridgeCopied(
-        pages: false,
-        parts: [BridgeCopiedPart(id: kit.tickets, app: false, rows: true)],
-      ),
-    );
+    await kit.workspace.templates.save(kit.page);
     await tester.pumpAndSettle();
     final template = kit.workspace.templates.own.single.id;
     final own = kit.core.viewsOf(template).first.block;
     expect(own, isNot(kit.tickets));
+    kit.change(mutation(.addRow, block: own));
     await kit.workspace.openRow(own, kit.core.rowsOf(own).first.id);
     await tester.pumpAndSettle();
     expectOne(inside(_header, find.text('Templates')));

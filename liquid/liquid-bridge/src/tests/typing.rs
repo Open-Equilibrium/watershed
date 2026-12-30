@@ -15,7 +15,6 @@ use super::workspace::{Folder, typed};
 use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::section::BridgeSectionEditKind;
-use crate::api::templates::{BridgeCopied, BridgeCopiedPart};
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
@@ -86,14 +85,6 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let (table, other) = (space.table("Costs"), space.table("Bills"));
     let row = space.row(&table);
     let shared = Arc::downgrade(&space.inner);
-    let whole = || BridgeCopied {
-        pages: false,
-        parts: vec![BridgeCopiedPart {
-            id: table.clone(),
-            app: false,
-            rows: true,
-        }],
-    };
     let listed = space.templates().unwrap();
     let shipped = |title: &str| {
         let mut known = listed.iter();
@@ -103,22 +94,15 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
     let save = |title: &str| {
         let made = mutation!(CreatePage, area = &space.area, text = title);
         let draft = space.make(made).page.unwrap();
-        let save = mutation!(
-            DuplicatePage,
-            page = &draft,
-            on = true,
-            copied = BridgeCopied {
-                pages: false,
-                parts: Vec::new(),
-            }
-        );
+        space.make(mutation!(AddSection, page = &draft, text = "Pack"));
+        let save = mutation!(DuplicatePage, page = &draft, on = true);
         space.make(save).page.unwrap()
     };
     let template = save("Trip");
     let file = space.file("bank.csv", "Day,Amount\n2026-11-01,900\n");
     let source = space.add_source(space.area.clone(), None, file.clone());
     let source = source.unwrap();
-    let calls: [(&str, &dyn Fn()); 38] = [
+    let calls: [(&str, &dyn Fn()); 35] = [
         ("query", &|| drop(space.find(query!(Areas)))),
         ("history", &|| drop(space.entries(every_entry()))),
         ("pages", &|| {
@@ -185,31 +169,12 @@ fn a_call_ends_typing_first_and_the_typed_section_reads_beside_it() {
             space.choose_pairing("0".repeat(32)).unwrap_err();
         }),
         ("templates", &|| drop(space.templates().unwrap())),
-        ("template along", &|| {
-            let copied = BridgeCopied {
-                pages: false,
-                parts: Vec::new(),
-            };
-            space.template_along(space.page.clone(), copied).unwrap();
-        }),
         ("template preview", &|| {
             drop(space.template_preview(template.clone()).unwrap());
         }),
-        ("template choices", &|| {
-            drop(space.template_choices(template.clone()).unwrap());
-        }),
         ("save a template", &|| {
             let page = &space.page;
-            space.make(mutation!(
-                DuplicatePage,
-                page = page,
-                on = true,
-                copied = whole()
-            ));
-        }),
-        ("tables of a template", &|| {
-            let page = &template;
-            space.make(mutation!(SetTemplateTables, page = page, copied = whole()));
+            space.make(mutation!(DuplicatePage, page = page, on = true));
         }),
         ("page from a template", &|| {
             let area = &space.area;

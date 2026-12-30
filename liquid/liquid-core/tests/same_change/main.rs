@@ -65,7 +65,6 @@ const NEW_THINGS: &[&str] = &[
 ];
 const ONE_TIME: &[&str] = &[
     "RemoveSource",
-    "SetTemplateTables",
     "LeaveAutomationsOff",
     "UnlinkAgentGrants",
     "SetOutsideRow",

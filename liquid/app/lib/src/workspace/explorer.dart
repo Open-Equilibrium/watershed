@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
+import '../double_tap.dart';
 import '../format.dart' show plural;
 import '../kept_looks.dart';
 import '../rust/api/history.dart';
@@ -28,8 +29,6 @@ import 'repository_source_actions.dart';
 import 'source_kind.dart'
     show sourceDeletedForGood, sourceIcon, sourceListIcon, sourceListName;
 import 'start_choices.dart';
-import 'template_dialog.dart';
-import 'template_picker.dart';
 import 'workspace_general.dart';
 import 'workspace_state.dart';
 
@@ -44,21 +43,23 @@ class const Explorer({
   final SessionState? sessions,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: state.areas,
-    builder: (context, areas, _) => SliverMainAxisGroup(
-      slivers: [
-        for (final (index, area) in areas.indexed)
-          _Area(
-            key: ValueKey(area.id),
-            state: state,
-            sessions: sessions,
-            area: area,
-            underRow: underRow && index == 0,
-          ),
-        _Tables(state: state, underRow: underRow && areas.isEmpty),
-        _Templates(state: state),
-      ],
+  Widget build(BuildContext context) => OncePerActivation(
+    child: ValueListenableBuilder(
+      valueListenable: state.areas,
+      builder: (context, areas, _) => SliverMainAxisGroup(
+        slivers: [
+          for (final (index, area) in areas.indexed)
+            _Area(
+              key: ValueKey(area.id),
+              state: state,
+              sessions: sessions,
+              area: area,
+              underRow: underRow && index == 0,
+            ),
+          _Tables(state: state, underRow: underRow && areas.isEmpty),
+          _Templates(state: state),
+        ],
+      ),
     ),
   );
 }
@@ -247,32 +248,24 @@ class const _Templates({required final WorkspaceState state})
     },
   );
 
-  void _pick(BuildContext context, BridgeTemplateEntry template) {
-    final area = state.shownArea;
-    if (area == null) return;
-    unawaited(
-      showTemplatePicker(context, state, area: area, template: template.id),
-    );
-  }
-
   Widget _template(
     BuildContext context,
     BridgeTemplateEntry template,
     String? opened,
   ) {
     final area = template.area;
-    void open() => area == null
-        ? _pick(context, template)
-        : state.open.value = OpenPage(area, template.id);
+    void make() {
+      final into = area ?? state.shownArea;
+      if (into != null) unawaited(state.templates.make(into, template));
+    }
+
+    void open() =>
+        area == null ? make() : state.open.value = OpenPage(area, template.id);
     return RowMenu(
       key: ValueKey('template ${template.id}'),
       actions: [
         if (area != null) ...[openInNewTab(context, open), null],
-        RowAction('New Page from template', () {
-          final into = area ?? state.shownArea;
-          if (into == null) return;
-          unawaited(state.templates.make(into, template));
-        }),
+        RowAction('New Page from template', make),
         if (area == null)
           RowAction('Edit template', () {
             final into = state.shownArea;
@@ -381,7 +374,9 @@ class const _RowShell({
     return Semantics(
       selected: selected,
       child: OpensRow(
-        onOpen: onOpen,
+        onOpen: () {
+          if (!OncePerActivation.repeats(context)) onOpen();
+        },
         builder: (context, onTap) => InkWell(
           onTap: onTap,
           customBorder: sideRowShape,
@@ -846,9 +841,8 @@ class _AreaState() extends State<_Area> {
                     onAddInside: () => _newPage(parent: page.id),
                     onDuplicate: () =>
                         unawaited(widget.state.duplicatePage(page.id)),
-                    onSaveAsTemplate: () => unawaited(
-                      saveAsTemplate(context, widget.state, page.id),
-                    ),
+                    onSaveAsTemplate: () =>
+                        unawaited(widget.state.templates.save(page.id)),
                     onAddSourceInside: () => _addSource(page.id),
                     onRename: () =>
                         unawaited(renamePage(context, widget.state, page)),

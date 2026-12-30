@@ -25,9 +25,6 @@ pub(crate) enum Spot<'a> {
         page: &'a PageId,
         after: Option<&'a ViewId>,
     },
-    InPlace {
-        template: &'a PageId,
-    },
 }
 
 fn free(name: &str, taken: &[String]) -> String {
@@ -79,11 +76,6 @@ impl<S: Store> Workspace<S> {
                 });
                 placed.push((page.clone(), views));
                 (self.area_of(page)?, self.template_of(page)?, written)
-            }
-            Spot::InPlace { template } => {
-                keep_origins(self.page_doc(template)?, &parts.renamed)?;
-                let written = Written::views(template);
-                (self.area_of(template)?, Some(template.clone()), written)
             }
         };
         self.all_stay_in_template(&parts.outside, owner.as_ref())?;

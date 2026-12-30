@@ -178,9 +178,9 @@ mod template;
 mod template_automation;
 mod template_brought;
 mod template_file;
-mod template_in_place;
 mod template_preview;
 mod template_read;
+mod template_save;
 mod template_write;
 mod text_diff;
 mod tidy;
@@ -199,11 +199,8 @@ pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
 pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
-pub use template_automation::{Missing, Stays};
-pub use template_preview::{
-    PreviewTable, PreviewView, TemplateAlong, TemplateAutomation, TemplateChoice, TemplateChoices,
-    TemplatePreview,
-};
+pub use template_automation::Missing;
+pub use template_preview::{PreviewTable, TemplatePreview};
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
 mod workspace_joined;
@@ -389,7 +386,6 @@ pub use table_paste::{
     Answers, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
-pub use template::{Copied, CopiedPart};
 pub use text_diff::{DiffLine, differing_lines, ignoring_spaces, patch_lines};
 pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
