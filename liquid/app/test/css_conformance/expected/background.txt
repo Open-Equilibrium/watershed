@@ -1854,3 +1854,38 @@ div.page 0 0 400 20
   b 40 0 20 20 | 40 0 20 20
 :
 5x 00f*25
+=== tiles-under-borders-after-large-ones 540a87a4
+# 300
+div.page 0 0 300 100
+ div 0 0 300 10
+  i 0 0 3000 3000
+ section 0 10 300 90
+  i 0 10 90 90
+:
+1x -*30
+1x fff*2 -*2 c0271d -*2
+1x fff - c0271d*5 -
+1x - c0271d*7 -
+1x - c0271d*5 - f0e8cf -
+1x c0271d*3 -*2 f8f2dd f4edd6 f0e9d0 -
+1x - f0e8cf f3ecd6 f6f0db f8f2dd f6f0da f3ecd5 f0e8cf -
+1x - eee6cc f1ead1 f3ecd5 f4edd6 f3ecd5 f1e9d1 eee6cc -
+1x fff - eee6cc f0e8cf f0e9d0 f0e8cf eee6cc 6e6a5d
+1x fff*2 -*5
+# 300 2x
+div.page 0 0 300 100
+ div 0 0 300 10
+  i 0 0 3000 3000
+ section 0 10 300 90
+  i 0 10 90 90
+:
+1x 0a0*30
+1x fff*2 -*2 c0271d -*2
+1x fff 5a120e c0271d*5 5a120e
+1x - c0271d*7 -
+1x - c0271d*5 - efe7ce -
+1x c0271d*4 - f7f1dd f3edd6 f0e8cf ece4c9
+1x - efe8cf f3ecd5 f6efda f7f1dd f5efda f3ecd4 efe7ce -
+1x - eee6cc f0e9d1 f3ecd5 f3edd6 f2ecd4 f0e9d0 eee5cb -
+1x fff 6e6a5d eee6cb efe7ce f0e8cf efe7ce eee5cb 6e6a5d
+1x fff*2 -*2 ece4c9 -*2

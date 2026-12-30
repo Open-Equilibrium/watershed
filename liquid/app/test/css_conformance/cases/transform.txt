@@ -279,3 +279,8 @@ bar.style.width = `${drawn.width}px`; bar.style.marginLeft = `${drawn.left}px`;
 .a, .b { width: 40px; height: 20px; background: #c33; } .a { transform: scale(1e6) scale(1e6) scale(1e6) scale(1e6) scale(1e6) scale(1e6) scale(1e6); }
 ---
 <div className="page"><div className="b" /><div><div className="a" /></div><div className="b" /></div>
+
+=== a-shadow-under-a-turned-face paint=5 widths=300 screen
+.page { perspective: 1200px; padding: 20px 60px; } .page > div { width: 100px; height: 120px; background: #23415a; transform-style: preserve-3d; transform: rotateY(-14deg) rotateX(4deg); filter: drop-shadow(14px 18px 6px #000a); }
+---
+<div className="page"><div /></div>

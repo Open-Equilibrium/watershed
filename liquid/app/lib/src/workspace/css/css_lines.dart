@@ -605,6 +605,15 @@ final class LinePlacer(
     }
   }
 
+  static final _signedGap = RegExp(
+    r'[^\p{L}\p{M}\p{N}\s]\s+.?$|\s[^\p{L}\p{M}\p{N}\s]$',
+    unicode: true,
+  );
+
+  static bool _signed(Unit unit, String text) => _signedGap.hasMatch(
+    text.substring(unit.from, math.min(unit.to + 1, text.length)),
+  );
+
   void _text(Unit unit, Piece piece, double spread) {
     if (unit.forced) return;
     final state = _open.last;
@@ -619,6 +628,7 @@ final class LinePlacer(
                 stretches(piece.text.substring(last.from, last.to))) &&
         last.rtl == unit.level.isOdd &&
         (last.rtl ? last.from == unit.to : last.to == unit.from) &&
+        !(last.rtl && spread > 0 && _signed(unit, piece.text)) &&
         !unit.tab &&
         last.rect.right == _x) {
       if (piece.joints.contains(last.rtl ? unit.to : unit.from)) {

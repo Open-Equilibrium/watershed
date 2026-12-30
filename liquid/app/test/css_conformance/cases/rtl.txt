@@ -248,3 +248,9 @@ i { display: inline-block; width: 14px; height: 8px; background: #393; }
   <div dir="ltr">one <i dir="rtl" />twooo</div><div dir="ltr"><i dir="rtl" /></div><div><b dir="ltr">one<i />x</b></div>
   <div><em /></div><div>one <em />twooo</div><div className="l"><em /></div><div className="m"><b>x<em />y</b></div>
 </div>
+
+=== gaps-beside-a-borrowed-sign widths=300 paint=2
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); } @font-face { font-family: Plain; src: url("./liquid-serif-bold.ttf"); }
+.page { font: 10px/16px "Ahem RTL", Plain; } p { margin: 0 20px 6px; text-align: justify; text-align-last: justify; }
+---
+<div className="page" dir="rtl"><p>ابج' ابج اب</p><p>ابج 'ابج اب</p></div>

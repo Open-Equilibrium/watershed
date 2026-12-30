@@ -264,6 +264,38 @@ void _layer(
     return;
   }
   final step = Size(x.size + x.gap, y.size + y.gap);
+  if (image == null && drawing == null && !ink.affordsTile(step)) {
+    final (left, right) = _shown(
+      x,
+      area.left - start.dx,
+      area.right - start.dx,
+    );
+    final (top, bottom) = _shown(
+      y,
+      area.top - start.dy,
+      area.bottom - start.dy,
+    );
+    if ((right - left) * (bottom - top) <= _fewTiles) {
+      canvas
+        ..save()
+        ..clipRRect(area);
+      for (var row = top; row < bottom; row++) {
+        for (var column = left; column < right; column++) {
+          final place =
+              start.translate(column * step.width, row * step.height) & tile;
+          canvas.drawRect(
+            place,
+            Paint()
+              ..isAntiAlias = false
+              ..blendMode = blend
+              ..shader = gradient(layer, place, alpha),
+          );
+        }
+      }
+      canvas.restore();
+      return;
+    }
+  }
   final spaced = x.gap > 0 || y.gap > 0;
   final ui.Image pattern;
   if (image != null && !spaced) {
@@ -311,6 +343,14 @@ void _layer(
   );
   if (!identical(pattern, image)) pattern.dispose();
   canvas.drawRRect(area, paint);
+}
+
+const _fewTiles = 64;
+
+(int, int) _shown(_Axis axis, double from, double to) {
+  if (!axis.repeats) return (0, 1);
+  final step = axis.size + axis.gap;
+  return (((from + 0.01) / step).floor(), ((to - 0.01) / step).ceil());
 }
 
 Rect _wholeOf(ui.Image image) =>

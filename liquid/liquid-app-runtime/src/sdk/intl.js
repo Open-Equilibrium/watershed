@@ -9,16 +9,26 @@ for (const tag of ["en-US", "de-DE", "fr-FR", "es-ES", "it-IT", "nl-NL", "pt-BR"
   for (const name of [tag, tag.slice(0, 2)]) if (!languages.has(name.toLowerCase()) || name === tag) languages.set(name.toLowerCase(), tag);
 }
 const opened = new Map();
+const ZEROS = { latn: "0", deva: "०", beng: "০", guru: "੦", gujr: "૦", orya: "୦", tamldec: "௦", telu: "౦", knda: "೦", mlym: "൦", thai: "๐", laoo: "໐", tibt: "༠", mymr: "၀", khmr: "០" };
+const OWN_DIGITS = ["ar-EG", "ko-KR", "nb-NO", "vi-VN"];
+
+function digitsAsked(tag) {
+  const [start, system] = String(tag).toLowerCase().split("-u-nu-");
+  const known = languages.get(start);
+  return known && ZEROS[system] && !OWN_DIGITS.includes(known) ? `${known} ${ZEROS[system]}` : undefined;
+}
 
 function languageOf(asked) {
   const tags = asked === undefined ? ["en-US"] : typeof asked === "string" ? [asked] : [...asked];
-  const tag = tags.length === 0 ? "en-US" : tags.map((one) => languages.get(String(one).toLowerCase())).find(Boolean);
+  const tag = tags.length === 0 ? "en-US" : tags.map((one) => languages.get(String(one).toLowerCase()) ?? digitsAsked(one)).find(Boolean);
   const plain = tags.map((one) => String(one).split("-u-")).find(([start, rest]) => rest && languages.has(start.toLowerCase()))?.[0];
-  if (!tag) absent(`language "${tags.join(", ")}"`, plain ? `write "${plain}"; Apps know one calendar and one set of digits for each language` : INSTEAD.language);
+  if (!tag) absent(`language "${tags.join(", ")}"`, plain ? `write "${plain}"; Apps know one calendar for each language and not these digits` : INSTEAD.language);
   if (!opened.has(tag)) {
-    const own = Object.fromEntries(Object.entries({ ...LANGUAGES["en-US"], ...LANGUAGES[tag] }).map(([name, text]) => [name, text.split("|")]));
+    const [known, zero] = tag.split(" ");
+    const own = Object.fromEntries(Object.entries({ ...LANGUAGES["en-US"], ...LANGUAGES[known] }).map(([name, text]) => [name, text.split("|")]));
     const symbols = (list) => new Map(list.filter(Boolean).map((one) => [one.slice(0, 3), one.slice(3)]));
     const names = (list) => list.map((one) => one.split(","));
+    if (zero) own.digits = [Array.from({ length: 10 }, (_, digit) => String.fromCodePoint(zero.codePointAt(0) + digit)).join("")];
     opened.set(tag, Object.assign(unpacked(own), { tag, symbols: symbols(own.symbols), narrow: new Map([...symbols(NARROW.split("|")), ...symbols(own.narrow)]), months: names(own.months), weekdays: names(own.weekdays) }));
   }
   return opened.get(tag);

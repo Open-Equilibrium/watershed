@@ -4,8 +4,8 @@ use crate::tree::Pass;
 use serde_json::{Map, Value};
 use taffy::prelude::*;
 use taffy::tree::{
-    Baselines, LayoutInput, LayoutOutput, OofCandidates, RequestedAxis, RunMode,
-    ScrollableOverflow, SizingMode,
+    Baselines, LayoutInput, LayoutOutput, OofCandidates, OofPositioningArea, RequestedAxis,
+    RunMode, ScrollableOverflow, SizingMode,
 };
 use taffy::{
     Direction, LayoutPartialTree, MaybeResolve, Point, ResolveOrZero, compute_hidden_layout,
@@ -654,6 +654,13 @@ impl Pass<'_, '_, '_> {
             false => from.y + row.tall,
         });
         output.baselines = Baselines::from_first(first);
+        output.oof_positioning_area = Some(OofPositioningArea {
+            size: output.size - border.sum_axes(),
+            offset: Point {
+                x: border.left,
+                y: border.top,
+            },
+        });
         self.node_mut(id).inset = [head, foot];
         if inputs.run_mode == RunMode::PerformLayout {
             let mut loose = self.settled(&built, from, &widths, gap);
@@ -674,7 +681,12 @@ fn flat(width: f32, height: f32) -> LayoutOutput {
         bottom: height,
     };
     let reversed = Point { x: false, y: false };
-    LayoutOutput::from_sizes(size, ScrollableOverflow::new(whole, reversed))
+    let mut output = LayoutOutput::from_sizes(size, ScrollableOverflow::new(whole, reversed));
+    output.oof_positioning_area = Some(OofPositioningArea {
+        size,
+        offset: Point::ZERO,
+    });
+    output
 }
 
 fn stretch(rows: &mut [Row], extra: f32, held: f32, wanted: impl Fn(&Row) -> bool) {

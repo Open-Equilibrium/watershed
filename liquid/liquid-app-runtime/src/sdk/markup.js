@@ -13,6 +13,7 @@ const HINTS = {
   slot: "write a component with children", feTurbulence: "put a picture with the noise in the App's files", feImage: "draw the picture as a shape under this one",
   feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
   feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
+  ...Object.fromEntries([...words("math mrow mi mn mo mtext mfrac msup msub msubsup msqrt mroot munderover mover munder mtable")].map((name) => [name, "write formulas with <span>, <sup> and <sub>; a fraction is an inline-grid whose first row has a border-bottom"])),
 };
 const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang dir translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning contentEditable suppressContentEditableWarning");
 const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel onSelect onPaste onContextMenu");

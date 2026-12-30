@@ -33,6 +33,7 @@ export default function View({ late = false }) {
   return <main>
     {late && <input type=\"image\" />}
     {late && <a href=\"#a\" download={late}>x</a>}
+    {late && <mfrac />}
     {late && <Later />}
     {late ? <circle r={2} fill=\"none\" /> : <p {...{}} title=\"t\">fine</p>}
   </main>;
@@ -43,6 +44,7 @@ export default function View({ late = false }) {
         ("ui.tsx:3:20: <video> is not supported", "<canvas>"),
         ("ui.tsx:5:14: <input type=\"image\">", "<button>"),
         ("ui.tsx:6:14: <a> has no prop download", "saves no files"),
+        ("ui.tsx:7:14: <mfrac> is not supported", "inline-grid"),
     ];
     assert_eq!(errors.len(), found.len(), "{errors:?}");
     for (error, (start, hint)) in errors.iter().zip(found) {

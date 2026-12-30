@@ -25,6 +25,12 @@ import 'css_transform.dart';
 import 'css_value.dart';
 
 const _margin = 2000.0;
+const _unchanged = ColorFilter.matrix([
+  ...[1, 0, 0, 0, 0],
+  ...[0, 1, 0, 0, 0],
+  ...[0, 0, 1, 0, 0],
+  ...[0, 0, 0, 1, 1e-6],
+]);
 
 final class ScenePainter(final ContentPainter content) {
   Slice? _inColumn;
@@ -329,8 +335,17 @@ final class ScenePainter(final ContentPainter content) {
     context.pushClipRRect(true, .zero, shape.outerRect, shape, (context, _) {
       context.pushLayer(GlassLayer(filters, at & box.size), (_, _) {}, .zero);
     });
-    _content(context, at, box);
+    if (!_holdsGlass(box)) return _content(context, at, box);
+    context.pushColorFilter(
+      .zero,
+      _unchanged,
+      (context, _) => _content(context, at, box),
+    );
   }
+
+  static bool _holdsGlass(Box box) => box.layers.any(
+    (layer) => changes(layer.style.backdrop) || _holdsGlass(layer),
+  );
 
   bool _fits(Record? held, Box box, Rect? seen) =>
       held != null &&

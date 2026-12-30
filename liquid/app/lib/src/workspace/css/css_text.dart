@@ -291,7 +291,12 @@ final class TextInk(final TextShaper shaper) {
         colour: colour,
         stroked: stroked,
       );
-      final from = at + Offset(part.rect.left + part.before, part.baseline);
+      final from =
+          at +
+          Offset(
+            part.rect.left + part.before + _lost(part, shaped),
+            part.baseline,
+          );
       shaped.paint(canvas, from + ink.eased(canvas.getTransform()), thrown);
     }
 
@@ -299,6 +304,12 @@ final class TextInk(final TextShaper shaper) {
     final first = style.list('paint-order').firstOrNull == 'stroke';
     draw(stroked: first);
     draw(stroked: !first);
+  }
+
+  static double _lost(TextPart part, Shaped shaped) {
+    if (!part.rtl || part.spread <= 0) return 0;
+    final lost = part.rect.width - part.before - shaped.width;
+    return lost > part.spread / 2 ? lost : 0;
   }
 
   List<Rect> _glyphs(
@@ -314,7 +325,8 @@ final class TextInk(final TextShaper shaper) {
       spread: part.spread,
       rtl: part.rtl,
     );
-    final from = part.rect.left + part.before - shaped.lead;
+    final from =
+        part.rect.left + part.before + _lost(part, shaped) - shaped.lead;
     final (reach, y) = (style.fontSize * 2, part.baseline);
     final found = <Rect>[];
     for (final (:left, :right, :upright, sign: _) in shaped.glyphs(words)) {

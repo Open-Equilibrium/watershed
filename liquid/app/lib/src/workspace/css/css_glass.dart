@@ -12,11 +12,25 @@ final class GlassLayer(final List<Object?> filters, final Rect bounds)
   @override
   bool get alwaysNeedsAddToScene => true;
 
-  Matrix4 get _place {
-    final chain = <ContainerLayer>[this];
-    for (var up = parent; up != null; up = up.parent) {
-      chain.add(up);
-    }
+  List<ContainerLayer> get _chain => [
+    for (ContainerLayer? up = this; up != null; up = up.parent) up,
+  ];
+
+  static bool _moved(List<ContainerLayer> chain) => chain
+      .skipWhile(
+        (layer) =>
+            layer is! ColorFilterLayer &&
+            layer is! ImageFilterLayer &&
+            layer is! OpacityLayer,
+      )
+      .any(
+        (layer) =>
+            layer is ClipRectLayer ||
+            layer is ClipRRectLayer ||
+            layer is ClipPathLayer,
+      );
+
+  static Matrix4 _placeIn(List<ContainerLayer> chain) {
     final matrix = Matrix4.identity();
     for (var at = chain.length - 1; at > 0; at--) {
       chain[at].applyTransform(chain[at - 1], matrix);
@@ -31,14 +45,17 @@ final class GlassLayer(final List<Object?> filters, final Rect bounds)
 
   @override
   void addToScene(ui.SceneBuilder builder) {
-    final place = _place;
+    final chain = _chain;
+    final place = _placeIn(chain);
     final space = Upright(place.storage);
     if (space.undo case final undo?) builder.pushTransform(undo.storage);
     engineLayer = builder.pushBackdropFilter(
       imageFilter(
         filters,
         space,
-        first: _reach > 0 ? CssShaders.mirror(bounds, place, _reach) : null,
+        first: _reach > 0 && !_moved(chain)
+            ? CssShaders.mirror(bounds, place, _reach)
+            : null,
       )!,
       oldLayer: engineLayer as ui.BackdropFilterEngineLayer?,
     );

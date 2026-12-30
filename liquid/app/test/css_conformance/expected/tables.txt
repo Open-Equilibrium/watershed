@@ -3160,3 +3160,105 @@ div.page 0 4 400 114
 1x fff f00 0a0*15 f00 0a0*10 f00 0a0*5 f00 0a0*5 f00
 1x fff f00 -*15 f00 -*10 f00 -*5 f00 -*5 f00
 1x fff -*40
+=== pinned-to-their-row-and-table 1e7068bf
+# 300
+div.page 0 10 300 204
+ div.wrap 10 10 280 114
+  table.rows 10 10 280 114
+   caption 10 10 280 30 | 130 15 40 20
+   tbody 10 40 280 84
+    tr 10 40 280 42
+     td 10 40 106.66 42 | 16 51 20 20
+     td 116.66 40 173.34 42 | 122.66 51 40 20
+    tr 10 82 280 42
+     td 10 82 106.66 42 | 16 93 20 20
+     td 116.66 82 173.34 42 | 122.66 93 40 20
+ div.wrap 10 134 280 80
+  table.whole 10 134 280 80
+   caption 10 134 280 30 | 130 139 40 20
+   tbody 14 168 272 42
+    tr 14 168 272 42
+     td 14 168 272 42 | 20 179 20 20
+:
+6x fff
+1x fff*64 -*21
+1x fff*64 -*22
+9x fff*64 - 000*19 -*2
+1x fff*64 -*22
+1x fff
+1x fff*4 -*5
+4x fff*4 - 00f*3 -
+1x fff*4 - 00f*3 -*10 fff*43 -*21
+1x fff*4 - 00f*3 -*11 fff*41 -*22
+9x fff*4 - 00f*3 - 000*8 -*2 fff*41 -*2 000*8 -*2 000*8 -*2
+1x fff*4 - 00f*3 -*11 fff*41 -*22
+9x fff*4 - 00f*3 -
+1x fff*4 - 00f*3 -*10 fff*43 -*21
+1x fff*4 - 00f*3 -*11 fff*41 -*22
+9x fff*4 - 00f*3 - 000*8 -*2 fff*41 -*2 000*8 -*2 000*8 -*2
+1x fff*4 - 00f*3 -*11 fff*41 -*22
+4x fff*4 - 00f*3 -
+1x fff*4 -*5
+6x fff
+1x fff*6 -*5 fff*53 -*21
+1x fff*6 - 00f*3 - fff*53 -*22
+9x fff*6 - 00f*3 - fff*53 - 000*19 -*2
+1x fff*6 - 00f*3 - fff*53 -*22
+1x fff*6 - 00f*3 -
+1x fff*4 -*3 00f*3 -*135
+1x fff*4 - ccc - 00f*3 - ccc*133 -
+1x fff*4 - ccc - 00f*3 -*133 ccc -
+4x fff*4 - ccc - 00f*3 - fff*131 - ccc -
+1x fff*4 - ccc - 00f*3 -*10 fff*122 - ccc -
+1x fff*4 - ccc - 00f*3 -*11 fff*121 - ccc -
+9x fff*4 - ccc - 00f*3 - 000*8 -*2 fff*121 - ccc -
+1x fff*4 - ccc - 00f*3 -*11 fff*121 - ccc -
+4x fff*4 - ccc - 00f*3 - fff*131 - ccc -
+1x fff*4 - ccc -*137 ccc -
+1x fff*4 - ccc*139 -
+1x fff*4 -*141
+# 300 2x
+div.page 0 10 300 204
+ div.wrap 10 10 280 114
+  table.rows 10 10 280 114
+   caption 10 10 280 30 | 130 15 40 20
+   tbody 10 40 280 84
+    tr 10 40 280 42
+     td 10 40 106.66 42 | 16 51 20 20
+     td 116.66 40 173.34 42 | 122.66 51 40 20
+    tr 10 82 280 42
+     td 10 82 106.66 42 | 16 93 20 20
+     td 116.66 82 173.34 42 | 122.66 93 40 20
+ div.wrap 10 134 280 80
+  table.whole 10 134 280 80
+   caption 10 134 280 30 | 130 139 40 20
+   tbody 14 168 272 42
+    tr 14 168 272 42
+     td 14 168 272 42 | 20 179 20 20
+:
+7x fff
+1x fff*64 -*21
+9x fff*64 - 000*20
+1x fff*64 -*21
+2x fff
+5x fff*5 00f*4
+1x fff*5 00f*4 -*9 fff*43 -*21
+9x fff*5 00f*4 000*9 fff*43 000*20 -
+1x fff*5 00f*4 -*9 fff*43 -*21
+10x fff*5 00f*4
+1x fff*5 00f*4 -*9 fff*43 -*21
+9x fff*5 00f*4 000*9 fff*43 000*20 -
+1x fff*5 00f*4 -*9 fff*43 -*21
+5x fff*5 00f*4
+7x fff
+1x fff*7 00f*4 fff*53 -*21
+9x fff*7 00f*4 fff*53 - 000*20
+1x fff*7 00f*4 fff*53 -*21
+2x fff*7 00f*4
+2x fff*5 ccc*2 00f*4 ccc*134
+5x fff*5 ccc*2 00f*4 fff*132 ccc*2
+1x fff*5 ccc*2 00f*4 -*9 fff*123 ccc*2
+9x fff*5 ccc*2 00f*4 000*9 fff*123 ccc*2
+1x fff*5 ccc*2 00f*4 -*9 fff*123 ccc*2
+5x fff*5 ccc*2 00f*4 fff*132 ccc*2
+2x fff*5 ccc*140

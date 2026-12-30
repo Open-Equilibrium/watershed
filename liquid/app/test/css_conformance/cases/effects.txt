@@ -295,3 +295,9 @@ i { display: block; width: 40px; height: 40px; background: #cc8844; }
 .page > * { visibility: hidden; margin: 6px; width: 60px; } .o { outline: 3px solid red; } .l { position: relative; z-index: 1; } .f { opacity: 0.5; background: red; height: 10px; } .r { column-count: 2; column-rule: 4px solid red; width: 100px; } .r p { margin: 0; } .g { backdrop-filter: invert(1); height: 10px; } table { border-collapse: collapse; } td { border: 4px solid red; } .v { visibility: visible; }
 ---
 <div className="page"><div className="o l">x</div><div className="o f" /><p><b className="o l">x</b></p><div className="f" /><div className="r"><p>x</p><p className="v">x</p></div><div className="g" /><table><tbody><tr><td>x</td><td className="v">x</td></tr></tbody></table><div className="o l"><b className="o v l">x</b></div></div>
+
+=== glass-in-glass paint=5 widths=300 screen
+.page { position: relative; height: 250px; background: linear-gradient(90deg, #d22 50%, #22d 50%); } .bar { position: absolute; left: 30px; top: 20px; width: 220px; height: 60px; background: #ffffff80; backdrop-filter: blur(6px); } .pill { position: absolute; left: 70px; top: 10px; width: 80px; height: 40px; backdrop-filter: blur(6px); }
+.cut { position: absolute; left: 40px; top: 100px; width: 200px; height: 140px; overflow: hidden; } .cut > .bar { left: 10px; top: 10px; height: 120px; } .cut .pill { top: 40px; }
+---
+<div className="page"><div className="bar"><div className="pill" /></div><div className="cut"><div className="bar"><div className="pill" /></div></div></div>

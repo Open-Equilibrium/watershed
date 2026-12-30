@@ -312,3 +312,8 @@ body { max-width: 100px; margin: 10px auto; box-shadow: inset 0 0 0 5px #f00, 0 
 p { margin: 0; font: 20px/1 Ahem; color: transparent; background: #00f; background-clip: text; } b { display: inline-block; }
 ---
 <div className="page"><p>AB<b>C</b>DE</p></div>
+
+=== tiles-under-borders-after-large-ones paint=10 widths=300
+.page > div { height: 10px; overflow: hidden; } i { display: block; width: 90px; height: 90px; box-sizing: border-box; border: 4px solid #0008; border-radius: 50%; background: conic-gradient(from -135deg, #0000 40deg, #c0271d 0 200deg, #0000 0), radial-gradient(#fbf6e4, #e6dcbd); } .page > div > i { width: 3000px; height: 3000px; border-radius: 0; background: linear-gradient(#0a0 50%, #00a); }
+---
+<div className="page"><div><i /></div><section><i /></section></div>
