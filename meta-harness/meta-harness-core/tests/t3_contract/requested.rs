@@ -232,27 +232,27 @@ async fn a_requested_routine_is_never_told_as_removed_while_its_agent_gets_anoth
     .await;
     assert_eq!(told, RoutineStanding::Unchanged);
     assert_eq!(routines(&asker.host).await, ["Asked"]);
-    let switching = |previous: Option<&str>| {
-        let sql = "UPDATE agent_profile SET previous = ?1";
-        let changed = store(&asker.home, ".").execute(sql, [previous]);
-        assert_eq!(changed, Ok(1));
-    };
-    settle("the switch has ended", async || {
-        let left = "agent_profile WHERE previous IS NOT NULL";
-        (handoff::count(&store(&asker.home, "."), left) == 0).then_some(())
-    })
+    settle(
+        "the switch has ended and its first turn was looked at",
+        async || {
+            let ended = "agent_profile WHERE previous IS NULL AND noticed ->> 0 = thread
+                     AND noticed ->> 1 IS NOT NULL";
+            (handoff::count(&store(&asker.home, "."), ended) == 1).then_some(())
+        },
+    )
     .await;
-    switching(Some("an-earlier-thread"));
     let held = store(&asker.home, ".");
     held.execute_batch(
-        "CREATE TRIGGER still_switching BEFORE UPDATE OF previous ON agent_profile
-         BEGIN SELECT RAISE(IGNORE); END",
+        "BEGIN; DELETE FROM agent_thread WHERE thread NOT IN (SELECT thread FROM agent_profile);
+         UPDATE agent_profile SET previous = 'an-earlier-thread';
+         CREATE TRIGGER still_switching BEFORE UPDATE OF previous ON agent_profile
+         BEGIN SELECT RAISE(IGNORE); END; COMMIT",
     )
     .unwrap();
     asker.delete_task("asked").await;
     stands(&asker.liquid, "asked", RoutineStanding::Unknown).await;
-    held.execute_batch("DROP TRIGGER still_switching").unwrap();
-    switching(None);
+    held.execute_batch("DROP TRIGGER still_switching; UPDATE agent_profile SET previous = NULL")
+        .unwrap();
     settle("the routine is told as removed", async || {
         let told = asker.liquid.agent_routine_standing("asked").await.unwrap();
         (told == RoutineStanding::Removed).then_some(())
