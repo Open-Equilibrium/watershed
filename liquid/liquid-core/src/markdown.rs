@@ -870,29 +870,15 @@ fn listed(style: TextStyle) -> bool {
 struct Level {
     indent: u8,
     width: usize,
-    numbered: bool,
-    number: usize,
+    number: Option<usize>,
 }
 
 fn marker(style: TextStyle, indent: u8, levels: &mut Vec<Level>) -> (String, String) {
     while levels.last().is_some_and(|level| level.indent > indent) {
         levels.pop();
     }
-    let sibling = match levels.last() {
-        Some(level) if level.indent == indent => levels.pop(),
-        _ => None,
-    };
-    let number = match (style, sibling) {
-        (
-            TextStyle::Numbered,
-            Some(Level {
-                numbered: true,
-                number,
-                ..
-            }),
-        ) => number + 1,
-        _ => 1,
-    };
+    let sibling = levels.pop_if(|level| level.indent == indent);
+    let number = sibling.and_then(|level| level.number).map_or(1, |n| n + 1);
     let prefix = match style {
         TextStyle::Numbered => format!("{number}. "),
         TextStyle::Todo { done } => format!("- [{}] ", if done { "x" } else { " " }),
@@ -906,8 +892,7 @@ fn marker(style: TextStyle, indent: u8, levels: &mut Vec<Level>) -> (String, Str
     levels.push(Level {
         indent,
         width,
-        numbered: style == TextStyle::Numbered,
-        number,
+        number: (style == TextStyle::Numbered).then_some(number),
     });
     (
         format!("{}{prefix}", " ".repeat(pad)),
