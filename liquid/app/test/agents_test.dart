@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 
+import 'card_harness.dart' show recordOpens;
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -321,6 +322,15 @@ void main() {
       expect(chat.host.calls, contains(update('rename=null icon=💰')));
     },
   );
+
+  testWidgets('the card shows the agent’s memory in the file manager', (
+    tester,
+  ) async {
+    final opened = recordOpens();
+    await show(tester);
+    await tap(tester, find.text('Show in file manager'));
+    expect(opened, ['/home/agents/agent-news-bot/memory']);
+  });
 
   testWidgets('the card’s Instructions row saves the text it changes, or says '
       'why it cannot be read', (tester) async {

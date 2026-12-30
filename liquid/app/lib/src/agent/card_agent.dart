@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../listening.dart';
 import '../menu.dart';
+import '../reveal_file.dart' show revealLabel;
 import '../theme/icons.dart';
 import '../rust/api/session.dart';
 import '../session/agents_state.dart';
@@ -18,6 +18,7 @@ import 'agent_dialogs.dart';
 import 'agents_section.dart' show AgentIcon;
 import 'instruction_list.dart';
 import 'session_card_rows.dart';
+import 'session_menus.dart' show openInFileManager;
 import 'permissions_menu.dart' show permissionsText;
 import 'set_picker.dart';
 
@@ -74,7 +75,7 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
       for (final thread in agent.threads)
         if (thread != agent.thread) thread,
     ];
-    final local = widget.hosted.address == null && Platform.isMacOS;
+    final local = widget.hosted.address == null;
     final grouped = widget.state.thread.tools.sets != null;
     final instructionsRow = CardRow(
       onTap: () => showEditInstructions(context, agents, widget.hosted),
@@ -192,11 +193,11 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
         if (!grouped) ...[instructionsRow, instructionsText],
         CardRow(
           onTap: local
-              ? () => unawaited(Process.run('open', [agent.memory]))
+              ? () => unawaited(openInFileManager(widget.state, agent.memory))
               : null,
           children: [
             const Expanded(child: OneLine('Memory', null)),
-            if (local) Text('Show in Finder', style: link),
+            if (local) Text(revealLabel, style: link),
           ],
         ),
         Padding(

@@ -5,8 +5,7 @@ abstract final class SystemOpener() {
   run = Process.run;
 }
 
-String get revealLabel =>
-    Platform.isMacOS ? 'Show in Finder' : 'Show in folder';
+const revealLabel = 'Show in file manager';
 
 Future<String?> runOpener((String, List<String>) command) async {
   try {
