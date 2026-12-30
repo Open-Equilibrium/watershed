@@ -289,7 +289,7 @@ class const _FileRow({
     final ws = context.ws;
     return Material(
       type: .transparency,
-      child: InkWell(
+      child: InkButton(
         onTap: onTap,
         hoverColor: ws.hover,
         child: Padding(

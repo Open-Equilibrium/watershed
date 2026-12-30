@@ -147,6 +147,7 @@ class _SecretCardState() extends State<SecretCard> with Listening<SecretCard> {
     final ws = context.ws;
     final single = _inputs.length == 1;
     return GestureDetector(
+      excludeFromSemantics: true,
       onTap: _focusEmpty,
       child: Container(
         padding: const .all(WsMetrics.space1),

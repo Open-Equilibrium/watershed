@@ -42,6 +42,7 @@ void main() {
   Future<void> arrange(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('arrange')));
     expectOne(find.byKey(const Key('arrange bar')));
+    expectNone(find.bySemanticsLabel('Write at the end'));
   }
 
   Future<void> press(

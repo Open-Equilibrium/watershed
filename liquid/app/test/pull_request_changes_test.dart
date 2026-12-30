@@ -315,13 +315,13 @@ void main() {
       before: (git) => git.bodyReactions = const [heart],
     );
     await tap(tester, find.text('Summary'));
-    await tap(tester, find.text('❤️'));
+    await pressTold(tester, 'heart, 1');
     expect(git.calls, ['pr 7 react body heart true']);
     await tap(tester, find.text('Timeline'));
     expectOne(find.byTooltip('Add a reaction'));
     git.failures['reactToPullRequest'] = StateError('no');
     await tap(tester, find.byTooltip('Add a reaction'));
-    await tap(tester, find.text('🎉'));
+    await pressTold(tester, 'hooray');
     expect(
       shown.notice.value?.text,
       startsWith('The reaction could not be saved'),

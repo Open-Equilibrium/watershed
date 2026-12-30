@@ -108,7 +108,7 @@ class _WebhookDeliveriesDialogState() extends State<WebhookDeliveriesDialog> {
           crossAxisAlignment: .stretch,
           children: [
             for (final delivery in deliveries)
-              InkWell(
+              InkButton(
                 key: ValueKey(delivery.id),
                 onTap: () => _open(delivery),
                 child: Padding(

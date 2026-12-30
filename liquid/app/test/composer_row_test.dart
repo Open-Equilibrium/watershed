@@ -204,7 +204,7 @@ void expectNothingClipped(WidgetTester tester) {
   expect(window.contains(bounds.deflate(1).topLeft), isTrue);
   expect(window.contains(bounds.deflate(1).bottomRight), isTrue);
   for (final kind in [
-    find.byType(InkWell),
+    find.bySubtype<InkWell>(),
     find.byType(Switch),
     find.byType(Text),
   ]) {

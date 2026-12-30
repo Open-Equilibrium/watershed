@@ -796,7 +796,8 @@ class _ServerPageViewState() extends State<ServerPageView> {
     ServerSelectMenu menu,
   ) {
     final marked = index == _menu.markedIn(menu);
-    final row = InkWell(
+    final row = InkButton(
+      selected: marked,
       canRequestFocus: false,
       onTap: option.disabled ? null : () => _view.choose(index),
       child: Container(
@@ -814,12 +815,7 @@ class _ServerPageViewState() extends State<ServerPageView> {
         ),
       ),
     );
-    return Semantics(
-      selected: marked,
-      child: marked
-          ? _InView(key: ValueKey((menu.id, index)), child: row)
-          : row,
-    );
+    return marked ? _InView(key: ValueKey((menu.id, index)), child: row) : row;
   }
 }
 

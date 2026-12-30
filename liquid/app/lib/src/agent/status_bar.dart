@@ -126,42 +126,47 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                           ),
                           child: TapRegion(
                             groupId: _list,
-                            child: InkButton(
-                              onTap: _toggle,
-                              child: Row(
-                                mainAxisSize: .min,
-                                children: [
-                                  if (notice != null) ...[
-                                    Icon(
-                                      _mark(notice.level),
-                                      size: 13,
-                                      color: _tone(context, notice.level),
-                                    ),
-                                    const SizedBox(width: WsMetrics.space2),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      notice?.text ?? cells ?? '● $label',
-                                      key: const Key('status'),
-                                      maxLines: 1,
-                                      overflow: .ellipsis,
-                                      style: text.copyWith(
-                                        color: notice == null
-                                            ? (cells == null
-                                                  ? color
-                                                  : ws.textMuted)
-                                            : _tone(context, notice.level),
+                            child: Semantics(
+                              container: true,
+                              child: InkButton(
+                                onTap: _toggle,
+                                child: Row(
+                                  mainAxisSize: .min,
+                                  children: [
+                                    if (notice != null) ...[
+                                      Icon(
+                                        _mark(notice.level),
+                                        size: 13,
+                                        color: _tone(context, notice.level),
+                                      ),
+                                      const SizedBox(width: WsMetrics.space2),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        notice?.text ?? cells ?? '● $label',
+                                        key: const Key('status'),
+                                        maxLines: 1,
+                                        overflow: .ellipsis,
+                                        style: text.copyWith(
+                                          color: notice == null
+                                              ? (cells == null
+                                                    ? color
+                                                    : ws.textMuted)
+                                              : _tone(context, notice.level),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  if (notice != null && more > 0) ...[
-                                    const SizedBox(width: WsMetrics.space2),
-                                    Text(
-                                      '· $more more',
-                                      style: text.copyWith(color: ws.textFaint),
-                                    ),
+                                    if (notice != null && more > 0) ...[
+                                      const SizedBox(width: WsMetrics.space2),
+                                      Text(
+                                        '· $more more',
+                                        style: text.copyWith(
+                                          color: ws.textFaint,
+                                        ),
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
                             ),
                           ),

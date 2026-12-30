@@ -215,7 +215,6 @@ class _ErrorButtonState() extends State<_ErrorButton> {
     return Semantics(
       button: true,
       label: widget.semantics,
-      excludeSemantics: true,
       child: FocusableActionDetector(
         mouseCursor: SystemMouseCursors.click,
         onShowHoverHighlight: (on) => setState(() => _hover = on),
@@ -230,27 +229,29 @@ class _ErrorButtonState() extends State<_ErrorButton> {
         },
         child: GestureDetector(
           onTap: widget.onPressed,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: .circular(WsMetrics.radiusRound),
-              boxShadow: _focus ? focusRing(ws) : null,
-            ),
-            child: _Slot(
-              fill: _hover ? ws.hoverCard : null,
-              child: Row(
-                mainAxisSize: .min,
-                spacing: 6,
-                children: [
-                  SmallIcon(LucideIcons.triangleAlert, ws.danger),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      fontWeight: WsMetrics.fwSemibold,
-                      color: ws.danger,
+          child: ExcludeSemantics(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: .circular(WsMetrics.radiusRound),
+                boxShadow: _focus ? focusRing(ws) : null,
+              ),
+              child: _Slot(
+                fill: _hover ? ws.hoverCard : null,
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: 6,
+                  children: [
+                    SmallIcon(LucideIcons.triangleAlert, ws.danger),
+                    Text(
+                      widget.label,
+                      style: TextStyle(
+                        fontSize: WsMetrics.fsCompact,
+                        fontWeight: WsMetrics.fwSemibold,
+                        color: ws.danger,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

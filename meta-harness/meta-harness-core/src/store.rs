@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,7 +43,19 @@ pub(crate) struct Store {
 
 pub(crate) fn has_this_form(db: &Connection) -> rusqlite::Result<bool> {
     let form: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    Ok(form == VERSION)
+    let mut fresh = Connection::open_in_memory()?;
+    Ok(form == VERSION
+        && Store::create(&mut fresh).is_ok()
+        && parts(&fresh)?.is_subset(&parts(db)?))
+}
+
+fn parts(db: &Connection) -> rusqlite::Result<BTreeSet<String>> {
+    db.prepare(
+        "SELECT json_array(s.type, s.name, c.name, c.type, c.[notnull], c.dflt_value, c.pk)
+         FROM sqlite_schema s LEFT JOIN pragma_table_info(s.name) c",
+    )?
+    .query_map([], |row| row.get(0))?
+    .collect()
 }
 
 pub(crate) fn refused(path: &Path, home: &Path) -> String {

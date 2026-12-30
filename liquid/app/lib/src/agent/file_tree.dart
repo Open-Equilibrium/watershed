@@ -355,6 +355,7 @@ class _FileTreeState() extends State<FileTree> {
             ),
           ),
           child: GestureDetector(
+            excludeFromSemantics: true,
             onSecondaryTapUp: (details) =>
                 unawaited(_menu(entry, details.globalPosition)),
             child: _row(context, entry, depth, name, rows),
@@ -406,7 +407,9 @@ class _FileTreeState() extends State<FileTree> {
     final selected =
         _picked.contains(entry.path) ||
         (!entry.directory && entry.path == widget.selected);
-    return InkWell(
+    return InkButton(
+      selected: selected,
+      expanded: entry.directory ? widget.folders.isOpen(entry.path) : null,
       onTap: () => _tap(entry, rows),
       child: Container(
         height: WsMetrics.rowMenu,

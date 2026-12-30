@@ -432,6 +432,7 @@ class ModelOptionsColumnState() extends State<ModelOptionsColumn> {
         key: Key(row),
         focusNode: node,
         onTap: open,
+        button: true,
         child: Row(
           spacing: WsMetrics.space2,
           children: [
@@ -517,13 +518,15 @@ class const _OptionRow({
   required final FocusNode focusNode,
   required final VoidCallback? onTap,
   required final Widget child,
+  final bool button = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Shortcuts(
       shortcuts: activateKeys,
-      child: InkWell(
+      child: InkButton(
+        button: button,
         focusNode: focusNode,
         focusColor: ws.glassHighlight,
         hoverColor: ws.glassHighlight,
@@ -648,8 +651,8 @@ class const _Segment({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final segment = Semantics(
-      selected: selected,
-      button: true,
+      checked: selected,
+      inMutuallyExclusiveGroup: true,
       child: Shortcuts(
         shortcuts: activateKeys,
         child: InkWell(

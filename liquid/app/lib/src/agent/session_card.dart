@@ -366,6 +366,7 @@ class _SessionCardState() extends State<SessionCard> {
     ];
 
     return GestureDetector(
+      excludeFromSemantics: true,
       onSecondaryTapUp: (details) =>
           unawaited(_openMenu(details.globalPosition)),
       child: _ScrollFade(

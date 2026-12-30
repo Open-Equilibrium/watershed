@@ -145,21 +145,22 @@ class _AutomationsDialogState() extends State<AutomationsDialog> {
   Widget _list(BuildContext context) {
     final ws = context.ws;
     final head = smallStyle(ws.textFaint);
-    Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) => InkWell(
-      key: key,
-      onTap: onTap,
-      child: Container(
-        height: WsMetrics.rowTable,
-        padding: const .symmetric(horizontal: WsMetrics.space3),
-        decoration: ruledBox(ws),
-        child: Row(
-          children: [
-            for (final (index, cell) in cells.indexed)
-              Expanded(flex: const [14, 10, 12, 10, 8][index], child: cell),
-          ],
-        ),
-      ),
-    );
+    Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) =>
+        InkButton(
+          key: key,
+          onTap: onTap,
+          child: Container(
+            height: WsMetrics.rowTable,
+            padding: const .symmetric(horizontal: WsMetrics.space3),
+            decoration: ruledBox(ws),
+            child: Row(
+              children: [
+                for (final (index, cell) in cells.indexed)
+                  Expanded(flex: const [14, 10, 12, 10, 8][index], child: cell),
+              ],
+            ),
+          ),
+        );
     Widget text(String shown, {Color? color}) =>
         OneLine(shown, uiStyle(color ?? ws.text));
     return ValueListenableBuilder(

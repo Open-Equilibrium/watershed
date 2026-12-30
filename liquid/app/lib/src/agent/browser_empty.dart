@@ -116,7 +116,7 @@ class const _Row({
     final ws = context.ws;
     return Material(
       type: .transparency,
-      child: InkWell(
+      child: InkButton(
         hoverColor: ws.hover,
         highlightColor: Colors.transparent,
         splashColor: Colors.transparent,

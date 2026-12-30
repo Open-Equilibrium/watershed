@@ -1006,7 +1006,7 @@ class const _ScrollToEnd({
         return Glass(
           child: Material(
             type: .transparency,
-            child: InkWell(
+            child: InkButton(
               key: const Key('scroll to end'),
               onTap: onPressed,
               child: Container(

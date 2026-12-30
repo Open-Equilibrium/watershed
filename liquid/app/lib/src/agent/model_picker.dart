@@ -345,16 +345,14 @@ class ModelMenuState() extends State<ModelMenu> {
     final node = _railNode(section);
     return Tooltip(
       message: tooltip,
-      child: Semantics(
-        button: true,
+      child: InkButton(
         selected: _section == section,
         label: tooltip,
-        excludeSemantics: true,
-        child: InkWell(
-          focusNode: node,
-          onFocusChange: (_) => setState(() {}),
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: () => _pick(section),
+        focusNode: node,
+        onFocusChange: (_) => setState(() {}),
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: () => _pick(section),
+        child: ExcludeSemantics(
           child: SizedBox(
             width: _railWidth,
             height: 36,
@@ -435,9 +433,8 @@ class ModelMenuState() extends State<ModelMenu> {
     final starred = _starred(row);
     return Tooltip(
       message: starred ? 'Remove from favorites' : 'Add to favorites',
-      child: GestureDetector(
+      child: TapButton(
         key: Key('favorite ${row.model.id}'),
-        behavior: .opaque,
         onTap: () => _star(row),
         child: Container(
           padding: const .all(2),

@@ -516,14 +516,20 @@ fn current_store_keeps_approved_and_pending_changes_on_reopen() {
 }
 
 #[test]
-fn a_store_of_another_form_is_refused_unchanged_with_its_folder_named() {
-    for form in [0, 2, 99] {
+fn a_store_of_another_form_or_a_damaged_one_is_refused_unchanged_with_its_folder_named() {
+    for form in [
+        "PRAGMA user_version = 0",
+        "PRAGMA user_version = 2",
+        "PRAGMA user_version = 99",
+        "DROP TABLE agent_unreverted",
+        "ALTER TABLE agent_profile DROP COLUMN noticed",
+        "DROP TRIGGER log_no_DELETE",
+    ] {
         let home = Dir::new();
         let path = home.join("meta-harness.sqlite");
         let store = Store::open(&path).unwrap();
         propose(&store, vec![instruction("rules", "keep")]);
-        let number = store.db().pragma_update(None, "user_version", form);
-        number.unwrap();
+        store.db().execute_batch(form).unwrap();
         drop(store);
         let before = std::fs::read(&path).unwrap();
         let aside = format!("move the folder {} aside", home.display());
