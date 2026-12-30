@@ -230,6 +230,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
   Future<void> _seek() async {
     final caret = _views.caret.value;
     if (caret == null) return;
+    _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
     bool live() => serial == _views.caretSerial;
     var settled = 0;
@@ -241,7 +242,11 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       if (!mounted || !live()) return;
       settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
     }
-    if (live() && _scroll.hasClients) _views.outline.land(_scroll.offset);
+    if (mounted && live()) {
+      _views.outline.land(
+        settled == 3 && _scroll.hasClients ? _scroll.offset : null,
+      );
+    }
   }
 
   Future<BuildContext?> _scrollTo(String view, [bool Function()? live]) async {
@@ -1300,6 +1305,8 @@ class const _Breadcrumb({
                     if (!unsaved) ...[
                       MenuButton<VoidCallback>(
                         key: const Key('page menu'),
+                        onOpen: outline.read.call,
+                        listenable: outline,
                         tooltip: 'More',
                         icon: LucideIcons.ellipsis,
                         onSelected: (run) => run(),

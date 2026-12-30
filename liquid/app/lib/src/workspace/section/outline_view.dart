@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../after_build.dart';
@@ -61,6 +63,12 @@ class _OutlineViewState() extends State<OutlineView> with Listening {
     listen(_outline, _scroll);
   }
 
+  @override
+  void dispose() {
+    _outline.wide = null;
+    super.dispose();
+  }
+
   void _scroll() {
     if (_outline.headings.isEmpty) return;
     afterBuild(() {
@@ -72,7 +80,7 @@ class _OutlineViewState() extends State<OutlineView> with Listening {
   }
 
   void _focused(bool inside) {
-    if (inside && !_closing && !_menu.isShowing) _outline.toggle();
+    if (inside && !_closing && !_menu.isShowing) unawaited(_outline.toggle());
     if (!inside && _menu.isShowing) setState(_menu.hide);
   }
 
@@ -87,8 +95,9 @@ class _OutlineViewState() extends State<OutlineView> with Listening {
     listenable: _outline,
     builder: (context, _) => LayoutBuilder(
       builder: (context, bounds) {
-        if (_outline.headings.isEmpty) return const SizedBox.shrink();
         final wide = bounds.maxWidth >= readingWidth + 80;
+        _outline.wide = wide;
+        if (_outline.headings.isEmpty) return const SizedBox.shrink();
         return Align(
           alignment: .topRight,
           child: Padding(

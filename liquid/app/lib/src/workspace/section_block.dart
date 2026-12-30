@@ -221,7 +221,10 @@ class SectionBlockState()
     seen.shows(announced);
     model.load(stored);
     unawaited(_computeValues(block, stored));
-    if (!_loaded) setState(() => _loaded = true);
+    if (!_loaded) {
+      setState(() => _loaded = true);
+      widget.views.outline.discover();
+    }
     _loads.value++;
   }
 

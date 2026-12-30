@@ -204,6 +204,10 @@ class PageViews(final WorkspaceState state, final String page)
     if (_blockBoxes[view] == box) _blockBoxes.remove(view);
   }
 
+  Iterable<String> get placedViews => arranged || arranging.value
+      ? tileTops.keys.where((id) => _keys[id]?.currentState != null)
+      : _blockBoxes.keys;
+
   String? blockAt(Offset global) {
     for (final MapEntry(key: view, value: box) in _blockBoxes.entries) {
       if (box.attached &&
@@ -337,7 +341,7 @@ class PageViews(final WorkspaceState state, final String page)
           await _views.reread();
           if (!_disposed) {
             ready.value = true;
-            unawaited(outline.read());
+            outline.refresh();
           }
         }),
       );
@@ -452,6 +456,7 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   void _viewsChanged() {
+    outline.discover();
     _landSeek();
     _landAfter();
     _landReveal();

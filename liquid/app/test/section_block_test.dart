@@ -7,6 +7,8 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/page_outline.dart';
@@ -24,6 +26,17 @@ void main() {
     await kit.show(tester, [TextPart(text)]);
     await place(tester, 0, (para: 0, offset: offset));
   }
+
+  void elsewhere(BridgeSectionEdit edit) => kit.change(
+    mutation(
+      .editSection,
+      page: kit.page,
+      block: kit.blockAt(0),
+      edits: [edit],
+    ),
+  );
+
+  int outlineReads() => kit.core.asked.where((q) => q.kind == .outline).length;
 
   Finder outlineDashes() => find.byWidgetPredicate(
     (widget) => '${widget.key}'.contains('outline dash'),
@@ -241,11 +254,13 @@ void main() {
     await tap(tester, find.text('Refunds'));
     expect(model.hidden[3], isFalse);
     expect(editor.caret, (para: 3, offset: 0));
+    elsewhere(edit(.splice, at: 6, text: 'New '));
+    await outlined(tester);
     await chord(tester, .metaLeft, .keyK);
     final bar = find.byKey(const Key('command center'));
     await typeInto(tester, inside(bar, find.byType(TextField)), 'day');
     await tester.pumpAndSettle();
-    await tap(tester, inside(bar, find.text('Days')).first);
+    await tap(tester, inside(bar, find.text('New Days')).first);
     expect(editor.caret, (para: 1, offset: 0));
   });
 
@@ -335,14 +350,95 @@ void main() {
     ]);
   });
 
-  void elsewhere(BridgeSectionEdit edit) => kit.change(
-    mutation(
-      .editSection,
-      page: kit.page,
-      block: kit.blockAt(0),
-      edits: [edit],
-    ),
-  );
+  const headings = [
+    TextPart('Plan', .heading1),
+    TextPart('Days', .heading2),
+    TextPart('Food', .heading3),
+  ];
+
+  testWidgets('the Outline waits for a third heading before reading changes', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan', .heading1)]);
+    expect(outlineReads(), 0);
+    elsewhere(edit(.splice, at: 1, text: 'My '));
+    await outlined(tester);
+    expect(outlineReads(), 0);
+  });
+
+  testWidgets('closed Pages and older versions never read the Outline', (
+    tester,
+  ) async {
+    await kit.show(tester, headings);
+    final before = outlineReads();
+    for (final closed in [true, false]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(.light),
+          home: Material(
+            child: WorkspacePage(
+              key: ValueKey(closed),
+              state: kit.workspace,
+              open: kit.workspace.open.value!,
+              closed: closed,
+              version: !closed,
+            ),
+          ),
+        ),
+      );
+      await outlined(tester);
+    }
+    expect(outlineReads(), before);
+  });
+
+  testWidgets('a narrow Outline waits for its shortcut and opens up to date', (
+    tester,
+  ) async {
+    await kit.show(tester, headings);
+    await tester.binding.setSurfaceSize(const Size(850, 700));
+    await tester.pumpAndSettle();
+    final before = outlineReads();
+    elsewhere(edit(.splice, at: 1, text: 'My '));
+    await outlined(tester);
+    expect(outlineReads(), before);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await chord(tester, .shift, .keyO);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expectOne(find.bySemanticsLabel('Heading level 1, My Plan'));
+    expect(outlineReads(), before + 1);
+  }, variant: TargetPlatformVariant.only(.macOS));
+
+  testWidgets('a visible Outline keeps up during continuous changes', (
+    tester,
+  ) async {
+    await kit.show(tester, headings);
+    final before = outlineReads();
+    for (var i = 0; i < 6; i++) {
+      elsewhere(edit(.splice, at: 1, text: 'A'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+    }
+    expect(outlineReads(), before + 1);
+    await outlined(tester);
+    expectOne(find.bySemanticsLabel('Outline, AAAAAAPlan'));
+  });
+
+  testWidgets('a lost Outline target does not pin the current heading', (
+    tester,
+  ) async {
+    await kit.show(tester, [...headings, const TextPart('End', .heading1)]);
+    final views = kit.workspace.currentPage.value!;
+    final outline = views.outline;
+    final gone = outline.headings.last;
+    kit.change(mutation(.removeView, page: kit.page, view: gone.view));
+    await tester.pumpAndSettle();
+    expect(views.indexOf(gone.view), isNull);
+    outline.jump(gone);
+    await tester.pumpAndSettle();
+    outline.readAt(0, Offset.zero);
+    expectOne(find.bySemanticsLabel('Outline, Plan'));
+  });
 
   testWidgets('a selection in one of several paragraphs added since the '
       'Section was opened takes a link', (tester) async {

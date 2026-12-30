@@ -128,6 +128,11 @@ class _CommandCenterState() extends State<CommandCenter> {
     super.initState();
     _text.addListener(_typed);
     _state.rowPages.addListener(_redraw);
+    unawaited(
+      _storedPage?.outline.read().then((_) {
+        if (mounted) _redraw();
+      }),
+    );
     unawaited(_state.findRecentRows());
     if (widget.sessions case final sessions?) {
       _messages = MessageSearch(sessions)..addListener(_redraw);
