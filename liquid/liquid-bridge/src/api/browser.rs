@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 
 use meta_harness_core::remote::Thread;
@@ -133,11 +133,7 @@ pub(crate) fn uploads(chosen: &[BridgeBrowserUpload]) -> Result<Vec<BrowserFile>
 }
 
 pub fn browser_keep_download(file: String, name: String) -> Result<String, String> {
-    keep_file(&downloads()?, &file, &name)
-}
-
-fn downloads() -> Result<PathBuf, String> {
-    download_dir().ok_or_else(|| "No Downloads folder was found.".to_owned())
+    keep_file(&download_dir()?, &file, &name)
 }
 
 pub(crate) fn keep_file(downloads: &Path, file: &str, name: &str) -> Result<String, String> {
@@ -230,7 +226,7 @@ impl AgentSession {
         id: String,
         name: String,
     ) -> Result<String, String> {
-        self.browser_download_save_in(&downloads()?, &tab, &id, &name)
+        self.browser_download_save_in(&download_dir()?, &tab, &id, &name)
     }
 
     pub(crate) fn browser_download_save_in(
