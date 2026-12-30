@@ -12,7 +12,6 @@ import '../format.dart';
 import '../found_text.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
-import '../rust/api/timeline.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/glass.dart';
@@ -655,7 +654,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                         marks.length == 1
                     ? prompts.singleOrNull?.id
                     : null;
-                Widget setupCard(BridgeWorktreeSetup setup) =>
+                Widget setupCard(WorktreeSetup setup) =>
                     WorktreeSetupCard(
                       setup: setup,
                       root: thread.root,

@@ -23,14 +23,14 @@ BridgeTranscriptItem _agent(int id, String title, ChatEventState state) =>
       '',
     );
 
-BridgeBackgroundTask _task(
+BackgroundTask _task(
   String id,
   BackgroundKind kind, {
   String? label,
   String? progress,
   bool awaited = false,
   bool needsYou = false,
-}) => BridgeBackgroundTask(
+}) => BackgroundTask(
   id: id,
   kind: kind,
   label: label,

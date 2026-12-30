@@ -879,7 +879,7 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
     let activity = ThreadActivity {
         suggestion: Some(PromptSuggestion {
             run: "r".to_owned(),
-            text: "Run\nit\u{202E}".to_owned(),
+            text: "Run\nit\u{202E}".into(),
         }),
         compact_first: Some(CompactFirst {
             tokens: 210_000,
@@ -889,12 +889,12 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
             phase: SetupPhase::Failed,
             started_ms: Some(1),
             ended_ms: Some(2),
-            branch: Some("t3/a\u{200B}".to_owned()),
-            base: Some("main".to_owned()),
+            branch: Some("t3/a\u{200B}".into()),
+            base: Some("main".into()),
             worktree: None,
             script: Some(SetupScript {
-                name: "Install".to_owned(),
-                command: "npm ci".to_owned(),
+                name: "Install".into(),
+                command: "npm ci".into(),
                 terminal: "setup-1".to_owned(),
             }),
             stages: vec![SetupStage {
@@ -904,13 +904,13 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
                 ended_ms: None,
                 percent: Some(40),
                 detail: None,
-                tail: vec!["no\u{202E}".to_owned()],
+                tail: vec!["no\u{202E}".into()],
             }],
-            error: Some("Exit 1".to_owned()),
+            error: Some("Exit 1".into()),
             handed_off: true,
         }),
         failure: Some(ThreadFailure {
-            message: "No credit\u{202E}".to_owned(),
+            message: "No credit\u{202E}".into(),
             detail: None,
             source: "e@1".to_owned(),
         }),
@@ -924,13 +924,15 @@ fn what_a_thread_waits_on_or_failed_with_crosses_with_its_hidden_characters_show
     )
     .activity
     .expect("the activity");
-    assert_eq!(shown.suggestion.unwrap().text, "Run\nit<U+202E>");
+    let suggestion = shown.suggestion.unwrap();
+    assert_eq!(suggestion.text.spelled(), "Run\nit<U+202E>");
     assert_eq!(shown.compact_first.unwrap().from_ms, 5);
-    assert_eq!(shown.failure.unwrap().message, "No credit<U+202E>");
+    let failure = shown.failure.unwrap();
+    assert_eq!(failure.message.spelled(), "No credit<U+202E>");
     let setup = shown.setup.unwrap();
-    assert_eq!(setup.branch.as_deref(), Some("t3/a<U+200B>"));
+    assert_eq!(setup.branch.unwrap().spelled(), "t3/a<U+200B>");
     assert_eq!(setup.script.unwrap().terminal, "setup-1");
-    assert_eq!(setup.stages[0].tail, ["no<U+202E>"]);
+    assert_eq!(setup.stages[0].tail[0].spelled(), "no<U+202E>");
     assert!(setup.handed_off);
 }
 

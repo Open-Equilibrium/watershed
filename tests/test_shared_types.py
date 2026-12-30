@@ -10,8 +10,9 @@ SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "
 SHOWN = {"ShownLines", "ShownName", "ShownText"}
 PLAIN = {
     "names a thing for T3 or Git, which get it back unchanged": """
-        ArrivedChoice.id ArtifactPage.head BranchCommit.sha FileEntry.path HandoffRequest.environment
-        HandoffRequest.id HandoffRequest.project IssueComment.id IssueEvent.id
+        ArrivedChoice.id ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
+        FileEntry.path HandoffRequest.environment HandoffRequest.id HandoffRequest.project
+        IssueComment.id IssueEvent.id
         IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
         IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
         IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
@@ -19,11 +20,11 @@ PLAIN = {
         ProjectScript.id ProjectScriptConfig.id
         ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
         ProviderUpdate.driver ProviderUpdate.instance PullRequestArtifact.commit
-        PullRequestAt.project PullRequestAt.repository PullRequestKey.host
+        PromptSuggestion.run PullRequestAt.project PullRequestAt.repository PullRequestKey.host
         PullRequestKey.repository PullRequestSummary.project Repository.branch Repository.cwd
         Repository.name Repository.repository_path ResetCreditOption.credit_id
         ResetCredits.next_credit_id SavedLimitSource.id Signals.request Signals.run
-        Signals.side_chat_of StackLayer.head_sha TaskProject.id
+        SetupScript.terminal Signals.side_chat_of StackLayer.head_sha TaskProject.id
         TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
         TimelineEvent.oid WebhookDelivery.id WorkflowRunSummary.run_id
     """,
@@ -57,7 +58,7 @@ PLAIN = {
         ArrivedChoice.version FileAsset.mime_type LimitSource.endpoint LimitSource.models
         LimitSource.origin
         LimitsAccount.credential_fingerprint LimitsAccount.endpoint LimitsAccount.workspace_id
-        Placement.active_order_key Placement.pin_order_key
+        Placement.active_order_key Placement.pin_order_key ThreadFailure.source
         UsageBucket.source_path
     """,
     "a command that Meta-Harness has written itself": """

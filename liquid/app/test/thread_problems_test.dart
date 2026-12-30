@@ -32,7 +32,7 @@ const _signedOut = BridgeProviderProblem(
 BridgeThreadActivity _failed(String source, {String? detail}) =>
     BridgeThreadActivity(
       background: const [],
-      failure: BridgeThreadFailure(
+      failure: ThreadFailure(
         message: 'The model is overloaded.',
         detail: detail,
         source: source,

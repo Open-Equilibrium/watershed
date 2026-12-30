@@ -197,14 +197,15 @@ pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
 
 pub mod shared_types {
     pub use crate::{
-        AccountRuleKind, AgentChangeKind, AttachmentKind, BackgroundKind, ChangeDirection,
-        ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContextWindow, Delivery,
-        EarlierTurns, FileAsset, FileChange, FileOperation, HandoffRequest, HostResources,
+        AccountRuleKind, AgentChangeKind, AttachmentKind, BackgroundKind, BackgroundTask,
+        ChangeDirection, ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContextWindow,
+        Delivery, EarlierTurns, FileAsset, FileChange, FileOperation, HandoffRequest, HostResources,
         InstructionOrigin, ItemKind, LineageGroup, LineageRelation, LinkedThreadProblem, MediaSize,
-        Pace, PastedBack, Placement, ProjectScript, ProviderStatusKey, PullRequestState, Repository,
-        Revertible, RunPhase, ScheduleKind, SetupPhase, SetupStageKind, SetupStatus, SignInPhase,
-        Signals, SubagentAsk, SubagentState, ThreadPullRequest, ThreadState, TokenUsage, ToolAction,
-        TurnStatus,
+        Pace, PastedBack, Placement, ProjectScript, PromptSuggestion, ProviderStatusKey,
+        PullRequestState, Repository, Revertible, RunPhase, ScheduleKind, SetupPhase, SetupScript,
+        SetupStage, SetupStageKind, SetupStatus, SignInPhase, Signals, SubagentAsk, SubagentState,
+        ThreadFailure, ThreadPullRequest, ThreadState, TokenUsage, ToolAction, TurnStatus,
+        WorktreeSetup,
     };
     pub use crate::agents::{AgentChangeOutcome, ArrivedChoice, ElsewhereStanding};
     pub use crate::git::{

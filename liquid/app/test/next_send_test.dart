@@ -210,7 +210,7 @@ void main() {
   group('a suggested prompt', () {
     BridgeThreadActivity suggests(String run) => BridgeThreadActivity(
       background: const [],
-      suggestion: BridgePromptSuggestion(run: run, text: 'Run the tests'),
+      suggestion: PromptSuggestion(run: run, text: 'Run the tests'),
     );
     final hint = find.byType(SuggestionHint);
 

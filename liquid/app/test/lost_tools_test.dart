@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'capabilities_kit.dart';
@@ -12,7 +13,7 @@ import 'sets_kit.dart';
 const _title = 'This thread still reaches tools it lost';
 const _background = BridgeThreadActivity(
   background: [
-    BridgeBackgroundTask(
+    BackgroundTask(
       id: 'b1',
       kind: .command,
       awaited: false,

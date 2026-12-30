@@ -295,8 +295,8 @@ pub(crate) fn error(snapshot: &Snapshot) -> Option<String> {
     }
     if let Some(failure) = &snapshot.activity.failure {
         return Some(match &failure.detail {
-            Some(detail) => format!("{} {detail}", failure.message),
-            None => failure.message.clone(),
+            Some(detail) => format!("{} {}", &*failure.message, &**detail),
+            None => failure.message.to_string(),
         });
     }
     snapshot

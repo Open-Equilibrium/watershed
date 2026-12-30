@@ -10,6 +10,7 @@ use super::activity::{root_failure, session_error};
 use super::setup::{HeldSetup, WorktreeSetup};
 use super::stream::refresh;
 use crate::git::text;
+use crate::shown::ShownLines;
 use crate::t3::{Client, Pause, Projection, millis};
 use crate::util::lock;
 
@@ -19,7 +20,7 @@ const CACHE_LIFETIME_MS: u64 = 70 * 60_000;
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct PromptSuggestion {
     pub run: String,
-    pub text: String,
+    pub text: ShownLines,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,8 +31,8 @@ pub struct CompactFirst {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadFailure {
-    pub message: String,
-    pub detail: Option<String>,
+    pub message: ShownLines,
+    pub detail: Option<ShownLines>,
     pub source: String,
 }
 
@@ -85,7 +86,7 @@ impl Around {
             .max_by_key(|run| run["ordinal"].as_u64())?;
         (latest["id"] == run && latest["status"] == "completed").then(|| PromptSuggestion {
             run: run.to_owned(),
-            text: text(&self.suggestion["text"]),
+            text: text(&self.suggestion["text"]).into(),
         })
     }
 
@@ -274,8 +275,8 @@ pub(super) fn failure(projection: &Projection) -> Option<ThreadFailure> {
         .and_then(|payload| payload["error"]["message"].as_str().map(str::to_owned))
         .filter(|message| !message.trim().is_empty());
     Some(ThreadFailure {
-        detail: told.is_some().then(|| raw.to_owned()),
-        message: told.unwrap_or_else(|| raw.to_owned()),
+        detail: told.is_some().then(|| raw.into()),
+        message: told.map_or_else(|| raw.into(), Into::into),
         source,
     })
 }

@@ -624,14 +624,15 @@ void main() {
         transcript: [userMessage(1, 'Fix the login')],
         activity: const BridgeThreadActivity(
           background: [],
-          setup: BridgeWorktreeSetup(
+          setup: WorktreeSetup(
             phase: .failed,
-            script: BridgeSetupScript(
+            script: SetupScript(
               name: 'Install',
               command: 'npm ci',
               terminal: 'setup-install',
             ),
-            stages: [BridgeSetupStage(kind: .script, status: .failed)],
+            stages: [SetupStage(kind: .script, status: .failed, tail: [])],
+            handedOff: false,
           ),
         ),
       );
@@ -758,7 +759,7 @@ void main() {
               turns: [turnOf(1)],
               activity: BridgeThreadActivity(
                 background: const [
-                  BridgeBackgroundTask(
+                  BackgroundTask(
                     id: 'watch',
                     kind: .command,
                     label: 'npm run watch',

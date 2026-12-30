@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../listening.dart';
 import '../rust/api/session.dart';
-import '../rust/api/timeline.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -210,7 +209,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
     );
   }
 
-  Widget? _failure(BridgeThreadFailure failure) {
+  Widget? _failure(ThreadFailure failure) {
     final key = _key([_thread.key.thread, failure.source, failure.message]);
     if (_dismissed.value.contains(key)) return null;
     return NoticeBox(

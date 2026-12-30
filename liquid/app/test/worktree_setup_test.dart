@@ -8,13 +8,13 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgeSetupStage _stage(
+SetupStage _stage(
   SetupStageKind kind,
   SetupStatus status, {
   int? percent,
   String? detail,
   List<String> tail = const [],
-}) => BridgeSetupStage(
+}) => SetupStage(
   kind: kind,
   status: status,
   startedMs: status == .pending ? null : 1000,
@@ -26,19 +26,19 @@ BridgeSetupStage _stage(
 
 BridgeThreadActivity _setup(
   SetupPhase phase,
-  List<BridgeSetupStage> stages, {
+  List<SetupStage> stages, {
   bool handedOff = false,
   String? error,
 }) => BridgeThreadActivity(
   background: const [],
-  setup: BridgeWorktreeSetup(
+  setup: WorktreeSetup(
     phase: phase,
     startedMs: 1000,
     endedMs: phase == .running ? null : 61000,
     branch: 't3/fix-login',
     base: 'origin/main',
     worktree: '/work/fix-login',
-    script: const BridgeSetupScript(
+    script: const SetupScript(
       name: 'Install',
       command: 'npm ci',
       terminal: 'setup-install',
@@ -57,7 +57,7 @@ final _checkingOut = [
   _stage(.agent, .pending),
 ];
 
-List<BridgeSetupStage> _script(SetupStatus status, List<String> tail) => [
+List<SetupStage> _script(SetupStatus status, List<String> tail) => [
   _stage(.checkout, .done),
   _stage(.script, status, tail: tail),
   _stage(.agent, .done),
