@@ -4,9 +4,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../session/backend.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'file_find.dart';
 import 'file_preview.dart';
 import 'file_tree.dart' show baseName;
@@ -143,15 +141,7 @@ class _DocumentPreviewState()
       crossAxisAlignment: .stretch,
       children: [
         if (pages > 1)
-          _turner(
-            kind,
-            pages,
-            Text(
-              '${_slides ? 'Slide' : 'Page'} ${_index + 1} of $pages',
-              textAlign: .center,
-              style: smallStyle(context.ws.text),
-            ),
-          ),
+          PreviewSteps(kind, at: _index, count: pages, onShow: _show),
         const PreviewNotice(
           'Text and images. Layout and embedded objects may differ from the '
           'original.',
@@ -164,27 +154,6 @@ class _DocumentPreviewState()
     );
   }
 
-  Widget _turner(String kind, int count, Widget middle) => PreviewBar(
-    child: Row(
-      spacing: WsMetrics.space2,
-      children: [
-        LiquidIconButton(
-          icon: LucideIcons.chevronLeft,
-          tooltip: 'Previous $kind',
-          disabledReason: 'This is the first $kind',
-          onPressed: _index == 0 ? null : () => _show(_index - 1),
-        ),
-        Expanded(child: middle),
-        LiquidIconButton(
-          icon: LucideIcons.chevronRight,
-          tooltip: 'Next $kind',
-          disabledReason: 'This is the last $kind',
-          onPressed: _index + 1 == count ? null : () => _show(_index + 1),
-        ),
-      ],
-    ),
-  );
-
   Widget _workbook(List<_Sheet> sheets) {
     final sheet = sheets[_index];
     final muted = smallStyle(context.ws.textMuted);
@@ -192,10 +161,12 @@ class _DocumentPreviewState()
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        _turner(
+        PreviewSteps(
           'sheet',
-          sheets.length,
-          Align(
+          at: _index,
+          count: sheets.length,
+          onShow: _show,
+          child: Align(
             alignment: .centerStart,
             child: MenuButton<int>(
               width: 280,

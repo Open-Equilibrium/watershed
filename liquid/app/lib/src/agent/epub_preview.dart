@@ -6,7 +6,6 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../session/backend.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart';
@@ -160,8 +159,7 @@ class _EpubPreviewState()
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        if (_chapters.length > 1 || _contents.length > 1)
-          PreviewBar(child: _chapterBar()),
+        if (_chapters.length > 1 || _contents.length > 1) _chapterBar(),
         if (_chapters.isNotEmpty)
           PreviewBar(
             child: readingBar(
@@ -200,49 +198,34 @@ class _EpubPreviewState()
         .sublist(0, _index)
         .lastIndexWhere((chapter) => chapter.linear);
     final after = _chapters.indexWhere((chapter) => chapter.linear, _index + 1);
-    return Row(
+    return PreviewSteps(
+      'chapter',
+      at: _index,
+      count: _chapters.length,
+      previous: before,
+      next: after,
+      onShow: _show,
       textDirection: _rightToLeft ? .rtl : .ltr,
-      spacing: WsMetrics.space2,
-      children: [
-        LiquidIconButton(
-          icon: _rightToLeft
-              ? LucideIcons.chevronRight
-              : LucideIcons.chevronLeft,
-          tooltip: 'Previous chapter',
-          disabledReason: 'This is the first chapter',
-          onPressed: before < 0 ? null : () => _show(before),
-        ),
-        Expanded(
-          child: Align(
-            child: MenuButton<_Place>(
-              width: 320,
-              fromChecked: true,
-              entries: (choose) => [
-                for (final (index, place) in places.indexed)
-                  MenuRow(
-                    label: place.title,
-                    checked: index == at,
-                    onTap: () => choose(place),
-                  ),
-              ],
-              onSelected: (place) => _show(place.index, place.anchor),
-              trigger: (open) => SecondaryButton(
-                label: title,
-                semanticsLabel: 'Chapter: $title',
-                onPressed: open,
+      child: Align(
+        child: MenuButton<_Place>(
+          width: 320,
+          fromChecked: true,
+          entries: (choose) => [
+            for (final (index, place) in places.indexed)
+              MenuRow(
+                label: place.title,
+                checked: index == at,
+                onTap: () => choose(place),
               ),
-            ),
+          ],
+          onSelected: (place) => _show(place.index, place.anchor),
+          trigger: (open) => SecondaryButton(
+            label: title,
+            semanticsLabel: 'Chapter: $title',
+            onPressed: open,
           ),
         ),
-        LiquidIconButton(
-          icon: _rightToLeft
-              ? LucideIcons.chevronLeft
-              : LucideIcons.chevronRight,
-          tooltip: 'Next chapter',
-          disabledReason: 'This is the last chapter',
-          onPressed: after < 0 ? null : () => _show(after),
-        ),
-      ],
+      ),
     );
   }
 

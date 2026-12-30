@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../session/backend.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart';
@@ -174,39 +173,13 @@ class _OfficePreviewState()
             'full document.',
           ),
         if (_notice.isNotEmpty) PreviewNotice(_notice),
-        if (slides != null) _slideBar(slides),
+        if (slides != null)
+          PreviewSteps('slide', at: _index, count: slides, onShow: _select),
         Expanded(child: engine!.view(widget.path)),
         if (sheets != null) _sheetBar(sheets),
       ],
     );
   }
-
-  Widget _slideBar(int count) => PreviewBar(
-    child: Row(
-      spacing: WsMetrics.space2,
-      children: [
-        LiquidIconButton(
-          icon: LucideIcons.chevronLeft,
-          tooltip: 'Previous slide',
-          disabledReason: 'This is the first slide',
-          onPressed: _index == 0 ? null : () => _select(_index - 1),
-        ),
-        Expanded(
-          child: Text(
-            'Slide ${_index + 1} of $count',
-            textAlign: .center,
-            style: smallStyle(context.ws.text),
-          ),
-        ),
-        LiquidIconButton(
-          icon: LucideIcons.chevronRight,
-          tooltip: 'Next slide',
-          disabledReason: 'This is the last slide',
-          onPressed: _index + 1 == count ? null : () => _select(_index + 1),
-        ),
-      ],
-    ),
-  );
 
   Widget _sheetBar(List<(int, String)> sheets) => Semantics(
     container: true,
