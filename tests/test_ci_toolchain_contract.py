@@ -80,7 +80,9 @@ GATES = {
     "Build the Liquid Linux app": ("liquid-checks", None, "flutter build linux --debug"),
     "Check that the Linux app ships no test entry": (
         "liquid-checks", None, "node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/linux/x64/debug/bundle"),
-    "Start the Liquid Linux app": ("liquid-checks", None, "sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle"),
+    "Start the Liquid Linux app": (
+        "liquid-checks", None, "sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle\n"
+                               "GDK_GL=disable sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle"),
     "Run a shard of the Liquid app tests": ("liquid", None, "node scripts/gate.mjs --ci dart-shard"),
     "Check the Liquid app coverage": ("liquid-coverage", None, "node scripts/gate.mjs --ci dart-coverage"),
     "Run the platform-dependent Liquid app tests": ("macos-liquid", MAC_FLUTTER, "node scripts/gate.mjs --ci flutter-platform"),

@@ -98,7 +98,7 @@ class const Glass({
               ? pane
               : BackdropFilter(
                   filter: .compose(
-                    outer: _saturate(
+                    outer: saturation(
                       composer
                           ? ws.glassComposerSaturation
                           : ws.glassSaturation,
@@ -120,7 +120,7 @@ class const Glass({
   }
 }
 
-ColorFilter _saturate(double s) => .matrix([
+ColorFilter saturation(double s) => .matrix([
   0.213 + 0.787 * s,
   0.715 - 0.715 * s,
   0.072 - 0.072 * s,

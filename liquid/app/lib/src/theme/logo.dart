@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 
+import 'glass.dart';
+import 'tokens.g.dart';
+
 class const LiquidMark({super.key, final double size = 18})
     extends StatelessWidget {
   @override
@@ -8,53 +11,37 @@ class const LiquidMark({super.key, final double size = 18})
 }
 
 class const _MarkPainter() extends CustomPainter {
+  static const _square = Rect.fromLTWH(0, 0, 100, 100);
+
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 100, size.height / 100);
-    const square = Rect.fromLTWH(0, 0, 100, 100);
+    canvas
+      ..scale(size.width / 100, size.height / 100)
+      ..save()
+      ..clipRRect(.fromRectAndRadius(_square, const .circular(23)));
+    _lights(canvas, 8);
+    canvas.restore();
+    const ws = WsPalette.dark;
+    const pane = Rect.fromLTWH(17.25, 17.25, 65.5, 65.5);
     canvas
       ..save()
-      ..clipRRect(.fromRectAndRadius(square, const .circular(23)))
-      ..drawRect(
-        square,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: .topLeft,
-            end: .bottomRight,
-            colors: [Color(0xFF0B1A3A), Color(0xFF050914)],
-          ).createShader(square),
-      );
-    for (final (center, color) in [
-      (const Offset(66, 34), const Color(0x7322D3EE)),
-      (const Offset(34, 70), const Color(0x808B5CF6)),
-    ]) {
-      canvas.drawCircle(
-        center,
-        24,
-        Paint()
-          ..color = color
-          ..maskFilter = const .blur(.normal, 8),
-      );
-    }
-    canvas.restore();
-    const tile = Rect.fromLTWH(18, 18, 64, 64);
-    final glass = RRect.fromRectAndRadius(tile, const .circular(18));
+      ..clipRRect(.fromRectAndRadius(pane, const .circular(18.75)))
+      ..saveLayer(pane, Paint()..colorFilter = saturation(ws.glassSaturation));
+    _lights(canvas, 9.3);
     canvas
-      ..drawRRect(
-        glass,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: .topCenter,
-            end: .bottomCenter,
-            colors: [Color(0x59FFFFFF), Color(0x0FFFFFFF)],
-          ).createShader(tile),
+      ..restore()
+      ..drawRect(pane, Paint()..color = ws.glass)
+      ..drawRect(
+        const .fromLTWH(17.25, 17.25, 65.5, 1.2),
+        Paint()..color = ws.glassSpec,
       )
+      ..restore()
       ..drawRRect(
-        glass,
+        .fromRectAndRadius(pane.deflate(.6), const .circular(18.15)),
         Paint()
-          ..color = const Color(0x59FFFFFF)
+          ..color = ws.rimTide
           ..style = .stroke
-          ..strokeWidth = 1.5,
+          ..strokeWidth = 1.2,
       )
       ..drawPath(
         Path()
@@ -68,6 +55,30 @@ class const _MarkPainter() extends CustomPainter {
           ..strokeCap = .round
           ..strokeJoin = .round,
       );
+  }
+
+  void _lights(Canvas canvas, double blur) {
+    canvas.drawRect(
+      _square,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: .topLeft,
+          end: .bottomRight,
+          colors: [Color(0xFF0B1A3A), Color(0xFF050914)],
+        ).createShader(_square),
+    );
+    for (final (center, color) in [
+      (const Offset(66, 34), const Color(0x7322D3EE)),
+      (const Offset(34, 70), const Color(0x808B5CF6)),
+    ]) {
+      canvas.drawCircle(
+        center,
+        24,
+        Paint()
+          ..color = color
+          ..maskFilter = .blur(.normal, blur),
+      );
+    }
   }
 
   @override
