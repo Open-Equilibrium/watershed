@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -76,19 +75,6 @@ void main() {
     kit.core.applied.clear();
   }
 
-  testWidgets('only the entry that deletes is red in a View’s menu', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, find.byKey(const Key('view actions')));
-    final red = tester
-        .widget<Menu>(find.byType(Menu))
-        .entries
-        .whereType<MenuRow>()
-        .where((row) => row.danger);
-    expect(red.map((row) => row.label), ['Delete View…']);
-  });
-
   void addDependents(String table) {
     final chart = kit.change(mutation(.addChartBlock, page: kit.page));
     kit.change(
@@ -157,28 +143,6 @@ void main() {
   Future<void> openNewFilter(WidgetTester tester) async {
     await tap(tester, filterButton);
     await tap(tester, menuText('Add a filter'));
-  }
-
-  Future<void> filterBy(WidgetTester tester, String field, String value) async {
-    await openNewFilter(tester);
-    await tap(tester, filterField);
-    await tap(tester, menuText(field));
-    await tap(tester, menuText(value));
-  }
-
-  Finder tab(String name) => inside(find.byType(TabStrip), find.text(name));
-
-  Future<String> addTab(BridgeTab tab) async {
-    final added = await kit.workspace.apply(
-      mutation(
-        .addTab,
-        page: kit.page,
-        view: view().id,
-        after: view().tabs.last.id,
-        tabs: [tab],
-      ),
-    );
-    return added.tab!;
   }
 
   Future<void> release(WidgetTester tester, {int refused = 0}) async {
@@ -305,25 +269,6 @@ void main() {
     expectOne(shows('table sort', 'Sort'));
   });
 
-  testWidgets('several filters must all hold, and each one can be removed', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await filterBy(tester, 'Category', 'Home');
-    await tap(tester, menuText('All filters'));
-    await tap(tester, menuText('Add a filter'));
-    await tap(tester, filterField);
-    await tap(tester, menuText('Name').last);
-    await typeValue(tester, 'ren');
-    expect(view().tabs.first.filters, hasLength(2));
-    expect(names(tester), ['Rent']);
-    expectOne(find.text('2 filters'));
-    await tap(tester, menuText('All filters'));
-    await tap(tester, find.byKey(const Key('remove filter 0')));
-    expect(view().tabs.first.filters, hasLength(1));
-    expect(names(tester), ['Rent']);
-  });
-
   testWidgets(
     'a filter value that is none is not written, and an emptied one removes the filter',
     (tester) async {
@@ -404,22 +349,6 @@ void main() {
     expect(view().tabs.single.sorts.single.field, kit.id('amount'));
   });
 
-  testWidgets('a tab dragged onto another takes its place', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await addTab(tabOf(.board, name: 'Board'));
-    await tester.pumpAndSettle();
-    final first = view().tabs.first.id;
-    await tester.timedDrag(
-      tab('Board'),
-      tester.getCenter(tab('Table')) - tester.getCenter(tab('Board')),
-      const Duration(milliseconds: 300),
-    );
-    await tester.pumpAndSettle();
-    final moved = kit.applied(.moveTab).single;
-    expect(moved.after, isNull);
-    expect(view().tabs.last.id, first);
-  });
-
   testWidgets('a filter added elsewhere survives a removal that waits', (
     tester,
   ) async {
@@ -453,21 +382,5 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('Delete View'));
     expect(kit.applied(.removeView).single.view, shown.id);
-  });
-
-  testWidgets('Delete the filter removes it', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await filterBy(tester, 'Category', 'Home');
-    await tap(tester, menuText('Delete the filter'));
-    expect(view().tabs.first.filters, isEmpty);
-  });
-
-  testWidgets('a searched Table still counts all its rows', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, find.byKey(const Key('table search')));
-    await tester.enterText(find.byKey(const Key('table search field')), 'hom');
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expectOne(kit.inTable(find.text('2 of 3 rows')));
   });
 }

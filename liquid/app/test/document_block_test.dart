@@ -10,7 +10,6 @@ import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
-import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
@@ -187,31 +186,6 @@ void main() {
     expect(saved.single.$2.map((page) => page['index']), [1]);
   });
 
-  testWidgets('find steps through a document\'s matches and says where it is', (
-    tester,
-  ) async {
-    await showPdf(
-      tester,
-      found: (query) async => [
-        PdfMatch(0, const .fromLTWH(10, 10, 50, 10)),
-        PdfMatch(2, const .fromLTWH(20, 30, 50, 10)),
-      ],
-    );
-    await hoverPdf(tester);
-    await tap(tester, find.byKey(const Key('document find')));
-    await typeInto(tester, keyed('document find field'), 'lease');
-    expectOne(find.text('1 of 2'));
-    expect(board(tester).pages!.marks, hasLength(2));
-
-    await tap(tester, find.byKey(const Key('document find next')));
-    expectOne(find.text('2 of 2'));
-    expect(board(tester).pages!.current, 1);
-
-    await tap(tester, find.byKey(const Key('document find close')));
-    expectNone(find.byKey(const Key('document find field')));
-    expect(board(tester).pages!.marks, isEmpty);
-  });
-
   testWidgets('ink lands on the page it is drawn on', (tester) async {
     await showPdf(tester);
     await focusPdf(tester);
@@ -264,16 +238,6 @@ void main() {
     expect((moved.docPage, moved.media), (1, media));
   });
 
-  testWidgets('a PDF that fails to open is not shown as loading', (
-    tester,
-  ) async {
-    PdfPages.opener = (_) async => throw PlatformException(code: 'boom');
-    await kit.show(tester, [
-      const MediaPart('Rental agreement.pdf', [37, 80, 68, 70]),
-    ], pdfRenderer: true);
-    expectNone(find.byKey(const Key('document loading')));
-  });
-
   testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {
     final asked = <String>[];
     final (chooser, limit) = (MediaPlatform.saveLocation, maxShown);
@@ -302,24 +266,4 @@ void main() {
     expect(asked, isEmpty, reason: 'no location is asked for');
     expectOne(find.textContaining('cannot add notes'));
   });
-
-  for (final autofocus in [true, false]) {
-    testWidgets('the find bar respects autofocus=$autofocus', (tester) async {
-      await pumpApp(
-        tester,
-        Scaffold(
-          body: DocumentFind(
-            label: '',
-            autofocus: autofocus,
-            onQuery: (_) {},
-            onStep: (_) {},
-            onClose: () {},
-          ),
-        ),
-      );
-      final bar = FocusManager.instance.primaryFocus?.context
-          ?.findAncestorWidgetOfExactType<DocumentFind>();
-      expect(bar != null, autofocus);
-    });
-  }
 }

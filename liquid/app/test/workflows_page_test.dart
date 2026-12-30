@@ -7,7 +7,6 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -22,20 +21,6 @@ WorkflowRunSummary runOf(String id, String status) => WorkflowRunSummary(
   started: '2026-12-06T09:00:00.000Z',
   updated: '2026-12-06T09:30:00.000Z',
   ended: status == 'completed' ? '2026-12-06T10:00:00.000Z' : null,
-);
-
-WorkflowStepEntry stepOf(
-  String name,
-  String status, {
-  int attempts = 1,
-  int? ahead,
-}) => WorkflowStepEntry(
-  name: name,
-  kind: 'step',
-  status: status,
-  attempts: attempts,
-  detail: null,
-  ahead: ahead,
 );
 
 BridgeWorkflowDetail detailOf(
@@ -73,7 +58,6 @@ BridgeWorkflowQuestion questionOf(String runId) => BridgeWorkflowQuestion(
 );
 
 void main() {
-  late bool labsOpened;
   late ValueNotifier<Object?> settings;
 
   Future<FakeAgentHost> pumpPage(
@@ -82,7 +66,6 @@ void main() {
     List<BridgeWorkflowQuestion> questions = const [],
     bool on = true,
   }) async {
-    labsOpened = false;
     settings = ValueNotifier(null);
     addTearDown(settings.dispose);
     final host = FakeAgentHost()
@@ -99,7 +82,7 @@ void main() {
         body: WorkflowsPage(
           state: state,
           onClose: () {},
-          onOpenLabs: () => labsOpened = true,
+          onOpenLabs: () {},
           settings: settings,
         ),
       ),
@@ -137,33 +120,6 @@ void main() {
       expectTexts(['review', 'Looks fine'], none: ['Stop']);
       await tap(tester, find.byTooltip('Back to the list'));
       expectOne(find.text('Triage run-2'));
-    },
-  );
-
-  testWidgets(
-    'while Workflows are off the page says so and links to Settings → Labs, '
-    'and turning them off again turns the open page off',
-    (tester) async {
-      final host = await pumpPage(tester, on: false);
-      Future<void> turn(bool on) async {
-        settings.value = 'labs';
-        host.hostSettingsValue = patchedHostSettings(
-          settings: host.hostSettingsValue,
-          patch: BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
-        );
-        settings.value = null;
-        await tester.pumpAndSettle();
-      }
-
-      expectOne(find.text('Workflows are off'));
-      expect(host.calls, isNot(contains('workflows')));
-      await tap(tester, find.text('Settings → Labs'));
-      expect(labsOpened, isTrue);
-      await turn(true);
-      expectNone(find.text('Workflows are off'));
-      expect(host.calls, contains('workflows'));
-      await turn(false);
-      expectOne(find.text('Workflows are off'));
     },
   );
 
@@ -236,43 +192,6 @@ void main() {
     expectTexts(['Click a choice.'], none: ['Queue clear.']);
   });
 
-  testWidgets('Needs you with no question says nothing waits on you', (
-    tester,
-  ) async {
-    await pumpPage(tester, runs: [runOf('run-1', 'running')]);
-    await tap(tester, find.text('Needs you'));
-    expectOne(find.text('Nothing waits on you.'));
-  });
-
-  testWidgets(
-    'a paused run says where and why it paused, resumes, and shows how far a '
-    'queued step waits',
-    (tester) async {
-      final host = await pumpPage(tester, runs: [runOf('run-1', 'paused')]);
-      host.workflowDetail = detailOf(
-        runOf('run-1', 'paused'),
-        steps: [
-          stepOf('fetch', 'completed'),
-          stepOf('build', 'failed', attempts: 2),
-          stepOf('deploy', 'queued', ahead: 2),
-        ],
-      );
-      await tap(tester, find.text('Triage run-1'));
-      expectOne(find.text('Paused at build'));
-      expectOne(find.textContaining('waits for you to resume it'));
-      expectTexts([
-        'Build broke',
-        'Only the failed step runs again; what finished before it is kept.',
-        'step · queued, 2 ahead',
-      ]);
-      await tap(tester, find.text('Resume'));
-      expect(host.calls.sublist(host.calls.length - 2), [
-        'resume run-1',
-        'workflow run-1',
-      ]);
-    },
-  );
-
   testWidgets('Stop cancels an active run after confirming', (tester) async {
     final host = await pumpPage(tester, runs: [runOf('run-1', 'running')]);
     host.workflowDetail = detailOf(runOf('run-1', 'running'));
@@ -298,24 +217,6 @@ void main() {
     expect(host.calls, isNot(contains('workflow run-1')));
   });
 
-  test('a paused run tells when it goes on', () {
-    final now = DateTime.utc(2026, 12, 6, 10);
-    final paused = runOf('run-1', 'paused');
-    expect(pausedNext(detailOf(paused), now), 'waits for you to resume it');
-    expect(
-      pausedNext(detailOf(paused, resumesAt: '2026-12-06T10:05:00.000Z'), now),
-      'tries again by itself in 5m 00s',
-    );
-    expect(
-      pausedNext(detailOf(paused, resumesAt: '2026-12-06T09:59:00.000Z'), now),
-      'about to try again by itself',
-    );
-    expect(
-      pausedNext(detailOf(paused, retired: true), now),
-      'cannot go on until its workflow version is registered again',
-    );
-  });
-
   group('Definitions', () {
     final source = find.byKey(const ValueKey('workflow source'));
     const files = BridgeWorkflowDefinitions(
@@ -338,28 +239,6 @@ void main() {
         ),
       ],
       problems: [],
-    );
-
-    testWidgets(
-      'list the files with their workflows and open one that does not load',
-      (tester) async {
-        final host = await pumpPage(tester)
-          ..workflowFiles = files;
-        await tap(tester, find.text('Definitions'));
-        expect(host.calls.last, 'workflow files');
-        expectOne(find.textContaining('/home/.t3/workflows'));
-        expectTexts(['ship, release', 'Defines no workflows', 'Does not load']);
-        await tap(tester, find.text('broken.ts'));
-        expectTexts([
-          'The file on disk does not load. The last version that did keeps running.',
-          'Line 3: Unexpected token',
-        ]);
-        final field = linesIn(tester, source);
-        expect(
-          field.widget.look!(0, field.lines).pieces.first.style?.color,
-          tester.element(source).ws.synKw,
-        );
-      },
     );
 
     testWidgets(

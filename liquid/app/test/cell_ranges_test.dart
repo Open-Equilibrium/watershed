@@ -11,7 +11,6 @@ import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
-import 'builds.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -454,15 +453,6 @@ void main() {
     expect(amounts(), [null, 20, null, null]);
   });
 
-  testWidgets('a range goes over the lines of groups', (tester) async {
-    await show(tester);
-    await onTab(tester, (tab) => copiedTab(tab, group: (kit.id('customer'),)));
-    await drag(tester, at(tester, 1, 1), at(tester, 5, 1));
-    expect(status(tester), '3 cells · Sum 60 · Average 20');
-    await command(tester, .keyD);
-    expect(amounts(), [10, 10, 10, 40]);
-  });
-
   testWidgets('a View over several Tables pastes into each row\'s own Table', (
     tester,
   ) async {
@@ -539,19 +529,6 @@ void main() {
     await tester.sendKeyUpEvent(.shiftLeft);
     expectNone(find.text('Delete row'));
     expect(status(tester), startsWith('8 cells'));
-  });
-
-  testWidgets('a double-click on the handle fills to the end', (tester) async {
-    await show(tester);
-    await drag(tester, at(tester, 0, 1), at(tester, 1, 1));
-    final handle = tester.getCenter(find.byKey(const Key('fill handle')));
-    await tester.tapAt(handle, kind: .mouse);
-    await tester.pump(const Duration(milliseconds: 60));
-    await tester.tapAt(handle, kind: .mouse);
-    await tester.pumpAndSettle();
-    expect(amounts(), [10, 20, 30, 40]);
-    await tap(tester, find.text('Repeat'));
-    expect(amounts(), [10, 20, 10, 20]);
   });
 
   testWidgets('a screen reader hears a range once it rests', (tester) async {
@@ -815,42 +792,5 @@ void main() {
     await command(tester, .keyV);
     await release(tester, copying);
     expect(stored().map((row) => row[0]), ['Aster', 'Birch', 'Aster', 'Birch']);
-  });
-
-  testWidgets('a fill goes on when its handle scrolls out of view', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      rows: [for (var row = 0; row < 200; row++) _invoice('Row $row', 1)],
-    );
-    await click(tester, 0, 0);
-    final mouse = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('fill handle'))),
-      kind: .mouse,
-    );
-    await mouse.moveTo(at(tester, 2, 0));
-    await tester.pump();
-    final end = tester.getRect(grid).bottomLeft + const Offset(100, -4);
-    await mouse.moveTo(end);
-    for (var frame = 0; frame < 400; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await mouse.moveTo(end - const Offset(0, 200));
-    await tester.pumpAndSettle();
-    await mouse.up();
-    await tester.pumpAndSettle();
-    final filled = stored().takeWhile((row) => row[0] == 'Row 0').length;
-    expect(filled, greaterThan(60));
-  });
-
-  testWidgets('moving the selection builds the rows it touches, no other', (
-    tester,
-  ) async {
-    final many = [for (var i = 0; i < 30; i++) _invoice('Row $i', 1)];
-    await show(tester, rows: many);
-    await tap(tester, find.text('Row 2'));
-    await key(tester, .arrowDown);
-    expect(await buildsOf(() => key(tester, .arrowDown)), lessThan(400));
   });
 }

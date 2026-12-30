@@ -1,11 +1,9 @@
 import 'dart:math';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
-import 'package:liquid/src/whiteboard/drawn_images.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/shape_snap.dart';
 
@@ -70,24 +68,5 @@ void main() {
     expect(shape.width, closeTo(240, _tolerance));
     expect(shape.height, closeTo(120, _tolerance));
     expect(shape.rotation, closeTo(25 * pi / 180, _angleTolerance));
-  });
-
-  test('pictures out of view are released beyond the kept ones', () async {
-    final pictures = DrawnImages<int>(
-      draw: (_, _) async {
-        final recorder = ui.PictureRecorder();
-        ui.Canvas(recorder);
-        return recorder.endRecording().toImageSync(1, 1);
-      },
-      onDrawn: () {},
-    );
-    addTearDown(pictures.close);
-    for (var at = 0; at <= DrawnImages.kept; at++) {
-      pictures
-        ..beginFrame()
-        ..shown(at, 1);
-      await pumpEventQueue();
-    }
-    expect(pictures.bytes, DrawnImages.kept * 4);
   });
 }

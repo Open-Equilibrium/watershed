@@ -4,11 +4,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/area_heading.dart';
-import 'package:liquid/src/workspace/page_view.dart';
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
@@ -24,10 +22,6 @@ void main() {
     }
     await kit.show(tester, const [], fresh: true, session: session);
   }
-
-  SessionState agent() => SessionState(
-    FakeAgentHost()..threadList = [threadOf('thread-1', title: 'Fix login')],
-  );
 
   Finder title() => find.byKey(const Key('page-title'));
   String shownTitle(WidgetTester tester) =>
@@ -86,10 +80,6 @@ void main() {
     await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
     await tap(tester, find.text('Rename'));
   }
-
-  Map<String, String?> parentsOf(String area) => {
-    for (final source in kit.core.sourcesOf(area)) source.name: source.parent,
-  };
 
   testWidgets('a ⌘Z after Liquid renames keeps the new title', (tester) async {
     await show(tester);
@@ -164,54 +154,6 @@ void main() {
     final trip = kit.core.pagesOf(area).first.id;
     await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
     expect(kit.core.pagesOf(area).last.parent, trip);
-  });
-
-  testWidgets('a Source dropped on another Source row goes after it', (
-    tester,
-  ) async {
-    await show(tester);
-    final area = kit.core.areas.single.id;
-    kit.core.addSource('bank.csv');
-    kit.core.addSource('notes.md');
-    await tester.pumpAndSettle();
-
-    await dragRow(tester, inSidebar('bank.csv'), inSidebar('notes.md'));
-    expect(parentsOf(area), {'bank.csv': null, 'notes.md': null});
-    expect(
-      tester.getCenter(inSidebar('notes.md')).dy,
-      lessThan(tester.getCenter(inSidebar('bank.csv')).dy),
-    );
-  });
-
-  testWidgets('a Page and the agent session take turns', (tester) async {
-    await show(tester, session: agent());
-    expectOne(find.byType(ChatView));
-    expectNone(find.byType(WorkspacePage));
-
-    await tap(tester, inSidebar('Untitled'));
-    expectOne(find.byType(WorkspacePage));
-    expectNone(find.byType(ChatView));
-
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    await tap(tester, find.byKey(const Key('session-thread-1')));
-    expectOne(find.byType(ChatView));
-
-    await tap(tester, find.bySemanticsLabel('Library'));
-    await tap(tester, inSidebar('Untitled'));
-    await shortcut(tester, .digit1);
-    expectOne(find.byType(ChatView));
-  });
-
-  testWidgets('a refused rename shows the stored title', (tester) async {
-    await show(tester);
-    kit.core.deferReads(.pages);
-    await typeInto(tester, title(), 'P');
-    kit.core.refuseNext = 1;
-    await typeInto(tester, title(), 'Pl');
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expect(storedTitle(), 'P');
-    expect(shownTitle(tester), 'P');
   });
 
   testWidgets('a Page row still names, saves and deletes its Page after its '

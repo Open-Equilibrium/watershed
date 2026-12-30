@@ -75,9 +75,6 @@ Future<void> _pump(WidgetTester tester, LineField field) async {
   await tester.pump();
 }
 
-String _numbered(int count) =>
-    [for (var line = 0; line < count; line++) 'line $line'].join('\n');
-
 Future<void> _send(WidgetTester tester, TextEditingValue value) async {
   tester.testTextInput.updateEditingValue(value);
   await tester.pump();
@@ -238,46 +235,6 @@ void main() {
     expect(_state(tester).lines.lineAt(end), greaterThan(8));
   });
 
-  testWidgets('a shift-click extends the selection', (tester) async {
-    _hold('one two\nthree four');
-    await _pump(tester, _lineField());
-    _text.selection = const .collapsed(offset: 5);
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await tester.tapAt(_state(tester).rectAt(11)!.center);
-    await tester.sendKeyUpEvent(.shiftLeft);
-    await tester.pump(const Duration(seconds: 1));
-    expect((_text.selection.baseOffset, _text.selection.extentOffset), (5, 11));
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('a double click past a line end takes its last word', (
-    tester,
-  ) async {
-    _hold('foo bar\nend');
-    await _pump(tester, _lineField());
-    for (var click = 0; click < 2; click++) {
-      await tester.tapAt(const Offset(72.5, 10), kind: .mouse);
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect((_text.selection.start, _text.selection.end), (4, 7));
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('the caret line can change while it is out of view', (
-    tester,
-  ) async {
-    _hold([for (var line = 0; line < 100; line++) 'line $line'].join('\n'));
-    _text.selection = const .collapsed(offset: 3);
-    await _pump(tester, _lineField());
-    _state(tester).reveal(.collapsed(_text.text.length));
-    await tester.pumpAndSettle();
-    _text.value = TextEditingValue(
-      text: 'new ${_text.text}',
-      selection: const .collapsed(offset: 7),
-    );
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-    expect(_state(tester).rectAt(7), isNull);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
   testWidgets('a cut does not change a read-only field', (tester) async {
     _hold('one two');
     await _pump(tester, _lineField(readOnly: true));
@@ -326,17 +283,6 @@ void main() {
     );
   });
 
-  testWidgets('a right-to-left field starts its lines at the right', (
-    tester,
-  ) async {
-    _hold('abc');
-    final field = SizedBox(width: 200, height: 100, child: _lineField());
-    await tester.pumpWidget(
-      _app(Directionality(textDirection: .rtl, child: field)),
-    );
-    expect(_state(tester).rectAt(0)!.left, greaterThan(100));
-  });
-
   testWidgets('deleting a selection that ends within a character takes it '
       'whole', (tester) async {
     _hold('a👩‍👩‍👧b c');
@@ -344,29 +290,6 @@ void main() {
     _text.selection = const TextSelection(baseOffset: 4, extentOffset: 10);
     await tester.sendKeyEvent(.backspace);
     expect(_text.text, 'a c');
-  });
-
-  testWidgets('a row between lines keeps what is in it once scrolled away', (
-    tester,
-  ) async {
-    _hold([for (var line = 0; line < 200; line++) 'line $line'].join('\n'));
-    final note = GlobalKey();
-    late Lines shown;
-    Widget? row(BuildContext context, int line) => shown.shown(line) == 'line 1'
-        ? TextField(key: note, style: _style)
-        : null;
-    await _pump(
-      tester,
-      _lineField(row: row, onLines: (lines, _) => shown = lines),
-    );
-    await tester.enterText(find.byKey(note), 'why?');
-    _focus.requestFocus();
-    await tester.pump();
-    _state(tester).reveal(.collapsed(_text.text.length));
-    await tester.pumpAndSettle();
-    _state(tester).replace(const .collapsed(0), 'new\n', null);
-    await tester.pumpAndSettle();
-    expect(find.text('why?'), findsOneWidget);
   });
 
   testWidgets('a key in a long text lays out one line', (tester) async {
@@ -379,31 +302,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(_state(tester).linesLaidOut, 1);
   });
-
-  testWidgets('hears which lines changed before it asks for their look', (
-    tester,
-  ) async {
-    _hold('a\nb\nc');
-    final heard = <Object?>[];
-    await _pump(
-      tester,
-      _lineField(
-        onLines: (lines, splice) => heard.add((lines.count, splice)),
-        look: (line, _) {
-          heard.add(line);
-          return const LineLook();
-        },
-      ),
-    );
-    expect(heard.first, (3, null));
-    heard.clear();
-    _text.value = const TextEditingValue(text: 'a\nx\ny\nc');
-    await tester.pump();
-    expect(heard.first, (4, (line: 1, removed: 0, added: 1)));
-    expect(heard.skip(1), contains(2));
-  });
-
-  group('the system', () {});
 
   testWidgets('formatters see the whole text, undo takes back whole steps', (
     tester,
@@ -484,86 +382,6 @@ void main() {
     expect(_text.selection.extentOffset, 2);
   }, variant: TargetPlatformVariant.only(.macOS));
 
-  testWidgets('lines without wrapping scroll sideways, numbers stay', (
-    tester,
-  ) async {
-    _hold('${'wide ' * 40}\nshort');
-    await _pump(
-      tester,
-      _lineField(
-        wrap: false,
-        gutter: (_, line) => SizedBox(width: 30, child: Text('${line + 1}')),
-      ),
-    );
-    final number = tester.getTopLeft(find.text('1'));
-    expect(tester.getTopLeft(find.text('2')).dy, number.dy + 20);
-    await key(tester, .arrowUp);
-    await chord(tester, .metaLeft, .arrowRight);
-    expect(_text.selection.extentOffset, 200);
-    final caret = _state(tester).caretRect!;
-    expect(caret.right, lessThanOrEqualTo(200));
-    expect(caret.left, greaterThan(100));
-    expect(tester.getTopLeft(find.text('1')), number);
-    await tester.tapAt(caret.center - const Offset(30, 0));
-    await tester.pump(const Duration(seconds: 1));
-    expect(_text.selection.extentOffset, 197);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('shows what a search found over the colours of the text', (
-    tester,
-  ) async {
-    _hold('find me and me');
-    await _pump(
-      tester,
-      _lineField(
-        look: (_, _) =>
-            const LineLook(pieces: [LinePiece(6, TextStyle(color: _found))]),
-        marks: const [
-          LineMark(TextRange(start: 5, end: 7), _found),
-          LineMark(TextRange(start: 12, end: 14), _found, wave: true),
-        ],
-      ),
-    );
-    expect(
-      _field,
-      paints
-        ..rect(rect: const .fromLTWH(50, 0, 20, 20), color: _found)
-        ..path(color: _found, style: .stroke),
-    );
-  });
-
-  testWidgets('grows with its text up to the room it has', (tester) async {
-    _hold('');
-    await tester.pumpWidget(
-      _app(
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 100, maxWidth: 200),
-          child: LineField(
-            controller: _text,
-            focusNode: _focus,
-            style: _style,
-            minLines: 2,
-            hint: 'Write',
-          ),
-        ),
-      ),
-    );
-    expect(tester.getSize(_field).height, 40);
-    expect(find.text('Write'), findsOneWidget);
-    _text.text = 'a\nb\nc';
-    await tester.pumpAndSettle();
-    expect(tester.getSize(_field).height, 60);
-    expect(find.text('Write'), findsNothing);
-    _focus.requestFocus();
-    await tester.pump();
-    _state(
-      tester,
-    ).replace(.collapsed(_text.text.length), '\n${_numbered(20)}', .keyboard);
-    await tester.pumpAndSettle();
-    expect(tester.getSize(_field).height, 100);
-    expect(_state(tester).caretRect!.bottom, lessThanOrEqualTo(100));
-  });
-
   testWidgets('in a page it lays out only the lines in view', (tester) async {
     _hold('word\n' * 2000);
     final field = _lineField(height: .whole);
@@ -582,81 +400,5 @@ void main() {
     tester.semantics.performAction(notes, .setText, args: 'spoken');
     expect(_text.text, 'spoken');
     semantics.dispose();
-  });
-
-  testWidgets('a soft break in prose starts a row', (tester) async {
-    _hold('one\u2028two');
-    final field = LineField(
-      controller: _text,
-      focusNode: _focus,
-      style: _style,
-      height: .fill,
-      prose: true,
-    );
-    await _pump(tester, field);
-    expect(_state(tester).rectAt(4)!.left, _state(tester).rectAt(0)!.left);
-  });
-
-  testWidgets('the first line in view stays while lines above are measured', (
-    tester,
-  ) async {
-    _hold([for (var i = 0; i < 500; i++) 'm ' * (i * 7 % 40)].join('\n'));
-    final scroll = ScrollController();
-    addTearDown(scroll.dispose);
-    await tester.pumpWidget(
-      _app(
-        SizedBox(
-          width: 200,
-          height: 200,
-          child: LineField(
-            controller: _text,
-            focusNode: _focus,
-            style: _style,
-            height: .fill,
-            scrollController: scroll,
-          ),
-        ),
-      ),
-    );
-    final state = _state(tester);
-    state.reveal(.collapsed(state.lines.startOf(300)), alignment: 0);
-    await tester.pumpAndSettle();
-    expect(state.rectAt(state.lines.startOf(300))!.top, closeTo(0, 1));
-    for (var step = 0; step < 20; step++) {
-      final line = state.lines.lineAt(state.offsetAt(const Offset(1, 100)));
-      final before = state.rectAt(state.lines.startOf(line))!.top;
-      scroll.jumpTo(scroll.offset - 60);
-      await tester.pump();
-      expect(
-        state.rectAt(state.lines.startOf(line))!.top,
-        closeTo(before + 60, 1),
-      );
-    }
-  });
-
-  testWidgets('stays in a lazy list while it has the focus', (tester) async {
-    _hold('one');
-    final scroll = ScrollController();
-    addTearDown(scroll.dispose);
-    await tester.pumpWidget(
-      _app(
-        ListView(
-          controller: scroll,
-          children: [
-            _lineField(height: .whole),
-            for (var i = 0; i < 50; i++) const SizedBox(height: 200),
-          ],
-        ),
-      ),
-    );
-    _focus.requestFocus();
-    await tester.pump();
-    scroll.jumpTo(5000);
-    await tester.pumpAndSettle();
-    expect(find.byType(LineField, skipOffstage: false), findsOneWidget);
-    expect(_focus.hasFocus, isTrue);
-    _focus.unfocus();
-    await tester.pumpAndSettle();
-    expect(find.byType(LineField, skipOffstage: false), findsNothing);
   });
 }

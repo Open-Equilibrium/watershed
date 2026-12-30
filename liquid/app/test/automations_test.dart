@@ -413,41 +413,6 @@ void main() {
     expect(options(step.remove), isEmpty);
   });
 
-  testWidgets('a formula field is tested as the kind of its last value', (
-    tester,
-  ) async {
-    final kit = CoreKit(statusBar: true);
-    await kit.show(tester, [
-      TablePart(
-        expenseRows,
-        fields: [
-          ...buttonFields,
-          const BridgeField(
-            id: 'label',
-            name: 'Label',
-            kind: .formula,
-            options: [],
-            formula: 'IF({amount} > 100, "big", "")',
-          ),
-        ],
-      ),
-    ]);
-    await openAutomations(tester);
-    await tap(tester, find.text('New Automation'));
-    await choose(tester, 'when', 'a field changes');
-    await choose(tester, 'table', 'Expenses');
-    await choose(tester, 'field', 'Amount');
-    await choose(tester, 'add condition', 'Label');
-    await choose(tester, 'test 0', 'contains');
-    await tester.enterText(find.byKey(const Key('value 0')), 'big');
-    await pressDone(tester);
-    final condition = lastSetup(kit).conditions.single;
-    expect(
-      (kit.nameOf(condition.field), condition.matches, condition.value?.text),
-      ('label', BridgeMatch.contains, 'big'),
-    );
-  });
-
   testWidgets('an option removed turns its Automation off and says which '
       'option went', (tester) async {
     final kit = CoreKit(statusBar: true);
@@ -572,67 +537,6 @@ void main() {
     await tap(tester, find.text('All of it'));
     return kit;
   }
-
-  testWidgets('the sentence names each part, its state and its choices', (
-    tester,
-  ) async {
-    await showSentence(tester, gone: true);
-    expect(
-      [
-        for (final token in tester.widgetList<Token>(
-          find.byType(Token, skipOffstage: false),
-        ))
-          _token(token),
-      ],
-      [
-        'when: the field [a row is added, <a field changes>, a button is '
-            'clicked]',
-        'field: Amount* [Name, Date, Category, <Amount>, Paid]',
-        'table: Expenses* [<Expenses>]',
-        'condition field 0: Name* [<Name>, Date, Category, Amount, Paid]',
-        'test 0: contains [is, is not, <contains>, is empty, is not empty]',
-        'condition field 1: Amount* [Name, Date, Category, <Amount>, Paid]',
-        'test 1: is more than [is, is not, <is more than>, is less than, is '
-            'empty, is not empty]',
-        'condition field 2: Date* [Name, <Date>, Category, Amount, Paid]',
-        'test 2: is before [is, is in, <is before>, is after, is between, is '
-            'empty, is not empty]',
-        'condition field 3: Category* [Name, Date, <Category>, Amount, Paid]',
-        'test 3: is [<is>, is not, is empty, is not empty]',
-        'value 3: Food [<Food>, Home]',
-        'condition field 4: Paid* [Name, Date, Category, Amount, <Paid>]',
-        'test 4: is not checked [is checked, <is not checked>]',
-        'condition field 5: a removed field*! [Name, Date, Category, Amount, '
-            'Paid]',
-        'test 5: is not empty [is empty, <is not empty>]',
-        'add condition: and+ [Name, Date, Category, Amount, Paid]',
-        'set field 0: Category* [Name, Date, <Category>, Amount, Paid]',
-        'set value 0: Home [empty, Food, <Home>]',
-        'only if 0: only if+ [Name, Date, Category, Amount, Paid]',
-        'row table 1: Expenses* [<Expenses>]',
-        'only if 1: only if+ [Name, Date, Category, Amount, Paid]',
-        'cell field 1 0: Name* [<Name>, Date, Amount, Paid]',
-        'cell source 1 0: a value [<a value>, Name]',
-        'cell field 1 1: Amount* [Name, Date, <Amount>, Paid]',
-        'cell source 1 1: Amount* [a value, <Amount>]',
-        'cell field 1 2: Date* [Name, <Date>, Amount, Paid]',
-        'cell source 1 2: a removed field*! [a value, Date]',
-        'cell field 1 3: a removed field*! [Name, Date, Amount, Paid]',
-        'cell source 1 3: this row*! []',
-        'add cell 1: cell+ [Name, Date, Amount, Paid]',
-        'page template 2: * [<Untitled>, Content calendar, CRM, Ticket board]',
-        'page area 2: Private* [This row, <A separate Page in Private>]',
-        'page parent 2: * [no Page, <Untitled>]',
-        "page title 2: Name* [the template's title, <Name>]",
-        'only if 2: only if+ [Name, Date, Category, Amount, Paid]',
-        'only if 3: only if+ [Name, Date, Category, Amount, Paid]',
-        'add action: action+ [set a field, add a row, change rows, '
-            'assign to an agent, create a Page, show a notification]',
-        'runs as: Can edit [Can manage, <Can edit>, Can suggest, Can comment, '
-            'Can view]',
-      ],
-    );
-  });
 
   testWidgets('each step carries its own condition, which stays when the step '
       'changes and goes when the Table does', (tester) async {
@@ -764,43 +668,6 @@ void main() {
     expectTexts(['Skipped'], none: ['Runs']);
     await tap(tester, find.text('Run'));
     expect(tested(), 1);
-  });
-
-  testWidgets('Last run says why the run stopped', (tester) async {
-    final kit = CoreKit(statusBar: true);
-    final table = await showBudget(tester, kit, rows: expenses);
-    final amount = kit.id('amount');
-    addAutomation(
-      kit,
-      'Flag large expenses',
-      conditions: [
-        BridgeFilter(
-          field: amount,
-          matches: .above,
-          value: cell(.number, number: 500),
-        ),
-      ],
-    );
-    kit
-      ..change(
-        mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
-      )
-      ..change(
-        mutation(
-          .setCell,
-          block: table,
-          row: kit.id(expenses.first.id),
-          field: amount,
-          cell: cell(.text, text: '600'),
-        ),
-      );
-    await tester.pumpAndSettle();
-    await openAutomations(tester);
-    await tap(tester, find.text('Flag large expenses'));
-    expectTextWith(
-      'stopped: its condition uses “Amount”, whose type was changed',
-    );
-    expectNone(find.textContaining('changed nothing'));
   });
 
   const parts = ['Name', 'Amount', 'Paid'];

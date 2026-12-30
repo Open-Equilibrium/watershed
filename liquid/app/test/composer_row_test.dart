@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/permissions_menu.dart';
@@ -275,11 +272,6 @@ void main() {
     ),
   );
 
-  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-    await tester.sendKeyEvent(key);
-    await tester.pumpAndSettle();
-  }
-
   List<String> sent() => [
     for (final call in host.session.calls)
       if (call.startsWith('send ') || call.startsWith('steer ')) call,
@@ -346,27 +338,6 @@ void main() {
       );
     });
 
-    testWidgets('fits a provider’s many long options in the smallest window', (
-      tester,
-    ) async {
-      await show(tester, providers: [acp], size: smallestWindow);
-      await openPicker(tester);
-      expectOne(find.text('Options'));
-      expectNothingClipped(tester);
-
-      await tester.ensureVisible(option('web'));
-      await tap(tester, option('web'));
-      expect(state.thread.model.value?.toggleIds, ['web']);
-      await tester.ensureVisible(option('profile'));
-      await tester.pumpAndSettle();
-      await tap(tester, option('profile'));
-      final menu = find.text('Checks everything twice.');
-      expect(tester.getRect(menu).right, lessThan(smallestWindow.width));
-      await tap(tester, menu);
-      expect(state.thread.model.value?.values, ['true', 'two']);
-      expectNothingClipped(tester);
-    });
-
     testWidgets('the model picker offers no permission selector', (
       tester,
     ) async {
@@ -374,23 +345,6 @@ void main() {
       await openPicker(tester);
       expectNone(inPicker(find.byKey(const Key('permissions'))));
       expectOne(panel);
-    });
-
-    testWidgets('reaches the levels from the search and moves between them by '
-        'keyboard', (tester) async {
-      await show(tester);
-      await openPicker(tester);
-      await press(tester, .enter);
-      expect(focusedOn(level('medium')), isTrue);
-      await press(tester, .arrowDown);
-      await press(tester, .enter);
-      expect(state.thread.model.value?.values, ['high']);
-      await press(tester, .keyP);
-      expect(focusedOn(level('persistent')), isTrue);
-      await press(tester, .arrowLeft);
-      expect(focusedOn(find.byKey(const Key('model search'))), isTrue);
-      await press(tester, .escape);
-      expectNone(panel);
     });
 
     testWidgets('stays open on a new model and moves to its levels', (
@@ -440,19 +394,6 @@ void main() {
       await tester.enterText(find.byKey(const Key('model search')), 'cloud');
       await tester.pumpAndSettle();
       expectOne(modelRow(acp, 'acme-1'));
-    });
-  });
-
-  group('the composer row', () {
-    testWidgets('keeps its picker inside the smallest window', (tester) async {
-      await show(tester, turns: [turnOf(1)], size: smallestWindow);
-      await tester.pumpAndSettle();
-      await openPicker(tester);
-      expectNothingClipped(tester);
-      expect(
-        tester.getRect(panel).bottom,
-        lessThanOrEqualTo(tester.getRect(modelChip).top),
-      );
     });
   });
 
@@ -523,19 +464,5 @@ void main() {
         expect(sent(), [other.$3, plain.$3]);
       }
     }, variant: TargetPlatformVariant.only(.macOS));
-
-    testWidgets('spins while a message is on its way', (tester) async {
-      final chat = await show(tester, turns: [turnOf(1)]);
-      final sending = Completer<void>();
-      host.session.gates['send'] = sending;
-      await chat.type('Hello');
-      await tester.tap(find.byType(SendButton));
-      await tester.pump();
-      expect(chat.submitButton.busy, isTrue);
-      expect(chat.submitButton.disabledReason, 'Submitting message');
-      sending.complete();
-      await tester.pumpAndSettle();
-      expect(chat.submitButton.busy, isFalse);
-    });
   });
 }

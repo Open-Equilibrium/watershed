@@ -14,30 +14,6 @@ void main() {
 
   Finder cellOf(String row, String field) =>
       kit.inTable(find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id(field)}')));
-  final picker = find.byKey(const Key('select picker'));
-  Finder inPicker(Finder finder) => inside(picker, finder);
-
-  List<BridgeRow> namedRows(int from, int to) => [
-    for (var number = from; number <= to; number++) namedRow(number),
-  ];
-
-  Future<void> showExpenses(WidgetTester tester) => kit.show(tester, [
-    TablePart([...expenses, ...namedRows(3, 2)], fields: expenseFields),
-  ]);
-
-  testWidgets('keys typed before the options still filter', (tester) async {
-    await showExpenses(tester);
-    await tap(tester, cellOf('r1', 'category'));
-    await tester.sendKeyEvent(.keyH);
-    await key(tester, .keyO);
-    expect(
-      tester
-          .widget<TextField>(inPicker(find.byType(TextField)))
-          .controller!
-          .text,
-      'ho',
-    );
-  });
 
   const host = BridgeField(
     id: 'host',

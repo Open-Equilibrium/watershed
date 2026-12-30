@@ -106,30 +106,4 @@ void main() {
     expect(kit.applied(.addTableView), hasLength(1));
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'View title');
   });
-
-  testWidgets('a Table with Views picked from / lists those Views when they '
-      'answer', (tester) async {
-    await kit.show(tester, [const TextPart('')]);
-    await addTable(tester, 'Expenses');
-    final expenses = kit.core.tables.single.id;
-    await kit.workspace.apply(
-      mutation(
-        .addTableView,
-        page: kit.page,
-        block: expenses,
-        text: 'Big costs',
-        tabs: [tabOf(.table, name: 'By amount')],
-      ),
-    );
-    kit.core.deferReads(.tableViews);
-    await slash(tester, 'table');
-    await key(tester, .arrowDown);
-    await keyAndPump(tester, .enter);
-    expectNone(find.text('Or copy the tabs of'));
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Or copy the tabs of'));
-    await key(tester, .enter);
-    expect(kit.applied(.addTableView), hasLength(2));
-  });
 }

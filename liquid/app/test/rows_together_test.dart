@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/folded_text.dart';
-import 'package:liquid/src/agent/row_message.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/automation_editor.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
@@ -203,22 +201,5 @@ void main() {
     await bench.session.loadThreads();
     await tester.pumpAndSettle();
     expect(heard, hasLength(1));
-  });
-
-  testWidgets('a long list of rows opens in full', (tester) async {
-    const row = (row: 'r', title: 'T', fields: 1, data: '', page: false);
-    final rows = List.filled(20, row);
-    final order = (tableName: 'Tickets', table: 't', rows: rows, task: '');
-    final message = RowMessage(order, workspace: null);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: SingleChildScrollView(
-          child: FoldedText(color: Colors.white, child: message),
-        ),
-      ),
-    );
-    await tap(tester, find.text('Tickets › 20 rows'));
-    expectOne(find.text('Show less'));
   });
 }

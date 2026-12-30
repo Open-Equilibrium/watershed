@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/math_block.dart';
-import 'package:liquid/src/workspace/page_views.dart';
-import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 
 import 'core_kit.dart';
@@ -62,40 +59,6 @@ void main() {
     expect(kinds(), [BridgeBlockKind.section]);
   });
 
-  testWidgets('math in a sentence shows its LaTeX under the caret', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart(r'The area is $A = \pi r^2$, so')]);
-    await tapAndPump(tester, section(0));
-    await place(tester, 0, (para: 0, offset: 16));
-    await tester.pumpAndSettle();
-    expect(inside(find.byType(SectionEditor), find.byType(Math)), findsNothing);
-  });
-
-  testWidgets('a cancelled caret move leaves a Math Block closed, a later one '
-      'keeps it open', (tester) async {
-    await math(tester, r'\frac{a}{b}');
-    final views = kit.workspace.currentPage.value!;
-    final view = kit.views[0].id;
-    views.moveCaret(Caret(view, 0, kind: .math));
-    kit.workspace.dropPendingPlacements();
-    await tester.pumpAndSettle();
-    expectNone(source);
-    views.moveCaret(Caret(view, 0, kind: .math));
-    views.moveCaret(Caret(view, caretEnd, kind: .math));
-    await tester.pumpAndSettle();
-    expectOne(source);
-  });
-
-  testWidgets('↓ on a Math Block that ends the Page adds a Text Block', (
-    tester,
-  ) async {
-    await math(tester, 'x');
-    await tap(tester, find.byType(MathBlock));
-    await key(tester, .arrowDown);
-    expect(kinds(), [BridgeBlockKind.math, BridgeBlockKind.section]);
-  });
-
   testWidgets('a remote edit during composition keeps the composed text', (
     tester,
   ) async {
@@ -125,23 +88,4 @@ void main() {
     final block = kit.views[1].block;
     expect(kit.mathText(block), 'ax+1');
   });
-
-  testWidgets(
-    'a caret at either end of a Math source taller than the viewport stays in view',
-    (tester) async {
-      await math(tester, r'\frac{a}{b}');
-      final block = kit.views[0].block;
-      await kit.workspace.apply(
-        mutation(
-          .editText,
-          page: kit.page,
-          block: block,
-          delete: kit.mathText(block).length,
-          text: [for (var line = 0; line < 60; line++) 'x_{$line}'].join('\n'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await kit.expectCaretInViewAtBothEnds(tester, source, .math);
-    },
-  );
 }

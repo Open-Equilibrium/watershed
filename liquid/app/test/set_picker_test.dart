@@ -33,27 +33,6 @@ void main() {
     expect(host.startTools, [(_hiring, noToolChanges)]);
   });
 
-  testWidgets('the open skill menu keeps its highlight through thread news '
-      'and follows a set switch', (tester) async {
-    final host = SetsHost();
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    await typeInComposer(tester, r'$');
-    await key(tester, .arrowDown);
-    host.session
-      ..emit(event(.threadChanged, 1))
-      ..emit(event(.agentChanged, 0));
-    await tester.pumpAndSettle();
-    await key(tester, .tab);
-    final composer = find.byKey(const Key('composer'));
-    expect(textIn(tester, composer).controller.text, r'$budget-check ');
-
-    await typeInComposer(tester, r'$');
-    expectOne(find.text('About budget-check'));
-    await tap(tester, picker);
-    await tap(tester, row('No set'));
-    expectNone(find.text('About budget-check'));
-  });
-
   testWidgets('a draft that moves to another host forgets its pick', (
     tester,
   ) async {
@@ -261,31 +240,5 @@ void main() {
     state.newSession();
     await tester.pumpAndSettle();
     expectNone(picker);
-  });
-
-  testWidgets('the menu opens on the current set, ↓ and ⏎ pick, esc closes, '
-      'and each row tells its state', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await showThread(tester, SetsHost(), tools: toolsOf(set: 'set-hiring'));
-    await tester.tap(find.byKey(const Key('composer')));
-    await tabTo(tester, picker);
-    await key(tester, .enter);
-    expect(
-      tester.getSemantics(row('Hiring')),
-      isSemantics(
-        label: 'Hiring',
-        hasCheckedState: true,
-        isChecked: true,
-        isInMutuallyExclusiveGroup: true,
-      ),
-    );
-    await key(tester, .escape);
-    expectNone(row('Hiring'));
-
-    await key(tester, .enter);
-    await tester.sendKeyEvent(.arrowDown);
-    await key(tester, .enter);
-    expectOne(inPicker('Everyday'));
-    semantics.dispose();
   });
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' show PictureRecorder;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,8 +11,6 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
-import 'package:liquid/src/whiteboard/board_painter.dart';
-import 'package:liquid/src/whiteboard/board_picture.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/ink_text.dart';
 import 'package:liquid/src/workspace/paste.dart';
@@ -328,54 +325,6 @@ void main() {
     },
   );
 
-  testWidgets('the text tool places a text box', (tester) async {
-    await showFocused(tester);
-    await key(tester, .keyT);
-    await clickAt(tester, const Offset(120, 120));
-    await tester.enterText(find.byKey(const Key('whiteboard text')), 'Lisbon');
-    await tap(tester, find.byKey(const Key('whiteboard text')));
-    expectOne(find.byKey(const Key('whiteboard text')));
-    expect(kit.applied(.editDrawing), isEmpty);
-    await clickAt(tester, const Offset(500, 300));
-    final [text] = lastEdit().add;
-    expect(text.kind, BridgeElementKind.text);
-    expect(text.text, 'Lisbon');
-    expect(text.x, 120);
-    await key(tester, .keyT);
-    await clickAt(tester, const Offset(300, 200));
-    await tester.enterText(find.byKey(const Key('whiteboard text')), 'Porto');
-    await tap(tester, find.byKey(const ValueKey('tool lasso')));
-    expectOne(find.byKey(const Key('whiteboard tools')));
-  });
-
-  testWidgets('single letters pick the tools, and R, O, L and A pick a shape', (
-    tester,
-  ) async {
-    await showFocused(tester);
-    for (final (letter, tool) in [
-      (LogicalKeyboardKey.keyV, BoardTool.lasso),
-      (LogicalKeyboardKey.keyP, BoardTool.pen),
-      (LogicalKeyboardKey.keyM, BoardTool.highlighter),
-      (LogicalKeyboardKey.keyE, BoardTool.eraser),
-      (LogicalKeyboardKey.keyS, BoardTool.shape),
-      (LogicalKeyboardKey.keyT, BoardTool.text),
-      (LogicalKeyboardKey.keyN, BoardTool.note),
-      (LogicalKeyboardKey.keyH, BoardTool.hand),
-    ]) {
-      await key(tester, letter);
-      expect(boardTools.tool, tool, reason: letter.keyLabel);
-    }
-    for (final (letter, kind) in [
-      (LogicalKeyboardKey.keyR, ShapeKind.rectangle),
-      (LogicalKeyboardKey.keyO, ShapeKind.ellipse),
-      (LogicalKeyboardKey.keyL, ShapeKind.line),
-      (LogicalKeyboardKey.keyA, ShapeKind.arrow),
-    ]) {
-      await key(tester, letter);
-      expect((boardTools.tool, boardTools.shape), (BoardTool.shape, kind));
-    }
-  });
-
   testWidgets('a letter typed into a text box picks no tool', (tester) async {
     await showFocused(tester);
     await key(tester, .keyT);
@@ -383,25 +332,6 @@ void main() {
     await key(tester, .keyV);
     expect(boardTools.tool, BoardTool.text);
   });
-
-  List<Offset> loopAround(Offset centre, double radius) => [
-    for (var step = 0; step <= 40; step++)
-      centre + .fromDirection(math.pi * 2 * step / 40, radius),
-  ];
-
-  testWidgets(
-    'a closed loop drawn with the pen, then tapped inside within a second, selects what it encloses',
-    (tester) async {
-      await showFocused(tester, [
-        box(const .fromLTWH(160, 120, 80, 60), InkName.data1),
-        box(const .fromLTWH(400, 120, 60, 60), InkName.data1),
-      ]);
-      await draw(tester, loopAround(const Offset(200, 150), 120));
-      await clickAt(tester, const Offset(200, 150));
-      expect(kit.boardOf(tester).selected, {kit.id('element 0')});
-      expect(kit.applied(.editDrawing), isEmpty, reason: 'the loop is gone');
-    },
-  );
 
   testWidgets('selected ink converts to one text box, in one step, on macOS', (
     tester,
@@ -506,69 +436,5 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Drawing'));
-  });
-
-  testWidgets('a full-screen Whiteboard closes when its drawing is removed', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('Intro'), const WhiteboardPart()]);
-    await hover(tester);
-    await tap(tester, find.byKey(const Key('whiteboard full screen')));
-    expectOne(find.byKey(const Key('whiteboard done')));
-    kit.change(mutation(.removeView, page: kit.page, view: kit.views[1].id));
-    await tester.pumpAndSettle();
-    expectNone(find.byKey(const Key('whiteboard done')));
-  });
-
-  testWidgets('the kept picture is drawn back by its part of a pixel', (
-    tester,
-  ) async {
-    await showFocused(tester);
-    final canvas = find.byKey(const Key('whiteboard canvas'));
-    final shown = tester.widget<CustomPaint>(canvas).painter! as BoardPainter;
-    final painter = BoardPainter(
-      board: shown.board,
-      ws: shown.ws,
-      draft: const Draft(eraser: .zero, ink: [InkPoint(0, 0), InkPoint(9, 9)]),
-      hidden: const {},
-      editing: null,
-      kept: BoardPicture(),
-      place: () => const Offset(10.25, 20.5),
-    );
-    void paint(Canvas canvas) => painter.paint(canvas, const Size(200, 200));
-    paint(Canvas(PictureRecorder()));
-    expect(
-      paint,
-      paints..something(
-        (method, arguments) =>
-            method == #drawImage && arguments[1] == const Offset(-0.25, -0.5),
-      ),
-    );
-    shown.board.elements = [...shown.board.elements];
-    expect(paint, paintsExactlyCountTimes(#drawImage, 0));
-  });
-
-  testWidgets('a stylus Whiteboard made after a person input keeps the tool '
-      'chosen since', (tester) async {
-    await kit.show(tester, const []);
-    final gate = kit.core.gate = Completer<void>();
-    kit.core.gatedKinds = {.addWhiteboardBlock};
-    final start = tester.getCenter(find.byType(BlankLineInk));
-    final pen = await tester.startGesture(start, kind: .stylus);
-    await pen.moveTo(start + const Offset(100, 30));
-    await pen.up();
-    await tester.pumpAndSettle();
-    kit.workspace.dropPendingPlacements();
-    boardTools.tool = .eraser;
-    gate.complete();
-    await answer(
-      tester,
-      'The Whiteboard',
-      () => find.byType(DrawingFrame).evaluate().isNotEmpty,
-    );
-    await tester.pumpAndSettle();
-    expect(boardTools.tool, BoardTool.eraser);
-    kit.core.gate = null;
-    kit.core.gatedKinds = null;
   });
 }

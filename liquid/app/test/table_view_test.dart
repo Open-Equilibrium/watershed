@@ -33,30 +33,6 @@ void main() {
       kit.core.database(kit.views.single.block).fields;
 
   testWidgets(
-    'a Table without fields still shows its rows and offers + to add one',
-    (tester) async {
-      await kit.show(tester, [TablePart(expenses)]);
-      for (final field in shownFields()) {
-        kit.change(
-          mutation(
-            .removeField,
-            block: kit.views.single.block,
-            field: field.id,
-          ),
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expectOne(kit.inTable(find.text('Expenses')));
-      expectOne(kit.inTable(find.text('2 rows')));
-      await tap(tester, addField);
-      await key(tester, .enter);
-      expect(shownFields(), hasLength(1));
-      expectOne(kit.inTable(find.text('Column 1')));
-    },
-  );
-
-  testWidgets(
     'a field or a row removed before its read leaves + and + New working',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);

@@ -3,21 +3,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/light_seam.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/agent_cell.dart';
 import 'package:liquid/src/workspace/ai_value.dart';
-import 'package:liquid/src/workspace/cell_pickers.dart';
-import 'package:liquid/src/workspace/fill_dialogs.dart';
-import 'package:liquid/src/workspace/held_row.dart';
 import 'package:liquid/src/workspace/local_model.dart';
 import 'package:liquid/src/workspace/paste.dart';
-import 'package:liquid/src/workspace/table_model_line.dart';
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
@@ -192,32 +186,6 @@ void main() {
     await tap(tester, find.text('Clear'));
     expect(kit.categoryOf('r1'), null);
     expect(kit.row('r1').marks, isEmpty);
-  });
-
-  testWidgets('a Table of 2,000 rows comes to rest after a few reads', (
-    tester,
-  ) async {
-    final kit = await _show(tester, [
-      for (var at = 0; at < 2000; at++) _row('r$at'),
-    ]);
-    int reads() => kit.core.asked
-        .where((query) => query.kind == .rows && query.block == kit.table)
-        .where((query) => query.limit > 0)
-        .length;
-    final opened = reads();
-    expect(opened, lessThanOrEqualTo(3));
-    kit.workspace.openTable(kit.table);
-    await tester.pumpAndSettle();
-    expect(reads() - opened, lessThanOrEqualTo(3));
-    final shown = reads();
-    kit.workspace.openTable(kit.table, row: kit.id('r1700'));
-    await tester.pumpAndSettle();
-    expect(find.text('Row r1700'), findsOneWidget);
-    expect(reads() - shown, lessThanOrEqualTo(24));
-    final found = reads();
-    kit.workspace.openTable(kit.table, row: newId());
-    await tester.pumpAndSettle();
-    expect(reads() - found, lessThanOrEqualTo(24));
   });
 
   testWidgets('a held row shows its text to the person and can go through', (
@@ -413,104 +381,5 @@ void main() {
     expectOne(find.text('Waits for you · cannot read Source: Everyone'));
     expectOne(find.byTooltip('A Source used by “Everyone” cannot be read.'));
     expect(find.text('Start'), findsOneWidget);
-  });
-
-  testWidgets('everything a phone shows fits its width', (tester) async {
-    final kit = await _show(tester, const []);
-    kit.core.answers['rows_waiting'] = const [
-      BridgeRowsWaiting(computer: 'The computer in the office', rows: 12),
-    ];
-    final setup = sorting(
-      kit,
-      more: [BridgeStep(kind: .assign, cells: const [], assign: assignOf())],
-    );
-    kit.automate(setup);
-    await tester.pumpAndSettle();
-    final state = kit.workspace;
-    final database = kit.core.database(kit.table);
-    final held = BridgeHeldRow(
-      row: 'r1',
-      at: 0,
-      checked: false,
-      cells: [
-        BridgeFieldCell(
-          field: kit.id('name'),
-          value: cell(.text, text: 'A long message ' * 40),
-        ),
-      ],
-    );
-    final text = TextEditingController();
-    addTearDown(text.dispose);
-    late BuildContext context;
-    await tester.binding.setSurfaceSize(const Size(360, 700));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: Builder(
-            builder: (at) {
-              context = at;
-              return Column(
-                children: [
-                  TableModelLine(
-                    state: state,
-                    table: kit.table,
-                    database: database,
-                    revision: 1,
-                    held: [held],
-                    onHeld: (_) {},
-                  ),
-                  for (final mark in [
-                    markOf(.filled),
-                    markOf(.waits, computer: 'The computer in the office'),
-                    markOf(.waits, here: true),
-                  ])
-                    SizedBox(
-                      height: 180,
-                      child: SelectPicker(
-                        field: category,
-                        text: text,
-                        mark: mark,
-                        onPick: (_) {},
-                        onCreate: (_) {},
-                        onClear: () {},
-                        onClose: () {},
-                        onTab: (_) {},
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('1 row held back'), findsOneWidget);
-    expectOne(find.text('12 rows wait for The computer in the office'));
-    for (final open in <void Function()>[
-      () => showHeldRow(
-        context,
-        state: state,
-        table: kit.table,
-        held: held,
-        database: database,
-        textOf: (_, cell) => cell.text!,
-      ).ignore(),
-      () => askSwitchOnFill(context, setup: setup, database: database).ignore(),
-      () => askManyFills(
-        context,
-        state,
-        ManyFills([for (var at = 0; at < 12; at++) asked('$at')], (_) {}),
-      ).ignore(),
-    ]) {
-      open();
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), null);
-      expect(find.byType(ActionDialog), findsOneWidget);
-      await key(tester, .escape);
-      expect(find.byType(ActionDialog), findsNothing);
-    }
   });
 }

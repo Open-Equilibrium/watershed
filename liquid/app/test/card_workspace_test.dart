@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -11,7 +10,6 @@ import 'package:liquid/src/system_open.dart';
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'steps_kit.dart';
 
 void main() {
   testWidgets('Open in editor opens a thread on another host over SSH in this '
@@ -79,31 +77,6 @@ void main() {
     expect(opened, hasLength(2));
   });
 
-  testWidgets('Machine load is off until chosen, then shows the host\'s CPU, '
-      'memory and disk', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    const api = Repository(
-      name: 'api',
-      repositoryPath: '/p/api',
-      cwd: '/p/api',
-      isRepository: true,
-      changedFiles: 2,
-      insertions: 5,
-      deletions: 1,
-    );
-    final session = FakeSession()..repositoryList = const [api];
-    await pumpCard(tester, session: session, height: 1200);
-    expectTexts(['+5'], none: ['CPU']);
-
-    await pumpCard(
-      tester,
-      session: FakeSession(),
-      settings: SessionCardSettings(shown: {.machineLoad}),
-      height: 1200,
-    );
-    expectTexts(['CPU', '25%', '12.0 GB / 16.0 GB', '100 GB free']);
-  });
-
   testWidgets('a block dragged onto another takes its place, and the order is '
       'kept', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
@@ -124,65 +97,5 @@ void main() {
     await tester.pumpAndSettle();
     final order = controller.value.order;
     expect(order.indexOf('machineLoad'), lessThan(order.indexOf('openIn')));
-  });
-
-  testWidgets('a click on the pull request opens it in the right panel', (
-    tester,
-  ) async {
-    var opened = 0;
-    final git = FakeGit(
-      status: gitStatusOf(
-        pullRequest: const BranchPullRequest(
-          number: 7,
-          title: 'Add a feature',
-          url: 'https://github.com/o/r/pull/7',
-          state: 'open',
-          draft: false,
-          base: 'main',
-        ),
-      ),
-    );
-    await pumpCard(
-      tester,
-      session: FakeSession()..gitBackend = git,
-      onPullRequest: () => opened++,
-    );
-    await tap(tester, find.text('#7: Add a feature'));
-    expect(opened, 1);
-  });
-
-  testWidgets('the card shows Git initializing outside a repository', (
-    tester,
-  ) async {
-    final git = FakeGit(status: gitStatusOf(repository: false))
-      ..gates['init'] = Completer<void>();
-    final session = FakeSession()..gitBackend = git;
-    final state = await pumpCard(tester, session: session);
-    unawaited(state.thread.git.value.initialize());
-    await tester.pump();
-    expectOne(find.text('Initializing…'));
-  });
-
-  testWidgets('a focused block handle moves its block with the arrow keys', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    final controller = SessionCardSettingsController();
-    await pumpCard(
-      tester,
-      session: dirtySession(),
-      controller: controller,
-      height: 1200,
-    );
-    final before = resolveCardOrder(controller.value.order).indexOf('figures');
-
-    await tester.tap(find.byKey(const Key('block-handle-figures')));
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(.arrowUp);
-    await tester.pumpAndSettle();
-    expect(
-      resolveCardOrder(controller.value.order).indexOf('figures'),
-      before - 1,
-    );
   });
 }

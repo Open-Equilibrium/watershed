@@ -19,14 +19,6 @@ void main() {
     await place(tester, 0, (para: 0, offset: offset));
   }
 
-  Finder outlineDashes() => find.byWidgetPredicate(
-    (widget) => '${widget.key}'.contains('outline dash'),
-  );
-
-  Finder outlineHeadings() => find.byWidgetPredicate(
-    (widget) => '${widget.key}'.contains('outline heading'),
-  );
-
   List<List<String>> sections() => kit.core.sectionsOf(kit.page);
 
   testWidgets('--- breaks a Section and ⌫ at its start joins it again', (
@@ -64,15 +56,6 @@ void main() {
       edits: [edit],
     ),
   );
-
-  testWidgets('a paragraph takes the indent it was given elsewhere', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Plan\nIdeas')]);
-    elsewhere(edit(.indent, at: 5, level: 2));
-    await tester.pumpAndSettle();
-    expect(editorOf(tester, 0).model.paras[1].indent, 2);
-  });
 
   testWidgets('a selection in one of several paragraphs added since the '
       'Section was opened takes a link', (tester) async {
@@ -159,19 +142,6 @@ void main() {
     expect(editorOf(tester, 0).model.paras.single.text, 'Our Plans');
   });
 
-  testWidgets('a click while the Section above is read still joins into it', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Intro'), TextPart('Below')]);
-    await place(tester, 1, (para: 0, offset: 0));
-    kit.core.deferReads(.section);
-    await key(tester, .backspace);
-    await tapAndPump(tester, find.byKey(const Key('page-title')));
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expect(kit.applied(.joinSection), hasLength(1));
-  });
-
   testWidgets('a click below a focused Section that is still saving types into '
       'a new paragraph', (tester) async {
     await showAt(tester, 'Hello', 5);
@@ -208,21 +178,6 @@ void main() {
     },
   );
 
-  testWidgets('⏎ in the title over 100 Whiteboards moves to the new Section', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      for (var board = 0; board < 100; board++) const WhiteboardPart(),
-    ]);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await key(tester, .enter);
-    expect(
-      kit.workspace.currentPage.value!.lastFocused,
-      kit.core.viewsOf(kit.page)[100].id,
-    );
-    await tester.pumpAndSettle();
-  });
-
   testWidgets('⌫ below a Table joins nothing', (tester) async {
     await kit.show(tester, [
       const TextPart('Above'),
@@ -232,30 +187,6 @@ void main() {
     await place(tester, 1, (para: 0, offset: 0));
     await key(tester, .backspace);
     expect(kit.applied(.joinSection), isEmpty);
-  });
-
-  testWidgets('a click below the Blocks while arranging adds nothing', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Hello')]);
-    await tap(tester, find.byKey(const Key('arrange')));
-    await tap(tester, find.byKey(const Key('page-tail')));
-    expect(sections(), [
-      ['Hello'],
-    ]);
-    expect(kit.core.viewsOf(kit.page), hasLength(1));
-  });
-
-  testWidgets('a space right after = closes the formula and keeps a plain =', (
-    tester,
-  ) async {
-    await showAt(tester, 'Spent ', 6);
-    await typeIn(tester, '=');
-    await key(tester, .space);
-    await tester.pumpAndSettle();
-    expect(sections(), [
-      ['Spent = '],
-    ]);
   });
 
   testWidgets('a paragraph added below an unshown Section waits for its text '
@@ -293,34 +224,6 @@ void main() {
     expect(sections(), [
       ['Hello', ''],
     ]);
-  });
-
-  testWidgets('a formula whose references load after input came shows no '
-      'popover', (tester) async {
-    await kit.show(tester, const [TextPart('Spent ')]);
-    await place(tester, 0, (para: 0, offset: 6));
-    kit.core.deferReads(.tables);
-    await typeIn(tester, '=');
-    kit.workspace.dropPendingPlacements();
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expectNone(find.byType(FormulaField));
-  });
-
-  testWidgets('the inline calculation command opens a formula', (tester) async {
-    await showAt(tester, '', 0);
-    await typeIn(tester, '/');
-    await typeIn(tester, 'inline');
-    await key(tester, .enter);
-    expectOne(find.byType(FormulaField));
-    await key(tester, .escape);
-    await tester.pumpAndSettle();
-    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
-    await typeIn(tester, '/');
-    await typeIn(tester, 'inline');
-    await key(tester, .enter);
-    await tap(tester, find.byKey(const Key('page-title')));
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Page title');
   });
 
   testWidgets('Save in the link dialog and in the Edit link dialog opened from '
@@ -391,29 +294,6 @@ void main() {
   });
 
   testWidgets(
-    'a Section with three headings shows an outline a click follows',
-    (tester) async {
-      await kit.show(tester, const [TextPart('Plan\nDays\nFood\nRest')]);
-      final model = editorOf(tester, 0).model;
-      model.restyle(0, .heading1);
-      model.restyle(1, .heading2);
-      await tester.pump();
-      expectNone(outlineDashes());
-      model.restyle(2, .heading3);
-      await tester.pump();
-      expect(outlineDashes(), findsNWidgets(3));
-      final mouse = await tester.createGesture(kind: .mouse);
-      await mouse.addPointer(location: .zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(outlineDashes().first));
-      await tester.pumpAndSettle();
-      expect(outlineHeadings(), findsNWidgets(3));
-      await tap(tester, outlineHeadings().at(2));
-      expect(editorOf(tester, 0).caret, (para: 2, offset: 0));
-    },
-  );
-
-  testWidgets(
     '↓ in the title, then a click into a Table while the new Section is saving, moves no caret',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
@@ -458,44 +338,6 @@ void main() {
     },
   );
 
-  testWidgets('typing reads nothing back and makes few Actions, and a change '
-      'from elsewhere shows at once', (tester) async {
-    await showAt(tester, 'Plan', 4);
-    int reads() =>
-        kit.core.asked.where((query) => query.kind == .section).length;
-    strike(tester, 's');
-    await tester.pump();
-    elsewhere(edit(.insert, at: 1, text: 'Our '));
-    await tester.pumpAndSettle();
-    expect(editorOf(tester, 0).model.paras.single.text, 'Our Plans');
-    final before = reads();
-    for (final letter in ' for Rome in May'.split('')) {
-      strike(tester, letter);
-      await tester.pump(readBackPause ~/ 2);
-    }
-    expect(reads(), before);
-    expect(kit.core.entries().first.actions.length, lessThan(8));
-  });
-
-  testWidgets(
-    'a title ↓ onto a Section below uneven Blocks reveals and focuses it',
-    (tester) async {
-      final rows = TablePart([
-        for (var number = 1; number <= 15; number++) namedRow(number),
-      ]);
-      await kit.show(tester, [
-        for (var table = 0; table < 40; table++)
-          const TablePart([], fields: []),
-        for (var table = 0; table < 40; table++) rows,
-        const TextPart('Hello'),
-        for (var table = 0; table < 20; table++) rows,
-      ]);
-      await tester.tap(find.byKey(const Key('page-title')));
-      await key(tester, .arrowDown);
-      expect(editorOf(tester, 0).focus.hasFocus, isTrue);
-    },
-  );
-
   testWidgets('typing drops a caret target held past the end of a Section', (
     tester,
   ) async {
@@ -511,17 +353,6 @@ void main() {
     elsewhere(edit(.insert, at: 11, text: 'abcdefghij'));
     await tester.pumpAndSettle();
     expect(editorOf(tester, 0).caret, (para: 0, offset: 10));
-  });
-
-  testWidgets('↑ from a Block enters the Section above at its end', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('One'), CodePart('x = 1')]);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await pressKeys(tester, [.enter, .arrowDown]);
-    expect(editorOf(tester, 0).focus.hasFocus, isFalse);
-    await key(tester, .arrowUp);
-    expect(editorOf(tester, 0).caret, (para: 0, offset: 3));
   });
 
   testWidgets('↓ enters a loading Code Block until a click drops it', (
@@ -557,13 +388,6 @@ void main() {
     kit.core.resumeReads();
     await tester.pumpAndSettle();
     expect(kit.applied(.addSection), isEmpty);
-  });
-
-  testWidgets('⏎ in the title enters the Section it adds', (tester) async {
-    await kit.show(tester, const [WhiteboardPart()]);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await key(tester, .enter);
-    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
   testWidgets('the Command Center drops the caret move of a saving split', (

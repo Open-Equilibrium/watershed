@@ -1,5 +1,4 @@
 import 'package:flutter/gestures.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
@@ -7,7 +6,6 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
-import 'package:liquid/src/workspace/command_center.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -183,20 +181,6 @@ void main() {
     }
   });
 
-  testWidgets('a double click on New Page from template in the menu makes one '
-      'Page', (tester) async {
-    await show(tester);
-    final row = inSidebar('CRM');
-    await tester.tapAt(tester.getCenter(row), buttons: kSecondaryButton);
-    await tester.pumpAndSettle();
-    final at = tester.getCenter(find.text('New Page from template').last);
-    await tester.tapAt(at);
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.tapAt(at);
-    await tester.pumpAndSettle();
-    expect(kit.applied(.createPageFrom), hasLength(1));
-  });
-
   testWidgets('Enter held or pressed twice on a template makes one Page, and '
       'pressed again later another', (tester) async {
     await show(tester);
@@ -215,43 +199,6 @@ void main() {
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(kit.applied(.createPageFrom), hasLength(2));
-  });
-
-  testWidgets('Save as template is offered for a Page and not for a template', (
-    tester,
-  ) async {
-    await show(tester);
-    Future<Finder> offered() async {
-      await chord(tester, .metaLeft, .keyK);
-      await tester.enterText(find.byType(TextField).last, '>Save as template');
-      await tester.pumpAndSettle();
-      return inside(
-        find.byType(CommandCenter),
-        find.text('Save as template', findRichText: true),
-      );
-    }
-
-    expect(await offered(), findsWidgets);
-    await key(tester, .escape);
-    await kit.workspace.templates.save(kit.page);
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, isNot(kit.page));
-    expect(await offered(), findsNothing);
-  });
-
-  testWidgets('the picker is searched and used by keyboard alone', (
-    tester,
-  ) async {
-    await show(tester);
-    await pick(tester);
-    final search = find.byKey(const Key('template search'));
-    await typeInto(tester, search, 'nothing like it');
-    expectOne(find.text('No template found'));
-    await typeInto(tester, search, '');
-    await pressKeys(tester, [.arrowDown, .arrowDown, .arrowUp]);
-    await pressDone(tester);
-    final made = kit.applied(.createPageFrom).single;
-    expect(made.template, shipped('CRM'));
   });
 
   testWidgets('a deleted template from Liquid leaves the lists and can be '

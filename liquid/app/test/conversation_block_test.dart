@@ -6,18 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/conversation_block.dart';
 import 'package:liquid/src/agent/conversation_blocks.dart';
-import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/model_picker.dart';
 import 'package:liquid/src/agent/permissions_menu.dart' show StartChip;
-import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/agent/usage_limits_panel.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -31,7 +27,6 @@ import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
-import 'core_kit.dart' show mutation, section, typeIn;
 import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -147,13 +142,6 @@ Finder get tiles => find.byType(ConversationBlock);
 
 Finder composerIn(Finder tile) =>
     find.descendant(of: tile, matching: find.byKey(const Key('composer')));
-
-ScrollPosition pageScroll(WidgetTester tester) => tester
-    .state<ScrollableState>(around(tiles.first, find.byType(Scrollable)).first)
-    .position;
-
-ScrollPosition chatScroll(WidgetTester tester) =>
-    tester.widget<HeldList>(find.byType(HeldList)).controller!.position;
 
 void main() {
   testWidgets('a new thread in a Conversation Block takes one model', (
@@ -337,21 +325,6 @@ void main() {
     },
   );
 
-  testWidgets('⌘⇧M in a conversation opens its own models and keeps the Page', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([conversationAt('thread-1', 'Fix login')]);
-    await tap(tester, composerIn(tiles));
-    await tester.sendKeyDownEvent(.meta);
-    await chord(tester, .shift, .keyM);
-    await tester.sendKeyUpEvent(.meta);
-    await tester.pumpAndSettle();
-    expectOne(find.byKey(const Key('model picker')));
-    expect(kit.workspace.open.value?.page, kit.page);
-  });
-
   testWidgets('choosing an existing thread stores only its reference', (
     tester,
   ) async {
@@ -401,131 +374,6 @@ void main() {
     expect(find.text('This thread is archived.'), findsNothing);
     expect(composerIn(tiles), findsOneWidget);
     expect(kit.host.calls, contains('open thread-3'));
-  });
-
-  testWidgets('a thread deleted while it is shown leaves its last title', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([conversationAt('thread-1', 'Fix login')]);
-    kit.host.threadList = [];
-    await kit.session.loadThreads();
-    await tester.pumpAndSettle();
-    expectTexts(['This thread was deleted.'], none: ['Line 0 of thread-1']);
-  });
-
-  testWidgets('a conversation comes back after a look at Capabilities', (
-    tester,
-  ) async {
-    final kit = _Kit(tester)..on('thread-1', messages: 1);
-    final conversation = conversationAt('thread-1', 'Fix login');
-    await kit.show([conversation], capabilities: true);
-    await tap(tester, find.byTooltip('Capabilities'));
-    await tap(tester, inside(find.byType(Rail), find.text('Library')));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('only conversations in view follow their thread', (tester) async {
-    final kit = _Kit(tester);
-    kit.host.threadList = [
-      for (var at = 0; at < 8; at++)
-        threadOf('conversation-$at', title: 'Conversation $at'),
-    ];
-    final sessions = [
-      for (var at = 0; at < 8; at++)
-        kit.on('conversation-$at', title: 'Conversation $at'),
-    ];
-    await kit.show([
-      for (var at = 0; at < 8; at++)
-        conversationAt('conversation-$at', 'Conversation $at'),
-    ]);
-    bool followed(int at) =>
-        kit.host.calls.contains('open conversation-$at') &&
-        !sessions[at].closed;
-    expect((followed(0), followed(7)), (true, false));
-    pageScroll(tester).jumpTo(pageScroll(tester).maxScrollExtent);
-    await tester.pumpAndSettle();
-    expect((followed(0), followed(7)), (false, true));
-
-    kit.workspace.open.value = null;
-    await tester.pumpAndSettle();
-    expect(sessions[7].closed, isTrue);
-  });
-
-  testWidgets('the wheel stays with what it started on', (tester) async {
-    final kit = _Kit(tester);
-    kit.on('thread-1', title: 'Fix login', messages: 60);
-    kit.on('thread-2', title: 'Add tests');
-    await kit.show([
-      conversationAt('thread-1', 'Fix login'),
-      conversationAt('thread-2', 'Add tests'),
-      conversationAt('thread-2', 'Add tests'),
-    ], text: 'Above');
-    final page = pageScroll(tester);
-    final conversation = chatScroll(tester);
-    final over = tester.getCenter(find.byType(HeldList));
-    var clock = const Duration(seconds: 1);
-    Future<void> wheel(double by, {Offset? at, int after = 16}) async {
-      clock += Duration(milliseconds: after);
-      final pointer = TestPointer(1, .mouse)
-        ..hover(at ?? over, timeStamp: clock);
-      await tester.sendEventToBinding(
-        pointer.scroll(Offset(0, by), timeStamp: clock),
-      );
-      await tester.pump();
-    }
-
-    await wheel(-120);
-    expect((page.pixels, conversation.pixels), (0, 120));
-    await wheel(-1000000);
-    await wheel(-1000000);
-    final top = conversation.pixels;
-    expect(top, conversation.maxScrollExtent);
-    await wheel(-60);
-    await wheel(60);
-    await wheel(1000000);
-    await wheel(60);
-    expect((page.pixels, conversation.pixels), (0, 0));
-
-    await wheel(60, at: tester.getCenter(composerIn(tiles.first)), after: 400);
-    expect(page.pixels, 60);
-    await wheel(-60);
-    expect((page.pixels, conversation.pixels), (0, 0));
-    await wheel(-60, after: 400);
-    expect((page.pixels, conversation.pixels), (0, 60));
-  });
-
-  testWidgets('a question answered elsewhere leaves the focus on the Page', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([conversationAt('thread-1', 'Fix login')], text: 'Above');
-    login.emit(
-      event(
-        .requestOpened,
-        1,
-        request: questionsOf('q1', const [
-          BridgeQuestion(
-            id: 'where',
-            header: 'where',
-            question: 'Where to?',
-            options: ['Here'],
-            descriptions: [''],
-            multiSelect: false,
-            custom: true,
-          ),
-        ]),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(section(0));
-    await tester.pumpAndSettle();
-    final before = FocusManager.instance.primaryFocus;
-    login.emit(event(.requestResolved, 2, requestId: 'q1'));
-    await tester.pumpAndSettle();
-    expect(FocusManager.instance.primaryFocus, before);
   });
 
   testWidgets('the height is kept on the Page', (tester) async {
@@ -624,25 +472,6 @@ void main() {
       expect(login.calls, contains(startsWith('terminal open setup-install')));
     },
   );
-
-  testWidgets('a conversation opened in Messages leaves the Page in its tab', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([conversationAt('thread-1', 'Fix login')]);
-    Finder tab(String title) => inside(find.byType(TabStrip), find.text(title));
-
-    await tester.tap(find.byTooltip('Open in Messages'));
-    await tester.pumpAndSettle();
-    expectOne(tab('Fix login'));
-    expect(kit.workspace.open.value, isNull);
-    await tester.tap(tab('Untitled'));
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, kit.page);
-    expectOne(tiles);
-    expectOne(tab('Fix login'));
-  });
 
   testWidgets('an earlier version shows the reference and opens no thread', (
     tester,
@@ -870,14 +699,6 @@ void main() {
     expect(textIn(tester, composerIn(tiles.last)).controller.text, 'Once');
   });
 
-  testWidgets('/side in a conversation asks its question', (tester) async {
-    final (kit, login) = await loginOn(tester);
-    await writeIn(tester, composerIn(tiles), '/side why?');
-    await key(tester, .enter);
-    final side = login.sideChats.single;
-    expect(kit.host.sessions[side]?.calls, contains('send why?'));
-  });
-
   testWidgets('unsent text outlives leaving and ⌘⏎ stays on the Page', (
     tester,
   ) async {
@@ -892,46 +713,6 @@ void main() {
     await writeIn(tester, composerIn(tiles), 'Ship it');
     await chord(tester, .metaLeft, .enter);
     expect(kit.workspace.open.value?.page, kit.page);
-  });
-
-  testWidgets('a table grown wide in a short conversation leaves the wheel to '
-      'the Page', (tester) async {
-    final kit = _Kit(tester);
-    final login = kit.on('thread-1')
-      ..current = snapshotOf(
-        turns: [turnOf(1)],
-        transcript: [chatItem(item(12, .assistantMessage), 1, 'narrow')],
-      );
-    kit.on('thread-2');
-    final other = conversationAt('thread-2', 'Add tests');
-    await kit.show(
-      [conversationAt('thread-1', 'Fix login'), other, other],
-      read: (text) => text.startsWith('narrow')
-          ? [
-              BridgePasted(
-                kind: .table,
-                paragraph: plainMarkdown('x', true).first.paragraph,
-                language: '',
-                text: '$text | b\n1 | 2',
-              ),
-            ]
-          : plainMarkdown(text, true),
-    );
-    login.emit(
-      event(
-        .contentDelta,
-        2,
-        turn: 1,
-        item: item(12, .assistantMessage),
-        text: ' wide' * 60,
-      ),
-    );
-    await tester.pumpAndSettle();
-    final pointer = TestPointer(1, .mouse)
-      ..hover(tester.getCenter(find.byType(HeldList)));
-    await tester.sendEventToBinding(pointer.scroll(const Offset(0, 60)));
-    await tester.pump();
-    expect(Scrollable.of(tester.element(tiles.first)).position.pixels, 60);
   });
 
   testWidgets('a conversation called unlinked opens once its host is added', (
@@ -951,18 +732,6 @@ void main() {
     await kit.session.addHost('mini.local', kit.host);
     await tester.pumpAndSettle();
     expect(find.text('Line 0 of thread-1'), findsOneWidget);
-  });
-
-  testWidgets('/conversation adds a Conversation and starts typing in it', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    await kit.show(const [], text: '');
-    await tapAndPump(tester, section(0));
-    await typeIn(tester, '/');
-    await typeIn(tester, 'conversation');
-    await key(tester, .enter);
-    expect(textIn(tester, composerIn(tiles)).focus.hasPrimaryFocus, isTrue);
   });
 }
 

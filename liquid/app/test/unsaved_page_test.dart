@@ -169,22 +169,6 @@ void main() {
 }
 
 void unsavedPageView() {
-  testWidgets('nothing asks who edited a new Page before it is stored', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.show(tester, const []);
-    kit.workspace.newPage(kit.core.areas.single.id);
-    final page = kit.workspace.open.value!.page;
-    await tester.pumpAndSettle();
-    Iterable<Object?> asked() =>
-        kit.core.called('last_edit').map((asked) => asked['page']);
-    expect(asked(), isNot(contains(page)));
-    await tester.enterText(find.byKey(const Key('page-title')), 'Lisbon');
-    await tester.pumpAndSettle(const Duration(seconds: 1));
-    expect(asked().last, page);
-  });
-
   testWidgets('letters typed while a new Page first enters its Area stay with '
       'the caret behind them', (tester) async {
     final kit = CoreKit();

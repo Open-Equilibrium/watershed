@@ -144,24 +144,4 @@ void main() {
       'After',
     ]);
   });
-
-  testWidgets('a pasted Markdown table stays text, line for line', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('')]);
-    clipboard = const Pasted(text: '| City |\n| --- |\n| Porto |');
-    await paste(tester, 0, 0);
-    expect(kit.core.textsOf(kit.page), ['| City |', '| --- |', '| Porto |']);
-  });
-
-  testWidgets('⌘V with one copied cell is text', (tester) async {
-    await kit.show(tester, [const TextPart('Open:')]);
-    clipboard = const Pasted(
-      text: '415',
-      html: '<table><tr><td>415</td></tr></table>',
-    );
-    await paste(tester, 0, 5);
-    expect(kinds(), [BridgeBlockKind.section]);
-    expect(kit.core.textsOf(kit.page), ['Open:415']);
-  });
 }

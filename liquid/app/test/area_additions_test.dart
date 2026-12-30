@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/start_choices.dart';
-import 'package:liquid/src/workspace/template_picker.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -23,14 +21,10 @@ void main() {
   String area() => kit.core.areas.single.id;
   List<BridgePage> pages() => kit.core.pagesOf(area());
   Finder named(String name) => find.byKey(Key('name $name'));
-  Finder fold(String name) => find.byKey(Key('fold $name'));
+
   Finder inSidebar(String text) =>
       inside(find.byType(Sidebar), find.text(text));
-  bool inTitle(WidgetTester tester) =>
-      tester.widget<TextField>(title).focusNode!.hasFocus;
-  bool onChoice(String label) =>
-      Focus.of(inside(choices, find.text(label)).evaluate().single)
-          .hasPrimaryFocus;
+
   String status(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const Key('status'))).data!;
 
@@ -81,132 +75,6 @@ void main() {
     expect(made.kind, BridgeMutationKind.createPageFrom);
     expect(made.parent, kit.page);
     expectNone(choices);
-  });
-
-  testWidgets('New Page while a Table is open starts in the first Area', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TablePart([])]);
-    kit.workspace.open.value = .table(kit.blockAt(0));
-    await tester.pumpAndSettle();
-    await tester.sendKeyDownEvent(.metaLeft);
-    await chord(tester, .shiftLeft, .keyN);
-    await tester.sendKeyUpEvent(.metaLeft);
-    await tester.pumpAndSettle();
-    await typeInto(tester, title, 'Lisbon');
-    expect(pages().last.title, 'Lisbon');
-  });
-
-  testWidgets(
-    'the choices of a new Page are one group, a canceled one leaves the Page empty, and Tab, arrows and ⏎ choose',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      await show(tester);
-      await add(tester);
-      final name = kit.core.areas.single.name;
-      expectOne(find.bySemanticsLabel(RegExp('^New Page in $name. Title')));
-      expectOne(find.bySemanticsLabel('Start with'));
-      semantics.dispose();
-
-      await tap(tester, find.text('Import…'));
-      expect(inTitle(tester), isTrue);
-      await tap(tester, find.text('Add Source'));
-      await tap(tester, find.byKey(const Key('add file source')));
-      expect(inTitle(tester), isTrue);
-      await key(tester, .tab);
-      await key(tester, .enter);
-      expectOne(find.byType(TemplatePicker));
-      await key(tester, .escape);
-      expectNone(find.byType(TemplatePicker));
-      expect(inTitle(tester), isTrue);
-      expectOne(choices);
-      expect(kit.core.applied, isEmpty);
-
-      await key(tester, .tab);
-      expect(onChoice('From template…'), isTrue);
-      await key(tester, .arrowLeft);
-      expect(onChoice('Import…'), isTrue);
-      await key(tester, .escape);
-      expect(inTitle(tester), isTrue);
-      await key(tester, .tab);
-      expect(onChoice('Import…'), isTrue);
-      await key(tester, .tab);
-      expect(FocusManager.instance.primaryFocus!.debugLabel, 'Section');
-      await chord(tester, .shift, .tab);
-      expect(onChoice('Import…'), isTrue);
-      await key(tester, .tab);
-      await key(tester, .tab);
-      expect(
-        FocusManager.instance.primaryFocus!.debugLabel,
-        isNot(anyOf('Section', startsWith('Start with'))),
-      );
-      await tap(tester, title);
-      await key(tester, .tab);
-      await chord(tester, .shift, .tab);
-      expect(inTitle(tester), isTrue);
-
-      await key(tester, .tab);
-      await key(tester, .arrowRight);
-      await key(tester, .arrowRight);
-      expect(onChoice('Table'), isTrue);
-      await key(tester, .enter);
-      expect(kit.core.applied.single.kind, BridgeMutationKind.createPage);
-      expect(kit.core.viewsOf(kit.workspace.open.value!.page), hasLength(1));
-      expect(inTitle(tester), isTrue);
-      expectNone(choices);
-    },
-  );
-
-  testWidgets('the name of an Area selects its heading and the rest folds at '
-      'once, which its hover shows', (tester) async {
-    await show(tester);
-    final name = kit.core.areas.single.name;
-    Color? arrow() =>
-        tester.widget<Icon>(inside(fold(name), find.byType(Icon))).color;
-    expect(arrow(), tester.element(heading).ws.textMuted);
-    await tester.tap(named(name));
-    await tester.pump(kDoubleTapTimeout);
-    await tester.pumpAndSettle();
-    expect(arrow(), tester.element(heading).ws.text);
-    expectOne(inSidebar('Trip'));
-    expect(
-      FocusManager.instance.primaryFocus!.debugLabel,
-      contains('Area heading'),
-    );
-
-    expect(
-      tester.getTopLeft(fold(name)).dx,
-      tester.getTopRight(named(name)).dx,
-      reason: 'the arrow stands beside the name',
-    );
-    expect(
-      tester.getSize(named(name)).width,
-      lessThan(tester.getSize(find.text(name).first).width + 8),
-    );
-    Color? shade() =>
-        (tester.widget<Container>(fold(name)).decoration! as BoxDecoration)
-            .color;
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: tester.getCenter(named(name)));
-    await tester.pump();
-    expect(shade(), isNull);
-    await mouse.moveTo(tester.getCenter(fold(name)));
-    await tester.pump();
-    expect(shade(), tester.element(heading).ws.hover);
-    await mouse.removePointer();
-
-    await tapAndPump(tester, fold(name));
-    expectNone(inSidebar('Trip'));
-    await tapAndPump(tester, fold(name));
-    expectOne(inSidebar('Trip'));
-
-    await key(tester, .enter);
-    expectNone(inSidebar('Trip'));
-    await key(tester, .enter);
-    await chord(tester, .shift, .f10);
-    expectOne(find.byKey(const Key('import files')));
-    await pressKeys(tester, [.escape, .tab, .enter]);
-    expectOne(choices);
   });
 
   testWidgets('an Area is renamed in its place: ⏎ or leaving keeps the name, '

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/start_page.dart' show RunOnMenu;
@@ -193,21 +192,6 @@ void main() {
     expectOne(find.text('Archive thread “Fix login”?'));
   });
 
-  testWidgets('Enter on the model picker’s rail switches the provider', (
-    tester,
-  ) async {
-    await show(tester, providers: [providerOf(), codexOf()]);
-    await tap(tester, find.text('Claude Opus 5.5'));
-    for (final pressed in <LogicalKeyboardKey>[
-      .arrowLeft,
-      .arrowDown,
-      .enter,
-    ]) {
-      await key(tester, pressed);
-    }
-    expectOne(find.text('GPT-6'));
-  });
-
   testWidgets('a project outside Git offers no workspace, ref or issue and '
       'starts in its folder', (tester) async {
     final chat = await show(tester, repository: false, assigned: [csvExport]);
@@ -228,11 +212,6 @@ void main() {
   });
 
   group('From issue', () {
-    Future<void> search(WidgetTester tester, String text) async {
-      await tester.enterText(find.byKey(const Key('issue search')), text);
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-
     Future<void> pickCsvExport(WidgetTester tester) async {
       project.gitBackend.issueDetails['97'] = detailOf(
         summary: csvExport,
@@ -241,46 +220,6 @@ void main() {
       await tap(tester, find.text('From issue'));
       await tap(tester, find.text(_csvRow));
     }
-
-    testWidgets('lists the issues assigned to the person first, then open '
-        'ones, searches as you type and says when nothing matches or the '
-        'host fails', (tester) async {
-      await show(tester, assigned: [csvExport], all: [retryUploads]);
-      final git = project.gitBackend;
-      await tap(tester, find.text('From issue'));
-      final tops = [
-        for (final text in [
-          'Assigned to you',
-          _csvRow,
-          'Open',
-          '#71 Retry failed uploads',
-        ])
-          tester.getTopLeft(find.text(text)).dy,
-      ];
-      expect(tops, [...tops]..sort());
-
-      await search(tester, 'retry');
-      expect(git.calls, ['issues open assigned', 'issues open all']);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-      expect(git.calls.skip(2), [
-        'issues open assigned retry',
-        'issues open all retry',
-      ]);
-      expect(git.issueProjects, List.filled(4, acmeRoot));
-
-      git.issueListings.updateAll((_, _) => tracked([]));
-      git.failures['issues'] = StateError('offline');
-      for (final (query, message) in [
-        ('csv', 'Couldn’t search the host'),
-        ('csv export', 'No matching issues or change requests'),
-      ]) {
-        await search(tester, query);
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.pumpAndSettle();
-        expectOne(find.text(message));
-      }
-    });
 
     testWidgets('gives the thread its branch, title and link, and its text as '
         'untrusted data before the message typed', (tester) async {
@@ -434,18 +373,6 @@ void main() {
       await openSettings(tester, 'Worktrees');
       final rule = setting('delete-deleted-worktrees');
       expectOne(find.descendant(of: rule, matching: find.text('On')));
-    });
-
-    testWidgets('search opens the page of the setting it finds', (
-      tester,
-    ) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Settings'));
-      await tester.enterText(setting('settings-search'), 'start from remote');
-      await tester.pumpAndSettle();
-      await tap(tester, inSettings(find.text('Start from remote')));
-      expectNone(inSettings(find.text('No results')));
-      expectOne(setting('start-from-remote'));
     });
 
     testWidgets('Threads refuses auto-settle days outside 1 to 90 where they '

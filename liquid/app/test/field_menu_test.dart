@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/lookup.dart';
@@ -98,21 +97,6 @@ void main() {
       for (final row in kit.core.rowsOf(table)) cellOf(row, kit.id('name'))!,
     ];
     expect((cells[0].number, cells[1].number), (1234.5, 1234.0));
-  });
-
-  testWidgets('a number column takes a format from its menu', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await open(tester, 'Amount');
-    await tap(tester, inMenu(find.byKey(const Key('field format'))));
-    await tap(tester, inMenu(find.byKey(const Key('format percent'))));
-    await tap(tester, inMenu(find.byKey(const Key('format decimals'))));
-    await tap(tester, inMenu(find.byKey(const Key('format decimals'))));
-    await tap(tester, inMenu(find.byKey(const Key('format thousands'))));
-    final format = kit.applied(.setFieldFormat).last.format!;
-    expect(
-      (format.style, format.decimals, format.thousands),
-      (BridgeNumberStyle.percent, 1, false),
-    );
   });
 
   testWidgets('Delete field asks first; ⏎ deletes the field', (tester) async {

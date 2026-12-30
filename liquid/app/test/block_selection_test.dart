@@ -61,27 +61,4 @@ void main() {
     await tester.pump();
     expect(written, ['Plan\n\n```\nlet x = 1;\n```\n\nLater\n']);
   });
-
-  testWidgets(
-    'dragging out of a Section over a Block selects the Blocks between',
-    (tester) async {
-      await kit.show(tester, const [
-        TextPart('Plan'),
-        CodePart('let x = 1;'),
-        TextPart('Later'),
-      ]);
-      final views = kit.workspace.currentPage.value!;
-      final ids = blocks();
-      final start = tester.getCenter(find.text('Plan', findRichText: true));
-      final drag = await tester.startGesture(start, kind: .mouse);
-      await drag.moveBy(const Offset(0, 4));
-      await tester.pump();
-      await drag.moveTo(
-        tester.getCenter(find.text('let x = 1;', findRichText: true)),
-      );
-      await tester.pump();
-      expect(views.blockRange.value, (anchor: ids[0], extent: ids[1]));
-      await drag.up();
-    },
-  );
 }

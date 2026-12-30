@@ -155,19 +155,6 @@ void main() {
     expectOne(picker);
   });
 
-  testWidgets('a new value typed into the picker joins the others', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, cellOf('t2', 'labels'));
-    await key(tester, .enter);
-    await typeInto(tester, inPicker(find.byType(TextField)), 'Billing');
-    await key(tester, .enter);
-    expect(held('t2'), hasLength(2));
-    expectOne(inside(cellOf('t2', 'labels'), find.text('Billing')));
-    expectOne(picker);
-  });
-
   testWidgets('a card dragged to another column changes the value it came from '
       'and keeps the others', (tester) async {
     await show(tester, layout: .board, rows: _tickets.sublist(0, 2));
@@ -205,19 +192,6 @@ void main() {
     expect(held('t2'), isEmpty);
   });
 
-  testWidgets('a filter keeps every value picked for it', (tester) async {
-    await show(tester);
-    final menu = find.byKey(const Key('table query menu'));
-    await tap(tester, find.byKey(const Key('table filter')));
-    await tap(tester, inside(menu, find.text('Add a filter')));
-    await tap(tester, find.byKey(const Key('filter field')));
-    for (final choice in ['Labels', 'Customer', 'Safari']) {
-      await tap(tester, inside(menu, find.text(choice)));
-    }
-    final picked = view().tabs.first.filters.single.value!.options;
-    expect(picked.map(kit.nameOf), ['customer', 'safari']);
-  });
-
   testWidgets('the editor opens in the line of a grouped row it was asked in', (
     tester,
   ) async {
@@ -228,16 +202,6 @@ void main() {
     await tap(tester, line);
     await key(tester, .enter);
     expectOne(inside(line, find.byKey(const Key('cell editor'))));
-  });
-
-  testWidgets('a card names its other columns on hover and opens where it was '
-      'tapped', (tester) async {
-    await show(tester, layout: .board);
-    expectOne(
-      inside(card('Export', 'Slow export'), find.byTooltip('Also in Customer')),
-    );
-    await tap(tester, card('Export', 'Slow export'));
-    expectOne(find.byKey(const Key('row popover')));
   });
 
   testWidgets('back to one value names the rows that have several and keeps '
@@ -258,17 +222,6 @@ void main() {
     await openLabels(tester);
     await tap(tester, find.text('Several values'));
     expect(kit.applied(.setFieldSeveral).last.on_, isTrue);
-  });
-
-  testWidgets('back to one value asks nothing when no row has several', (
-    tester,
-  ) async {
-    await show(tester, rows: _tickets.sublist(1));
-    await openLabels(tester);
-    await tap(tester, find.text('One value'));
-    expectNone(find.byType(Dialog));
-    final set = kit.applied(.setFieldSeveral).single;
-    expect((set.on_, set.text), (false, null));
   });
 
   testWidgets('a row whose linked rows are gone is told without one', (

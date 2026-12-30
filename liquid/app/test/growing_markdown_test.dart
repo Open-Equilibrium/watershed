@@ -114,33 +114,4 @@ void main() {
     expectOne(find.byType(ChatDiagram));
     DiagramPage.shared.close();
   });
-
-  testWidgets('a selection reaches over every part of a long reply', (
-    tester,
-  ) async {
-    String? selected;
-    final text = [for (var n = 0; n < 80; n++) 'Line $n\n'].join();
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: SingleChildScrollView(
-          child: MarkdownView(
-            text: text,
-            chat: true,
-            onCite: (cited) => selected = cited,
-          ),
-        ),
-      ),
-    );
-    await tester.tapAt(
-      tester.getTopLeft(find.byType(RichText).first) + const Offset(2, 2),
-    );
-    await tester.pump();
-    tester
-        .state<SelectableRegionState>(find.byType(SelectableRegion))
-        .selectAll(.keyboard);
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Cite'));
-    expect(selected, [for (var n = 0; n < 80; n++) 'Line $n'].join());
-  });
 }

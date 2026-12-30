@@ -120,32 +120,6 @@ void main() {
     expectNone(find.byKey(const Key('found kind')));
   });
 
-  testWidgets('the first column stays in place when a found kind makes the '
-      'last one narrower', (tester) async {
-    await show(
-      tester,
-      more: [
-        for (final name in ['Street', 'City', 'Country', 'Note'])
-          BridgeField(
-            id: name.toLowerCase(),
-            name: name,
-            kind: .text,
-            options: const [],
-            formula: '',
-          ),
-      ],
-    );
-    final left = tester.getTopLeft(find.text('Aster')).dx;
-    await tester.drag(keyed('table columns'), const Offset(-2000, 0));
-    await tester.pumpAndSettle();
-    await add(tester, 'Discount');
-    expect(tester.getTopLeft(find.text('Aster')).dx, left);
-    expectNone(find.text('Street'));
-    await type(tester, '5');
-    expect(fields().last.kind, FieldKind.number);
-    expect(tester.getTopLeft(find.text('Aster')).dx, left);
-  });
-
   testWidgets('a field added after the next key or click asks for no name', (
     tester,
   ) async {

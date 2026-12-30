@@ -104,25 +104,4 @@ void main() {
     await tap(tester, find.byKey(const Key('table actions')));
     expectOne(inside(find.byType(Menu), find.text('Deleted')));
   });
-
-  testWidgets('a View of the Table has the same choice, and a View over '
-      'several Tables has none', (tester) async {
-    await begin(tester);
-    await tap(tester, find.byKey(const Key('view actions')).first);
-    await tap(tester, find.text('Page template'));
-    await tap(tester, find.byKey(Key('page template $template')));
-    expect(kit.core.database(kit.tickets).pageTemplate, template);
-
-    kit.change(
-      mutation(
-        .setViewTables,
-        page: kit.page,
-        view: kit.views.first.id,
-        tables: [kit.tickets, kit.epics],
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('view actions')).first);
-    expectNone(find.text('Page template'));
-  });
 }

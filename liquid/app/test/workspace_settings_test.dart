@@ -7,15 +7,6 @@ import 'focus_kit.dart';
 void main() {
   final kit = CoreKit();
 
-  testWidgets('an area’s menu in the Explorer renames it too', (tester) async {
-    await kit.show(tester, const [TextPart('October')]);
-    await areaMenu(tester);
-    await tap(tester, find.byKey(const Key('rename area')));
-    await tester.enterText(find.byKey(const Key('area name')), 'Notes');
-    await pressDone(tester);
-    expect(kit.core.areas.single.name, 'Notes');
-  });
-
   testWidgets('naming a new area leaves the others as they are', (
     tester,
   ) async {

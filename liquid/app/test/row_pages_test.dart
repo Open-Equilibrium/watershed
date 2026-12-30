@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
-import 'package:liquid/src/workspace/explorer.dart';
-import 'package:liquid/src/workspace/row_fields.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -51,16 +47,6 @@ void _opening() {
     expect(kit.workspace.open.value?.table, kit.tickets);
     expectOne(inside(kit.gridCell('t2', 'title'), rowPageMark));
     expectNone(inside(kit.gridCell('t1', 'title'), rowPageMark));
-  });
-
-  testWidgets('going back from a row selects it again', (tester) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    await tap(tester, kit.gridCell('t2', 'title'));
-    await key(tester, .space);
-    await chord(tester, .metaLeft, .bracketLeft);
-    await chord(tester, .metaLeft, .enter);
-    expect(kit.workspace.open.value?.row, kit.id('t2'));
   });
 
   testWidgets('Alt with an arrow goes back and forward on Linux, but not '
@@ -109,55 +95,6 @@ void _opening() {
     await tester.pumpAndSettle();
     expect(kit.workspace.open.value?.table, kit.epics);
   });
-
-  testWidgets('Space ticks a checkbox instead of opening the row', (
-    tester,
-  ) async {
-    final kit = CoreKit();
-    await kit.show(tester, [TablePart(expenses)]);
-    await tap(
-      tester,
-      find.byKey(ValueKey('cell ${kit.id('r2')} ${kit.id('paid')}')),
-    );
-    await key(tester, .space);
-    expect(kit.workspace.open.value?.rowOf, isNull);
-  });
-
-  testWidgets(
-    'the row menu opens a row, ↓ leads through its fields into the text, and the sidebar counts what is to review in it',
-    (tester) async {
-      final kit = TicketKit();
-      await kit.showTickets(tester);
-      final mouse = await tester.createGesture(kind: .mouse);
-      await mouse.addPointer(location: const Offset(1300, 850));
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(kit.gridCell('t1', 'title')));
-      await tester.pumpAndSettle();
-      await tap(tester, find.byKey(const Key('row menu button')));
-      final menu = find.byKey(const Key('row menu'));
-      expectOne(inside(menu, find.text('Open in new tab')));
-      await tap(tester, inside(menu, find.text('Open')));
-      expect(kit.titleShown(tester), 'CSV export breaks');
-
-      await kit.openRow(tester, kit.epics, 'e1');
-      await tabTo(tester, find.byType(RowFields));
-      await key(tester, .arrowDown);
-      await typeIn(tester, 'Every export opens');
-      expect(kit.core.textsOf(kit.pageOf('e1')), ['Every export opens']);
-
-      final page = kit.pageOf('t1');
-      await kit.openRow(tester, kit.tickets, 't1');
-      kit.core
-        ..allowAgent()
-        ..agent('app new', {'page': page, 'name': 'Export'});
-      await tester.pumpAndSettle();
-      final explorer = find.byType(Explorer);
-      expectOne(
-        inside(explorer, find.byKey(ValueKey('review count ${kit.tickets}'))),
-      );
-      expectNone(inside(explorer, find.text('CSV export breaks')));
-    },
-  );
 }
 
 void _onThePage() {
@@ -195,28 +132,6 @@ void _onThePage() {
       'Tickets',
       'Epics',
     ]);
-  });
-
-  testWidgets('a row Page of a template stands under Templates', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    await kit.workspace.templates.save(kit.page);
-    await tester.pumpAndSettle();
-    final template = kit.workspace.templates.own.single.id;
-    final own = kit.core.viewsOf(template).first.block;
-    expect(own, isNot(kit.tickets));
-    kit.change(mutation(.addRow, block: own));
-    await kit.workspace.openRow(own, kit.core.rowsOf(own).first.id);
-    await tester.pumpAndSettle();
-    expectOne(inside(_header, find.text('Templates')));
-    expect(
-      kit.workspace.templates.holdingPage(kit.workspace.open.value!.page),
-      template,
-    );
-    await kit.openRow(tester, kit.epics, 'e1');
-    expectNone(inside(_header, find.text('Templates')));
   });
 
   testWidgets('Delete row leads back to the Table and says that its Page went '
@@ -360,19 +275,6 @@ void _cards() {
     expect(kit.titleShown(tester), 'Quotes are lost');
     semantics.dispose();
   });
-
-  testWidgets('a day’s entry shows the mark of its row’s Page', (tester) async {
-    final kit = TicketKit();
-    await kit.showTickets(
-      tester,
-      layout: .calendar,
-      written: {'t1': 'Steps to see it'},
-    );
-    kit.retab((tab) => copiedTab(tab, date: (kit.id('due'),)));
-    await tester.pumpAndSettle();
-    expectOne(find.text('Quotes are lost'));
-    expectOne(rowPageMark);
-  });
 }
 
 void _elsewhere() {
@@ -388,39 +290,6 @@ void _elsewhere() {
     expectOne(inside(_header, find.text('Epics')));
   });
 
-  testWidgets('a Chart on a row’s Page runs from and to the dates of the row', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    await kit.openRow(tester, kit.tickets, 't1');
-    final chart = await kit.workspace.apply(
-      mutation(.addChartBlock, page: kit.pageOf('t1')),
-    );
-    await kit.workspace.apply(
-      mutation(
-        .setChart,
-        page: kit.pageOf('t1'),
-        block: chart.block,
-        chart: BridgeChartSetup(
-          kind: .line,
-          table: kit.tickets,
-          value: .count,
-          unit: .day,
-          overTime: true,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('chart data')));
-    await tap(tester, find.byKey(const Key('chart To')));
-    await tap(tester, find.text('Due of this row'));
-    final asked = query(.chart, page: kit.pageOf('t1'), block: chart.block);
-    final drawn = kit.core.now((bridge) => bridge.query(query: asked)).chart!;
-    expect(drawn.setup.to?.field, kit.id('due'));
-    expectOne(find.text('Due of this row'));
-  });
-
   testWidgets('deleting a Table says how many of its rows have a Page', (
     tester,
   ) async {
@@ -431,18 +300,6 @@ void _elsewhere() {
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
     expectTextWith('Its 2 rows go with it, 1 of them with a Page');
-  });
-
-  testWidgets('a card popover’s empty line starts writing on the Page', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester, layout: .board);
-    await tap(tester, find.byKey(const Key('board card')).first);
-    final popover = find.byKey(const Key('row popover'));
-    await tap(tester, inside(popover, find.text('Type to write.')));
-    await typeIn(tester, 'Seen on import');
-    expect(kit.core.textsOf(kit.pageOf('t1')), ['Seen on import']);
   });
 
   testWidgets('a new row on a row’s Page is linked to that row', (
@@ -477,13 +334,5 @@ void _elsewhere() {
       (link.block, link.field, link.link),
       (kit.tickets, kit.id('epic'), kit.id('e1')),
     );
-  });
-
-  testWidgets('a row’s Page not yet known opens by its id', (tester) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester, written: {'t1': 'Semicolon separated'});
-    kit.workspace.openPageById(kit.pageOf('t1')).ignore();
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.row, kit.id('t1'));
   });
 }

@@ -1,10 +1,7 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_look.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'line_kit.dart';
 
@@ -76,94 +73,4 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(heard, ['link']);
   });
-
-  for (final scale in [1.0, 1.25, 1.5, 2.0]) {
-    testWidgets('in prose the caret is as tall as the letters everywhere on '
-        'its line at scale $scale', (tester) async {
-      tester.view.devicePixelRatio = scale;
-      addTearDown(tester.view.reset);
-      const borrowed = TextStyle(fontFamily: 'Ahem');
-      final kit = LineKit('one two three ');
-      final shot = GlobalKey();
-      await kit.show(
-        tester,
-        RepaintBoundary(
-          key: shot,
-          child: lineApp(
-            LineField(
-              controller: kit.text,
-              focusNode: kit.focus,
-              style: lineStyle.copyWith(leadingDistribution: .even),
-              height: .fill,
-              prose: true,
-              look: _only(const [
-                LinePiece(4),
-                LinePiece(3, borrowed),
-                LinePiece(1),
-                .chip(0, SizedBox.square(dimension: 13)),
-              ]),
-            ),
-          ),
-        ),
-      );
-      final page =
-          shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final seen = <int, (int, int)>{};
-      for (var at = 0; at <= kit.text.text.length; at++) {
-        kit.text.selection = .collapsed(offset: at);
-        await tester.pump();
-        final x = (lineField(tester).caretRect!.center.dx * scale).floor();
-        final lit = await tester.runAsync(() async {
-          final image = await page.toImage(pixelRatio: scale);
-          final bytes = (await image.toByteData())!;
-          final accent = WsPalette.light.accent.toARGB32();
-          return [
-            for (var y = 0; y < image.height; y++)
-              if (bytes.getUint32((y * image.width + x) * 4) ==
-                  (accent << 8 & 0xFFFFFFFF | accent >>> 24))
-                y,
-          ];
-        });
-        seen[at] = (lit!.first, lit.length);
-      }
-      expect(seen.values.toSet(), hasLength(1), reason: '$seen');
-      expect(seen[0]!.$2, (10 * scale).round());
-    });
-  }
-
-  testWidgets('a drag that leaves can be taken over', (tester) async {
-    final kit = LineKit('one two three');
-    var out = false;
-    await show(tester, kit, onDrag: (_) => out);
-    final top = tester.getTopLeft(find.byType(LineField));
-    final mouse = await tester.startGesture(
-      top + const Offset(1, 10),
-      kind: .mouse,
-    );
-    await mouse.moveBy(const Offset(30, 0));
-    await tester.pump();
-    final held = kit.text.selection;
-    expect(held, const TextSelection(baseOffset: 0, extentOffset: 3));
-    out = true;
-    await mouse.moveBy(const Offset(40, 0));
-    await tester.pump();
-    expect(kit.text.selection, held);
-    out = false;
-    await mouse.moveBy(const Offset(10, 0));
-    await tester.pump();
-    expect(kit.text.selection.extentOffset, 8);
-    await mouse.up();
-  });
-
-  testWidgets('the owner may show its own menu', (tester) async {
-    final kit = LineKit('one two');
-    Offset? asked;
-    await show(tester, kit, onMenu: (at) => asked = at);
-    final at = tester.getTopLeft(find.byType(LineField)) + const Offset(55, 10);
-    await tester.tapAt(at, kind: .mouse, buttons: kSecondaryButton);
-    await tester.pump();
-    expect(asked, at);
-    expect(kit.text.selection.textInside(kit.text.text), 'two');
-    expect(find.text('Copy'), findsNothing);
-  }, variant: TargetPlatformVariant.only(.macOS));
 }

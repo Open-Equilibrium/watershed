@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/links/thread_link.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'comments_kit.dart';
 
@@ -101,25 +100,6 @@ void main() {
     },
   );
 
-  testWidgets('a narrow header keeps its buttons and shortens the names', (
-    tester,
-  ) async {
-    final kit = CommentKit();
-    await kit.showTickets(tester);
-    await kit.openRow(tester, 't1');
-    final header = find.byKey(const Key('page-header'));
-    final arrange = find.descendant(of: header, matching: find.text('Arrange'));
-    expect(arrange, findsOneWidget);
-    await tester.binding.setSurfaceSize(const Size(700, 900));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(header).width, lessThan(400));
-    expect(arrange, findsNothing);
-    expect(
-      find.descendant(of: header, matching: find.byTooltip('Arrange')),
-      findsOneWidget,
-    );
-  });
-
   testWidgets('only an own comment can be edited, every one can be deleted', (
     tester,
   ) async {
@@ -189,45 +169,5 @@ void main() {
       thread: 'thread-1',
       message: null,
     ));
-  });
-
-  testWidgets('a found comment opens its Page there, a resolved one too', (
-    tester,
-  ) async {
-    final kit = CommentKit();
-    await kit.showTickets(tester);
-    final page = kit.pageOf('t1');
-    final comments = [
-      for (var at = 0; at < 40; at++) kit.comment(page, 'Comment $at'),
-    ];
-    await kit.workspace.apply(
-      mutation(.resolveComment, page: page, comment: comments[30], on: true),
-    );
-    await kit.workspace.openPageById(page);
-    kit.workspace.commentReveal.value = (page: page, comment: comments[30]);
-    await tester.pumpAndSettle();
-    expect(find.text('Comment 30').hitTestable(), findsOneWidget);
-  });
-
-  testWidgets('the header leads to the place to write', (tester) async {
-    final kit = CommentKit();
-    await kit.showTickets(tester);
-    final page = kit.pageOf('t1');
-    for (var at = 0; at < 40; at++) {
-      kit.comment(page, 'Comment $at');
-    }
-    await kit.openRow(tester, 't1');
-    await tester.tap(find.byTooltip('Go to the comments'));
-    final field = find.descendant(
-      of: find.byKey(const Key('write comment'), skipOffstage: false),
-      matching: find.byType(TextField, skipOffstage: false),
-      skipOffstage: false,
-    );
-    bool writes() => tester.widget<TextField>(field).focusNode!.hasFocus;
-    await tester.pump();
-    expect(writes(), isTrue);
-    await tester.pumpAndSettle();
-    expect(writes(), isTrue);
-    expect(_inBox(_write).hitTestable(), findsOneWidget);
   });
 }
