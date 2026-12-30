@@ -11,6 +11,9 @@ String get thisMacName =>
     : 'This Mac';
 
 const notOnLinux = 'Liquid cannot show this on Linux yet.';
+const noNotificationsOnLinux =
+    'Liquid cannot show notifications or play their sound on Linux yet. '
+    'In-app notifications work.';
 const noPdfOnLinux = 'Liquid cannot show PDFs on Linux yet.';
 
 bool writeText(TextEditingController controller, TextEditingValue value) {

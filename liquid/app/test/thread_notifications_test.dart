@@ -8,6 +8,7 @@ import 'package:liquid/src/notifications/system_notifications.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/text.dart' show noNotificationsOnLinux;
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -213,8 +214,8 @@ void main() {
     expect(system.log, ['show one: Thread completed / Fix login', 'badge 1']);
   });
 
-  testWidgets('an alert macOS refuses does not count on the Dock, and Liquid '
-      'says so once', (tester) async {
+  testWidgets('an alert the system refuses is not counted, and Liquid says '
+      'so once', (tester) async {
     final bench = await show(tester, alerts);
     system.refusal = StateError('refused');
     away(tester);
@@ -226,8 +227,8 @@ void main() {
     expect(
       [for (final notice in bench.state.notices.value) notice.text],
       [
-        'macOS did not show a thread notification. Allow notifications for '
-            'Liquid in your system settings.',
+        'The system did not show a thread notification. Allow '
+            'notifications for Liquid in your system settings.',
       ],
     );
   });
@@ -285,6 +286,17 @@ void main() {
     expect(settings.value.mode, NotificationMode.notifications);
     expectOne(find.textContaining('System alerts when a thread finishes'));
   });
+
+  testWidgets('on Linux neither notifications nor their sound can be chosen', (
+    tester,
+  ) async {
+    final settings = NotificationSettingsController(system);
+    for (final mode in NotificationMode.values.skip(1)) {
+      expect(await settings.choose(mode), noNotificationsOnLinux);
+    }
+    expect(settings.value.mode, NotificationMode.off);
+    expect(system.log, isEmpty);
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('a limited run alerts once, whatever its thread shows between', (
     tester,
