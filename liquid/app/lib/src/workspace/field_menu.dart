@@ -205,6 +205,11 @@ class _FieldMenuState() extends State<FieldMenu> {
 
   Widget _optionEditor(BuildContext context, BridgeOption option) {
     final ws = context.ws;
+    void save(String name, int color) {
+      final trimmed = name.trim();
+      widget.onOption(option, trimmed.isEmpty ? option.name : trimmed, color);
+    }
+
     return Padding(
       padding: const .all(WsMetrics.space1),
       child: Column(
@@ -221,11 +226,7 @@ class _FieldMenuState() extends State<FieldMenu> {
                 selectAllOnFocus: false,
                 style: uiStyle(ws.text),
                 decoration: const .collapsed(hintText: null),
-                onSubmitted: (name) => widget.onOption(
-                  option,
-                  name.trim().isEmpty ? option.name : name.trim(),
-                  option.color,
-                ),
+                onSubmitted: (name) => save(name, option.color),
               ),
             ),
           ),
@@ -240,13 +241,7 @@ class _FieldMenuState() extends State<FieldMenu> {
                     key: Key('option color $at'),
                     label: 'Color ${at + 1}',
                     selected: at == option.color,
-                    onTap: () => widget.onOption(
-                      option,
-                      _optionName.text.trim().isEmpty
-                          ? option.name
-                          : _optionName.text.trim(),
-                      at,
-                    ),
+                    onTap: () => save(_optionName.text, at),
                     child: Container(
                       width: WsMetrics.iconMd,
                       height: WsMetrics.iconMd,
@@ -370,8 +365,7 @@ class _FieldMenuState() extends State<FieldMenu> {
           label: 'Options',
           detail: '${widget.field.options.length}',
           checked: _open == .options,
-          onTap: () =>
-              setState(() => _open = _open == .options ? null : .options),
+          onTap: () => _toggle(.options),
         ),
         if (_open == .options)
           for (final option in widget.field.options) ...[
