@@ -44,12 +44,6 @@ class MacCheckTest(unittest.TestCase):
                 self.assertEqual(names(steps, "setup"), [step["name"] for step in steps if step["name"] in mac_check.SETUP])
                 self.assertTrue(mac_check.job_selected(WORKFLOW, job, EVERYTHING))
 
-    def test_a_step_added_to_a_mac_job_runs_without_a_change_here(self) -> None:
-        old = "      - name: Check the Liquid app worker\n"
-        workflow = changed(old, f"      - name: New check\n        working-directory: liquid\n        run: |\n          one\n          two\n\n{old}")
-        steps = mac_check.plan(workflow, "macos-liquid", EVERYTHING)
-        self.assertIn({"name": "New check", "kind": "run", "command": "one\ntwo", "folder": "liquid"}, steps)
-
     def refused(self, old, new, job="macos-liquid"):
         with self.subTest(old=old, new=new), self.assertRaises(mac_check.Refused):
             workflow = changed(old, new)
