@@ -11,7 +11,7 @@ const RULES = [
   [/^liquid\/app\//, ["flutter", "macos_app"]],
   [/^liquid\/liquid-cli\/(?!skills\/)/, ["rust", "macos_app", "meta_harness"]],
   [/^liquid\/liquid-(app-runtime|channel)\//, [...LIQUID, "meta_harness"]],
-  [/^liquid\/liquid-[\w-]+\//, LIQUID],
+  [/^liquid\/(hexane|liquid-[\w-]+)\//, LIQUID],
   [/^meta-harness\/meta-harness-(cli|launcher)\//, ["rust", "meta_harness"]],
   [/^(meta-harness\/meta-harness-core|shared\/visible-text)\//, [...LIQUID, "meta_harness"]],
   [/^meta-harness\/t3\.lock$/, [...LIQUID, "meta_harness", "installer"]],
