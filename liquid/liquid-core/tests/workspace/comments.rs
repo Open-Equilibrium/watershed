@@ -1,7 +1,6 @@
 use liquid_core::{
     ActionId, Actor, AreaId, BlockId, Cell, CommentId, Created, Document, Error, Found,
-    MAX_COMMENT, MemoryStore, Mutation, PageId, Place, Purge, Request, RowId, Store, Template,
-    Write,
+    MAX_COMMENT, MemoryStore, Mutation, PageId, Place, Purge, RowId, Store, Template, Write,
 };
 
 use super::entries;
@@ -165,16 +164,9 @@ fn only_its_writer_changes_a_comment_and_it_says_so() {
     let mut b = board();
     let own = say(&mut b.w, &b.page, "Which exprot?", None);
     let agent = scribe(&mut b.w, Template::CanEdit);
-    let from_agent =
-        b.w.apply(Request {
-            actor: agent,
-            origin: liquid_core::Origin::Cli,
-            mutation: comment(&b.page, "The CSV one.", Some(&own)),
-        })
-        .unwrap();
-    let Some(Created::Comment(foreign)) = from_agent.created else {
-        panic!("a comment")
-    };
+    let answer = comment(&b.page, "The CSV one.", Some(&own));
+    let from_agent = apply_as(&mut b.w, &agent, answer).unwrap();
+    let foreign = id_of!(Comment, from_agent.created.unwrap());
     let edit = |comment: &CommentId, text: &str| Mutation::EditComment {
         page: b.page.clone(),
         comment: comment.clone(),
@@ -250,14 +242,7 @@ fn a_moved_page_keeps_its_comments_and_a_copy_starts_without() {
     };
     apply(&mut b.w, there).unwrap();
     assert_eq!(b.w.comments(&under).unwrap()[0].id, first);
-    let copy = Mutation::DuplicatePage {
-        page: under.clone(),
-        template: false,
-        id: None,
-    };
-    let Created::Page(copied) = created(&mut b.w, copy) else {
-        panic!("a Page")
-    };
+    let copied = id_of!(Page, created(&mut b.w, duplicate_page(&under, false)));
     assert!(said(&mut b.w, &copied).is_empty());
 }
 
@@ -354,11 +339,7 @@ fn an_agents_comment_can_be_reverted_and_waits_for_no_review() {
     let mut b = board();
     let agent = scribe(&mut b.w, Template::CanEdit);
     let before = b.w.to_review().unwrap().len();
-    let said_it = b.w.apply(Request {
-        actor: agent,
-        origin: liquid_core::Origin::Cli,
-        mutation: comment(&b.page, "The CSV one.", None),
-    });
+    let said_it = apply_as(&mut b.w, &agent, comment(&b.page, "The CSV one.", None));
     let action = said_it.unwrap().action;
     assert_eq!(b.w.to_review().unwrap().len(), before);
     b.w.revert(&owner(), &[action]).unwrap();
@@ -413,20 +394,13 @@ fn deleting_for_good_takes_the_comments_along() {
     b.w.purge(&owner(), &Purge::Page(under.clone())).unwrap();
     assert!(!kept(&mut b.w, &under));
 
-    let gone = Mutation::RemoveRow {
-        block: b.table.clone(),
-        row: b.row.clone(),
-    };
-    apply(&mut b.w, gone).unwrap();
+    apply(&mut b.w, row_removal(&b.table, &b.row)).unwrap();
     let mut w = Workspace::open(b.w.into_store()).unwrap();
     w.purge(&owner(), &Purge::Table(b.table.clone())).unwrap();
     assert!(!kept(&mut w, &b.ticket));
     assert_eq!(said(&mut w, &stays), ["hunter2"]);
 
-    let gone = Mutation::DeleteTable {
-        block: b.table.clone(),
-    };
-    apply(&mut w, gone).unwrap();
+    apply(&mut w, table_deletion(&b.table)).unwrap();
     w.purge(&owner(), &Purge::Table(b.table.clone())).unwrap();
     assert!(!kept(&mut w, &stays));
     assert!(found(&mut w, "hunter2").is_empty());
@@ -474,10 +448,7 @@ export default app({ tables: { habits }, queries: {}, actions: {} });"#;
         say(&mut w, &page, "Check this", None);
         page
     });
-    let delete = Mutation::DeleteTable {
-        block: costs.clone(),
-    };
-    apply(&mut w, delete).unwrap();
+    apply(&mut w, table_deletion(&costs)).unwrap();
     w.revert(&owner(), &[made]).unwrap();
     let (mut w, _) = unread(w, &work);
     w.purge(&owner(), &Purge::App(app)).unwrap();

@@ -1,6 +1,6 @@
 use super::*;
 use meta_harness_core::{
-    EarlierTurns, ItemKind, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView, Outgoing,
+    EarlierTurns, ItemKind, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
 };
 
 type Frames = remote::Stream<LinkedThreadFrame>;
@@ -42,18 +42,13 @@ async fn view_ended(thread: &remote::Thread, environment: &str, subagent: &str) 
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = handoff::linked_repos(dir.path()).await;
+    let (_dir, repo_a, repo_b, link) = handoff::linked_repos_in_new_dir().await;
     let (a, b) = (&link.a.1, &link.b.1);
     let there = b.project(&repo_b).await.unwrap();
     let studio = b.environment_id().await.unwrap();
     let asks = format!("delegate-to {studio}");
     let project = a.project(&repo_a).await.unwrap();
-    let thread = project
-        .start(start(&asks, Workspace::Checkout, Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    let thread = ran_with_full_access(&project, &asks, Workspace::Checkout).await;
     let subagent = settle("the subagent is listed", async || {
         let listed = thread.lineage().await.unwrap().subagents;
         listed.into_iter().find_map(|row| row.place_thread)
@@ -64,19 +59,17 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
         "not open",
     );
 
-    let mut frames = thread
-        .linked_thread(&studio, &subagent, None)
-        .await
-        .unwrap();
+    let opened = async || {
+        let opening = thread.linked_thread(&studio, &subagent, None);
+        opening.await.unwrap()
+    };
+    let mut frames = opened().await;
     let mut view = viewed(&mut frames).await;
     assert_eq!((prompts(&view), view.earlier), (1, EarlierTurns::None));
     let own = there.open(&subagent).await.unwrap();
     assert_eq!(view.title, own.title().await.unwrap());
     let command = settle("the command is read", async || {
-        let mut late = thread
-            .linked_thread(&studio, &subagent, None)
-            .await
-            .unwrap();
+        let mut late = opened().await;
         view = viewed(&mut late).await;
         let mut items = view.snapshot.transcript.iter();
         items
@@ -97,15 +90,10 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     assert!(output.text.contains("line"), "{output:?}");
 
     for turn in 2..=12 {
-        own.send_with("stream 1", false, Outgoing::default())
-            .await
-            .unwrap();
+        tell(&own, "stream 1").await;
         wait(&own, completed(turn - 1)).await;
     }
-    let mut beside = thread
-        .linked_thread(&studio, &subagent, None)
-        .await
-        .unwrap();
+    let mut beside = opened().await;
     let followed = viewed(&mut beside).await;
     assert_eq!(
         (prompts(&followed), followed.earlier),
@@ -113,10 +101,7 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     );
     drop((frames, beside));
     view_ended(&thread, &studio, &subagent).await;
-    let mut frames = thread
-        .linked_thread(&studio, &subagent, None)
-        .await
-        .unwrap();
+    let mut frames = opened().await;
     let recent = viewed(&mut frames).await;
     assert_eq!((prompts(&recent), recent.earlier), (10, EarlierTurns::More));
     assert_eq!(recent.snapshot.turns.len(), 12);
@@ -135,10 +120,7 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     a.host_remove(&linked[0].name).await.unwrap();
     drop(frames);
     view_ended(&thread, &studio, &subagent).await;
-    let mut frames = thread
-        .linked_thread(&studio, &subagent, None)
-        .await
-        .unwrap();
+    let mut frames = opened().await;
     let LinkedThreadFrame::Failure(Some(failure)) = frame(&mut frames).await else {
         panic!("a removed link is told")
     };
@@ -226,10 +208,7 @@ async fn a_request_to_link_a_host_stays_open_after_a_link_until_a_person_answers
     let ((_a, a), (_b, b)) = tokio::join!(start_service(&home_a), start_service(&home_b));
     let asks = format!("link {}", b.environment_id().await.unwrap());
     let project = a.project(&repo).await.unwrap();
-    let thread = project
-        .start(start(&asks, Workspace::Checkout, Permissions::FullAccess))
-        .await
-        .unwrap();
+    let thread = started_with_full_access(&project, &asks, Workspace::Checkout).await;
     let request = |snapshot: &Snapshot| {
         let mut items = snapshot.transcript.iter();
         items.find_map(|item| match &item.detail {

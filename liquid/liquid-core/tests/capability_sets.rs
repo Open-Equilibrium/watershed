@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    BlockId, CapabilityKind, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created,
-    Document, Error, FolderId, FolderItem, FolderKind, McpConnects, MemoryStore, Mutation, Origin,
-    PageId, Request, SetId, Store, TakenSet, TakenSets, Template, ToolChoice, Write,
+    BlockId, CapabilityKind, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Document, Error,
+    FolderId, FolderItem, FolderKind, McpConnects, MemoryStore, Mutation, Origin, PageId, SetId,
+    Store, TakenSet, TakenSets, Template, ToolChoice, Write,
 };
 
 fn done(w: &mut Workspace, mutation: Mutation) {
@@ -27,10 +27,7 @@ fn skill(w: &mut Workspace, name: &str) -> PageId {
         by_name: false,
         id: None,
     };
-    let Created::Page(page) = created(w, new) else {
-        panic!("a Skill")
-    };
-    page
+    id_of!(Page, created(w, new))
 }
 
 fn new_server(name: &str) -> Mutation {
@@ -42,10 +39,7 @@ fn new_server(name: &str) -> Mutation {
 }
 
 fn server(w: &mut Workspace, name: &str) -> BlockId {
-    let Created::Code(code) = created(w, new_server(name)) else {
-        panic!("an MCP server")
-    };
-    code
+    id_of!(Code, created(w, new_server(name)))
 }
 
 fn new_set(name: &str) -> Mutation {
@@ -56,10 +50,7 @@ fn new_set(name: &str) -> Mutation {
 }
 
 fn set(w: &mut Workspace, name: &str) -> SetId {
-    let Created::Set(set) = created(w, new_set(name)) else {
-        panic!("a capability set")
-    };
-    set
+    id_of!(Set, created(w, new_set(name)))
 }
 
 fn new_cli(name: &str) -> Mutation {
@@ -72,10 +63,7 @@ fn new_cli(name: &str) -> Mutation {
 }
 
 fn cli(w: &mut Workspace, name: &str) -> CliId {
-    let Created::Cli(cli) = created(w, new_cli(name)) else {
-        panic!("a CLI")
-    };
-    cli
+    id_of!(Cli, created(w, new_cli(name)))
 }
 
 fn new_folder(kind: FolderKind, name: &str) -> Mutation {
@@ -86,10 +74,7 @@ fn new_folder(kind: FolderKind, name: &str) -> Mutation {
 }
 
 fn folder(w: &mut Workspace, kind: FolderKind, name: &str) -> FolderId {
-    let Created::Folder(folder) = created(w, new_folder(kind, name)) else {
-        panic!("a folder")
-    };
-    folder
+    id_of!(Folder, created(w, new_folder(kind, name)))
 }
 
 fn switch(set: &SetId, entry: impl Into<Entry>, on: bool) -> Mutation {
@@ -445,12 +430,8 @@ fn a_set_holds_only_skills_and_mcp_servers_that_exist() {
         page: None,
         code: None,
     };
-    let Created::Code(file) = created(&mut w, add) else {
-        panic!("a file")
-    };
-    let Created::Page(rules) = created(&mut w, Mutation::NewInstruction { id: None }) else {
-        panic!("an instruction")
-    };
+    let file = id_of!(Code, created(&mut w, add));
+    let rules = id_of!(Page, created(&mut w, Mutation::NewInstruction { id: None }));
     let unknown = PageId::parse(&"0".repeat(32)).unwrap();
     for (entry, error) in [
         (Entry::from(&file), Error::WrongKind),
@@ -875,11 +856,7 @@ fn a_take_over_with_more_sets_than_fit_is_refused_before_anything_is_written() {
         sets,
         ..TakenSets::default()
     };
-    let request = Request {
-        actor: owner(),
-        origin: Origin::Ui,
-        mutation: take_over_with("github", sets),
-    };
+    let request = request_by(&owner(), Origin::Ui, take_over_with("github", sets));
     let text = "A Workspace has at most 64 capability sets; this take-over brings 2 too many. \
                 Nothing was taken over.";
     assert_eq!(w.apply(request), Err(Error::Refused(text.into())));
@@ -910,12 +887,7 @@ fn an_agent_changes_no_set() {
         new_folder(FolderKind::Skill, "Mine"),
         Mutation::StartCapabilities,
     ] {
-        let request = Request {
-            actor: editor.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        assert_eq!(w.apply(request), Err(Error::NotAllowed));
+        assert_eq!(apply_as(&mut w, &editor, mutation), Err(Error::NotAllowed));
     }
 }
 

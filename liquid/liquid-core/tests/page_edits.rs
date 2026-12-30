@@ -4,9 +4,9 @@ use automerge::AutoCommit;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    ActionId, Actor, Allows, BlockKind, Cell, Document, Error, FieldKind, Found, Grant,
-    MarkdownFile, MemoryStore, Mutation, PageId, Paragraph, PassageError, Permission, ProposalId,
-    SectionEdit, Sensitive, Store, Target, Template, TextMark, TextStyle, Write,
+    ActionId, Actor, BlockKind, Cell, Document, Error, FieldKind, Found, MarkdownFile, MemoryStore,
+    Mutation, PageId, Paragraph, PassageError, Permission, ProposalId, SectionEdit, Sensitive,
+    Store, Target, Template, TextMark, TextStyle, Write,
 };
 use serde_json::{Value, json};
 
@@ -51,9 +51,7 @@ impl Desk {
             files,
             images: Vec::new(),
         };
-        let liquid_core::Created::Page(page) = created(&mut w, import) else {
-            panic!("a Page")
-        };
+        let page = id_of!(Page, created(&mut w, import));
         let agent = scribe(&mut w, role);
         Self { w, page, agent }
     }
@@ -97,8 +95,7 @@ impl Desk {
                 .filter(|(_, unit)| *unit == sign as u16)
                 .map(|(at, _)| at);
             for at in places.collect::<Vec<usize>>() {
-                let gone = splice(&self.page, &block, at, 1, "");
-                apply(&mut self.w, gone).unwrap();
+                apply(&mut self.w, splice(&self.page, &block, at, 1, "")).unwrap();
                 let formula = formula.to_owned();
                 self.edits(&block, vec![SectionEdit::Value { at, formula }]);
             }
@@ -122,8 +119,7 @@ impl Desk {
                 let text = paragraph.text();
                 if let Some(found) = text.find(before) {
                     let place = at + 1 + text[..found].encode_utf16().count();
-                    let edit = splice(&self.page, &block, place, 0, typed);
-                    apply(&mut self.w, edit).unwrap();
+                    apply(&mut self.w, splice(&self.page, &block, place, 0, typed)).unwrap();
                     return;
                 }
                 at += 1 + text.encode_utf16().count();
@@ -304,21 +300,13 @@ fn payroll_in(text: &str, role_reads_it: bool) -> (Desk, impl Fn(&mut Desk, f64)
     let secrets = area(&mut desk.w, "Secrets");
     let table = table_in_area(&mut desk.w, &secrets, "Pay");
     let amount = field(&mut desk.w, &table, "Amount", FieldKind::Number);
-    let paid = row(&mut desk.w, &table);
-    set_cell(&mut desk.w, &table, &paid, &amount, Cell::Number(4711.));
+    let paid = filled_row(&mut desk.w, &table, &amount, Cell::Number(4711.));
     let formula = format!("SUM({{{table}.{amount}}})");
     desk.calculates('@', &formula);
     desk.calculates('%', &format!("{formula} * 1"));
     let areas = desk.w.areas().unwrap().into_iter();
     let areas = areas.filter(|area| role_reads_it || area.id != secrets);
-    let grants = areas.map(|area| Grant {
-        target: Target::Area(area.id),
-        allows: Allows {
-            read: true,
-            apply: true,
-            ..Allows::default()
-        },
-    });
+    let grants = areas.map(|area| grant(Target::Area(area.id), EDIT));
     let narrow = role(&mut desk.w, grants.collect(), Sensitive::ALL.into());
     allow_role(&mut desk.w, narrow);
     let pay = move |desk: &mut Desk, euros| {
@@ -436,13 +424,7 @@ fn text_below_a_new_block_is_still_found_and_calculated() {
 #[test]
 fn lines_after_a_new_block_keep_their_style_beside_an_empty_paragraph() {
     let mut desk = Desk::new("", Template::CanEdit);
-    let text = Mutation::AddSection {
-        page: desk.page.clone(),
-        after: None,
-        text: "One\n\nTwo".into(),
-        id: None,
-    };
-    apply(&mut desk.w, text).unwrap();
+    apply(&mut desk.w, new_section(&desk.page, "One\n\nTwo")).unwrap();
     let (version, before) = desk.read();
     let new = "One\n\n```\nls\n```\n\n## More\n\n- [ ] Also";
     desk.edit(&version, &[("One", new)]).unwrap();
@@ -843,11 +825,7 @@ fn the_address_of_a_value_in_a_link_a_title_or_a_cell_never_makes_a_value() {
         end: at + 3,
         mark,
     };
-    let typed = SectionEdit::Splice {
-        at: at + 9,
-        delete: 0,
-        insert: format!(" {total}"),
-    };
+    let typed = letters(at + 9, 0, &format!(" {total}"));
     desk.edits(&block, vec![marked, typed]);
     let title = format!("Plan {total}");
     apply(
@@ -860,14 +838,7 @@ fn the_address_of_a_value_in_a_link_a_title_or_a_cell_never_makes_a_value() {
     .unwrap();
     let (costs, _) = table(&mut desk.w, &page, "Costs");
     let note = field(&mut desk.w, &costs, "Note", FieldKind::Text);
-    let first = row(&mut desk.w, &costs);
-    set_cell(
-        &mut desk.w,
-        &costs,
-        &first,
-        &note,
-        Cell::Text(total.clone()),
-    );
+    filled_row(&mut desk.w, &costs, &note, Cell::Text(total.clone()));
     let (version, read) = desk.read();
     assert_eq!(formulas(&mut desk).len(), 1);
     let line = read.lines().find(|line| line.starts_with("See")).unwrap();

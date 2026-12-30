@@ -12,8 +12,7 @@ struct Proposed {
 
 fn proposed() -> Proposed {
     let owner = Actor::Person(PersonId::new("benni"));
-    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (area, _) = new_page(&mut workspace);
+    let (mut workspace, area, _) = started::<Flaky>();
     let page = page_in(&mut workspace, &area, "Photos");
     let setup = RoleSetup {
         name: "Suggests".into(),
@@ -27,9 +26,8 @@ fn proposed() -> Proposed {
         }],
         sensitive: Vec::new(),
     };
-    let Created::Role(role) = created(&mut workspace, Mutation::CreateRole { setup }) else {
-        panic!("a Role")
-    };
+    let create = Mutation::CreateRole { setup };
+    let role = id_of!(Role, created(&mut workspace, create));
     let suggests = Mutation::SetAgentRole {
         agent: AgentProfileId::new("scribe"),
         role: role.clone(),
@@ -47,11 +45,7 @@ fn proposed() -> Proposed {
         media_type: "image/png".into(),
         attachment: photo.clone(),
     };
-    let add = Request {
-        actor: scribe,
-        origin: Origin::Cli,
-        mutation: add,
-    };
+    let add = request_by(&scribe, Origin::Cli, add);
     workspace.apply(add).unwrap();
     let proposal = workspace.proposals().unwrap()[0].id.clone();
     Proposed {

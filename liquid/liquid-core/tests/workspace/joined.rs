@@ -1,8 +1,8 @@
 use liquid_core::{
     Action, Actor, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind, FieldTotal, Filter,
     Grant, JoinedColumn, JoinedRow, JoinedRows, JoinedTables, Layout, Match, Mutation, OptionId,
-    Origin, PageId, Permission, Place, Request, RowId, RowQuery, Sensitive, Sort, TabSetup, Target,
-    Total, ViewId,
+    Origin, PageId, Permission, Place, RowId, RowQuery, Sensitive, Sort, TabSetup, Target, Total,
+    ViewId,
 };
 use serde_json::{Value, json};
 
@@ -46,8 +46,7 @@ fn sheet(
     values: &[&str],
     rows: &[(&str, Option<usize>, Option<f64>)],
 ) -> Sheet {
-    let id = table_in_area(w, area, name);
-    let title = w.database(&id).unwrap().unwrap().fields[0].id.clone();
+    let (id, title) = titled_table(w, area, name);
     let status = field(w, &id, fields[0], FieldKind::Select);
     let cost = field(w, &id, fields[1], FieldKind::Number);
     let values: Vec<OptionId> = values
@@ -76,8 +75,7 @@ impl Sheet {
         value: Option<usize>,
         cost: Option<f64>,
     ) {
-        let added = row(w, &self.id);
-        set_cell(w, &self.id, &added, &self.title, Cell::Text(name.into()));
+        let added = filled_row(w, &self.id, &self.title, Cell::Text(name.into()));
         if let Some(value) = value {
             let value = Cell::Select(self.values[value].clone());
             set_cell(w, &self.id, &added, &self.status, value);
@@ -106,10 +104,7 @@ fn everything(w: &mut Workspace, page: &PageId, table: &BlockId) -> ViewId {
 fn read_only(areas: &[&AreaId]) -> Vec<Grant> {
     areas
         .iter()
-        .map(|area| Grant {
-            target: Target::Area((*area).clone()),
-            allows: READ,
-        })
+        .map(|area| grant(Target::Area((*area).clone()), READ))
         .collect()
 }
 
@@ -171,11 +166,7 @@ impl Desk {
     }
 
     pub(crate) fn choose(&mut self, tables: &[BlockId]) {
-        let choose = Mutation::SetViewTables {
-            page: self.page.clone(),
-            view: self.view.clone(),
-            tables: tables.to_vec(),
-        };
+        let choose = view_tables(&self.page, &self.view, tables.to_vec());
         apply(&mut self.w, choose).unwrap();
     }
 
@@ -192,10 +183,7 @@ impl Desk {
     pub(crate) fn scribe(&mut self, areas: &[&AreaId]) -> (Actor, Permission) {
         let mut grants = read_only(areas);
         let home = self.home();
-        grants.push(Grant {
-            target: Target::Area(home),
-            allows: EDIT,
-        });
+        grants.push(grant(Target::Area(home), EDIT));
         let role = role(&mut self.w, grants, Sensitive::ALL.into());
         allow_role(&mut self.w, role.clone());
         let actor = self
@@ -334,10 +322,7 @@ fn everything_read(desk: &mut Desk, actor: &Actor, reader: &Permission) -> Strin
     shown += &format!("{:#?}\n", desk.rows(reader, &summed));
     for column in &columns {
         let sorted = RowQuery {
-            sorts: vec![Sort {
-                field: column.field.id.clone(),
-                descending: true,
-            }],
+            sorts: vec![sorted_by(&column.field.id, true)],
             ..all()
         };
         shown += &format!("{:#?}\n", desk.rows(reader, &sorted));
@@ -406,19 +391,12 @@ fn keeps_requests_closed(mut desk: Desk) {
         Cell::Text("login".into()),
     );
     for change in [
-        Mutation::RenameField {
-            block: requests.clone(),
-            field: cost,
-            name: "Money".into(),
-        },
+        rename_field(&requests, &cost, "Money"),
         Mutation::RenameDatabase {
             block: requests.clone(),
             name: "Tickets".into(),
         },
-        Mutation::RemoveRow {
-            block: requests,
-            row,
-        },
+        row_removal(&requests, &row),
     ] {
         apply(&mut desk.w, change).unwrap();
     }
@@ -516,10 +494,7 @@ fn a_view_on_a_rows_page_changes_no_table_its_writer_may_only_read() {
     let (tickets, login) = (desk.tickets.id.clone(), desk.tickets.rows[0].clone());
     desk.on_row_page(&tickets, &login);
     let (product, support) = (desk.product.clone(), desk.support.clone());
-    let write = |area: &AreaId| Grant {
-        target: Target::Area(area.clone()),
-        allows: EDIT,
-    };
+    let write = |area: &AreaId| grant(Target::Area(area.clone()), EDIT);
     let mut grants = read_only(&[&support]);
     grants.push(write(&product));
     let role = role(&mut desk.w, grants, vec![]);
@@ -538,11 +513,7 @@ fn a_view_on_a_rows_page_changes_no_table_its_writer_may_only_read() {
             place: Place::Last,
             cells: vec![],
         };
-        desk.w.apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            mutation,
-        })
+        desk.w.apply(request_by(&actor, Origin::Ui, mutation))
     };
     assert!(matches!(
         add(desk.requests.id.clone()),
@@ -558,8 +529,7 @@ fn a_withheld_field_filters_sorts_and_groups_without_telling_its_value() {
     let secrets = area(&mut desk.w, "Secrets");
     let vault = table_in_area(&mut desk.w, &secrets, "Vault");
     let amount = field(&mut desk.w, &vault, "Amount", FieldKind::Number);
-    let held = row(&mut desk.w, &vault);
-    set_cell(&mut desk.w, &vault, &held, &amount, Cell::Number(7700.25));
+    filled_row(&mut desk.w, &vault, &amount, Cell::Number(7700.25));
     for (table, formula) in [
         (
             desk.tickets.id.clone(),
@@ -568,28 +538,14 @@ fn a_withheld_field_filters_sorts_and_groups_without_telling_its_value() {
         (desk.requests.id.clone(), "1+1".to_owned()),
     ] {
         let score = field(&mut desk.w, &table, "Score", FieldKind::Formula);
-        let set = Mutation::SetFieldFormula {
-            block: table,
-            field: score,
-            formula,
-        };
-        apply(&mut desk.w, set).unwrap();
+        apply(&mut desk.w, formula_change(&table, &score, &formula)).unwrap();
     }
     let (_, reader) = desk.scribe(&[&product, &support]);
     let score = desk.column("Score").field.id;
     let query = |sorts: bool, matches: Option<Match>| RowQuery {
-        sorts: sorts
-            .then(|| Sort {
-                field: score.clone(),
-                descending: true,
-            })
-            .into_iter()
-            .collect(),
+        sorts: sorts.then(|| sorted_by(&score, true)).into_iter().collect(),
         filters: matches
-            .map(|matches| Filter {
-                field: score.clone(),
-                matches,
-            })
+            .map(|matches| filter(&score, matches))
             .into_iter()
             .collect(),
         totals: vec![FieldTotal {
@@ -635,16 +591,8 @@ fn an_agent_neither_adds_nor_drops_a_table_it_may_not_read() {
     let (product, support) = (desk.product.clone(), desk.support.clone());
     let (actor, _) = desk.scribe(&[&product]);
     let choose = |desk: &mut Desk, tables: Vec<BlockId>| {
-        let mutation = Mutation::SetViewTables {
-            page: desk.page.clone(),
-            view: desk.view.clone(),
-            tables,
-        };
-        desk.w.apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            mutation,
-        })
+        let mutation = view_tables(&desk.page, &desk.view, tables);
+        desk.w.apply(request_by(&actor, Origin::Ui, mutation))
     };
     let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
     let dropped = choose(&mut desk, vec![tickets.clone()]);
@@ -653,10 +601,7 @@ fn an_agent_neither_adds_nor_drops_a_table_it_may_not_read() {
     let added = choose(&mut desk, vec![tickets.clone(), requests.clone()]);
     assert!(matches!(added, Err(Error::Denied { ref table, .. }) if table.is_empty()));
     let mut grants = read_only(&[&product, &support]);
-    grants.push(Grant {
-        target: Target::Area(desk_home(&mut desk.w)),
-        allows: EDIT,
-    });
+    grants.push(grant(Target::Area(desk_home(&mut desk.w)), EDIT));
     let role = role(&mut desk.w, grants, vec![]);
     allow_role(&mut desk.w, role);
     choose(&mut desk, vec![tickets, requests]).unwrap();
@@ -779,10 +724,7 @@ fn a_choice_of_tables_tells_what_it_joins_before_it_is_saved() {
 fn rows_of_all_tables_filter_sort_search_and_total_as_one() {
     let mut desk = Desk::new();
     let (cost, table) = (desk.column("Cost").field.id, desk.column("Table").field.id);
-    let by_cost = |descending| Sort {
-        field: cost.clone(),
-        descending,
-    };
+    let by_cost = |descending| sorted_by(&cost, descending);
     let query = RowQuery {
         sorts: vec![by_cost(false)],
         ..all()
@@ -831,23 +773,14 @@ fn rows_of_all_tables_filter_sort_search_and_total_as_one() {
     assert_eq!(desk.names(&search), ["Refund"]);
     let requests = OptionId::parse(desk.requests.id.as_str()).unwrap();
     let only = RowQuery {
-        filters: vec![Filter {
-            field: table.clone(),
-            matches: Match::Is(Cell::Select(requests)),
-        }],
+        filters: vec![filter(&table, Match::Is(Cell::Select(requests)))],
         ..all()
     };
     assert_eq!(desk.names(&only), ["Printer jams", "Refund"]);
     let customer = desk.column("Customer").field.id;
     let missing = RowQuery {
-        filters: vec![Filter {
-            field: customer.clone(),
-            matches: Match::Empty,
-        }],
-        sorts: vec![Sort {
-            field: customer,
-            descending: true,
-        }],
+        filters: vec![filter(&customer, Match::Empty)],
+        sorts: vec![sorted_by(&customer, true)],
         ..all()
     };
     assert_eq!(desk.names(&missing).len(), 4);
@@ -878,14 +811,7 @@ fn numbered(desk: &mut Desk) -> FieldId {
         (desk.requests.id.clone(), "REQ"),
     ];
     for (block, prefix) in known {
-        let add = Mutation::AddIdField {
-            block,
-            place: Place::First,
-            name: "ID".into(),
-            prefix: prefix.into(),
-            numbers: None,
-        };
-        apply(&mut desk.w, add).unwrap();
+        apply(&mut desk.w, id_field(&block, prefix)).unwrap();
     }
     let column = desk.column("ID");
     assert_eq!(
@@ -897,10 +823,7 @@ fn numbered(desk: &mut Desk) -> FieldId {
 
 fn by_id(id: &FieldId, matches: Match) -> RowQuery {
     RowQuery {
-        filters: vec![Filter {
-            field: id.clone(),
-            matches,
-        }],
+        filters: vec![filter(id, matches)],
         ..all()
     }
 }
@@ -1122,12 +1045,7 @@ fn a_formula_joins_a_field_only_when_every_answer_of_it_is_of_that_kind() {
         ("IF(FALSE, 42)", false),
         ("IF(FALSE, \"none\")", false),
     ] {
-        let set = Mutation::SetFieldFormula {
-            block: ideas.clone(),
-            field: cost.clone(),
-            formula: formula.into(),
-        };
-        apply(&mut desk.w, set).unwrap();
+        apply(&mut desk.w, formula_change(&ideas, &cost, formula)).unwrap();
         let column = desk.column("Cost");
         assert_eq!(column.members.len() == 2, joins, "{formula}");
     }

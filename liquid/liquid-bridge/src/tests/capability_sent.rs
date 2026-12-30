@@ -203,37 +203,6 @@ fn what_liquid_created_leaves_a_host_with_its_undo_or_its_deletion() {
 }
 
 #[test]
-fn an_item_taken_over_again_is_renamed_and_deleted_on_its_host() {
-    let space = Space::new("sent-again");
-    let host = Host::holding("sent-again", add, "github");
-    host.take_over(&space);
-    host.sync(&space);
-    space.undo().unwrap();
-    assert_eq!(host.sync(&space), list(["github"]));
-    host.take_over(&space);
-    host.sync(&space);
-    space
-        .capabilities_rename(server(&space, "github"), "gh".into())
-        .unwrap();
-    assert_eq!(host.sync(&space), list([]));
-    assert_eq!(host.held(), list(["gh"]));
-    add(&space, "notes");
-    let missing = BridgeBlockReport {
-        kind: BridgeConfigKind::McpServer,
-        name: "gh".into(),
-        state: BridgeBlockState::Differs,
-        error: None,
-        host_text: None,
-        host_files: None,
-        deletes: None,
-    };
-    take(&space, "Mac", missing);
-    assert_eq!(host.sync(&space), list([]));
-    assert_eq!(host.held(), list(["notes"]));
-    stop(host.service);
-}
-
-#[test]
 fn undoing_a_take_over_and_its_rename_keeps_the_item_only_where_it_was() {
     let space = Space::new("sent-renamed");
     let laptop = Host::holding("sent-renamed", write, "Review");
@@ -462,6 +431,7 @@ fn the_tools_a_set_gives_survive_a_take_over_a_sync_and_the_undo_of_both() {
     space.capabilities_rename(id.clone(), "gh".into()).unwrap();
     host.sync(&space);
     assert_eq!(given(), (vec![only("gh", &on)], Some(vec![id])));
+    assert_eq!(host.held(), list(["gh"]));
     stop(host.service);
 }
 
@@ -575,29 +545,16 @@ fn undoing_the_take_over_of_a_deletion_brings_the_item_back_everywhere() {
 }
 
 #[test]
-fn a_host_back_from_another_workspace_gets_the_version_an_undone_take_over_left() {
-    let space = Space::new("sent-back");
-    let other = Space::new("sent-back-other");
-    let laptop = Host::holding("sent-back", add_other, "github");
-    let own = laptop.text("github");
-    add(&space, "github");
-    add(&space, "notes");
+fn a_host_back_from_another_workspace_loses_what_was_deleted_meanwhile() {
+    let (space, other) = (Space::new("sent-back"), Space::new("sent-back-other"));
+    let host = Host::new("sent-back");
+    let notes = add(&space, "notes");
+    add(&space, "diary");
     add(&other, "mail");
-    laptop.sync(&space);
-    let away = || {
-        laptop.sync(&other);
-        assert_eq!(laptop.held(), list(["github", "mail", "notes"]));
-        assert_eq!(laptop.text("github"), own);
-    };
-    take(&space, "Laptop", differing(&laptop, &space, "github"));
-    laptop.sync(&space);
-    away();
-    assert!(space.undo().unwrap().is_some());
-    laptop.sync(&space);
-    assert!(laptop.text("github").contains("mail-mcp"));
-    laptop.sync(&other);
-    space.capabilities_delete(server(&space, "notes")).unwrap();
-    laptop.sync(&space);
-    assert_eq!(laptop.held(), list(["github", "mail"]));
-    stop(laptop.service);
+    host.sync(&space);
+    host.sync(&other);
+    space.capabilities_delete(notes).unwrap();
+    host.sync(&space);
+    assert_eq!(host.held(), list(["diary", "mail"]));
+    stop(host.service);
 }

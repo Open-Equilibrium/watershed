@@ -1,6 +1,7 @@
 use std::slice::from_ref;
 
-use super::{Flaky, add_text, apply, created, new_page, new_table, row_query};
+use super::changes::{cell_change, create_page, new_field, new_row, remove_view};
+use super::{Flaky, add_text, apply, created, new_page, new_table, row_query, started};
 use crate::{
     Actor, AgentProfileId, Allows, AreaId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
     Created, Document, Error, FieldKind, Grant, Mutation, PageId, PersonId, Place, Purge,
@@ -17,24 +18,12 @@ fn unreadable<T>() -> Result<T, Error> {
 
 fn work(w: &mut Workspace<Flaky>) -> AreaId {
     let name = "Work".into();
-    let Created::Area(area) = created(w, Mutation::CreateArea { id: None, name }) else {
-        panic!("an Area")
-    };
-    area
+    id_of!(Area, created(w, Mutation::CreateArea { id: None, name }))
 }
 
 fn page_in(w: &mut Workspace<Flaky>, area: &AreaId, title: &str) -> PageId {
-    let create = Mutation::CreatePage {
-        table: None,
-        id: None,
-        area: area.clone(),
-        parent: None,
-        title: title.into(),
-    };
-    let Created::Page(page) = created(w, create) else {
-        panic!("a Page")
-    };
-    page
+    let create = create_page(area, None, title);
+    id_of!(Page, created(w, create))
 }
 
 fn without(w: Workspace<Flaky>, area: &AreaId) -> Workspace<Flaky> {
@@ -110,40 +99,15 @@ fn many_steps(w: &mut Workspace<Flaky>, area: &AreaId) -> usize {
         tabs: Vec::new(),
     };
     apply(w, add).unwrap();
-    let field = Mutation::AddField {
-        block: table.clone(),
-        place: Place::Last,
-        name: "Note".into(),
-        kind: FieldKind::Text,
-    };
-    let Created::Field(field) = created(w, field) else {
-        panic!("a field")
-    };
-    let row = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: vec![(field.clone(), Cell::Text("Sails".into()))],
-    };
-    let Created::Row(row) = created(w, row) else {
-        panic!("a row")
-    };
+    let add = new_field(&table, "Note", FieldKind::Text);
+    let field = id_of!(Field, created(w, add));
+    let row = new_row(&table, vec![(field.clone(), Cell::Text("Sails".into()))]);
+    let row = id_of!(Row, created(w, row));
     let within = w.row_page(&table, &row).unwrap();
     add_text(w, &within, None, "Two of them");
-    let set = Mutation::SetCell {
-        block: table.clone(),
-        row,
-        field,
-        value: Cell::Text("Ropes".into()),
-    };
+    let set = cell_change(&table, &row, &field, Cell::Text("Ropes".into()));
     apply(w, set).unwrap();
-    apply(
-        w,
-        Mutation::RemoveView {
-            page: page.clone(),
-            view,
-        },
-    )
-    .unwrap();
+    apply(w, remove_view(&page, &view)).unwrap();
     let file = Mutation::AddSource {
         area: area.clone(),
         parent: Some(page.clone()),
@@ -160,8 +124,7 @@ fn many_steps(w: &mut Workspace<Flaky>, area: &AreaId) -> usize {
 
 #[test]
 fn undo_and_redo_work_beside_an_area_that_cannot_be_read() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, _) = new_page(&mut w);
+    let (mut w, broken, _) = started::<Flaky>();
     apply(&mut w, repository(&broken)).unwrap();
     let area = work(&mut w);
     let steps = many_steps(&mut w, &area);
@@ -304,8 +267,7 @@ fn grants(w: &mut Workspace<Flaky>) -> usize {
 
 #[test]
 fn an_undo_brings_back_no_right_whose_area_cannot_be_read() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (broken, lisbon) = new_page(&mut w);
+    let (mut w, broken, lisbon) = started::<Flaky>();
     let area = work(&mut w);
     let plan = page_in(&mut w, &area, "Plan");
     let role = |w: &mut Workspace<Flaky>, page: &PageId| {
@@ -317,10 +279,7 @@ fn an_undo_brings_back_no_right_whose_area_cannot_be_read() {
             }],
             sensitive: Vec::new(),
         };
-        let Created::Role(role) = created(w, Mutation::CreateRole { setup }) else {
-            panic!("a role")
-        };
-        role
+        id_of!(Role, created(w, Mutation::CreateRole { setup }))
     };
     let [beside, within] = [&plan, &lisbon].map(|page| role(&mut w, page));
     let mut w = without(w, &broken);

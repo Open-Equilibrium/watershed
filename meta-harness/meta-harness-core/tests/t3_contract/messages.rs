@@ -23,9 +23,8 @@ fn stored_under(home: &Path, file: &str) -> bool {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_keeps_its_attachments_comments_and_threads() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
+    let (_dir, ref repo, ref home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
     let attachment = host
         .upload_attachment(AttachmentKind::Image, "pixel.png", "image/png", PIXEL)
         .await
@@ -33,7 +32,7 @@ async fn a_message_keeps_its_attachments_comments_and_threads() {
     assert_eq!(attachment.kind, AttachmentKind::Image);
     assert_eq!(attachment.size_bytes, PIXEL.len() as u64);
     assert!(
-        stored_under(&home, &format!("{}.png", attachment.id)),
+        stored_under(home, &format!("{}.png", attachment.id)),
         "T3 keeps the upload in its attachment store"
     );
 
@@ -49,9 +48,9 @@ async fn a_message_keeps_its_attachments_comments_and_threads() {
     for id in [attachment.id.as_str(), own] {
         host.discard_attachment(id).await.unwrap();
     }
-    assert!(!stored_under(&home, &format!("{}.png", attachment.id)));
+    assert!(!stored_under(home, &format!("{}.png", attachment.id)));
     assert!(
-        stored_under(&home, &format!("{own}.png")),
+        stored_under(home, &format!("{own}.png")),
         "the thread keeps its own copy of a discarded upload"
     );
     let comment = ReviewComment {

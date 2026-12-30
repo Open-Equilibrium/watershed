@@ -44,14 +44,9 @@ async fn disconnect(home: &Path, root: &Path, thread: &str, change: Change) -> o
 
 #[tokio::test(flavor = "multi_thread")]
 async fn deletion_finishes_local_bookkeeping() {
-    let (_dir, repo, home) = fixture();
-    let (_service, host) = start_service(&home).await;
+    let (_dir, repo, home, _service, host) = served_repo().await;
     let project = host.project(&repo).await.unwrap();
-    let owned = project
-        .start(start("append one", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&owned, completed(1)).await;
+    let owned = ran_with_full_access(&project, "append one", worktree()).await;
     let listed = project.threads().await.unwrap();
     let item = listed.iter().find(|t| t.id == owned.id()).unwrap();
     let folder = item.worktree.as_ref().unwrap();

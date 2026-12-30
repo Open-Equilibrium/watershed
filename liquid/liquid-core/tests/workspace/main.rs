@@ -26,7 +26,7 @@ mod undo_steps;
 
 use crate::common;
 use common::*;
-use liquid_core::{BlockKind, Entry, EntryQuery, PageId};
+use liquid_core::{BlockKind, Entry, PageId};
 
 fn kinds(workspace: &mut Workspace, page: &PageId) -> Vec<BlockKind> {
     workspace
@@ -38,17 +38,5 @@ fn kinds(workspace: &mut Workspace, page: &PageId) -> Vec<BlockKind> {
 }
 
 fn entries(workspace: &mut Workspace) -> Vec<Entry> {
-    workspace
-        .entries(&EntryQuery {
-            page: None,
-            actor: None,
-            origin: None,
-            before: None,
-            block: None,
-            agents: false,
-            to_review: false,
-            limit: 100,
-        })
-        .unwrap()
-        .entries
+    workspace.entries(&newest(100)).unwrap().entries
 }

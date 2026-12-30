@@ -2,16 +2,14 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AgentsAgreed, AgentsAnswer, AgentsAsked, Answer, Asking, Assign, Assignee, AutomationId,
+    AgentsAgreed, AgentsAnswer, AgentsAsked, Answer, Asking, Assignee, AutomationId,
     AutomationSetup, BlockId,
     Cell::{self, *},
-    CellInput, Changed, Created, Decided, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove,
-    Fill, Found, MAX_FAILURES, ModelPick,
+    CellInput, Changed, Decided, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill,
+    Found, MAX_FAILURES,
     Mutation::*,
-    NewThread, Origin, OutsideState, Permission, Request, RowId, RowsDeed, RowsShown, SectionEdit,
-    StartFor, StartState,
-    Step::{self, Notify},
-    Task, Template, ThreadPermissions, Trigger, Unsure, Work,
+    Origin, OutsideState, Permission, RowId, RowsDeed, RowsShown, SectionEdit, StartFor,
+    StartState, Step, Task, Template, Trigger, Unsure, Work,
 };
 use serde_json::json;
 
@@ -26,58 +24,22 @@ struct Desk {
     row: RowId,
 }
 
-fn history() -> EntryQuery {
-    EntryQuery {
-        page: None,
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit: 100,
-    }
-}
-
 fn notify() -> Step {
-    Notify {
-        message: "New".into(),
-    }
+    common::notify("New")
 }
 
 fn assign() -> Step {
-    Step::Assign(Box::new(Assign {
-        host: "desk".into(),
-        host_name: "Mac".into(),
-        to: Assignee::Thread(Box::new(NewThread {
-            root: "/code/acme-api".into(),
-            project: "acme-api".into(),
-            model: ModelPick {
-                instance: "claude".into(),
-                model: "opus".into(),
-                options: Vec::new(),
-                toggles: Vec::new(),
-            },
-            permissions: ThreadPermissions::Supervised,
-            access: None,
-            ask_access: false,
-            together: false,
-        })),
-        task: "Fix it.".into(),
-        field: None,
-    }))
+    common::assign("Mac", "Fix it.")
 }
 
 impl Desk {
     fn new() -> Self {
         let mut w = workspace();
         let area = area(&mut w, "Support");
-        let table = table_in_area(&mut w, &area, "Tickets");
-        let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let (table, name) = titled_table(&mut w, &area, "Tickets");
         let amount = field(&mut w, &table, "Amount", Kind::Number);
         let urgent = field(&mut w, &table, "Urgent", Kind::Checkbox);
-        let row = row(&mut w, &table);
-        set_cell(&mut w, &table, &row, &name, Text("Mine".into()));
+        let row = filled_row(&mut w, &table, &name, Text("Mine".into()));
         Self {
             w,
             table,
@@ -89,26 +51,15 @@ impl Desk {
     }
 
     fn setup(&self, steps: Vec<Step>, outside: bool) -> Box<AutomationSetup> {
-        Box::new(AutomationSetup {
-            name: "Triage".into(),
-            trigger: Some(Trigger::RowAdded(self.table.clone())),
-            conditions: Vec::new(),
-            steps: steps.into_iter().map(Into::into).collect(),
-            outside,
-        })
+        let mut setup = rule("Triage", Trigger::RowAdded(self.table.clone()), steps);
+        setup.outside = outside;
+        setup
     }
 
     fn automation(&mut self, steps: Vec<Step>, outside: bool) -> AutomationId {
         let setup = self.setup(steps, outside);
-        let made = created(&mut self.w, CreateAutomation { setup });
-        let Created::Automation(automation) = made else {
-            panic!("an Automation")
-        };
-        let on = SetAutomationOn {
-            automation: automation.clone(),
-            on: true,
-        };
-        let switched = apply(&mut self.w, on);
+        let automation = automate(&mut self.w, setup);
+        let switched = apply(&mut self.w, switch_on(&automation));
         assert!(matches!(switched, Ok(_) | Err(Error::NoChange)));
         automation
     }
@@ -201,30 +152,11 @@ fn no_way_of_reading_shows_the_text_of_a_row_that_was_not_let_through() {
     let mut d = Desk::new();
     let area = area(&mut d.w, "Other");
     let page = page(&mut d.w, &area, "Desk");
-    let view = AddTableView {
-        page: page.clone(),
-        after: None,
-        table: d.table.clone(),
-        tabs: Vec::new(),
-        title: String::new(),
-    };
-    apply(&mut d.w, view).unwrap();
-    let copy = DuplicateTable {
-        page: page.clone(),
-        after: None,
-        table: d.table.clone(),
-        name: "Copy".into(),
-        tabs: Vec::new(),
-        id: None,
-    };
+    apply(&mut d.w, show_table(&page, &d.table)).unwrap();
+    let copy = duplicate_table(&page, &d.table, "Copy");
     let linker = table_in_area(&mut d.w, &area, "Customers");
     let link = field(&mut d.w, &linker, "Tickets", Kind::Link);
-    let to = SetFieldLink {
-        block: linker.clone(),
-        field: link.clone(),
-        table: Some(d.table.clone()),
-    };
-    apply(&mut d.w, to).unwrap();
+    set_field_link(&mut d.w, &linker, &link, &d.table);
     let linking = row(&mut d.w, &linker);
     let agent = scribe(&mut d.w, Template::CanManage);
 
@@ -241,7 +173,7 @@ fn no_way_of_reading_shows_the_text_of_a_row_that_was_not_let_through() {
             d.put(&received, OutsideState::Held).unwrap();
         }
         apply(&mut d.w, copy.clone()).unwrap();
-        let entries = d.w.entries(&history()).unwrap().entries;
+        let entries = d.w.entries(&newest(100)).unwrap().entries;
         let actions: Vec<_> = entries.iter().map(|entry| entry.actions.clone()).collect();
         let changes: Vec<_> = (actions.iter())
             .map(|actions| d.w.changes(actions).unwrap())
@@ -299,17 +231,13 @@ fn only_a_person_or_a_clean_check_lets_a_row_through() {
         OutsideState::Passed,
         OutsideState::Held,
     ] {
-        let request = Request {
-            actor: agent.clone(),
-            origin: Origin::Cli,
-            mutation: SetOutsideRow {
-                block: d.table.clone(),
-                row: received.clone(),
-                state,
-                left_out: Vec::new(),
-            },
+        let mutation = SetOutsideRow {
+            block: d.table.clone(),
+            row: received.clone(),
+            state,
+            left_out: Vec::new(),
         };
-        assert_eq!(d.w.apply(request), Err(Error::NotAllowed));
+        assert_eq!(apply_as(&mut d.w, &agent, mutation), Err(Error::NotAllowed));
     }
     assert!(d.w.proposals().unwrap().is_empty());
     assert!(d.shown(&received).is_empty());
@@ -321,7 +249,7 @@ fn only_a_person_or_a_clean_check_lets_a_row_through() {
     for (row, told) in [(received, true), (d.row.clone(), false)] {
         let query = EntryQuery {
             page: Some(d.w.row_page(&d.table, &row).unwrap()),
-            ..history()
+            ..newest(100)
         };
         let entries = d.w.entries(&query).unwrap().entries;
         let mut told_there = entries.iter().map(|entry| &entry.actions);
@@ -340,12 +268,7 @@ fn an_automation_starts_from_its_first_step_once_the_row_is_let_through() {
     d.automation(vec![notify()], false);
     let received = d.receive();
     d.put(&received, OutsideState::Held).unwrap();
-    let set = SetCell {
-        block: d.table.clone(),
-        row: received.clone(),
-        field: d.amount.clone(),
-        value: Number(3.),
-    };
+    let set = cell_change(&d.table, &received, &d.amount, Number(3.));
     assert!(apply(&mut d.w, set).unwrap().ran.is_empty());
     let applied = d.put(&received, OutsideState::LetThrough).unwrap();
     assert_eq!(applied.ran[0].notices, ["New"]);
@@ -429,18 +352,8 @@ fn a_row_from_outside_never_shares_a_thread() {
         let button = field(&mut d.w, &d.table, "Triage", Kind::Button);
         let mut setup = d.setup(vec![d.fill(), together], allowed);
         setup.trigger = Some(Trigger::Clicked(d.table.clone(), button.clone()));
-        let made = created(&mut d.w, CreateAutomation { setup });
-        let Created::Automation(automation) = made else {
-            panic!("an Automation")
-        };
-        apply(
-            &mut d.w,
-            SetAutomationOn {
-                automation,
-                on: true,
-            },
-        )
-        .unwrap();
+        let automation = automate(&mut d.w, setup);
+        apply(&mut d.w, switch_on(&automation)).unwrap();
         press_rows(&mut d.w, &d.table, &rows, &button);
         for _ in &rows {
             d.fill_in();
@@ -550,23 +463,10 @@ fn a_row_the_model_cannot_check_waits_for_a_person_and_blocks_no_other() {
 #[test]
 fn letting_a_row_through_reports_only_the_fields_it_really_writes() {
     let mut d = Desk::new();
-    let setup = |field: &FieldId, message: &str, d: &Desk| {
-        Box::new(AutomationSetup {
-            name: "Watch".into(),
-            trigger: Some(Trigger::FieldChanged(d.table.clone(), field.clone())),
-            conditions: Vec::new(),
-            steps: vec![
-                Notify {
-                    message: message.into(),
-                }
-                .into(),
-            ],
-            outside: false,
-        })
-    };
     for (field, message) in [(d.amount.clone(), "Amount"), (d.name.clone(), "Name")] {
-        let setup = setup(&field, message, &d);
-        created(&mut d.w, CreateAutomation { setup });
+        let changed = Trigger::FieldChanged(d.table.clone(), field);
+        let told = common::notify(message);
+        automate(&mut d.w, rule("Watch", changed, vec![told]));
     }
     let received = d.receive();
     set_cell(&mut d.w, &d.table, &received, &d.amount, Number(3.));
@@ -577,22 +477,9 @@ fn letting_a_row_through_reports_only_the_fields_it_really_writes() {
 
 #[test]
 fn a_value_that_no_longer_fits_is_left_out_only_after_a_person_saw_it() {
-    let removed = |d: &Desk| RemoveField {
-        block: d.table.clone(),
-        field: d.amount.clone(),
-    };
-    let converted = |d: &Desk| SetFieldKind {
-        block: d.table.clone(),
-        field: d.amount.clone(),
-        kind: Kind::Checkbox,
-        several: false,
-    };
-    let taken = |d: &Desk, row: &RowId| SetCell {
-        block: d.table.clone(),
-        row: row.clone(),
-        field: d.amount.clone(),
-        value: Number(3.0),
-    };
+    let removed = |d: &Desk| remove_field(&d.table, &d.amount);
+    let converted = |d: &Desk| kind_change(&d.table, &d.amount, Kind::Checkbox);
+    let taken = |d: &Desk, row: &RowId| cell_change(&d.table, row, &d.amount, Number(3.0));
     for how in 0..3 {
         let mut d = Desk::new();
         let received = d.receive();
@@ -641,12 +528,7 @@ fn a_value_that_no_longer_fits_is_left_out_only_after_a_person_saw_it() {
 fn a_value_counts_a_row_from_outside_as_soon_as_it_is_there() {
     let mut d = Desk::new();
     let each = field(&mut d.w, &d.table, "Each", Kind::Formula);
-    let one = SetFieldFormula {
-        block: d.table.clone(),
-        field: each.clone(),
-        formula: "1".into(),
-    };
-    apply(&mut d.w, one).unwrap();
+    apply(&mut d.w, formula_change(&d.table, &each, "1")).unwrap();
     let area = area(&mut d.w, "Reports");
     let page = page(&mut d.w, &area, "Today");
     let block = section(&mut d.w, &page, None, "").0;
@@ -681,8 +563,7 @@ fn a_row_from_outside_that_gives_a_field_twice_is_refused() {
 fn where_a_row_came_from_travels_with_it() {
     let mut d = Desk::new();
     let area = area(&mut d.w, "Log");
-    let log = table_in_area(&mut d.w, &area, "Log");
-    let title = d.w.database(&log).unwrap().unwrap().fields[0].id.clone();
+    let (log, title) = titled_table(&mut d.w, &area, "Log");
     for cell in [
         CellInput::Trigger(d.name.clone()),
         CellInput::Value(Text("Ours".into())),
@@ -697,15 +578,7 @@ fn where_a_row_came_from_travels_with_it() {
     d.put(&received, OutsideState::LetThrough).unwrap();
     let page = page(&mut d.w, &area, "Copies");
     for (table, name) in [(&log, "Log copy"), (&d.table.clone(), "Tickets copy")] {
-        let copy = DuplicateTable {
-            page: page.clone(),
-            after: None,
-            table: table.clone(),
-            name: name.into(),
-            tabs: Vec::new(),
-            id: None,
-        };
-        apply(&mut d.w, copy).unwrap();
+        apply(&mut d.w, duplicate_table(&page, table, name)).unwrap();
     }
     let copies = ["Log copy", "Tickets copy"].map(|name| table_id(&mut d.w, name));
     for table in [&log, &copies[0], &copies[1]] {
@@ -757,14 +630,8 @@ fn a_row_from_outside_keeps_waiting_when_only_some_agents_start() {
     let button = field(&mut d.w, &d.table, "Assign", Kind::Button);
     let mut setup = d.setup(vec![assign()], false);
     setup.trigger = Some(Trigger::Clicked(d.table.clone(), button.clone()));
-    let Created::Automation(automation) = created(&mut d.w, CreateAutomation { setup }) else {
-        panic!("an Automation")
-    };
-    let on = SetAutomationOn {
-        automation,
-        on: true,
-    };
-    apply(&mut d.w, on).unwrap();
+    let automation = automate(&mut d.w, setup);
+    apply(&mut d.w, switch_on(&automation)).unwrap();
     let received = d.receive();
     d.put(&received, OutsideState::LetThrough).unwrap();
     let mut rows = vec![received.clone(), d.row.clone()];

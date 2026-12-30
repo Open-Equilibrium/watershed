@@ -16,8 +16,7 @@ fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
     let (table, _) = table(&mut w, &first, "Expenses");
     let amount = field(&mut w, &table, "Amount", FieldKind::Number);
     for value in [900.0, 384.5] {
-        let id = row(&mut w, &table);
-        set_cell(&mut w, &table, &id, &amount, Cell::Number(value));
+        filled_row(&mut w, &table, &amount, Cell::Number(value));
     }
     (w, first, other, table, amount)
 }
@@ -55,16 +54,7 @@ impl Report {
     }
 
     fn set(&self, w: &mut Workspace, id: &LineId, setup: LineSetup) {
-        apply(
-            w,
-            SetLine {
-                page: self.page.clone(),
-                block: self.block.clone(),
-                line: id.clone(),
-                setup,
-            },
-        )
-        .unwrap();
+        apply(w, line_change(&self.page, &self.block, id, setup)).unwrap();
     }
 
     fn add(&self, w: &mut Workspace, after: &LineId, line: LineSetup) -> Result<LineId, Error> {
@@ -139,8 +129,7 @@ fn subtotals_and_cross_page_references_follow_edits_and_report_cycles_and_delete
         lines[8].references,
         [Some("Total income".into()), Some("Total spending".into())]
     );
-    let extra = row(&mut w, &table);
-    set_cell(&mut w, &table, &extra, &amount, Cell::Number(15.5));
+    filled_row(&mut w, &table, &amount, Cell::Number(15.5));
     r.set(&mut w, &ids[3], line("Earned", "SUM(ABOVE)", Subtotal));
     let copy = Report::new(&mut w, &other);
     copy.set(
@@ -258,16 +247,7 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     set_cell(&mut w, &table, &id, &paid, Cell::Checkbox(true));
     let chart = chart_block(&mut w, &page);
     let read = |w: &mut Workspace| w.chart(&page, &chart).unwrap().unwrap();
-    let draw = |w: &mut Workspace, setup| {
-        apply(
-            w,
-            SetChart {
-                page: page.clone(),
-                block: chart.clone(),
-                setup,
-            },
-        )
-    };
+    let draw = |w: &mut Workspace, setup| apply(w, chart_change(&page, &chart, setup));
     let points = |w: &mut Workspace| {
         read(w)
             .points
@@ -358,11 +338,7 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
         ]
     );
     let doubled = field(&mut w, &table, "Doubled", FieldKind::Formula);
-    let formula = SetFieldFormula {
-        block: table.clone(),
-        field: doubled,
-        formula: reference,
-    };
+    let formula = formula_change(&table, &doubled, &reference);
     let told = apply(&mut w, formula).unwrap().changed;
     assert!(told.contains(&Changed::Block(page.clone(), chart.clone())));
     let mut expected = vec![Used::Table(table.clone()), Used::Block(other, reader.block)];
@@ -446,12 +422,7 @@ fn value(w: &mut Workspace, page: &PageId, formula: &str) -> BlockId {
         at: 1,
         formula: formula.into(),
     };
-    let edit = EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![value],
-    };
-    apply(w, edit).unwrap();
+    apply(w, section_edit(page, &block, value)).unwrap();
     block
 }
 
@@ -475,8 +446,7 @@ fn what_is_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
     let on_task = chart(&mut w, &of_task, source, value_of);
     let old = common::table(&mut w, &other, "Old").0;
     let cost = field(&mut w, &old, "Cost", FieldKind::Number);
-    let paid = row(&mut w, &old);
-    set_cell(&mut w, &old, &paid, &cost, Cell::Number(1284.5));
+    filled_row(&mut w, &old, &cost, Cell::Number(1284.5));
     let reads = [
         format!("SUM({{{page}.{own}}})"),
         report.reference(&report.first),
@@ -492,10 +462,7 @@ fn what_is_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
     watch.shows(&mut w, &[sum; 5]);
     let steps = [
         (
-            RemoveRow {
-                block: tasks.clone(),
-                row: task.clone(),
-            },
+            row_removal(&tasks, &task),
             vec![told(&of_task, &on_task)],
             [sum, sum, sum, gone, sum],
         ),
@@ -535,13 +502,8 @@ fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
         "Date,Amount\n2026-03-01,10\n2026-01-02,4\n2026-03-01,16\n",
     )
     .unwrap();
-    let Some(Created::Source(source)) = w
-        .add_source(&owner(), &area, None, path.to_str().unwrap())
-        .unwrap()
-        .created
-    else {
-        panic!()
-    };
+    let made = w.add_source(&owner(), &area, None, path.to_str().unwrap());
+    let source = id_of!(Source, made.unwrap().created.unwrap());
     let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
         panic!()
     };
@@ -571,15 +533,7 @@ fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
             .collect::<Vec<_>>(),
         [("2026-01-02", 4.), ("2026-03-01", 13.)]
     );
-    apply(
-        &mut w,
-        Mutation::SetChart {
-            page: page.clone(),
-            block: plot.clone(),
-            setup: ChartSetup::default(),
-        },
-    )
-    .unwrap();
+    apply(&mut w, chart_change(&page, &plot, ChartSetup::default())).unwrap();
     assert!(w.chart(&page, &plot).unwrap().unwrap().points.is_empty());
     assert!(w.source_users(&source).unwrap().is_empty());
 }

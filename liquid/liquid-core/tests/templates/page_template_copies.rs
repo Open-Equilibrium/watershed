@@ -1,7 +1,7 @@
 use super::brought_templates::page;
 use super::page_template::{Customers, sets};
 use super::*;
-use liquid_core::{Clipboard, Origin, Region};
+use liquid_core::{Clipboard, Origin};
 
 const OWN: &str = "Every row would get its own copy of the Tables and Apps of this template. Keep one Table and show it on the template, filtered by \u{201c}this row\u{201d}.";
 
@@ -16,15 +16,7 @@ fn pastes_cells(w: &mut Workspace, page: &PageId) -> Result<Applied, Error> {
     };
     let cells = liquid_core::cells_for_table(&copied).unwrap();
     let place = (page, None);
-    let region = Region {
-        decimal: '.',
-        group: ',',
-        day_first: false,
-        currency: "USD".into(),
-        language: "en".into(),
-        months: Vec::new(),
-    };
-    let made = w.paste_table(owner(), Origin::Ui, place, "Bought", cells, &region);
+    let made = w.paste_table(owner(), Origin::Ui, place, "Bought", cells, &region());
     made.map(|made| made.applied)
 }
 

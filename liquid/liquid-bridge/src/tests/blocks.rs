@@ -263,12 +263,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
         over_time: false,
         even: false,
     };
-    space.make(mutation!(
-        SetChart,
-        page = page,
-        block = &chart,
-        chart = drawn.clone()
-    ));
+    space.draw_chart(page, &chart, drawn.clone());
     let answer = space.find(query!(Chart, page = page, block = &chart));
     assert_eq!(answer.follows[0].kind, BridgeResourceKind::Block);
     assert_eq!(answer.follows[0].block.as_ref(), Some(&block));

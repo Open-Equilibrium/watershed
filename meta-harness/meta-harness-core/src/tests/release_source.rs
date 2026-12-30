@@ -5,6 +5,7 @@ use std::process::{Child, Command, Stdio};
 use serde_json::json;
 use sha2::Digest;
 
+use super::assert_refused;
 use super::release::statement;
 use crate::release::testing::{Keys, recovery, signed, source};
 use crate::release::{ReleaseSource, ReleaseStatement, Version};
@@ -106,12 +107,7 @@ async fn a_release_is_fetched_within_its_limits_and_only_over_https() {
         assert_eq!(content, archive);
     }
     put_text(name, b"the archive and more");
-    assert!(
-        download()
-            .await
-            .unwrap_err()
-            .contains("larger than was signed")
-    );
+    assert_refused(download().await, "larger than was signed");
     put_text(
         &format!("{name}.elsewhere"),
         b"http://127.0.0.1:1/archive.tar.gz",

@@ -2,11 +2,11 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Applied, AreaId, AutomationSetup, AutomationStep, BlockId,
-    Capability, Cell, ChartSetup, ChartSource, ChartValue, Created, Document, Error, FieldId,
-    FieldKind, Filter, Grant, LIQUID_AI, LineSetup, LineStyle, Match, Mutation, OTHER_AGENTS,
-    Operation, Origin, PAGE_LINK, PageId, Permission, Place, Proposal, ProposalId, Purge, Request,
-    RoleSetup, SectionEdit, Sensitive, Shown, Step, Target, Template, TextMark, Trigger,
+    Actor, AgentProfileId, Allows, Applied, AreaId, AutomationStep, BlockId, Capability, Cell,
+    ChartSetup, ChartSource, ChartValue, Created, Document, Error, FieldId, FieldKind, Grant,
+    LIQUID_AI, LineSetup, Match, Mutation, OTHER_AGENTS, Operation, Origin, PAGE_LINK, PageId,
+    Permission, Place, Proposal, ProposalId, Purge, Request, RoleSetup, SectionEdit, Sensitive,
+    Shown, Step, Target, Template, TextMark, Trigger,
 };
 use serde_json::json;
 
@@ -30,11 +30,7 @@ impl Office {
     }
 
     fn act(&mut self, actor: &Actor, mutation: Mutation) -> Result<Applied, Error> {
-        self.w.apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            mutation,
-        })
+        self.w.apply(request_by(actor, Origin::Ui, mutation))
     }
 
     fn edit(&mut self, mutation: Mutation) -> Result<Applied, Error> {
@@ -54,10 +50,7 @@ impl Office {
     }
 
     fn local(&self, allows: Allows) -> Grant {
-        Grant {
-            target: Target::Area(self.area.clone()),
-            allows,
-        }
+        grant(Target::Area(self.area.clone()), allows)
     }
 
     fn page_entries(&mut self) -> Vec<liquid_core::PageEntry> {
@@ -193,13 +186,7 @@ fn denied_edits_name_only_targets_inside_the_current_grant() {
             },
             "Private",
         ),
-        (
-            RenamePage {
-                page: office.page.clone(),
-                title: "New".into(),
-            },
-            "Budget",
-        ),
+        (rename_page(&office.page, "New"), "Budget"),
         (
             RenameDatabase {
                 block: office.expenses.clone(),
@@ -244,14 +231,7 @@ fn copying_or_binding_requires_read_on_the_source() {
         export default app({tables:{},connections:{records:connection()},queries:{},actions:{}});"#,
     );
     let copies = [
-        DuplicateTable {
-            id: None,
-            page: page.clone(),
-            after: None,
-            table: secret.clone(),
-            name: "Copy".into(),
-            tabs: vec![],
-        },
+        duplicate_table(&page, &secret, "Copy"),
         AddTableView {
             page: page.clone(),
             after: None,
@@ -264,24 +244,13 @@ fn copying_or_binding_requires_read_on_the_source() {
             view,
             table: secret.clone(),
         },
-        CopyBlock {
-            page: page.clone(),
-            after: None,
-            source: source.clone(),
-            view: from,
-        },
+        copy_block(&page, &source, &from),
         InsertTemplate {
             page: page.clone(),
             after: None,
             template: source.clone(),
         },
-        CreatePageFrom {
-            title: None,
-            area: office.area.clone(),
-            parent: None,
-            template: source,
-            id: None,
-        },
+        page_from(&office.area, &source),
         SetAppDraftConnection {
             page: page.clone(),
             block: app.clone(),
@@ -303,22 +272,11 @@ fn copying_or_binding_requires_read_on_the_source() {
     }
     assert_eq!(destination(&mut office.w), before);
     assert!(office.proposals().is_empty());
-    office.assign(vec![
-        office.local(EDIT),
-        Grant {
-            target: Target::Area(archive),
-            allows: READ,
-        },
-    ]);
+    office.assign(vec![office.local(EDIT), grant(Target::Area(archive), READ)]);
     for mutation in copies {
         office.act(&scribe, mutation).unwrap();
     }
-    let bind = BindAppConnection {
-        page: page.clone(),
-        block: app.clone(),
-        alias: "records".into(),
-        table: secret,
-    };
+    let bind = bind_app(&page, &app, "records", &secret);
     assert_eq!(office.act(&scribe, bind).unwrap_err(), Error::NotAllowed);
     assert!(office.w.app(&page, &app).unwrap().connections.is_empty());
 }
@@ -329,26 +287,13 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
     office.assign(vec![office.local(SUGGEST)]);
     let scribe = scribe(&mut office.w, Template::CanManage);
     let (page, expenses) = (office.page.clone(), office.expenses.clone());
-    office.proposed(
-        &scribe,
-        Mutation::RenamePage {
-            page: page.clone(),
-            title: "Plans".into(),
-        },
-    );
+    office.proposed(&scribe, rename_page(&page, "Plans"));
     let denied = office.proposed(&scribe, Mutation::DeletePage { page: page.clone() });
     office
         .w
         .deny(&owner(), &Permission::Owner, &denied)
         .unwrap();
-    let row = office.proposed(
-        &scribe,
-        Mutation::AddRow {
-            block: expenses.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        },
-    );
+    let row = office.proposed(&scribe, new_row(&expenses, Vec::new()));
     office
         .edit(Mutation::DeletePage { page: page.clone() })
         .unwrap();
@@ -356,11 +301,7 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
     let listed: Vec<ProposalId> = office.proposals().into_iter().map(|kept| kept.id).collect();
     assert_eq!(listed, [row]);
 
-    office
-        .edit(Mutation::DeleteTable {
-            block: expenses.clone(),
-        })
-        .unwrap();
+    office.edit(table_deletion(&expenses)).unwrap();
     office.w.purge(&owner(), &Purge::Table(expenses)).unwrap();
     assert!(office.proposals().is_empty());
     let history = office.w.history(None, 100).unwrap();
@@ -376,10 +317,7 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
 #[test]
 fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_look_so() {
     let mut office = Office::new();
-    office.assign(vec![Grant {
-        target: Target::Workspace,
-        allows: SUGGEST,
-    }]);
+    office.assign(vec![grant(Target::Workspace, SUGGEST)]);
     let scribe = scribe(&mut office.w, Template::CanManage);
     let (page, kept) = (office.page.clone(), office.expenses.clone());
     let name = office.w.database(&kept).unwrap().unwrap().fields[0]
@@ -390,29 +328,14 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
     let amount = field(&mut office.w, &gone, "Amount", FieldKind::Number);
     let (words, _) = section(&mut office.w, &page, None, "See there");
     let id = gone.to_string();
-    let edited = |edit| Mutation::EditSection {
-        page: page.clone(),
-        block: words.clone(),
-        edits: vec![edit],
-    };
+    let edited = |edit| section_edit(&page, &words, edit);
     let new_row = |block: &BlockId, text: &str| Mutation::AddRow {
         block: block.clone(),
         place: Place::Last,
         cells: vec![(name.clone(), Cell::Text(text.into()))],
     };
     let named = |name: &str, block: &BlockId| Mutation::CreateAutomation {
-        setup: Box::new(AutomationSetup {
-            name: name.into(),
-            trigger: Some(Trigger::RowAdded(block.clone())),
-            conditions: Vec::new(),
-            steps: vec![
-                Step::Notify {
-                    message: id.clone(),
-                }
-                .into(),
-            ],
-            outside: false,
-        }),
+        setup: rule(name, Trigger::RowAdded(block.clone()), vec![notify(&id)]),
     };
     let words_only = [
         Mutation::RenamePage {
@@ -429,13 +352,7 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
     ];
     let references = [
         named("Old", &gone),
-        Mutation::AddTableView {
-            page: page.clone(),
-            after: None,
-            table: gone.clone(),
-            title: String::new(),
-            tabs: Vec::new(),
-        },
+        show_table(&page, &gone),
         edited(SectionEdit::Insert {
             at: 1,
             text: "1".into(),
@@ -446,33 +363,21 @@ fn purging_a_table_takes_proposals_that_refer_to_it_and_none_whose_words_only_lo
             }],
         }),
     ];
+    let copies = AutomationStep {
+        act: Step::AddRow {
+            table: gone.clone(),
+            cells: Vec::new(),
+        },
+        only_if: vec![filter(&name, Match::NotEmpty)],
+    };
     let adds = Mutation::CreateAutomation {
-        setup: Box::new(AutomationSetup {
-            name: "Copy".into(),
-            trigger: Some(Trigger::RowAdded(kept.clone())),
-            conditions: Vec::new(),
-            steps: vec![AutomationStep {
-                act: Step::AddRow {
-                    table: gone.clone(),
-                    cells: Vec::new(),
-                },
-                only_if: vec![Filter {
-                    field: name.clone(),
-                    matches: Match::NotEmpty,
-                }],
-            }],
-            outside: false,
-        }),
+        setup: rule("Copy", Trigger::RowAdded(kept.clone()), vec![copies]),
     };
     let unrelated = words_only.map(|step| office.proposed(&scribe, step));
     for step in references.into_iter().chain([adds]) {
         office.proposed(&scribe, step);
     }
-    office
-        .edit(Mutation::DeleteTable {
-            block: gone.clone(),
-        })
-        .unwrap();
+    office.edit(table_deletion(&gone)).unwrap();
     office.w.purge(&owner(), &Purge::Table(gone)).unwrap();
     let listed: Vec<ProposalId> = office.proposals().into_iter().map(|kept| kept.id).collect();
     assert_eq!(listed, unrelated);
@@ -486,19 +391,11 @@ fn unreadable() -> Error {
 }
 
 fn formula(table: &BlockId, field: &FieldId, formula: String) -> Mutation {
-    Mutation::SetFieldFormula {
-        block: table.clone(),
-        field: field.clone(),
-        formula,
-    }
+    formula_change(table, field, &formula)
 }
 
 fn line(formula: String) -> LineSetup {
-    LineSetup {
-        label: "Total".into(),
-        formula,
-        style: LineStyle::Plain,
-    }
+    plain_line("Total", &formula)
 }
 
 #[test]
@@ -511,9 +408,7 @@ fn a_formula_is_refused_while_the_area_of_what_it_reads_cannot_be_read() {
     let path = folder.0.join("ledger.csv");
     std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
     let added = w.add_source(&owner(), &archive, None, path.to_str().unwrap());
-    let Some(Created::Source(source)) = added.unwrap().created else {
-        panic!("a Source")
-    };
+    let source = id_of!(Source, added.unwrap().created.unwrap());
     let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
         panic!("a table")
     };
@@ -547,8 +442,7 @@ fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_ta
         let payroll = area(&mut w, "Payroll");
         let secret = table_in_area(&mut w, &payroll, "Salaries");
         let amount = field(&mut w, &secret, "Amount", FieldKind::Number);
-        let paid = row(&mut w, &secret);
-        set_cell(&mut w, &secret, &paid, &amount, Cell::Number(4711.5));
+        filled_row(&mut w, &secret, &amount, Cell::Number(4711.5));
         let archive = area(&mut w, "Archive");
         let made = w.history(None, 1).unwrap()[0].id.clone();
         let plan = common::page(&mut w, &archive, "Plan");
@@ -595,19 +489,10 @@ fn a_chart_on_a_page_that_is_gone_or_unreadable_tells_an_agent_nothing_of_its_ta
         }
         let stored = [
             formula(&costs, &new, text.clone()),
-            Mutation::SetLine {
-                page: budget,
-                block: sheet,
-                line: total,
-                setup: line(text),
-            },
+            line_change(&budget, &sheet, &total, line(text)),
         ];
         for mutation in stored {
-            let refused = w.apply(Request {
-                actor: agent.clone(),
-                origin: Origin::Cli,
-                mutation,
-            });
+            let refused = apply_as(&mut w, &agent, mutation);
             match unknown {
                 true => assert!(matches!(refused, Err(Error::Document(_))), "{refused:?}"),
                 false => assert_eq!(refused, Err(unreadable()), "{fate}"),
@@ -627,21 +512,15 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
     let folder = Folder::new("reads");
     let path = folder.0.join("ledger.csv");
     std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
-    let Some(Created::Source(source)) = w
-        .add_source(&owner(), &archive, None, path.to_str().unwrap())
-        .unwrap()
-        .created
-    else {
-        panic!()
-    };
+    let made = w.add_source(&owner(), &archive, None, path.to_str().unwrap());
+    let source = id_of!(Source, made.unwrap().created.unwrap());
     let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
         panic!()
     };
     let column = &csv.columns[1].id;
     let secret = table_in_area(w, &archive, "Secret");
     let amount = field(w, &secret, "Amount", FieldKind::Number);
-    let payroll = row(w, &secret);
-    set_cell(w, &secret, &payroll, &amount, Cell::Number(42.));
+    let payroll = filled_row(w, &secret, &amount, Cell::Number(42.));
     let sum = format!("SUM({{{secret}.{amount}}})");
     let ledger = table_in_area(w, &office.area, "Ledger");
     let [inner, local] = [&ledger, &t].map(|table| {
@@ -679,16 +558,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         ChartValue::Sum(inner.clone()),
     );
     let (calc, id) = calculation(w, &page);
-    apply(
-        w,
-        Mutation::SetLine {
-            page: page.clone(),
-            block: calc.clone(),
-            line: id.clone(),
-            setup: line(sum.clone()),
-        },
-    )
-    .unwrap();
+    apply(w, line_change(&page, &calc, &id, line(sum.clone()))).unwrap();
     let (remote, remote_line) = calculation(w, &other);
     let probe = field(w, &t, "Remote", FieldKind::Formula);
     let cross_area = [
@@ -713,10 +583,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
             block: direct.clone(),
             setup: ChartSetup {
                 source: Some(ChartSource::Table(t.clone())),
-                filters: vec![Filter {
-                    field: related.clone(),
-                    matches: Match::NotEmpty,
-                }],
+                filters: vec![filter(&related, Match::NotEmpty)],
                 ..Default::default()
             },
         },
@@ -774,12 +641,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
     let series = format!("SUM({{{page}.{graph}}})");
     apply(
         w,
-        Mutation::SetLine {
-            page,
-            block: cycle,
-            line: cycle_line,
-            setup: line(series.clone()),
-        },
+        line_change(&page, &cycle, &cycle_line, line(series.clone())),
     )
     .unwrap();
     let public = field(w, &t, "Public", FieldKind::Formula);
@@ -817,13 +679,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
             assert_eq!(rows(args).unwrap_err().code, "denied", "{text}");
         }
     }
-    office.assign(vec![
-        office.local(EDIT),
-        Grant {
-            target: Target::Area(archive),
-            allows: READ,
-        },
-    ]);
+    office.assign(vec![office.local(EDIT), grant(Target::Area(archive), READ)]);
     for mutation in cross_area {
         office.act(&actor, mutation).unwrap();
     }
@@ -905,26 +761,15 @@ fn a_row_page_follows_the_access_to_its_table() {
     let bug = row(&mut w, &tickets);
     let own = w.row_page(&tickets, &bug).unwrap();
     section(&mut w, &own, None, "Steps");
-    let on_table = |allows| Grant {
-        target: Target::Table(tickets.clone()),
-        allows,
-    };
-    let write = Mutation::AddSection {
-        id: None,
-        page: own.clone(),
-        after: None,
-        text: "From the agent".into(),
-    };
+    let on_table = |allows| grant(Target::Table(tickets.clone()), allows);
+    let write = new_section(&own, "From the agent");
     let role = role(&mut w, vec![on_table(READ)], Sensitive::ALL.into());
     let refused = apply(
         &mut w,
         Mutation::CreateRole {
             setup: RoleSetup {
                 name: "Row".into(),
-                grants: vec![Grant {
-                    target: Target::Page(own.clone()),
-                    allows: EDIT,
-                }],
+                grants: vec![grant(Target::Page(own.clone()), EDIT)],
                 sensitive: Vec::new(),
             },
         },
@@ -951,25 +796,12 @@ fn a_row_page_follows_the_access_to_its_table() {
         assert_eq!(answer["page"], own.to_string());
         assert!(answer["markdown"].as_str().unwrap().contains("Steps"));
     }
-    let shown = Mutation::AddTableView {
-        page: own.clone(),
-        after: None,
-        table: tickets.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    apply(&mut w, shown).unwrap();
+    apply(&mut w, show_table(&own, &tickets)).unwrap();
     let described = w.cli(scribe.clone(), "table read", json!({"table": "Tickets"}));
     let views = described.unwrap().0["views"].clone();
     assert_eq!(views.as_array().unwrap().len(), 1, "{views}");
     assert_eq!(views[0]["page"], own.to_string());
-    let as_scribe = |w: &mut Workspace| {
-        w.apply(Request {
-            actor: scribe.clone(),
-            origin: Origin::Cli,
-            mutation: write.clone(),
-        })
-    };
+    let as_scribe = |w: &mut Workspace| apply_as(w, &scribe, write.clone());
     assert!(matches!(
         as_scribe(&mut w),
         Err(Error::Denied { capability: Capability::Apply, table }) if table == "Tickets"
@@ -989,10 +821,7 @@ fn a_row_page_follows_the_access_to_its_table() {
     assert_eq!(pending[0].pages, std::slice::from_ref(&own));
     assert_eq!(pending[0].tables, std::slice::from_ref(&tickets));
     assert_eq!(w.review_marks(&own).unwrap().blocks.len(), 1);
-    let on_area = Grant {
-        target: Target::Area(area),
-        allows: EDIT,
-    };
+    let on_area = grant(Target::Area(area), EDIT);
     set(&mut w, vec![on_area]);
     as_scribe(&mut w).unwrap();
     let protect = Mutation::ProtectTable {
@@ -1033,10 +862,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     let source = "import {app} from \"liquid:app\"; export default app({queries:{},actions:{}});";
     let (app, _) = create_app(&mut w, &own, source);
     let other = table_in_area(&mut w, &area, "Other");
-    let on_area = Grant {
-        target: Target::Area(area),
-        allows: EDIT,
-    };
+    let on_area = grant(Target::Area(area), EDIT);
     let role = role(&mut w, vec![on_area], Vec::new());
     allow_role(&mut w, role);
     let profile = AgentProfileId::new("scribe");
@@ -1097,13 +923,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
         changes.push(mutation.unwrap_or_else(|error| panic!("{name}: {error}")));
     }
     assert!(changes.len() > 60, "{}", changes.len());
-    let attempt = |w: &mut Workspace, mutation: &Mutation| {
-        w.apply(Request {
-            actor: scribe.clone(),
-            origin: Origin::Cli,
-            mutation: mutation.clone(),
-        })
-    };
+    let attempt = |w: &mut Workspace, mutation: &Mutation| apply_as(w, &scribe, mutation.clone());
     let protect = Mutation::ProtectTable {
         table: tickets.clone(),
         roles: Vec::new(),
@@ -1148,8 +968,7 @@ fn a_chart_is_read_whole_or_not_at_all() {
     let cost = field(w, &expenses, "Cost", FieldKind::Number);
     let payroll = field(w, &expenses, "Payroll", FieldKind::Link);
     set_field_link(w, &expenses, &payroll, &secret);
-    let expense = row(w, &expenses);
-    set_cell(w, &expenses, &expense, &cost, Cell::Number(42.0));
+    let expense = filled_row(w, &expenses, &cost, Cell::Number(42.0));
     let hidden = row(w, &secret);
     set_cell(w, &expenses, &expense, &payroll, Cell::Links(vec![hidden]));
     let total = ChartSetup {
@@ -1157,10 +976,7 @@ fn a_chart_is_read_whole_or_not_at_all() {
         value: ChartValue::Sum(cost),
         ..Default::default()
     };
-    let paid = vec![Filter {
-        field: payroll,
-        matches: Match::NotEmpty,
-    }];
+    let paid = vec![filter(&payroll, Match::NotEmpty)];
     let over_time = ChartSetup {
         over_time: true,
         ..total.clone()
@@ -1193,12 +1009,7 @@ fn a_chart_is_read_whole_or_not_at_all() {
     ];
     let setups = setups.map(|(setup, open)| {
         let block = chart_block(w, &page);
-        let set = Mutation::SetChart {
-            page: page.clone(),
-            block: block.clone(),
-            setup,
-        };
-        apply(w, set).unwrap();
+        apply(w, chart_change(&page, &block, setup)).unwrap();
         (
             json!({"page": page.to_string(), "chart": block.to_string()}),
             open,

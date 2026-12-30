@@ -534,7 +534,7 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     let Created::Area(area) = area else { panic!() };
     let table = create(Mutation::CreateTable {
         id: None,
-        area,
+        area: area.clone(),
         name: "T".into(),
     });
     let Created::Table(block) = table else {
@@ -598,6 +598,44 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     let ambiguous = err("page read Budget");
     assert_eq!(ambiguous["code"], "ambiguous");
     assert!(ambiguous["error"].as_str().unwrap().contains(page));
+
+    host.apply(Mutation::AddRepositories {
+        area: area.clone(),
+        parent: None,
+        repositories: vec![Repository {
+            owner: "Open-Equilibrium".into(),
+            name: "watershed".into(),
+        }],
+    })
+    .unwrap();
+    create(Mutation::AddSource {
+        area,
+        parent: None,
+        name: "bank.csv".into(),
+        kind: SourceKind::File,
+    });
+    let listed = ok("sources");
+    let [source] = listed.as_array().unwrap().as_slice() else {
+        panic!("{listed}")
+    };
+    assert_eq!(source["name"], "watershed");
+    assert_eq!(source["repository"], "Open-Equilibrium/watershed");
+    assert_eq!(source.as_object().unwrap().len(), 4);
+    let tab = |list: &str, name: &str| {
+        let mut tabs = source["tabs"].as_array().unwrap().iter();
+        tabs.find(|tab| tab["list"] == list && tab["name"] == name)
+            .unwrap()
+    };
+    let open = tab("pulls", "Open");
+    let link = open["link"].as_str().unwrap();
+    assert!(link.starts_with("liquid://source/"));
+    assert_eq!(
+        open["url"],
+        "https://github.com/Open-Equilibrium/watershed/pulls?q=is%3Apr+is%3Aopen"
+    );
+    assert_eq!(open["partly"], false);
+    assert_eq!(open.as_object().unwrap().len(), 6);
+    assert_eq!(tab("branches", "Without")["partly"], true);
 
     host.apply(Mutation::RevokeAgentGrant {
         host: AGENT_HOST.into(),
@@ -710,68 +748,6 @@ fn a_picture_of_an_app_goes_in_and_comes_out_as_a_file() {
     );
     ok("app read Shop --save img/hero.png=seen.png");
     assert_eq!(fs::read(home.0.join("seen.png")).unwrap(), picture);
-}
-
-#[test]
-fn sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
-    let home = Home::new();
-    let host = Host::open(&home.0, &home.0.join("replica")).unwrap();
-    let area = host.apply(Mutation::CreateArea {
-        id: None,
-        name: "Private".into(),
-    });
-    let Some(Created::Area(area)) = area.unwrap().created else {
-        panic!()
-    };
-    host.apply(Mutation::AddRepositories {
-        area: area.clone(),
-        parent: None,
-        repositories: vec![Repository {
-            owner: "Open-Equilibrium".into(),
-            name: "watershed".into(),
-        }],
-    })
-    .unwrap();
-    host.apply(Mutation::AddSource {
-        area,
-        parent: None,
-        name: "bank-export.csv".into(),
-        kind: SourceKind::File,
-    })
-    .unwrap();
-    host.remember("thread", "scribe");
-    host.apply(Mutation::AllowAgentGrant {
-        host: AGENT_HOST.into(),
-        thread: "thread".into(),
-        profile: AgentProfileId::new("scribe"),
-        role: Template::CanEdit.id(),
-        area: None,
-        expires: None,
-    })
-    .unwrap();
-
-    let listed = home.call("sources", "", true);
-    let [source] = listed.as_array().unwrap().as_slice() else {
-        panic!("{listed}")
-    };
-    assert_eq!(source["name"], "watershed");
-    assert_eq!(source["repository"], "Open-Equilibrium/watershed");
-    assert_eq!(source.as_object().unwrap().len(), 4);
-    let tab = |list: &str, name: &str| {
-        let mut tabs = source["tabs"].as_array().unwrap().iter();
-        tabs.find(|tab| tab["list"] == list && tab["name"] == name)
-            .unwrap()
-    };
-    let open = tab("pulls", "Open");
-    let link = open["link"].as_str().unwrap();
-    assert!(link.starts_with("liquid://source/"));
-    assert_eq!(
-        open["url"],
-        "https://github.com/Open-Equilibrium/watershed/pulls?q=is%3Apr+is%3Aopen"
-    );
-    assert_eq!(open["partly"], false);
-    assert_eq!(open.as_object().unwrap().len(), 6);
-    assert_eq!(tab("branches", "Without")["partly"], true);
 }
 
 #[test]

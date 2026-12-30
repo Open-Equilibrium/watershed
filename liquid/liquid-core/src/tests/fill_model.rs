@@ -4,9 +4,10 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use serde_json::Value;
 
-use super::commands::agent;
+use super::changes::{cell_change, filter, new_field, remove_row, request_by, several_change};
+use super::commands::{agent, table_on};
 use super::wander::Dice;
-use super::{Flaky, apply, created, new_page};
+use super::{Flaky, apply, created, new_page, newest, row_query};
 use crate::ai_mark::{AiMark, choices, mark_key};
 use crate::local_model::{Answer, Ask};
 use crate::proposal::Staged;
@@ -14,11 +15,11 @@ use crate::workspace::Written;
 use crate::{
     Action, ActionId, Actor, Applied, AskState, Asking, Assign, Assignee, AutomationId,
     AutomationSetup, AutomationStep, BlockId, Cell, CellInput, Changed, Created, Document,
-    EntryQuery, Error, FieldId, FieldKind, FieldMove, Fill, Filter, KeptKind, MAX_FAILURES,
-    MarkState, Match, MemoryStore, ModelPick, Mutation, NewThread, Operation, OptionId, Origin,
-    OutsideState, PageId, Permission, PersonId, Place, Regroup, Request, Row, RowChange, RowId,
-    RowQuery, StartFor, StartState, Step, Store, TableChange, Task, Template, ThreadPermissions,
-    Trigger, Unsure, ValueChange, Work, Workspace, Write,
+    EntryQuery, Error, FieldId, FieldKind, FieldMove, Fill, KeptKind, MAX_FAILURES, MarkState,
+    Match, MemoryStore, ModelPick, Mutation, NewThread, Operation, OptionId, Origin, OutsideState,
+    PageId, Permission, PersonId, Place, Regroup, Row, RowChange, RowId, RowQuery, StartFor,
+    StartState, Step, Store, TableChange, Task, Template, ThreadPermissions, Trigger, Unsure,
+    ValueChange, Work, Workspace, Write,
 };
 
 const ROUNDS: u64 = 4;
@@ -33,15 +34,8 @@ fn owner() -> Actor {
 
 fn whole() -> RowQuery {
     RowQuery {
-        empty_groups: None,
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: crate::GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: 1_000,
-        search: None,
-        totals: Vec::new(),
+        ..row_query()
     }
 }
 
@@ -283,24 +277,16 @@ impl Shop {
         let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
         w.set_computer("Work Mac");
         let (_, page) = new_page(&mut w);
-        let table = Self::table(&mut w, &page, "Tickets");
-        let log = Self::table(&mut w, &page, "Log");
-        let away = Self::table(&mut w, &page, "Away");
+        let table = table_on(&mut w, &page, "Tickets");
+        let log = table_on(&mut w, &page, "Log");
+        let away = table_on(&mut w, &page, "Away");
         let first = |w: &mut Workspace<Flaky>, table: &BlockId| {
             w.database(table).unwrap().unwrap().fields[0].id.clone()
         };
         let (name, title) = (first(&mut w, &table), first(&mut w, &log));
         let mut add = |name: &str, kind| {
-            let field = Mutation::AddField {
-                block: table.clone(),
-                place: Place::Last,
-                name: name.into(),
-                kind,
-            };
-            let Created::Field(field) = created(&mut w, field) else {
-                panic!("a field")
-            };
-            field
+            let field = new_field(&table, name, kind);
+            id_of!(Field, created(&mut w, field))
         };
         let sort = add("Sort", FieldKind::Select);
         let done = add("Done", FieldKind::Checkbox);
@@ -308,13 +294,7 @@ impl Shop {
         let labels = add("Labels", FieldKind::Select);
         let clear = add("Clear", FieldKind::Button);
         let first = add("First", FieldKind::Button);
-        let several = Mutation::SetFieldSeveral {
-            block: table.clone(),
-            field: labels.clone(),
-            several: true,
-            rest: None,
-        };
-        apply(&mut w, several).unwrap();
+        apply(&mut w, several_change(&table, &labels, true)).unwrap();
         let role = Template::CanManage.id();
         let agent = agent(&mut w, role);
         let mut option = |field: &FieldId, name: &str| {
@@ -324,10 +304,7 @@ impl Shop {
                 name: name.into(),
                 color: 0,
             };
-            let Created::Option(option) = created(&mut w, option) else {
-                panic!("an option")
-            };
-            option
+            id_of!(Option, created(&mut w, option))
         };
         let options = ["One", "Two"].map(|name| option(&sort, name));
         let tags = ["Red", "Green", "Blue"].map(|name| option(&labels, name));
@@ -388,28 +365,12 @@ impl Shop {
         for at in 0..5 {
             let setup = Box::new(shop.setup(at, 0));
             let made = created(&mut shop.w, Mutation::CreateAutomation { setup });
-            let Created::Automation(automation) = made else {
-                panic!("an Automation")
-            };
+            let automation = id_of!(Automation, made);
             shop.versions.insert(automation.clone(), 0);
             shop.automations.push(automation.clone());
             shop.switch(&automation, true).unwrap();
         }
         shop
-    }
-
-    fn table(w: &mut Workspace<Flaky>, page: &PageId, name: &str) -> BlockId {
-        let block = Mutation::AddDatabaseBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-            name: name.into(),
-            layout: crate::Layout::Table,
-        };
-        let Created::Block { block, .. } = created(w, block) else {
-            panic!("a Table")
-        };
-        block
     }
 
     fn setup(&self, at: usize, version: usize) -> AutomationSetup {
@@ -422,10 +383,6 @@ impl Shop {
                 unsure: Unsure::Below60,
             }))
             .into()
-        };
-        let filter = |field: &FieldId, matches| Filter {
-            field: field.clone(),
-            matches,
         };
         let first = |act| AutomationStep {
             act,
@@ -538,11 +495,7 @@ impl Shop {
         origin: Origin,
         mutation: Mutation,
     ) -> Result<Applied, Error> {
-        let applied = self.w.apply(Request {
-            actor,
-            origin,
-            mutation,
-        })?;
+        let applied = self.w.apply(request_by(&actor, origin, mutation))?;
         self.hear(&applied);
         Ok(applied)
     }
@@ -1200,10 +1153,7 @@ impl Shop {
         let Some(row) = self.row().filter(|row| !self.spoiled.contains(row)) else {
             return Ok(());
         };
-        let step = Staged::of(Mutation::RemoveRow {
-            block: self.table.clone(),
-            row: row.clone(),
-        });
+        let step = Staged::of(remove_row(&self.table, &row));
         let applied = self.w.approve_run(
             self.agent.clone(),
             &owner(),
@@ -1836,12 +1786,7 @@ impl Shop {
             if value == Cell::Empty || known.cell(&field).is_some_and(same) {
                 continue;
             }
-            let set = Mutation::SetCell {
-                block: table.clone(),
-                row: row.clone(),
-                field: field.clone(),
-                value: self.stored_as(&value),
-            };
+            let set = cell_change(&table, &row, &field, self.stored_as(&value));
             match apply(&mut other, set) {
                 Ok(_) => theirs.insert((row, field), value),
                 Err(_) => continue,
@@ -2319,13 +2264,8 @@ impl Shop {
 fn asked(page: Option<PageId>, before: Option<ActionId>, limit: usize) -> EntryQuery {
     EntryQuery {
         page,
-        actor: None,
-        origin: None,
         before,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit,
+        ..newest(limit)
     }
 }
 

@@ -43,32 +43,17 @@ fn page_of(created: Created) -> PageId {
 }
 
 fn as_template(w: &mut Workspace, page: &PageId) -> PageId {
-    let save = DuplicatePage {
-        id: None,
-        page: page.clone(),
-        template: true,
-    };
+    let save = duplicate_page(page, true);
     page_of(created(w, save))
 }
 
 fn doubled(w: &mut Workspace, template: &PageId) -> PageId {
-    let double = DuplicatePage {
-        id: None,
-        page: template.clone(),
-        template: false,
-    };
+    let double = duplicate_page(template, false);
     page_of(created(w, double))
 }
 
 fn show(w: &mut Workspace, page: &PageId, table: &BlockId) {
-    let show = AddTableView {
-        page: page.clone(),
-        after: None,
-        table: table.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    apply(w, show).unwrap();
+    apply(w, show_table(page, table)).unwrap();
 }
 
 fn link_to(w: &mut Workspace, page: &PageId, to: &PageId) {
@@ -90,58 +75,23 @@ impl Board {
     }
 
     fn on(mut w: Workspace, area: AreaId, page: PageId) -> Self {
-        let guide = page_of(created(
-            &mut w,
-            CreatePage {
-                table: None,
-                id: None,
-                area: area.clone(),
-                parent: Some(page.clone()),
-                title: "How we triage".into(),
-            },
-        ));
-        let epics = table_in_area(&mut w, &area, "Epics");
-        let name = w.database(&epics).unwrap().unwrap().fields[0].id.clone();
-        let first_epic = common::row(&mut w, &epics);
-        set_cell(
-            &mut w,
-            &epics,
-            &first_epic,
-            &name,
-            Cell::Text("Exports".into()),
-        );
+        let guide = new_page(&area, Some(&page), "How we triage");
+        let guide = page_of(created(&mut w, guide));
+        let (epics, name) = titled_table(&mut w, &area, "Epics");
+        let first_epic = common::filled_row(&mut w, &epics, &name, Cell::Text("Exports".into()));
         let (tickets, view) = table(&mut w, &page, "Tickets");
         let title = w.database(&tickets).unwrap().unwrap().fields[0].id.clone();
         let status = field(&mut w, &tickets, "Status", Kind::Select);
         let ready = option(&mut w, &tickets, &status, "Ready");
         let epic = field(&mut w, &tickets, "Epic", Kind::Link);
-        apply(
-            &mut w,
-            SetFieldLink {
-                block: tickets.clone(),
-                field: epic.clone(),
-                table: Some(epics.clone()),
-            },
-        )
-        .unwrap();
+        apply(&mut w, link_change(&tickets, &epic, &epics)).unwrap();
         let count = field(&mut w, &tickets, "All tickets", Kind::Formula);
         apply(
             &mut w,
-            SetFieldFormula {
-                block: tickets.clone(),
-                field: count,
-                formula: format!("COUNTA({{{tickets}.{title}}})"),
-            },
+            formula_change(&tickets, &count, &format!("COUNTA({{{tickets}.{title}}})")),
         )
         .unwrap();
-        let row = common::row(&mut w, &tickets);
-        set_cell(
-            &mut w,
-            &tickets,
-            &row,
-            &title,
-            Cell::Text("CSV breaks".into()),
-        );
+        let row = common::filled_row(&mut w, &tickets, &title, Cell::Text("CSV breaks".into()));
         set_cell(&mut w, &tickets, &row, &status, Cell::Select(ready));
         set_cell(
             &mut w,
@@ -284,17 +234,7 @@ impl Board {
     }
 
     fn make(&mut self, template: &PageId) -> Applied {
-        apply(
-            &mut self.w,
-            CreatePageFrom {
-                title: None,
-                id: None,
-                area: self.area.clone(),
-                parent: None,
-                template: template.clone(),
-            },
-        )
-        .unwrap()
+        apply(&mut self.w, page_from(&self.area, template)).unwrap()
     }
 
     fn shown(&mut self, page: &PageId, kind: BlockKind) -> BlockId {

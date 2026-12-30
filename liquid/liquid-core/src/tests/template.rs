@@ -1,13 +1,15 @@
 use automerge::AutoSerde;
 
-use super::{apply, created, new_page};
+use super::changes::{new_field, new_row, new_section};
+use super::commands::table_on;
+use super::{apply, created, started};
 use crate::template::{Copied, CopiedPart, Definition};
 use crate::template_brought::Becomes;
 use crate::template_read::Threads;
 use crate::{
     Access, Assign, Assignee, AutomationSetup, BlockId, BlockKind, ConversationThread, Created,
-    Document, FieldId, FieldKind, MemoryStore, ModelPick, Mutation, NewThread, PageId, PersonId,
-    Place, RoleSetup, RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
+    Document, FieldId, FieldKind, MemoryStore, ModelPick, Mutation, NewThread, PageId, RoleSetup,
+    RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
 };
 
 const PRIVATE: &str = "private-";
@@ -25,12 +27,7 @@ fn private(name: &str) -> String {
 
 impl Desk {
     fn field(&mut self, name: &str, kind: FieldKind) -> FieldId {
-        let field = Mutation::AddField {
-            block: self.table.clone(),
-            place: Place::Last,
-            name: name.into(),
-            kind,
-        };
+        let field = new_field(&self.table, name, kind);
         match created(&mut self.w, field) {
             Created::Field(field) => field,
             other => panic!("a field, not {other:?}"),
@@ -55,26 +52,9 @@ impl Desk {
 }
 
 fn desk() -> Desk {
-    let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut w);
-    let table = Mutation::AddDatabaseBlock {
-        page: page.clone(),
-        after: None,
-        name: "Tickets".into(),
-        layout: crate::Layout::Table,
-        id: None,
-    };
-    let Created::Block { block: table, .. } = created(&mut w, table) else {
-        panic!("a Table")
-    };
-    let row = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
-    let Created::Row(row) = created(&mut w, row) else {
-        panic!("a row")
-    };
+    let (mut w, _, page) = started::<MemoryStore>();
+    let table = table_on(&mut w, &page, "Tickets");
+    let row = id_of!(Row, created(&mut w, new_row(&table, Vec::new())));
     let mut desk = Desk {
         w,
         page,
@@ -90,9 +70,7 @@ fn desk() -> Desk {
             sensitive: Vec::new(),
         },
     };
-    let Created::Role(role) = created(&mut desk.w, role) else {
-        panic!("a Role")
-    };
+    let role = id_of!(Role, created(&mut desk.w, role));
     let (page, table) = (desk.page.clone(), desk.table.clone());
     let thread = ConversationThread {
         address: Some(private("address")),
@@ -147,12 +125,7 @@ fn desk() -> Desk {
             id: None,
             conversation: Some(thread),
         },
-        Mutation::AddSection {
-            page: page.clone(),
-            after: None,
-            text: "Read this first.".into(),
-            id: None,
-        },
+        new_section(&page, "Read this first."),
         Mutation::ProtectTable {
             table: table.clone(),
             roles: vec![role.clone()],

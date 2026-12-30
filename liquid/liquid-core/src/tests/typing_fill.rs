@@ -1,9 +1,10 @@
-use super::typing::{letters, typed_on};
-use super::{Flaky, add_text, apply, commands, created, new_page, row_query, text_of};
+use super::changes::{cell_change, letters, new_field, new_row};
+use super::typing::typed_on;
+use super::{Flaky, add_text, apply, commands, created, row_query, started, text_of};
 use crate::{
-    ActionId, Actor, Answer, AutomationSetup, BlockId, Cell, Created, Decided, FieldId, FieldKind,
-    Fill, Mutation, OptionId, PageId, PersonId, Place, RowId, SectionEdit, Step, Trigger, Unsure,
-    Work, Workspace, clock,
+    ActionId, Actor, Answer, AutomationSetup, BlockId, Cell, Decided, FieldId, FieldKind, Fill,
+    Mutation, OptionId, PageId, PersonId, RowId, SectionEdit, Step, Trigger, Unsure, Work,
+    Workspace, clock,
 };
 
 fn owner() -> Actor {
@@ -24,16 +25,8 @@ impl Tickets {
         let table = commands::table_on(w, page, title);
         let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
         let mut field = |name: &str, kind| {
-            let add = Mutation::AddField {
-                block: table.clone(),
-                place: Place::Last,
-                name: name.into(),
-                kind,
-            };
-            let Created::Field(field) = created(w, add) else {
-                panic!("a field")
-            };
-            field
+            let add = new_field(&table, name, kind);
+            id_of!(Field, created(w, add))
         };
         let (priority, points) = (
             field("Priority", FieldKind::Select),
@@ -46,19 +39,9 @@ impl Tickets {
                 name: name.into(),
                 color: 0,
             };
-            let Created::Option(option) = created(w, add) else {
-                panic!("an option")
-            };
-            option
+            id_of!(Option, created(w, add))
         });
-        let add = Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
-        let Created::Row(row) = created(w, add) else {
-            panic!("a row")
-        };
+        let row = id_of!(Row, created(w, new_row(&table, Vec::new())));
         let fill = Step::Fill(Box::new(Fill {
             read: vec![name.clone()],
             fill: vec![priority.clone()],
@@ -80,9 +63,7 @@ impl Tickets {
         let create = Mutation::CreateAutomation {
             setup: Box::new(setup),
         };
-        let Created::Automation(automation) = created(w, create) else {
-            panic!("an Automation")
-        };
+        let automation = id_of!(Automation, created(w, create));
         let on = Mutation::SetAutomationOn {
             automation,
             on: true,
@@ -99,12 +80,7 @@ impl Tickets {
     }
 
     fn rename(&self, w: &mut Workspace<Flaky>, to: &str) {
-        let set = Mutation::SetCell {
-            block: self.table.clone(),
-            row: self.row.clone(),
-            field: self.name.clone(),
-            value: Cell::Text(to.into()),
-        };
+        let set = cell_change(&self.table, &self.row, &self.name, Cell::Text(to.into()));
         apply(w, set).unwrap();
         let asks = w.asks().unwrap().into_iter().map(|run| run.id);
         w.confirm_asks(&asks.collect::<Vec<_>>(), &[]).unwrap();
@@ -176,8 +152,7 @@ fn work(w: &mut Workspace<Flaky>) -> Option<Decided> {
 
 #[test]
 fn a_run_that_fills_a_row_loses_no_key_typed_on_its_page_and_moves_no_undo_step() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, home) = new_page(&mut w);
+    let (mut w, _, home) = started::<Flaky>();
     let tickets = Tickets::new(&mut w, &home, "Tickets");
     let page = w.row_page(&tickets.table, &tickets.row).unwrap();
     let (block, _) = add_text(&mut w, &page, None, "");
@@ -217,8 +192,7 @@ fn a_run_that_fills_a_row_loses_no_key_typed_on_its_page_and_moves_no_undo_step(
 
 #[test]
 fn a_waiting_draft_refuses_only_the_run_that_writes_on_its_page() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, home) = new_page(&mut w);
+    let (mut w, _, home) = started::<Flaky>();
     let shown = Tickets::new(&mut w, &home, "Tickets");
     let other = Tickets::new(&mut w, &home, "Requests");
     let page = w.row_page(&other.table, &other.row).unwrap();

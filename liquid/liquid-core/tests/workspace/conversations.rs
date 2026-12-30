@@ -1,9 +1,8 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, Applied, BlockId, BlockKind, Capability, Conversation, ConversationThread,
-    Error, Found, Grant, LeftOut, MAX_CONVERSATION_TEXT, Mutation, Operation, Origin, PageId,
-    Request, Target, Template, ViewId,
+    Actor, Applied, BlockId, BlockKind, Capability, Conversation, ConversationThread, Error, Found,
+    LeftOut, MAX_CONVERSATION_TEXT, Mutation, Operation, PageId, Target, Template, ViewId,
 };
 use serde_json::json;
 
@@ -235,11 +234,7 @@ fn an_agent_places_and_changes_a_chat_block_only_as_far_as_the_page_allows() {
         },
     ];
     let act = |w: &mut Workspace, actor: &Actor, mutation: &Mutation| {
-        w.apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Cli,
-            mutation: mutation.clone(),
-        })
+        apply_as(w, actor, mutation.clone())
     };
     let reader = scribe(&mut desk.w, Template::CanView);
     for write in &writes {
@@ -253,18 +248,8 @@ fn an_agent_places_and_changes_a_chat_block_only_as_far_as_the_page_allows() {
     }
 
     let area = desk.w.areas().unwrap()[0].id.clone();
-    let proposer = role(
-        &mut desk.w,
-        vec![Grant {
-            target: Target::Area(area),
-            allows: Allows {
-                read: true,
-                propose: true,
-                ..Allows::default()
-            },
-        }],
-        vec![],
-    );
+    let suggests = vec![grant(Target::Area(area), SUGGEST)];
+    let proposer = role(&mut desk.w, suggests, vec![]);
     allow_role(&mut desk.w, proposer);
     for write in &writes {
         act(&mut desk.w, &reader, write).unwrap();

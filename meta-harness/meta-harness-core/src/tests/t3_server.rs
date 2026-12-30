@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant, SystemTime};
 
-use super::Dir;
+use super::{Dir, assert_refused};
 #[cfg(unix)]
 use super::{executable, read};
 use crate::platform::{image, process, same_file};
@@ -470,8 +470,7 @@ fn only_t3s_own_lock_tells_that_an_unknown_t3_has_ended() {
         if let Some(known) = known {
             std::fs::write(&record, known).unwrap();
         }
-        let runs = stop_left_behind(&home).unwrap_err();
-        assert!(runs.contains("still runs"), "{runs}");
+        assert_refused(stop_left_behind(&home), "still runs");
     }
     drop(lock);
     assert_eq!(stop_left_behind(&home), Ok(()));
@@ -481,8 +480,7 @@ fn only_t3s_own_lock_tells_that_an_unknown_t3_has_ended() {
         "no database, but text",
     )
     .unwrap();
-    let unknown = stop_left_behind(&home).unwrap_err();
-    assert!(unknown.contains("Could not find out"), "{unknown}");
+    assert_refused(stop_left_behind(&home), "Could not find out");
 }
 
 #[test]

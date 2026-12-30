@@ -71,19 +71,14 @@ fn words(text: &str) -> Vec<String> {
 
 impl Fleet {
     fn new(devices: usize) -> Self {
-        let mut first = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut first);
+        let (mut first, _, page) = started::<Flaky>();
         let (text, _) = add_text(&mut first, &page, None, "Beds ");
         let table = commands::table_on(&mut first, &page, "Tasks");
         let field = first.database(&table).unwrap().unwrap().fields[0]
             .id
             .clone();
         let rows = (0..3).map(|_| {
-            let add = Mutation::AddRow {
-                block: table.clone(),
-                place: Place::Last,
-                cells: vec![(field.clone(), Cell::Text(VALUES[0].into()))],
-            };
+            let add = new_row(&table, vec![(field.clone(), Cell::Text(VALUES[0].into()))]);
             match created(&mut first, add) {
                 Created::Row(row) => row,
                 _ => panic!("a row"),
@@ -141,11 +136,7 @@ impl Fleet {
             let before = known[..before].iter();
             1 + before.map(|word| word.len() + 1).sum::<usize>()
         };
-        let edit = |edit| Mutation::EditSection {
-            page: self.page.clone(),
-            block: self.text.clone(),
-            edits: vec![edit],
-        };
+        let edit = |edit| section_edit(&self.page, &self.text, edit);
         let mutation = match &wrote {
             Wrote::Value(row, value) if *row == self.rows.len() => Mutation::RenameField {
                 block: self.table.clone(),

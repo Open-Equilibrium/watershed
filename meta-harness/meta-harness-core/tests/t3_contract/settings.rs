@@ -8,14 +8,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn settings_and_accounts_come_back_as_they_were_saved() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let hello = start("hello", Workspace::Checkout, Permissions::FullAccess);
-    let resting = project.start(hello).await.unwrap();
-    wait(&resting, completed(1)).await;
-    settings(host, &home).await;
-    project_settings(host, &home, &repo).await;
+    let (_dir, ref repo, ref home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
+    let resting = ran_with_full_access(&project, "hello", Workspace::Checkout).await;
+    settings(host, home).await;
+    project_settings(host, home, repo).await;
     workflows(host).await;
     github_accounts(host).await;
     notices(host, resting.id()).await;
@@ -454,10 +451,7 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     seed_repo(&repo);
     let project = host.project(&repo).await.unwrap();
     let said = async |prompt: &str| {
-        let thread = project
-            .start(start(prompt, Workspace::Checkout, Permissions::FullAccess))
-            .await
-            .unwrap();
+        let thread = started_with_full_access(&project, prompt, Workspace::Checkout).await;
         let done = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Completed);
         secrets::reply(&wait(&thread, done).await).to_owned()
     };

@@ -3,16 +3,7 @@ use crate::{BIG_LOOSE_CHUNKS, LOOSE_CHUNKS};
 
 fn typing(w: &mut Workspace<Flaky>, page: &PageId, block: &BlockId, keys: &str) -> ActionId {
     let typed = keys.chars().map(|key| {
-        let edits = vec![crate::SectionEdit::Splice {
-            at: 1,
-            delete: 0,
-            insert: key.into(),
-        }];
-        let typed = Mutation::EditSection {
-            page: page.clone(),
-            block: block.clone(),
-            edits,
-        };
+        let typed = section_edit(page, block, letters(1, 0, &key.to_string()));
         apply(w, typed).unwrap().action
     });
     typed.last().unwrap()
@@ -20,8 +11,7 @@ fn typing(w: &mut Workspace<Flaky>, page: &PageId, block: &BlockId, keys: &str) 
 
 #[test]
 fn a_document_is_replaced_by_its_packed_form_and_keeps_what_was_added() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut w);
+    let (mut w, _, page) = started::<Flaky>();
     let (block, _) = add_text(&mut w, &page, None, "");
     let document = Document::Page(page.clone());
     let first = "a".repeat(LOOSE_CHUNKS - w.store.chunks(&document).unwrap().len());
@@ -65,8 +55,7 @@ fn a_document_is_replaced_by_its_packed_form_and_keeps_what_was_added() {
 
 #[test]
 fn a_page_deleted_for_good_does_not_come_back_from_its_packed_form() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut w);
+    let (mut w, _, page) = started::<Flaky>();
     let document = Document::Page(page.clone());
     add_text(&mut w, &page, None, "Five days");
     let packed = w.loose_document(&document).unwrap().packed().unwrap();
@@ -92,8 +81,7 @@ struct Big {
 
 impl Big {
     fn new() -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut w);
+        let (mut w, _, page) = started::<Flaky>();
         let table = super::commands::table_on(&mut w, &page, "Costs");
         let field = w.database(&table).unwrap().unwrap().fields[0].id.clone();
         let rows =
@@ -102,9 +90,7 @@ impl Big {
             block: table.clone(),
             rows: rows.collect(),
         };
-        let Some(Created::Rows(rows)) = apply(&mut w, rows).unwrap().created else {
-            panic!("rows")
-        };
+        let rows = id_of!(Rows, apply(&mut w, rows).unwrap().created.unwrap());
         let row = rows[0].clone();
         Self {
             w,
@@ -125,12 +111,7 @@ impl Big {
     }
 
     fn set(&mut self, text: String) -> ActionId {
-        let set = Mutation::SetCell {
-            block: self.table.clone(),
-            row: self.row.clone(),
-            field: self.field.clone(),
-            value: crate::Cell::Text(text),
-        };
+        let set = cell_change(&self.table, &self.row, &self.field, crate::Cell::Text(text));
         apply(&mut self.w, set).unwrap().action
     }
 
@@ -215,8 +196,7 @@ fn a_page_near_its_byte_cap_is_packed_before_an_edit_is_refused() {
 
 #[test]
 fn a_page_with_a_draft_the_disk_refused_is_not_packed_from_memory() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut w);
+    let (mut w, _, page) = started::<Flaky>();
     let (block, view) = add_text(&mut w, &page, None, "");
     let rename = Mutation::RenameView {
         page: page.clone(),
@@ -231,22 +211,9 @@ fn a_page_with_a_draft_the_disk_refused_is_not_packed_from_memory() {
         std::slice::from_ref(&document)
     );
     w.store.failing = true;
-    let edits = vec![crate::SectionEdit::Splice {
-        at: 1,
-        delete: 0,
-        insert: "draft".into(),
-    }];
-    let typed = Mutation::EditSection {
-        page: page.clone(),
-        block,
-        edits,
-    };
+    let typed = section_edit(&page, &block, letters(1, 0, "draft"));
     let owner = Actor::Person(PersonId::new("benni"));
-    let request = Request {
-        actor: owner,
-        origin: Origin::Ui,
-        mutation: typed,
-    };
+    let request = request_by(&owner, Origin::Ui, typed);
     w.type_into(request).unwrap();
     w.finish_typing().unwrap_err();
     assert!(w.typing_held().is_some());
@@ -264,12 +231,7 @@ fn a_big_table_that_links_to_others_stays_loaded_to_be_packed() {
     let document = Document::Table(t.tasks.clone());
     t.workspace.set_resting_bytes(0);
     let mut edit = |text: String| {
-        let set = Mutation::SetCell {
-            block: t.tasks.clone(),
-            row: row.clone(),
-            field: t.title.clone(),
-            value: crate::Cell::Text(text),
-        };
+        let set = cell_change(&t.tasks, &row, &t.title, crate::Cell::Text(text));
         apply(&mut t.workspace, set).unwrap();
         t.workspace.rows(&t.tasks, &row_query()).unwrap();
         t.workspace.rest_unkept(|_| false);
@@ -285,26 +247,15 @@ fn a_big_table_that_links_to_others_stays_loaded_to_be_packed() {
 
 #[test]
 fn typing_reads_no_waiting_run_and_a_change_of_a_table_only_its_own() {
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut w);
+    let (mut w, _, page) = started::<Flaky>();
     let (block, _) = add_text(&mut w, &page, None, "");
     let table = commands::table_on(&mut w, &page, "Tickets");
     w.store.kept_asked.clear();
     typing(&mut w, &page, &block, "abc");
     assert_eq!(w.store.kept_asked, [""; 0]);
-    let add = Mutation::AddRow {
-        block: table.clone(),
-        place: crate::Place::Last,
-        cells: Vec::new(),
-    };
-    let Created::Row(row) = created(&mut w, add) else {
-        panic!("a row")
-    };
-    let remove = Mutation::RemoveRow {
-        block: table.clone(),
-        row,
-    };
-    apply(&mut w, remove).unwrap();
+    let add = new_row(&table, Vec::new());
+    let row = id_of!(Row, created(&mut w, add));
+    apply(&mut w, remove_row(&table, &row)).unwrap();
     w.undo(&Actor::Person(PersonId::new("benni"))).unwrap();
     let asked = &w.store.kept_asked;
     assert!(!asked.is_empty());

@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use common::*;
 use liquid_core::{
-    ActionId, AreaId, BlockId, Cell, Created, Document, FieldId, FieldKind, MemoryStore,
-    Mutation::*, PageId, RowId, SectionEdit, Shown, SourceId, Store, TextMark, TextStyle,
+    ActionId, AreaId, BlockId, Cell, Document, FieldId, FieldKind, MemoryStore, Mutation::*,
+    PageId, RowId, SectionEdit, Shown, SourceId, Store, TextMark, TextStyle,
 };
 
 const DEVICES: usize = 3;
@@ -90,9 +90,7 @@ impl Desk {
             let path = folder.0.join(format!("0-{at}.csv"));
             write(&path, Copy::Sum(100));
             let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
-            let Some(Created::Source(source)) = added.unwrap().created else {
-                panic!("a Source")
-            };
+            let source = id_of!(Source, added.unwrap().created.unwrap());
             let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
                 panic!("a table")
             };
@@ -166,12 +164,7 @@ impl Desk {
         self.linked_cell = (row(w, &self.linked), fare.clone());
         self.set_linked(w, 5000);
         let link = field(w, &self.table, "Goes by", FieldKind::Link);
-        let target = SetFieldLink {
-            block: self.table.clone(),
-            field: link.clone(),
-            table: Some(self.linked.clone()),
-        };
-        apply(w, target).unwrap();
+        set_field_link(w, &self.table, &link, &self.linked);
         let linked = Cell::Links(vec![self.linked_cell.0.clone()]);
         set_cell(w, &self.table, &self.cell.0, &link, linked);
         let fares = format!("{{{}.{link}}}.{{{fare}}}", self.table);
@@ -183,11 +176,7 @@ impl Desk {
     }
 
     fn edit(&self, page: &PageId, block: &BlockId, edit: SectionEdit) -> liquid_core::Mutation {
-        EditSection {
-            page: page.clone(),
-            block: block.clone(),
-            edits: vec![edit],
-        }
+        section_edit(page, block, edit)
     }
 
     fn set_cell(&self, w: &mut Workspace, value: usize) {
@@ -225,12 +214,8 @@ impl Desk {
             Thing::Source(at) => RemoveSource {
                 source: self.sources[at].clone(),
             },
-            Thing::Table => DeleteTable {
-                block: self.table.clone(),
-            },
-            Thing::Linked => DeleteTable {
-                block: self.linked.clone(),
-            },
+            Thing::Table => table_deletion(&self.table),
+            Thing::Linked => table_deletion(&self.linked),
             Thing::Area => return self.reverts(w, &self.toggled),
         };
         apply(w, mutation).unwrap().action
@@ -259,8 +244,7 @@ impl Desk {
             0 => drop(page(w, &self.area, "Another")),
             1 => drop(section(w, &self.pages[1], None, "More")),
             _ => {
-                let typed = splice(&self.pages[0], &self.unrelated, 1, 0, "x");
-                apply(w, typed).unwrap();
+                apply(w, splice(&self.pages[0], &self.unrelated, 1, 0, "x")).unwrap();
             }
         }
     }

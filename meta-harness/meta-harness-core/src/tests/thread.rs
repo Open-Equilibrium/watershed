@@ -48,14 +48,11 @@ pub(super) async fn until_sequence(
     events: &mut Receiver<ThreadEvent>,
     sequence: u64,
 ) -> Vec<AgentEvent> {
-    fake.push(
-        SUBSCRIBE,
-        vec![event(
-            sequence,
-            "checkpoint.captured",
-            json!({"id": "sentinel"}),
-        )],
-    );
+    fake.send_events(vec![event(
+        sequence,
+        "checkpoint.captured",
+        json!({"id": "sentinel"}),
+    )]);
     let mut seen = Vec::new();
     loop {
         let next = within("the event", events.recv())
@@ -81,10 +78,7 @@ async fn a_viewer_that_does_not_read_is_cut_off_and_starts_again_from_the_curren
     let mut text = String::new();
     for at in 1..=4 {
         text += &"x".repeat(3 * 1024 * 1024);
-        fake.push(
-            SUBSCRIBE,
-            vec![event(2 * at, "turn-item.updated", item(&text))],
-        );
+        fake.send_events(vec![event(2 * at, "turn-item.updated", item(&text))]);
         until_sequence(&fake, &mut quick, 2 * at + 1).await;
     }
     assert!(slow.recv().await.is_none(), "what waited is dropped");
@@ -121,24 +115,19 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
     let _watching = thread.watch(Leaving::default(), Arc::default());
     let (snapshot, mut events) = thread.subscribe();
     let mut point = snapshot.point.clone().expect("a stream has a point");
-    let reply = |sequence, text: &str| {
-        event(
-            sequence,
-            "turn-item.updated",
-            self::written("new", "assistant_message", text),
-        )
-    };
-    fake.push(SUBSCRIBE, vec![reply(1, "One")]);
+    let reply = |sequence, text: &str| replied(sequence, "new", text);
+    fake.send_events(vec![reply(1, "One")]);
     let first = until_sequence(&fake, &mut events, 2).await;
     point.count += first.len() as u64 + 1;
     drop(events);
     let left = point.count;
     let (_, mut other) = thread.subscribe();
     let captured = event(5, "checkpoint.captured", json!({"id": "captured"}));
-    fake.push(
-        SUBSCRIBE,
-        vec![reply(3, "One two"), reply(4, "One two three"), captured],
-    );
+    fake.send_events(vec![
+        reply(3, "One two"),
+        reply(4, "One two three"),
+        captured,
+    ]);
     let mut heard = Vec::new();
     while heard
         .last()
@@ -166,7 +155,7 @@ async fn a_client_that_comes_back_gets_what_it_missed_and_nothing_else() {
     let (told, _) = missed(thread.resume(&point).0);
     assert_eq!(told, []);
 
-    fake.push(SUBSCRIBE, vec![reply(6, "One two three four")]);
+    fake.send_events(vec![reply(6, "One two three four")]);
     let live = until_sequence(&fake, &mut events, 7).await;
     assert!(
         matches!(&live[..], [AgentEvent::ContentDelta { delta, .. }] if delta == " four"),
@@ -201,8 +190,7 @@ async fn a_client_away_for_too_long_a_text_gets_the_thread_as_it_is() {
     let mut text = String::new();
     let updates = (1..=2_000).map(|sequence| {
         text.push_str("ab ");
-        let item = written("new", "assistant_message", &text);
-        event(sequence, "turn-item.updated", item)
+        replied(sequence, "new", &text)
     });
     fake.push(SUBSCRIBE, updates.collect());
     until_sequence(&fake, &mut events, 2_001).await;
@@ -270,62 +258,59 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     )
     .await;
     let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(3, "run.updated", json!({"id": "r1", "ordinal": 1, "status": "failed"})),
-            event(5, "run.updated", json!({"id": "r1", "ordinal": 1, "status": "failed"})),
-            event(6, "run.created", json!({"id": "r2", "ordinal": 2, "status": "queued", "userMessageId": "m2"})),
-            event(7, "run.updated", json!({"id": "r1", "ordinal": 1, "status": "completed",
-                "completedAt": "2026-11-15T10:01:00.000Z"})),
-            event(8, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "starting"})),
-            event(9, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "running"})),
-            event(10, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
-                "status": "running", "input": "npm test\n--watch", "startedAt": "2026-11-15T10:02:00.000Z"})),
-            event(11, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
-                "status": "running", "input": "npm test\n--watch", "aggregatedOutput": "line one\nline two",
-                "startedAt": "2026-11-15T10:02:00.000Z"})),
-            event(12, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
-                "status": "completed", "exitCode": 0, "input": "npm test\n--watch",
-                "aggregatedOutput": "line one\nline two\nok", "startedAt": "2026-11-15T10:02:00.000Z",
-                "completedAt": "2026-11-15T10:02:03.000Z"})),
-            event(13, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
-                "status": "completed", "exitCode": 0, "input": "npm test\n--watch",
-                "aggregatedOutput": "line one\nline two\nok", "startedAt": "2026-11-15T10:02:00.000Z",
-                "completedAt": "2026-11-15T10:02:03.000Z"})),
-            event(14, "turn-item.updated", json!({"id": "a1", "runId": "r2", "type": "assistant_message",
-                "status": "running", "text": "Hi"})),
-            event(15, "turn-item.updated", json!({"id": "a1", "runId": "r2", "type": "assistant_message",
-                "status": "completed", "text": "Hi there"})),
-            event(16, "turn-item.updated", json!({"id": "n1", "runId": "r2", "type": "notification"})),
-            event(17, "runtime-request.updated", json!({"id": "req-9", "status": "pending"})),
-            event(18, "turn-item.updated", json!({"id": "ap1", "runId": "r2", "type": "approval_request",
-                "requestId": "req-9", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
-                "options": [{"decision": "accept", "label": "Approve"}]})),
-            event(19, "runtime-request.updated", json!({"id": "req-9", "status": "resolved"})),
-            event(20, "provider-turn.updated", json!({"id": "pt1", "runAttemptId": "a2", "status": "running",
-                "turnTokenUsage": {"usageStatus": "complete", "inputTokens": 1, "outputTokens": 1}})),
-            event(21, "provider-turn.updated", json!({"id": "pt1", "runAttemptId": "a2", "status": "completed",
-                "turnTokenUsage": {"usageStatus": "complete", "inputTokens": 100, "cachedInputTokens": 30,
-                    "cacheCreationTokens": 10, "outputTokens": 20, "reasoningTokens": 5}})),
-            event(22, "checkpoint.captured", json!({"id": "cp1"})),
-            event(23, "run.updated", json!({"id": "r3", "ordinal": 3, "status": "interrupted"})),
-            event(24, "run.updated", json!({"id": "r3", "ordinal": 3, "status": "rolled_back"})),
-            event(25, "thread.metadata-updated", json!({"id": "thread-1", "title": "Renamed",
-                "runtimeMode": "full-access", "branch": "main", "worktreePath": null})),
-            event(26, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 7})),
-            event(27, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 8, "watch": {}})),
-            event(28, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
-                "number": 7, "watch": {}})),
-            event(29, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "completed",
-                "completedAt": "2026-11-15T10:03:00.000Z"})),
-            event(30, "turn-item.updated", json!({"id": "late", "runId": "r3", "type": "assistant_message",
-                "status": "running", "text": "after the revert"})),
-            event(31, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "completed"})),
-        ],
-    );
+    fake.send_events(vec![
+        event(3, "run.updated", json!({"id": "r1", "ordinal": 1, "status": "failed"})),
+        event(5, "run.updated", json!({"id": "r1", "ordinal": 1, "status": "failed"})),
+        event(6, "run.created", json!({"id": "r2", "ordinal": 2, "status": "queued", "userMessageId": "m2"})),
+        event(7, "run.updated", json!({"id": "r1", "ordinal": 1, "status": "completed",
+            "completedAt": "2026-11-15T10:01:00.000Z"})),
+        event(8, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "starting"})),
+        event(9, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "running"})),
+        event(10, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
+            "status": "running", "input": "npm test\n--watch", "startedAt": "2026-11-15T10:02:00.000Z"})),
+        event(11, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
+            "status": "running", "input": "npm test\n--watch", "aggregatedOutput": "line one\nline two",
+            "startedAt": "2026-11-15T10:02:00.000Z"})),
+        event(12, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
+            "status": "completed", "exitCode": 0, "input": "npm test\n--watch",
+            "aggregatedOutput": "line one\nline two\nok", "startedAt": "2026-11-15T10:02:00.000Z",
+            "completedAt": "2026-11-15T10:02:03.000Z"})),
+        event(13, "turn-item.updated", json!({"id": "c1", "runId": "r2", "type": "command_execution",
+            "status": "completed", "exitCode": 0, "input": "npm test\n--watch",
+            "aggregatedOutput": "line one\nline two\nok", "startedAt": "2026-11-15T10:02:00.000Z",
+            "completedAt": "2026-11-15T10:02:03.000Z"})),
+        event(14, "turn-item.updated", json!({"id": "a1", "runId": "r2", "type": "assistant_message",
+            "status": "running", "text": "Hi"})),
+        event(15, "turn-item.updated", json!({"id": "a1", "runId": "r2", "type": "assistant_message",
+            "status": "completed", "text": "Hi there"})),
+        event(16, "turn-item.updated", json!({"id": "n1", "runId": "r2", "type": "notification"})),
+        event(17, "runtime-request.updated", json!({"id": "req-9", "status": "pending"})),
+        event(18, "turn-item.updated", json!({"id": "ap1", "runId": "r2", "type": "approval_request",
+            "requestId": "req-9", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
+            "options": [{"decision": "accept", "label": "Approve"}]})),
+        event(19, "runtime-request.updated", json!({"id": "req-9", "status": "resolved"})),
+        event(20, "provider-turn.updated", json!({"id": "pt1", "runAttemptId": "a2", "status": "running",
+            "turnTokenUsage": {"usageStatus": "complete", "inputTokens": 1, "outputTokens": 1}})),
+        event(21, "provider-turn.updated", json!({"id": "pt1", "runAttemptId": "a2", "status": "completed",
+            "turnTokenUsage": {"usageStatus": "complete", "inputTokens": 100, "cachedInputTokens": 30,
+                "cacheCreationTokens": 10, "outputTokens": 20, "reasoningTokens": 5}})),
+        event(22, "checkpoint.captured", json!({"id": "cp1"})),
+        event(23, "run.updated", json!({"id": "r3", "ordinal": 3, "status": "interrupted"})),
+        event(24, "run.updated", json!({"id": "r3", "ordinal": 3, "status": "rolled_back"})),
+        event(25, "thread.metadata-updated", json!({"id": "thread-1", "title": "Renamed",
+            "runtimeMode": "full-access", "branch": "main", "worktreePath": null})),
+        event(26, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
+            "number": 7})),
+        event(27, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
+            "number": 8, "watch": {}})),
+        event(28, "thread.pull-request-link-updated", json!({"host": "github", "repository": "o/r",
+            "number": 7, "watch": {}})),
+        event(29, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "completed",
+            "completedAt": "2026-11-15T10:03:00.000Z"})),
+        event(30, "turn-item.updated", json!({"id": "late", "runId": "r3", "type": "assistant_message",
+            "status": "running", "text": "after the revert"})),
+        event(31, "run.updated", json!({"id": "r2", "ordinal": 2, "status": "completed"})),
+    ]);
     let seen = until_sequence(&fake, &mut events, 32).await;
     let mut seen = json!(seen);
     for told in seen.as_array_mut().unwrap() {
@@ -407,6 +392,15 @@ pub(super) fn written(id: &str, kind: &str, text: &str) -> Value {
         field: text, "startedAt": "2026-11-15T10:00:00.000Z", "completedAt": null})
 }
 
+fn replied(sequence: u64, id: &str, text: &str) -> Value {
+    let reply = written(id, "assistant_message", text);
+    event(sequence, "turn-item.updated", reply)
+}
+
+async fn forward(thread: &Thread, call: ThreadCall) -> Value {
+    thread.forward(&call).await.unwrap()
+}
+
 #[tokio::test]
 async fn text_deltas_say_the_same_as_the_whole_texts_they_stand_for() {
     let start = projection(json!({
@@ -423,11 +417,7 @@ async fn text_deltas_say_the_same_as_the_whole_texts_they_stand_for() {
         )
     };
     let whole = vec![
-        event(
-            1,
-            "turn-item.updated",
-            written("a1", "assistant_message", "Grüß 👋 Welt"),
-        ),
+        replied(1, "a1", "Grüß 👋 Welt"),
         event(2, "turn-item.updated", written("t", "reasoning", "Hm, so")),
         event(
             3,
@@ -462,7 +452,7 @@ async fn text_deltas_say_the_same_as_the_whole_texts_they_stand_for() {
         let (fake, thread) = follow(start.clone(), 0).await;
         assert_eq!(fake.payloads(SUBSCRIBE)[0]["acceptTextDeltas"], true);
         let (_, mut events) = thread.subscribe();
-        fake.push(SUBSCRIBE, sent);
+        fake.send_events(sent);
         let seen = until_sequence(&fake, &mut events, 6).await;
         told.push((json!(seen), json!(thread.snapshot())));
     }
@@ -491,7 +481,7 @@ async fn a_delta_that_does_not_fit_the_text_reads_the_thread_again_without_delta
     .await;
     let thread = attach(&fake).await;
     let (_, mut events) = thread.subscribe();
-    fake.push(SUBSCRIBE, vec![delta(1, "turn-item", "a1", 9, " all")]);
+    fake.send_events(vec![delta(1, "turn-item", "a1", 9, " all")]);
     assert!(
         within("the end of the old events", events.recv())
             .await
@@ -520,23 +510,20 @@ async fn approval_opens_once_regardless_of_which_id_arrives_last() {
         }
         let first = event(1, "turn-item.updated", item.clone());
         item["requestId"] = json!("q");
-        fake.push(
-            SUBSCRIBE,
-            vec![
-                first,
-                event(
-                    2,
-                    "runtime-request.updated",
-                    json!({"id":"q","status":"pending"}),
-                ),
-                event(3, "turn-item.updated", item),
-                event(
-                    4,
-                    "runtime-request.updated",
-                    json!({"id":"q","status":"resolved"}),
-                ),
-            ],
-        );
+        fake.send_events(vec![
+            first,
+            event(
+                2,
+                "runtime-request.updated",
+                json!({"id":"q","status":"pending"}),
+            ),
+            event(3, "turn-item.updated", item),
+            event(
+                4,
+                "runtime-request.updated",
+                json!({"id":"q","status":"resolved"}),
+            ),
+        ]);
         let seen = until_sequence(&fake, &mut events, 5).await;
         let mut expected = vec![
             json!({"ItemStarted":{"turn":2,"item":1,"place":0,"kind":"ApprovalRequest",
@@ -622,7 +609,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "steer");
-    thread.forward(&ThreadCall::Visit).await.unwrap();
+    forward(&thread, ThreadCall::Visit).await;
     let mut visit = command(&fake);
     let at = visit.as_object_mut().unwrap().remove("visitedAt").unwrap();
     assert!(crate::t3::millis(&at).is_some());
@@ -636,13 +623,11 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         json!({"type": "thread.stop", "threadId": "thread-1"})
     );
 
-    thread
-        .forward(&ThreadCall::Respond {
-            request: RequestId("req-1".into()),
-            decision: "accept".into(),
-        })
-        .await
-        .unwrap();
+    let accepted = ThreadCall::Respond {
+        request: RequestId("req-1".into()),
+        decision: "accept".into(),
+    };
+    forward(&thread, accepted).await;
     assert_eq!(
         command(&fake),
         json!({"type": "runtime-request.respond", "threadId": "thread-1", "requestId": "req-1",
@@ -663,10 +648,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         command(&fake)["answers"],
         json!({"scope": "docs", "tags": ["a"], "labels": ["a","b"]})
     );
-    thread
-        .forward(&ThreadCall::Dismiss(RequestId("req-2".into())))
-        .await
-        .unwrap();
+    forward(&thread, ThreadCall::Dismiss(RequestId("req-2".into()))).await;
     assert_eq!(
         command(&fake),
         json!({"type": "thread.user-input.dismiss", "threadId": "thread-1", "requestId": "req-2"})
@@ -737,7 +719,7 @@ async fn settings_and_branch_reach_t3_and_show_in_the_thread() {
             "instanceId": "scripted", "model": "other", "options": [{"id": "effort", "value": "high"}],
         })
     );
-    fake.push(SUBSCRIBE, vec![event(2, "thread.model-selection-updated", json!({
+    fake.send_events(vec![event(2, "thread.model-selection-updated", json!({
         "id": "thread-1", "title": "Build it", "branch": "main", "worktreePath": null,
         "runtimeMode": "approval-required",
         "modelSelection": {"instanceId": "scripted", "model": "other", "options": [{"id": "effort", "value": "high"}]},
@@ -790,25 +772,18 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         hard_reload: true,
         ..Default::default()
     };
-    thread
-        .forward(&ThreadCall::BrowserAdjust {
-            tab: tab.clone(),
-            adjust,
-        })
-        .await
-        .unwrap();
-    thread
-        .forward(&ThreadCall::BrowserResize {
-            tab: tab.clone(),
-            viewport: BrowserViewport::Fill,
-        })
-        .await
-        .unwrap();
+    let adjusted = ThreadCall::BrowserAdjust {
+        tab: tab.clone(),
+        adjust,
+    };
+    forward(&thread, adjusted).await;
+    let resized = ThreadCall::BrowserResize {
+        tab: tab.clone(),
+        viewport: BrowserViewport::Fill,
+    };
+    forward(&thread, resized).await;
     let mut tabs = thread.browser_tabs().await.unwrap();
-    thread
-        .forward(&ThreadCall::BrowserClose(tab))
-        .await
-        .unwrap();
+    forward(&thread, ThreadCall::BrowserClose(tab)).await;
     for (tag, expected) in [
         (
             "preview.open",
@@ -916,10 +891,7 @@ async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history(
             json!({"deleteHistory":true}),
         ),
     ] {
-        thread
-            .forward(&serde_json::from_value(wire).unwrap())
-            .await
-            .unwrap();
+        forward(&thread, serde_json::from_value(wire).unwrap()).await;
         expected["threadId"] = json!("thread-1");
         expected["terminalId"] = json!("build");
         assert_eq!(fake.payloads(tag), [expected], "{tag}");
@@ -977,10 +949,7 @@ async fn a_late_answer_keeps_the_tools_someone_chose_in_t3_meanwhile() {
     updated["toolOverrides"] = chosen.clone();
     let later = async {
         fake.received(COMMAND, 1).await;
-        fake.push(
-            SUBSCRIBE,
-            vec![event(2, "thread.tool-overrides-updated", updated)],
-        );
+        fake.send_events(vec![event(2, "thread.tool-overrides-updated", updated)]);
         let shown = || crate::thread_sets::to_t3(&thread.tools()) == chosen;
         super::until("the tools chosen in T3".to_owned(), shown).await;
         thread.set_permissions(Permissions::FullAccess).await

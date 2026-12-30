@@ -1,7 +1,8 @@
 use liquid_core::{CapabilityExport, ExportedSet, MAX_TOOLS, ToolChoice};
 
 use super::space::{Space, all_of};
-use super::t3::{Home, new_session, scripted, start, stop, until};
+use super::t3::{Home, assert_refused, new_session, scripted, start, stop, until};
+use crate::api::agents::BridgeAgent;
 use crate::api::capabilities::{
     BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
 };
@@ -31,6 +32,13 @@ fn one(id: &str) -> BridgeSetChoice {
     BridgeSetChoice {
         kind: BridgeSetChoiceKind::OneSet,
         id: Some(id.into()),
+    }
+}
+
+fn default_set() -> BridgeSetChoice {
+    BridgeSetChoice {
+        kind: BridgeSetChoiceKind::DefaultSet,
+        id: None,
     }
 }
 
@@ -138,9 +146,18 @@ impl Shared {
         held.sets.unwrap()
     }
 
+    fn root(&self) -> String {
+        self.home.0.to_string_lossy().into_owned()
+    }
+
     fn project(&self, host: &AgentHost) -> AgentProject {
-        let root = self.home.0.to_string_lossy().into_owned();
-        host.project(root).unwrap()
+        host.project(self.root()).unwrap()
+    }
+
+    fn agent(&self, host: &AgentHost) -> BridgeAgent {
+        let (root, ask, set) = (self.root(), "hello".into(), one(&self.set));
+        host.agent_start_in(&self.home.0, root, scripted(), FULL, ask, None, set)
+            .unwrap()
     }
 }
 
@@ -150,13 +167,9 @@ fn liquids_own_agent_never_carries_a_set_even_while_it_works_when_the_first_sets
     let (service, host) = start(&shared.home.0);
     let project = shared.project(&host);
     let folder = &shared.home.0;
-    let before_sets = || BridgeSetChoice {
-        kind: BridgeSetChoiceKind::DefaultSet,
-        id: None,
-    };
     let unchanged = BridgeToolChanges::default;
-    let ordinary = begin(&project, 1, before_sets(), unchanged());
-    let working = send(&project, 2, "wait", before_sets(), unchanged());
+    let ordinary = begin(&project, 1, default_set(), unchanged());
+    let working = send(&project, 2, "wait", default_set(), unchanged());
     crate::threads::remember(folder, &ordinary.id(), "agent-1").unwrap();
     crate::threads::remember(folder, &working.id(), liquid_core::LIQUID_AI).unwrap();
     let turns = || working.turns().unwrap().into_iter();
@@ -214,17 +227,7 @@ fn a_thread_and_an_agent_take_the_chosen_set_and_a_host_reports_its_versions() {
         Err("set is missing".to_owned())
     );
 
-    let root = shared.home.0.to_string_lossy().into_owned();
-    let agent = host.agent_start_in(
-        &shared.home.0,
-        root,
-        scripted(),
-        FULL,
-        "hello".into(),
-        None,
-        one(&shared.set),
-    );
-    let agent = agent.unwrap();
+    let agent = shared.agent(&host);
     assert_eq!(agent.set_id.as_ref(), Some(&shared.set));
     let started = project.open(agent.thread.clone()).unwrap();
     idle(&started);
@@ -234,8 +237,7 @@ fn a_thread_and_an_agent_take_the_chosen_set_and_a_host_reports_its_versions() {
     let updated = host.agent_update(agent.name, named, icon, None, None, choice);
     let updated = updated.unwrap();
     assert_eq!(updated.set_id, None);
-    let root = shared.home.0.to_string_lossy().into_owned();
-    host.agent_mention(updated.name, root, session.id(), "hi".into())
+    host.agent_mention(updated.name, shared.root(), session.id(), "hi".into())
         .unwrap();
     let mentions = host.agent_mentions(session.id()).unwrap();
     assert_eq!(mentions[0].icon, "🦊");
@@ -281,16 +283,7 @@ fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_to
     };
     let off = begin(&project, 1, one(&shared.set), both(false));
     let on = begin(&project, 2, BridgeSetChoice::no_set(), both(true));
-    let agent = host.agent_start_in(
-        &shared.home.0,
-        shared.home.0.to_string_lossy().into_owned(),
-        scripted(),
-        FULL,
-        "hello".into(),
-        None,
-        one(&shared.set),
-    );
-    let agent = agent.unwrap();
+    let agent = shared.agent(&host);
     let own = project.open(agent.thread.clone()).unwrap();
     idle(&own);
     let sessions = [&off, &on, &own];
@@ -368,16 +361,7 @@ fn a_joining_hosts_sets_beside_the_own_ones_leave_its_threads_and_agents_their_t
     shared.apply(&host);
     let project = shared.project(&host);
     let on = servers(&[("mail", true)]);
-    let agent = host.agent_start_in(
-        &shared.home.0,
-        shared.home.0.to_string_lossy().into_owned(),
-        scripted(),
-        FULL,
-        "hello".into(),
-        None,
-        one(&shared.set),
-    );
-    let own = project.open(agent.unwrap().thread).unwrap();
+    let own = project.open(shared.agent(&host).thread).unwrap();
     idle(&own);
     let sessions = [
         begin(&project, 1, one(&shared.set), servers(&[])),
@@ -418,11 +402,7 @@ fn a_joining_hosts_sets_beside_the_own_ones_leave_its_threads_and_agents_their_t
     assert_eq!(sessions.each_ref().map(shown), before);
     let agents = host.agents().unwrap();
     assert_eq!(agents[0].set_id.as_ref(), Some(&shared.set));
-    let default = BridgeSetChoice {
-        kind: BridgeSetChoiceKind::DefaultSet,
-        id: None,
-    };
-    let later = begin(&project, 3, default, servers(&[]));
+    let later = begin(&project, 3, default_set(), servers(&[]));
     assert_eq!(shown(&later).1, Some(joined.set.clone()));
 
     assert!(joined.space.undo().unwrap().is_some());
@@ -485,8 +465,7 @@ fn a_host_reports_the_tools_it_saw_and_why_it_could_not_look_them_up() {
         host.capabilities_look_up_tools("mail".into())
     };
     let missing = shared.home.0.join("no-such-server");
-    let refused = run(&missing, &[]).unwrap_err();
-    assert!(refused.contains("no-such-server"), "{refused}");
+    assert_refused(run(&missing, &[]), "no-such-server");
     assert!(host.capabilities_look_up_tools("gone".into()).is_err());
     assert_eq!(host.capabilities_server_tools().unwrap(), []);
 

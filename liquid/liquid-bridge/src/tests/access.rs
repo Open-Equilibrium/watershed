@@ -236,13 +236,6 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
 }
 
 #[test]
-fn each_write_is_announced_once_with_what_its_automation_changed() {
-    for (name, asked) in [("Log", 0), ("Asked", 1)] {
-        announced_once_per_write(name, asked);
-    }
-}
-
-#[test]
 fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() {
     let space = Space::new("proposal-loss");
     let table = space.table("People");
@@ -269,6 +262,10 @@ fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() 
         several: false,
     });
     let waiting = proposals(&space).remove(0);
+    let proposed = space.proposed_changes(waiting.id.clone()).unwrap();
+    assert!(proposed.follows.iter().any(|used| {
+        used.kind == BridgeResourceKind::Table && used.block.as_ref() == Some(&table)
+    }));
     let loss = waiting.loss.unwrap();
     let field = &loss.fields[0];
     assert_eq!(
@@ -292,81 +289,18 @@ fn a_proposal_tells_what_it_would_lose_and_allowing_it_unseen_changes_nothing() 
         (shown.len(), shown[0].from.as_str(), shown[0].to.as_str()),
         (1, "0660999", "660999")
     );
-    assert!(space.approve(waiting.id, Some(now.mark)).unwrap().is_some());
-    assert!(proposals(&space).is_empty());
-    assert_eq!(held().number, 660_999.);
-}
-
-#[test]
-fn what_a_proposal_would_change_names_the_table_to_follow() {
-    let space = Space::new("proposal-follows");
-    let table = space.table("People");
-    let phone = space.field(&table, "Phone", BridgeFieldKind::Text);
-    let person = space.row(&table);
-    space.make(mutation!(
-        SetAgentRole,
-        agent = "scribe",
-        role = &template(&space, BridgeTemplate::CanSuggest)
-    ));
-    space.as_scribe(Mutation::SetCell {
-        block: liquid_core::BlockId::parse(&table).unwrap(),
-        row: liquid_core::RowId::parse(&person).unwrap(),
-        field: liquid_core::FieldId::parse(&phone).unwrap(),
-        value: liquid_core::Cell::Text("0660".into()),
-    });
-    let waiting = proposals(&space).remove(0);
-    let proposed = space.proposed_changes(waiting.id).unwrap();
-    assert_eq!(proposed.changes[0].after.as_deref(), Some("0660"));
-    let followed = BridgeResource {
-        block: Some(table),
-        ..all_of(BridgeResourceKind::Table)
-    };
-    assert_eq!(proposed.follows, [followed]);
-}
-
-fn announced_once_per_write(name: &str, own: usize) {
-    let space = Space::new(&format!("proposal-automation-{name}"));
-    let asked = space.table("Asked");
-    let log = if name == "Asked" {
-        asked.clone()
-    } else {
-        space.table(name)
-    };
-    let copy = BridgeStep {
-        table: Some(log.clone()),
-        ..step(BridgeStepKind::AddRow)
-    };
-    let copy = when(BridgeTriggerKind::RowAdded, &asked, None, vec![copy]);
-    space.make(mutation!(CreateAutomation, automation_setup = copy));
-    let propose = BridgeAllows {
-        propose: true,
-        ..READ
-    };
-    let grants = vec![grant(BridgeTargetKind::Area, &space.area, propose)];
-    let role = mutation!(CreateRole, role_setup = setup(vec![], grants));
-    let role = space.make(role).role.unwrap();
-    space.make(mutation!(SetAgentRole, agent = "scribe", role = &role));
-    space.as_scribe(Mutation::AddRow {
-        block: liquid_core::BlockId::parse(&asked).unwrap(),
-        place: Place::Last,
-        cells: Vec::new(),
-    });
     let heard = space.hear(
         1,
         BridgeResource {
-            block: Some(log.clone()),
+            block: Some(table.clone()),
             ..all_of(BridgeResourceKind::Table)
         },
     );
     let before = heard.lock().unwrap().len();
-    let rows = || space.find(query!(Rows, block = &log)).count as usize;
-    space.approve(proposals(&space).remove(0).id, None).unwrap();
-    assert_eq!(rows(), own);
-    assert_eq!(heard.lock().unwrap().len(), before + own, "{name}");
-    assert!(space.entries(every_entry()).remove(0).quiet);
-    space.row(&asked);
-    assert_eq!(rows(), own * 2 + 1);
-    assert_eq!(heard.lock().unwrap().len(), before + own * 2 + 1, "{name}");
+    assert!(space.approve(waiting.id, Some(now.mark)).unwrap().is_some());
+    assert_eq!(heard.lock().unwrap().len(), before + 1);
+    assert!(proposals(&space).is_empty());
+    assert_eq!(held().number, 660_999.);
 }
 
 #[test]

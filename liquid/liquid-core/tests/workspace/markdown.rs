@@ -1,7 +1,7 @@
 use liquid_core::{
-    AreaId, BlockId, BlockKind, Created, Document, Found, LeftOut, MarkdownFile, MarkdownItem,
-    MarkdownLine, MemoryStore, Mutation, PageId, SectionEdit, Store, TextMark, TextStyle, ViewId,
-    Write, chat_task_markers,
+    AreaId, BlockId, BlockKind, Document, Found, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine,
+    MemoryStore, Mutation, PageId, SectionEdit, Store, TextMark, TextStyle, ViewId, Write,
+    chat_task_markers,
 };
 
 use super::kinds;
@@ -21,10 +21,7 @@ fn import(workspace: &mut Workspace, area: &AreaId, files: &[(&str, &str)]) -> P
         files,
         images: Vec::new(),
     };
-    let Created::Page(page) = created(workspace, import) else {
-        panic!("a Page")
-    };
-    page
+    id_of!(Page, created(workspace, import))
 }
 
 fn lines(items: Vec<MarkdownItem>) -> Vec<MarkdownLine> {
@@ -42,14 +39,7 @@ fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_pa
     let mut workspace = workspace();
     let home = area(&mut workspace, "Private");
     let trips = page(&mut workspace, &home, "Trips");
-    let old = Mutation::CreatePage {
-        table: None,
-        id: None,
-        area: home.clone(),
-        parent: Some(trips.clone()),
-        title: "Old".into(),
-    };
-    apply(&mut workspace, old).unwrap();
+    apply(&mut workspace, new_page(&home, Some(&trips), "Old")).unwrap();
     page(&mut workspace, &home, "Work");
     let paths = [
         "b/2.md",

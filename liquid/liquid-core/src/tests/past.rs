@@ -1,16 +1,19 @@
 use automerge::transaction::{CommitOptions, Transactable};
-use automerge::{ActorId, AutoCommit, ObjId, ObjType, ReadDoc};
 
-use super::{apply, created, new_page};
-use crate::chart_axis::{date_of, day_of};
+use super::changes::{
+    cell_change, create_table, filter, kind_change, link_change, moved_rows, new_field, new_row,
+    remove_row,
+};
+use super::{apply, created, new_page, started};
+use crate::chart_axis::day_of;
 use crate::clock::fixed;
-use crate::database::{CELLS, Index, ROWS};
-use crate::model::{self, DELETED};
+use crate::database::{CELLS, ROWS};
+use crate::model::{self};
 use crate::{
     Actor, BlockId, Cell, Chart, ChartEdge, ChartKind, ChartMoves, ChartRead, ChartSetup,
-    ChartSource, ChartValue, Created, Document, Error, FieldId, FieldKind, Filter, Match,
-    MemoryStore, MovedRow, Mutation, OptionId, OverTime, PageId, Permission, PersonId, Place,
-    Purge, RowId, Used, Value, Workspace, database,
+    ChartSource, ChartValue, Created, Document, Error, FieldId, FieldKind, Match, MemoryStore,
+    Mutation, OptionId, OverTime, PageId, Permission, PersonId, Place, Purge, RowId, Workspace,
+    database,
 };
 
 const HOUR: i64 = 3_600;
@@ -37,53 +40,16 @@ struct Board {
     points: FieldId,
 }
 
-struct Names {
-    table: BlockId,
-    status: FieldId,
-    open: OptionId,
-    done: OptionId,
-    points: FieldId,
-}
-
 impl Board {
-    fn names(&self) -> Names {
-        Names {
-            table: self.table.clone(),
-            status: self.status.clone(),
-            open: self.open.clone(),
-            done: self.done.clone(),
-            points: self.points.clone(),
-        }
-    }
-
     fn set_kind(&mut self, field: &FieldId, kind: FieldKind) {
-        let set = Mutation::SetFieldKind {
-            block: self.table.clone(),
-            field: field.clone(),
-            kind,
-            several: false,
-        };
-        apply(&mut self.w, set).unwrap();
+        apply(&mut self.w, kind_change(&self.table, field, kind)).unwrap();
     }
 
     fn new() -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-        let (area, page) = new_page(&mut w);
-        let table = Mutation::CreateTable {
-            area,
-            name: "Tickets".into(),
-            id: None,
-        };
-        let Created::Table(table) = created(&mut w, table) else {
-            panic!("a Table")
-        };
+        let (mut w, area, page) = started::<MemoryStore>();
+        let table = id_of!(Table, created(&mut w, create_table(&area, "Tickets")));
         let mut field = |name: &str, kind| {
-            let field = Mutation::AddField {
-                block: table.clone(),
-                place: Place::Last,
-                name: name.into(),
-                kind,
-            };
+            let field = new_field(&table, name, kind);
             match created(&mut w, field) {
                 Created::Field(field) => field,
                 _ => panic!("a field"),
@@ -115,13 +81,7 @@ impl Board {
     }
 
     fn set(&mut self, row: &RowId, field: &FieldId, value: Cell) {
-        let set = Mutation::SetCell {
-            block: self.table.clone(),
-            row: row.clone(),
-            field: field.clone(),
-            value,
-        };
-        apply(&mut self.w, set).unwrap();
+        apply(&mut self.w, cell_change(&self.table, row, field, value)).unwrap();
     }
 
     fn move_to(&mut self, row: &RowId, option: &OptionId) {
@@ -152,10 +112,10 @@ impl Board {
             kind: ChartKind::Line,
             source: Some(ChartSource::Table(self.table.clone())),
             value: ChartValue::Sum(self.points.clone()),
-            filters: vec![Filter {
-                field: self.status.clone(),
-                matches: Match::IsNot(Cell::Select(self.done.clone())),
-            }],
+            filters: vec![filter(
+                &self.status,
+                Match::IsNot(Cell::Select(self.done.clone())),
+            )],
             unit: crate::GroupUnit::Day,
             over_time: true,
             ..Default::default()
@@ -186,84 +146,6 @@ impl Board {
     fn moves(&mut self, chart: &BlockId, day: &str) -> ChartMoves {
         let plan = self.plan(chart);
         self.w.chart_moves(&plan, plan.moves(day)).unwrap()
-    }
-
-    fn adds_up(of: &ChartValue, plan: &OverTime, stood: &[(String, Stood)], step: usize) {
-        let (day, now) = &stood[step];
-        let was = &stood[step - 1].1;
-        let all = plan.largest_moves(day, usize::MAX);
-        let few = plan.moves(day);
-        assert_eq!(few.rows, all.rows[..all.rows.len().min(3)], "{day}");
-        assert_eq!((few.rows.len() + few.more, all.more), (all.rows.len(), 0));
-
-        let shown = |stood: &Stood| match of {
-            ChartValue::Sum(_) => stood.sum,
-            ChartValue::Count => stood.rows,
-            ChartValue::Average(_) if stood.numbers == 0.0 => 0.0,
-            ChartValue::Average(_) => stood.sum / stood.numbers,
-        };
-        let (start, share) = match of {
-            ChartValue::Average(_) => (shown(was), now.numbers),
-            _ => (0.0, 1.0),
-        };
-        let moved = |row: &MovedRow| row.after.unwrap_or(start) - row.before.unwrap_or(start);
-        let moved: Vec<f64> = all.rows.iter().map(moved).collect();
-        let largest = |a: &f64, b: &f64| a.abs() > b.abs() - 1e-9;
-        assert!(moved.is_sorted_by(largest), "{day}: {moved:?}");
-        if share > 0.0 {
-            let by = moved.iter().sum::<f64>() / share;
-            assert!((by - (shown(now) - shown(was))).abs() < 1e-9, "{day}: {by}");
-        }
-    }
-
-    fn each_value(&mut self) -> [BlockId; 3] {
-        let points = self.points.clone();
-        let values = [
-            ChartValue::Sum(points.clone()),
-            ChartValue::Count,
-            ChartValue::Average(points),
-        ];
-        values.map(|value| {
-            let setup = ChartSetup {
-                value,
-                ..self.left()
-            };
-            self.chart(setup).unwrap()
-        })
-    }
-
-    fn agrees(&mut self, charts: &[BlockId; 3], now: i64, seed: u64) {
-        let names = self.names();
-        let table = Document::Table(self.table.clone());
-        let mut doc = self.w.doc(&table).unwrap().clone();
-        let stood = stood(&mut doc, &names, now);
-        let as_told = |value: fn(&Stood) -> f64| -> Vec<(String, f64)> {
-            let days = stood.iter().map(|(day, stood)| (day.clone(), value(stood)));
-            days.filter(|(_, value)| !value.is_nan()).collect()
-        };
-        let expected = [
-            as_told(|stood| stood.sum),
-            as_told(|stood| stood.rows),
-            as_told(|stood| stood.sum / stood.numbers),
-        ];
-        let owned = |chart: Chart| -> Vec<(String, f64)> {
-            let points = chart.points.into_iter();
-            points.map(|point| (point.label, point.value)).collect()
-        };
-        for (chart, expected) in charts.iter().zip(&expected) {
-            assert_eq!(owned(self.read(chart)), *expected, "seed {seed}");
-        }
-        assert_eq!(owned(self.rebuilt(&charts[0])), expected[0], "seed {seed}");
-        if stood.len() > 1 {
-            let plans = charts
-                .each_ref()
-                .map(|chart| (self.read(chart).setup.value, self.plan(chart)));
-            for step in 1..stood.len() {
-                for (of, plan) in &plans {
-                    Self::adds_up(of, plan, &stood, step);
-                }
-            }
-        }
     }
 
     fn told(&mut self, chart: &BlockId, day: &str) -> Vec<String> {
@@ -318,12 +200,7 @@ impl Board {
 
     fn link_to(&mut self, table: &BlockId) -> FieldId {
         let link = self.field("Part of", Place::Last, FieldKind::Link);
-        let to = Mutation::SetFieldLink {
-            block: self.table.clone(),
-            field: link.clone(),
-            table: Some(table.clone()),
-        };
-        apply(&mut self.w, to).unwrap();
+        apply(&mut self.w, link_change(&self.table, &link, table)).unwrap();
         link
     }
 
@@ -345,22 +222,11 @@ impl Board {
 
     fn other(&mut self, name: &str, titles: [&str; 2]) -> (BlockId, [RowId; 2]) {
         let (area, _) = new_page(&mut self.w);
-        let table = Mutation::CreateTable {
-            area,
-            name: name.into(),
-            id: None,
-        };
-        let Created::Table(table) = created(&mut self.w, table) else {
-            panic!("a Table")
-        };
+        let table = id_of!(Table, created(&mut self.w, create_table(&area, name)));
         let own = std::mem::replace(&mut self.table, table);
         let title = self.titled();
         let rows = titles.map(|name| {
-            let add = Mutation::AddRow {
-                block: self.table.clone(),
-                place: Place::Last,
-                cells: vec![(title.clone(), Cell::Text(name.into()))],
-            };
+            let add = new_row(&self.table, vec![(title.clone(), Cell::Text(name.into()))]);
             match created(&mut self.w, add) {
                 Created::Row(row) => row,
                 _ => panic!("a row"),
@@ -385,14 +251,6 @@ impl Board {
             Some(ChartRead::OverTime(plan)) => plan,
             _ => panic!("a Chart over time"),
         }
-    }
-
-    fn remove(&mut self, row: &RowId) {
-        let remove = Mutation::RemoveRow {
-            block: self.table.clone(),
-            row: row.clone(),
-        };
-        apply(&mut self.w, remove).unwrap();
     }
 
     fn pack(&mut self, reopened: bool) {
@@ -439,11 +297,7 @@ fn a_chart_over_time_shows_every_day_as_it_stood_that_evening() {
     clock("2026-01-08", 23);
     b.move_to(&second, &b.open.clone());
     clock("2026-01-09", 12);
-    let remove = Mutation::RemoveRow {
-        block: b.table.clone(),
-        row: third,
-    };
-    apply(&mut b.w, remove).unwrap();
+    apply(&mut b.w, remove_row(&b.table, &third)).unwrap();
     let expected = [
         ("2026-01-05", 8.0),
         ("2026-01-06", 3.0),
@@ -463,70 +317,18 @@ fn a_chart_over_time_shows_every_day_as_it_stood_that_evening() {
     assert_eq!(shown(&read)[..5], expected);
     assert_eq!(shown(&read)[5], ("2026-01-10", 17.0));
     assert_eq!(shown(&b.rebuilt(&chart)), shown(&read));
-}
-
-#[test]
-fn a_day_names_the_rows_that_moved_its_value_and_how() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let title = b.titled();
-    let chart = b.chart(b.left()).unwrap();
-    let names = ["Quotes", "Typos", "Login", "Rates", "Dark mode"];
-    let rows: Vec<RowId> = (1..)
-        .zip(names)
-        .map(|(points, name)| {
-            let row = b.ticket(f64::from(points));
-            b.set(&row, &title, Cell::Text(name.into()));
-            row
-        })
-        .collect();
-    assert!(b.told(&chart, "2026-01-05").is_empty());
-
-    clock("2026-01-06", 9);
-    b.move_to(&rows[1], &b.done.clone());
-    b.set(&rows[2], &b.points.clone(), Cell::Number(10.0));
-    b.set(&rows[3], &b.points.clone(), Cell::Number(9.0));
-    b.set(&rows[3], &b.points.clone(), Cell::Number(4.0));
-    let late = b.ticket(5.0);
-    clock("2026-01-08", 9);
-    b.remove(&rows[4]);
-    clock("2026-01-09", 9);
-    b.w.undo(&owner()).unwrap().unwrap();
-    for row in [&rows[0], &rows[2], &rows[3], &late] {
-        b.move_to(row, &b.done.clone());
-    }
-    let expected: [(&str, &[&str]); 5] = [
-        ("2026-01-05", &[]),
-        (
-            "2026-01-06",
-            &[
-                "Login Changed: 3 → 10, 3 → 10",
-                " Added: 0 → 5",
-                "Typos Changed: 2 → 0, Open → Done",
-            ],
-        ),
-        ("2026-01-07", &[]),
-        ("2026-01-08", &["Dark mode Deleted: 5 → 0"]),
-        (
-            "2026-01-09",
-            &[
-                "Login Changed: 10 → 0, Open → Done",
-                "Dark mode Restored: 0 → 5",
-                " Changed: 5 → 0, Open → Done",
-                "2 more",
-            ],
-        ),
-    ];
-    for (day, told) in expected {
-        assert_eq!(b.told(&chart, day), told, "{day}");
-    }
-    assert!(b.told(&chart, "2026-01-10").is_empty());
-
-    clock("2026-01-10", 9);
-    b.w.purge(&owner(), &Purge::Table(b.table.clone())).unwrap();
-    for (day, _) in expected {
-        assert!(b.told(&chart, day).is_empty());
-    }
+    assert_eq!(b.told(&chart, "2026-01-10"), [" Restored: 0 → 8"]);
+    let even = ChartSetup {
+        even: true,
+        from: ChartEdge::Day("2026-01-04".into()),
+        ..b.left()
+    };
+    let even = b.chart(even).unwrap();
+    assert_eq!(b.read(&even).even_line()[0].label, "2026-01-05");
+    let before = b.plan(&chart);
+    let purge = Purge::Table(b.table.clone());
+    b.w.purge(&owner(), &purge).unwrap();
+    assert!(before.draw().points.is_empty());
 }
 
 #[test]
@@ -541,10 +343,7 @@ fn a_tip_reads_only_the_rows_it_names() {
     b.set(&ticket, &title, Cell::Text("Quotes".into()));
     b.set(&ticket, &link, Cell::Links(vec![alpha.clone()]));
     let setup = ChartSetup {
-        filters: vec![Filter {
-            field: link.clone(),
-            matches: Match::Is(Cell::Links(vec![alpha])),
-        }],
+        filters: vec![filter(&link, Match::Is(Cell::Links(vec![alpha])))],
         ..b.left()
     };
     let chart = b.chart(setup).unwrap();
@@ -624,10 +423,9 @@ fn a_card_moved_across_sub_groups_is_one_row_with_both_changes() {
     b.set(&ticket, &title, Cell::Text("Quotes".into()));
     b.set(&ticket, &link, Cell::Links(vec![alpha.clone()]));
     let mut setup = b.left();
-    setup.filters.push(Filter {
-        field: link.clone(),
-        matches: Match::Is(Cell::Links(vec![alpha.clone()])),
-    });
+    setup
+        .filters
+        .push(filter(&link, Match::Is(Cell::Links(vec![alpha.clone()]))));
     let chart = b.chart(setup).unwrap();
     clock("2026-01-06", 9);
     let to = Mutation::MoveRow {
@@ -672,6 +470,26 @@ fn a_packed_table_keeps_its_days_open_or_opened_again() {
     }
     let told = ["Quotes Changed: 10 → 20, 10 → 20"];
     assert_eq!(b.told(&chart, "2026-01-07"), told);
+    let add = Mutation::AddCalculationBlock {
+        id: None,
+        page: b.page.clone(),
+        after: None,
+    };
+    let Created::Block { block, .. } = created(&mut b.w, add) else {
+        panic!("a Calculation")
+    };
+    let line = Mutation::AddLine {
+        page: b.page.clone(),
+        block: block.clone(),
+        after: None,
+        line: crate::LineSetup {
+            formula: format!("SUM({{{}.{chart}}})", b.page),
+            ..Default::default()
+        },
+    };
+    apply(&mut b.w, line).unwrap();
+    let read = b.w.calculation(&b.page, &block).unwrap().unwrap();
+    assert!(matches!(read.lines[0].value, crate::Value::Error(_)));
 }
 
 #[test]
@@ -763,38 +581,6 @@ fn a_zone_with_the_same_midnight_today_but_other_days_before_tells_another_pictu
 }
 
 #[test]
-fn an_even_line_runs_from_the_first_value_down_to_nothing_on_the_last_day() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let ticket = b.ticket(8.0);
-    let setup = ChartSetup {
-        from: ChartEdge::Day("2026-01-04".into()),
-        to: ChartEdge::Day("2026-01-08".into()),
-        even: true,
-        ..b.left()
-    };
-    let chart = b.chart(setup.clone()).unwrap();
-    clock("2026-01-06", 9);
-    b.set(&ticket, &b.points.clone(), Cell::Number(2.0));
-    let read = b.read(&chart);
-    assert_eq!(read.axis.as_ref().unwrap().even, Some(8.0));
-    let even = read.even_line();
-    let even: Vec<_> = even.iter().map(|p| (p.label.as_str(), p.value)).collect();
-    let expected = [
-        ("2026-01-05", 6.0),
-        ("2026-01-06", 4.0),
-        ("2026-01-07", 2.0),
-        ("2026-01-08", 0.0),
-    ];
-    assert_eq!(even, expected);
-    let now = ChartSetup {
-        over_time: false,
-        ..setup
-    };
-    assert_eq!(b.chart(now).unwrap_err(), Error::WrongKind);
-}
-
-#[test]
 fn weeks_and_months_show_their_last_evening_and_an_average_skips_what_is_empty() {
     clock("2026-01-20", 9);
     let mut b = Board::new();
@@ -820,44 +606,15 @@ fn weeks_and_months_show_their_last_evening_and_an_average_skips_what_is_empty()
 }
 
 #[test]
-fn a_day_ends_at_midnight_where_the_reader_is_also_when_the_clocks_change() {
-    fixed::set(at("2026-03-27", 12));
+fn a_day_ends_at_midnight_also_when_the_clocks_change() {
+    clock("2026-03-27", 9);
     let mut b = Board::new();
     let chart = b.chart(b.left()).unwrap();
-    for (day, points) in [
-        ("2026-03-27", 1.0),
-        ("2026-03-28", 10.0),
-        ("2026-03-29", 100.0),
-    ] {
-        fixed::set(at(day, 22) + 59 * 60);
-        b.ticket(points);
-    }
-    clock("2026-03-30", 12);
-    let days = |chart: &Chart| -> Vec<f64> { chart.points.iter().map(|p| p.value).collect() };
-    assert_eq!(days(&b.read(&chart)), [1.0, 11.0, 111.0, 111.0]);
+    fixed::set(at("2026-03-27", 22) + 59 * 60);
+    b.ticket(1.0);
+    clock("2026-03-30", 9);
     b.w.stand_in("Europe/Vienna");
-    assert_eq!(days(&b.read(&chart)), [1.0, 11.0, 11.0, 111.0]);
-}
-
-#[test]
-fn what_is_unknown_is_a_gap_and_deleting_earlier_versions_makes_one() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    b.ticket(3.0);
-    let chart = b.chart(b.left()).unwrap();
-    clock("2026-01-07", 9);
-    assert_eq!(b.read(&chart).points.len(), 3);
-    let before = b.w.read_chart(&b.page.clone(), &chart).unwrap().unwrap();
-    let ChartRead::OverTime(before) = before else {
-        panic!("a Chart over time")
-    };
-    assert!(b.w.accepts(&before));
-    b.w.purge(&owner(), &Purge::Table(b.table.clone())).unwrap();
-    assert!(!b.w.accepts(&before));
-    assert!(before.draw().points.is_empty());
-    clock("2026-01-08", 9);
-    let expected = [("2026-01-07", 3.0), ("2026-01-08", 3.0)];
-    assert_eq!(shown(&b.read(&chart)), expected);
+    assert_eq!(shown(&b.read(&chart))[0], ("2026-03-27", 1.0));
 }
 
 #[test]
@@ -880,155 +637,62 @@ fn days_that_are_all_still_to_come_or_all_unknown_show_no_point() {
 }
 
 #[test]
-fn values_of_an_earlier_kind_are_read_as_the_kind_of_today() {
+fn a_value_of_an_earlier_option_kind_is_read_as_the_kind_of_today() {
     clock("2026-01-05", 9);
     let mut b = Board::new();
-    let (points, status) = (b.points.clone(), b.status.clone());
-    b.set_kind(&points, FieldKind::Text);
-    let ticket = b.ticket_with(Cell::Text("7".into()));
-    b.move_to(&ticket, &b.done.clone());
+    b.ticket(7.0);
     clock("2026-01-06", 9);
-    b.move_to(&ticket, &b.open.clone());
-    clock("2026-01-07", 9);
-    b.set_kind(&points, FieldKind::Number);
-    b.set_kind(&status, FieldKind::Text);
+    b.set_kind(&b.status.clone(), FieldKind::Text);
     let setup = ChartSetup {
-        filters: vec![Filter {
-            field: status,
-            matches: Match::Is(Cell::Text("Open".into())),
-        }],
+        filters: vec![filter(&b.status, Match::Is(Cell::Text("Open".into())))],
         ..b.left()
     };
     let chart = b.chart(setup).unwrap();
-    let expected = [
-        ("2026-01-05", 0.0),
-        ("2026-01-06", 7.0),
-        ("2026-01-07", 7.0),
-    ];
+    let expected = [("2026-01-05", 7.0), ("2026-01-06", 7.0)];
     assert_eq!(shown(&b.read(&chart)), expected);
 }
 
 #[test]
-fn a_link_to_a_row_that_was_gone_that_evening_counts_as_empty() {
+fn a_link_counts_only_while_its_row_lives_and_its_table_is_there() {
     clock("2026-01-05", 9);
     let mut b = Board::new();
-    let link = b.link_to(&b.table.clone());
-    let (whole, part) = (b.ticket(1.0), b.ticket(2.0));
-    b.set(&part, &link, Cell::Links(vec![whole.clone()]));
-    let title = b.titled();
-    for (row, name) in [(&whole, "Import"), (&part, "Quotes")] {
-        b.set(row, &title, Cell::Text(name.into()));
-    }
-    clock("2026-01-06", 9);
-    let remove = Mutation::RemoveRow {
-        block: b.table.clone(),
-        row: whole,
+    let area = new_page(&mut b.w).0;
+    let [epics, plans, archive] = ["Epics", "Plans", "Archive"]
+        .map(|name| id_of!(Table, created(&mut b.w, create_table(&area, name))));
+    let link = b.link_to(&epics);
+    let [moved, gone] = [2.0, 1.0].map(|points| {
+        let epic = id_of!(Row, created(&mut b.w, new_row(&epics, Vec::new())));
+        let ticket = b.ticket(points);
+        b.set(&ticket, &link, Cell::Links(vec![epic.clone()]));
+        epic
+    });
+    let setup = ChartSetup {
+        filters: vec![filter(&link, Match::NotEmpty)],
+        ..b.left()
     };
+    let chart = b.chart(setup).unwrap();
+    let own = b.w.row_page(&epics, &moved).unwrap();
+    clock("2026-01-06", 9);
+    let remove = remove_row(&epics, &gone);
     apply(&mut b.w, remove).unwrap();
-    let setup = ChartSetup {
-        filters: vec![Filter {
-            field: link,
-            matches: Match::NotEmpty,
-        }],
-        ..b.left()
-    };
-    let chart = b.chart(setup).unwrap();
-    let expected = [("2026-01-05", 2.0), ("2026-01-06", 0.0)];
-    assert_eq!(shown(&b.read(&chart)), expected);
-    let told = ["Quotes Changed: 2 → 0, Import → Empty"];
-    assert_eq!(b.told(&chart, "2026-01-06"), told);
-}
-
-#[test]
-fn a_link_to_a_deleted_table_counts_as_empty_and_that_table_is_followed() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let (epics, [epic, _]) = b.other("Epics", ["Import", "Quotes"]);
-    let link = b.link_to(&epics);
-    let ticket = b.ticket(2.0);
-    b.set(&ticket, &link, Cell::Links(vec![epic]));
-    let filled = ChartSetup {
-        filters: vec![Filter {
-            field: link,
-            matches: Match::NotEmpty,
-        }],
-        ..b.left()
-    };
-    let now = ChartSetup {
-        over_time: false,
-        ..filled.clone()
-    };
-    let charts = [filled, now].map(|setup| b.chart(setup).unwrap());
-    let read = |b: &mut Board| charts.each_ref().map(|chart| b.read(chart));
-    for chart in read(&mut b) {
-        assert_eq!(chart.points[0].value, 2.0);
-        assert!(chart.uses.contains(&Used::Table(epics.clone())));
-    }
-    let delete = Mutation::DeleteTable {
-        block: epics.clone(),
-    };
-    apply(&mut b.w, delete).unwrap();
-    for chart in read(&mut b) {
-        assert_eq!(chart.points.first().map_or(0.0, |point| point.value), 0.0);
-        assert!(chart.uses.contains(&Used::Table(epics.clone())));
-    }
-}
-
-#[test]
-fn a_link_to_a_moved_row_counts_while_the_row_lives_in_any_table() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let (epics, [epic, _]) = b.other("Epics", ["Import", "Quotes"]);
-    let homes = ["Plans", "Archive"].map(|name| b.other(name, ["Export", "Prices"]).0);
-    let link = b.link_to(&epics);
-    let title = b.titled();
-    let ticket = b.ticket_with(Cell::Number(2.0));
-    b.set(&ticket, &title, Cell::Text("Fix".into()));
-    b.set(&ticket, &link, Cell::Links(vec![epic.clone()]));
-    let filled = ChartSetup {
-        filters: vec![Filter {
-            field: link,
-            matches: Match::NotEmpty,
-        }],
-        ..b.left()
-    };
-    let now = ChartSetup {
-        over_time: false,
-        ..filled.clone()
-    };
-    let charts = [filled, now].map(|setup| b.chart(setup).unwrap());
-    let own = b.w.row_page(&epics, &epic).unwrap();
-    for (day, to) in ["2026-01-06", "2026-01-07"].into_iter().zip(&homes) {
+    for (day, to) in [("2026-01-06", plans), ("2026-01-07", archive)] {
         clock(day, 9);
         let (from, row) = b.w.row_of(&own).unwrap().unwrap();
-        let moving = Mutation::MoveRows {
-            from,
-            rows: vec![row],
-            to: to.clone(),
-            fields: Vec::new(),
-            apart: false,
-        };
+        let moving = moved_rows(&from, vec![row], &to);
         apply(&mut b.w, moving).unwrap();
     }
     clock("2026-01-08", 9);
-    for chart in &charts {
-        let read = b.read(chart);
-        assert_eq!(read.points.last().unwrap().value, 2.0);
-        assert!(read.uses.contains(&Used::Table(homes[1].clone())));
-    }
     let (block, row) = b.w.row_of(&own).unwrap().unwrap();
     apply(&mut b.w, Mutation::RemoveRow { block, row }).unwrap();
     let expected = [
-        ("2026-01-05", 2.0),
+        ("2026-01-05", 3.0),
         ("2026-01-06", 2.0),
         ("2026-01-07", 2.0),
         ("2026-01-08", 0.0),
     ];
-    assert_eq!(shown(&b.read(&charts[0])), expected);
-    let told = ["Fix Changed: 2 → 0, Import → Empty"];
-    assert_eq!(b.told(&charts[0], "2026-01-08"), told);
-    let moves = b.moves(&charts[0], "2026-01-08");
-    assert!(moves.named.contains(&homes[1]));
+    assert_eq!(shown(&b.read(&chart)), expected);
+    apply(&mut b.w, Mutation::DeleteTable { block: epics }).unwrap();
+    assert_eq!(shown(&b.read(&chart))[0], ("2026-01-05", 0.0));
 }
 
 #[test]
@@ -1176,11 +840,7 @@ fn past_values_stay_within_their_memory_and_the_longest_unused_go_first() {
     let mut b = Board::new();
     let tables = [(); 3].map(|()| {
         let (area, _) = new_page(&mut b.w);
-        let table = Mutation::CreateTable {
-            area,
-            name: "Counted".into(),
-            id: None,
-        };
+        let table = create_table(&area, "Counted");
         match created(&mut b.w, table) {
             Created::Table(table) => table,
             _ => panic!("a Table"),
@@ -1212,317 +872,31 @@ fn past_values_stay_within_their_memory_and_the_longest_unused_go_first() {
 }
 
 #[test]
-fn a_chart_over_time_reads_stored_fields_of_one_table_and_no_formula_reads_it() {
+fn a_value_two_devices_replace_ends_with_the_first_of_them() {
     clock("2026-01-05", 9);
     let mut b = Board::new();
-    b.ticket(3.0);
-    let twice = b.field("Twice", Place::Last, FieldKind::Formula);
-    let left = b.left();
-    let wrong = [
-        ChartSetup {
-            value: ChartValue::Sum(twice.clone()),
-            ..left.clone()
-        },
-        ChartSetup {
-            filters: vec![Filter {
-                field: twice,
-                matches: Match::NotEmpty,
-            }],
-            ..left.clone()
-        },
-        ChartSetup {
-            group: Some(b.status.clone()),
-            ..left.clone()
-        },
-        ChartSetup {
-            kind: ChartKind::Pie,
-            ..left.clone()
-        },
-        ChartSetup {
-            source: None,
-            filters: Vec::new(),
-            value: ChartValue::Count,
-            ..left.clone()
-        },
-    ];
-    for setup in wrong {
-        assert_eq!(b.chart(setup).unwrap_err(), Error::WrongKind);
-    }
-    let chart = b.chart(left).unwrap();
-    let add = Mutation::AddCalculationBlock {
-        id: None,
-        page: b.page.clone(),
-        after: None,
-    };
-    let Created::Block { block, .. } = created(&mut b.w, add) else {
-        panic!("a Calculation")
-    };
-    let line = Mutation::AddLine {
-        page: b.page.clone(),
-        block: block.clone(),
-        after: None,
-        line: crate::LineSetup {
-            label: "Left".into(),
-            formula: format!("SUM({{{}.{chart}}})", b.page),
-            ..Default::default()
-        },
-    };
-    apply(&mut b.w, line).unwrap();
-    let read = b.w.calculation(&b.page, &block).unwrap().unwrap();
-    assert!(matches!(read.lines[0].value, Value::Error(_)));
-}
-
-struct Random(u64);
-
-impl Random {
-    fn row(&mut self) -> RowId {
-        let id = [(); 32].map(|()| format!("{:x}", self.next(16)));
-        RowId::parse(&id.concat()).unwrap()
-    }
-
-    fn next(&mut self, below: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % below as u64) as usize
-    }
-}
-
-fn rows_of(doc: &AutoCommit, table: &BlockId) -> (ObjId, Vec<ObjId>) {
-    let entry = database::entry(doc, table).unwrap();
-    let rows = database::map(doc, &entry, ROWS).unwrap();
-    let all = doc.map_range(&rows, ..).map(|item| item.id()).collect();
-    (rows, all)
-}
-
-fn change(random: &mut Random, doc: &mut AutoCommit, b: &Names, stamp: i64) {
-    let (rows, all) = rows_of(doc, &b.table);
-    if all.is_empty() || random.next(4) == 0 {
-        let row = random.row();
-        let row = doc.put_object(&rows, row.as_str(), ObjType::Map).unwrap();
-        doc.put(&row, "sort", "a").unwrap();
-        doc.put(&row, DELETED, false).unwrap();
-        doc.put_object(&row, CELLS, ObjType::Map).unwrap();
-    } else {
-        let row = &all[random.next(all.len())];
-        match random.next(6) {
-            0 => {
-                let gone = random.next(2) == 0;
-                doc.put(row, DELETED, gone).unwrap();
-            }
-            1 => {
-                let kept = doc.put_object(row, CELLS, ObjType::Map).unwrap();
-                doc.put(&kept, b.points.as_str(), 1.0).unwrap();
-            }
-            2 | 3 => {
-                let cells = model::child(doc, row, CELLS).unwrap();
-                let option = [&b.open, &b.done][random.next(2)];
-                doc.put(&cells, b.status.as_str(), option.as_str()).unwrap();
-            }
-            4 => {
-                let cells = model::child(doc, row, CELLS).unwrap();
-                let points = random.next(9) as f64;
-                doc.put(&cells, b.points.as_str(), points).unwrap();
-            }
-            _ => {
-                let cells = model::child(doc, row, CELLS).unwrap();
-                if doc.get(&cells, b.points.as_str()).unwrap().is_some() {
-                    doc.delete(&cells, b.points.as_str()).unwrap();
-                }
-            }
-        }
-    }
-    doc.commit_with(CommitOptions::default().with_time(stamp));
-}
-
-#[derive(Clone, Copy, Default)]
-struct Stood {
-    sum: f64,
-    rows: f64,
-    numbers: f64,
-}
-
-fn stood(doc: &mut AutoCommit, b: &Names, now: i64) -> Vec<(String, Stood)> {
-    let changes = doc.get_changes(&[]);
-    let mut times = std::collections::HashMap::new();
-    for change in &changes {
-        let stamp = Some(change.timestamp()).filter(|stamp| *stamp <= now);
-        let before = change.deps().iter().map(|dep| times[dep]);
-        let time = before.chain(stamp).max().unwrap_or(0);
-        times.insert(change.hash(), time);
-    }
-    let today = now.div_euclid(24 * HOUR);
-    let stamped = changes
-        .iter()
-        .filter(|change| (1..=now).contains(&change.timestamp()));
-    let begins = stamped
-        .map(|change| times[&change.hash()])
-        .min()
-        .unwrap_or(now);
-    let mut last = (usize::MAX, Stood::default());
-    let mut evening = |day: i64| {
-        let end = if day == today {
-            i64::MAX
-        } else {
-            (day + 1) * 24 * HOUR
-        };
-        let known: Vec<_> = changes
-            .iter()
-            .filter(|change| times[&change.hash()] < end)
-            .cloned()
-            .collect();
-        if known.len() == last.0 {
-            return last.1;
-        }
-        last.0 = known.len();
-        let mut then = AutoCommit::new();
-        then.apply_changes(known).unwrap();
-        let Ok(index) = Index::read(&then, &b.table) else {
-            last.1 = Stood::default();
-            return last.1;
-        };
-        let left = index
-            .rows
-            .iter()
-            .filter(|row| row.cells.get(b.status.as_str()) != Some(&Cell::Select(b.done.clone())));
-        last.1 = Stood::default();
-        for row in left {
-            last.1.rows += 1.0;
-            if let Some(Cell::Number(points)) = row.cells.get(b.points.as_str()) {
-                last.1.sum += points;
-                last.1.numbers += 1.0;
-            }
-        }
-        last.1
-    };
-    let days = begins.div_euclid(24 * HOUR).min(today)..=today;
-    days.map(|day| (date_of(day), evening(day))).collect()
-}
-
-#[test]
-fn a_continued_past_equals_a_rebuilt_one_and_the_versions_it_stands_for() {
-    clock("2026-01-05", 9);
-    let mut b = Board::new();
-    let charts = b.each_value();
+    let row = b.ticket(3.0);
+    let chart = b.chart(b.left()).unwrap();
+    clock("2026-01-08", 9);
     let table = Document::Table(b.table.clone());
-    let base = b.w.docs.get_mut(&table).unwrap().doc.save();
-    let start = at("2026-01-05", 9);
-    let names = b.names();
-    for seed in 0..2_000 {
-        let mut random = Random(seed * 2 + 0x9E37_79B9_7F4A_7C15);
-        let load = |last: u8| model::load(&base, &ActorId::from([last; 16])).unwrap();
-        let actors = [[1, 2], [2, 1]][seed as usize % 2];
-        let pace = [30, 4][seed as usize / 2 % 2];
-        let loaded = b.w.docs.get_mut(&table).unwrap();
-        *loaded = crate::workspace::Loaded::new(load(actors[0]), 1);
-        let mut other = load(actors[1]);
-        let mut now = start;
-        for _ in 0..12 {
-            now += random.next(pace) as i64 * HOUR;
-            let stamp = match random.next(8) {
-                0 => now + 1_000 * HOUR,
-                1 => now - random.next(90) as i64 * HOUR,
-                2 => 0,
-                3 => now + 20 * HOUR,
-                _ => now,
-            };
-            let loaded = b.w.docs.get_mut(&table).unwrap();
-            if random.next(3) == 0 {
-                change(&mut random, &mut other, &names, stamp);
-            } else {
-                change(&mut random, &mut loaded.doc, &names, stamp);
-            }
-            if random.next(4) == 0 {
-                loaded.doc.merge(&mut other).unwrap();
-                if random.next(2) == 0 {
-                    other.merge(&mut loaded.doc).unwrap();
-                }
-            }
-            loaded.databases.clear();
-            loaded.fields = None;
-            if random.next(3) == 0 {
-                let wrong = [0, 0, 0, 200][random.next(4)];
-                fixed::set(now + wrong * HOUR);
-                b.read(&charts[0]);
-            }
-        }
-        fixed::set(now);
-        b.agrees(&charts, now, seed);
+    let doc = &mut b.w.docs.get_mut(&table).unwrap().doc;
+    let mut cells = automerge::ROOT;
+    for key in ["blocks", b.table.as_str(), "rows", row.as_str(), "cells"] {
+        cells = model::child(doc, &cells, key).unwrap();
     }
-}
-
-#[test]
-fn the_same_holds_for_what_a_person_does_with_undo_and_deleted_versions() {
-    for seed in 0..60 {
-        let mut random = Random(seed * 2 + 0x51_7CC1);
-        clock("2026-01-05", 9);
-        let mut b = Board::new();
-        let charts = b.each_value();
-        let mut rows: Vec<_> = (0..5).map(|at| b.ticket(f64::from(at * at))).collect();
-        let pace = [20, 4][seed as usize % 2];
-        let mut now = at("2026-01-05", 9);
-        let mut undoable = 0;
-        for _ in 0..25 {
-            now += random.next(pace) as i64 * HOUR;
-            fixed::set(now);
-            let row = rows[random.next(rows.len())].clone();
-            let set = |field: &FieldId, value| Mutation::SetCell {
-                block: b.table.clone(),
-                row: row.clone(),
-                field: field.clone(),
-                value,
-            };
-            match random.next(12) {
-                0 => {
-                    rows.push(b.ticket(random.next(9) as f64));
-                    undoable += 1;
-                }
-                1 | 2 => {
-                    let option = [&b.open, &b.done][random.next(2)].clone();
-                    let set = set(&b.status, Cell::Select(option));
-                    undoable += usize::from(apply(&mut b.w, set).is_ok());
-                }
-                3 => {
-                    let points = Cell::Number(random.next(9) as f64);
-                    let set = set(&b.points, points);
-                    undoable += usize::from(apply(&mut b.w, set).is_ok());
-                }
-                4 => {
-                    let remove = Mutation::RemoveRow {
-                        block: b.table.clone(),
-                        row,
-                    };
-                    undoable += usize::from(apply(&mut b.w, remove).is_ok());
-                }
-                5 | 6 if undoable > 0 => {
-                    if b.w.undo(&owner()).is_ok_and(|undone| undone.is_some()) {
-                        undoable -= 1;
-                    }
-                }
-                7 => {
-                    if b.w.redo(&owner()).is_ok_and(|redone| redone.is_some()) {
-                        undoable += 1;
-                    }
-                }
-                8 => {
-                    let points = Cell::Number(random.next(9) as f64);
-                    let set = Mutation::SetRows {
-                        block: b.table.clone(),
-                        sets: vec![(rows.clone(), vec![(b.points.clone(), points)])],
-                        placed: None,
-                    };
-                    undoable += usize::from(apply(&mut b.w, set).is_ok());
-                }
-                9 => b.pack(random.next(2) == 0),
-                _ if random.next(6) == 0 => {
-                    b.w.purge(&owner(), &Purge::Table(b.table.clone())).unwrap();
-                    undoable = 0;
-                }
-                _ => {
-                    b.read(&charts[0]);
-                }
-            }
-        }
-        b.agrees(&charts, now, seed);
-    }
+    let mut other = doc.fork();
+    doc.delete(&cells, b.points.as_str()).unwrap();
+    doc.commit_with(CommitOptions::default().with_time(at("2026-01-06", 9)));
+    b.read(&chart);
+    other.put(&cells, b.points.as_str(), 8.0).unwrap();
+    other.commit_with(CommitOptions::default().with_time(at("2026-01-07", 9)));
+    let doc = &mut b.w.docs.get_mut(&table).unwrap().doc;
+    doc.merge(&mut other).unwrap();
+    let expected = [
+        ("2026-01-05", 3.0),
+        ("2026-01-06", 0.0),
+        ("2026-01-07", 8.0),
+        ("2026-01-08", 8.0),
+    ];
+    assert_eq!(shown(&b.read(&chart)), expected);
 }

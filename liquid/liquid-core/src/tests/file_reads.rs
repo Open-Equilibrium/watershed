@@ -41,8 +41,7 @@ struct Desk {
 
 impl Desk {
     fn new(folder: &Folder, files: usize, sections: usize) -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (area, page) = new_page(&mut w);
+        let (w, area, page) = started::<Flaky>();
         let owner = Actor::Person(w.owner().clone());
         let mut desk = Self {
             w,
@@ -58,9 +57,7 @@ impl Desk {
             let added = desk
                 .w
                 .add_source(&owner, &area, None, path.to_str().unwrap());
-            let Some(Created::Source(source)) = added.unwrap().created else {
-                panic!("a Source")
-            };
+            let source = id_of!(Source, added.unwrap().created.unwrap());
             let Shown::Table(csv) = desk.w.source_file(&source, "").unwrap().shown else {
                 panic!("a table")
             };
@@ -78,12 +75,7 @@ impl Desk {
     }
 
     fn edit(&mut self, block: &BlockId, edit: SectionEdit) {
-        let edit = Mutation::EditSection {
-            page: self.page.clone(),
-            block: block.clone(),
-            edits: vec![edit],
-        };
-        apply(&mut self.w, edit).unwrap();
+        apply(&mut self.w, section_edit(&self.page, block, edit)).unwrap();
     }
 
     fn open(&mut self) {

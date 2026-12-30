@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, fail, ok};
-use super::{until, within};
+use super::{assert_refused, until, within};
 use crate::Secret;
 use crate::api::HostCall;
 use crate::host::provider_setup::{
@@ -592,8 +592,7 @@ async fn a_home_is_not_replaced_when_a_sign_in_starts_while_its_ways_to_sign_in_
         tokio::join!(replace(&t3, &signs, "codex", None, save), begun)
     })
     .await;
-    let why = replaced.unwrap_err();
-    assert!(why.contains("sign-in of codex is running"), "{why}");
+    assert_refused(replaced, "sign-in of codex is running");
     assert!(!saved.load(Ordering::SeqCst));
 }
 

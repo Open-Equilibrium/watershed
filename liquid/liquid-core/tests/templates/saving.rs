@@ -1,7 +1,7 @@
 use super::brought_templates::{fills, on_new_row, page};
 use super::page_template::sets;
 use super::*;
-use liquid_core::{Document, Filter, Match};
+use liquid_core::{Document, Match};
 
 impl Board {
     fn drops(&mut self, page: &PageId) {
@@ -16,12 +16,7 @@ impl Board {
             page: page.clone(),
             view: view.id,
             tab: view.tabs[0].id.clone(),
-            change: tab_change(|it| {
-                it.filters = Some(vec![Filter {
-                    field: field.clone(),
-                    matches: Match::ThisRow,
-                }])
-            }),
+            change: tab_change(|it| it.filters = Some(vec![filter(field, Match::ThisRow)])),
         };
         apply(&mut self.w, filter).unwrap();
     }
@@ -233,12 +228,7 @@ fn a_table_linked_from_several_is_copied_only_with_all_of_them_in_any_order() {
         }
         for (at, (from, to)) in links.into_iter().enumerate() {
             let made = field(&mut w, from, &format!("Link {at}"), Kind::Link);
-            let set = SetFieldLink {
-                block: from.clone(),
-                field: made,
-                table: Some(to.clone()),
-            };
-            apply(&mut w, set).unwrap();
+            set_field_link(&mut w, from, &made, to);
         }
         let own = |w: &mut Workspace| {
             let template = as_template(w, &page);
@@ -263,12 +253,7 @@ fn a_table_filtered_by_this_row_stays_the_same_so_every_row_can_start_from_the_t
     let about = b.w.row_page(&epics, &epic).unwrap();
     let (steps, _) = table(&mut b.w, &about, "Steps");
     let link = field(&mut b.w, &steps, "Epic", Kind::Link);
-    let set = SetFieldLink {
-        block: steps.clone(),
-        field: link.clone(),
-        table: Some(epics.clone()),
-    };
-    apply(&mut b.w, set).unwrap();
+    set_field_link(&mut b.w, &steps, &link, &epics);
     b.filter_by_this_row(&about, &link);
     let template = as_template(&mut b.w, &about);
     assert_eq!(b.shown(&template, BlockKind::Database), steps);
@@ -341,11 +326,7 @@ fn taking_back_a_named_use_of_a_template_keeps_the_newer_change() {
     let template = b.filled();
     let used = b.make(&template);
     let tables = b.w.every_table().unwrap().len();
-    let rename = RenamePage {
-        page: b.guide.clone(),
-        title: "Renamed after".into(),
-    };
-    apply(&mut b.w, rename).unwrap();
+    apply(&mut b.w, rename_page(&b.guide, "Renamed after")).unwrap();
     b.w.revert(&owner(), &[used.action]).unwrap();
     let board = b.page.clone();
     assert_eq!(b.children(&board)[0].1, "Renamed after");

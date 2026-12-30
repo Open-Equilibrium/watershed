@@ -1,6 +1,6 @@
 use liquid_core::{
     Actor, BlockId, Cell, Created, Dependent, Error, FieldId, FieldKind, Filter, Match, Mutation,
-    Origin, Permission, Place, Request, RowId, TabSetup, Template, ViewRow,
+    Origin, Permission, Place, RowId, TabSetup, Template, ViewRow,
 };
 
 use crate::common::*;
@@ -29,11 +29,7 @@ pub(crate) fn move_row(desk: &mut Desk, from: ViewRow, place: Place<ViewRow>) {
 
 fn act(desk: &mut Desk, actor: &Actor, mutation: Mutation) -> Result<Option<Created>, Error> {
     desk.w
-        .apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            mutation,
-        })
+        .apply(request_by(actor, Origin::Ui, mutation))
         .map(|applied| applied.created)
 }
 
@@ -311,16 +307,8 @@ fn a_column_a_person_named_stays_when_its_field_gets_the_name_of_another() {
     let mut desk = Desk::new();
     let (tickets, requests) = (desk.tickets.id.clone(), desk.requests.id.clone());
     let mut add = |block: &BlockId, name: &str| {
-        let add = Mutation::AddField {
-            block: block.clone(),
-            place: Place::Last,
-            name: name.into(),
-            kind: FieldKind::Text,
-        };
-        let Some(Created::Field(field)) = apply(&mut desk.w, add).unwrap().created else {
-            panic!("a field")
-        };
-        field
+        let add = new_field(block, name, FieldKind::Text);
+        id_of!(Field, apply(&mut desk.w, add).unwrap().created.unwrap())
     };
     add(&tickets, "Place");
     let site = add(&requests, "Site");
@@ -331,12 +319,7 @@ fn a_column_a_person_named_stays_when_its_field_gets_the_name_of_another() {
         name: "Where".into(),
     };
     apply(&mut desk.w, name).unwrap();
-    let rename = Mutation::RenameField {
-        block: requests,
-        field: site,
-        name: "Place".into(),
-    };
-    apply(&mut desk.w, rename).unwrap();
+    apply(&mut desk.w, rename_field(&requests, &site, "Place")).unwrap();
     assert_eq!(desk.column("Where").members.len(), 1);
     assert_eq!(desk.column("Place").members.len(), 1);
 }
@@ -358,10 +341,7 @@ fn deleting_a_table_takes_it_out_of_its_views_and_undo_brings_both_back() {
         [Dependent::View("Everything".into())]
     );
     for gone in [&third, &tickets] {
-        let delete = Mutation::DeleteTable {
-            block: gone.clone(),
-        };
-        apply(&mut desk.w, delete).unwrap();
+        apply(&mut desk.w, table_deletion(gone)).unwrap();
         let left: Vec<BlockId> = desk
             .tables(&Permission::Owner)
             .tables
@@ -451,11 +431,7 @@ fn restoring_a_page_brings_the_view_back_and_leaves_its_tables_rows() {
     let extra = section(&mut desk.w, &page, None, "Notes").1;
     let tickets = desk.tickets.id.clone();
     desk.choose(std::slice::from_ref(&tickets));
-    let remove = Mutation::RemoveView {
-        page: page.clone(),
-        view: desk.view.clone(),
-    };
-    apply(&mut desk.w, remove).unwrap();
+    apply(&mut desk.w, remove_view(&page, &desk.view)).unwrap();
     desk.requests.add(&mut desk.w, "Written later", None, None);
     let preview = desk.w.preview(&page, &version).unwrap();
     let now = std::mem::replace(&mut desk.w, preview);
@@ -501,23 +477,11 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
             "Moved",
         ),
     ] {
-        let setup = liquid_core::AutomationSetup {
-            name: text.into(),
-            trigger: Some(trigger),
-            conditions: vec![],
-            steps: vec![
-                liquid_core::Step::Set {
-                    field: customer.clone(),
-                    value: Cell::Text(text.into()),
-                }
-                .into(),
-            ],
-            outside: false,
+        let set = liquid_core::Step::Set {
+            field: customer.clone(),
+            value: Cell::Text(text.into()),
         };
-        let on = Mutation::CreateAutomation {
-            setup: Box::new(setup),
-        };
-        apply(&mut desk.w, on).unwrap();
+        automate(&mut desk.w, rule(text, trigger, vec![set]));
     }
     let add = Mutation::AddViewRow {
         page: desk.page.clone(),
@@ -526,9 +490,7 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
         place: Place::Last,
         cells: vec![(title, Cell::Text("New".into()))],
     };
-    let Created::Row(row) = created(&mut desk.w, add) else {
-        panic!("a row")
-    };
+    let row = id_of!(Row, created(&mut desk.w, add));
     let customer_of = |desk: &mut Desk| {
         desk.w.one_row(&requests, &row).unwrap().rows[0]
             .cell(&customer)
@@ -559,10 +521,7 @@ fn an_automation_runs_for_a_row_added_and_moved_through_a_view() {
 fn a_view_writes_only_into_its_own_tables() {
     let mut desk = Desk::new();
     let area = desk.support.clone();
-    let ideas = table_in_area(&mut desk.w, &area, "Ideas");
-    let name = desk.w.database(&ideas).unwrap().unwrap().fields[0]
-        .id
-        .clone();
+    let (ideas, name) = titled_table(&mut desk.w, &area, "Ideas");
     let idea = row(&mut desk.w, &ideas);
     let (page, view) = (desk.page.clone(), desk.view.clone());
     let cell = (name.clone(), Cell::Text("Changed".into()));

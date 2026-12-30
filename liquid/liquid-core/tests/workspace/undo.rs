@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use liquid_core::{
-    ActionId, Actor, BlockId, BlockKind, Cell, Error, FieldKind, Mutation, Operation, Origin,
-    PageId, Request, SectionEdit, Template, TextMark, TextStyle, ViewId,
+    ActionId, Actor, BlockId, BlockKind, Cell, Error, FieldKind, Mutation, Operation, PageId,
+    SectionEdit, Template, TextMark, TextStyle, ViewId,
 };
 
 use super::texts;
@@ -155,26 +155,10 @@ impl Written {
             .unwrap_or(start);
         let style = *self.steps.of(&STYLES);
         match self.steps.below(15) {
-            0..=3 => SectionEdit::Splice {
-                at: start,
-                delete: 0,
-                insert: self.word(0x3400),
-            },
-            4 => SectionEdit::Splice {
-                at: start,
-                delete: near - start,
-                insert: String::new(),
-            },
-            5 => SectionEdit::Splice {
-                at: start,
-                delete: end - start,
-                insert: String::new(),
-            },
-            6 => SectionEdit::Splice {
-                at: start,
-                delete: end - start,
-                insert: self.word(0x3400),
-            },
+            0..=3 => letters(start, 0, &self.word(0x3400)),
+            4 => letters(start, near - start, ""),
+            5 => letters(start, end - start, ""),
+            6 => letters(start, end - start, &self.word(0x3400)),
             7 => SectionEdit::Insert {
                 at: start,
                 text: self.word(0x3400),
@@ -295,12 +279,8 @@ impl Written {
             right: beside(shown.get(at)),
             text,
         };
-        let request = Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation: splice(&self.page, &block, at, 0, &typed.text),
-        };
-        self.workspace.apply(request).ok()?;
+        let mutation = splice(&self.page, &block, at, 0, &typed.text);
+        apply_as(&mut self.workspace, &self.agent, mutation).ok()?;
         Some(typed)
     }
 }
@@ -522,11 +502,7 @@ fn a_second_undo_gives_the_words_back_that_a_paragraph_had_before_it_became_code
     let (mut workspace, _, page) = private_page("Trip");
     let (block, view) = section(&mut workspace, &page, None, "one two");
     let edits = vec![
-        SectionEdit::Splice {
-            at: 5,
-            delete: 2,
-            insert: "x".into(),
-        },
+        letters(5, 2, "x"),
         SectionEdit::Split {
             at: 4,
             style: TextStyle::Bullet,
@@ -591,12 +567,7 @@ fn a_persons_own_steps_on_one_cell_and_on_a_new_paragraph_go_back_one_by_one() {
     ];
     let mut states = vec![workspace.section(&page, &block).unwrap()];
     for edit in edits {
-        let edit = Mutation::EditSection {
-            page: page.clone(),
-            block: block.clone(),
-            edits: vec![edit],
-        };
-        apply(&mut workspace, edit).unwrap();
+        apply(&mut workspace, section_edit(&page, &block, edit)).unwrap();
         states.push(workspace.section(&page, &block).unwrap());
     }
     for state in states.iter().rev().skip(1) {
@@ -623,14 +594,8 @@ fn cells_changed_since_stay_while_the_others_of_a_step_go_back() {
         field: fields[field].clone(),
         value: Cell::Number(value),
     };
-    let by_agent = |workspace: &mut Workspace, mutation| {
-        let request = Request {
-            actor: agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        workspace.apply(request).unwrap().action
-    };
+    let by_agent =
+        |workspace: &mut Workspace, mutation| apply_as(workspace, &agent, mutation).unwrap().action;
     let shown = |workspace: &mut Workspace| -> Vec<Vec<Option<f64>>> {
         let read = workspace.rows(&table, &all()).unwrap().rows;
         let cells = read.iter().map(|row| {
@@ -672,10 +637,7 @@ fn cells_changed_since_stay_while_the_others_of_a_step_go_back() {
 
     let below = apply(&mut workspace, number(1, 0, 1.0)).unwrap().action;
     let above = apply(&mut workspace, number(0, 0, 6.0)).unwrap().action;
-    let delete = Mutation::RemoveRow {
-        block: table.clone(),
-        row: rows[1].clone(),
-    };
+    let delete = row_removal(&table, &rows[1]);
     let deleted = apply(&mut workspace, delete).unwrap().action;
     let reverted = workspace.revert(&owner(), &[below, above]).unwrap();
     assert_eq!(reverted.left.cells, 1);
@@ -686,10 +648,7 @@ fn cells_changed_since_stay_while_the_others_of_a_step_go_back() {
 
     let set = apply(&mut workspace, number(1, 1, 1.0)).unwrap().action;
     let away = |workspace: &mut Workspace| {
-        let delete = Mutation::RemoveRow {
-            block: table.clone(),
-            row: rows[1].clone(),
-        };
+        let delete = row_removal(&table, &rows[1]);
         apply(workspace, delete).unwrap().action
     };
     let gone = away(&mut workspace);
@@ -723,29 +682,17 @@ impl Line {
     }
 
     fn edit(&mut self, edit: SectionEdit) -> ActionId {
-        let edit = Mutation::EditSection {
-            page: self.page.clone(),
-            block: self.block.clone(),
-            edits: vec![edit],
-        };
+        let edit = section_edit(&self.page, &self.block, edit);
         apply(&mut self.workspace, edit).unwrap().action
     }
 
     fn splice(&mut self, at: usize, delete: usize, insert: &str) -> ActionId {
-        self.edit(SectionEdit::Splice {
-            at,
-            delete,
-            insert: insert.into(),
-        })
+        self.edit(letters(at, delete, insert))
     }
 
     fn agent_types(&mut self, at: usize, text: &str) {
-        let request = Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation: splice(&self.page, &self.block, at, 0, text),
-        };
-        self.workspace.apply(request).unwrap();
+        let mutation = splice(&self.page, &self.block, at, 0, text);
+        apply_as(&mut self.workspace, &self.agent, mutation).unwrap();
     }
 
     fn undo(&mut self) {
@@ -898,10 +845,7 @@ fn a_step_that_is_already_back_is_passed_once_and_never_blocks_a_later_undo() {
     let fields = ["One", "Two"].map(|name| field(&mut workspace, &table, name, FieldKind::Number));
     let row = row(&mut workspace, &table);
     let agent = scribe(&mut workspace, Template::CanManage);
-    let title = |title: &str| Mutation::RenamePage {
-        page: page.clone(),
-        title: title.into(),
-    };
+    let title = |title: &str| rename_page(&page, title);
     let shown = |workspace: &mut Workspace| {
         let read = workspace.rows(&table, &all()).unwrap().rows;
         let set = fields.each_ref().map(|field| read[0].cell(field).is_some());
@@ -909,22 +853,11 @@ fn a_step_that_is_already_back_is_passed_once_and_never_blocks_a_later_undo() {
         (set, pages[0].title.clone())
     };
     for field in &fields {
-        let set = Mutation::SetCell {
-            block: table.clone(),
-            row: row.clone(),
-            field: field.clone(),
-            value: Cell::Number(1.0),
-        };
-        apply(&mut workspace, set).unwrap();
+        set_cell(&mut workspace, &table, &row, field, Cell::Number(1.0));
     }
     apply(&mut workspace, title("Rome")).unwrap();
     let by_agent = |workspace: &mut Workspace, name: &str| {
-        let request = Request {
-            actor: agent.clone(),
-            origin: Origin::Cli,
-            mutation: title(name),
-        };
-        workspace.apply(request).unwrap();
+        apply_as(workspace, &agent, title(name)).unwrap();
     };
     by_agent(&mut workspace, "Trip");
     workspace.undo(&owner()).unwrap().unwrap();

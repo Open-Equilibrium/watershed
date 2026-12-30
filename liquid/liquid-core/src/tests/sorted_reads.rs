@@ -1,27 +1,20 @@
 use std::cmp::Ordering;
 
-use super::table_reads::{field, row, table, tasks};
+use super::table_reads::{field, row, tasks};
 use super::wander::{Dice, Wander};
 use super::*;
 use crate::database_query::{SOUGHT, checked, matches, value_cell};
 use crate::moving_date::Today;
 use crate::row_order::KEYED;
 use crate::{
-    Cell, Database, FieldId, FieldTotal, Filter, GroupUnit, Match, NumberFormat, NumberStyle, Row,
-    RowId, RowQuery, Sort, Total,
+    Cell, Database, FieldId, FieldTotal, Match, NumberFormat, NumberStyle, Row, RowId, RowQuery,
+    Sort, Total,
 };
 
 pub(super) fn every_row() -> RowQuery {
     RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..row_query()
     }
 }
 
@@ -62,10 +55,7 @@ fn scrolling_a_sorted_table_sorts_its_rows_once() {
         assert_eq!(scrolled, [0, 0]);
     }
     let filtered = RowQuery {
-        filters: vec![Filter {
-            field: title.clone(),
-            matches: Match::Contains("1".into()),
-        }],
+        filters: vec![filter(&title, Match::Contains("1".into()))],
         ..sorted.clone()
     };
     let (found, first) = read(|| workspace.rows(&table, &filtered).unwrap().count);
@@ -76,12 +66,7 @@ fn scrolling_a_sorted_table_sorts_its_rows_once() {
     });
     assert_eq!(again, [0, 0]);
     let first = workspace.rows(&table, &sorted).unwrap().rows[0].id.clone();
-    let rename = Mutation::SetCell {
-        block: table.clone(),
-        row: first.clone(),
-        field: title,
-        value: Cell::Text("A task".into()),
-    };
+    let rename = cell_change(&table, &first, &title, Cell::Text("A task".into()));
     apply(workspace, rename).unwrap();
     let last = RowQuery {
         start: count - 1,
@@ -200,10 +185,7 @@ pub(super) fn asks(dice: &mut Dice, database: &Database, all: &[Row]) -> RowQuer
             (_, Some(Cell::Links(_)) | None) => Match::NotEmpty,
             (_, Some(cell)) => Match::IsNot(cell),
         };
-        query.filters.push(Filter {
-            field: field.id.clone(),
-            matches,
-        });
+        query.filters.push(filter(&field.id, matches));
     }
     if dice.below(4) == 0 {
         query.search = Some(["home", "work", "a"][dice.below(3)].into());
@@ -307,11 +289,9 @@ pub(super) struct Model {
 
 impl Model {
     pub(super) fn new(seed: u64) -> Self {
-        let mut workspace =
-            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-        let (_, page) = new_page(&mut workspace);
-        let people = table(&mut workspace, &page, "People");
-        let rows = table(&mut workspace, &page, "Tasks");
+        let (mut workspace, _, page) = started::<MemoryStore>();
+        let people = commands::table_on(&mut workspace, &page, "People");
+        let rows = commands::table_on(&mut workspace, &page, "Tasks");
         let hours = field(&mut workspace, &rows, "Hours", FieldKind::Number);
         for (name, kind) in [
             ("Due", FieldKind::Date),
@@ -334,13 +314,7 @@ impl Model {
                 apply(&mut workspace, add).unwrap();
             }
             if name == "Labels" {
-                let several = Mutation::SetFieldSeveral {
-                    block: rows.clone(),
-                    field: made,
-                    several: true,
-                    rest: None,
-                };
-                apply(&mut workspace, several).unwrap();
+                apply(&mut workspace, several_change(&rows, &made, true)).unwrap();
             }
         }
         let who = field(&mut workspace, &rows, "Who", FieldKind::Link);
@@ -348,21 +322,9 @@ impl Model {
         let care = field(&mut workspace, &rows, "Care", FieldKind::Formula);
         let age = field(&mut workspace, &people, "Age", FieldKind::Number);
         for mutation in [
-            Mutation::SetFieldLink {
-                block: rows.clone(),
-                field: who.clone(),
-                table: Some(people.clone()),
-            },
-            Mutation::SetFieldFormula {
-                block: rows.clone(),
-                field: cost,
-                formula: format!("{{{hours}}} * -2"),
-            },
-            Mutation::SetFieldFormula {
-                block: rows.clone(),
-                field: care,
-                formula: format!("SUM({{{who}}}.{{{age}}})"),
-            },
+            link_change(&rows, &who, &people),
+            formula_change(&rows, &cost, &format!("{{{hours}}} * -2")),
+            formula_change(&rows, &care, &format!("SUM({{{who}}}.{{{age}}})")),
             Mutation::AddIdField {
                 block: rows.clone(),
                 place: Place::Last,
@@ -466,10 +428,7 @@ impl Model {
                 self.add_row();
                 return Some(());
             }
-            11 => Mutation::RemoveRow {
-                block,
-                row: self.dice.one_of(&rows)?.clone(),
-            },
+            11 => remove_row(&block, self.dice.one_of(&rows)?),
             12 => Mutation::RemoveRow {
                 row: {
                     let people = self.rows(&self.people.clone());
@@ -533,13 +492,7 @@ impl Model {
                     block,
                 }
             }
-            22 => Mutation::MoveRows {
-                from: block,
-                rows: vec![self.dice.one_of(&rows)?.clone()],
-                to: self.people.clone(),
-                fields: Vec::new(),
-                apart: false,
-            },
+            22 => moved_rows(&block, vec![self.dice.one_of(&rows)?.clone()], &self.people),
             23 if self.dice.below(3) == 0 => Mutation::RemoveField {
                 block,
                 field: field.id,

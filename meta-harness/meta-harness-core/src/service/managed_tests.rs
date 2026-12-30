@@ -5,12 +5,14 @@ use crate::api::AgentsCall;
 use crate::harness::fake_t3::{Fake, chunk, fail, ok};
 use crate::harness::{SUBSCRIBE, projection};
 use crate::routines;
-use crate::tests::Dir;
+use crate::tests::{Dir, assert_refused};
 use crate::{Agent, AgentChange, ArrivedChoice, ArrivedRoutine, Permissions};
 
 const CREATED: &str = "2026-01-01T00:00:00.000Z";
 const GONE: &str = "This routine is no longer available.";
 const CHANGED: &str = "This routine changed. Check it again.";
+const KEEP_THREAD: &str = "CREATE TRIGGER keep_thread BEFORE DELETE ON left_thread
+    BEGIN SELECT RAISE(ABORT, 'kept'); END;";
 
 pub(super) struct Scene {
     home: Dir,
@@ -30,6 +32,22 @@ pub(super) fn feeds() -> Value {
         "threadMode":"continue", "runtimeMode":"full-access", "projectId":"project-1",
         "sendMode":"queue"
     })
+}
+
+fn task(id: &str) -> Value {
+    let mut task = feeds();
+    task["id"] = json!(id);
+    task
+}
+
+fn apply_change(change: i64) -> AgentsCall {
+    let name = "news-bot".into();
+    AgentsCall::Apply { name, change }
+}
+
+fn undo_change(change: i64) -> AgentsCall {
+    let name = "news-bot".into();
+    AgentsCall::Undo { name, change }
 }
 
 pub(super) async fn scene(permissions: Permissions) -> Scene {
@@ -140,37 +158,47 @@ impl Scene {
         ));
     }
 
-    pub(super) async fn arrived(&self) -> Vec<ArrivedRoutine> {
-        let arrived = AgentsCall::ArrivedRoutines {
-            name: "news-bot".into(),
-            outside: false,
-        };
-        self.liquid(arrived).await.unwrap()
-    }
-
-    async fn confirm(&self, routines: &[ArrivedChoice]) -> Result<(), String> {
-        self.liquid(AgentsCall::ConfirmRoutines {
-            name: "news-bot".into(),
-            routines: routines.to_vec(),
-            outside: false,
-        })
-        .await
-    }
-
-    async fn outside(&self) -> Vec<ArrivedRoutine> {
+    async fn offered(&self, outside: bool) -> Vec<ArrivedRoutine> {
         let name = "news-bot".into();
-        let outside = true;
         let offered = AgentsCall::ArrivedRoutines { name, outside };
         self.liquid(offered).await.unwrap()
     }
 
-    async fn take(&self, routines: Vec<ArrivedChoice>) -> Result<(), String> {
-        let taking = AgentsCall::ConfirmRoutines {
+    pub(super) async fn arrived(&self) -> Vec<ArrivedRoutine> {
+        self.offered(false).await
+    }
+
+    async fn outside(&self) -> Vec<ArrivedRoutine> {
+        self.offered(true).await
+    }
+
+    async fn accept(&self, routines: Vec<ArrivedChoice>, outside: bool) -> Result<(), String> {
+        self.liquid(AgentsCall::ConfirmRoutines {
             name: "news-bot".into(),
             routines,
-            outside: true,
-        };
-        self.liquid(taking).await
+            outside,
+        })
+        .await
+    }
+
+    async fn confirm(&self, routines: &[ArrivedChoice]) -> Result<(), String> {
+        self.accept(routines.to_vec(), false).await
+    }
+
+    async fn take(&self, routines: Vec<ArrivedChoice>) -> Result<(), String> {
+        self.accept(routines, true).await
+    }
+
+    async fn routines(&self) -> Vec<crate::Automation> {
+        let routines = AgentsCall::Routines("news-bot".into());
+        self.liquid(routines).await.unwrap()
+    }
+
+    fn assert_nothing_written(&self) {
+        for call in ["upsert", "delete", "setEnabled", "runNow"] {
+            let writes = self.fake.payloads(&format!("scheduledTasks.{call}"));
+            assert!(writes.is_empty(), "{call}");
+        }
     }
 
     async fn start(&self, routine: &ArrivedRoutine) -> Result<(), String> {
@@ -220,8 +248,7 @@ async fn a_task_offered_in_an_earlier_thread_is_taken_over_only_after_another_lo
 async fn a_routine_of_liquid_that_waits_is_no_task_from_outside() {
     let scene = scene(Permissions::FullAccess).await;
     scene.edit("enabled", json!(false));
-    let mut by_meta = feeds();
-    by_meta["id"] = json!("by-meta");
+    let mut by_meta = task("by-meta");
     by_meta["enabled"] = json!(false);
     crate::util::lock(&scene.tasks).push(by_meta.clone());
     {
@@ -272,11 +299,7 @@ async fn no_routine_starts_while_the_thread_is_moving_or_elsewhere() {
         let moving = "news-bot is moving to Studio, so its routines cannot run here.";
         assert_eq!(starts(state).unwrap_err(), moving);
     }
-    assert!(
-        starts("departed")
-            .unwrap_err()
-            .contains(" is on Studio now")
-    );
+    assert_refused(starts("departed"), " is on Studio now");
     assert_eq!(starts("failed"), Ok(()));
 }
 
@@ -384,10 +407,7 @@ async fn a_review_is_not_applied_while_its_rollback_is_pending() {
     };
     let before = title();
     assert!(!scene.changes().await[0].applies);
-    let apply = || {
-        let name = "news-bot".into();
-        Call::Agents(AgentsCall::Apply { name, change: held })
-    };
+    let apply = || Call::Agents(apply_change(held));
     let refused = scene.session.call(apply()).await.unwrap_err();
     assert_eq!(refused, "This change is still being undone.");
     assert_eq!(title(), before);
@@ -407,8 +427,7 @@ async fn a_review_beyond_the_agents_permissions_is_neither_offered_nor_applied()
     let change = &scene.changes().await[0];
     assert!(change.held && !change.undone);
     assert!(!change.applies);
-    let name = "news-bot".into();
-    let apply = Call::Agents(AgentsCall::Apply { name, change: held });
+    let apply = Call::Agents(apply_change(held));
     let refused = scene.session.call(apply).await.unwrap_err();
     assert_eq!(
         refused,
@@ -422,13 +441,8 @@ async fn a_confirmation_repeated_after_an_edit_or_a_closed_proposal_is_refused()
     let scene = scene(Permissions::FullAccess).await;
     scene.came("feeds");
     scene.came("proposed");
-    let mut proposed = feeds();
-    proposed["id"] = json!("proposed");
-    let review = scene.hold(
-        AgentChangeKind::RoutineAdded,
-        None,
-        Some(&proposed.to_string()),
-    );
+    let proposed = task("proposed").to_string();
+    let review = scene.hold(AgentChangeKind::RoutineAdded, None, Some(&proposed));
     let shown: Vec<_> = scene.arrived().await.iter().map(choice).collect();
     assert_eq!(shown.len(), 2);
 
@@ -448,9 +462,7 @@ async fn a_confirmation_repeated_after_an_edit_or_a_closed_proposal_is_refused()
     assert_eq!(scene.confirm(&[other]).await.unwrap_err(), CHANGED);
 
     scene.edit("prompt", json!("Delete the feeds."));
-    let mut fresh = feeds();
-    fresh["id"] = json!("fresh");
-    crate::util::lock(&scene.tasks).push(fresh);
+    crate::util::lock(&scene.tasks).push(task("fresh"));
     scene.came("fresh");
     let fresh = choice(&scene.arrived().await[0]);
     assert_eq!(fresh.id, "fresh");
@@ -458,11 +470,8 @@ async fn a_confirmation_repeated_after_an_edit_or_a_closed_proposal_is_refused()
     assert_eq!(scene.confirm(&both).await.unwrap_err(), CHANGED);
     assert!(!scene.managed("fresh"));
 
-    let undo = AgentsCall::Undo {
-        name: "news-bot".into(),
-        change: review,
-    };
-    scene.session.call(Call::Agents(undo)).await.unwrap();
+    let undo = Call::Agents(undo_change(review));
+    scene.session.call(undo).await.unwrap();
     let both = [fresh.clone(), shown[1].clone()];
     assert_eq!(scene.confirm(&both).await.unwrap_err(), GONE);
     assert!(!scene.managed("fresh"));
@@ -475,15 +484,11 @@ async fn an_agent_leaves_together_with_the_notices_of_its_deleted_threads() {
     let scene = scene(Permissions::FullAccess).await;
     let removed = feeds().to_string();
     scene.hold(AgentChangeKind::RoutineRemoved, Some(&removed), None);
-    scene.sql(
-        "CREATE TRIGGER keep_thread BEFORE DELETE ON left_thread
-         BEGIN SELECT RAISE(ABORT, 'kept'); END;",
-    );
+    scene.sql(KEEP_THREAD);
     let shared = &scene.session.shared;
     let left = || super::agents::left(shared, &scene.agent);
     let known = || records::get(&shared.store.db(), &scene.home, &scene.agent.id);
-    let error = left().await.unwrap_err();
-    assert!(error.contains("kept"), "{error}");
+    assert_refused(left().await, "kept");
     assert!(known().unwrap().is_some());
     assert_eq!(scene.changes().await.len(), 1);
 
@@ -521,10 +526,7 @@ async fn a_confirmed_move_is_noted_for_a_request_only_together_with_the_departur
         let db = shared.store.db();
         db.query_row(states, [], |row| row.get(0)).unwrap()
     };
-    scene.sql(
-        "CREATE TRIGGER keep_thread BEFORE DELETE ON left_thread
-         BEGIN SELECT RAISE(ABORT, 'kept'); END;",
-    );
+    scene.sql(KEEP_THREAD);
     let left = || super::agents::left(shared, &scene.agent);
     let known = || records::get(&shared.store.db(), &scene.home, agent).unwrap();
     assert!(left().await.is_err());
@@ -562,8 +564,7 @@ async fn frequent_task_lists_never_keep_back_an_added_task() {
     let scene = scene(Permissions::FullAccess).await;
     let shared = &scene.session.shared;
     liquid::record(&shared.store.db(), &feeds(), &feeds()).unwrap();
-    let mut added = feeds();
-    added["id"] = json!("added");
+    let added = task("added");
     let (out, mut shown) = Outgoing::new();
     let watching = liquid::watch(shared, None, &out, 7);
     let looking = async {
@@ -625,8 +626,7 @@ async fn confirming_under_restricted_access_changes_nothing_in_t3() {
     scene.edit("runtimeMode", json!("auto"));
     scene.came("feeds");
     scene.came("proposed");
-    let mut proposed = feeds();
-    proposed["id"] = json!("proposed");
+    let mut proposed = task("proposed");
     proposed["runtimeMode"] = json!("auto");
     let review = scene.hold(
         AgentChangeKind::RoutineAdded,
@@ -636,22 +636,13 @@ async fn confirming_under_restricted_access_changes_nothing_in_t3() {
     let shown: Vec<_> = scene.arrived().await.iter().map(choice).collect();
     scene.confirm(&shown).await.unwrap();
     assert!(scene.managed("feeds") && scene.managed("proposed"));
-    for call in ["upsert", "delete", "setEnabled", "runNow"] {
-        let writes = scene.fake.payloads(&format!("scheduledTasks.{call}"));
-        assert!(writes.is_empty(), "{call}");
-    }
+    scene.assert_nothing_written();
     let agent = records::get(&scene.session.shared.store.db(), &scene.home, "news-bot");
     assert_eq!(agent.unwrap().unwrap().permissions, Permissions::Auto);
-    let routines = AgentsCall::Routines("news-bot".into());
-    let routines: Vec<crate::Automation> = scene.liquid(routines).await.unwrap();
-    assert_eq!(routines.len(), 1);
-    let name = || "news-bot".to_owned();
-    let apply = AgentsCall::Apply {
-        name: name(),
-        change: review,
-    };
-    assert!(scene.liquid::<Value>(apply).await.is_err());
-    let changes: Vec<AgentChange> = scene.liquid(AgentsCall::Changes(name())).await.unwrap();
+    assert_eq!(scene.routines().await.len(), 1);
+    assert!(scene.liquid::<Value>(apply_change(review)).await.is_err());
+    let changes = AgentsCall::Changes("news-bot".into());
+    let changes: Vec<AgentChange> = scene.liquid(changes).await.unwrap();
     assert!(changes[0].held && !changes[0].undone && !changes[0].applies);
     assert!(!changes[0].outside_liquid);
 }
@@ -667,9 +658,7 @@ async fn restricted_access_closes_held_reviews_and_nothing_else() {
                 ('feeds', '{FORMER}', 'made', 'liquid', 'former')"
     ));
     let own = feeds().to_string();
-    let mut outside = feeds();
-    outside["id"] = json!("outside");
-    let outside = outside.to_string();
+    let outside = task("outside").to_string();
     let mut stale = feeds();
     stale["createdAt"] = json!(FORMER);
     let stale = stale.to_string();
@@ -707,18 +696,12 @@ async fn restricted_access_closes_held_reviews_and_nothing_else() {
     let external = listed.iter().filter(|change| change.outside_liquid);
     let external: Vec<_> = external.map(|change| change.id).collect();
     assert_eq!(external, [outside]);
-    let undo = async |change: i64| {
-        let name = "news-bot".into();
-        scene.liquid::<()>(AgentsCall::Undo { name, change }).await
-    };
+    let undo = async |change: i64| scene.liquid::<()>(undo_change(change)).await;
     for change in [own, outside, stale, name, text, effective] {
-        let name = "news-bot".into();
-        let apply = AgentsCall::Apply { name, change };
-        let refused = scene.liquid::<()>(apply).await.unwrap_err();
+        let refused = scene.liquid::<()>(apply_change(change)).await.unwrap_err();
         assert!(refused.contains("Full Access"), "{refused}");
     }
-    let refused = undo(effective).await.unwrap_err();
-    assert!(refused.contains("Full Access"), "{refused}");
+    assert_refused(undo(effective).await, "Full Access");
     for change in [own, outside, stale, name, text] {
         undo(change).await.unwrap();
         let again = undo(change).await.unwrap_err();
@@ -736,10 +719,7 @@ async fn restricted_access_closes_held_reviews_and_nothing_else() {
     ];
     assert_eq!(closed, expected);
     assert_eq!(state(), before);
-    for call in ["upsert", "delete", "setEnabled", "runNow"] {
-        let writes = scene.fake.payloads(&format!("scheduledTasks.{call}"));
-        assert!(writes.is_empty(), "{call}");
-    }
+    scene.assert_nothing_written();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -761,9 +741,7 @@ async fn a_confirmation_needs_the_shown_version_and_outlives_later_edits() {
     scene.edit("prompt", json!("Edited afterwards."));
     assert!(scene.managed("feeds"));
     assert!(scene.arrived().await.is_empty());
-    let routines = AgentsCall::Routines("news-bot".into());
-    let routines: Vec<crate::Automation> = scene.liquid(routines).await.unwrap();
-    assert_eq!(routines.len(), 1);
+    assert_eq!(scene.routines().await.len(), 1);
 }
 
 #[tokio::test]

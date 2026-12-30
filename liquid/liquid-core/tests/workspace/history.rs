@@ -1,10 +1,10 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, Document, EntryQuery,
-    Error, FieldId, FieldKind, Grant, MemoryStore, Mutation, NumberFormat, NumberStyle, Operation,
-    Origin, PageId, PersonId, Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit,
-    SourceId, SourceKind, Target, Template,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Document, EntryQuery, Error,
+    FieldId, FieldKind, MemoryStore, Mutation, NumberFormat, NumberStyle, Operation, Origin,
+    PageId, PersonId, Place, Purge, Request, RevertKind, ReviewState, RowId, SectionEdit, SourceId,
+    SourceKind, Target, Template,
 };
 use serde_json::json;
 
@@ -46,12 +46,7 @@ impl Budget {
     }
 
     fn set(&mut self, row: &RowId, value: f64) -> ActionId {
-        let set = Mutation::SetCell {
-            block: self.table.clone(),
-            row: row.clone(),
-            field: self.amount.clone(),
-            value: Cell::Number(value),
-        };
+        let set = cell_change(&self.table, row, &self.amount, Cell::Number(value));
         apply(&mut self.workspace, set).unwrap().action
     }
 
@@ -89,12 +84,7 @@ impl Budget {
     }
 
     fn act(&mut self, actor: &Actor, mutation: Mutation) -> liquid_core::Applied {
-        let request = Request {
-            actor: actor.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        self.workspace.apply(request).unwrap()
+        apply_as(&mut self.workspace, actor, mutation).unwrap()
     }
 
     fn pending(&mut self) -> Vec<ActionId> {
@@ -179,15 +169,9 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
         ),
         ("Text", Some("Rent"), Some("Rent!"))
     );
-    let renamed = apply(
-        &mut budget.workspace,
-        Mutation::RenamePage {
-            page: budget.page.clone(),
-            title: "Costs".into(),
-        },
-    )
-    .unwrap()
-    .action;
+    let renamed = apply(&mut budget.workspace, rename_page(&budget.page, "Costs"))
+        .unwrap()
+        .action;
     let changes = budget.workspace.changes(from_ref(&renamed)).unwrap();
     assert_eq!(
         (changes[0].kind.as_str(), changes[0].before.as_deref()),
@@ -223,16 +207,7 @@ fn restoring_a_version_hides_a_view_that_showed_a_deleted_table_as_its_preview_d
     )
     .unwrap()
     .action;
-    let Created::Table(income) = created(
-        &mut workspace,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: String::new(),
-        },
-    ) else {
-        panic!("a Table")
-    };
+    let income = table_in_area(&mut workspace, &area, "");
     apply(
         &mut workspace,
         Mutation::SetViewTable {
@@ -283,10 +258,7 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
         splice(&page, &budget.text, 1, 7, "Rent"),
     )
     .unwrap();
-    let rename = |title: &str| Mutation::RenamePage {
-        page: page.clone(),
-        title: title.into(),
-    };
+    let rename = |title: &str| rename_page(&page, title);
     apply(&mut budget.workspace, rename("Severance for Ana")).unwrap();
     apply(&mut budget.workspace, rename("Monthly costs")).unwrap();
     let mut media = |bytes: &[u8]| {
@@ -311,23 +283,10 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
     };
     let (gone, view) = media(b"the old receipt");
     let (kept, _) = media(b"the new receipt");
-    apply(
-        &mut budget.workspace,
-        Mutation::RemoveView {
-            page: page.clone(),
-            view,
-        },
-    )
-    .unwrap();
+    apply(&mut budget.workspace, remove_view(&page, &view)).unwrap();
 
     let area = budget.workspace.areas().unwrap()[0].id.clone();
-    let child = Mutation::CreatePage {
-        table: None,
-        id: None,
-        area: area.clone(),
-        parent: Some(page.clone()),
-        title: "Packing list".into(),
-    };
+    let child = new_page(&area, Some(&page), "Packing list");
     let child = apply(&mut budget.workspace, child).unwrap().action;
     let source = Mutation::AddSource {
         area,
@@ -375,13 +334,7 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
     assert!(budget.workspace.attachment_size(&kept).unwrap().is_some());
 
     let table = budget.table.clone();
-    apply(
-        &mut budget.workspace,
-        Mutation::DeleteTable {
-            block: table.clone(),
-        },
-    )
-    .unwrap();
+    apply(&mut budget.workspace, table_deletion(&table)).unwrap();
     assert_eq!(
         entries(&mut budget.workspace)[0].deleted_table,
         Some(table.clone())
@@ -406,18 +359,8 @@ fn a_change_deleted_for_good_still_tells_what_kind_it_was() {
     let row = row(&mut budget.workspace, &costs);
     let (_, text) = section(&mut budget.workspace, &page, None, "");
     let changes = [
-        Mutation::MoveRows {
-            from: costs.clone(),
-            rows: vec![row],
-            to: others.clone(),
-            fields: Vec::new(),
-            apart: false,
-        },
-        Mutation::SetViewTables {
-            page: page.clone(),
-            view: view.clone(),
-            tables: vec![others.clone(), costs],
-        },
+        moved_rows(&costs, vec![row], &others),
+        view_tables(&page, &view, vec![others.clone(), costs]),
         Mutation::AddColumn {
             page: page.clone(),
             view: view.clone(),
@@ -468,26 +411,15 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
     let scribe = budget.agent();
     let changed = budget.act(
         &scribe,
-        Mutation::SetCell {
-            block: budget.table.clone(),
-            row: travel.clone(),
-            field: budget.amount.clone(),
-            value: Cell::Number(2800.0),
-        },
+        cell_change(&budget.table, &travel, &budget.amount, Cell::Number(2800.0)),
     );
     assert!(changed.changed.contains(&Changed::Reviews));
-    let add = Mutation::AddRow {
-        block: budget.table.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
+    let add = new_row(&budget.table, Vec::new());
     let added = budget.act(&scribe, add);
     for told in [&changed, &added] {
         assert!(told.changed.contains(&Changed::Reviews));
     }
-    let Some(Created::Row(catering)) = added.created.clone() else {
-        panic!("a row")
-    };
+    let catering = id_of!(Row, added.created.clone().unwrap());
     row(&mut budget.workspace, &budget.table);
     assert_eq!(
         budget.pending(),
@@ -531,7 +463,7 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
         .workspace
         .entries(&EntryQuery {
             agents: true,
-            ..query()
+            ..newest(100)
         })
         .unwrap()
         .entries;
@@ -555,19 +487,6 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
     assert_eq!(budget.pending(), [added.action]);
 }
 
-fn query() -> EntryQuery {
-    EntryQuery {
-        page: None,
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit: 100,
-    }
-}
-
 #[test]
 fn a_deleted_page_refuses_writes_until_undo() {
     let (mut workspace, _, trip) = private_page("Trip");
@@ -589,10 +508,7 @@ fn listed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> S
         name: "list.txt".into(),
         kind: SourceKind::File,
     };
-    let Created::Source(source) = created(workspace, add) else {
-        panic!("a Source")
-    };
-    source
+    id_of!(Source, created(workspace, add))
 }
 
 fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
@@ -614,16 +530,8 @@ struct Subpage {
 
 fn subpage_with_a_source() -> Subpage {
     let (mut workspace, area, parent) = private_page("Trip");
-    let create = Mutation::CreatePage {
-        id: None,
-        area: area.clone(),
-        parent: Some(parent.clone()),
-        title: "Packing list".into(),
-        table: None,
-    };
-    let Created::Page(page) = created(&mut workspace, create) else {
-        panic!("a Page")
-    };
+    let create = new_page(&area, Some(&parent), "Packing list");
+    let page = id_of!(Page, created(&mut workspace, create));
     section(&mut workspace, &page, None, "Pack shirts");
     let source = listed_source(&mut workspace, &area, &page);
     Subpage {
@@ -796,11 +704,7 @@ fn reverting_a_style_change_takes_back_only_that_style() {
     use liquid_core::TextMark;
     let (mut workspace, _, page) = private_page("Trip");
     let (block, _) = section(&mut workspace, &page, None, "Pack shirts");
-    let edit = |edit| Mutation::EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![edit],
-    };
+    let edit = |edit| section_edit(&page, &block, edit);
     let runs = |workspace: &mut Workspace| -> Vec<(String, Vec<TextMark>)> {
         workspace.section(&page, &block).unwrap().unwrap()[0]
             .runs
@@ -844,26 +748,11 @@ fn reverting_a_style_change_takes_back_only_that_style() {
 fn the_versions_of_a_page_begin_with_the_page() {
     let (mut w, area, _) = private_page("Trip");
     let costs = table_in_area(&mut w, &area, "Costs");
-    let add = Mutation::AddRow {
-        block: costs.clone(),
-        place: liquid_core::Place::Last,
-        cells: Vec::new(),
-    };
-    let request = liquid_core::Request {
-        actor: scribe(&mut w, liquid_core::Template::CanEdit),
-        origin: liquid_core::Origin::Cli,
-        mutation: add,
-    };
-    w.apply(request).unwrap();
+    let add = new_row(&costs, Vec::new());
+    let scribe = scribe(&mut w, liquid_core::Template::CanEdit);
+    apply_as(&mut w, &scribe, add).unwrap();
     let later = page(&mut w, &area, "Later");
-    let show = Mutation::AddTableView {
-        page: later.clone(),
-        after: None,
-        table: costs,
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    apply(&mut w, show).unwrap();
+    apply(&mut w, show_table(&later, &costs)).unwrap();
     let versions = w.versions(&later).unwrap();
     assert_eq!(versions.len(), 1);
 }
@@ -946,12 +835,7 @@ fn a_changed_field_reads_with_its_format_formula_and_linked_table() {
     let (projects, _) = super::table(&mut budget.workspace, &page, "Projects");
     let rate = field(&mut budget.workspace, &projects, "Rate", FieldKind::Number);
     let project = field(&mut budget.workspace, &table, "Project", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: project.clone(),
-        table: Some(projects),
-    };
-    apply(&mut budget.workspace, link).unwrap();
+    set_field_link(&mut budget.workspace, &table, &project, &projects);
     assert_eq!(
         last_change(&mut budget.workspace),
         (
@@ -979,10 +863,7 @@ fn a_changed_field_reads_with_its_format_formula_and_linked_table() {
 #[test]
 fn an_agent_does_not_learn_the_title_of_a_linked_row_its_role_hides() {
     let (mut workspace, tickets) = linked_ticket();
-    let edit = Grant {
-        target: Target::Table(tickets.clone()),
-        allows: EDIT,
-    };
+    let edit = grant(Target::Table(tickets.clone()), EDIT);
     let narrow = role(&mut workspace, vec![edit], Vec::new());
     let actor = scribe(&mut workspace, Template::CanView);
     allow_role(&mut workspace, narrow);
@@ -1010,9 +891,7 @@ fn linked_ticket() -> (Workspace, BlockId) {
         ["Tickets", "Epics"].map(|name| table_in_area(&mut workspace, &area, name));
     let named = |w: &mut Workspace, table: &BlockId, name: &str| {
         let title = w.database(table).unwrap().unwrap().fields[0].id.clone();
-        let made = row(w, table);
-        set_cell(w, table, &made, &title, Cell::Text(name.into()));
-        made
+        filled_row(w, table, &title, Cell::Text(name.into()))
     };
     let ticket = named(&mut workspace, &tickets, "Fix login");
     let epic = named(&mut workspace, &epics, "Launch");
@@ -1056,15 +935,11 @@ fn a_page_counts_its_renames_as_edits_and_no_other_pages() {
     let mut budget = Budget::new();
     let area = budget.workspace.areas().unwrap()[0].id.clone();
     let other = crate::common::page(&mut budget.workspace, &area, "Trips");
-    let rename = |page: &PageId, title: &str| Mutation::RenamePage {
-        page: page.clone(),
-        title: title.into(),
-    };
     let page = budget.page.clone();
     let scribe = budget.agent();
-    let costs = budget.act(&scribe, rename(&page, "Costs")).action;
-    apply(&mut budget.workspace, rename(&other, "Travel")).unwrap();
-    let bills = apply(&mut budget.workspace, rename(&page, "Bills")).unwrap();
+    let costs = budget.act(&scribe, rename_page(&page, "Costs")).action;
+    apply(&mut budget.workspace, rename_page(&other, "Travel")).unwrap();
+    let bills = apply(&mut budget.workspace, rename_page(&page, "Bills")).unwrap();
     let undo = budget.workspace.undo(&owner()).unwrap().unwrap();
     let nested = Mutation::MovePage {
         page: page.clone(),
@@ -1075,13 +950,7 @@ fn a_page_counts_its_renames_as_edits_and_no_other_pages() {
 
     let query = |limit| EntryQuery {
         page: Some(page.clone()),
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit,
+        ..newest(limit)
     };
     let latest = budget.workspace.entries(&query(3)).unwrap().entries;
     let shown: Vec<_> = latest.into_iter().map(|entry| entry.actions).collect();

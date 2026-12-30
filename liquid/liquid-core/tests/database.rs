@@ -5,8 +5,7 @@ use FieldKind as Kind;
 use common::*;
 use liquid_core::{
     BlockId, Cell, Error, FieldChange, FieldId, FieldKind, Filter, MAX_FILTER_TEXT, Match,
-    Mutation::*, NumberFormat, NumberStyle, OptionId, Origin, Place, Region, RowChange, RowId,
-    Sort, TableChange,
+    Mutation::*, NumberStyle, OptionId, Origin, Place, RowChange, RowId, Sort, TableChange,
 };
 
 fn sheet() -> (Workspace, BlockId) {
@@ -23,11 +22,7 @@ fn texts(
 ) -> Vec<RowId> {
     values
         .into_iter()
-        .map(|value| {
-            let id = row(w, block);
-            set_cell(w, block, &id, field, Text(value));
-            id
-        })
+        .map(|value| filled_row(w, block, field, Text(value)))
         .collect()
 }
 
@@ -79,25 +74,8 @@ fn a_number_field_takes_no_text_it_would_change() {
         set_cell(&mut w, &t, row, &found, Text(text.into()));
     }
     for f in [own, found] {
-        let convert = SetFieldKind {
-            block: t.clone(),
-            field: f.clone(),
-            kind: Kind::Number,
-            several: false,
-        };
-        apply(&mut w, convert).unwrap();
+        apply(&mut w, kind_change(&t, &f, Kind::Number)).unwrap();
         assert_eq!(cells(&mut w, &t, &f, vec![]), expected);
-    }
-}
-
-fn german() -> Region {
-    Region {
-        decimal: ',',
-        group: '.',
-        day_first: true,
-        currency: "EUR".into(),
-        language: "de".into(),
-        months: Vec::new(),
     }
 }
 
@@ -179,8 +157,7 @@ fn a_person_changes_a_field_to_what_its_texts_say_in_their_region() {
         let (mut w, t) = sheet();
         let f = field(&mut w, &t, "Value", from);
         for value in &given {
-            let added = row(&mut w, &t);
-            set_cell(&mut w, &t, &added, &f, value.clone());
+            filled_row(&mut w, &t, &f, value.clone());
         }
         let told = w.conversion(&t, &f, (to, false), &german()).unwrap();
         w.convert_field(owner(), Origin::Ui, &t, &f, ((to, false), None), &german())
@@ -212,15 +189,8 @@ fn a_field_changes_its_kind_only_with_every_value_it_holds() {
     let turn = |rows: &[RowId]| ChangeTables {
         tables: vec![TableChange {
             fields: vec![FieldChange {
-                field: f.clone(),
-                added: false,
-                name: "Value".into(),
-                kind: Kind::Number,
-                several: false,
-                format: NumberFormat::default(),
-                link: None,
-                formula: String::new(),
                 found: false,
+                ..field_change(&f, "Value", Kind::Number)
             }],
             rows: rows
                 .iter()
@@ -297,22 +267,10 @@ fn a_value_from_before_a_conversion_goes_back_only_where_the_field_can_show_it()
     for (from, value, to, back) in ways {
         let (mut w, t) = sheet();
         let f = field(&mut w, &t, "Value", from);
-        let added = row(&mut w, &t);
-        set_cell(&mut w, &t, &added, &f, value);
-        let clear = SetCell {
-            block: t.clone(),
-            row: added,
-            field: f.clone(),
-            value: Empty,
-        };
+        let added = filled_row(&mut w, &t, &f, value);
+        let clear = cell_change(&t, &added, &f, Empty);
         let cleared = apply(&mut w, clear).unwrap().action;
-        let convert = SetFieldKind {
-            block: t.clone(),
-            field: f.clone(),
-            kind: to,
-            several: false,
-        };
-        apply(&mut w, convert).unwrap();
+        apply(&mut w, kind_change(&t, &f, to)).unwrap();
         let reverted = w.revert(&owner(), &[cleared]).map(|_| ());
         let refused = if back.is_some() {
             Ok(())
@@ -334,12 +292,7 @@ fn select_options_preserve_identity_across_rename_and_convert_back_by_name() {
         &label,
         ["Home", "Food", "Home"].map(String::from),
     );
-    let convert = |kind| SetFieldKind {
-        block: t.clone(),
-        field: label.clone(),
-        kind,
-        several: false,
-    };
+    let convert = |kind| kind_change(&t, &label, kind);
     apply(&mut w, convert(Kind::Select)).unwrap();
     let fields = w.database(&t).unwrap().unwrap().fields;
     let [home, food] = fields[1].options.as_slice() else {
@@ -395,13 +348,7 @@ fn an_empty_text_field_keeps_its_kind_for_its_first_value() {
         value: Number(1010.),
     };
     assert_eq!(apply(&mut w, first), Err(Error::WrongKind));
-    let set = SetCell {
-        block: t.clone(),
-        row: id,
-        field: f.clone(),
-        value: Text("01010".into()),
-    };
-    apply(&mut w, set).unwrap();
+    set_cell(&mut w, &t, &id, &f, Text("01010".into()));
     assert_eq!(cells(&mut w, &t, &f, vec![]), [Text("01010".into())]);
     assert_eq!(w.database(&t).unwrap().unwrap().fields[1].kind, Kind::Text);
 }
@@ -472,8 +419,7 @@ fn unchecked_includes_unset_boxes() {
     let (mut w, t) = sheet();
     let paid = field(&mut w, &t, "Paid", Kind::Checkbox);
     let never = row(&mut w, &t);
-    let ticked = row(&mut w, &t);
-    set_cell(&mut w, &t, &ticked, &paid, Checkbox(true));
+    let ticked = filled_row(&mut w, &t, &paid, Checkbox(true));
     let groups = w.groups(&t, &all(), &paid).unwrap().groups;
     assert_eq!(
         groups
@@ -484,10 +430,7 @@ fn unchecked_includes_unset_boxes() {
     );
     for matches in [Match::Is(Checkbox(false)), Match::IsNot(Checkbox(true))] {
         let mut query = all();
-        query.filters.push(Filter {
-            field: paid.clone(),
-            matches,
-        });
+        query.filters.push(filter(&paid, matches));
         let rows = w.rows(&t, &query).unwrap();
         assert_eq!(rows.count, 1);
         assert_eq!(rows.rows[0].id, never);
@@ -501,34 +444,11 @@ fn rows_keep_their_cells_through_moves_deletion_and_conversion() {
     let ids = texts(&mut w, &t, &f, (0..200).map(|i| i.to_string()));
     apply(
         &mut w,
-        MoveRow {
-            block: t.clone(),
-            row: ids[0].clone(),
-            place: Place::After(ids[199].clone()),
-            group: None,
-            from: None,
-            sub: None,
-        },
+        place_row(&t, &ids[0], Place::After(ids[199].clone())),
     )
     .unwrap();
-    apply(
-        &mut w,
-        RemoveRow {
-            block: t.clone(),
-            row: ids[100].clone(),
-        },
-    )
-    .unwrap();
-    apply(
-        &mut w,
-        SetFieldKind {
-            block: t.clone(),
-            field: f.clone(),
-            kind: Kind::Number,
-            several: false,
-        },
-    )
-    .unwrap();
+    apply(&mut w, row_removal(&t, &ids[100])).unwrap();
+    apply(&mut w, kind_change(&t, &f, Kind::Number)).unwrap();
     set_cell(&mut w, &t, &ids[150], &f, Number(-1.));
     let expected = (1..200)
         .chain([0])
@@ -546,18 +466,10 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
     let twice = field(&mut w, &t, "Twice", Kind::Formula);
     apply(
         &mut w,
-        SetFieldFormula {
-            block: t.clone(),
-            field: twice.clone(),
-            formula: format!("{{{amount}}} * 2"),
-        },
+        formula_change(&t, &twice, &format!("{{{amount}}} * 2")),
     )
     .unwrap();
-    let ids = [2., 4., 2., -1.].map(|n| {
-        let id = row(&mut w, &t);
-        set_cell(&mut w, &t, &id, &amount, Number(n));
-        id
-    });
+    let ids = [2., 4., 2., -1.].map(|n| filled_row(&mut w, &t, &amount, Number(n)));
     row(&mut w, &t);
     let mut q = all();
     q.limit = 1;
@@ -584,15 +496,9 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
         values(&page.totals),
         [5., 1., 4., -1., 4., 7., 1.75, 7.].map(Value::Number)
     );
-    q.within = vec![Filter {
-        field: twice.clone(),
-        matches: Match::Above(Number(0.)),
-    }];
+    q.within = vec![filter(&twice, Match::Above(Number(0.)))];
     q.sorts = [twice.clone(), amount.clone()]
-        .map(|field| Sort {
-            field,
-            descending: true,
-        })
+        .map(|field| sorted_by(&field, true))
         .into();
     q.totals = vec![FieldTotal {
         field: twice.clone(),
@@ -613,10 +519,7 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
             (&Number(8.), 1, 1, &Value::Number(8.))
         ]
     );
-    q.within = vec![Filter {
-        field: amount,
-        matches: Match::Below(Number(-1.)),
-    }];
+    q.within = vec![filter(&amount, Match::Below(Number(-1.)))];
     assert_eq!(values(&w.rows(&t, &q).unwrap().totals), [Value::Blank]);
 
     let day = field(&mut w, &t, "Day", Kind::Date);
@@ -642,8 +545,7 @@ fn an_average_adds_no_error_of_its_own() {
     let (mut w, t) = sheet();
     let amount = field(&mut w, &t, "Amount", Kind::Number);
     for number in [0.1, 0.1, 10.0] {
-        let id = row(&mut w, &t);
-        set_cell(&mut w, &t, &id, &amount, Number(number));
+        filled_row(&mut w, &t, &amount, Number(number));
     }
     let mut query = all();
     query.totals.push(FieldTotal {

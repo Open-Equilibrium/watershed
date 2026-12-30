@@ -4,8 +4,7 @@ use super::apps::HABITS;
 use super::rows::links;
 use super::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AutomationSetup, Grant, Origin, Place, Request, RoleId,
-    Sensitive, Step, Target, Template as Role,
+    Actor, AgentProfileId, Origin, Place, RoleId, Sensitive, Step, Target, Template as Role,
 };
 
 fn known<T: serde::de::DeserializeOwned>(id: &str) -> T {
@@ -671,14 +670,7 @@ impl Walk {
         let agent = w
             .agent_actor("desk", "t", Some(&profile), &mut vec![])
             .unwrap();
-        let grant = Grant {
-            target: Target::Area(areas[0].clone()),
-            allows: Allows {
-                read: true,
-                apply: true,
-                ..Allows::default()
-            },
-        };
+        let grant = grant(Target::Area(areas[0].clone()), EDIT);
         let role = common::role(&mut w, vec![grant], Sensitive::ALL.into());
         let runs = table_in_area(&mut w, &areas[0], RUNS);
         common::row(&mut w, &runs);
@@ -796,11 +788,7 @@ impl Walk {
             }
         }
         let (view, last) = (view.id, tables.last().unwrap().clone());
-        let choose = SetViewTables {
-            page: page.clone(),
-            view: view.clone(),
-            tables,
-        };
+        let choose = view_tables(&page, &view, tables);
         if apply(&mut self.w, choose).is_err() {
             return;
         }
@@ -848,14 +836,7 @@ impl Walk {
             2 | 3 => {
                 let to = self.page_in_a_template(&state, |_| true);
                 if let (Some(to), Some(table)) = (to, self.random.of(&tables)) {
-                    let show = AddTableView {
-                        page: to,
-                        after: None,
-                        table,
-                        title: String::new(),
-                        tabs: Vec::new(),
-                    };
-                    let _ = apply(&mut self.w, show);
+                    let _ = apply(&mut self.w, show_table(&to, &table));
                 }
             }
             4 => {
@@ -910,16 +891,9 @@ impl Walk {
                 area,
                 parent,
             };
-            steps.push(step.into());
+            steps.push(step);
         }
-        let setup = Box::new(AutomationSetup {
-            outside: false,
-            name: "Begin".into(),
-            trigger: Some(Trigger::RowAdded(table)),
-            conditions: Vec::new(),
-            steps,
-        });
-        apply(&mut self.w, CreateAutomation { setup }).unwrap();
+        common::automate(&mut self.w, rule("Begin", Trigger::RowAdded(table), steps));
     }
 
     fn starting(&mut self, state: &State) -> Option<(Mutation, Copy)> {
@@ -978,31 +952,17 @@ impl Walk {
         let area = state.pages[&root].area.clone();
         if kind == 1 {
             let copy = saving(state, root, area, &self.origins);
-            let save = DuplicatePage {
-                id: None,
-                page: source,
-                template: true,
-            };
+            let save = duplicate_page(&source, true);
             return Some((save, copy));
         }
         let (mutation, base, makes, area) = match kind {
             3 => {
                 let area = self.random.of(&self.areas.clone())?;
-                let create = CreatePageFrom {
-                    title: None,
-                    id: None,
-                    area: area.clone(),
-                    parent: None,
-                    template: source,
-                };
+                let create = page_from(&area, &source);
                 (create, state.own(&root), Makes::Page, area)
             }
             _ => {
-                let duplicate = DuplicatePage {
-                    id: None,
-                    page: source,
-                    template: false,
-                };
+                let duplicate = duplicate_page(&source, false);
                 match kind {
                     0 => (duplicate, Ids::from([root.clone()]), Makes::Page, area),
                     _ => (duplicate, state.whole(&root), Makes::Template, area),
@@ -1024,24 +984,12 @@ impl Walk {
     fn run(&mut self, state: &State, mutation: &Mutation) -> Option<Result<(), Error>> {
         let (table, step) = match mutation {
             CreatePageFrom { area, template, .. } => {
-                let step = Step::CreatePage {
-                    row: false,
-                    title: None,
-                    template: template.clone(),
-                    area: area.clone(),
-                    parent: None,
-                };
+                let step = page_step(template, area, false);
                 (self.runs.clone(), step)
             }
             InsertTemplate { page, template, .. } => {
                 let table = state.row_table(page.as_str())?;
-                let step = Step::CreatePage {
-                    row: true,
-                    title: None,
-                    template: template.clone(),
-                    area: self.areas[0].clone(),
-                    parent: None,
-                };
+                let step = page_step(template, &self.areas[0], true);
                 (known(table), step)
             }
             _ => return None,
@@ -1055,22 +1003,9 @@ impl Walk {
         {
             return None;
         }
-        let setup = Box::new(AutomationSetup {
-            outside: false,
-            name: "Run".into(),
-            trigger: Some(Trigger::RowAdded(table)),
-            conditions: Vec::new(),
-            steps: vec![step.into()],
-        });
-        let Created::Automation(automation) = created(&mut self.w, CreateAutomation { setup })
-        else {
-            panic!("an Automation")
-        };
-        let set = SetAutomationRole {
-            automation: automation.clone(),
-            role: self.role.clone(),
-        };
-        apply(&mut self.w, set).unwrap();
+        let setup = rule("Run", Trigger::RowAdded(table), vec![step]);
+        let automation = common::automate(&mut self.w, setup);
+        apply(&mut self.w, role_change(&automation, self.role.clone())).unwrap();
         let ran = self.w.test(&owner(), &automation).unwrap().outcome;
         apply(&mut self.w, RemoveAutomation { automation }).unwrap();
         Some(ran.map(|_| ()))
@@ -1101,11 +1036,7 @@ impl Walk {
             false => state.clone(),
         };
         let expected = model(&seen, &mut copy, &self.origins);
-        let request = Request {
-            actor: self.agent.clone(),
-            origin: Origin::Ui,
-            mutation: mutation.clone(),
-        };
+        let request = request_by(&self.agent, Origin::Ui, mutation.clone());
         let waiting = self.w.proposals().unwrap().len();
         let said = self.w.apply(request);
         if said == Err(Error::NoChange) {

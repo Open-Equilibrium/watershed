@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, command_server, skill, url_server};
 use super::fake_t3::{Fake, fail, ok as answer};
-use super::until;
+use super::{assert_refused, until};
 use crate::config::server_tools::given;
 use crate::config::tools::LIQUID_SKILLS;
 use crate::config::{BlockState, Blocks, Change, Follows, Homes, McpServer, Sets, ValueKind};
@@ -433,8 +433,7 @@ async fn a_server_that_asks_to_sign_in_gets_a_direct_entry_beside_its_relay_unti
     store
         .set_value("m", ValueKind::Header, "X-Key", SECRET)
         .unwrap();
-    let late = store.saw_tools("m", &before, signs_in).unwrap_err();
-    assert!(late.contains("m changed after"), "{late}");
+    assert_refused(store.saw_tools("m", &before, signs_in), "m changed after");
     assert_eq!(store.server_tools().unwrap().get("m"), None);
 }
 

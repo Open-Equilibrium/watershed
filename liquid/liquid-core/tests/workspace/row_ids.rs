@@ -2,9 +2,9 @@ use liquid_core::RowQuery;
 use std::collections::{HashMap, HashSet};
 
 use liquid_core::{
-    ActionId, AutomationSetup, AutomationStep, BlockId, Cell, CellInput, Created, Document, Error,
-    FieldId, FieldKind, Filter, Found, MAX_CONDITIONS, Match, MemoryStore, Mutation, Origin,
-    PageId, Place, Purge, Request, RowId, Step, Store, Template, Trigger, Write,
+    ActionId, AutomationStep, BlockId, Cell, CellInput, Document, Error, FieldId, FieldKind,
+    Filter, Found, MAX_CONDITIONS, Match, MemoryStore, Mutation, Origin, PageId, Place, Purge,
+    RowId, Step, Store, Template, Trigger, Write,
 };
 
 use super::entries;
@@ -18,15 +18,8 @@ struct Requests {
 }
 
 fn add(w: &mut Workspace, table: &BlockId, name: &FieldId, text: &str) -> RowId {
-    let added = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: vec![(name.clone(), Cell::Text(text.into()))],
-    };
-    let Created::Row(row) = created(w, added) else {
-        panic!("a row")
-    };
-    row
+    let added = new_row(table, vec![(name.clone(), Cell::Text(text.into()))]);
+    id_of!(Row, created(w, added))
 }
 
 fn requests(rows: &[&str]) -> Requests {
@@ -74,11 +67,7 @@ fn hits(w: &mut Workspace, query: &str) -> Vec<String> {
 }
 
 fn remove(w: &mut Workspace, table: &BlockId, row: &RowId) {
-    let gone = Mutation::RemoveRow {
-        block: table.clone(),
-        row: row.clone(),
-    };
-    apply(w, gone).unwrap();
+    apply(w, row_removal(table, row)).unwrap();
 }
 
 fn set_prefix(w: &mut Workspace, table: &BlockId, field: &FieldId, prefix: &str) {
@@ -109,19 +98,9 @@ fn rows_get_a_number_once_and_for_good() {
     let mut w = Workspace::open(t.w.into_store()).unwrap();
     assert_eq!(listed(&mut w, &t.table), four);
 
-    let typed = Mutation::SetCell {
-        block: t.table.clone(),
-        row: third,
-        field: field.clone(),
-        value: Cell::Empty,
-    };
+    let typed = cell_change(&t.table, &third, &field, Cell::Empty);
     assert_eq!(apply(&mut w, typed).unwrap_err(), Error::WrongKind);
-    let kind = Mutation::SetFieldKind {
-        block: t.table.clone(),
-        field: field.clone(),
-        kind: FieldKind::Text,
-        several: false,
-    };
+    let kind = kind_change(&t.table, &field, FieldKind::Text);
     assert_eq!(apply(&mut w, kind).unwrap_err(), Error::WrongKind);
     let second = apply(&mut w, id_field(&t.table, "TWO")).unwrap_err();
     assert_eq!(
@@ -129,11 +108,7 @@ fn rows_get_a_number_once_and_for_good() {
         Error::Refused("This Table already has an ID field.".into())
     );
 
-    let gone = Mutation::RemoveField {
-        block: t.table.clone(),
-        field,
-    };
-    apply(&mut w, gone).unwrap();
+    apply(&mut w, remove_field(&t.table, &field)).unwrap();
     add(&mut w, &t.table, &t.name, "Meanwhile");
     give_ids(&mut w, &t.table, "NEW");
     assert_eq!(
@@ -277,10 +252,7 @@ fn a_prefix_belongs_to_one_table_and_old_ids_keep_leading_to_the_row() {
         let refused = apply(&mut t.w, id_field(&other, wrong)).unwrap_err();
         assert!(matches!(refused, Error::Refused(_)), "{wrong}: {refused:?}");
     }
-    let deleted = Mutation::DeleteTable {
-        block: t.table.clone(),
-    };
-    apply(&mut t.w, deleted).unwrap();
+    apply(&mut t.w, table_deletion(&t.table)).unwrap();
     assert!(hits(&mut t.w, "APP-1").is_empty());
     let refused = apply(&mut t.w, id_field(&other, "APP")).unwrap_err();
     assert!(matches!(refused, Error::Refused(_)));
@@ -301,14 +273,7 @@ fn a_duplicated_table_keeps_the_numbers_under_a_prefix_of_its_own() {
     give_ids(&mut t.w, &t.table, "APP");
     let two = t.w.rows(&t.table, &all()).unwrap().rows[1].id.clone();
     remove(&mut t.w, &t.table, &two);
-    let twice = Mutation::DuplicateTable {
-        id: None,
-        page: t.page.clone(),
-        after: None,
-        table: t.table.clone(),
-        name: "Copy".into(),
-        tabs: Vec::new(),
-    };
+    let twice = duplicate_table(&t.page, &t.table, "Copy");
     let (copy, _) = block(&mut t.w, twice.clone());
     add(&mut t.w, &copy, &t.name, "Three");
     assert_eq!(listed(&mut t.w, &copy), ["APP2-1", "APP2-3"]);
@@ -322,53 +287,24 @@ fn a_duplicated_table_keeps_the_numbers_under_a_prefix_of_its_own() {
 fn an_agent_and_an_automation_add_rows_with_numbers() {
     let mut t = requests(&["One"]);
     let area = t.w.areas().unwrap()[0].id.clone();
-    let log = table_in_area(&mut t.w, &area, "Log");
-    let note = t.w.database(&log).unwrap().unwrap().fields[0].id.clone();
+    let (log, note) = titled_table(&mut t.w, &area, "Log");
     give_ids(&mut t.w, &t.table, "APP");
     let field = give_ids(&mut t.w, &log, "LOG");
-    let copied = |from: &FieldId| Mutation::CreateAutomation {
-        setup: Box::new(AutomationSetup {
-            name: "Log".into(),
-            trigger: Some(Trigger::RowAdded(t.table.clone())),
-            conditions: Vec::new(),
-            steps: vec![
-                Step::AddRow {
-                    table: log.clone(),
-                    cells: vec![(note.clone(), CellInput::Trigger(from.clone()))],
-                }
-                .into(),
-            ],
-            outside: false,
-        }),
+    let log_with = |field: &FieldId, input| {
+        let adds = Step::AddRow {
+            table: log.clone(),
+            cells: vec![(field.clone(), input)],
+        };
+        rule("Log", Trigger::RowAdded(t.table.clone()), vec![adds])
     };
-    let refused = Mutation::CreateAutomation {
-        setup: Box::new(AutomationSetup {
-            name: "Type into IDs".into(),
-            trigger: Some(Trigger::RowAdded(t.table.clone())),
-            conditions: Vec::new(),
-            steps: vec![
-                Step::AddRow {
-                    table: log.clone(),
-                    cells: vec![(field, CellInput::Value(Cell::Text("LOG-9".into())))],
-                }
-                .into(),
-            ],
-            outside: false,
-        }),
-    };
+    let setup = log_with(&field, CellInput::Value(Cell::Text("LOG-9".into())));
+    let refused = Mutation::CreateAutomation { setup };
+    let copied = log_with(&note, CellInput::Trigger(t.name.clone()));
     assert_eq!(apply(&mut t.w, refused).unwrap_err(), Error::WrongKind);
-    created(&mut t.w, copied(&t.name));
+    automate(&mut t.w, copied);
     let agent = scribe(&mut t.w, Template::CanEdit);
-    let added = Request {
-        actor: agent,
-        origin: Origin::Cli,
-        mutation: Mutation::AddRow {
-            block: t.table.clone(),
-            place: Place::Last,
-            cells: vec![(t.name.clone(), Cell::Text("Two".into()))],
-        },
-    };
-    t.w.apply(added).unwrap();
+    let added = new_row(&t.table, vec![(t.name.clone(), Cell::Text("Two".into()))]);
+    apply_as(&mut t.w, &agent, added).unwrap();
     assert_eq!(listed(&mut t.w, &t.table), ["APP-1", "APP-2"]);
     assert!(listed(&mut t.w, &log).is_empty());
     add(&mut t.w, &t.table, &t.name, "Three");
@@ -547,32 +483,23 @@ fn a_filter_by_id_is_kept_as_its_number_and_refused_when_it_is_no_id() {
     };
     apply(&mut t.w, filtered(Match::Is(typed("req 2")))).unwrap();
     let kept = t.w.views(&t.page, 0, usize::MAX).unwrap().remove(0);
-    let filter = &kept.tabs[0].setup.filters[0];
-    assert_eq!(filter.matches, Match::Is(Cell::Number(2.0)));
+    let saved = &kept.tabs[0].setup.filters[0];
+    assert_eq!(saved.matches, Match::Is(Cell::Number(2.0)));
     assert_eq!(
         apply(&mut t.w, filtered(Match::Is(typed("LAW-2")))).unwrap_err(),
         Error::Refused("“LAW-2” is no ID of this Table.".into())
     );
 
-    let asked = |id: &str| {
-        vec![Filter {
-            field: field.clone(),
-            matches: Match::Is(typed(id)),
-        }]
-    };
-    let reacting = |top: &str, step: &str| Mutation::CreateAutomation {
-        setup: Box::new(AutomationSetup {
-            name: "Second".into(),
-            trigger: Some(Trigger::FieldChanged(t.table.clone(), t.name.clone())),
-            conditions: asked(top),
-            steps: vec![AutomationStep {
-                act: Step::Notify {
-                    message: "Moved".into(),
-                },
-                only_if: asked(step),
-            }],
-            outside: false,
-        }),
+    let asked = |id: &str| vec![filter(&field, Match::Is(typed(id)))];
+    let reacting = |top: &str, step: &str| {
+        let step = AutomationStep {
+            act: notify("Moved"),
+            only_if: asked(step),
+        };
+        let changed = Trigger::FieldChanged(t.table.clone(), t.name.clone());
+        let mut setup = rule("Second", changed, vec![step]);
+        setup.conditions = asked(top);
+        Mutation::CreateAutomation { setup }
     };
     created(&mut t.w, reacting("app2", "req 2"));
     let setup = t.w.automations().unwrap().remove(0).setup;
@@ -586,12 +513,7 @@ fn a_filter_by_id_is_kept_as_its_number_and_refused_when_it_is_no_id() {
 }
 
 fn from_elsewhere(w: &mut Workspace, mutation: Mutation) {
-    let request = Request {
-        actor: owner(),
-        origin: Origin::Cli,
-        mutation,
-    };
-    w.apply(request).unwrap();
+    apply_as(w, &owner(), mutation).unwrap();
 }
 
 #[test]
@@ -624,14 +546,7 @@ fn every_way_back_to_the_field_finds_its_numbers_and_a_prefix_of_its_own() {
             let added = entries(&mut t.w)[0].actions.clone();
             away(&mut t.w, &t.page, &added);
             assert_eq!(listed(&mut t.w, &t.table), ["", ""], "{way}");
-            let moved = Mutation::MoveRow {
-                block: t.table.clone(),
-                row: second,
-                place: Place::First,
-                group: None,
-                from: None,
-                sub: None,
-            };
+            let moved = place_row(&t.table, &second, Place::First);
             from_elsewhere(&mut t.w, moved);
             if taken {
                 from_elsewhere(&mut t.w, id_field(&other, "APP"));
@@ -668,15 +583,7 @@ fn numbers_start_over_only_when_the_field_was_undone() {
         Error::Refused("The rows of this Table keep the numbers they have.".into())
     );
     let second = t.w.rows(&t.table, &all()).unwrap().rows[1].id.clone();
-    let moved = Mutation::MoveRow {
-        block: t.table.clone(),
-        row: second,
-        place: Place::First,
-        group: None,
-        from: None,
-        sub: None,
-    };
-    apply(&mut t.w, moved).unwrap();
+    apply(&mut t.w, place_row(&t.table, &second, Place::First)).unwrap();
     give_ids(&mut t.w, &t.table, "APP");
     assert_eq!(listed(&mut t.w, &t.table), ["APP-2", "APP-1"]);
 }
@@ -731,13 +638,7 @@ fn a_row_another_device_added_gets_its_number_with_the_next_change_of_the_table(
     add(&mut laptop, &t.table, &t.name, "Unnumbered");
     let mut w = merged(desk, laptop, &[&t.table]);
     let one = w.rows(&t.table, &all()).unwrap().rows[0].id.clone();
-    let edited = Mutation::SetCell {
-        block: t.table.clone(),
-        row: one,
-        field: t.name.clone(),
-        value: Cell::Text("Edited".into()),
-    };
-    apply(&mut w, edited).unwrap();
+    set_cell(&mut w, &t.table, &one, &t.name, Cell::Text("Edited".into()));
     assert_eq!(listed(&mut w, &t.table), ["APP-1", "APP-2"]);
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(listed(&mut w, &t.table), ["APP-1", "APP-2"]);
@@ -747,23 +648,11 @@ fn a_row_another_device_added_gets_its_number_with_the_next_change_of_the_table(
 fn an_oversized_setup_is_refused_before_its_ids_are_read() {
     let mut t = requests(&["a"]);
     let field = give_ids(&mut t.w, &t.table, "APP");
-    let condition = Filter {
-        field,
-        matches: Match::Is(typed("LAW-1")),
-    };
-    let setup = AutomationSetup {
-        name: "Many".into(),
-        trigger: Some(Trigger::RowAdded(t.table.clone())),
-        conditions: vec![condition; MAX_CONDITIONS + 1],
-        steps: Vec::new(),
-        outside: false,
-    };
-    let refused = apply(
-        &mut t.w,
-        Mutation::CreateAutomation {
-            setup: Box::new(setup),
-        },
-    );
+    let condition = filter(&field, Match::Is(typed("LAW-1")));
+    let added = Trigger::RowAdded(t.table.clone());
+    let mut setup = rule("Many", added, Vec::<Step>::new());
+    setup.conditions = vec![condition; MAX_CONDITIONS + 1];
+    let refused = apply(&mut t.w, Mutation::CreateAutomation { setup });
     assert_eq!(refused.unwrap_err(), Error::TooMany);
 }
 
@@ -822,19 +711,9 @@ impl Model {
                 place: Place::First,
                 cells: vec![(name, Cell::Text("row".into()))],
             }),
-            5 => row(dice).map(|row| Mutation::MoveRow {
-                block,
-                row,
-                place: Place::First,
-                group: None,
-                from: None,
-                sub: None,
-            }),
+            5 => row(dice).map(|row| place_row(&block, &row, Place::First)),
             6 => row(dice).map(|row| Mutation::RemoveRow { block, row }),
-            7 => id.map(|field| Mutation::RemoveField {
-                block,
-                field: field.id.clone(),
-            }),
+            7 => id.map(|field| remove_field(&block, &field.id)),
             8 => id.map(|field| Mutation::SetPrefix {
                 block,
                 field: field.id.clone(),

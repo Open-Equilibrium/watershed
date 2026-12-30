@@ -28,10 +28,7 @@ impl Work {
         std::fs::write(&path, "City,Cost\nLisbon,900\n").unwrap();
         let path = path.to_str().unwrap();
         let added = self.w.add_source(&owner(), &self.area, parent, path);
-        let Some(liquid_core::Created::Source(source)) = added.unwrap().created else {
-            panic!("a Source")
-        };
-        source
+        id_of!(Source, added.unwrap().created.unwrap())
     }
 
     fn sources(&mut self) -> Vec<SourceEntry> {

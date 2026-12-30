@@ -1,9 +1,8 @@
 use super::*;
 use liquid_core::{
     Access, Actor, AgentProfileId, Assign, Assignee, Automation, AutomationId, AutomationSetup,
-    AutomationStep, CellChange, CellInput, ChangeRows, Fill, Filter, Match, Missing, ModelPick,
-    NewThread, Origin, Permission, Request, RoleId, Sensitive, Step, Template, ThreadPermissions,
-    Unsure,
+    AutomationStep, CellChange, CellInput, ChangeRows, Fill, Match, Missing, ModelPick, NewThread,
+    Origin, Permission, RoleId, Sensitive, Step, Template, ThreadPermissions, Unsure,
 };
 
 struct Ready {
@@ -19,26 +18,16 @@ impl Ready {
         let button = field(&mut b.w, &tickets, "Assign", Kind::Button);
         let role = role(&mut b.w, Vec::new(), vec![Sensitive::Deletion]);
         let mut ready = Self { b, button, role };
+        let mut thread = new_thread();
+        thread.permissions = ThreadPermissions::FullAccess;
+        thread.access = Some(Access {
+            role: ready.role.clone(),
+            area: Some(ready.b.area.clone()),
+        });
         let assign = Assign {
             host: "desk".into(),
             host_name: "This Mac".into(),
-            to: Assignee::Thread(Box::new(NewThread {
-                root: "/code/acme".into(),
-                project: "acme".into(),
-                model: ModelPick {
-                    instance: "claude".into(),
-                    model: "opus".into(),
-                    options: Vec::new(),
-                    toggles: Vec::new(),
-                },
-                permissions: ThreadPermissions::FullAccess,
-                access: Some(Access {
-                    role: ready.role.clone(),
-                    area: Some(ready.b.area.clone()),
-                }),
-                ask_access: false,
-                together: false,
-            })),
+            to: Assignee::Thread(Box::new(thread)),
             task: format!("Work on {{{}}}.", ready.b.title),
             field: None,
         };
@@ -64,28 +53,11 @@ impl Ready {
         trigger: Trigger,
         steps: Vec<impl Into<AutomationStep>>,
     ) -> AutomationId {
-        let setup = AutomationSetup {
-            name: name.into(),
-            trigger: Some(trigger),
-            conditions: Vec::new(),
-            steps: steps.into_iter().map(Into::into).collect(),
-            outside: false,
-        };
-        let create = CreateAutomation {
-            setup: Box::new(setup),
-        };
-        match created(&mut self.b.w, create) {
-            Created::Automation(id) => id,
-            other => panic!("an Automation, not {other:?}"),
-        }
+        automate(&mut self.b.w, rule(name, trigger, steps))
     }
 
     fn set_role(&mut self, automation: &AutomationId) {
-        let role = SetAutomationRole {
-            automation: automation.clone(),
-            role: self.role.clone(),
-        };
-        apply(&mut self.b.w, role).unwrap();
+        apply(&mut self.b.w, role_change(automation, self.role.clone())).unwrap();
     }
 
     fn of(&mut self, page: &PageId) -> Vec<Automation> {
@@ -98,11 +70,7 @@ impl Ready {
     }
 
     fn act(&mut self, actor: &Actor, mutation: Mutation) -> Result<Applied, Error> {
-        self.b.w.apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Ui,
-            mutation,
-        })
+        self.b.w.apply(request_by(actor, Origin::Ui, mutation))
     }
 
     fn switch(&mut self, automation: &Automation, on: bool) -> Result<Applied, Error> {
@@ -174,10 +142,7 @@ fn an_automation_that_uses_a_table_that_stays_stays_too() {
         act: Step::Notify {
             message: "Part of the first epic".into(),
         },
-        only_if: vec![Filter {
-            field: r.b.epic.clone(),
-            matches: Match::AnyOf(row),
-        }],
+        only_if: vec![filter(&r.b.epic, Match::AnyOf(row))],
     };
     r.add("Tell about the first epic", added, vec![only_first]);
     let template = r.b.save();
@@ -197,10 +162,7 @@ fn a_step_that_changes_rows_comes_along_and_changes_the_own_rows() {
     let clear = CellChange::Set(CellInput::Value(Cell::Empty));
     let change = Step::ChangeRows(Box::new(ChangeRows {
         table: tickets.clone(),
-        filters: vec![Filter {
-            field: epic,
-            matches: Match::ThisRow,
-        }],
+        filters: vec![filter(&epic, Match::ThisRow)],
         cells: vec![(status.clone(), clear)],
     }));
     let clicked = Trigger::Clicked(epics, close.clone());
@@ -320,23 +282,15 @@ fn an_automation_never_uses_a_table_of_a_template_and_one_outside() {
     let template = r.b.save();
     let own = r.b.shown(&template, BlockKind::Database);
     assert_eq!(r.of(&template).len(), 1);
-    let adds = |from: &BlockId, to: &[&BlockId]| AutomationSetup {
-        outside: false,
-        name: "Add".into(),
-        trigger: Some(Trigger::RowAdded(from.clone())),
-        conditions: Vec::new(),
-        steps: to
-            .iter()
-            .map(|table| Step::AddRow {
-                table: (*table).clone(),
-                cells: Vec::new(),
-            })
-            .map(Into::into)
-            .collect(),
+    let adds = |from: &BlockId, to: &[&BlockId]| {
+        let steps = to.iter().map(|table| Step::AddRow {
+            table: (*table).clone(),
+            cells: Vec::new(),
+        });
+        rule("Add", Trigger::RowAdded(from.clone()), steps.collect())
     };
     let ordinary = r.b.w.automations().unwrap()[1].id.clone();
     for setup in [adds(&own, &[&epics]), adds(&tickets, &[&epics, &own])] {
-        let setup = Box::new(setup);
         let create = CreateAutomation {
             setup: setup.clone(),
         };
@@ -371,9 +325,7 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
 
     let mut setup = assigns.setup.clone();
-    let Step::Assign(step) = &mut setup.steps[0].act else {
-        panic!("an agent step")
-    };
+    let step = assign_of(&mut setup);
     step.host = "desk".into();
     step.to = Assignee::Thread(Box::new(NewThread {
         root: "/code/api".into(),
@@ -403,11 +355,7 @@ fn an_automation_comes_along_as_can_edit_at_most() {
         (r.role.clone(), Template::CanView),
     ];
     for (given, brought) in expected {
-        let role = SetAutomationRole {
-            automation: adds.clone(),
-            role: given,
-        };
-        let _ = apply(&mut r.b.w, role);
+        let _ = apply(&mut r.b.w, role_change(&adds, given));
         let template = r.b.save();
         let page = r.b.from(&template);
         for page in [template, page] {
@@ -422,24 +370,11 @@ fn a_page_step_needs_change_rights_on_every_table_its_pages_show() {
     let elsewhere = area(&mut r.b.w, "Sales");
     let customers = table_in_area(&mut r.b.w, &elsewhere, "Customers");
     let guide = r.b.guide.clone();
-    let shows = AddTableView {
-        page: guide,
-        after: None,
-        table: customers.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    apply(&mut r.b.w, shows).unwrap();
+    apply(&mut r.b.w, show_table(&guide, &customers)).unwrap();
     r.b.share_all();
     r.b.share(&[&customers]);
     let brief = r.b.save();
-    let step = Step::CreatePage {
-        template: brief,
-        area: r.b.area.clone(),
-        parent: None,
-        title: None,
-        row: false,
-    };
+    let step = page_step(&brief, &r.b.area, false);
     let added = Trigger::RowAdded(r.b.tickets.clone());
     let id = r.add("Write a brief", added, vec![step]);
     r.b.w.test(&owner(), &id).unwrap().outcome.unwrap();
@@ -488,13 +423,7 @@ fn a_page_step_makes_its_pages_where_the_new_page_is() {
     r.add("Write a brief", added, vec![step]);
     let template = r.b.save();
     let sales = area(&mut r.b.w, "Sales");
-    let from = CreatePageFrom {
-        title: None,
-        id: None,
-        area: sales.clone(),
-        parent: None,
-        template,
-    };
+    let from = page_from(&sales, &template);
     let page = page_of(created(&mut r.b.w, from));
     let brought = r.of(&page).pop().unwrap();
     let there = r.b.w.pages(&sales).unwrap();
@@ -524,13 +453,7 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     r.b.share_all();
     let plain = r.b.save();
     let area = r.b.area.clone();
-    let from = |template: &PageId| CreatePageFrom {
-        title: None,
-        id: None,
-        area: area.clone(),
-        parent: None,
-        template: template.clone(),
-    };
+    let from = |template: &PageId| page_from(&area, template);
     let before = r.b.w.automations().unwrap();
     r.act(&scribe, from(&with)).unwrap();
     assert_eq!(r.b.w.automations().unwrap(), before);
@@ -566,13 +489,7 @@ fn an_agent_needs_to_read_every_table_a_template_shares() {
     let customers = table_in_area(&mut r.b.w, &elsewhere, "Customers");
     r.b.share_all();
     let shared = r.b.save();
-    let shows = AddTableView {
-        page: shared.clone(),
-        after: None,
-        table: customers,
-        title: String::new(),
-        tabs: Vec::new(),
-    };
+    let shows = show_table(&shared, &customers);
     let here = r.b.area.clone();
     allow_grant(&mut r.b.w, "t", Template::CanEdit, Some(here.clone()), None);
     let profile = AgentProfileId::new("scribe");
@@ -580,13 +497,7 @@ fn an_agent_needs_to_read_every_table_a_template_shares() {
         r.b.w
             .agent_actor("desk", "t", Some(&profile), &mut vec![])
             .unwrap();
-    let from = CreatePageFrom {
-        title: None,
-        id: None,
-        area: here,
-        parent: None,
-        template: shared,
-    };
+    let from = page_from(&here, &shared);
     r.act(&scribe, from.clone()).unwrap();
     apply(&mut r.b.w, shows).unwrap();
     let refused = r.act(&scribe, from).unwrap_err();

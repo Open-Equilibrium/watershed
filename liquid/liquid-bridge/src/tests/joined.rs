@@ -57,13 +57,7 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     let page = &space.page;
     let tickets = sheet(&space, "Tickets", "Login fails");
     let requests = sheet(&space, "Requests", "Refund");
-    let view = mutation!(
-        AddTableView,
-        page = page,
-        block = &tickets.table,
-        text = "All"
-    );
-    let view = space.make(view).view.unwrap();
+    let view = space.table_view(page, &tickets.table);
     let chosen = vec![tickets.table.clone(), requests.table.clone()];
     let told = query!(JoinedTables, page = page, view = &view, tables = chosen);
     let told = space.find(told).joined.unwrap();

@@ -66,9 +66,7 @@ pub fn blocks(repeated: &mut Repeated) {
             json!({ "add": add, "change": change, "remove": [] }),
         )
     };
-    let Created::Elements(drawn) = created(&mut w, draw(vec![shape(0)], vec![])) else {
-        panic!("an element")
-    };
+    let drawn = id_of!(Elements, created(&mut w, draw(vec![shape(0)], vec![])));
     let turns = vec![
         same("the same code typed and removed", |at| {
             let insert = one_of(at, ["x", ""]);

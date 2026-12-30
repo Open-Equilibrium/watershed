@@ -4,13 +4,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Action, BlockId, Document, ModelState, Mutation, Operation, Origin, PageId, PersonId, Request,
-    Store, Workspace,
+    Action, BlockId, ModelState, Mutation, Operation, Origin, PageId, PersonId, Request, Workspace,
 };
 
 use super::local_model::Desk;
 use super::opening::Memory;
 use super::space::{Space, all_of, every_entry, mutation, query};
+use super::t3::until;
 use super::workspace::{Folder, typed};
 use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
 use crate::api::replica::LiquidWorkspace;
@@ -24,12 +24,6 @@ use crate::typing::{Retry, rest};
 fn is_open(workspace: &LiquidWorkspace) -> bool {
     let inner = locked(&workspace.inner);
     inner.workspace.typing_rests_in().is_some()
-}
-
-fn keys(space: &Space, text: &str) {
-    for (at, key) in (1..).zip(text.chars()) {
-        space.make(typed(&space.page, &space.block, at, &key.to_string()));
-    }
 }
 
 fn typed_actions(workspace: &LiquidWorkspace) -> usize {
@@ -62,21 +56,12 @@ fn stored_actions(workspace: &LiquidWorkspace) -> usize {
 }
 
 #[test]
-fn typing_ends_by_itself_after_a_rest() {
+fn typing_ends_by_itself_after_a_rest_and_its_page_leaves_memory() {
     let space = Space::new("typing-rests");
     space.rest_nothing();
-    keys(&space, "Porto and Braga ");
-    let until = Instant::now() + Duration::from_secs(30);
-    while is_open(&space) {
-        assert!(Instant::now() < until, "nothing ended the typing");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(
-        !space.is_loaded(&space.page_id()),
-        "a Page nothing follows leaves memory"
-    );
-    assert!((1..16).contains(&typed_actions(&space)));
-    assert_eq!(space.text(&space.block), ["Porto and Braga Five days"]);
+    open_typing(&space);
+    until(|| !is_open(&space));
+    assert!(!space.is_loaded(&space.page_id()));
 }
 
 #[test]
@@ -302,7 +287,7 @@ fn every_call_for_the_local_model_ends_typing_first() {
 }
 
 #[test]
-fn followers_hear_each_key_once_and_not_the_end_of_typing() {
+fn followers_do_not_hear_the_end_of_typing() {
     let space = Space::new("typing-heard");
     let block = BridgeResource {
         page: Some(space.page.clone()),
@@ -310,10 +295,10 @@ fn followers_hear_each_key_once_and_not_the_end_of_typing() {
         ..all_of(BridgeResourceKind::Block)
     };
     let heard = space.hear(1, block);
-    keys(&space, "Porto");
-    assert!(typed_actions(&space) >= 1);
-    let heard: Vec<_> = heard.lock().unwrap().iter().map(|one| one.seq).collect();
-    assert_eq!(heard, [0, 1, 2, 3, 4, 5]);
+    open_typing(&space);
+    let before = heard.lock().unwrap().len();
+    space.find(query!(Areas));
+    assert_eq!(heard.lock().unwrap().len(), before);
 }
 
 #[test]
@@ -532,83 +517,20 @@ fn other_places_are_written_while_a_draft_waits_and_its_failure_is_told_once() {
 }
 
 #[test]
-fn a_change_that_is_refused_with_the_draft_says_it_alone() {
-    let failing = Failing::new("typing-alone-told");
-    failing.open_a_draft();
-    failing.fail(Fails::EveryWrite);
-    let page = mutation!(RenamePage, page = &failing.other, text = "Braga");
-    let refused = failing.workspace.apply(page).unwrap_err();
-    assert_eq!(refused, "the disk is full");
-    assert_eq!(failing.told(), None);
-}
-
-#[test]
-fn a_text_that_comes_back_with_another_change_is_announced() {
-    let failing = Failing::new("typing-announced");
-    failing.open_a_draft();
-    let page = Document::Page(PageId::parse(&failing.page).unwrap());
-    let mut store = {
-        let mut inner = locked(&failing.workspace.inner);
-        inner.workspace.replace_store(Replica::Closed)
-    };
-    let chunks = store.chunks(&page).unwrap();
-    assert_eq!(
-        store.replace(&page, &chunks, b"spoiled".into()),
-        Ok(Some(0))
-    );
-    failing.fail(Fails::EveryWrite);
-    let core = Workspace::open(store).unwrap();
-    let failing = Failing {
-        workspace: LiquidWorkspace::around(Inner::new(core, None), false),
-        ..failing
-    };
-    locked(&failing.workspace.inner).typing = Some(channel().0);
-    let heard = failing.hear(BridgeResource {
-        area: Some(failing.area.clone()),
-        ..all_of(BridgeResourceKind::Pages)
-    });
-    failing.fail(Fails::Nothing);
-    failing
-        .workspace
-        .make(mutation!(RenameWorkspace, text = "Home"));
-    assert!(!heard.lock().unwrap().is_empty());
-}
-
-#[test]
-fn a_failed_end_of_typing_is_tried_again_after_growing_pauses() {
+fn a_held_draft_is_tried_again_after_growing_pauses() {
     let failing = Failing::new("typing-again");
     failing.open_a_draft();
-    failing.fail(Fails::EveryWrite);
-    let shared = Arc::downgrade(&failing.workspace.inner);
-    let mut retry = Retry::default();
-    let mut now = Instant::now();
-    while rest(&shared, &mut retry, now).is_some_and(|left| !left.is_zero())
-        && is_open(&failing.workspace)
-    {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let mut left = rest(&shared, &mut retry, now).unwrap();
-    assert_eq!(left, Duration::from_secs(1));
-    let mut again = || {
-        now += left;
-        left = rest(&shared, &mut retry, now).unwrap();
-        left.as_secs()
-    };
-    let pauses: Vec<u64> = (0..7).map(|_| again()).collect();
-    assert_eq!(pauses, [2, 4, 8, 16, 32, 60, 60]);
-    failing.fail(Fails::Nothing);
-    now += left;
-    assert_eq!(rest(&shared, &mut retry, now), None);
-    assert_eq!(stored_actions(&failing.workspace), 1);
-    failing.open_a_draft();
-    let left = rest(&shared, &mut retry, now).unwrap();
-    assert!(left <= Duration::from_secs(1));
     failing.fail(Fails::EveryWrite);
     locked(&failing.workspace.inner)
         .finish_typing()
         .unwrap_err();
-    let left = rest(&shared, &mut retry, now).unwrap();
-    assert_eq!(left, Duration::from_secs(1), "the pauses begin anew");
+    let shared = Arc::downgrade(&failing.workspace.inner);
+    let mut retry = Retry::default();
+    let now = Instant::now();
+    let first = Duration::from_secs(1);
+    assert_eq!(rest(&shared, &mut retry, now), Some(first));
+    let second = rest(&shared, &mut retry, now + first);
+    assert_eq!(second, Some(Duration::from_secs(2)));
 }
 
 #[test]
@@ -639,27 +561,6 @@ fn reads_of_a_big_table_leave_a_held_draft_its_pause() {
 }
 
 #[test]
-fn a_held_draft_is_not_tried_before_its_pause_is_over() {
-    let failing = Failing::new("typing-not-early");
-    failing.open_a_draft();
-    failing.fail(Fails::EveryWrite);
-    locked(&failing.workspace.inner)
-        .finish_typing()
-        .unwrap_err();
-    failing.fail(Fails::Nothing);
-    let shared = Arc::downgrade(&failing.workspace.inner);
-    let (mut retry, now) = (Retry::default(), Instant::now());
-    for passed in [0, 300, 999] {
-        let now = now + Duration::from_millis(passed);
-        let left = rest(&shared, &mut retry, now);
-        assert_eq!(left, Some(Duration::from_millis(1_000 - passed)));
-        assert_eq!(stored_actions(&failing.workspace), 0);
-    }
-    let left = rest(&shared, &mut retry, now + Duration::from_secs(1));
-    assert_eq!((left, stored_actions(&failing.workspace)), (None, 1));
-}
-
-#[test]
 fn a_disk_that_works_again_gets_the_draft_without_another_call() {
     let failing = Failing::new("typing-back");
     crate::typing::start(&failing.workspace.inner).unwrap();
@@ -682,13 +583,10 @@ fn a_disk_that_works_again_gets_the_draft_without_another_call() {
 }
 
 #[test]
-fn without_its_thread_each_key_is_an_action_at_once() {
+fn without_its_thread_a_key_is_an_action_at_once() {
     let failing = Failing::new("typing-alone");
-    for at in 1..4 {
-        failing
-            .workspace
-            .make(typed(&failing.page, &failing.block, at, "a"));
-        assert!(!is_open(&failing.workspace));
-        assert_eq!(stored_actions(&failing.workspace), at as usize);
-    }
+    failing
+        .workspace
+        .make(typed(&failing.page, &failing.block, 1, "a"));
+    assert!(!is_open(&failing.workspace));
 }

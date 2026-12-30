@@ -2,9 +2,9 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AreaId, AutomationSetup, BlockId, Capability, Cell, Created, Error, FieldChange, FieldId,
-    FieldKind, Found, Mutation, NewOption, NumberFormat, NumberStyle, Operation, OptionId,
-    Permission, RowChange, RowCount, RowId, Sensitive, Step, TableChange, Target, Trigger,
+    AreaId, BlockId, Capability, Cell, Created, Error, FieldChange, FieldId, FieldKind, Found,
+    Mutation, NewOption, NumberFormat, NumberStyle, Operation, OptionId, Permission, RowChange,
+    RowCount, RowId, Sensitive, TableChange, Target, Trigger,
 };
 
 struct Sheet {
@@ -20,8 +20,7 @@ struct Sheet {
 fn sheet() -> Sheet {
     let mut w = workspace();
     let area = area(&mut w, "Private");
-    let table = table_in_area(&mut w, &area, "Invoices");
-    let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    let (table, name) = titled_table(&mut w, &area, "Invoices");
     let amount = field(&mut w, &table, "Amount", FieldKind::Number);
     let status = field(&mut w, &table, "Status", FieldKind::Select);
     option(&mut w, &table, &status, "Open");
@@ -68,18 +67,13 @@ impl Sheet {
         );
         let change = TableChange {
             fields: vec![FieldChange {
-                field: note.clone(),
                 added: true,
-                name: "Share".into(),
-                kind: FieldKind::Number,
-                several: false,
                 format: NumberFormat {
                     style: NumberStyle::Percent,
                     ..NumberFormat::default()
                 },
-                link: None,
-                formula: String::new(),
                 found: false,
+                ..field_change(&note, "Share", FieldKind::Number)
             }],
             options: vec![NewOption {
                 field: self.status.clone(),
@@ -254,18 +248,6 @@ fn search_finds_added_rows_and_rows_that_link_to_a_renamed_one() {
 #[test]
 fn every_row_of_a_change_starts_the_automations_it_would_start_alone() {
     let mut s = sheet();
-    let rule = |name: &str, trigger| AutomationSetup {
-        name: name.into(),
-        trigger: Some(trigger),
-        conditions: Vec::new(),
-        steps: vec![
-            Step::Notify {
-                message: "Changed".into(),
-            }
-            .into(),
-        ],
-        outside: false,
-    };
     let triggers = [
         ("Added", Trigger::RowAdded(s.table.clone())),
         (
@@ -274,8 +256,7 @@ fn every_row_of_a_change_starts_the_automations_it_would_start_alone() {
         ),
     ];
     for (name, trigger) in triggers {
-        let setup = Box::new(rule(name, trigger));
-        apply(&mut s.w, Mutation::CreateAutomation { setup }).unwrap();
+        automate(&mut s.w, rule(name, trigger, vec![notify("Changed")]));
     }
     let (mut change, ..) = s.pasted();
     let more = cells(&s.rows[0], vec![(&s.amount, Cell::Number(1.0))]);
@@ -304,16 +285,9 @@ fn a_change_is_approved_only_with_the_right_on_every_table_it_writes() {
     let Created::Block { block: other, view } = created(&mut s.w, shown) else {
         panic!("a Table")
     };
-    let joined = Mutation::SetViewTables {
-        page: page.clone(),
-        view: view.clone(),
-        tables: vec![other.clone(), s.table.clone()],
-    };
+    let joined = view_tables(&page, &view, vec![other.clone(), s.table.clone()]);
     apply(&mut s.w, joined).unwrap();
-    let suggests = liquid_core::Grant {
-        target: Target::Area(area),
-        allows: SUGGEST,
-    };
+    let suggests = grant(Target::Area(area), SUGGEST);
     let suggests = role(&mut s.w, vec![suggests], Vec::new());
     allow_role(&mut s.w, suggests);
     let profile = liquid_core::AgentProfileId::new("scribe");
@@ -349,12 +323,7 @@ fn a_change_is_approved_only_with_the_right_on_every_table_it_writes() {
     let [own, both] = [own, both]
         .map(|grants| Permission::Role(role(&mut s.w, grants, vec![Sensitive::Deletion])));
     for mutation in changes {
-        s.w.apply(liquid_core::Request {
-            actor: actor.clone(),
-            origin: liquid_core::Origin::Cli,
-            mutation: mutation.clone(),
-        })
-        .unwrap();
+        apply_as(&mut s.w, &actor, mutation.clone()).unwrap();
         let proposal = s.w.proposals().unwrap().remove(0).id;
         for refused in [
             s.w.approve(&owner(), &own, &proposal),
@@ -396,13 +365,8 @@ fn a_role_decides_a_change_as_it_decides_a_single_cell() {
     };
     let before = s.shown();
     let (change, ..) = s.pasted();
-    let mut ask = |tables: Vec<TableChange>| {
-        s.w.apply(liquid_core::Request {
-            actor: actor.clone(),
-            origin: liquid_core::Origin::Cli,
-            mutation: Mutation::ChangeTables { tables },
-        })
-    };
+    let mut ask =
+        |tables: Vec<TableChange>| apply_as(&mut s.w, &actor, Mutation::ChangeTables { tables });
     ask(vec![change.clone()]).unwrap();
     let denied = ask(vec![change, TableChange::of(other)]);
     assert!(

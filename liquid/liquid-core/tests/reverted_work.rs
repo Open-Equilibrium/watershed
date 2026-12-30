@@ -1,8 +1,8 @@
 use crate::common::desk::{Desk, text};
 use crate::common::*;
 use liquid_core::{
-    ActionId, BlockId, Cell, Created, Error, FieldId, FieldKind, Filter, Layout, Match, Mutation,
-    PageId, Permission, Place, RowId, SectionEdit, Sort, TabId, TabSetup, TextMark, ViewId,
+    ActionId, BlockId, Cell, Created, Error, FieldId, FieldKind, Layout, Match, Mutation, PageId,
+    Permission, RowId, SectionEdit, TabId, TabSetup, TextMark, ViewId,
 };
 
 #[track_caller]
@@ -18,11 +18,7 @@ fn went(desk: &mut Desk, ids: &[ActionId]) -> Vec<String> {
 }
 
 fn agents_row(desk: &mut Desk) -> (ActionId, RowId) {
-    let add = Mutation::AddRow {
-        block: desk.table.clone(),
-        place: Place::Last,
-        cells: vec![(desk.name.clone(), text("Mara"))],
-    };
+    let add = new_row(&desk.table, vec![(desk.name.clone(), text("Mara"))]);
     let (added, Some(Created::Row(row))) = desk.act(add) else {
         panic!("a row")
     };
@@ -30,12 +26,7 @@ fn agents_row(desk: &mut Desk) -> (ActionId, RowId) {
 }
 
 fn agents_section(desk: &mut Desk, words: &str) -> (ActionId, BlockId, ViewId) {
-    let add = Mutation::AddSection {
-        page: desk.page.clone(),
-        after: None,
-        text: words.into(),
-        id: None,
-    };
+    let add = new_section(&desk.page, words);
     let (added, Some(Created::Block { block, view, .. })) = desk.act(add) else {
         panic!("a Section")
     };
@@ -43,13 +34,7 @@ fn agents_section(desk: &mut Desk, words: &str) -> (ActionId, BlockId, ViewId) {
 }
 
 fn agents_page(desk: &mut Desk) -> (ActionId, PageId) {
-    let create = Mutation::CreatePage {
-        area: desk.w.areas().unwrap().remove(0).id,
-        parent: None,
-        title: "Notes".into(),
-        id: None,
-        table: None,
-    };
+    let create = new_page(&desk.w.areas().unwrap().remove(0).id, None, "Notes");
     let (made, Some(Created::Page(notes))) = desk.act(create) else {
         panic!("a Page")
     };
@@ -57,11 +42,7 @@ fn agents_page(desk: &mut Desk) -> (ActionId, PageId) {
 }
 
 fn edit(desk: &Desk, block: &BlockId, edit: SectionEdit) -> Mutation {
-    Mutation::EditSection {
-        page: desk.page.clone(),
-        block: block.clone(),
-        edits: vec![edit],
-    }
+    section_edit(&desk.page, block, edit)
 }
 
 fn marked(range: std::ops::Range<usize>, mark: TextMark) -> SectionEdit {
@@ -124,11 +105,7 @@ fn a_row_a_page_and_a_table_name_what_people_put_into_them() {
 fn text_of_a_person_stays_and_their_marks_on_an_agents_words_go() {
     let mut desk = Desk::new();
     let (added, block, _) = agents_section(&mut desk, "From the agent");
-    let more = SectionEdit::Splice {
-        at: 14,
-        delete: 0,
-        insert: " and me".into(),
-    };
+    let more = letters(14, 0, " and me");
     desk.person(edit(&desk, &block, more));
     assert!(went(&mut desk, &[added]).is_empty());
 
@@ -168,22 +145,17 @@ fn what_a_view_a_formula_a_link_or_an_app_used_is_named() {
         view,
         tab,
         change: tab_change(|it| {
-            it.filters = Some(vec![Filter {
-                field,
-                matches: Match::Contains("x".into()),
-            }])
+            it.filters = Some(vec![crate::common::filter(
+                &field,
+                Match::Contains("x".into()),
+            )])
         }),
     };
     let sort = |(page, view, tab), field| Mutation::SetTab {
         page,
         view,
         tab,
-        change: tab_change(|it| {
-            it.sorts = Some(vec![Sort {
-                field,
-                descending: true,
-            }])
-        }),
+        change: tab_change(|it| it.sorts = Some(vec![sorted_by(&field, true)])),
     };
     let mut desk = Desk::new();
     for change in [group as InTab, filter, sort] {
@@ -197,20 +169,12 @@ fn what_a_view_a_formula_a_link_or_an_app_used_is_named() {
     let tasks = desk.table.clone();
     let (added, price) = desk.add_field("Price", FieldKind::Number);
     let twice = field(&mut desk.w, &tasks, "Twice", FieldKind::Formula);
-    desk.person(Mutation::SetFieldFormula {
-        block: tasks.clone(),
-        field: twice,
-        formula: format!("{{{price}}} * 2"),
-    });
+    desk.person(formula_change(&tasks, &twice, &format!("{{{price}}} * 2")));
     assert_eq!(went(&mut desk, &[added]).len(), 1);
 
     let (tickets, _) = table(&mut desk.w, &desk.page.clone(), "Tickets");
     let customer = field(&mut desk.w, &tickets, "Customer", FieldKind::Link);
-    desk.person(Mutation::SetFieldLink {
-        block: tickets.clone(),
-        field: customer.clone(),
-        table: Some(tasks),
-    });
+    desk.person(link_change(&tickets, &customer, &tasks));
     let ticket = row(&mut desk.w, &tickets);
     let (added, mara) = agents_row(&mut desk);
     set_cell(
@@ -258,20 +222,11 @@ fn an_app_connected_to_an_added_table_and_a_view_that_joins_it_are_named() {
     let (added, Some(Created::Block { block, .. })) = desk.act(add) else {
         panic!("a Table")
     };
-    desk.person(Mutation::BindAppConnection {
-        page: page.clone(),
-        block: app,
-        alias: "records".into(),
-        table: block.clone(),
-    });
+    desk.person(bind_app(&page, &app, "records", &block));
     let views = desk.w.views(&page, 0, 9).unwrap().into_iter();
     let mut views = views.filter(|view| view.block == desk.table);
     let view = views.next().unwrap().id;
-    desk.person(Mutation::SetViewTables {
-        page: page.clone(),
-        view: view.clone(),
-        tables: vec![desk.table.clone(), block],
-    });
+    desk.person(view_tables(&page, &view, vec![desk.table.clone(), block]));
     let joined = desk.w.joined_tables(&Permission::Owner, &page, &view);
     assert_eq!(joined.unwrap().tables.len(), 2);
     let told = went(&mut desk, &[added]);
@@ -332,11 +287,8 @@ fn a_formula_in_text_that_turns_into_ref_is_named() {
     let (added, price) = desk.add_field("Price", FieldKind::Number);
     let formula = format!("SUM({{{}.{price}}})", desk.table);
     let (block, _) = section(&mut desk.w, &page, None, "Total ");
-    desk.person(Mutation::EditSection {
-        page,
-        block,
-        edits: vec![SectionEdit::Value { at: 7, formula }],
-    });
+    let edit = SectionEdit::Value { at: 7, formula };
+    desk.person(section_edit(&page, &block, edit));
     let told = went(&mut desk, &[added]);
     assert_eq!(told, ["Edited text on “Launch”"]);
 }
@@ -349,11 +301,7 @@ fn a_sort_by_a_joined_column_that_goes_is_named() {
     let views = desk.w.views(&page, 0, 9).unwrap().into_iter();
     let view = views.rev().find(|view| view.block == desk.table).unwrap();
     let (view, tab) = (view.id, view.tabs[0].id.clone());
-    desk.person(Mutation::SetViewTables {
-        page: page.clone(),
-        view: view.clone(),
-        tables: vec![desk.table.clone(), tickets],
-    });
+    desk.person(view_tables(&page, &view, vec![desk.table.clone(), tickets]));
     let (added, _) = desk.add_field("Region", FieldKind::Text);
     let joined = desk.w.joined_tables(&Permission::Owner, &page, &view);
     let columns = joined.unwrap().columns;
@@ -363,12 +311,7 @@ fn a_sort_by_a_joined_column_that_goes_is_named() {
         page,
         view,
         tab,
-        change: tab_change(|it| {
-            it.sorts = Some(vec![Sort {
-                field,
-                descending: true,
-            }])
-        }),
+        change: tab_change(|it| it.sorts = Some(vec![sorted_by(&field, true)])),
     });
     let told = went(&mut desk, &[added]);
     assert!(!told.is_empty(), "the sort went unnamed");
@@ -394,12 +337,7 @@ fn values_that_a_field_no_longer_shows_after_its_kind_returned_are_named() {
         let mut desk = Desk::new();
         let block = desk.table.clone();
         let effort = field(&mut desk.w, &block, "Effort", from);
-        let (turned, _) = desk.act(Mutation::SetFieldKind {
-            block,
-            field: effort.clone(),
-            kind: to,
-            several: false,
-        });
+        let (turned, _) = desk.act(kind_change(&block, &effort, to));
         desk.person(desk.set(1, &effort, value));
         let told = went(&mut desk, &[turned]);
         let wanted: &[&str] = match is_named {
@@ -412,12 +350,7 @@ fn values_that_a_field_no_longer_shows_after_its_kind_returned_are_named() {
     let block = desk.table.clone();
     let state = field(&mut desk.w, &block, "State", FieldKind::Select);
     let both = ["A", "B"].map(|name| option(&mut desk.w, &block, &state, name));
-    let (several, _) = desk.act(Mutation::SetFieldSeveral {
-        block,
-        field: state.clone(),
-        several: true,
-        rest: None,
-    });
+    let (several, _) = desk.act(several_change(&block, &state, true));
     desk.person(desk.set(1, &state, Cell::Options(both.to_vec())));
     let told = went(&mut desk, &[several]);
     assert_eq!(told, ["Set “State” on 1 row in “Tasks”"]);
@@ -437,12 +370,7 @@ fn work_that_the_agent_wrote_over_before_both_went_is_named() {
     assert_eq!(told, ["Set “Effort” on 1 row in “Tasks”"]);
 
     let (made, notes) = agents_page(&mut desk);
-    let add = Mutation::AddSection {
-        page: notes.clone(),
-        after: None,
-        text: "Hotels".into(),
-        id: None,
-    };
+    let add = new_section(&notes, "Hotels");
     let (added, Some(Created::Block { block, .. })) = desk.act(add) else {
         panic!("a Section")
     };

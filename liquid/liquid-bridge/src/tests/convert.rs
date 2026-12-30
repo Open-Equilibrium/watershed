@@ -15,8 +15,8 @@ use meta_harness_core::{
 use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::events::{
     BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
-    BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest, BridgeStepStatus,
-    BridgeTaskStep,
+    BridgeItem, BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest,
+    BridgeStepStatus, BridgeTaskStep,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -32,6 +32,44 @@ fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
     BridgeEvent::from(ThreadEvent { sequence, event })
 }
 
+fn started(kind: ItemKind, detail: ItemDetail) -> BridgeItem {
+    let event = AgentEvent::ItemStarted {
+        turn: TurnId(1),
+        item: ItemId(4),
+        place: 1,
+        kind,
+        detail,
+        at_ms: Some(7),
+        attached: Default::default(),
+    };
+    sequenced(1, event).item.expect("the started item")
+}
+
+fn updated(detail: ItemDetail) -> BridgeItem {
+    let event = AgentEvent::ItemUpdated {
+        item: ItemId(4),
+        detail,
+        attached: Default::default(),
+    };
+    let told = sequenced(2, event);
+    assert_eq!(told.kind, BridgeEventKind::ItemUpdated);
+    told.item.expect("the updated item")
+}
+
+fn ended(status: ItemStatus, attached: Attached) -> BridgeItem {
+    let event = AgentEvent::ItemCompleted {
+        turn: TurnId(1),
+        item: ItemId(4),
+        kind: ItemKind::CommandExecution,
+        text: String::new(),
+        status,
+        duration_ms: None,
+        at_ms: None,
+        attached,
+    };
+    sequenced(3, event).item.expect("the ended item")
+}
+
 #[test]
 fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
     let told = serde_json::json!({
@@ -45,59 +83,31 @@ fn what_a_turn_can_bring_back_stays_open_when_the_host_does_not_say_it() {
 
 #[test]
 fn a_task_list_crosses_with_its_steps_and_each_change_of_them() {
-    let tasks = |statuses: [StepStatus; 2]| ItemDetail::Tasks {
-        steps: ["Explore", "Explore › scraper-1"]
-            .into_iter()
-            .zip(statuses)
-            .map(|(text, status)| TaskStep {
-                text: text.to_owned(),
-                status,
-            })
-            .collect(),
+    let texts = ["Explore", "Explore › scraper-1"].map(str::to_owned);
+    let tasks = |statuses: [StepStatus; 2]| {
+        let steps = texts.clone().into_iter().zip(statuses);
+        let steps = steps.map(|(text, status)| TaskStep { text, status });
+        ItemDetail::Tasks {
+            steps: steps.collect(),
+        }
     };
     let shown = |statuses: [BridgeStepStatus; 2]| -> Vec<BridgeTaskStep> {
-        ["Explore", "Explore › scraper-1"]
-            .into_iter()
-            .zip(statuses)
-            .map(|(text, status)| BridgeTaskStep {
-                text: text.to_owned(),
-                status,
-            })
-            .collect()
+        let steps = texts.clone().into_iter().zip(statuses);
+        let steps = steps.map(|(text, status)| BridgeTaskStep { text, status });
+        steps.collect()
     };
 
-    let started = sequenced(
-        1,
-        AgentEvent::ItemStarted {
-            turn: TurnId(1),
-            item: ItemId(4),
-            place: 1,
-            kind: ItemKind::TaskList,
-            detail: tasks([StepStatus::Running, StepStatus::Pending]),
-            at_ms: None,
-            attached: Default::default(),
-        },
-    );
-    let updated = sequenced(
-        2,
-        AgentEvent::ItemUpdated {
-            item: ItemId(4),
-            detail: tasks([StepStatus::Completed, StepStatus::Running]),
-            attached: Default::default(),
-        },
-    );
-
-    let started = started.item.expect("the task list item");
-    assert_eq!(started.kind, BridgeItemKind::TaskList);
+    let first = tasks([StepStatus::Running, StepStatus::Pending]);
+    let first = started(ItemKind::TaskList, first);
+    assert_eq!(first.kind, BridgeItemKind::TaskList);
     assert_eq!(
-        started.steps,
+        first.steps,
         shown([BridgeStepStatus::Running, BridgeStepStatus::Pending])
     );
-    assert_eq!(updated.kind, BridgeEventKind::ItemUpdated);
-    let updated = updated.item.expect("the updated item");
-    assert_eq!((updated.id, updated.kind), (4, BridgeItemKind::TaskList));
+    let next = updated(tasks([StepStatus::Completed, StepStatus::Running]));
+    assert_eq!((next.id, next.kind), (4, BridgeItemKind::TaskList));
     assert_eq!(
-        updated.steps,
+        next.steps,
         shown([BridgeStepStatus::Completed, BridgeStepStatus::Running])
     );
 }
@@ -686,23 +696,15 @@ fn a_line_comment_needs_the_line_numbers_its_side_has() {
 }
 
 #[test]
-fn a_finished_html_render_crosses_as_an_update_with_its_page_reference() {
-    let updated = sequenced(
-        3,
-        AgentEvent::ItemUpdated {
-            item: ItemId(7),
-            detail: ItemDetail::HtmlRender(HtmlRender {
-                attachment_id: "thread-1-abc\u{200b}-html".to_owned(),
-                title: "Sales\u{200b}".to_owned(),
-                height: 420,
-                heights: vec![(728, 400)],
-            }),
-            attached: Default::default(),
-        },
-    );
-    assert_eq!(updated.kind, BridgeEventKind::ItemUpdated);
+fn a_finished_html_render_and_a_sent_message_cross_as_updates() {
+    let render = updated(ItemDetail::HtmlRender(HtmlRender {
+        attachment_id: "thread-1-abc\u{200b}-html".to_owned(),
+        title: "Sales\u{200b}".to_owned(),
+        height: 420,
+        heights: vec![(728, 400)],
+    }));
     assert_eq!(
-        updated.item.expect("the render item").render,
+        render.render,
         Some(BridgeHtmlRender {
             attachment_id: "thread-1-abc\u{200b}-html".to_owned(),
             title: "Sales<U+200B>".to_owned(),
@@ -713,63 +715,13 @@ fn a_finished_html_render_crosses_as_an_update_with_its_page_reference() {
             }],
         })
     );
-}
-
-#[test]
-fn a_send_to_user_message_crosses_as_an_update_with_its_text() {
-    let updated = sequenced(
-        4,
-        AgentEvent::ItemUpdated {
-            item: ItemId(8),
-            detail: ItemDetail::Sent {
-                text: "## Draft".to_owned(),
-            },
-            attached: Default::default(),
-        },
-    );
-    assert_eq!(
-        updated.item.expect("the sent item").sent.as_deref(),
-        Some("## Draft")
-    );
-}
-
-#[test]
-fn a_stopped_item_crosses_as_ended_and_stopped_but_not_failed() {
-    let stopped = sequenced(
-        5,
-        AgentEvent::ItemCompleted {
-            turn: TurnId(1),
-            item: ItemId(9),
-            kind: ItemKind::CommandExecution,
-            text: String::new(),
-            status: ItemStatus::Stopped,
-            duration_ms: Some(40),
-            at_ms: None,
-            attached: Default::default(),
-        },
-    );
-    let item = stopped.item.expect("the stopped item");
-    assert!(item.ended && item.stopped && !item.failed);
+    let text = "## Draft".to_owned();
+    let sent = updated(ItemDetail::Sent { text });
+    assert_eq!(sent.sent.as_deref(), Some("## Draft"));
 }
 
 #[test]
 fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
-    let started = |kind, detail| {
-        sequenced(
-            1,
-            AgentEvent::ItemStarted {
-                turn: TurnId(1),
-                item: ItemId(1),
-                place: 1,
-                kind,
-                detail,
-                at_ms: Some(7),
-                attached: Default::default(),
-            },
-        )
-        .item
-        .expect("the started item")
-    };
     let edit = started(
         ItemKind::FileChange,
         ItemDetail::Tool {
@@ -823,31 +775,18 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     assert_eq!(compacted.note.as_deref(), Some("Then<U+202E> push"));
     assert_eq!(compacted.request.expect("the request").id, "ask");
     assert_eq!(compacted.link.as_deref(), Some("link"));
-    let declined = sequenced(
-        2,
-        AgentEvent::ItemCompleted {
-            turn: TurnId(1),
-            item: ItemId(1),
-            kind: ItemKind::CommandExecution,
-            text: String::new(),
-            status: ItemStatus::Declined,
-            duration_ms: None,
-            at_ms: None,
-            attached: Attached {
-                files: vec![Attachment {
-                    kind: AttachmentKind::File,
-                    id: "f".to_owned(),
-                    name: "a\u{202E}.txt".to_owned(),
-                    mime_type: "text/plain".to_owned(),
-                    size_bytes: 1,
-                }],
-                sizes: Vec::new(),
-                fresh_session: true,
-            },
-        },
-    )
-    .item
-    .expect("the declined item");
+    let attached = Attached {
+        files: vec![Attachment {
+            kind: AttachmentKind::File,
+            id: "f".to_owned(),
+            name: "a\u{202E}.txt".to_owned(),
+            mime_type: "text/plain".to_owned(),
+            size_bytes: 1,
+        }],
+        sizes: Vec::new(),
+        fresh_session: true,
+    };
+    let declined = ended(ItemStatus::Declined, attached);
     assert!(declined.fresh_session);
     let file = declined.files[0].clone();
     assert_eq!(
@@ -856,26 +795,12 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     );
     assert_eq!(Attachment::from(file).name, "a\u{202E}.txt");
     assert!(declined.stopped && declined.declined && !declined.failed);
+    let stopped = ended(ItemStatus::Stopped, Default::default());
+    assert!(stopped.ended && stopped.stopped && !stopped.failed);
 }
 
 #[test]
 fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
-    let started = |kind, detail| {
-        sequenced(
-            6,
-            AgentEvent::ItemStarted {
-                turn: TurnId(2),
-                item: ItemId(4),
-                place: 1,
-                kind,
-                detail,
-                at_ms: None,
-                attached: Default::default(),
-            },
-        )
-        .item
-        .expect("the started item")
-    };
     let approval = started(
         ItemKind::ApprovalRequest,
         ItemDetail::Request {

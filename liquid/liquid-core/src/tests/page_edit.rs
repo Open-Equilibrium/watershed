@@ -3,15 +3,16 @@ use std::ops::Range;
 
 use automerge::{ROOT, ReadDoc};
 
-use super::{Chance, apply, created, new_page};
+use super::changes::{create_table, new_field, new_row, section_edit};
+use super::{Chance, apply, created, started};
 use crate::markdown::{self, Item};
 use crate::page_edit::PassageError;
 use crate::page_sheet::Sheet;
 use crate::section_value::REGISTRY;
 use crate::{
     Actor, BlockId, BlockKind, Cell, Created, Document, Error, FieldKind, Layout, MemoryStore,
-    Mutation, PageId, Paragraph, Passage, Permission, PersonId, Place, SectionEdit, TextMark,
-    TextStyle, ViewId, Workspace, model,
+    Mutation, PageId, Paragraph, Passage, Permission, PersonId, SectionEdit, TextMark, TextStyle,
+    ViewId, Workspace, model,
 };
 
 const WORDS: [&str; 9] = [
@@ -281,32 +282,12 @@ fn new_items(chance: &mut Chance) -> String {
 
 impl Desk {
     fn new() -> Self {
-        let mut workspace =
-            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-        let (area, page) = new_page(&mut workspace);
+        let (mut workspace, area, page) = started::<MemoryStore>();
         let mut sum = |name: &str, amount: f64| {
-            let table = Mutation::CreateTable {
-                id: None,
-                area: area.clone(),
-                name: name.into(),
-            };
-            let Created::Table(block) = created(&mut workspace, table) else {
-                panic!("a Table")
-            };
-            let field = Mutation::AddField {
-                block: block.clone(),
-                place: Place::Last,
-                name: "Amount".into(),
-                kind: FieldKind::Number,
-            };
-            let Created::Field(field) = created(&mut workspace, field) else {
-                panic!("a field")
-            };
-            let row = Mutation::AddRow {
-                block: block.clone(),
-                place: Place::Last,
-                cells: vec![(field.clone(), Cell::Number(amount))],
-            };
+            let block = id_of!(Table, created(&mut workspace, create_table(&area, name)));
+            let field = new_field(&block, "Amount", FieldKind::Number);
+            let field = id_of!(Field, created(&mut workspace, field));
+            let row = new_row(&block, vec![(field.clone(), Cell::Number(amount))]);
             apply(&mut workspace, row).unwrap();
             format!("SUM({{{block}.{field}}})")
         };
@@ -537,12 +518,9 @@ impl Desk {
             true => (at, widths[index], String::new()),
             false => (at + widths[index], 0, " typed".into()),
         };
-        self.edit(Mutation::EditSection {
-            page: self.page.clone(),
-            block: spot.block.clone(),
-            edits: vec![SectionEdit::Splice { at, delete, insert }],
-        })
-        .unwrap();
+        let splice = SectionEdit::Splice { at, delete, insert };
+        self.edit(section_edit(&self.page, &spot.block, splice))
+            .unwrap();
     }
 
     fn values(&mut self) -> HashMap<String, String> {

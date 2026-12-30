@@ -86,11 +86,7 @@ fn a_changed_template_takes_the_place_of_the_one_from_liquid() {
         (listed.id.clone(), listed.area),
         (own.clone(), Some(b.area.clone()))
     );
-    let rename = RenamePage {
-        page: own.clone(),
-        title: "Bugs".into(),
-    };
-    apply(&mut b.w, rename).unwrap();
+    apply(&mut b.w, rename_page(&own, "Bugs")).unwrap();
     let page = b.from(&shipped.id);
     let pages = b.w.pages(&b.area).unwrap();
     let made = pages.iter().find(|entry| entry.id == page).unwrap();
@@ -116,13 +112,7 @@ fn a_removed_template_stays_away_until_it_is_brought_back() {
     apply(&mut b.w, set(true)).unwrap();
     assert!(b.shipped("Ticket board").removed);
     assert_eq!(apply(&mut b.w, set(true)).unwrap_err(), Error::NoChange);
-    let from = CreatePageFrom {
-        title: None,
-        id: None,
-        area: b.area.clone(),
-        parent: None,
-        template: shipped.clone(),
-    };
+    let from = page_from(&b.area, &shipped);
     assert_eq!(apply(&mut b.w, from.clone()).unwrap_err(), Error::NotFound);
     apply(&mut b.w, set(false)).unwrap();
     assert!(!b.shipped("Ticket board").removed);

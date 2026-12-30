@@ -245,10 +245,7 @@ fn malformed_requests_are_refused_naming_the_field() {
     ] {
         assert_eq!(refused.as_deref(), Some(refusal));
     }
-}
 
-#[test]
-fn a_window_is_at_most_as_long_as_dart_may_ask_for() {
     assert_eq!(window(3, MAX_WINDOW + 1), Ok((3, MAX_WINDOW as usize)));
     assert_eq!(window(0, 5), Ok((0, 5)));
     assert!(window(0, -1).is_err());

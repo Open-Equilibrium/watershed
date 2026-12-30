@@ -1,5 +1,5 @@
-use super::{Flaky, new_page};
-use crate::{Actor, Assignee, Mentioned, NamedAgent, PersonId, StartState, Store, Workspace};
+use super::{Flaky, started};
+use crate::{Actor, Assignee, Mentioned, NamedAgent, PersonId, StartState, Store};
 
 fn named(name: &str) -> Mentioned {
     Mentioned {
@@ -18,8 +18,7 @@ fn a_comment_and_the_agents_it_names_are_saved_together_or_not_at_all() {
     let to = ["Builder", "Reviewer"].map(named);
     let mut whole = false;
     for writes in 0..12 {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut w);
+        let (mut w, _, page) = started::<Flaky>();
         w.store.writes_left = Some(writes);
         let saved = w
             .mention(&owner, &page, "@Builder fix it, @Reviewer look", None, &to)
@@ -50,8 +49,7 @@ fn a_comment_and_the_agents_it_names_are_saved_together_or_not_at_all() {
 #[test]
 fn an_order_that_cannot_be_read_never_counts_as_a_deleted_comment() {
     let owner = Actor::Person(PersonId::new("benni"));
-    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut w);
+    let (mut w, _, page) = started::<Flaky>();
     let to = [named("Builder")];
     w.mention(&owner, &page, "@Builder fix it", None, &to)
         .unwrap();

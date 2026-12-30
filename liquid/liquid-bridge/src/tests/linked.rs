@@ -83,11 +83,7 @@ impl Device {
         let setup = when(clicked, table, Some(&button), vec![assign]);
         let made = space.make(mutation!(CreateAutomation, automation_setup = setup));
         let automation = made.automation.unwrap();
-        space.make(mutation!(
-            SetAutomationOn,
-            automation = &automation,
-            on = true
-        ));
+        space.turn_on(&automation);
         space
             .press(table.clone(), space.row(table), button)
             .unwrap();

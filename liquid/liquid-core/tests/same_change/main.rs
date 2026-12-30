@@ -135,11 +135,7 @@ impl Things {
             tabs: Vec::new(),
         };
         let (_, joined) = block(&mut w, joined);
-        let tables = M::SetViewTables {
-            page: page.clone(),
-            view: joined.clone(),
-            tables: vec![table.clone(), projects.clone()],
-        };
+        let tables = view_tables(&page, &joined, vec![table.clone(), projects.clone()]);
         apply(&mut w, tables).unwrap();
         let (total, _) = common::section(&mut w, &other, None, "Total: ");
         let value = SectionEdit::Value {
@@ -148,9 +144,7 @@ impl Things {
         };
         apply(&mut w, edit(&other, &total, value)).unwrap();
         let tab = w.view(&page, &view).unwrap().unwrap().tabs[0].id.clone();
-        let Created::Comment(comment) = created(&mut w, comment_on(&page)) else {
-            panic!("a comment")
-        };
+        let comment = id_of!(Comment, created(&mut w, comment_on(&page)));
         Self {
             w,
             area,
@@ -181,11 +175,7 @@ impl Things {
 }
 
 fn edit(page: &PageId, block: &BlockId, edit: SectionEdit) -> M {
-    M::EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![edit],
-    }
+    section_edit(page, block, edit)
 }
 
 fn comment_on(page: &PageId) -> M {

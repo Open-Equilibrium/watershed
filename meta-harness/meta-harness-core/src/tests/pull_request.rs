@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use super::assert_refused;
 use super::fake_t3::Fake;
 use super::git::{Reply, SHELL, checkout, extended, shell};
 use crate::git::pull_request::{PullRequestKey, read_diff};
@@ -551,12 +552,7 @@ async fn the_review_is_read_with_its_threads_viewed_files_and_guide() {
         json!([{"path": "a.rs", "state": "viewed"}, {"path": "b.rs", "state": "dismissed"}])
     );
     assert_eq!(json!(git.review_guide(42).await.unwrap()), guide);
-    assert!(
-        git.review_guide(42)
-            .await
-            .unwrap_err()
-            .contains("cannot read")
-    );
+    assert_refused(git.review_guide(42).await, "cannot read");
 }
 
 #[tokio::test(flavor = "multi_thread")]

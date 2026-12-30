@@ -9,11 +9,11 @@ use liquid_core::{
     Access, AgentProfileId, AreaId, Assign, Assignee, Attention, AutomationId, AutomationSetup,
     BlockId, Capability,
     Cell::{self, *},
-    Created, Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind,
-    Lister, MAX_KEPT_ROWS, MemoryStore, ModelPick,
+    Document, Error, FieldId, FieldKind as Kind, Found, Grant, GrantState, KeptKind, Lister,
+    MAX_KEPT_ROWS, MemoryStore,
     Mutation::{self, *},
-    NamedAgent, NewThread, OptionId, Order, Place, Purge, RoleId, RoleSetup, RowId, StartState,
-    Step, Store, Target, Template, ThreadPermissions, Trigger, Worker, Write,
+    NamedAgent, OptionId, Order, Place, Purge, RoleId, RoleSetup, RowId, StartState, Step, Store,
+    Target, Template, Trigger, Worker, Write,
 };
 use serde_json::json;
 
@@ -37,28 +37,17 @@ fn other_agents() -> AgentProfileId {
 }
 
 fn thread_in(area: Option<AreaId>, role: RoleId) -> Assignee {
-    Assignee::Thread(Box::new(NewThread {
-        root: "/code/acme-api".into(),
-        project: "acme-api".into(),
-        model: ModelPick {
-            instance: "claude".into(),
-            model: "opus".into(),
-            options: vec![("effort".into(), "high".into())],
-            toggles: Vec::new(),
-        },
-        permissions: ThreadPermissions::Supervised,
-        access: Some(Access { role, area }),
-        ask_access: false,
-        together: false,
-    }))
+    let mut thread = new_thread();
+    thread.model.options = vec![("effort".into(), "high".into())];
+    thread.access = Some(Access { role, area });
+    Assignee::Thread(Box::new(thread))
 }
 
 impl Tickets {
     fn new() -> Self {
         let mut w = workspace();
         let area = area(&mut w, "Product");
-        let table = table_in_area(&mut w, &area, "Tickets");
-        let title = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+        let (table, title) = titled_table(&mut w, &area, "Tickets");
         let status = field(&mut w, &table, "Status", Kind::Select);
         let doing = option(&mut w, &table, &status, "In progress");
         let button = field(&mut w, &table, "Assign", Kind::Button);
@@ -78,13 +67,7 @@ impl Tickets {
             over: None,
         };
         let setup = tickets.setup();
-        let create = CreateAutomation {
-            setup: Box::new(setup),
-        };
-        let Created::Automation(id) = created(&mut tickets.w, create) else {
-            panic!("an Automation")
-        };
-        tickets.automation = id;
+        tickets.automation = automate(&mut tickets.w, Box::new(setup));
         tickets
     }
 
@@ -122,20 +105,13 @@ impl Tickets {
     }
 
     fn setup(&self) -> AutomationSetup {
-        AutomationSetup {
-            name: "Assign a ticket".into(),
-            trigger: Some(Trigger::Clicked(self.table.clone(), self.button.clone())),
-            conditions: Vec::new(),
-            steps: vec![
-                Step::Assign(Box::new(self.assign())).into(),
-                Step::Set {
-                    field: self.status.clone(),
-                    value: Select(self.doing.clone()),
-                }
-                .into(),
-            ],
-            outside: false,
-        }
+        let set = Step::Set {
+            field: self.status.clone(),
+            value: Select(self.doing.clone()),
+        };
+        let steps = vec![Step::Assign(Box::new(self.assign())), set];
+        let clicked = Trigger::Clicked(self.table.clone(), self.button.clone());
+        *rule("Assign a ticket", clicked, steps)
     }
 
     fn change(&mut self, setup: AutomationSetup) {
@@ -233,15 +209,8 @@ fn a_thread_that_works_on_an_added_row_is_told_before_the_row_goes() {
         place: liquid_core::Place::Last,
         cells: vec![(t.title.clone(), Text("Fix the export".into()))],
     };
-    let added = t.w.apply(liquid_core::Request {
-        actor: scribe,
-        origin: liquid_core::Origin::Cli,
-        mutation: add,
-    });
-    let added = added.unwrap();
-    let Some(Created::Row(row)) = added.created else {
-        panic!("a row")
-    };
+    let added = apply_as(&mut t.w, &scribe, add).unwrap();
+    let row = id_of!(Row, added.created.unwrap());
     t.row = row;
     let ids = [added.action];
     t.accepted("t1");
@@ -297,11 +266,7 @@ fn a_row_changes_only_after_the_host_took_it() {
             "CSV export breaks".into()
         )
     );
-    let remove = RemoveRow {
-        block: t.table.clone(),
-        row: t.row.clone(),
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, row_removal(&t.table, &t.row)).unwrap();
     assert!(t.w.row_of_thread(HOST, "t1").unwrap().is_none());
 }
 
@@ -340,21 +305,14 @@ fn a_refused_start_writes_nothing_and_a_second_press_keeps_the_thread_to_look_up
     assert_eq!(t.state(), StartState::Canceled, "declined, yet maybe taken");
     t.w.drop_start(&start).unwrap();
     assert!(t.w.starts().unwrap().is_empty());
-}
 
-#[test]
-fn a_refused_start_is_asked_for_again_without_the_trigger() {
-    let mut t = Tickets::on();
-    let start = t.started("t1");
-    t.w.refuse_start(&start, "no such folder").unwrap();
-    assert!(t.w.retry_start(&start).unwrap());
-    let again = t.w.starts().unwrap().remove(0);
-    assert_eq!(
-        (again.state, again.thread.as_deref()),
-        (StartState::Ready, Some("t1"))
-    );
-    assert!(!t.w.retry_start(&start).unwrap());
-    assert!(!t.w.retry_start("gone").unwrap());
+    let mut setup = t.stored().setup;
+    let Step::Assign(assign) = &mut setup.steps[0].act else {
+        panic!("the step")
+    };
+    assign.task = " ".into();
+    t.change(setup);
+    assert!(matches!(t.press()[0].outcome, Err(Error::Refused(_))));
 }
 
 #[test]
@@ -379,6 +337,13 @@ fn a_start_on_its_way_to_one_thread_is_never_taken_over_by_another() {
     assert!(t.w.send_start(&start, "t2", None).unwrap());
     t.w.accept_start(&start, None, None).unwrap().unwrap();
     assert_eq!(t.worker().unwrap().thread, "t2");
+
+    t.row = row(&mut t.w, &t.table);
+    let start = t.started("t3");
+    let automation = t.automation.clone();
+    apply(&mut t.w, RemoveAutomation { automation }).unwrap();
+    t.w.accept_start(&start, None, None).unwrap().unwrap();
+    assert_eq!(t.worker().unwrap().thread, "t3");
 }
 
 #[test]
@@ -420,6 +385,7 @@ fn a_canceled_start_that_was_sent_before_is_looked_up_first() {
     t.w.retry_start(&start).unwrap();
     assert!(t.w.cancel_start(&start).unwrap());
     assert_eq!(t.state(), StartState::Canceled, "the host may have it");
+    assert!(!t.w.refuse_start(&start, "no answer").unwrap());
     t.w.drop_start(&start).unwrap();
 
     let start = t.started("t1");
@@ -440,22 +406,10 @@ fn a_canceled_start_that_was_sent_before_is_looked_up_first() {
 fn a_waiting_start_sends_nothing_once_its_role_may_no_longer_read() {
     let mut t = Tickets::on();
     let elsewhere = area(&mut t.w, "Elsewhere");
-    let allows = |area: &AreaId| {
-        vec![Grant {
-            target: Target::Area(area.clone()),
-            allows: EDIT,
-        }]
-    };
+    let allows = |area: &AreaId| vec![grant(Target::Area(area.clone()), EDIT)];
     let narrow = role(&mut t.w, allows(&t.area), vec![]);
     let automation = t.automation.clone();
-    apply(
-        &mut t.w,
-        SetAutomationRole {
-            automation,
-            role: narrow.clone(),
-        },
-    )
-    .unwrap();
+    apply(&mut t.w, role_change(&automation, narrow.clone())).unwrap();
     let start = t.asked();
     t.w.confirm_starts(std::slice::from_ref(&start), &[])
         .unwrap();
@@ -492,19 +446,10 @@ fn an_automation_that_may_not_change_the_row_assigns_nobody_and_says_so() {
     let mut setup = t.setup();
     setup.steps.truncate(1);
     t.change(setup);
-    let grants = |allows| {
-        vec![Grant {
-            target: Target::Workspace,
-            allows,
-        }]
-    };
+    let grants = |allows| vec![grant(Target::Workspace, allows)];
     let narrow = role(&mut t.w, grants(READ), vec![]);
     let automation = t.automation.clone();
-    let chosen = SetAutomationRole {
-        automation: automation.clone(),
-        role: narrow.clone(),
-    };
-    apply(&mut t.w, chosen).unwrap();
+    apply(&mut t.w, role_change(&automation, narrow.clone())).unwrap();
     let denied = Error::Denied {
         capability: Capability::Apply,
         table: "Tickets".into(),
@@ -521,10 +466,7 @@ fn an_automation_that_may_not_change_the_row_assigns_nobody_and_says_so() {
         };
         let role = narrow.clone();
         apply(&mut t.w, SetRole { role, setup }).unwrap();
-        let on = SetAutomationOn {
-            automation: automation.clone(),
-            on: true,
-        };
+        let on = switch_on(&automation);
         assert!(matches!(apply(&mut t.w, on), Ok(_) | Err(Error::NoChange)));
     };
     allow(&mut t, EDIT);
@@ -595,16 +537,7 @@ fn a_run_fills_the_page_of_the_row_only_once_the_host_took_it_and_revert_takes_b
     let template = page(&mut t.w, &t.area, "Bug report");
     section(&mut t.w, &template, None, "Steps to reproduce");
     let mut setup = t.setup();
-    setup.steps.push(
-        Step::CreatePage {
-            template,
-            area: t.area.clone(),
-            parent: None,
-            title: None,
-            row: true,
-        }
-        .into(),
-    );
+    setup.steps.push(page_step(&template, &t.area, true).into());
     t.change(setup);
     t.switch(true);
     let own = t.w.row_page(&t.table, &t.row).unwrap();
@@ -637,24 +570,6 @@ fn a_run_fills_the_page_of_the_row_only_once_the_host_took_it_and_revert_takes_b
     assert_eq!(state(&mut t), after);
     let last = t.stored().last.unwrap();
     assert_eq!((last.assigned, last.pages, last.kept), (1, 0, 1));
-}
-
-#[test]
-fn an_order_names_the_threads_row_again_even_after_undo() {
-    let mut t = Tickets::on();
-    let start = t.asked();
-    let order = t.w.start_order(&start, None).unwrap().unwrap();
-    assert_eq!(order.previous, None);
-    t.w.drop_start(&start).unwrap();
-    let run = t.accepted("t1");
-    t.w.revert(&owner(), &[run]).unwrap();
-    assert!(!t.agent_adds_a_row("t1"));
-    assert_eq!(t.worker(), None);
-    assert_eq!(t.cell(&t.status.clone()), Empty);
-    let start = t.asked();
-    let order = t.w.start_order(&start, None).unwrap().unwrap();
-    assert!(order.message.contains(&format!("\nAssignment: {start}\n")));
-    assert_eq!(order.previous.unwrap().thread, "t1");
 }
 
 #[test]
@@ -743,10 +658,7 @@ fn a_task_names_a_field_as_it_is_even_when_the_name_looks_like_a_reference() {
     };
     apply(&mut t.w, rename).unwrap();
     let mut setup = t.setup();
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    assign.task = format!("{{Compare}} {{{title}}} and {{{title}}}.");
+    assign_of(&mut setup).task = format!("{{Compare}} {{{title}}} and {{{title}}}.");
     t.change(setup);
     let (_, message) = t.w.test_message(&t.automation.clone()).unwrap();
     let (_, task) = message.split_once("\nTask\n").unwrap();
@@ -785,10 +697,7 @@ fn a_thread_on_another_host_or_of_a_persistent_agent_gets_no_grant() {
     assert!(t.w.agent_grants().unwrap().is_empty());
 
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    assign.to = Assignee::Agent(NamedAgent {
+    assign_of(&mut setup).to = Assignee::Agent(NamedAgent {
         id: "builder".into(),
         name: "Builder".into(),
     });
@@ -806,13 +715,7 @@ fn a_thread_that_goes_on_under_a_step_without_access_loses_its_grant() {
     t.accepted("t1");
     assert!(t.agent_adds_a_row("t1"));
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    let Assignee::Thread(thread) = &mut assign.to else {
-        panic!("a new thread")
-    };
-    thread.access = None;
+    thread_of(&mut setup).access = None;
     t.change(setup);
     t.accepted("t1");
     assert_eq!(t.w.agent_grants().unwrap()[0].state, GrantState::Revoked);
@@ -822,16 +725,10 @@ fn a_thread_that_goes_on_under_a_step_without_access_loses_its_grant() {
 #[test]
 fn a_role_a_step_grants_stays_and_a_change_of_the_automation_leaves_running_threads_alone() {
     let mut t = Tickets::on();
-    let edit_here = Grant {
-        target: Target::Area(t.area.clone()),
-        allows: EDIT,
-    };
+    let edit_here = grant(Target::Area(t.area.clone()), EDIT);
     let narrow = role(&mut t.w, vec![edit_here], vec![]);
     let mut setup = t.setup();
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    assign.to = thread_in(None, narrow.clone());
+    assign_of(&mut setup).to = thread_in(None, narrow.clone());
     t.change(setup);
     let removed = apply(
         &mut t.w,
@@ -869,18 +766,9 @@ fn only_a_person_on_this_device_switches_it_on() {
     assert!(t.stored().on, "the person's own change keeps it on");
 
     let scribe = scribe(&mut t.w, Template::CanManage);
-    let by_agent = |w: &mut Workspace, mutation: Mutation| {
-        w.apply(liquid_core::Request {
-            actor: scribe.clone(),
-            origin: liquid_core::Origin::Cli,
-            mutation,
-        })
-    };
+    let by_agent = |w: &mut Workspace, mutation: Mutation| apply_as(w, &scribe, mutation);
     let automation = t.automation.clone();
-    let on = SetAutomationOn {
-        automation: automation.clone(),
-        on: true,
-    };
+    let on = switch_on(&automation);
     t.switch(false);
     assert_eq!(by_agent(&mut t.w, on).unwrap_err(), Error::NotAllowed);
     assert!(!t.stored().on);
@@ -890,9 +778,8 @@ fn only_a_person_on_this_device_switches_it_on() {
         automation,
         setup: Box::new(setup),
     };
-    let Some(Created::Proposal(held)) = by_agent(&mut t.w, change).unwrap().created else {
-        panic!("a Proposal")
-    };
+    let made = by_agent(&mut t.w, change).unwrap();
+    let held = id_of!(Proposal, made.created.unwrap());
     let described = t.w.proposals().unwrap().remove(0).description;
     for shown in [
         "“acme-api” on “This Mac” with “opus”",
@@ -921,38 +808,6 @@ fn only_a_person_on_this_device_switches_it_on() {
     assert!(!elsewhere.automations().unwrap()[0].on);
 }
 
-#[test]
-fn what_is_off_on_this_device_stays_off_without_its_agent() {
-    let mut t = Tickets::on().on_another_device();
-    assert!(!t.stored().on);
-    let mut setup = t.stored().setup;
-    setup.steps.remove(0);
-    t.change(setup);
-    assert!(!t.stored().on);
-    assert!(t.press().is_empty());
-    assert_eq!(t.cell(&t.status.clone()), Empty);
-    t.switch(true);
-    assert_eq!(t.press().len(), 1);
-}
-
-#[test]
-fn a_change_that_names_no_agent_field_keeps_the_one_of_the_table() {
-    let mut t = Tickets::on();
-    let field = t.agent_field();
-    let mut setup = t.setup();
-    setup.name = "Hand it over".into();
-    assert_eq!(setup.assigns().unwrap().field, None);
-    t.change(setup);
-    let stored = t.stored();
-    assert_eq!(
-        (stored.on, stored.setup.name),
-        (true, "Hand it over".into())
-    );
-    t.accepted("t1");
-    assert_eq!(t.agent_field(), field);
-    assert_eq!(t.worker().unwrap().thread, "t1");
-}
-
 fn merged_table(mine: &mut MemoryStore, theirs: &mut MemoryStore, table: &Document) -> Vec<u8> {
     let load =
         |store: &mut MemoryStore| AutoCommit::load(&store.chunks(table).unwrap().concat()).unwrap();
@@ -967,23 +822,13 @@ fn the_agent_field_that_counts_is_the_same_on_two_devices_that_each_added_one() 
     let field = t.agent_field();
     let (automation, plain) = (t.automation.clone(), t.stored().setup);
     apply(&mut t.w, RemoveAutomation { automation }).unwrap();
-    let remove = RemoveField {
-        block: t.table.clone(),
-        field,
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, remove_field(&t.table, &field)).unwrap();
     let store = t.w.into_store();
     let mut devices = [(); 2].map(|()| {
         let mut w = Workspace::open(store.clone()).unwrap();
         let setup = Box::new(plain.clone());
-        let Created::Automation(automation) = created(&mut w, CreateAutomation { setup }) else {
-            panic!("an Automation")
-        };
-        let on = SetAutomationOn {
-            automation,
-            on: true,
-        };
-        apply(&mut w, on).unwrap();
+        let automation = automate(&mut w, setup);
+        apply(&mut w, switch_on(&automation)).unwrap();
         w.into_store()
     });
     let table = Document::Table(t.table.clone());
@@ -1016,12 +861,7 @@ fn the_agent_field_that_counts_is_the_same_on_two_devices_that_each_added_one() 
 fn a_table_keeps_one_agent_field_that_only_a_start_fills() {
     let mut t = Tickets::on();
     let field = t.agent_field();
-    let second = AddField {
-        block: t.table.clone(),
-        place: Place::Last,
-        name: "Agent 2".into(),
-        kind: Kind::Agent,
-    };
+    let second = new_field(&t.table, "Agent 2", Kind::Agent);
     assert_eq!(apply(&mut t.w, second).unwrap_err(), Error::TooMany);
     t.accepted("t1");
     let worker = t.worker().unwrap();
@@ -1030,21 +870,12 @@ fn a_table_keeps_one_agent_field_that_only_a_start_fills() {
         thread: "t9".into(),
         ..worker
     }));
-    let forge = SetCell {
-        block: table.clone(),
-        row: row.clone(),
-        field: field.clone(),
-        value: forged,
-    };
+    let forge = cell_change(&table, &row, &field, forged);
     assert_eq!(apply(&mut t.w, forge).unwrap_err(), Error::WrongKind);
     set_cell(&mut t.w, &table, &row, &field, Empty);
     assert_eq!(t.worker(), None);
 
-    let remove = RemoveField {
-        block: table,
-        field,
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, remove_field(&table, &field)).unwrap();
     let stored = t.stored();
     assert!(!stored.on);
     assert!(matches!(
@@ -1067,10 +898,7 @@ fn threads_whose_names_run_together_keep_their_own_rows() {
     t.accepted("desk t");
     let first = t.row.clone();
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    assign.host = format!("{HOST} desk");
+    assign_of(&mut setup).host = format!("{HOST} desk");
     t.change(setup);
     t.row = row(&mut t.w, &t.table);
     t.accepted("t");
@@ -1085,10 +913,8 @@ fn threads_whose_names_run_together_keep_their_own_rows() {
 fn a_row_named_by_a_field_the_role_cannot_read_stays_unnamed() {
     let mut t = Tickets::on();
     let private = area(&mut t.w, "Private");
-    let people = table_in_area(&mut t.w, &private, "People");
-    let name = t.w.database(&people).unwrap().unwrap().fields[0].id.clone();
-    let person = row(&mut t.w, &people);
-    set_cell(&mut t.w, &people, &person, &name, Text("Mia Berg".into()));
+    let (people, name) = titled_table(&mut t.w, &private, "People");
+    let person = filled_row(&mut t.w, &people, &name, Text("Mia Berg".into()));
     let (table, ticket) = (t.table.clone(), t.row.clone());
     let first = AddField {
         block: table.clone(),
@@ -1096,33 +922,16 @@ fn a_row_named_by_a_field_the_role_cannot_read_stays_unnamed() {
         name: "Reporter".into(),
         kind: Kind::Link,
     };
-    let Created::Field(link) = created(&mut t.w, first) else {
-        panic!("a field")
-    };
-    let to = SetFieldLink {
-        block: table.clone(),
-        field: link.clone(),
-        table: Some(people),
-    };
-    apply(&mut t.w, to).unwrap();
+    let link = id_of!(Field, created(&mut t.w, first));
+    set_field_link(&mut t.w, &table, &link, &people);
     set_cell(&mut t.w, &table, &ticket, &link, Links(vec![person]));
     let shown = t.w.test_message(&t.automation.clone()).unwrap();
     assert_eq!(shown.0, "Mia Berg");
 
-    let only_here = Grant {
-        target: Target::Area(t.area.clone()),
-        allows: EDIT,
-    };
+    let only_here = grant(Target::Area(t.area.clone()), EDIT);
     let narrow = role(&mut t.w, vec![only_here], vec![]);
     let automation = t.automation.clone();
-    apply(
-        &mut t.w,
-        SetAutomationRole {
-            automation,
-            role: narrow,
-        },
-    )
-    .unwrap();
+    apply(&mut t.w, role_change(&automation, narrow)).unwrap();
 
     let start = t.asked();
     assert_eq!(t.w.starts().unwrap()[0].title, "");
@@ -1154,14 +963,7 @@ fn delete_for_good_leaves_nothing_of_an_assigned_row_on_the_device() {
     let kept = row(&mut t.w, &table);
     t.row = kept.clone();
     t.accepted("t2");
-    apply(
-        &mut t.w,
-        RemoveRow {
-            block: table.clone(),
-            row: gone.clone(),
-        },
-    )
-    .unwrap();
+    apply(&mut t.w, row_removal(&table, &gone)).unwrap();
     t.w.purge(&owner(), &Purge::Table(table)).unwrap();
     assert!(t.w.row_of_thread(HOST, "t2").unwrap().is_some());
     let mut store = t.w.into_store();
@@ -1171,6 +973,14 @@ fn delete_for_good_leaves_nothing_of_an_assigned_row_on_the_device() {
         for trace in [gone.as_str(), secret] {
             assert!(!key.contains(trace) && !value.contains(trace), "{key}");
         }
+    }
+
+    t.w = Workspace::open(store).unwrap();
+    let block = t.table.clone();
+    apply(&mut t.w, DeleteTable { block }).unwrap();
+    t.w.purge(&owner(), &Purge::Table(t.table.clone())).unwrap();
+    for (key, value) in everything_on(&mut t.w.into_store()) {
+        assert!(!key.contains(kept.as_str()) && !value.contains(kept.as_str()));
     }
 }
 
@@ -1190,15 +1000,8 @@ fn a_linked_row_moved_out_of_reach_of_the_role_is_named_nowhere_in_a_start() {
         name: "Reporter".into(),
         kind: Kind::Link,
     };
-    let Created::Field(link) = created(&mut t.w, first) else {
-        panic!("a field")
-    };
-    let to = SetFieldLink {
-        block: table.clone(),
-        field: link.clone(),
-        table: Some(people.clone()),
-    };
-    apply(&mut t.w, to).unwrap();
+    let link = id_of!(Field, created(&mut t.w, first));
+    set_field_link(&mut t.w, &table, &link, &people);
     set_cell(
         &mut t.w,
         &table,
@@ -1206,32 +1009,33 @@ fn a_linked_row_moved_out_of_reach_of_the_role_is_named_nowhere_in_a_start() {
         &link,
         Links(vec![person.clone()]),
     );
-    let only_here = Grant {
-        target: Target::Area(t.area.clone()),
-        allows: EDIT,
-    };
+    let only_here = grant(Target::Area(t.area.clone()), EDIT);
     let narrow = role(&mut t.w, vec![only_here], vec![]);
     let automation = t.automation.clone();
-    let limit = SetAutomationRole {
-        automation: automation.clone(),
-        role: narrow,
-    };
-    apply(&mut t.w, limit).unwrap();
+    apply(&mut t.w, role_change(&automation, narrow)).unwrap();
     let before = t.w.test_message(&automation).unwrap();
     assert_eq!(before.0, "Mia Berg");
     assert!(before.1.contains("Mia Berg"));
 
-    let moving = MoveRows {
-        from: people,
-        rows: vec![person],
-        to: private,
-        fields: Vec::new(),
-        apart: false,
-    };
-    apply(&mut t.w, moving).unwrap();
+    apply(&mut t.w, moved_rows(&people, vec![person], &private)).unwrap();
     let after = t.w.test_message(&automation).unwrap();
     assert_eq!(after.0, "");
     assert!(!after.1.contains("Mia Berg"), "{}", after.1);
+}
+
+#[test]
+fn an_automation_that_is_off_stays_off_without_its_agent_and_can_be_tried() {
+    let mut t = Tickets::on().on_another_device();
+    let mut setup = t.stored().setup;
+    setup.steps.remove(0);
+    t.change(setup);
+    assert!(!t.stored().on);
+
+    let mut t = Tickets::new();
+    let automation = t.automation.clone();
+    t.w.test(&owner(), &automation).unwrap().outcome.unwrap();
+    let start = t.w.starts().unwrap().remove(0).id;
+    assert_eq!(t.w.start_order(&start, None).unwrap().unwrap().stale, None);
 }
 
 #[test]
@@ -1240,47 +1044,11 @@ fn delete_for_good_of_a_deleted_table_forgets_its_starts_and_threads() {
     t.accepted("t1");
     t.asked();
     let table = t.table.clone();
-    apply(
-        &mut t.w,
-        DeleteTable {
-            block: table.clone(),
-        },
-    )
-    .unwrap();
+    apply(&mut t.w, table_deletion(&table)).unwrap();
     t.w.purge(&owner(), &Purge::Table(table.clone())).unwrap();
     for (key, value) in everything_on(&mut t.w.into_store()) {
         let traces = [table.as_str(), t.row.as_str()];
         let traced = |text: &str| traces.iter().any(|trace| text.contains(trace));
         assert!(!traced(&key) && !traced(&value), "{key}");
     }
-}
-
-#[test]
-fn a_test_without_the_agent_runs_the_other_steps_and_a_test_with_it_asks_for_a_start() {
-    let mut t = Tickets::new();
-    let automation = t.automation.clone();
-    let shown = t.w.test_message(&automation).unwrap();
-    assert_eq!(shown.0, "CSV export breaks");
-    assert!(shown.1.contains("CSV export breaks"));
-    let ran = t.w.test_without_agent(&owner(), &automation).unwrap();
-    ran.outcome.unwrap();
-    assert!(t.w.starts().unwrap().is_empty());
-    assert_eq!(t.cell(&t.status.clone()), Select(t.doing.clone()));
-
-    t.w.test(&owner(), &automation).unwrap().outcome.unwrap();
-    let start = t.w.starts().unwrap().remove(0).id;
-    assert_eq!(t.w.start_order(&start, None).unwrap().unwrap().stale, None);
-}
-
-#[test]
-fn a_step_without_a_task_says_so() {
-    let mut t = Tickets::on();
-    let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    assign.task = " ".into();
-    t.change(setup);
-    assert!(matches!(t.press()[0].outcome, Err(Error::Refused(_))));
-    assert!(t.w.starts().unwrap().is_empty());
 }

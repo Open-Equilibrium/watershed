@@ -1,9 +1,7 @@
 use serde_json::{Value, json};
 
 use super::fake_t3::ok;
-use super::thread::{
-    SUBSCRIBE, command, event, follow, follow_answering, projection, run, until_sequence,
-};
+use super::thread::{command, event, follow, follow_answering, projection, run, until_sequence};
 use crate::event::AgentEvent;
 use crate::{AttachmentKind, Media, RunPhase, ThreadActivity};
 
@@ -65,28 +63,25 @@ async fn work_that_outlives_its_turn_is_background_work_and_a_live_turns_own_wor
     assert_eq!(agent.thread.as_deref(), Some("c"));
     assert!(agent.started_ms.is_some());
 
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(
-                1,
-                "turn-item.updated",
-                json!({"id": "x", "runId": "r2", "type": "assistant_message",
-                    "status": "running", "text": "Hi"}),
-            ),
-            event(
-                2,
-                "turn-item.updated",
-                json!({"id": "a", "runId": "r1", "type": "subagent", "status": "completed",
-                    "title": "/root/map_it", "childThreadId": "c"}),
-            ),
-            event(
-                3,
-                "provider-thread.updated",
-                json!({"id": "p", "pendingBackgroundTasks": []}),
-            ),
-        ],
-    );
+    fake.send_events(vec![
+        event(
+            1,
+            "turn-item.updated",
+            json!({"id": "x", "runId": "r2", "type": "assistant_message",
+                "status": "running", "text": "Hi"}),
+        ),
+        event(
+            2,
+            "turn-item.updated",
+            json!({"id": "a", "runId": "r1", "type": "subagent", "status": "completed",
+                "title": "/root/map_it", "childThreadId": "c"}),
+        ),
+        event(
+            3,
+            "provider-thread.updated",
+            json!({"id": "p", "pendingBackgroundTasks": []}),
+        ),
+    ]);
     let told: Vec<_> = until_sequence(&fake, &mut events, 4)
         .await
         .into_iter()
@@ -101,20 +96,17 @@ async fn work_that_outlives_its_turn_is_background_work_and_a_live_turns_own_wor
         json!({"id": "u", "runId": "r2", "type": "user_message", "status": "completed",
             "text": "Go", "idleCompaction": compacts})
     };
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(5, "turn-item.updated", message(Value::Null)),
-            event(6, "turn-item.updated", message(json!("onReturn"))),
-        ],
-    );
+    fake.send_events(vec![
+        event(5, "turn-item.updated", message(Value::Null)),
+        event(6, "turn-item.updated", message(json!("onReturn"))),
+    ]);
     let told = until_sequence(&fake, &mut events, 7).await;
     assert!(told.iter().any(|event| matches!(
         event,
         AgentEvent::ActivityChanged { activity } if activity.phase == Some(RunPhase::Compacting)
     )));
     let done = json!({"id": "k", "runId": "r2", "type": "compaction", "status": "completed"});
-    fake.push(SUBSCRIBE, vec![event(8, "turn-item.updated", done)]);
+    fake.send_events(vec![event(8, "turn-item.updated", done)]);
     until_sequence(&fake, &mut events, 9).await;
     assert_eq!(thread.snapshot().activity.phase, None);
 
@@ -159,10 +151,7 @@ async fn a_turn_at_its_usage_limit_offers_the_reset_and_forgets_it_once_another_
         json!({"type": "thread.metadata.update", "threadId": "thread-1",
             "limitRecovery": {"runId": "r1", "resetAt": RESET, "autoResume": false}})
     );
-    fake.push(
-        SUBSCRIBE,
-        vec![event(1, "run.created", run("r2", 2, "running", "m2"))],
-    );
+    fake.send_events(vec![event(1, "run.created", run("r2", 2, "running", "m2"))]);
     let seen = until_sequence(&fake, &mut events, 2).await;
     assert!(seen.iter().any(|event| matches!(
         event,
@@ -232,7 +221,7 @@ async fn a_message_keeps_its_files_and_picture_sizes_and_media_come_from_the_thr
     let (_, mut events) = thread.subscribe();
     let resized = json!({"id": "a", "type": "assistant_message", "status": "completed",
         "text": "![](a.png)", "mediaSizes": {"a.png": {"width": 40, "height": 20}}});
-    fake.push(SUBSCRIBE, vec![event(1, "turn-item.updated", resized)]);
+    fake.send_events(vec![event(1, "turn-item.updated", resized)]);
     let told = until_sequence(&fake, &mut events, 2).await;
     assert!(
         told.iter()

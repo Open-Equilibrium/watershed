@@ -1,9 +1,9 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, AreaId, BlockId, Cell, Changed, ChartSetup, ChartSource, Created, Error,
-    FieldId, FieldKind, FieldMove, Filter, Found, Grant, Match, Mutation, Origin, PageId,
-    Permission, Place, ProposalId, Request, RoleId, RowId, Since, Target, Template, ValueChange,
+    Actor, Allows, AreaId, BlockId, Cell, Changed, ChartSetup, ChartSource, Error, FieldId,
+    FieldKind, FieldMove, Found, Match, Mutation, PageId, Permission, Place, ProposalId, RoleId,
+    RowId, Since, Target, Template, ValueChange,
 };
 
 use crate::common::*;
@@ -36,15 +36,8 @@ pub(crate) fn title(w: &mut Workspace, table: &BlockId) -> FieldId {
 
 pub(crate) fn named(w: &mut Workspace, table: &BlockId, name: &str) -> RowId {
     let title = title(w, table);
-    let added = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: vec![(title, Cell::Text(name.into()))],
-    };
-    let Created::Row(row) = created(w, added) else {
-        panic!("a row")
-    };
-    row
+    let added = new_row(table, vec![(title, Cell::Text(name.into()))]);
+    id_of!(Row, created(w, added))
 }
 
 pub(crate) fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> FieldId {
@@ -55,10 +48,7 @@ pub(crate) fn give_ids(w: &mut Workspace, table: &BlockId, prefix: &str) -> Fiel
         prefix: prefix.into(),
         numbers: None,
     };
-    let Created::Field(field) = created(w, ids) else {
-        panic!("a field")
-    };
-    field
+    id_of!(Field, created(w, ids))
 }
 
 pub(crate) fn linking(w: &mut Workspace, table: &BlockId, name: &str, to: &BlockId) -> FieldId {
@@ -96,10 +86,7 @@ pub(crate) fn move_rows(
     to: &BlockId,
     fields: Vec<(FieldId, FieldMove)>,
 ) -> Vec<RowId> {
-    let Created::Rows(moved) = created(w, moving(from, rows, to, fields)) else {
-        panic!("rows")
-    };
-    moved
+    id_of!(Rows, created(w, moving(from, rows, to, fields)))
 }
 
 pub(crate) fn titles(w: &mut Workspace, table: &BlockId) -> Vec<String> {
@@ -225,10 +212,7 @@ fn an_open_page_hears_that_a_chart_on_it_counts_for_another_table() {
         block: block.clone(),
         setup: ChartSetup {
             source: Some(ChartSource::Table(deals)),
-            filters: vec![Filter {
-                field: request,
-                matches: Match::ThisRow,
-            }],
+            filters: vec![filter(&request, Match::ThisRow)],
             ..ChartSetup::default()
         },
     };
@@ -333,10 +317,7 @@ fn deleting_the_old_table_for_good_keeps_a_moved_row_whole() {
     let kept = liquid_core::Purge::Table(s.tickets.clone());
     s.w.purge(&owner(), &kept).unwrap();
     assert_eq!(texts(&mut s.w, &page), [["Steps"]]);
-    let gone = Mutation::DeleteTable {
-        block: s.tickets.clone(),
-    };
-    apply(&mut s.w, gone).unwrap();
+    apply(&mut s.w, table_deletion(&s.tickets)).unwrap();
     s.w.purge(&owner(), &kept).unwrap();
 
     let mut w = Workspace::open(s.w.into_store()).unwrap();
@@ -405,10 +386,7 @@ fn a_moved_row_and_one_that_returns_have_one_certain_place() {
         let moving = named(&mut s.w, &s.tickets, "Moving");
         named(&mut s.w, &s.tickets, "Below");
         let last = named(&mut s.w, &s.requests, "Deleted");
-        let delete = Mutation::RemoveRow {
-            block: s.requests.clone(),
-            row: last,
-        };
+        let delete = row_removal(&s.requests, &last);
         let deleted = apply(&mut s.w, delete).unwrap().action;
         let moved = move_rows(&mut s.w, &s.tickets, &[moving], &s.requests, Vec::new());
         let gone = s.w.history(None, 1).unwrap()[0].id.clone();
@@ -538,22 +516,14 @@ impl Asked {
             (self.secret.clone(), FieldMove::LeaveOut),
         ];
         let (from, to) = (&self.s.tickets, &self.s.requests);
-        let applied = self.s.w.apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Cli,
-            mutation: moving(from, std::slice::from_ref(&self.row), to, fields),
-        })?;
-        let Some(Created::Proposal(proposal)) = applied.created else {
-            panic!("a proposal")
-        };
-        Ok(proposal)
+        let mutation = moving(from, from_ref(&self.row), to, fields);
+        let applied = apply_as(&mut self.s.w, actor, mutation)?;
+        Ok(id_of!(Proposal, applied.created.unwrap()))
     }
 
     fn allows(&mut self, on: &[(&BlockId, Allows)]) -> RoleId {
-        let grants = on.iter().map(|(table, allows)| Grant {
-            target: Target::Table((*table).clone()),
-            allows: *allows,
-        });
+        let on = on.iter().copied();
+        let grants = on.map(|(on, allows)| grant(Target::Table(on.clone()), allows));
         role(&mut self.s.w, grants.collect(), Vec::new())
     }
 }
@@ -582,32 +552,24 @@ fn an_agent_only_proposes_a_move_and_it_takes_the_values_of_the_approval() {
 #[test]
 fn a_move_needs_the_rights_on_both_tables() {
     let mut a = asked();
-    let reads = Allows {
-        read: true,
-        ..Allows::default()
-    };
-    let writes = Allows {
-        apply: true,
-        ..reads
-    };
     let (tickets, requests) = (a.s.tickets.clone(), a.s.requests.clone());
     let agent = scribe(&mut a.s.w, Template::CanManage);
-    for (source, target) in [(&writes, &reads), (&reads, &writes)] {
-        let narrow = a.allows(&[(&tickets, *source), (&requests, *target)]);
+    for (source, target) in [(EDIT, READ), (READ, EDIT)] {
+        let narrow = a.allows(&[(&tickets, source), (&requests, target)]);
         allow_role(&mut a.s.w, narrow);
         let refused = a.ask(&agent).unwrap_err();
         assert!(matches!(refused, Error::Denied { .. }), "{refused:?}");
     }
-    let both = a.allows(&[(&tickets, writes), (&requests, writes)]);
+    let both = a.allows(&[(&tickets, EDIT), (&requests, EDIT)]);
     allow_role(&mut a.s.w, both);
     let proposal = a.ask(&agent).unwrap();
 
     let approves = Allows {
         approve: true,
-        ..writes
+        ..EDIT
     };
-    for (source, target) in [(&approves, &writes), (&writes, &approves)] {
-        let narrow = a.allows(&[(&tickets, *source), (&requests, *target)]);
+    for (source, target) in [(approves, EDIT), (EDIT, approves)] {
+        let narrow = a.allows(&[(&tickets, source), (&requests, target)]);
         let by = Permission::Role(narrow);
         let refused = a.s.w.approve(&owner(), &by, &proposal).unwrap_err();
         assert!(matches!(refused, Error::Denied { .. }), "{refused:?}");
@@ -641,9 +603,7 @@ pub(crate) fn move_apart(w: &mut Workspace, from: &BlockId, row: &RowId, to: &Bl
     if let Mutation::MoveRows { apart, .. } = &mut without {
         *apart = true;
     }
-    let Created::Rows(mut moved) = created(w, without) else {
-        panic!("rows")
-    };
+    let mut moved = id_of!(Rows, created(w, without));
     moved.remove(0)
 }
 
@@ -653,18 +613,8 @@ fn without_its_history_a_row_starts_anew_and_the_old_page_stays_closed() {
     let points = field(&mut s.w, &s.tickets, "Points", FieldKind::Number);
     let row = named(&mut s.w, &s.tickets, "CSV export breaks");
     let agent = scribe(&mut s.w, Template::CanManage);
-    let first = Mutation::SetCell {
-        block: s.tickets.clone(),
-        row: row.clone(),
-        field: points.clone(),
-        value: Cell::Number(3.0),
-    };
-    let first = Request {
-        actor: agent,
-        origin: Origin::Cli,
-        mutation: first,
-    };
-    s.w.apply(first).unwrap();
+    let first = cell_change(&s.tickets, &row, &points, Cell::Number(3.0));
+    apply_as(&mut s.w, &agent, first).unwrap();
     set_cell(&mut s.w, &s.tickets, &row, &points, Cell::Number(5.0));
     let old = s.w.row_page(&s.tickets, &row).unwrap();
     section(&mut s.w, &old, None, "Steps");
@@ -794,14 +744,7 @@ pub(crate) fn several(w: &mut Workspace, table: &BlockId, field: &FieldId, sever
 #[test]
 fn rows_of_a_template_stay_in_it() {
     let mut s = support();
-    let save = Mutation::DuplicatePage {
-        id: None,
-        page: s.page.clone(),
-        template: true,
-    };
-    let Created::Page(template) = created(&mut s.w, save) else {
-        panic!("a template")
-    };
+    let template = id_of!(Page, created(&mut s.w, duplicate_page(&s.page, true)));
     let views = s.w.views(&template, 0, 10).unwrap();
     let known = [&s.tickets, &s.requests];
     let copied = views.iter().find(|view| !known.contains(&&view.block));

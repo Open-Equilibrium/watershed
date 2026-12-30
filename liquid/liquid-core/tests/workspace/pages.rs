@@ -1,9 +1,9 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Attention, AutomationSetup, ChartKind, ChartSetup, ChartSource, ChartValue, Code, Created,
-    Dependent, Error, FieldKind, Found, Layout, MAX_ATTACHMENT, MAX_TABS, Media, Mutation, PART,
-    PageId, PersonId, SectionEdit, Step, TabSetup, TextStyle, Tile, Trigger, ViewId,
+    Attention, ChartKind, ChartSetup, ChartSource, ChartValue, Code, Created, Dependent, Error,
+    FieldKind, Found, Layout, MAX_ATTACHMENT, MAX_TABS, Media, Mutation, PART, PageId, PersonId,
+    SectionEdit, Step, TabSetup, TextStyle, Tile, Trigger, ViewId,
 };
 
 use super::{kinds, texts};
@@ -130,14 +130,7 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
     let (mut workspace, area, page) = private_page("Budget");
     let review = crate::common::page(&mut workspace, &area, "Review");
     let (expenses, shown) = table(&mut workspace, &review, "Expenses");
-    apply(
-        &mut workspace,
-        Mutation::RemoveView {
-            page: review.clone(),
-            view: shown,
-        },
-    )
-    .unwrap();
+    apply(&mut workspace, remove_view(&review, &shown)).unwrap();
     assert_eq!(workspace.tables().unwrap()[0].name, "Expenses");
     assert!(workspace.table_views(&expenses).unwrap().is_empty());
     let (_, above) = section(&mut workspace, &page, None, "Plan");
@@ -173,11 +166,7 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
             after: None,
         },
     );
-    let line = liquid_core::LineSetup {
-        label: "Spent".into(),
-        formula: format!("{{{expenses}.{amount}}}"),
-        style: liquid_core::LineStyle::Plain,
-    };
+    let line = plain_line("Spent", &format!("{{{expenses}.{amount}}}"));
     apply(
         &mut workspace,
         Mutation::AddLine {
@@ -188,36 +177,18 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
         },
     )
     .unwrap();
-    let automation = |name: &str, trigger, steps| Mutation::CreateAutomation {
-        setup: Box::new(AutomationSetup {
-            name: name.into(),
-            trigger: Some(trigger),
-            conditions: Vec::new(),
-            steps,
-            outside: false,
-        }),
-    };
-    created(
-        &mut workspace,
-        automation("Flag", Trigger::RowAdded(expenses.clone()), Vec::new()),
-    );
+    let added = Trigger::RowAdded(expenses.clone());
+    automate(&mut workspace, rule("Flag", added, Vec::<Step>::new()));
     let (months, _) = table(&mut workspace, &review, "Months");
-    let summary = vec![
-        Step::AddRow {
-            table: expenses.clone(),
-            cells: Vec::new(),
-        }
-        .into(),
-    ];
-    created(
-        &mut workspace,
-        automation("Summary", Trigger::RowAdded(months), summary),
-    );
-    apply(&mut workspace, Mutation::CreateCapabilities { id: None }).unwrap();
-    let Created::Page(instruction) = created(&mut workspace, Mutation::NewInstruction { id: None })
-    else {
-        panic!("a Page")
+    let summary = Step::AddRow {
+        table: expenses.clone(),
+        cells: Vec::new(),
     };
+    let added = Trigger::RowAdded(months);
+    automate(&mut workspace, rule("Summary", added, vec![summary]));
+    apply(&mut workspace, Mutation::CreateCapabilities { id: None }).unwrap();
+    let create = Mutation::NewInstruction { id: None };
+    let instruction = id_of!(Page, created(&mut workspace, create));
     let (chart, chart_view) = block(
         &mut workspace,
         Mutation::AddChartBlock {
@@ -241,12 +212,7 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
         value: ChartValue::Count,
         ..Default::default()
     };
-    let set_chart = Mutation::SetChart {
-        page: instruction,
-        block: chart,
-        setup,
-    };
-    apply(&mut workspace, set_chart).unwrap();
+    apply(&mut workspace, chart_change(&instruction, &chart, setup)).unwrap();
     let dependents = vec![
         Dependent::Calculation(String::new()),
         Dependent::Chart("Spending".into()),
@@ -255,13 +221,7 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
     ];
     assert_eq!(workspace.table_dependents(&expenses).unwrap(), dependents);
 
-    let deleted = apply(
-        &mut workspace,
-        Mutation::DeleteTable {
-            block: expenses.clone(),
-        },
-    )
-    .unwrap();
+    let deleted = apply(&mut workspace, table_deletion(&expenses)).unwrap();
     assert_eq!(texts(&mut workspace, &page), [["Plan", "Ideas"]]);
     assert!(!workspace.arranged(&page).unwrap());
     assert_eq!(workspace.tables().unwrap()[0].name, "Months");
@@ -300,32 +260,9 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
             other => panic!("a Page, not {other:?}"),
         };
     let monday = page(&mut workspace, &area, "Monday");
-    let template = created_page(
-        &mut workspace,
-        Mutation::DuplicatePage {
-            id: None,
-            page: weekly,
-            template: true,
-        },
-    );
-    let standup = created_page(
-        &mut workspace,
-        Mutation::CreatePage {
-            table: None,
-            id: None,
-            area: area.clone(),
-            parent: Some(monday),
-            title: "Standup".into(),
-        },
-    );
-    let nested = created_page(
-        &mut workspace,
-        Mutation::DuplicatePage {
-            id: None,
-            page: standup,
-            template: true,
-        },
-    );
+    let template = created_page(&mut workspace, duplicate_page(&weekly, true));
+    let standup = created_page(&mut workspace, new_page(&area, Some(&monday), "Standup"));
+    let nested = created_page(&mut workspace, duplicate_page(&standup, true));
     let templates: Vec<_> = workspace
         .pages(&area)
         .unwrap()
@@ -341,16 +278,7 @@ fn a_template_makes_new_pages_and_inserts_its_blocks_into_one() {
         ]
     );
 
-    let made = created_page(
-        &mut workspace,
-        Mutation::CreatePageFrom {
-            title: None,
-            id: None,
-            area: area.clone(),
-            parent: None,
-            template: template.clone(),
-        },
-    );
+    let made = created_page(&mut workspace, page_from(&area, &template));
     let entry = workspace
         .pages(&area)
         .unwrap()
@@ -480,14 +408,7 @@ fn a_file_is_kept_in_checked_parts_and_a_media_block_shows_it() {
         size: content.len() as u64,
     };
     assert_eq!(workspace.media(&page, &block).unwrap(), Some(shown));
-    apply(
-        &mut workspace,
-        Mutation::RemoveView {
-            page: page.clone(),
-            view,
-        },
-    )
-    .unwrap();
+    apply(&mut workspace, remove_view(&page, &view)).unwrap();
     assert_eq!(workspace.media(&page, &block).unwrap(), None);
 
     assert_eq!(

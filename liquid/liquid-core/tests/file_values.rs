@@ -26,9 +26,7 @@ impl Ledger {
         let path = folder.0.join("ledger.csv");
         spend(&path, "900");
         let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
-        let Some(Created::Source(source)) = added.unwrap().created else {
-            panic!("a Source")
-        };
+        let source = id_of!(Source, added.unwrap().created.unwrap());
         let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
             panic!("a table")
         };

@@ -86,11 +86,7 @@ impl Desk {
         let automation = self.space.make(create).automation.unwrap();
         let kept = self.space.find(query!(Automations)).automations.remove(0);
         assert_eq!(kept.setup, setup);
-        self.space.make(mutation!(
-            SetAutomationOn,
-            automation = &automation,
-            on = true
-        ));
+        self.space.turn_on(&automation);
         automation
     }
 

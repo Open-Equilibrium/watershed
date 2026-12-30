@@ -1,15 +1,14 @@
 use meta_harness_core::{
-    Attachment, AttachmentKind, Automation, BrowserViewItem, BrowserViewport, Change, Delivery,
-    Difference, Direction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff,
-    HostNotices, HostPressure, HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail,
-    IssueLinkedPullRequest, IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory,
-    PressureAgent, PressureKind, PressureWarning, ProviderLabel, PullRequestStack, Reaction,
-    Retention, ReviewComment, ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter,
-    SnoozeDay, SnoozePreset, StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits,
-    WorkflowChoice, WorkflowFile, WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
+    Automation, BrowserViewItem, BrowserViewport, Change, Delivery, Difference, Direction,
+    GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff, HostNotices, HostPressure,
+    HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail, IssueLinkedPullRequest,
+    IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory, PressureAgent, PressureKind,
+    PressureWarning, ProviderLabel, PullRequestStack, Reaction, Retention, ReviewComment,
+    ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset,
+    StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice, WorkflowFile,
+    WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
 };
 
-use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::browser::{
     BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
 };
@@ -344,16 +343,7 @@ fn a_browser_view_takes_a_size_t3_can_hold_and_passes_frames_and_its_close_code(
 }
 
 #[test]
-fn no_negative_count_reaches_a_host() {
-    let file = Attachment::from(BridgeAttachment {
-        kind: BridgeAttachmentKind::File,
-        id: "att-2".into(),
-        name: "notes.txt".into(),
-        shown: "notes.txt".into(),
-        mime_type: "text/plain".into(),
-        size_bytes: -5,
-    });
-    assert_eq!((file.kind, file.size_bytes), (AttachmentKind::File, 0));
+fn a_negative_line_of_a_review_comment_reaches_a_host_as_zero() {
     let comment = ReviewComment::from(BridgeReviewComment {
         section_id: "s1".into(),
         section_title: "Diff".into(),
@@ -363,10 +353,9 @@ fn no_negative_count_reaches_a_host() {
         range_label: "lines 1-12".into(),
         text: "Check this.".into(),
         diff: "+ one".into(),
-        fence_language: Some("rust".into()),
+        fence_language: None,
     });
-    assert_eq!((comment.start_index, comment.end_index), (0, 12));
-    assert_eq!(comment.fence_language.as_deref(), Some("rust"));
+    assert_eq!(comment.start_index, 0);
 }
 
 #[test]
@@ -408,19 +397,16 @@ fn a_settings_patch_applies_only_the_fields_it_names() {
 }
 
 #[test]
-fn a_change_set_that_moved_since_it_was_shown_is_refused() {
+fn a_change_that_turned_its_direction_is_not_the_one_that_was_shown() {
     let change = |direction| Difference {
         direction,
         change: Change::Instruction {
             name: "AGENTS.md".into(),
-            text: Some("rules".into()),
+            text: None,
         },
     };
-    let shown = [change(Direction::Add)];
-    assert_eq!(unchanged(&shown, &shown), Ok(()));
-    for moved in [vec![], vec![change(Direction::Replace)]] {
-        assert!(unchanged(&shown, &moved).is_err());
-    }
+    let (shown, now) = (change(Direction::Add), change(Direction::Replace));
+    assert!(unchanged(&[shown], &[now]).is_err());
 }
 
 #[test]

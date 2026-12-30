@@ -3,8 +3,8 @@ use serde_json::json;
 use super::*;
 use crate::database::{self, Index};
 use crate::{
-    AddressKind, Cell, Conversion, Field, FieldId, FieldMove, GroupUnit, Match, NumberFormat,
-    RowId, RowQuery, Sort,
+    AddressKind, Cell, Conversion, Field, FieldId, FieldMove, Match, NumberFormat, RowId, RowQuery,
+    Sort,
 };
 
 const HELD: [&str; 5] = [
@@ -21,12 +21,7 @@ struct Contacts {
 }
 
 fn add_field(shown: &mut Shown, name: &str, kind: FieldKind) -> FieldId {
-    let add = Mutation::AddField {
-        block: shown.tables[0].clone(),
-        place: Place::Last,
-        name: name.into(),
-        kind,
-    };
+    let add = new_field(&shown.tables[0], name, kind);
     match created(&mut shown.workspace, add) {
         Created::Field(field) => field,
         other => panic!("a field, not {other:?}"),
@@ -34,11 +29,7 @@ fn add_field(shown: &mut Shown, name: &str, kind: FieldKind) -> FieldId {
 }
 
 fn add_row(shown: &mut Shown, field: &FieldId, cell: Cell) -> RowId {
-    let add = Mutation::AddRow {
-        block: shown.tables[0].clone(),
-        place: Place::Last,
-        cells: vec![(field.clone(), cell)],
-    };
+    let add = new_row(&shown.tables[0], vec![(field.clone(), cell)]);
     match created(&mut shown.workspace, add) {
         Created::Row(row) => row,
         other => panic!("a row, not {other:?}"),
@@ -51,17 +42,9 @@ fn sorted(field: &FieldId) -> RowQuery {
             field: field.clone(),
             descending: false,
         }],
-        filters: vec![crate::Filter {
-            field: field.clone(),
-            matches: Match::NotEmpty,
-        }],
-        unit: GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
+        filters: vec![filter(field, Match::NotEmpty)],
         limit: usize::MAX,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..row_query()
     }
 }
 
@@ -102,12 +85,7 @@ impl Contacts {
     }
 
     fn kind(&mut self, kind: FieldKind) -> Result<Applied, Error> {
-        let set = Mutation::SetFieldKind {
-            block: self.table(),
-            field: self.field.clone(),
-            kind,
-            several: false,
-        };
+        let set = kind_change(&self.table(), &self.field, kind);
         apply(&mut self.shown.workspace, set)
     }
 
