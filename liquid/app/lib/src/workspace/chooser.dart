@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../choice_dialog.dart';
 import '../menu.dart';
-import '../shortcuts/keymap.dart' show escapeKey;
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -63,7 +62,6 @@ class _ChooserState<T extends Object>()
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final typed = _query.trim().toLowerCase();
     final found = [
       for (final item in widget.items)
@@ -71,74 +69,31 @@ class _ChooserState<T extends Object>()
     ];
     final rows = <T?>[if (widget.withNew) null, ...found];
     final firstFound = widget.withNew ? 1 : 0;
-    return CallbackShortcuts(
-      bindings: {escapeKey: () => Navigator.of(context).pop()},
-      child: Dialog(
-        key: widget.dialogKey,
-        backgroundColor: ws.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: .circular(WsMetrics.radius),
+    return choiceDialog(
+      context,
+      dialogKey: widget.dialogKey,
+      empty: found.isNotEmpty
+          ? null
+          : widget.items.isEmpty
+          ? widget.none
+          : 'No results',
+      choices: ChoiceList(
+        count: rows.length,
+        initial: typed.isEmpty || found.isEmpty ? 0 : firstFound,
+        resetOn: _query,
+        headings: {if (found.isNotEmpty) firstFound: widget.heading},
+        header: choiceSearch(
+          context,
+          fieldKey: widget.searchKey,
+          hint: widget.search,
+          focus: initialFocus,
+          onChanged: (text) => setState(() => _query = text),
         ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Padding(
-            padding: const .all(WsMetrics.space2),
-            child: Column(
-              mainAxisSize: .min,
-              crossAxisAlignment: .stretch,
-              children: [
-                Flexible(
-                  child: ChoiceList(
-                    count: rows.length,
-                    initial: typed.isEmpty || found.isEmpty ? 0 : firstFound,
-                    resetOn: _query,
-                    headings: {
-                      if (found.isNotEmpty) firstFound: widget.heading,
-                    },
-                    header: Padding(
-                      padding: const .only(bottom: WsMetrics.space2),
-                      child: TextField(
-                        key: widget.searchKey,
-                        focusNode: initialFocus,
-                        onChanged: (text) => setState(() => _query = text),
-                        style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: widget.search,
-                          prefixIcon: Icon(
-                            LucideIcons.search,
-                            size: WsMetrics.iconSm,
-                            color: ws.textFaint,
-                          ),
-                          prefixIconConstraints: const BoxConstraints(
-                            minWidth: 28,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: .circular(WsMetrics.radius),
-                          ),
-                        ),
-                      ),
-                    ),
-                    onChoose: (index) =>
-                        Navigator.of(context).pop((item: rows[index])),
-                    itemBuilder: (context, index) => _Row(
-                      rowKey: widget.rowKey(rows[index]),
-                      label: widget.label(rows[index]),
-                      icon: widget.icon(rows[index]),
-                    ),
-                  ),
-                ),
-                if (found.isEmpty)
-                  Padding(
-                    padding: const .all(WsMetrics.space2),
-                    child: Text(
-                      widget.items.isEmpty ? widget.none : 'No results',
-                      style: smallStyle(ws.textFaint),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+        onChoose: (index) => Navigator.of(context).pop((item: rows[index])),
+        itemBuilder: (context, index) => _Row(
+          rowKey: widget.rowKey(rows[index]),
+          label: widget.label(rows[index]),
+          icon: widget.icon(rows[index]),
         ),
       ),
     );
