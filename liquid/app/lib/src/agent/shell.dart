@@ -1031,6 +1031,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     },
     if (widget.workspace != null) ...{
       .newPage: _newPage,
+      .outline: () => widget.workspace!.currentPage.value?.outline.toggle(),
       .commandCenter: _toggleCommandCenter,
     },
     .newTab: () => _onTabs(_tabs.openNew),

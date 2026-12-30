@@ -47,7 +47,7 @@ impl BridgeResource {
         let block = || given(&self.block, "block").map(Some);
         let (area, page, block) = match self.kind {
             Kind::Pages => (area()?, None, None),
-            Kind::Views | Kind::Comments => (None, page()?, None),
+            Kind::Views | Kind::Comments | Kind::Outline => (None, page()?, None),
             Kind::Block => (None, page()?, block()?),
             Kind::Table | Kind::App => (None, None, block()?),
             Kind::Workspace
@@ -94,6 +94,10 @@ impl BridgeResource {
             Changed::Source(source) => return Self::of_source(source),
         };
         Self::new(kind, area.cloned(), page.cloned(), block.cloned())
+    }
+
+    pub(crate) fn outline(page: &PageId) -> Self {
+        Self::new(Kind::Outline, None, Some(page.clone()), None)
     }
 
     pub(crate) fn tree(&self) -> Self {

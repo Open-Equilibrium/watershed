@@ -1,13 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/workspace/section/page_outline.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 
 import 'core_kit.dart';
@@ -170,6 +174,138 @@ void main() {
     await state.apply(mutation(.deletePage, page: page));
     await tester.pumpAndSettle();
     expectOne(find.text('Deleted Page'));
+  });
+
+  testWidgets('the Page outline crosses a Table by keyboard', (tester) async {
+    await kit.show(tester, [
+      const TextPart('Plan\nDays'),
+      TablePart(expenses),
+      const TextPart('Food'),
+    ]);
+    editorOf(tester, 0).model.restyle(0, .heading1);
+    editorOf(tester, 0).model.restyle(1, .heading2);
+    editorOf(tester, 1).model.restyle(0, .heading3);
+    await outlined(tester);
+    expect(outlineDashes(), findsNWidgets(3));
+    await place(tester, 0, (para: 0, offset: 2));
+    Future<void> open() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await chord(tester, .shift, .keyO);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    }
+
+    await open();
+    expectOne(find.bySemanticsLabel('Heading level 3, Food'));
+    await key(tester, .escape);
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 2));
+    await open();
+    await key(tester, .arrowDown);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+
+    final food = find.bySemanticsLabel('Heading level 3, Food');
+    await tap(tester, inside(find.byType(Sidebar), find.text('Untitled')));
+    await open();
+    expectOne(food);
+    await key(tester, .escape);
+    expectNone(food);
+    final dashes = Focus.of(tester.element(outlineDashes().first));
+    dashes.requestFocus();
+    await tester.pumpAndSettle();
+    expectOne(food);
+    await key(tester, .escape);
+    expectNone(food);
+    expect(dashes.hasPrimaryFocus, isTrue);
+  }, variant: TargetPlatformVariant.only(.macOS));
+
+  testWidgets('on a narrow Page the menu and search reach a folded heading', (
+    tester,
+  ) async {
+    await kit.show(tester, const [
+      TextPart('Plan\nDays\nHidden\nRefunds\nEnd'),
+    ]);
+    final editor = editorOf(tester, 0);
+    final model = editor.model;
+    model.restyle(0, .heading1);
+    model.restyle(1, .heading2);
+    model.restyle(2, .folded);
+    model.indentTo(3, 1);
+    model.restyle(3, .heading3);
+    await tester.binding.setSurfaceSize(const Size(850, 700));
+    await outlined(tester);
+    expectNone(outlineDashes());
+    await tap(tester, find.byKey(const Key('page menu')));
+    await tap(tester, find.text('Outline'));
+    await tap(tester, find.text('Refunds'));
+    expect(model.hidden[3], isFalse);
+    expect(editor.caret, (para: 3, offset: 0));
+    await chord(tester, .metaLeft, .keyK);
+    final bar = find.byKey(const Key('command center'));
+    await typeInto(tester, inside(bar, find.byType(TextField)), 'day');
+    await tester.pumpAndSettle();
+    await tap(tester, inside(bar, find.text('Days')).first);
+    expect(editor.caret, (para: 1, offset: 0));
+  });
+
+  testWidgets(
+    'only top headings get dashes past thirty, and search reaches the last Section',
+    (tester) async {
+      await kit.show(tester, [
+        const TextPart('Plan', .heading1),
+        for (var i = 0; i < 100; i++) TextPart('Day $i', .heading2),
+        const TextPart('Afterword', .heading3),
+      ]);
+      final blocks = kit.core.followed.where((one) => one.kind == .block);
+      expect(blocks.length, lessThan(50));
+      expectOne(outlineDashes());
+      final edge = tester.getCenter(outlineDashes());
+      await chord(tester, .metaLeft, .keyK);
+      final bar = find.byKey(const Key('command center'));
+      await typeInto(tester, inside(bar, find.byType(TextField)), 'afterw');
+      await tester.pumpAndSettle();
+      expectOne(inside(bar, find.text('Heading')));
+      await key(tester, .enter);
+      final focused = tester
+          .stateList<SectionEditorState>(find.byType(SectionEditor))
+          .singleWhere((editor) => editor.focus.hasFocus);
+      expect(focused.model.paras.single.text, 'Afterword');
+      expect(tester.getCenter(outlineDashes()), edge);
+    },
+  );
+
+  testWidgets('the Outline names the heading being read while scrolling', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TextPart(
+        [
+          'Plan',
+          'Days',
+          for (var i = 0; i < 60; i++) 'Details',
+          'Food',
+        ].join('\n'),
+      ),
+    ]);
+    final model = editorOf(tester, 0).model;
+    for (final i in [0, 1, 62]) {
+      model.restyle(i, .heading1);
+    }
+    await outlined(tester);
+    expectOne(find.bySemanticsLabel('Outline, Plan'));
+    Scrollable.of(tester.element(section(0))).position.jumpTo(500);
+    await tester.pumpAndSettle();
+    expectOne(find.bySemanticsLabel('Outline, Days'));
+    final outline = kit.workspace.currentPage.value!.outline;
+    for (final h in outline.headings.skip(1).toList()) {
+      outline.jump(h);
+      await tester.pumpAndSettle();
+      expectOne(find.bySemanticsLabel('Outline, ${h.title}'));
+    }
+    Scrollable.of(tester.element(section(0))).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expectOne(find.bySemanticsLabel('Outline, Plan'));
   });
 
   testWidgets('--- breaks a Section and ⌫ at its start joins it again', (

@@ -11,6 +11,7 @@ import '../menu.dart';
 import 'follow.dart';
 import 'comments.dart';
 import 'section/section_model.dart' show SectionModel;
+import 'section/page_outline.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'row_picks.dart' show PicksOnPage;
@@ -28,6 +29,7 @@ class const Caret(
   final BridgeBlockKind kind = .section,
   final String? mention,
   final String? select,
+  final BridgeHeading? heading,
 });
 
 abstract interface class CaretRect() {
@@ -324,6 +326,7 @@ class PageViews(final WorkspaceState state, final String page)
   bool _disposed = false;
 
   final ready = ValueNotifier(true);
+  late final outline = PageOutline(this);
 
   void start() {
     if (state.pageWork(page) case final work?) {
@@ -332,7 +335,10 @@ class PageViews(final WorkspaceState state, final String page)
         work.whenComplete(() async {
           if (_disposed) return;
           await _views.reread();
-          if (!_disposed) ready.value = true;
+          if (!_disposed) {
+            ready.value = true;
+            unawaited(outline.read());
+          }
         }),
       );
     }
@@ -341,6 +347,7 @@ class PageViews(final WorkspaceState state, final String page)
       state.workspace,
       BridgeResource(kind: .views, page: page),
     ).listen((_) => unawaited(_views.reread()), onError: _report);
+    outline.start();
   }
 
   BridgeView? peek(int index) => _views.peek(index);
@@ -741,6 +748,7 @@ class PageViews(final WorkspaceState state, final String page)
       state.newDay.leave();
       unawaited(followed.cancel());
     }
+    outline.dispose();
     _views.dispose();
     caret.dispose();
     _seek.dispose();

@@ -304,6 +304,7 @@ pub enum BridgeQueryKind {
     IdOffer,
     ChartMoves,
     Comments,
+    Outline,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -585,6 +586,16 @@ pub struct BridgeRowPage {
     pub moved_to: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHeading {
+    pub view: String,
+    pub index: i64,
+    pub paragraph: String,
+    pub line: i64,
+    pub level: i64,
+    pub text: String,
+}
+
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
@@ -607,6 +618,8 @@ pub struct BridgeAnswer {
     pub row_page: Option<BridgeRowPage>,
     pub earlier_page: Option<BridgeRowPage>,
     pub groups: Vec<BridgeGroup>,
+    #[frb(default = "const []")]
+    pub outline: Vec<BridgeHeading>,
     #[frb(default = "const []")]
     pub subs: Vec<BridgeSubGroup>,
     pub hits: Vec<BridgeHit>,
@@ -660,6 +673,7 @@ pub enum BridgeResourceKind {
     LocalModel,
     Comments,
     Source,
+    Outline,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -107,6 +107,7 @@ mod mutation;
 mod new_row;
 mod numbering;
 mod order;
+mod outline;
 mod outside_row;
 mod page_edit;
 mod page_lines;
@@ -325,6 +326,7 @@ pub use mutation::{
 };
 pub use new_row::values_that_stay;
 pub use numbering::IdOffer;
+pub use outline::Heading;
 pub use outside_row::{HeldRow, Misfit, Outside, OutsideState};
 pub use page_edit::{MAX_PASSAGES, Passage, PassageError};
 pub use pasted_table::MadeTable;

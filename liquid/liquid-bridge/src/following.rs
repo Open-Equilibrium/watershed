@@ -96,6 +96,9 @@ impl Inner {
         }
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));
+            if let Changed::Views(page) | Changed::Block(page, _) = change {
+                self.subscriptions.notify(BridgeResource::outline(page));
+            }
             if let Changed::Comments(_, Some(table)) = change {
                 let table = Changed::Table(table.clone());
                 self.subscriptions.notify(BridgeResource::of(&table));

@@ -53,7 +53,6 @@ Core features before sync and further platforms, with a first Linux app early (m
    - [Favorites](docs/design/mockups/liquid-favorites.html).
    - [Spelling](docs/design/guidelines.md#patterns) on Windows, Linux and Android, one PR per system. Choose a checker for Linux and verify whether Android keeps text on the device.
    - “Turn into” for Blocks (approved 2026-12-15).
-   - [Outline](docs/design/mockups/liquid-outline.html).
    - [One tree in the Library](docs/design/mockups/liquid-library-tree.html): Tables stand under their Page or in their Area, and the Tables section goes. Approved on 2026-12-28.
    - Open the last used Page at the start (approved 2026-12-25).
 4. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).

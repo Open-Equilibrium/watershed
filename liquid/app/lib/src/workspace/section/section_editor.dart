@@ -241,6 +241,11 @@ class SectionEditorState() extends State<SectionEditor> {
 
   void place(Pos at) => select(at);
 
+  int lineAt(Offset point) => switch (_field) {
+    final field? => field.lines.lineAt(field.offsetAt(point)),
+    null => 0,
+  };
+
   void selectAll() =>
       select((para: 0, offset: 0), model.end(model.paras.length - 1));
 
@@ -930,9 +935,7 @@ class SectionEditorState() extends State<SectionEditor> {
   void _join(int para) => select(
     model.change(() {
       for (final index in [para - 1, para]) {
-        while (model.hidden[index]) {
-          model.restyle(model.hidden.lastIndexOf(false, index), .toggle);
-        }
+        model.unfold(index);
       }
       return model.delete(model.end(para - 1), (para: para, offset: 0));
     }),

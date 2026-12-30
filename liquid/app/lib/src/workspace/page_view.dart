@@ -49,6 +49,8 @@ import 'stored_name.dart';
 import 'table_block.dart';
 import 'section_block.dart';
 import 'section/section_spelling.dart';
+import 'section/outline_view.dart';
+import 'section/page_outline.dart';
 import 'wheel_latch.dart';
 import 'whiteboard_block.dart';
 import 'move_rows.dart';
@@ -233,12 +235,13 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
       final shown = await _scrollTo(caret.view, live);
-      if (shown == null || !shown.mounted || !live()) return;
+      if (shown == null || !shown.mounted || !live()) break;
       if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || !live()) return;
       settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
     }
+    if (live() && _scroll.hasClients) _views.outline.land(_scroll.offset);
   }
 
   Future<BuildContext?> _scrollTo(String view, [bool Function()? live]) async {
@@ -787,6 +790,7 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                         comments: _comments!,
                         onComments: _toComments,
                         onArrange: _views.startArranging,
+                        outline: _views.outline,
                       ),
           ),
         if (_review case final review?) ReviewBanner(review: review),
@@ -811,6 +815,10 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                   ),
                 ),
               ),
+              if (!widget.closed && !widget.version)
+                Positioned.fill(
+                  child: OutlineView(outline: _views.outline, scroll: _scroll),
+                ),
               if (_review case final review?)
                 ReviewLayer(review: review, scroll: _scroll),
             ],
@@ -1215,6 +1223,7 @@ class const _Breadcrumb({
   required final PageComments comments,
   required final VoidCallback onComments,
   required final VoidCallback onArrange,
+  required final PageOutline outline,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -1295,6 +1304,16 @@ class const _Breadcrumb({
                         icon: LucideIcons.ellipsis,
                         onSelected: (run) => run(),
                         entries: (choose) => [
+                          if (outline.headings.isNotEmpty)
+                            MenuRow.submenu(
+                              label: 'Outline',
+                              icon: LucideIcons.listOrdered,
+                              submenu: outlineRows(
+                                context,
+                                outline,
+                                (h) => choose(() => outline.jump(h)),
+                              ),
+                            ),
                           if (!ofRow)
                             MenuRow(
                               key: const Key('duplicate page'),

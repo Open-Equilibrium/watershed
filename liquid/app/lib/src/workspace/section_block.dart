@@ -34,7 +34,6 @@ import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_model.dart';
-import 'section/section_outline.dart';
 import 'slash_commands.dart';
 import 'table_pickers.dart';
 import 'workspace_state.dart';
@@ -363,6 +362,15 @@ class SectionBlockState()
     if (wanted.mention case final mark?) {
       _wanted = null;
       editor.returnToName(mark);
+      return;
+    }
+    if (wanted.heading case final heading?) {
+      _wanted = null;
+      var index = model.paras.indexWhere((p) => p.id == heading.paragraph);
+      if (index < 0) index = heading.line.clamp(0, model.paras.length - 1);
+      model.unfold(index);
+      editor.focus.requestFocus();
+      editor.place((para: index, offset: 0));
       return;
     }
     final held = wanted.offset > _length && wanted.offset < caretEnd;
@@ -1013,13 +1021,6 @@ class SectionBlockState()
     unawaited(Links.open(url));
   }
 
-  void _jump(int para) {
-    final editor = this.editor;
-    if (editor == null) return;
-    editor.place((para: para, offset: 0));
-    editor.focus.requestFocus();
-  }
-
   void _toggleToDo() {
     final editor = this.editor;
     if (editor == null) return;
@@ -1106,16 +1107,7 @@ class SectionBlockState()
       ),
       child: Padding(
         padding: const .only(bottom: WsMetrics.space1),
-        child: Stack(
-          children: [
-            editor,
-            Positioned(
-              top: 0,
-              right: 0,
-              child: SectionOutline(model: model, state: _state, onJump: _jump),
-            ),
-          ],
-        ),
+        child: editor,
       ),
     );
   }

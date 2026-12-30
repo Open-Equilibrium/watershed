@@ -30,6 +30,7 @@ import 'repository_add_dialog.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_search.dart';
+import 'section/page_outline.dart';
 import 'section/section_links.dart' show pageLink;
 import 'slash_commands.dart';
 import 'source_kind.dart' show sourceIcon;
@@ -620,6 +621,18 @@ class _CommandCenterState() extends State<CommandCenter> {
       final opened = {for (final open in widget.opens()) ?open.id};
       final finds = widget.finds(typed);
       return [
+        if (_state.currentPage.value case final views?)
+          for (final h
+              in views.outline.headings
+                  .where((h) => h.title.toLowerCase().contains(needle))
+                  .take(5))
+            CommandItem(
+              group: 'This Page',
+              icon: LucideIcons.listOrdered,
+              label: h.title,
+              detail: 'Heading',
+              run: () async => views.outline.jump(h),
+            ),
         ...finds,
         if (finds.isNotEmpty) ..._asks(typed.trim()).take(1),
         ..._opens(needle),

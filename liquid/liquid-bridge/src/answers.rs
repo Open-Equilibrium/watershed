@@ -325,6 +325,11 @@ impl<'a> Asked<'a> {
                 answer.arranged = workspace.arranged(&page)?;
                 answer.views = workspace.views(&page, self.start, self.limit)?.mirror();
             }
+            Kind::Outline => {
+                answer.outline = workspace
+                    .outline(&Permission::Owner, &self.page()?)?
+                    .mirror();
+            }
             Kind::Section => {
                 let section = workspace.section(&self.page()?, &self.block()?)?;
                 answer.section = section.unwrap_or_default().mirror();
@@ -391,7 +396,18 @@ impl<'a> Asked<'a> {
                     answer.entered_here = entered_here;
                 }
             }
-            Kind::Database => answer.database = workspace.database(&self.block()?)?.mirror(),
+            Kind::Database => {
+                let table = self.block()?;
+                let header = workspace.table_header(&table)?;
+                if let Some(schema) = &header
+                    && self.query.page.is_some()
+                {
+                    let (count, rows) = workspace.opening_rows(&table, schema, self.limit)?;
+                    answer.count = count.mirror();
+                    answer.rows = rows.mirror();
+                }
+                answer.database = header.mirror();
+            }
             Kind::JoinedTables => {
                 let (page, view) = (self.page()?, self.view()?.ok_or("view is missing")?);
                 let chosen = each_given(&self.query.tables, "table")?;
@@ -697,6 +713,7 @@ fn nothing() -> BridgeAnswer {
         row_page: None,
         earlier_page: None,
         groups: Vec::new(),
+        outline: Vec::new(),
         subs: Vec::new(),
         hits: Vec::new(),
         tables: Vec::new(),

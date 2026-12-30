@@ -488,6 +488,7 @@ enum Command {
     Keys(.enter, meta: true, shift: true),
   ),
   editQueued('Edit the last queued message', .input, Keys(.arrowUp, alt: true)),
+  outline('Show Outline', .page, Keys(.keyO, meta: true, shift: true)),
   toggleToDo('Tick or untick a to-do', .page, Keys(.enter, meta: true)),
   insertRowBelow('Insert a row below', .table, Keys(.enter, shift: true)),
   fillDown('Fill down', .table, Keys(.keyD, meta: true)),

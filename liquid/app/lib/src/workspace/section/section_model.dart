@@ -473,6 +473,12 @@ class SectionModel(
     return end(paras.length - 1);
   }
 
+  void unfold(int index) {
+    while (hidden[index]) {
+      restyle(hidden.lastIndexOf(false, index), .toggle);
+    }
+  }
+
   Pos end(int para) => (para: para, offset: paras[para].text.length);
 
   ValueRun? valueAt(Pos at) {
