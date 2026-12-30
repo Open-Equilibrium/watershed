@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
@@ -166,7 +168,44 @@ void main() {
   });
 }
 
-void unsavedPageView() {}
+void unsavedPageView() {
+  testWidgets('nothing asks who edited a new Page before it is stored', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const []);
+    kit.workspace.newPage(kit.core.areas.single.id);
+    final page = kit.workspace.open.value!.page;
+    await tester.pumpAndSettle();
+    Iterable<Object?> asked() =>
+        kit.core.called('last_edit').map((asked) => asked['page']);
+    expect(asked(), isNot(contains(page)));
+    await tester.enterText(find.byKey(const Key('page-title')), 'Lisbon');
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(asked().last, page);
+  });
+
+  testWidgets('letters typed while a new Page first enters its Area stay with '
+      'the caret behind them', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const []);
+    kit.workspace.newPage(kit.core.areas.single.id);
+    final page = kit.workspace.open.value!.page;
+    await tester.pumpAndSettle();
+    final title = find.byKey(const Key('page-title'));
+    final listing = kit.core.holds['sources'] = Completer<void>();
+    await tester.enterText(title, 'Fir');
+    await tester.pumpAndSettle();
+    await tester.enterText(title, 'Firs');
+    await tester.pumpAndSettle();
+    kit.core.holds.remove('sources');
+    listing.complete();
+    await tester.pumpAndSettle();
+    final shown = tester.widget<TextField>(title).controller!;
+    expect((shown.text, shown.selection.baseOffset), ('Firs', 4));
+    expect(kit.workspace.titleOf(page), 'Firs');
+  });
+}
 
 extension on List<BridgePage> {
   BridgePage byTitle(String title) =>

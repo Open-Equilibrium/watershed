@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
@@ -74,6 +75,19 @@ void main() {
     kit.core.showWithoutTable(kit.page, shown);
     kit.core.applied.clear();
   }
+
+  testWidgets('only the entry that deletes is red in a View’s menu', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await tap(tester, find.byKey(const Key('view actions')));
+    final red = tester
+        .widget<Menu>(find.byType(Menu))
+        .entries
+        .whereType<MenuRow>()
+        .where((row) => row.danger);
+    expect(red.map((row) => row.label), ['Delete View…']);
+  });
 
   void addDependents(String table) {
     final chart = kit.change(mutation(.addChartBlock, page: kit.page));
