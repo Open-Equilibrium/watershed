@@ -392,6 +392,14 @@ void main() {
 
     await group('Category');
     expect(view().tabs.single.group, kit.id('category'));
+    final sub = find.byKey(const Key('table sub-group'));
+    await tap(tester, sub);
+    expectNone(menuText('Category'));
+    await tap(tester, menuText('Paid'));
+    expect(view().tabs.single.subGroup, kit.id('paid'));
+    await tap(tester, sub);
+    await tap(tester, menuText('None'));
+    expect(view().tabs.single.subGroup, isNull);
     await tap(tester, find.byKey(const Key('fold group')).first);
     final gate = kit.core.gate = Completer();
     await group('None');

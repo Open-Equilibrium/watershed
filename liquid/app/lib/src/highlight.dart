@@ -41,13 +41,16 @@ const _triples = [
 ];
 const _digits = r'\b\d[\d_.]*\b';
 
-final _clike = <_Rule>[
-  (_lineSlash, .comment),
+const _doubleQuoted = <_Rule>[(_lineSlash, .comment), (_double, .string)];
+const _quoted = <_Rule>[..._doubleQuoted, (_single, .string)];
+const _directives = <_Rule>[..._quoted, (r'#\w+', .keyword)];
+const _hashComments = <_Rule>[
+  (_hash, .comment),
   (_double, .string),
   (_single, .string),
 ];
 final _javascript = <_Rule>[
-  ..._clike,
+  ..._quoted,
   _words(
     'async await break case catch class const continue debugger default delete do else export extends false finally for from function if import in instanceof let new null return static super switch this throw true try typeof undefined var void while with yield',
   ),
@@ -133,48 +136,34 @@ class CodeLexer._(
   }
 }
 
+CodeLexer _cLike(
+  String keywords, {
+  List<_Rule> rules = _quoted,
+  List<_Span> strings = const [],
+}) => CodeLexer._(
+  [...rules, _words(keywords), (_digits, .number)],
+  spans: [_block, ...strings],
+);
+
 final _lexers = <String, CodeLexer>{
   'bash': ._([
-    (_hash, .comment),
-    (_double, .string),
-    (_single, .string),
+    ..._hashComments,
     (r'\$(?:\w+|\{[^}\n]*\}|[@*#?!$0-9])', .number),
     _words(
       'if then else elif fi for while until do done case esac in function select return local export readonly declare unset exit',
     ),
     (_digits, .number),
   ]),
-  'c': ._(
-    [
-      ..._clike,
-      (r'#\w+', .keyword),
-      _words(
-        'auto break case char const continue default do double else enum extern float for goto if inline int long register return short signed sizeof static struct switch typedef union unsigned void volatile while',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block],
+  'c': _cLike(
+    'auto break case char const continue default do double else enum extern float for goto if inline int long register return short signed sizeof static struct switch typedef union unsigned void volatile while',
+    rules: _directives,
   ),
-  'cpp': ._(
-    [
-      ..._clike,
-      (r'#\w+', .keyword),
-      _words(
-        'auto bool break case catch char class const constexpr continue default delete do double else enum explicit extern false final float for friend goto if inline int long namespace new nullptr operator override private protected public register return short signed sizeof static struct switch template this throw true try typedef typename union unsigned using virtual void volatile while',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block],
+  'cpp': _cLike(
+    'auto bool break case catch char class const constexpr continue default delete do double else enum explicit extern false final float for friend goto if inline int long namespace new nullptr operator override private protected public register return short signed sizeof static struct switch template this throw true try typedef typename union unsigned using virtual void volatile while',
+    rules: _directives,
   ),
-  'csharp': ._(
-    [
-      ..._clike,
-      _words(
-        'abstract as async await base bool break byte case catch char class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile while yield',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block],
+  'csharp': _cLike(
+    'abstract as async await base bool break byte case catch char class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile while yield',
   ),
   'css': ._(
     [
@@ -186,25 +175,13 @@ final _lexers = <String, CodeLexer>{
     ],
     spans: const [_block],
   ),
-  'dart': ._(
-    [
-      ..._clike,
-      _words(
-        'abstract as assert async await break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for if implements import in interface is late library mixin new null operator part required rethrow return static super switch sync this throw true try typedef var void while with yield',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block, ..._triples],
+  'dart': _cLike(
+    'abstract as assert async await break case catch class const continue covariant default deferred do dynamic else enum export extends extension external factory false final finally for if implements import in interface is late library mixin new null operator part required rethrow return static super switch sync this throw true try typedef var void while with yield',
+    strings: _triples,
   ),
-  'go': ._(
-    [
-      ..._clike,
-      _words(
-        'break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block, _raw],
+  'go': _cLike(
+    'break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false',
+    strings: const [_raw],
   ),
   'html': ._(
     [
@@ -215,15 +192,8 @@ final _lexers = <String, CodeLexer>{
     ],
     spans: const [_markup],
   ),
-  'java': ._(
-    [
-      ..._clike,
-      _words(
-        'abstract boolean break byte case catch char class continue default do double else enum extends final finally float for if implements import instanceof int interface long new package private protected public return short static super switch this throw throws try void volatile while true false null',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block],
+  'java': _cLike(
+    'abstract boolean break byte case catch char class continue default do double else enum extends final finally float for if implements import instanceof int interface long new package private protected public return short static super switch this throw throws try void volatile while true false null',
   ),
   'javascript': ._(_javascript, spans: const [_block, _backtick]),
   'json': ._([
@@ -232,16 +202,10 @@ final _lexers = <String, CodeLexer>{
     (r'-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?', .number),
     _words('true false null'),
   ]),
-  'kotlin': ._(
-    [
-      (_lineSlash, .comment),
-      (_double, .string),
-      _words(
-        'abstract as break class companion const continue data do else enum false fun for if import in interface is null object override package private return sealed super this throw true try typealias val var when while',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block, ..._triples],
+  'kotlin': _cLike(
+    'abstract as break class companion const continue data do else enum false fun for if import in interface is null object override package private return sealed super this throw true try typealias val var when while',
+    rules: _doubleQuoted,
+    strings: _triples,
   ),
   'markdown': ._([
     (r'^#{1,6}[ \t].*$', .keyword),
@@ -251,33 +215,22 @@ final _lexers = <String, CodeLexer>{
     (r'\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*|\b_[^_\n]+_\b', .keyword),
   ]),
   'python': ._([
-    (_hash, .comment),
-    (_double, .string),
-    (_single, .string),
+    ..._hashComments,
     _words(
       'False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield',
     ),
     (_digits, .number),
   ], spans: _triples),
   'ruby': ._([
-    (_hash, .comment),
-    (_double, .string),
-    (_single, .string),
+    ..._hashComments,
     _words(
       'alias and begin break case class def defined do else elsif end ensure false for if in module next nil not or redo rescue retry return self super then true undef unless until when while yield require include',
     ),
     (_digits, .number),
   ]),
-  'rust': ._(
-    [
-      (_lineSlash, .comment),
-      (_double, .string),
-      _words(
-        'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block],
+  'rust': _cLike(
+    'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while',
+    rules: _doubleQuoted,
   ),
   'sql': ._(
     [
@@ -291,21 +244,13 @@ final _lexers = <String, CodeLexer>{
     spans: const [_block],
     caseless: true,
   ),
-  'swift': ._(
-    [
-      (_lineSlash, .comment),
-      (_double, .string),
-      _words(
-        'actor as async await break case catch class continue default defer do else enum extension false fileprivate for func guard if import in init inout internal is let nil operator private protocol public return self static struct subscript super switch throw throws true try typealias var where while',
-      ),
-      (_digits, .number),
-    ],
-    spans: const [_block, ..._triples],
+  'swift': _cLike(
+    'actor as async await break case catch class continue default defer do else enum extension false fileprivate for func guard if import in init inout internal is let nil operator private protocol public return self static struct subscript super switch throw throws true try typealias var where while',
+    rules: _doubleQuoted,
+    strings: _triples,
   ),
   'toml': ._([
-    (_hash, .comment),
-    (_double, .string),
-    (_single, .string),
+    ..._hashComments,
     (r'^\s*\[{1,2}[^\]\n]*\]{1,2}', .keyword),
     (r'^\s*[\w.-]+(?=\s*=)', .keyword),
     _words('true false inf nan'),
@@ -321,9 +266,7 @@ final _lexers = <String, CodeLexer>{
     spans: const [_block, _backtick],
   ),
   'yaml': ._([
-    (_hash, .comment),
-    (_double, .string),
-    (_single, .string),
+    ..._hashComments,
     (r'[\w.-]+(?=\s*:(?:\s|$))', .keyword),
     _words('true false null yes no on off'),
     (_digits, .number),

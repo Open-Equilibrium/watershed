@@ -157,8 +157,10 @@ void main() {
     await open(tester, 'Category');
     await tap(tester, inMenu(find.text('Options')));
     await tap(tester, inMenu(find.text('Home')));
+    await tester.enterText(find.byKey(const Key('option name')), '  ');
     await tap(tester, inMenu(find.byKey(const Key('option color 3'))));
     final written = kit.applied(.setOption).last;
     expect((kit.nameOf(written.option), written.color), ('home', 3));
+    expect(written.text, 'Home');
   });
 }

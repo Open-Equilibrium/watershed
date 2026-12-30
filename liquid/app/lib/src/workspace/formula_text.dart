@@ -55,6 +55,9 @@ class const Suggestion(
   final Reference? reference,
 });
 
+Suggestion suggestReference(String name, String detail, String token) =>
+    Suggestion(name, detail, reference: Reference(token, name));
+
 final _token = RegExp(r'"(?:[^"]|"")*"|\{[0-9a-f.]+\}');
 
 String _tokens(String formula, String Function(String token, int at) chip) {

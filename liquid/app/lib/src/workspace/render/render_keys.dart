@@ -1,38 +1,21 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-const _physical = {
-  'Space': PhysicalKeyboardKey.space,
-  'Enter': PhysicalKeyboardKey.enter,
-  'Escape': PhysicalKeyboardKey.escape,
-  'Tab': PhysicalKeyboardKey.tab,
-  'Backspace': PhysicalKeyboardKey.backspace,
-  'Delete': PhysicalKeyboardKey.delete,
-  'Home': PhysicalKeyboardKey.home,
-  'End': PhysicalKeyboardKey.end,
-  'PageUp': PhysicalKeyboardKey.pageUp,
-  'PageDown': PhysicalKeyboardKey.pageDown,
-  'ArrowLeft': PhysicalKeyboardKey.arrowLeft,
-  'ArrowRight': PhysicalKeyboardKey.arrowRight,
-  'ArrowUp': PhysicalKeyboardKey.arrowUp,
-  'ArrowDown': PhysicalKeyboardKey.arrowDown,
-};
-
-const _logical = {
-  'Space': LogicalKeyboardKey.space,
-  'Enter': LogicalKeyboardKey.enter,
-  'Escape': LogicalKeyboardKey.escape,
-  'Tab': LogicalKeyboardKey.tab,
-  'Backspace': LogicalKeyboardKey.backspace,
-  'Delete': LogicalKeyboardKey.delete,
-  'Home': LogicalKeyboardKey.home,
-  'End': LogicalKeyboardKey.end,
-  'PageUp': LogicalKeyboardKey.pageUp,
-  'PageDown': LogicalKeyboardKey.pageDown,
-  'ArrowLeft': LogicalKeyboardKey.arrowLeft,
-  'ArrowRight': LogicalKeyboardKey.arrowRight,
-  'ArrowUp': LogicalKeyboardKey.arrowUp,
-  'ArrowDown': LogicalKeyboardKey.arrowDown,
+const _named = {
+  'Space': (PhysicalKeyboardKey.space, LogicalKeyboardKey.space),
+  'Enter': (PhysicalKeyboardKey.enter, LogicalKeyboardKey.enter),
+  'Escape': (PhysicalKeyboardKey.escape, LogicalKeyboardKey.escape),
+  'Tab': (PhysicalKeyboardKey.tab, LogicalKeyboardKey.tab),
+  'Backspace': (PhysicalKeyboardKey.backspace, LogicalKeyboardKey.backspace),
+  'Delete': (PhysicalKeyboardKey.delete, LogicalKeyboardKey.delete),
+  'Home': (PhysicalKeyboardKey.home, LogicalKeyboardKey.home),
+  'End': (PhysicalKeyboardKey.end, LogicalKeyboardKey.end),
+  'PageUp': (PhysicalKeyboardKey.pageUp, LogicalKeyboardKey.pageUp),
+  'PageDown': (PhysicalKeyboardKey.pageDown, LogicalKeyboardKey.pageDown),
+  'ArrowLeft': (PhysicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft),
+  'ArrowRight': (PhysicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight),
+  'ArrowUp': (PhysicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowUp),
+  'ArrowDown': (PhysicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown),
 };
 
 const _together = {
@@ -49,8 +32,8 @@ final class HeldKey(String wanted) {
     final parts = _combined.firstMatch(wanted);
     name = parts?[2] ?? '';
     modifiers = [...?parts?[1]?.split('+').where((key) => key.isNotEmpty)];
-    if (name.length != 1 && !_logical.containsKey(name)) {
-      throw 'Unknown key: $wanted. Use one letter or ${_logical.keys.join(', ')}, '
+    if (name.length != 1 && !_named.containsKey(name)) {
+      throw 'Unknown key: $wanted. Use one letter or ${_named.keys.join(', ')}, '
           'after ${_together.keys.map((key) => '$key+').join(', ')} if held with it.';
     }
   }
@@ -60,9 +43,9 @@ final class HeldKey(String wanted) {
 
   late final int _letter = name.toLowerCase().codeUnitAt(0);
   late final LogicalKeyboardKey _key =
-      _logical[name] ?? LogicalKeyboardKey(_letter);
+      _named[name]?.$2 ?? LogicalKeyboardKey(_letter);
   late final PhysicalKeyboardKey _place =
-      _physical[name] ??
+      _named[name]?.$1 ??
       (_letter >= 0x61 && _letter <= 0x7a
           ? PhysicalKeyboardKey(0x70004 + _letter - 0x61)
           : const PhysicalKeyboardKey(0));

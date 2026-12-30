@@ -24,7 +24,6 @@ import 'pending_setup.dart';
 import 'source_kind.dart';
 import 'table_cells.dart';
 import 'time_chart.dart';
-import '../rust/api/source.dart';
 import 'workspace_state.dart';
 
 const chartHeight = 180.0;
@@ -43,7 +42,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
 
   BridgeChart? _chart;
   BridgeDatabase? _database;
-  List<BridgeColumn> _columns = const [];
   List<ChartSourceChoice> _sources = const [];
   List<ChartUser> _users = const [];
   List<BridgeField> _rowDates = const [];
@@ -108,7 +106,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
       final database = table == null
           ? null
           : (await _state.read(query(.database, block: table))).database;
-      final columns = chart?.columns ?? const <BridgeColumn>[];
       final users = await _usersOf(chart?.usedBy ?? const []);
       if (!mounted || read != _reads) return;
       setState(() {
@@ -116,7 +113,6 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
         _drawnFrom = answer.drawnFrom;
         _chart = chart;
         _database = database;
-        _columns = columns;
         _users = users;
       });
     } on Object catch (error) {
@@ -175,24 +171,16 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
     final users = <ChartUser>[];
     for (final reader in readers) {
       if (reader.kind == .table) {
-        final table = tables.where((known) => known.id == reader.block);
-        users.add(
-          ChartUser(
-            table.isEmpty ? untitled : table.first.name,
-            'Table',
-            table: true,
-          ),
-        );
+        final name = tables.byId(reader.block)?.name ?? untitled;
+        users.add((name: name, page: null));
         continue;
       }
       final views = (await _state.read(query(.views, page: reader.page))).views;
       final view = views.where((known) => known.block == reader.block);
-      users.add(
-        ChartUser(
-          titled(view.firstOrNull?.title),
-          'Calculation · ${_state.titleOf(reader.page!)}',
-        ),
-      );
+      users.add((
+        name: titled(view.firstOrNull?.title),
+        page: _state.titleOf(reader.page!),
+      ));
     }
     return users;
   }
@@ -312,7 +300,9 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
         setup: _setup,
         source: _sourceName(chart),
         database: _setup.table == chart?.setup.table ? _database : null,
-        columns: _setup.source == chart?.setup.source ? _columns : const [],
+        columns: chart != null && _setup.source == chart.setup.source
+            ? chart.columns
+            : const [],
         sources: _sources,
         usedBy: _users,
         onClose: _togglePanel,

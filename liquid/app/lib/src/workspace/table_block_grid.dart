@@ -110,11 +110,7 @@ extension _TableBlockGrid on _TableBlockState {
     final fields = _database?.fields ?? const <BridgeField>[];
     return [
       for (final other in fields)
-        Suggestion(
-          other.name,
-          'Field',
-          reference: Reference('{${other.id}}', other.name),
-        ),
+        suggestReference(other.name, 'Field', '{${other.id}}'),
       for (final name in formulaFunctions) Suggestion(name, 'Function'),
     ];
   }

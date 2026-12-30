@@ -26,19 +26,14 @@ Future<FormulaReferences> loadFormulaReferences(
         .database;
     for (final field in database?.fields ?? const []) {
       final name = '${table.name}.${field.name}';
-      found.add(
-        Suggestion(
-          name,
-          'Field',
-          reference: Reference('{${table.id}.${field.id}}', name),
-        ),
-      );
+      final token = '{${table.id}.${field.id}}';
+      found.add(suggestReference(name, 'Field', token));
       final target = field.link;
       if (field.kind != FieldKind.link || target == null) continue;
       final shown = (await state.read(query(.database, block: target)))
           .database;
       if (shown != null) {
-        linkTargets['{${table.id}.${field.id}}'] = linkedSuggestions(shown);
+        linkTargets[token] = linkedSuggestions(shown);
       }
     }
   }
@@ -56,11 +51,7 @@ Future<FormulaReferences> loadFormulaReferences(
       for (final column in file.columns) {
         final name = '${source.name}.${column.name}';
         found.add(
-          Suggestion(
-            name,
-            'Column',
-            reference: Reference('{${source.id}.${column.id}}', name),
-          ),
+          suggestReference(name, 'Column', '{${source.id}.${column.id}}'),
         );
       }
     } on Object catch (_) {}
@@ -68,13 +59,7 @@ Future<FormulaReferences> loadFormulaReferences(
   for (final (page, view) in await state.viewsOfPages()) {
     final title = titled(view.title);
     if (view.kind == .chart) {
-      found.add(
-        Suggestion(
-          title,
-          'Chart',
-          reference: Reference('{$page.${view.block}}', title),
-        ),
-      );
+      found.add(suggestReference(title, 'Chart', '{$page.${view.block}}'));
     } else if (view.kind == .calculation && view.block != except) {
       final lines = (await state.read(
         query(.calculation, page: page, block: view.block),
@@ -85,11 +70,7 @@ Future<FormulaReferences> loadFormulaReferences(
         }
         final name = '$title.${line.label}';
         found.add(
-          Suggestion(
-            name,
-            'Line',
-            reference: Reference('{$page.${view.block}.${line.id}}', name),
-          ),
+          suggestReference(name, 'Line', '{$page.${view.block}.${line.id}}'),
         );
       }
     }
