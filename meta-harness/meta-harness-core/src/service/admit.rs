@@ -33,7 +33,7 @@ impl Caller {
                         | Call::Git { .. }
                         | Call::Agents(_)
                         | Call::WriteToDeviceLine { .. }
-                ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. } | ConfigCall::SawTools { .. }))
+                ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. }))
             }
             Self::Host(_) => matches!(
                 call,
@@ -155,6 +155,25 @@ pub(super) async fn revoked(
             Err(tokio::sync::broadcast::error::RecvError::Closed) => {
                 return std::future::pending::<()>().await;
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_to_the_previous_api_requires_an_upgrade_before_it_can_transfer_sets() {
+        let mut request = Request::new(());
+        for previous in [57_u32, 58] {
+            request
+                .headers_mut()
+                .insert(api::API_HEADER, previous.into());
+            assert_eq!(
+                check_version(&request).unwrap_err().status(),
+                StatusCode::UPGRADE_REQUIRED
+            );
         }
     }
 }

@@ -18,7 +18,7 @@ import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
 import 'entry_menus.dart';
-import 'server_row.dart';
+import 'sync_report.dart' show serverName;
 
 class const SetPage({
   super.key,
@@ -160,18 +160,17 @@ class const SetPage({
     final servers = caps.tree.value!.mcpServers;
     return [
       if (servers.isNotEmpty) const _Heading('MCP servers'),
-      ..._grouped(
-        .mcpServer,
-        servers,
-        (server) => server.folder,
-        (server, indented) => ServerRow(
-          key: ValueKey('${set.id} ${server.id}'),
-          caps: caps,
-          set: set,
-          server: server,
-          indented: indented,
-        ),
-      ),
+      ..._grouped(.mcpServer, servers, (server) => server.folder, (
+        server,
+        indented,
+      ) {
+        return _switch(
+          server.id,
+          serverName(server.name),
+          LucideIcons.plug,
+          indented,
+        );
+      }),
     ];
   }
 }

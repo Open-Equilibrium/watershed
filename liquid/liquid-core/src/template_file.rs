@@ -396,3 +396,16 @@ impl FileTable {
             .map(FieldId::stored)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_template_cannot_install_a_capability_set() {
+        let mut file = serde_json::json!({"title":"Hiring","about":"","tables":[],"views":[]});
+        assert!(TemplateFile::parse(&file.to_string()).is_ok());
+        file["sets"] = serde_json::json!([{"servers":["mail"]}]);
+        assert!(TemplateFile::parse(&file.to_string()).is_err());
+    }
+}

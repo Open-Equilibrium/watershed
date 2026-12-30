@@ -330,8 +330,7 @@ impl<S: Store> Workspace<S> {
             let edited = match mutation {
                 Mutation::CreateSet { id: set, .. }
                 | Mutation::RenameSet { set, .. }
-                | Mutation::SwitchSetEntry { set, .. }
-                | Mutation::SetTools { set, .. } => {
+                | Mutation::SwitchSetEntry { set, .. } => {
                     let mut sets = tree.sets.iter_mut();
                     sets.find(|held| held.id == *set)
                         .map(|held| &mut held.edited)

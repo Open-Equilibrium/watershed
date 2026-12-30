@@ -76,7 +76,7 @@ async fn service(home: &std::path::Path) -> (Service, remote::Host) {
     let config = ServiceConfig {
         home: home.to_owned(),
         t3,
-        relay: PathBuf::from("meta"),
+        meta: PathBuf::from("meta"),
         liq: PathBuf::from("liq"),
         acp_agents: vec![scripted],
     };

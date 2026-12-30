@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Shared, sets, to, tools};
+use super::{Shared, sets, to};
 use crate::SetupClient;
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
@@ -14,7 +14,6 @@ use crate::config::{
 };
 use crate::host::provider_instances::save_instance;
 use crate::host::provider_setup::{self, SignIns};
-use crate::relay::Relay;
 use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_state::works_on;
@@ -28,7 +27,6 @@ const WAITING: &str = "T3 has not taken the latest MCP servers and Skill switche
 
 #[derive(Default)]
 pub(crate) struct Tools {
-    relay: Relay,
     person: Arc<Person>,
     sign_ins: Arc<SignIns>,
     serial: tokio::sync::Mutex<()>,
@@ -46,9 +44,8 @@ pub(crate) struct Outcome {
 }
 
 impl Tools {
-    pub fn new(relay: Relay, sign_ins: Arc<SignIns>) -> Self {
+    pub fn new(sign_ins: Arc<SignIns>) -> Self {
         Self {
-            relay,
             sign_ins,
             ..Self::default()
         }
@@ -85,7 +82,7 @@ impl Tools {
         let settings = t3.call("server.getSettings", json!({})).await;
         let report = record(&|catalog| match &settings {
             Ok(settings) => {
-                let placement = catalog.placed_in(settings, &self.relay);
+                let placement = catalog.placed_in(settings);
                 catalog.held_until_taken(&placement.managed)
             }
             Err(_) => catalog.managed.clone(),
@@ -102,7 +99,7 @@ impl Tools {
                 let placed = self.place_homes(store, homes, t3, &settings).await;
                 pushed.homes = placed.err();
                 if asked {
-                    match place(store, t3, &self.relay, &settings).await {
+                    match place(store, t3, &settings).await {
                         Ok(refused) => {
                             pushed.failure = None;
                             pushed.refused = refused;
@@ -196,11 +193,10 @@ impl Tools {
 async fn place(
     store: &Store,
     t3: &Client,
-    relay: &Relay,
     settings: &Value,
 ) -> Result<BTreeMap<String, String>, String> {
     let catalog = store.catalog()?;
-    let placement = catalog.placed_in(settings, relay);
+    let placement = catalog.placed_in(settings);
     if !placement.patch.is_empty() {
         store.hold(&catalog.held_until_taken(&placement.managed))?;
         t3.call("server.updateSettings", json!({"patch": placement.patch}))
@@ -383,16 +379,6 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::Versions => to(store.versions()?),
         ConfigCall::SetVersionCheck(on) => to(store.check_versions(on)?),
         ConfigCall::FixVersion(server) => to(Registry::of(&shared.home).fix(store, server).await?),
-        ConfigCall::ToolChoice { server, thread } => {
-            to(tools::choice(shared, &server, &thread).await?)
-        }
-        ConfigCall::SawTools {
-            server,
-            given,
-            tools,
-        } => to(tools::saw(shared, &server, &given, tools).await.map(drop)?),
-        ConfigCall::LookUpTools(server) => to(tools::look_up(shared, &server).await?),
-        ConfigCall::ServerTools => to(store.server_tools()?),
         ConfigCall::SetThreads => to(sets::counted(shared).await?),
         ConfigCall::Compare { workspace, blocks } => {
             let report = store.compare(&workspace, &blocks)?;

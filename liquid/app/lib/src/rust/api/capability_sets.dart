@@ -11,17 +11,14 @@ import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-import 'thread_tools.dart';
-
 // These functions are ignored because they are not marked as `pub`: `block`, `exported`, `items`, `named`, `sent_blocks`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCapabilitySet {
   final String id;
   final String name;
   final List<String> skillIds;
   final List<String> serverIds;
-  final List<BridgeToolChoice> tools;
   final BridgeCapabilityEdit? edited;
 
   const BridgeCapabilitySet({
@@ -29,7 +26,6 @@ class BridgeCapabilitySet {
     required this.name,
     required this.skillIds,
     required this.serverIds,
-    required this.tools,
     this.edited,
   });
 
@@ -39,7 +35,6 @@ class BridgeCapabilitySet {
       name.hashCode ^
       skillIds.hashCode ^
       serverIds.hashCode ^
-      tools.hashCode ^
       edited.hashCode;
 
   @override
@@ -51,7 +46,6 @@ class BridgeCapabilitySet {
           name == other.name &&
           skillIds == other.skillIds &&
           serverIds == other.serverIds &&
-          tools == other.tools &&
           edited == other.edited;
 }
 
@@ -147,29 +141,3 @@ class BridgeTakenOver {
           created == other.created &&
           left == other.left;
 }
-
-class BridgeToolChoice {
-  final String server;
-  final BridgeToolMode mode;
-  final List<BridgeToolSwitch> tools;
-
-  const BridgeToolChoice({
-    required this.server,
-    required this.mode,
-    required this.tools,
-  });
-
-  @override
-  int get hashCode => server.hashCode ^ mode.hashCode ^ tools.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeToolChoice &&
-          runtimeType == other.runtimeType &&
-          server == other.server &&
-          mode == other.mode &&
-          tools == other.tools;
-}
-
-enum BridgeToolMode { all, readOnly, selected }

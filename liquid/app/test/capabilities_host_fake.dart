@@ -251,11 +251,6 @@ class FakeHostLinks() implements AgentHostLinks {
   final threadsOn = <String?, Map<String, int>>{};
   Completer<void>? stallFix;
 
-  final toolsOn = <String?, List<BridgeServerTools>>{};
-  final looks = <(String?, String)>[];
-  Completer<void>? stallTools;
-  BridgeServerTools Function(String server)? look;
-
   @override
   Future<void> connect(String? address) async {}
 
@@ -380,27 +375,6 @@ class _LinkedHost(
     await links.stallFix?.future;
     links._on(address, environment);
     return links.fixes[server] ?? (throw StateError('no registry'));
-  }
-
-  @override
-  Future<List<BridgeServerTools>> capabilitiesServerTools() async {
-    links._on(address, environment);
-    final tools = links.toolsOn[address] ?? const <BridgeServerTools>[];
-    await links.stallTools?.future;
-    return tools;
-  }
-
-  @override
-  Future<BridgeServerTools> capabilitiesLookUpTools(String server) async {
-    links._on(address, environment);
-    links.looks.add((address, server));
-    final seen = links.look!(server);
-    links.toolsOn[address] = [
-      for (final held in links.toolsOn[address] ?? const <BridgeServerTools>[])
-        if (held.server != server) held,
-      seen,
-    ];
-    return seen;
   }
 
   @override

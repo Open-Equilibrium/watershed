@@ -5,7 +5,6 @@ use serde_json::{Map, Value, json};
 
 use super::{Blocks, HostValues, McpServer, ValueKind};
 use crate::database::Database;
-use crate::relay::Relay;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE managed_tool (
@@ -16,21 +15,23 @@ pub(crate) const LIQUID_SKILLS: [&str; 3] = ["liquid-apps", "liquid-tables", "li
 
 const T3_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
 
-pub(super) const T3_NAME: usize = 48;
+const T3_NAME: usize = 48;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Managed {
     pub servers: BTreeSet<String>,
     pub skills: BTreeSet<String>,
-    pub relayed: BTreeSet<String>,
+}
+
+pub(crate) fn digest(text: &str) -> String {
+    use sha2::Digest as _;
+    crate::util::hex(&sha2::Sha256::digest(text)[..8])
 }
 
 pub(crate) struct Catalog {
     pub blocks: Blocks,
     pub values: HostValues,
     pub sets: bool,
-    pub limited: BTreeSet<String>,
-    pub direct: BTreeMap<String, String>,
     pub managed: Managed,
 }
 
@@ -41,50 +42,25 @@ pub(crate) struct Placement {
 }
 
 impl Catalog {
-    pub fn placed_in(&self, settings: &Value, relay: &Relay) -> Placement {
+    pub fn placed_in(&self, settings: &Value) -> Placement {
         let mut placement = Placement {
             patch: Map::new(),
             managed: Managed::default(),
             refused: BTreeMap::new(),
         };
-        self.place_servers(settings, relay, &mut placement);
+        self.place_servers(settings, &mut placement);
         self.place_skills(&settings["disabledSkills"], &mut placement);
         placement
     }
 
     pub fn held_until_taken(&self, placed: &Managed) -> Managed {
-        let Managed {
-            servers,
-            skills,
-            relayed,
-        } = &self.managed;
-        let through_relay = |name: &&String| relayed.contains(*name) || !servers.contains(*name);
         Managed {
-            servers: servers | &placed.servers,
-            skills: skills | &placed.skills,
-            relayed: placed
-                .relayed
-                .iter()
-                .filter(through_relay)
-                .cloned()
-                .collect(),
+            servers: &self.managed.servers | &placed.servers,
+            skills: &self.managed.skills | &placed.skills,
         }
     }
 
-    pub fn is_placed(&self, name: &str) -> bool {
-        let Managed {
-            servers, relayed, ..
-        } = &self.managed;
-        let direct = self.direct.get(name);
-        let known = |held: &String| {
-            self.blocks.mcp_servers.contains_key(held) || self.direct.values().any(|d| d == held)
-        };
-        self.limited.contains(name) == relayed.contains(name)
-            && direct.is_none_or(|direct| servers.contains(direct))
-            && servers.iter().all(known)
-    }
-
-    fn place_servers(&self, settings: &Value, relay: &Relay, placement: &mut Placement) {
+    fn place_servers(&self, settings: &Value, placement: &mut Placement) {
         let held = &settings["mcpServers"];
         let projects = settings["projectSettingsOverrides"].as_object();
         let foreign = |name: &String| {
@@ -103,23 +79,12 @@ impl Catalog {
                 placement.refused.insert(name.clone(), reason);
                 continue;
             }
-            let mut place = |name: &String, transport: Value| {
-                let entry = json!({"enabled": !self.sets, "transport": transport});
-                patch.insert(name.clone(), entry);
-                placement.managed.servers.insert(name.clone());
-            };
-            let plain = transport(name, server, &self.values);
-            if !self.limited.contains(name) {
-                place(name, plain);
-                continue;
-            }
-            place(name, relay.transport(name, server, &self.values));
-            let free =
-                |name: &&String| !self.blocks.mcp_servers.contains_key(*name) && !foreign(name);
-            if let Some(direct) = self.direct.get(name).filter(free) {
-                place(direct, plain);
-            }
-            placement.managed.relayed.insert(name.clone());
+            let transport = transport(name, server, &self.values);
+            patch.insert(
+                name.clone(),
+                json!({"enabled": !self.sets, "transport": transport}),
+            );
+            placement.managed.servers.insert(name.clone());
         }
         for name in self.managed.servers.difference(&placement.managed.servers) {
             if held.get(name).is_some() {
@@ -260,17 +225,12 @@ pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
     Ok(Managed {
         servers: names("mcp_server")?,
         skills: names("skill")?,
-        relayed: names("relayed")?,
     })
 }
 
 pub(crate) fn save(db: &Connection, managed: &Managed) -> Result<(), String> {
     db.run("DELETE FROM managed_tool", [])?;
-    for (kind, names) in [
-        ("mcp_server", &managed.servers),
-        ("skill", &managed.skills),
-        ("relayed", &managed.relayed),
-    ] {
+    for (kind, names) in [("mcp_server", &managed.servers), ("skill", &managed.skills)] {
         for name in names {
             db.run(
                 "INSERT INTO managed_tool (kind, name) VALUES (?1, ?2)",

@@ -12,7 +12,6 @@ import 'agents.dart';
 import 'attachments.dart';
 import 'browser.dart';
 import 'capabilities.dart';
-import 'capability_sets.dart';
 import 'command_output.dart';
 import 'details.dart';
 import 'diff_lines.dart';
@@ -199,10 +198,6 @@ abstract class AgentHost implements RustOpaqueInterface {
   Future<void> capabilitiesFollow({required BridgeFollows follows});
 
   Future<BridgeFollows?> capabilitiesFollows();
-
-  Future<BridgeServerTools> capabilitiesLookUpTools({required String server});
-
-  Future<List<BridgeServerTools>> capabilitiesServerTools();
 
   Future<Map<String, int>> capabilitiesSetThreads();
 

@@ -226,7 +226,8 @@ fn a_workspace_of_an_older_liquid_is_refused_unchanged_and_not_begun_anew() {
             (BridgeUnopenedWhy::Older, true)
         );
         assert!(
-            refused.text.contains("older version of Liquid"),
+            refused.text.contains("older version of Liquid")
+                && refused.text.contains(&folder.0.display().to_string()),
             "{refused:?}"
         );
         assert!(files() == before);

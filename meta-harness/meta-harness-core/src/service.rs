@@ -86,7 +86,7 @@ pub fn default_home() -> Result<PathBuf, String> {
 pub struct ServiceConfig {
     pub home: PathBuf,
     pub t3: PathBuf,
-    pub relay: PathBuf,
+    pub meta: PathBuf,
     pub liq: PathBuf,
     pub acp_agents: Vec<AcpAgent>,
 }
@@ -231,7 +231,7 @@ impl Service {
         let _ = std::fs::remove_file(home.join(undo::CREATING));
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), &binary, t3_home);
-        let device_threads = DeviceThreads::new(&home, config.relay.clone());
+        let device_threads = DeviceThreads::new(&home, config.meta);
         let linked = hosts::clients(&store.db())?;
         let linked = linked.iter().any(|client| client.kind == ClientKind::Host);
         let noted = device_threads.renew().and_then(|()| match linked {
@@ -241,11 +241,7 @@ impl Service {
         if let Err(error) = noted {
             eprintln!("meta: {error}");
         }
-        let relay = crate::relay::Relay {
-            program: config.relay,
-            home: home.clone(),
-        };
-        let tools = config::Tools::new(relay, host.sign_ins.clone()).for_person(person.clone());
+        let tools = config::Tools::new(host.sign_ins.clone()).for_person(person.clone());
         let pushed = tools.push(&store, &homes, &host.client).await;
         let failures = pushed.failure.iter().chain(&pushed.homes);
         for error in failures.chain(pushed.refused.values()) {

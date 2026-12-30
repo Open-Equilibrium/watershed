@@ -188,6 +188,16 @@ impl From<Error> for BridgeUnopened {
     }
 }
 
+impl BridgeUnopened {
+    pub(crate) fn at(dir: &Path, error: Error) -> Self {
+        let mut refused = Self::from(error);
+        if refused.why == BridgeUnopenedWhy::Older {
+            refused.text = format!("{}\n{}", refused.text, dir.display());
+        }
+        refused
+    }
+}
+
 impl LiquidWorkspace {
     pub(crate) fn adopt_with(dir: &Path, file: &Path, keys: &dyn Keys) -> Result<(), String> {
         let _lock = SessionLock::take(&dir.join("replica.lock"))?
@@ -236,7 +246,7 @@ impl LiquidWorkspace {
         if matches!(opened, Ok(_) | Err(Error::Unopened(Unopened::WrongKey))) {
             end_creation(dir).map_err(Error::Storage)?;
         }
-        Ok(opened?)
+        opened.map_err(|error| BridgeUnopened::at(dir, error))
     }
 
     pub(crate) fn open_replica(

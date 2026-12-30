@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::server_tools::digest;
+use crate::config::tools::digest;
 use crate::config::{McpServer, json};
-use crate::{Blocks, Sets, ToolChoice};
+use crate::{Blocks, Sets};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Identity {
@@ -86,17 +86,11 @@ impl Servers {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-struct Limit {
-    most: Option<ToolChoice>,
-    held: bool,
-}
-
-type Listed = Vec<(Identity, Vec<Limit>)>;
+type Listed = Vec<(Identity, bool)>;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(from = "Listed", into = "Listed")]
-pub struct Ceilings(BTreeMap<Identity, Vec<Limit>>);
+pub struct Ceilings(BTreeMap<Identity, bool>);
 
 impl From<Listed> for Ceilings {
     fn from(listed: Listed) -> Self {
@@ -115,71 +109,85 @@ impl Ceilings {
         self.0.is_empty()
     }
 
-    fn add(&mut self, server: &Identity, new: &Limit) -> bool {
-        let limits = self.0.entry(server.clone()).or_default();
-        match limits.iter_mut().find(|known| known.most == new.most) {
-            Some(known) if known.held || !new.held => return false,
-            Some(known) => known.held = true,
-            None => limits.push(new.clone()),
+    fn add(&mut self, server: &Identity, held: bool) -> bool {
+        if self.0.get(server).is_some_and(|known| *known || !held) {
+            return false;
         }
+        self.0.insert(server.clone(), held);
         true
     }
 
     pub(crate) fn extend(&mut self, more: Self) {
-        for (server, limits) in more.0 {
-            for limit in &limits {
-                self.add(&server, limit);
-            }
+        for (server, held) in more.0 {
+            self.add(&server, held);
         }
-    }
-
-    pub(crate) fn off(&self) -> Self {
-        let mut off = Self::default();
-        for (server, limits) in &self.0 {
-            let held = limits.iter().any(|limit| limit.held);
-            off.add(server, &Limit { most: None, held });
-        }
-        off
     }
 
     pub(crate) fn held(mut self) -> Self {
-        for limits in self.0.values_mut() {
-            limits.retain(|limit| limit.held);
-        }
-        self.0.retain(|_, limits| !limits.is_empty());
+        self.0.retain(|_, held| *held);
         self
     }
 
-    pub(crate) fn record(&mut self, server: &Identity, most: Option<ToolChoice>) {
-        self.add(server, &Limit { most, held: false });
+    pub(crate) fn record(&mut self, server: &Identity) {
+        self.add(server, false);
     }
 
     pub(crate) fn spread(&mut self, servers: &Servers) {
         let mut open: Vec<Identity> = self.0.keys().cloned().collect();
         while let Some(from) = open.pop() {
-            let limits = self.0[&from].clone();
             for name in servers.matching(&from) {
                 let server = servers.identity(name);
-                let mut more = false;
-                for limit in &limits {
-                    more |= self.add(&server, limit);
+                if self.add(&server, self.0[&from]) {
+                    open.push(server);
                 }
-                open.extend(more.then_some(server));
             }
         }
     }
 
     pub(crate) fn hold(&mut self, servers: Option<&[Identity]>) {
-        for (known, limits) in &mut self.0 {
+        for (known, held) in &mut self.0 {
             let replaced = |servers: &[Identity]| servers.iter().any(|server| known.may_be(server));
             if servers.is_none_or(replaced) {
-                limits.iter_mut().for_each(|limit| limit.held = true);
+                *held = true;
             }
         }
     }
 
+    pub(super) fn remember_removed(&mut self, id: &str) {
+        self.record(&Identity {
+            id: Some(id.to_owned()),
+            ..Identity::default()
+        });
+    }
+
+    pub(super) fn restore(&mut self, here: &Servers, switches: &mut BTreeMap<String, bool>) {
+        self.0.retain(|known, held| {
+            if !*held
+                && known.name.is_none()
+                && known.definition.is_none()
+                && let Some(names) = known.id.as_ref().and_then(|id| here.with_id.get(id))
+            {
+                switches.extend(names.iter().map(|name| (name.clone(), false)));
+                return false;
+            }
+            true
+        });
+    }
+
+    pub(crate) fn hold_missed(&mut self, switches: &BTreeMap<String, bool>, here: &Servers) {
+        for (known, held) in &mut self.0 {
+            let name = known.name.as_ref();
+            *held |= name
+                .filter(|name| switches.get(*name) == Some(&false))
+                .is_some_and(|name| {
+                    let server = here.identity(name);
+                    server.definition.is_none() || server.id != known.id
+                });
+        }
+    }
+
     pub(crate) fn lift(&mut self, server: &Identity) {
-        for (mut known, limits) in std::mem::take(&mut self.0) {
+        for (mut known, held) in std::mem::take(&mut self.0) {
             if known.is_surely(server) {
                 continue;
             }
@@ -187,23 +195,14 @@ impl Ceilings {
                 .name
                 .take_if(|name| server.name.as_ref() == Some(name));
             if known != Identity::default() {
-                self.extend(Self([(known, limits)].into()));
+                self.add(&known, held);
             }
         }
     }
 
-    pub(crate) fn allow(&self, server: &Identity, given: &ToolChoice, by_set: bool) -> bool {
-        let known = self.0.iter().filter(|(known, _)| known.may_be(server));
-        let limits = known.flat_map(|(_, limits)| limits);
-        let mut limits = limits.filter(|limit| limit.held || !by_set);
-        limits.all(|limit| {
-            let most = limit.most.as_ref();
-            most.is_some_and(|most| given.is_within(most))
-        })
-    }
-
-    pub(crate) fn holds(&self, server: &Identity) -> bool {
-        let mut known = self.0.iter();
-        known.any(|(known, limits)| known.may_be(server) && limits.iter().any(|limit| limit.held))
+    pub(crate) fn blocks(&self, server: &Identity, by_set: bool) -> bool {
+        self.0
+            .iter()
+            .any(|(known, held)| (*held || !by_set) && known.may_be(server))
     }
 }

@@ -66,19 +66,6 @@ pub(crate) fn terminate(pid: u32) {
     signal_tree(pid, rustix::process::Signal::TERM);
 }
 
-#[cfg(unix)]
-pub(crate) fn kill_rest(pid: u32) {
-    if let Some(pid) = i32::try_from(pid)
-        .ok()
-        .and_then(rustix::process::Pid::from_raw)
-    {
-        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
-    }
-}
-
-#[cfg(windows)]
-pub(crate) fn kill_rest(_pid: u32) {}
-
 #[cfg(windows)]
 pub(crate) fn terminate(pid: u32) {
     windows::terminate(pid);
@@ -174,31 +161,6 @@ impl Drop for Running {
             kill(pid);
         }
     }
-}
-
-#[cfg(unix)]
-pub(crate) fn program(name: &str) -> std::path::PathBuf {
-    name.into()
-}
-
-#[cfg(windows)]
-pub(crate) fn program(name: &str) -> std::path::PathBuf {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let endings = std::env::var("PATHEXT").unwrap_or_else(|_| ".EXE;.CMD;.BAT".to_owned());
-    let given = Path::new(name);
-    if given.extension().is_some() {
-        return given.into();
-    }
-    let bare = given.components().count() == 1;
-    let dirs = std::env::split_paths(&path).filter(|dir| bare && dir.is_absolute());
-    dirs.map(|dir| dir.join(name))
-        .chain((!bare).then(|| given.to_owned()))
-        .flat_map(|base| {
-            let named = |ending: &str| base.with_extension(ending.trim_start_matches('.'));
-            endings.split(';').map(named).collect::<Vec<_>>()
-        })
-        .find(|candidate| candidate.is_file())
-        .unwrap_or_else(|| given.to_owned())
 }
 
 #[cfg(windows)]

@@ -487,6 +487,7 @@ fn a_store_of_another_form_or_a_damaged_one_is_refused_unchanged_with_its_folder
     for form in [
         "PRAGMA user_version = 0",
         "PRAGMA user_version = 2",
+        "PRAGMA user_version = 3",
         "PRAGMA user_version = 99",
         "DROP TABLE agent_unreverted",
         "ALTER TABLE agent_profile DROP COLUMN noticed",

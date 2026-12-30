@@ -21,7 +21,6 @@ pub fn capabilities(repeated: &mut Repeated) {
             json!({ "set": set, "entry": entry, "on": on }),
         )
     };
-    apply(&mut w, switch(json!({ "Code": server }), true)).unwrap();
     let new_cli = |id: &CliId, name: &str| {
         let cli = json!({ "name": name, "command": name, "description": "", "id": id });
         change("NewCli", cli)
@@ -69,13 +68,6 @@ pub fn capabilities(repeated: &mut Repeated) {
         }),
         same("the same skill of a set on and off", |at| {
             switch(json!({ "Page": skill }), at.is_multiple_of(2))
-        }),
-        same("the same tools of a set", |at| {
-            let tools = one_of(at, ["read_only", "all"]);
-            change(
-                "SetTools",
-                json!({ "set": set, "server": server, "tools": tools }),
-            )
         }),
         same("the same default set", |at| {
             change(

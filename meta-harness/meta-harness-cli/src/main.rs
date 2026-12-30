@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use meta_harness_core::{
-    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, relay, remote, t3_version,
+    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote, t3_version,
 };
 use meta_harness_launcher::LAUNCH;
 
@@ -125,7 +125,6 @@ fn main() -> ExitCode {
         unsafe { std::env::set_var(name, value) }
     }
     match &args[..] {
-        [relay::COMMAND, rest @ ..] => relay_tools(rest),
         [device_call::COMMAND, thread] => device_call::run(thread),
         [LAUNCH, _, rest @ ..] => {
             if let Ok((Some(folder), _)) = launch_options(rest) {
@@ -145,19 +144,6 @@ fn main() -> ExitCode {
             ExitCode::from(error.code)
         }
     }
-}
-
-fn relay_tools(args: &[&str]) -> ! {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("the runtime starts");
-    let (agent, out) = (tokio::io::stdin(), tokio::io::stdout());
-    let ended = runtime.block_on(relay::run(args, agent, out, stopped()));
-    if let Err(error) = &ended {
-        eprintln!("meta: {error}");
-    }
-    std::process::exit(i32::from(ended.is_err()))
 }
 
 async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
@@ -380,7 +366,7 @@ fn service_config(home: PathBuf) -> Result<ServiceConfig, String> {
         home,
         t3: pinned_t3()?,
         liq: install::lasting_liq(&program),
-        relay: program,
+        meta: program,
         acp_agents: Vec::new(),
     })
 }
