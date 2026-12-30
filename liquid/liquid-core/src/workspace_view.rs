@@ -172,12 +172,14 @@ impl<S: Store> Workspace<S> {
             .view(view)
             .filter(|shown| shown.kind == BlockKind::App)
             .map(|shown| shown.block.clone());
+        let previous = model::string(doc, &entry, TITLE);
         doc.put(&entry, TITLE, title)?;
         order.set_title(view, title);
         let mut written = Written::views(page);
         if let Some(table) = table
-            && (self.table_name(&table)?.as_deref() == Some("")
-                || self.last_named_from(view, page, &table)?)
+            && let Some(name) = self.table_name(&table)?
+            && (name.is_empty()
+                || previous == Some(name) && self.last_named_from(view, page, &table)?)
         {
             let named = self.write_table_field(&table, NAME, title)?;
             written.touched.extend(named.touched);

@@ -1,5 +1,6 @@
 use liquid_core::{
-    Cell, FieldKind, FieldTotal, Filter, Match, Mutation, RowQuery, Sort, Template, Total, Value,
+    Cell, FieldKind, FieldTotal, Filter, Match, MemoryStore, Mutation, RowQuery, Sort, Template,
+    Total, Value,
 };
 use serde_json::json;
 
@@ -24,6 +25,36 @@ fn a_new_table_takes_the_whole_title_typed_into_its_view_and_later_keeps_its_nam
     row(&mut workspace, &table);
     for title in ["Oa", "Oak", "Oaks"] {
         assert_eq!(named(&mut workspace, title), "Oak", "{title}");
+    }
+}
+
+#[test]
+fn a_table_renamed_by_hand_here_or_on_a_second_device_no_longer_follows_its_view() {
+    for second_device in [false, true] {
+        let (mut here, _, page) = private_page("Trips");
+        let (table, view) = table(&mut here, &page, "");
+        let titled = |title: &str| Mutation::RenameView {
+            page: page.clone(),
+            view: view.clone(),
+            title: title.into(),
+        };
+        let forest = Mutation::RenameDatabase {
+            block: table.clone(),
+            name: "Forest".into(),
+        };
+        apply(&mut here, titled("Oak")).unwrap();
+        if second_device {
+            let store = here.replace_store(MemoryStore::default());
+            let mut there = Workspace::open(store.clone()).unwrap();
+            here.replace_store(store);
+            apply(&mut there, forest).unwrap();
+            receive(&mut here, &mut there, &liquid_core::Document::Workspace);
+        } else {
+            apply(&mut here, forest).unwrap();
+        }
+        apply(&mut here, titled("Oaks")).unwrap();
+        let name = here.database(&table).unwrap().unwrap().name;
+        assert_eq!(name, "Forest", "second device: {second_device}");
     }
 }
 
