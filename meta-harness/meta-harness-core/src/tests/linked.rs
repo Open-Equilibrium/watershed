@@ -71,6 +71,10 @@ pub(super) async fn parent(
 }
 
 fn open(thread: &Thread, through: Option<&str>) -> LinkedThreadFrames {
+    open_keeping(LIMITS.bytes, thread, through)
+}
+
+fn open_keeping(bytes: usize, thread: &Thread, through: Option<&str>) -> LinkedThreadFrames {
     thread
         .linked_thread_within(
             "studio",
@@ -78,6 +82,7 @@ fn open(thread: &Thread, through: Option<&str>) -> LinkedThreadFrames {
             through.map(str::to_owned),
             Limits {
                 retry: Duration::from_millis(50),
+                bytes,
                 ..LIMITS
             },
         )
@@ -712,14 +717,15 @@ async fn a_viewer_that_does_not_read_is_kept_little_for_and_then_shows_the_curre
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_with_more_than_fits_that_must_stay_ends_the_read_and_says_so() {
+    const KEPT: usize = MIB / 4;
     let one = vec![event(
         6,
         "turn-item.updated",
-        said("huge", 9, &"x".repeat(9 * MIB)),
+        said("huge", 9, &"x".repeat(KEPT + 1)),
     )];
     let many = (0..9)
         .map(|at| {
-            let files = json!([{"path": "x".repeat(MIB)}]);
+            let files = json!([{"path": "x".repeat(KEPT / 8)}]);
             let checkpoint = json!({"id": format!("k{at}"), "runId": "r", "files": files});
             event(6 + at, "checkpoint.captured", checkpoint)
         })
@@ -730,7 +736,7 @@ async fn a_thread_with_more_than_fits_that_must_stay_ends_the_read_and_says_so()
                 .then(|| vec![chunk(id, vec![window(5, vec![said("a", 1, "Hi")], None)])])
         })
         .await;
-        let mut frames = open(&thread, None);
+        let mut frames = open_keeping(KEPT, &thread, None);
         view(&mut frames).await;
         let request = fake.request_id(LINKED);
         for update in updates {
@@ -745,7 +751,7 @@ async fn a_thread_with_more_than_fits_that_must_stay_ends_the_read_and_says_so()
         fake.interrupted(&request).await;
         assert!(thread.linked_thread_earlier("studio", "there").is_ok());
 
-        let mut again = open(&thread, None);
+        let mut again = open_keeping(KEPT, &thread, None);
         let ended = [
             LinkedThreadFrame::Earlier(EarlierTurns::Full),
             LinkedThreadFrame::Failure(Some(failure)),
