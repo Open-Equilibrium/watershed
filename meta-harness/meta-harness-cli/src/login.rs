@@ -7,6 +7,8 @@ use crate::ignore_missing;
 
 pub const LABEL: &str = "io.github.open-equilibrium.meta-harness";
 const UNIT: &str = "meta-harness.service";
+const ENABLE_UNIT: [&str; 3] = ["--user", "enable", UNIT];
+const SHELL_EXEC: &str = r#":/bin/sh -c 'exec "$0" "$@"' "#;
 const TASK: &str = "Meta-Harness";
 const SETTLE_TRIES: u32 = 120;
 #[cfg(not(test))]
@@ -181,7 +183,7 @@ impl Manager {
             home_of: unit_home,
             start: vec![
                 step("systemctl", &["--user", "daemon-reload"], true),
-                step("systemctl", &["--user", "enable", UNIT], true),
+                step("systemctl", &ENABLE_UNIT, true),
                 step("systemctl", &["--user", "restart", UNIT], true),
             ],
             stop: vec![step(
@@ -354,7 +356,11 @@ impl Manager {
         let existing = task_at(&plan.program, self.task_launcher()?)?;
         let first = usize::from(self.task.is_some() && !existing);
         let start = &self.start[first..];
-        std::fs::create_dir_all(&plan.home)
+        let mut data = std::fs::DirBuilder::new();
+        #[cfg(target_os = "linux")]
+        std::os::unix::fs::DirBuilderExt::mode(&mut data, 0o700);
+        data.recursive(true)
+            .create(&plan.home)
             .map_err(|e| format!("Could not create {}: {e}", plan.home.display()))?;
         let folder = self.file.parent().expect("a service file has a folder");
         std::fs::create_dir_all(folder)
@@ -366,7 +372,15 @@ impl Manager {
             .map_err(|e| format!("Could not write {}: {e}", written.display()))?;
         let activated = activate();
         let untouched = activated.is_err();
-        let Err(mut error) = activated.and_then(|()| run_all(start, &mut run)) else {
+        let mut enabled = false;
+        let started = activated.and_then(|()| {
+            run_all(start, &mut |step| {
+                run(step)?;
+                enabled |= step.args == ENABLE_UNIT;
+                Ok(())
+            })
+        });
+        let Err(mut error) = started else {
             if let Some(next) = &self.next {
                 let _ = rename_durably(next, &self.file);
             }
@@ -375,6 +389,12 @@ impl Manager {
         if !untouched {
             if self.task.is_some() {
                 let _ = run(&self.stop[0]);
+            }
+            if enabled
+                && previous.is_none()
+                && let Err(failure) = run(&self.stop[0])
+            {
+                error = format!("{error}. {failure}");
             }
             if let Err(kept) = take_back() {
                 error = format!("{error}. {kept}");
@@ -794,7 +814,16 @@ fn unit_home(text: &str) -> Option<String> {
 fn unit_values(text: &str, name: &str) -> impl Iterator<Item = String> {
     text.lines().filter_map(move |line| {
         let assigned = line.trim().strip_prefix(name)?.trim_start();
-        let quoted = assigned.strip_prefix('=')?.trim_start().strip_prefix('"')?;
+        let value = assigned.strip_prefix('=')?.trim_start();
+        let value = if name == "ExecStart" {
+            value
+                .strip_prefix(SHELL_EXEC)
+                .or_else(|| value.strip_prefix(':'))
+                .unwrap_or(value)
+        } else {
+            value
+        };
+        let quoted = value.strip_prefix('"')?;
         let (mut value, mut chars) = (String::new(), quoted.chars());
         loop {
             match chars.next()? {
@@ -807,6 +836,14 @@ fn unit_values(text: &str, name: &str) -> impl Iterator<Item = String> {
 }
 
 fn unit_of(plan: &Plan) -> String {
+    let program = plan.program.to_string_lossy();
+    let prefix = if program.contains(['\\', '"', '\'']) {
+        SHELL_EXEC
+    } else if program.contains('$') {
+        ":"
+    } else {
+        ""
+    };
     let log = plan.log().to_string_lossy().replace('%', "%%");
     format!(
         "[Unit]\n\
@@ -815,9 +852,9 @@ fn unit_of(plan: &Plan) -> String {
          StartLimitBurst=5\n\
          \n\
          [Service]\n\
-         Type=simple\n\
+         Type=exec\n\
          WorkingDirectory=%h\n\
-         ExecStart={} {LAUNCH}\n\
+         ExecStart={prefix}{} {LAUNCH}\n\
          {}\
          KillMode=mixed\n\
          Restart=always\n\
@@ -827,7 +864,7 @@ fn unit_of(plan: &Plan) -> String {
          \n\
          [Install]\n\
          WantedBy=default.target\n",
-        systemd_value(&plan.program.to_string_lossy()),
+        systemd_value(&program),
         plan.environment
             .iter()
             .map(|(name, value)| format!(

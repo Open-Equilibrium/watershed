@@ -105,13 +105,53 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     assert!(systemd.recorded_home().is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn systemd_keeps_paths_literal_and_the_installation_recognizes_its_launcher() {
+    let path = r#"/Ö $bin ${HOME} $$ %h 'x' "y" \bin"#;
+    let quoted = r#"/Ö $bin ${HOME} $$ %%h 'x' \"y\" \\bin"#;
+    let plan = Plan::new(path.into(), path.into(), |_| Some(path.to_owned())).unwrap();
+    let unit = unit_of(&plan);
+    assert!(unit.contains(&format!(
+        r#"ExecStart=:/bin/sh -c 'exec "$0" "$@"' "{quoted}" launch"#
+    )));
+    for name in [
+        "PATH",
+        "META_HARNESS_HOME",
+        "CODEX_HOME",
+        "CLAUDE_CONFIG_DIR",
+    ] {
+        assert!(unit.contains(&format!(r#"Environment="{name}={quoted}""#)));
+    }
+    for stream in ["Output", "Error"] {
+        let log = path.replace('%', "%%");
+        assert!(unit.contains(&format!("Standard{stream}=append:{log}/service.log")));
+    }
+    assert_eq!(unit_home(&unit).as_deref(), Some(path));
+    assert_eq!(service_program(&unit).as_deref(), Some(path));
+    let old = r#"ExecStart="/opt/${HOME} $$ %%h/meta" launch"#;
+    assert_eq!(
+        service_program(old).as_deref(),
+        Some("/opt/${HOME} $$ %h/meta")
+    );
+}
+
 #[test]
 fn each_login_service_starts_the_installed_program_with_its_data_folder() {
     let dir = Dir::new();
     let plan = plan(&dir, "data");
     let program = dir.join("A & B/$bin/meta").display().to_string();
-    let unit = format!("\nExecStart=\"{}\" launch\n", program.replace('\\', "\\\\"));
-    assert!(unit_of(&plan).contains(&unit), "{}", unit_of(&plan));
+    for (path, prefix) in [("/opt/100% ready/meta", ""), ("/A & B/${BIN} $$/meta", ":")] {
+        let linux = Plan::new(path.into(), plan.home.clone(), |_| None).unwrap();
+        let unit = unit_of(&linux);
+        let escaped = path.replace('%', "%%");
+        assert!(
+            unit.contains(&format!(r#"ExecStart={prefix}"{escaped}" launch"#)),
+            "{unit}"
+        );
+        assert!(unit.contains("\nType=exec\n"));
+        assert_eq!(service_program(&unit).as_deref(), Some(path));
+    }
     let program = program.replace('&', "&amp;");
     let arguments = format!(
         "<key>ProgramArguments</key>\n  <array>\n    <string>{program}</string>\n    \
@@ -167,6 +207,35 @@ fn a_launch_agent_is_bootstrapped_only_once_launchd_has_released_the_old_job() {
     let (stuck, ran) = attempt(&fresh, &plan(&dir, "data"), |_| Ok(()));
     assert!(stuck.unwrap_err().contains("has not stopped"));
     assert!(ran.iter().all(|command| !command.contains("bootstrap")));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_data_folder_is_private_before_the_first_start_and_a_failed_start_undoes_enable() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Dir::new();
+    let manager = Manager::systemd(&dir.join("config"));
+    let plan = plan(&dir, "data");
+    let mut enabled = false;
+    let result = manager.install(&plan, |step| {
+        match step.args[1].as_str() {
+            "enable" => enabled = true,
+            "restart" => {
+                let mode = plan.home.metadata().unwrap().permissions().mode();
+                assert_eq!(mode & 0o777, 0o700);
+                assert!(enabled);
+                return Err("start failed".to_owned());
+            }
+            "disable" => {
+                assert!(manager.file.exists());
+                enabled = false;
+            }
+            _ => {}
+        }
+        Ok(())
+    });
+    assert!(result.unwrap_err().contains("start failed"));
+    assert!(!enabled && !manager.file.exists());
 }
 
 #[test]
