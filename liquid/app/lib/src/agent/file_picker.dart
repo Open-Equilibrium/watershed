@@ -85,7 +85,7 @@ class _FilePickerState() extends State<FilePicker> with OwnsText {
       fieldKey: const Key('file picker'),
       hint: 'Search files…',
       width: 560,
-      choices: _choices,
+      choices: () => _choices,
       onChanged: _search,
       onClose: widget.onClose,
       children: [

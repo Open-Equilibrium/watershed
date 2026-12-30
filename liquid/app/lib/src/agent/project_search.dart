@@ -75,19 +75,17 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     });
   }
 
-  Picker _choices(
-    List<ContentMatch> matches,
-    Map<int, MenuEntry> before,
-  ) => Picker(
-    count: matches.length,
-    chosen: _chosen,
-    onChoose: (index) => setState(() => _chosen = index),
-    onTake: (index) =>
-        widget.onOpen(matches[index].path, matches[index].line.toInt()),
-    before: before,
-    field: _text,
-    onEscape: widget.onClose,
-  );
+  Picker _choices(List<ContentMatch> matches, Map<int, MenuEntry> before) =>
+      Picker(
+        count: matches.length,
+        chosen: _chosen,
+        onChoose: (index) => setState(() => _chosen = index),
+        onTake: (index) =>
+            widget.onOpen(matches[index].path, matches[index].line.toInt()),
+        before: before,
+        field: _text,
+        onEscape: widget.onClose,
+      );
 
   TextSpan _line(BuildContext context, ContentMatch match) {
     final ws = context.ws;
@@ -178,7 +176,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
         before[index] = MenuHeading(match.path);
       }
     }
-    final choices = _choices(matches, before);
+    Picker choices() => _choices(matches, before);
     return SearchPanel(
       panelKey: const Key('project search'),
       hint: 'Search project contents…',
@@ -191,7 +189,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
         _status(context),
         if (matches.isNotEmpty)
           Flexible(
-            child: choices.menu((index, take) {
+            child: choices().menu((index, take) {
               final match = matches[index];
               return .custom(
                 child: Text.rich(
@@ -218,7 +216,7 @@ class const SearchPanel({
   final Key? fieldKey,
   required final String hint,
   required final double width,
-  required final Picker choices,
+  required final ValueGetter<Picker> choices,
   required final ValueChanged<String> onChanged,
   required final VoidCallback onClose,
   final List<Widget> options = const [],
@@ -233,7 +231,7 @@ class const SearchPanel({
       child: Padding(
         padding: const .only(top: 96),
         child: Focus(
-          onKeyEvent: (node, event) => choices.key(event),
+          onKeyEvent: (node, event) => choices().key(event),
           child: FloatingPanel(
             key: panelKey,
             width: width,
@@ -259,7 +257,7 @@ class const SearchPanel({
                         Expanded(
                           child: TextField(
                             key: fieldKey,
-                            controller: choices.field,
+                            controller: choices().field,
                             autofocus: true,
                             onChanged: onChanged,
                             style: TextStyle(
