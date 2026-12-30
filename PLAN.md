@@ -88,7 +88,6 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### Liquid agent surface — early slice
 
-- **Full Access only (approved 2026-12-26, [mockup](docs/design/mockups/liquid-agent-host-isolation.html)).** Remove the mode selectors, tell the operator once to isolate the agent host, say in Assign who can provide text to the agent, and leave threads with restricted access unchanged and blocked in Liquid.
 - **MCP credentials (approved 2026-12-26).** Only T3's secret tool takes and keeps them; `meta config mcp set-env` and `set-header` stop storing values.
 - **Tide (approved 2026-12-15).** A first conversation that sets up the app, a memory, a name the person can change, Ask Tide beside the Page (⌘L), in object menus and on a selection, and the icon “Phase”. Draw it anew first; whether it opens as a panel or a tab is open.
 - **Harness manager (approved 2026-12-16, ADR-0360).** An agent that changes other agents' configuration, except what applies to itself or widens a capability. Security review first.
