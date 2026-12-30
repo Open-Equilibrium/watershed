@@ -75,7 +75,7 @@ class _LookRowsState() extends State<LookRows> {
       text,
       reset: look.picks.containsKey(font)
           ? SettingResetIcon(
-              label: 'Reset ${title.toLowerCase()} to default',
+              label: text.resetLabel,
               onPressed: () => onChanged(look.withPick(font, null)),
             )
           : null,
@@ -131,7 +131,7 @@ class _LookRowsState() extends State<LookRows> {
         reset: look.contrast == contrastDefault
             ? null
             : SettingResetIcon(
-                label: 'Reset contrast to default',
+                label: contrastText.resetLabel,
                 onPressed: () =>
                     onChanged(look.copyWith(contrast: contrastDefault)),
               ),
@@ -140,21 +140,13 @@ class _LookRowsState() extends State<LookRows> {
           onChanged: (contrast) => onChanged(look.copyWith(contrast: contrast)),
         ),
       ),
-      SettingRow.text(
+      choiceSetting<ChatWidth>(
         chatWidthText,
-        reset: look.chatWidth == .comfortable
-            ? null
-            : SettingResetIcon(
-                label: 'Reset chat width to default',
-                onPressed: () =>
-                    onChanged(look.copyWith(chatWidth: .comfortable)),
-              ),
-        control: Segments(
-          dense: true,
-          options: [for (final width in ChatWidth.values) (width, width.label)],
-          selected: look.chatWidth,
-          onSelect: (width) => onChanged(look.copyWith(chatWidth: width)),
-        ),
+        value: look.chatWidth,
+        defaultValue: .comfortable,
+        options: [for (final width in ChatWidth.values) (width, width.label)],
+        onChanged: (width) => onChanged(look.copyWith(chatWidth: width)),
+        inline: true,
       ),
       const SettingsSectionTitle('Typography'),
       SettingRow.text(
@@ -162,7 +154,7 @@ class _LookRowsState() extends State<LookRows> {
         reset: look.interfaceFont.isEmpty
             ? null
             : SettingResetIcon(
-                label: 'Reset interface font to default',
+                label: interfaceFontText.resetLabel,
                 onPressed: () => onChanged(look.copyWith(interfaceFont: '')),
               ),
         control: _FamilyField(
@@ -186,7 +178,6 @@ class _LookRowsState() extends State<LookRows> {
         separateFontsText,
         key: const Key('separate fonts'),
         value: look.separateFonts,
-        resetLabel: 'Reset separate fonts to default',
         defaultValue: false,
         onChanged: (on) => onChanged(look.copyWith(separateFonts: on)),
       ),

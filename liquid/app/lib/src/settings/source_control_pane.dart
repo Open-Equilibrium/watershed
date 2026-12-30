@@ -27,31 +27,20 @@ class const SourceControlPane({
       crossAxisAlignment: .start,
       children: [
         const SettingsSectionTitle('Commits & pull requests'),
-        SettingRow(
-          title: 'Commit and pull request writing',
-          description: _writingDescription(settings.writingMode),
-          reset: settings.writingMode == .repoConventions
-              ? null
-              : SettingResetIcon(
-                  label: 'Reset commit and pull request writing to default',
-                  onPressed: () => save(
-                    const BridgeHostSettingsPatch(
-                      writingMode: .repoConventions,
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-          below: Segments<WritingMode>(
-            options: const [
-              (.repoConventions, 'Repository conventions'),
-              (.conventionalCommits, 'Conventional Commits'),
-              (.custom, 'Custom instructions'),
-            ],
-            selected: settings.writingMode,
-            dense: true,
-            onSelect: (mode) => save(
-              BridgeHostSettingsPatch(writingMode: mode, settleAfterOff: false),
-            ),
+        choiceSetting<WritingMode>(
+          SettingText(
+            'Commit and pull request writing',
+            _writingDescription(settings.writingMode),
+          ),
+          value: settings.writingMode,
+          defaultValue: .repoConventions,
+          options: const [
+            (.repoConventions, 'Repository conventions'),
+            (.conventionalCommits, 'Conventional Commits'),
+            (.custom, 'Custom instructions'),
+          ],
+          onChanged: (mode) => save(
+            BridgeHostSettingsPatch(writingMode: mode, settleAfterOff: false),
           ),
         ),
         if (settings.writingMode == .custom)
@@ -93,35 +82,18 @@ class const SourceControlPane({
         ),
         WriterModelRow(host: host),
         const SettingsSectionTitle('Merging'),
-        SettingRow.text(
+        choiceSetting<DefaultMergeMethod>(
           defaultMergeMethodText,
-          reset: settings.mergeMethod == .lastSelected
-              ? null
-              : SettingResetIcon(
-                  label: 'Reset default merge method to default',
-                  onPressed: () => save(
-                    const BridgeHostSettingsPatch(
-                      settleAfterOff: false,
-                      mergeMethod: .lastSelected,
-                    ),
-                  ),
-                ),
-          below: Segments<DefaultMergeMethod>(
-            options: _mergeMethods,
-            selected: settings.mergeMethod,
-            dense: true,
-            onSelect: (method) => save(
-              BridgeHostSettingsPatch(
-                settleAfterOff: false,
-                mergeMethod: method,
-              ),
-            ),
+          value: settings.mergeMethod,
+          defaultValue: .lastSelected,
+          options: _mergeMethods,
+          onChanged: (method) => save(
+            BridgeHostSettingsPatch(settleAfterOff: false, mergeMethod: method),
           ),
         ),
         switchSetting(
           removeAgentCreditsText,
           key: const Key('remove-agent-credits'),
-          resetLabel: 'Reset remove agent credits when merging to default',
           defaultValue: false,
           value: settings.removeAgentCredits,
           onChanged: (on) => save(

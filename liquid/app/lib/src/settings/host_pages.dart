@@ -42,7 +42,6 @@ class const ThreadsPane({
           switchSetting(
             cloneIntoHostFoldersText,
             key: const Key('clone-into-host-folders'),
-            resetLabel: 'Reset clone into host folders to default',
             defaultValue: false,
             value: settings.ghqCloneLayout,
             onChanged: (on) => save(
@@ -163,7 +162,6 @@ class const ThreadsPane({
           switchSetting(
             suggestNextPromptText,
             key: const Key('suggest-prompts'),
-            resetLabel: 'Reset suggest next prompt to default',
             defaultValue: true,
             value: settings.suggestPrompts,
             onChanged: (on) => save(
@@ -177,7 +175,6 @@ class const ThreadsPane({
           switchSetting(
             continueAfterRestartsText,
             key: const Key('continue-after-restarts'),
-            resetLabel: 'Reset continue threads after restarts to default',
             defaultValue: true,
             value: settings.continueAfterRestarts,
             onChanged: (on) => save(
@@ -190,7 +187,6 @@ class const ThreadsPane({
           switchSetting(
             keepAwakeText,
             key: const Key('keep-awake'),
-            resetLabel: 'Reset keep awake while agents work to default',
             defaultValue: true,
             value: settings.keepAwake,
             onChanged: (on) => save(
@@ -205,7 +201,6 @@ class const ThreadsPane({
                 fieldKey: const Key('thread-title-instructions'),
                 value: settings.threadTitleInstructions,
                 hint: 'Keep titles to a few words. Lead with the main subject.',
-                resetLabel: 'Reset thread title instructions to default',
                 multiline: true,
                 onCommit: (value) => save(
                   BridgeHostSettingsPatch(

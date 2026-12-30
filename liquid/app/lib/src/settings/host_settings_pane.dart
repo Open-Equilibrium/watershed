@@ -169,6 +169,7 @@ class const SettingsPane({
 
 class const SettingText(final String title, final String _description) {
   String get description => shownKeys(_description);
+  String get resetLabel => 'Reset ${title.toLowerCase()} to default';
 }
 
 class const SettingsFocus({
@@ -273,6 +274,34 @@ class const SettingResetIcon({
   );
 }
 
+SettingRow choiceSetting<T>(
+  SettingText text, {
+  required T value,
+  required T defaultValue,
+  required List<(T, String)> options,
+  required ValueChanged<T> onChanged,
+  String? resetLabel,
+  bool inline = false,
+}) {
+  final control = Segments<T>(
+    dense: true,
+    options: options,
+    selected: value,
+    onSelect: onChanged,
+  );
+  return .text(
+    text,
+    reset: value == defaultValue
+        ? null
+        : SettingResetIcon(
+            label: resetLabel ?? text.resetLabel,
+            onPressed: () => onChanged(defaultValue),
+          ),
+    control: inline ? control : null,
+    below: inline ? null : control,
+  );
+}
+
 SettingRow switchSetting(
   SettingText text, {
   Key? key,
@@ -285,7 +314,7 @@ SettingRow switchSetting(
   control: SettingSwitch(
     key: key,
     value: value,
-    resetLabel: resetLabel,
+    resetLabel: resetLabel ?? text.resetLabel,
     resetTo: value == defaultValue ? null : defaultValue,
     onChanged: onChanged,
   ),
@@ -296,15 +325,15 @@ SettingRow textSetting(
   required Key fieldKey,
   required String value,
   required String hint,
-  required String resetLabel,
   required ValueChanged<String> onCommit,
+  String? resetLabel,
   String defaultValue = '',
   bool multiline = false,
 }) {
   final reset = value == defaultValue
       ? null
       : SettingResetIcon(
-          label: resetLabel,
+          label: resetLabel ?? text.resetLabel,
           onPressed: () => onCommit(defaultValue),
         );
   final field = CommitTextField(

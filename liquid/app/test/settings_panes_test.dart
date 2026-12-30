@@ -96,6 +96,11 @@ void main() {
     await tap(tester, find.byKey(const Key('review-guides')));
     expect(host.hostSettingsValue.reviewGuides, isTrue);
     expect(saves, 1);
+    await tabTo(tester, find.widgetWithText(InkWell, 'Merge').first);
+    await key(tester, .tab);
+    await key(tester, .enter);
+    expect(host.hostSettingsValue.mergeMethod, DefaultMergeMethod.squash);
+    await tap(tester, find.byTooltip('Reset default merge method to default'));
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.byKey(const Key('remove-agent-credits')));
     final seconds = find.byKey(const Key('git-fetch-seconds'));
