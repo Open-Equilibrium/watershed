@@ -1,9 +1,10 @@
-use liquid_core::{ChartKind, DrawingStyle, LineStyle, Pen};
+use liquid_core::{
+    ChartKind, Conversation, ConversationThread, DrawingStyle, LineSetup, LineStyle, Pen,
+};
 
 use super::space::{Space, mutation, query};
-use crate::api::calculation::{BridgeLineSetup, BridgeValueKind};
+use crate::api::calculation::BridgeValueKind;
 use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
-use crate::api::conversation::{BridgeConversation, BridgeConversationThread};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::drawing::{
     BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeElement,
@@ -199,7 +200,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
         let asked = query!(Calculation, page = page, block = &block);
         space.find(asked).lines
     };
-    let setup = |label: &str, formula: &str, style| BridgeLineSetup {
+    let setup = |label: &str, formula: &str, style| LineSetup {
         label: label.into(),
         formula: formula.into(),
         style,
@@ -387,13 +388,13 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
             .find(query!(Conversation, page = page, block = &block))
             .conversation
     };
-    let empty = BridgeConversation {
+    let empty = Conversation {
         thread: None,
         height: None,
     };
     assert_eq!(read(), Some(empty));
 
-    let chosen = BridgeConversationThread {
+    let chosen = ConversationThread {
         address: Some("studio.example:4000".into()),
         environment: "env-studio".into(),
         thread: "thread-1".into(),
@@ -422,8 +423,8 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
     for change in changes {
         space.apply(change).unwrap();
     }
-    let shown = BridgeConversation {
-        thread: Some(BridgeConversationThread {
+    let shown = Conversation {
+        thread: Some(ConversationThread {
             title: "Fix the login".into(),
             ..chosen
         }),

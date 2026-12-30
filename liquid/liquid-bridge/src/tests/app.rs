@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{AppRuntime, BlockId, Mutation};
+use liquid_core::{AppAction, AppRuntime, BlockId, Mutation};
 use serde_json::{Value, json};
 
 use super::access::{EDIT, every_kind, setup};
@@ -15,8 +15,8 @@ use crate::api::diff_lines::BridgeFileLines;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeGrant, BridgeTargetKind};
 use crate::api::workspace::{
-    BridgeApp, BridgeAppAction, BridgeAppConnection, BridgeDraftConnection, BridgeMutation,
-    BridgeResource, BridgeResourceKind,
+    BridgeApp, BridgeAppConnection, BridgeDraftConnection, BridgeMutation, BridgeResource,
+    BridgeResourceKind,
 };
 use crate::app_query;
 use crate::given::given;
@@ -236,7 +236,7 @@ fn an_app_lists_its_actions_and_connections_and_a_role_grants_one_action() {
         table: table.cloned(),
     };
     let shown = live.summary();
-    let action = BridgeAppAction {
+    let action = AppAction {
         name: "addHabit".into(),
         description: "Adds a habit".into(),
     };

@@ -1,5 +1,5 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{ChartKind, RowTurn};
+use liquid_core::{ChartKind, ChartPoint, DrawnAt, RowTurn};
 
 use super::database::{BridgeCell, BridgeFilter, BridgeGroupUnit, BridgeLinkedRow};
 
@@ -48,28 +48,16 @@ pub struct BridgeChartSetup {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct BridgeChartPoint {
-    pub label: String,
-    pub value: f64,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeChart {
     pub setup: BridgeChartSetup,
     pub source: Option<String>,
     pub problem: Option<String>,
     pub deleted: Option<String>,
-    pub points: Vec<BridgeChartPoint>,
+    pub points: Vec<ChartPoint>,
     pub axis: Option<BridgeChartAxis>,
     pub columns: Vec<super::source::BridgeColumn>,
     pub used_by: Vec<super::workspace::BridgeResource>,
-    pub drawn_at: Option<BridgeDrawnAt>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeDrawnAt {
-    pub days: i64,
-    pub last_change: i64,
+    pub drawn_at: Option<DrawnAt>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -92,5 +80,5 @@ pub struct BridgeMovedRow {
 pub struct BridgeChartMoves {
     pub rows: Vec<BridgeMovedRow>,
     pub more: i64,
-    pub drawn_at: Option<BridgeDrawnAt>,
+    pub drawn_at: Option<DrawnAt>,
 }

@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use liquid_core::HeldLink;
+use liquid_core::{HeldLink, LinkedAgentHost};
 use meta_harness_core::remote;
 
 use super::replica::LiquidWorkspace;
@@ -34,17 +34,9 @@ pub enum BridgeHostAccess {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLinkedHost {
-    pub id: String,
-    pub name: String,
-    pub address: String,
-    pub linked: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeKnownHosts {
     pub this_computer: Option<String>,
-    pub linked: Vec<BridgeLinkedHost>,
+    pub linked: Vec<LinkedAgentHost>,
 }
 
 pub(crate) struct Reported<'a> {

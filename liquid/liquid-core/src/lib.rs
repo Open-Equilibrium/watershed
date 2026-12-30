@@ -193,7 +193,7 @@ mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
-pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
+pub use agent_link::{ChosenPairing, HeldLink, LinkedAgentHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
 pub use template_automation::MissingPart;
 pub use template_preview::{PreviewTable, TemplatePreview};
@@ -301,7 +301,7 @@ pub use joined_query::{JoinedRow, JoinedRows};
 pub use local_model::{
     Answer, Ask, Example, LocalModel, ModelFailure, ModelInfo, ModelState, Progress, Question,
 };
-pub use loss::{FieldLoss, Loss, Lost};
+pub use loss::{FieldLoss, Loss, LostValue};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -402,8 +402,10 @@ pub use workspace_table::Dependent;
 
 pub mod shared_types {
     pub use crate::{
-        AddressKind, ChartKind, ChosenPairing, DrawingStyle, FieldKind, FillLimit, FolderKind,
-        ImportMisfit, LineStyle, MissingPart, OutsideState, Pen, RowTurn,
+        AddressKind, AppAction, ChartKind, ChartPoint, ChosenPairing, Conversation,
+        ConversationThread, DrawingStyle, DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit,
+        LineSetup, LineStyle, LinkedAgentHost, LostValue, MarkdownFile, MissingPart, OutsideState, Pen,
+        RowTurn, Tile,
     };
 }
 

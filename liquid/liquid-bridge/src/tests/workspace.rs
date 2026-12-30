@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use liquid_core::TextStyle;
+use liquid_core::{TextStyle, Tile};
 
 use super::opening::Memory;
 use super::space::{Space, mutation as change, query as asked};
@@ -9,7 +9,7 @@ use crate::api::replica::LiquidWorkspace;
 use crate::api::section::{BridgeMark, BridgeMarkKind, BridgeSectionEdit, BridgeSectionEditKind};
 use crate::api::workspace::{
     BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
-    BridgeTextStyle, BridgeTile, BridgeView, MAX_WINDOW,
+    BridgeTextStyle, BridgeView, MAX_WINDOW,
 };
 use crate::given::window;
 use crate::mirror::Mirror;
@@ -440,7 +440,7 @@ fn views_are_tiled_moved_copied_and_turned_into_other_kinds() {
     let (page, view) = (&space.page, &space.view);
     let board = space.make(change!(AddWhiteboardBlock, page = page, after = view));
     let board = board.view.unwrap();
-    let tile = BridgeTile {
+    let tile = Tile {
         column: 4,
         span: 8,
         rows: None,

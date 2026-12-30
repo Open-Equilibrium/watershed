@@ -8,9 +8,7 @@ import 'package:flutter/services.dart';
 import '../format.dart' show counted;
 import '../random_hex.dart';
 import '../rust/api/automation.dart';
-import '../rust/api/calculation.dart';
 import '../rust/api/chart.dart';
-import '../rust/api/conversation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
@@ -102,7 +100,7 @@ BridgeMutation mutation(
   BridgeCell? cell,
   BridgeCell? from,
   String? tab,
-  BridgeTile? tile,
+  Tile? tile,
   String? lastView,
   BridgeLayout layout = .table,
   List<BridgeTab> tabs = const [],
@@ -111,7 +109,7 @@ BridgeMutation mutation(
   DrawingStyle? drawingStyle,
   BridgeDrawingEdit? drawing,
   String? line,
-  BridgeLineSetup? lineSetup,
+  LineSetup? lineSetup,
   BridgeChartSetup? chart,
   String? automation,
   BridgeAutomationSetup? automationSetup,
@@ -127,7 +125,7 @@ BridgeMutation mutation(
   String? source,
   String? table,
   String? prefix,
-  BridgeConversationThread? conversation,
+  ConversationThread? conversation,
   int? height,
   List<String> tables = const [],
   String? column,

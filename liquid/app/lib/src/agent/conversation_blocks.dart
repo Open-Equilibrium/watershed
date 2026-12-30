@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../diff/diff_settings.dart';
-import '../rust/api/conversation.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
@@ -67,15 +67,15 @@ class ConversationBlockSession._(
   super.list,
   super.done,
 ) extends ThreadBeside {
-  BridgeConversation? _record;
+  Conversation? _record;
   var _fresh = false;
   var _reads = 0;
   String? _followed;
 
-  BridgeConversation? get record => _record;
+  Conversation? get record => _record;
 
   @override
-  BridgeConversationThread? get conversation => _fresh ? null : _record?.thread;
+  ConversationThread? get conversation => _fresh ? null : _record?.thread;
 
   @override
   bool get loading => _record == null;
@@ -105,7 +105,7 @@ class ConversationBlockSession._(
       main.composerDrafts.moveKeys(drafts.key, chosen);
     }
     return _keep(
-      BridgeConversationThread(
+      ConversationThread(
         address: listed.address,
         environment: environment,
         thread: listed.thread.id,
@@ -119,11 +119,11 @@ class ConversationBlockSession._(
     sync();
   }
 
-  Future<void> _keep(BridgeConversationThread next) async {
+  Future<void> _keep(ConversationThread next) async {
     _fresh = false;
     _reads++;
     final known = _record?.thread == next;
-    _record = BridgeConversation(thread: next, height: _record?.height);
+    _record = Conversation(thread: next, height: _record?.height);
     sync();
     if (known) return;
     try {
@@ -157,7 +157,7 @@ class ConversationBlockSession._(
     if (thread.draft || environment == null) return Timer.run(sync);
     unawaited(
       _keep(
-        BridgeConversationThread(
+        ConversationThread(
           address: thread.address,
           environment: environment,
           thread: thread.key.thread,

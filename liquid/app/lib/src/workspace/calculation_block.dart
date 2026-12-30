@@ -93,7 +93,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
   Future<BridgeApplied> _write(BridgeMutation change) =>
       widget.views.write(change, [_block]);
 
-  PendingSetup<BridgeLineSetup> _pending(BridgeLine line) {
+  PendingSetup<LineSetup> _pending(BridgeLine line) {
     final (state, page, block, id) = (_state, _page, _block, line.id);
     return PendingSetup(
       state,
@@ -109,7 +109,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
     );
   }
 
-  Future<void> _set(String line, BridgeLineSetup setup) => widget.views.write(
+  Future<void> _set(String line, LineSetup setup) => widget.views.write(
     mutation(
       .setLine,
       page: _page,
@@ -134,7 +134,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
           page: _page,
           block: _block,
           after: lines.isEmpty ? null : lines.last.id,
-          lineSetup: const BridgeLineSetup(
+          lineSetup: const LineSetup(
             label: '',
             formula: '',
             style: .plain,
@@ -236,7 +236,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
   }
 }
 
-BridgeLineSetup _setupOf(BridgeLine line) => BridgeLineSetup(
+LineSetup _setupOf(BridgeLine line) => LineSetup(
   label: line.label,
   formula: line.formula,
   style: line.style,
@@ -246,7 +246,7 @@ class const _Line({
   super.key,
   required final BridgeLine line,
   required final Finishing finishing,
-  required final PendingSetup<BridgeLineSetup> pending,
+  required final PendingSetup<LineSetup> pending,
   required final bool editing,
   required final bool focusLabel,
   required final List<Suggestion> Function() known,
@@ -254,7 +254,7 @@ class const _Line({
   required final VoidCallback onEdit,
   required final VoidCallback onDone,
   required final VoidCallback onLabelled,
-  required final Future<void> Function(BridgeLineSetup setup) set,
+  required final Future<void> Function(LineSetup setup) set,
   required final VoidCallback onSettled,
   required final VoidCallback remove,
 }) extends StatefulWidget {
@@ -270,12 +270,12 @@ class _LineState() extends State<_Line> {
 
   BridgeLine get _line => widget.line;
 
-  BridgeLineSetup get _setup => widget.pending.value;
+  LineSetup get _setup => widget.pending.value;
 
   Future<void> _set({String? label, String? formula, LineStyle? style}) =>
       widget.pending
           .edit(
-            (now) => BridgeLineSetup(
+            (now) => LineSetup(
               label: label ?? now.label,
               formula: formula ?? now.formula,
               style: style ?? now.style,

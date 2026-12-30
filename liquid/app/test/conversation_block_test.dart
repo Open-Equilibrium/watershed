@@ -18,11 +18,11 @@ import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -40,12 +40,12 @@ import 'pasted_keys_kit.dart';
 import 'thread_browser_test.dart' show linkTo;
 import 'usage_kit.dart';
 
-BridgeConversationThread conversationAt(
+ConversationThread conversationAt(
   String thread,
   String title, {
   String? address,
   String environment = fakeEnvironment,
-}) => BridgeConversationThread(
+}) => ConversationThread(
   address: address,
   environment: environment,
   thread: thread,
@@ -93,7 +93,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
         );
 
   Future<void> show(
-    List<BridgeConversationThread?> conversations, {
+    List<ConversationThread?> conversations, {
     bool connected = true,
     String? text,
     bool capabilities = false,
@@ -145,7 +145,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
 
   String blockAt(int index) => core.viewsOf(page)[index].block;
 
-  BridgeConversation conversationOn(int index) =>
+  Conversation conversationOn(int index) =>
       core.ask(.conversation, page: page, block: blockAt(index)).conversation!;
 
   List<BridgeMutationKind> get kinds => [

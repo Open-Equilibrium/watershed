@@ -4,7 +4,6 @@ mod capability;
 mod cells;
 mod chart;
 mod comment;
-mod conversation;
 pub(crate) mod database;
 mod drawing;
 mod git;

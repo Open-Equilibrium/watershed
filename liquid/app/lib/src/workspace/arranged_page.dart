@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -163,10 +164,10 @@ class _ArrangedPageState() extends State<ArrangedPage> {
 
   void _write(BridgeMutation change) => _views.write(change, const []).ignore();
 
-  BridgeTile? _tileOf(int column, int span, int? rows) =>
+  Tile? _tileOf(int column, int span, int? rows) =>
       column == 0 && span == gridColumns && rows == null
       ? null
-      : BridgeTile(column: column, span: span, rows: rows);
+      : Tile(column: column, span: span, rows: rows);
 
   void _setTile(TileSpec tile, int column, int span) {
     span = span.clamp(1, gridColumns);

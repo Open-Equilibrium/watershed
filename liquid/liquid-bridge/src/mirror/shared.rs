@@ -35,6 +35,7 @@ as_is! {
 }
 
 as_is! {
-    AddressKind, ChartKind, ChosenPairing, DrawingStyle, FieldKind, FillLimit, FolderKind,
-    ImportMisfit, LineStyle, MissingPart, OutsideState, Pen, RowTurn,
+    AddressKind, AppAction, ChartKind, ChartPoint, ChosenPairing, Conversation, ConversationThread,
+    DrawingStyle, DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle,
+    LinkedAgentHost, LostValue, MarkdownFile, MissingPart, OutsideState, Pen, RowTurn, Tile,
 }

@@ -13,9 +13,9 @@ import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
-import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
@@ -290,7 +290,7 @@ void main() {
       mutation(
         .addConversationBlock,
         page: pageIds['Plan'],
-        conversation: const BridgeConversationThread(
+        conversation: const ConversationThread(
           environment: fakeEnvironment,
           thread: 'thread-2',
           title: 'Add tests',

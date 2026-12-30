@@ -1,20 +1,16 @@
 use liquid_core::{
-    Chart, ChartAxis, ChartEdge, ChartMoves, ChartPoint, ChartProblem, ChartSetup, ChartSource,
-    ChartValue, DrawnAt, GroupUnit, Line, LineSetup, MovedCell, MovedRow, Value,
+    Chart, ChartAxis, ChartEdge, ChartMoves, ChartProblem, ChartSetup, ChartSource, ChartValue,
+    GroupUnit, Line, MovedCell, MovedRow, Value,
 };
 
 use super::database::linked;
-use super::{Mirror, mirrors, same_fields};
-use crate::api::calculation::{BridgeLine, BridgeLineSetup, BridgeValueKind};
+use super::{Mirror, mirrors};
+use crate::api::calculation::{BridgeLine, BridgeValueKind};
 use crate::api::chart::{
-    BridgeChart, BridgeChartAxis, BridgeChartEdge, BridgeChartMoves, BridgeChartPoint,
-    BridgeChartSetup, BridgeChartValue, BridgeDrawnAt, BridgeMovedCell, BridgeMovedRow,
+    BridgeChart, BridgeChartAxis, BridgeChartEdge, BridgeChartMoves, BridgeChartSetup,
+    BridgeChartValue, BridgeMovedCell, BridgeMovedRow,
 };
 use crate::given::given;
-
-same_fields! {
-    BridgeLineSetup = LineSetup { label, formula, style }
-}
 
 mirrors! {
     (chart: Chart) -> BridgeChart {
@@ -22,9 +18,7 @@ mirrors! {
         deleted: chart.problem.and_then(ChartProblem::deleted).map(Into::into),
         setup, source: chart.source_name, points, axis, columns, used_by, drawn_at,
     }
-    (at: DrawnAt) -> BridgeDrawnAt { days, last_change }
     (axis: ChartAxis) -> BridgeChartAxis { unit, steps, undated, cut, even }
-    (point: ChartPoint) -> BridgeChartPoint { label, value }
     (moves: ChartMoves) -> BridgeChartMoves { rows, more, drawn_at }
     (moved: MovedRow) -> BridgeMovedRow { row, turn, before, after, changes }
     (moved: MovedCell) -> BridgeMovedCell {

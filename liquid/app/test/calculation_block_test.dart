@@ -15,11 +15,11 @@ const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 void main() {
   final kit = CoreKit();
 
-  BridgeLineSetup setup(
+  LineSetup setup(
     String label,
     String formula, [
     LineStyle style = .plain,
-  ]) => BridgeLineSetup(label: label, formula: formula, style: style);
+  ]) => LineSetup(label: label, formula: formula, style: style);
 
   String blockOf(int index) => kit.views[index].block;
   List<BridgeLine> linesOf(int index) => kit.linesOf(blockOf(index));

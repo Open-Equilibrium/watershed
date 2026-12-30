@@ -19,8 +19,9 @@ PLAIN = {
         AccountCandidate.account AccountCandidate.name AccountOverride.account AccountOverride.name
         AccountProject.inherited AccountProject.repository AccountProject.root ArrivedChoice.id
         ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
-        BrokenAccount.account ContentMatch.path FileContents.path FileEntry.path FileShell.folder
-        GitHubAccountHost.active GitHubAccountHost.default_account
+        BrokenAccount.account ContentMatch.path ConversationThread.address
+        ConversationThread.environment ConversationThread.thread FileContents.path FileEntry.path
+        FileShell.folder GitHubAccountHost.active GitHubAccountHost.default_account
         GitHubAccountHost.environment_variable GitHubAccountHost.host GitHubAccountHost.logins
         HandoffOption.environment_id HandoffOption.project_id HandoffProject.id
         HandoffProject.workspace_root HandoffRequest.environment HandoffRequest.id
@@ -29,13 +30,14 @@ PLAIN = {
         IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
         IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
         LimitSource.id LimitSource.instance LimitsAccount.instance LineageRow.stop_subagent
-        LineageRow.thread MediaSize.source MissingRoutines.agent ModelLabel.id ProjectScript.id
-        ProjectScriptConfig.id PromptSuggestion.run ProviderInstall.operation ProviderLabel.driver
-        ProviderLabel.instance ProviderStatus.driver ProviderStatus.instance ProviderUpdate.driver
-        ProviderUpdate.instance PullRequestArtifact.commit PullRequestAt.project
-        PullRequestAt.repository PullRequestKey.host PullRequestKey.repository
-        PullRequestSummary.project RemoteOpenTarget.host RemoteOpenTarget.username Repository.branch
-        Repository.cwd Repository.name Repository.repository_path ResetCreditOption.credit_id
+        LineageRow.thread LinkedAgentHost.address LinkedAgentHost.id MediaSize.source MissingRoutines.agent
+        ModelLabel.id ProjectScript.id ProjectScriptConfig.id PromptSuggestion.run
+        ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance ProviderStatus.driver
+        ProviderStatus.instance ProviderUpdate.driver ProviderUpdate.instance
+        PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
+        PullRequestKey.host PullRequestKey.repository PullRequestSummary.project
+        RemoteOpenTarget.host RemoteOpenTarget.username Repository.branch Repository.cwd
+        Repository.name Repository.repository_path ResetCreditOption.credit_id
         ResetCredits.next_credit_id SavedLimitSource.id SetupScript.terminal SignInMethod.id
         Signals.request Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
         SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
@@ -67,7 +69,7 @@ PLAIN = {
     """,
     "what the person writes here": """
         FileContents.text IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title
-        PullRequestEdit.body PullRequestEdit.title
+        LineSetup.formula LineSetup.label PullRequestEdit.body PullRequestEdit.title
     """,
     "what the app compares and never shows": """
         ArrivedChoice.version FileAsset.mime_type LimitSource.endpoint LimitSource.models
@@ -84,9 +86,12 @@ PLAIN = {
         ProjectScriptConfig.name ProjectScriptConfig.preview_url
     """,
     "shown as it is, as before the type was shared; spelling it out is a change of its own": """
-        ContentMatch.text ContentSearch.regex_error HandoffOption.label HandoffOption.reason
-        HandoffProject.title HostProject.title ProviderStatus.detail ProviderStatus.headline
-        ProviderStatus.name ProviderStatus.version UnfinishedMove.label UnusedHome.holds
+        AppAction.description AppAction.name ChartPoint.label ContentMatch.text
+        ContentSearch.regex_error ConversationThread.title HandoffOption.label HandoffOption.reason
+        HandoffProject.title HostProject.title LinkedAgentHost.name LostValue.from LostValue.title
+        LostValue.to MarkdownFile.path MarkdownFile.text ProviderStatus.detail
+        ProviderStatus.headline ProviderStatus.name ProviderStatus.version UnfinishedMove.label
+        UnusedHome.holds
     """,
 }
 

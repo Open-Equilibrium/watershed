@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_rows.dart';
@@ -18,7 +19,7 @@ void main() {
   Future<void> setTile(
     WidgetTester tester,
     BridgeView view,
-    BridgeTile tile,
+    Tile tile,
   ) async {
     await kit.workspace.apply(
       mutation(.setTile, page: kit.page, view: view.id, tile: tile),
@@ -34,9 +35,9 @@ void main() {
       const TextPart('Ideas'),
     ]);
     final [plan, _, board, ideas] = views();
-    await setTile(tester, plan, const BridgeTile(column: 0, span: 5));
-    await setTile(tester, board, const BridgeTile(column: 5, span: 7));
-    await setTile(tester, ideas, const BridgeTile(column: 0, span: 5));
+    await setTile(tester, plan, const Tile(column: 0, span: 5));
+    await setTile(tester, board, const Tile(column: 5, span: 7));
+    await setTile(tester, ideas, const Tile(column: 0, span: 5));
   }
 
   Future<void> arrange(WidgetTester tester) async {
@@ -140,8 +141,8 @@ void main() {
       const TextPart('Plan'),
     ]);
     final [tall, plan] = views();
-    await setTile(tester, tall, const BridgeTile(column: 5, span: 7));
-    await setTile(tester, plan, const BridgeTile(column: 0, span: 5));
+    await setTile(tester, tall, const Tile(column: 5, span: 7));
+    await setTile(tester, plan, const Tile(column: 0, span: 5));
     final scroll = tester
         .widget<CustomScrollView>(find.byType(CustomScrollView).last)
         .controller!;

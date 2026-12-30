@@ -70,7 +70,7 @@ impl BridgeMutation {
         let from = || -> Result<Option<Cell>, String> {
             self.from.as_ref().map(BridgeCell::to_core).transpose()
         };
-        let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
+        let line = || needed(&self.line_setup, "line_setup").cloned();
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
         let group = || -> Result<Option<(FieldId, Cell)>, String> {
@@ -123,7 +123,7 @@ impl BridgeMutation {
             RemoveViews { page, first = view, last: last()? }
             MoveViews { page, first = view, last: last()?, after }
             RenameView { page, view, title = text }
-            SetTile { page, view, tile: self.tile.mirror() }
+            SetTile { page, view, tile: self.tile }
             AddTab { page, view, after, setup: Box::new(tab()?) }
             SetTab { page, view, tab, change: Box::new(tab_change()?) }
             MoveTab { page, view, tab, after }
@@ -138,7 +138,7 @@ impl BridgeMutation {
             }
             AddWhiteboardBlock { page, after, id }
             SetDrawingStyle {
-                page, block, style: needed(&self.drawing_style, "drawing_style")?.mirror()
+                page, block, style: *needed(&self.drawing_style, "drawing_style")?
             }
             EditDrawing {
                 page, block,
@@ -152,8 +152,10 @@ impl BridgeMutation {
             RemoveLine { page, block, line }
             AddChartBlock { page, after, id }
             SetChart { page, block, setup: needed(&self.chart, "chart")?.to_core()? }
-            AddConversationBlock { page, after, id, conversation: self.conversation.clone().mirror() }
-            SetConversation { page, block, conversation: needed(&self.conversation, "conversation")?.clone().mirror() }
+            AddConversationBlock { page, after, id, conversation: self.conversation.clone() }
+            SetConversation {
+                page, block, conversation: needed(&self.conversation, "conversation")?.clone()
+            }
             FollowConversationTitle { page, block, title = text }
             SetConversationHeight { page, block, height: height()? }
             AddDatabaseBlock { page, after, name = text, layout: self.layout.mirror(), id }
@@ -193,7 +195,7 @@ impl BridgeMutation {
             RenameField { block, field, name = text }
             SetFieldKind { block, field, kind: kind()?, several: self.on }
             SetFieldAddress {
-                block, field, address: needed(&self.address, "address")?.mirror()
+                block, field, address: *needed(&self.address, "address")?
             }
             SetFieldSeveral { block, field, several: self.on, rest: self.text.clone() }
             SetFieldFormat {

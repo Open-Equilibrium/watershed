@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
@@ -253,7 +253,7 @@ void _onThePage() {
           page: kit.page,
           block: costs.block,
           line: kit.linesOf(costs.block!).first.id,
-          lineSetup: BridgeLineSetup(
+          lineSetup: LineSetup(
             label: 'Sum',
             formula: 'SUM({$page.$chart})',
             style: .plain,
