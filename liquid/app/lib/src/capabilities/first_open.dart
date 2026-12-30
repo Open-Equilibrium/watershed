@@ -15,21 +15,11 @@ class const FirstOpenScreen({
   final String Function(String? address)? machineOf,
   final void Function(String text)? notice,
 }) extends StatelessWidget {
-  Future<void> _takeOver(FirstOpenHost host) async {
-    try {
-      await host.takeOver!();
-    } on Object catch (error) {
-      notice?.call(
-        'Could not take over ${host.name}’s configuration. ${messageOf(error)}',
-      );
-    }
-  }
-
-  Future<void> _startEmpty(Future<void> Function() start) async {
+  Future<void> _start(Future<void> Function() start, String failure) async {
     try {
       await start();
     } on Object catch (error) {
-      notice?.call('Could not start empty. ${messageOf(error)}');
+      notice?.call('$failure. ${messageOf(error)}');
     }
   }
 
@@ -57,9 +47,11 @@ class const FirstOpenScreen({
               ),
             ],
           );
-    final take = host.takeOver == null
-        ? null
-        : () => unawaited(_takeOver(host));
+    final failure = 'Could not take over ${host.name}’s configuration';
+    final take = switch (host.takeOver) {
+      final start? => () => unawaited(_start(start, failure)),
+      null => null,
+    };
     return Padding(
       padding: const .symmetric(vertical: WsMetrics.space2),
       child: Row(
@@ -189,7 +181,9 @@ class const FirstOpenScreen({
                           ),
                           SecondaryButton(
                             label: 'Start empty',
-                            onPressed: () => unawaited(_startEmpty(start)),
+                            onPressed: () => unawaited(
+                              _start(start, 'Could not start empty'),
+                            ),
                           ),
                         ],
                       ),
