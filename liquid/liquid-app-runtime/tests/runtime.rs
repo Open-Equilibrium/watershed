@@ -544,10 +544,13 @@ fn the_seatbelt_profile_hides_the_other_programs_and_which_mac_this_is() {
     assert!(compiler.status().unwrap().success());
     let marker = "a-marker-only-this-test-knows";
     let mut other = Command::new("/bin/sh")
-        .args(["-c", "read line; exit 0", marker])
+        .args(["-c", "echo runs; read line; exit 0", marker])
         .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
+    let mut runs = [0; 5];
+    std::io::Read::read_exact(&mut other.stdout.take().unwrap(), &mut runs).unwrap();
     let program = probe.to_str().unwrap();
     let asked = [program, &other.id().to_string(), marker];
     let learned = |mut command: Command| {

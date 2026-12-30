@@ -62,7 +62,7 @@ void main() {
       await tester.sendKeyUpEvent(.metaLeft);
     });
     final attachments = chat.state.composerDrafts.attachments;
-    await answer(tester, 'The paste', () => attachments.items.length > 1);
+    await answer(tester, 'The paste', () => attachments.items.length > 2);
     await tester.pumpAndSettle();
     expect(attachments.items.map((item) => item.name), [
       'notes.txt',

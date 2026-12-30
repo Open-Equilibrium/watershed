@@ -1,9 +1,11 @@
+use std::io::Read;
 use std::process::Command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use liquid_channel::Failure;
 use liquid_core::{AppAsset, Error};
+use rustix::io::{FdFlags, fcntl_setfd, ioctl_fionbio};
 use serde_json::{Value, json};
 
 use super::app_view::todo_fixture;
@@ -34,10 +36,8 @@ fn drawn_by(
     wait: Duration,
     stop: bool,
 ) -> Result<Value, Failure> {
-    let id = std::env::temp_dir().join(format!("app-render-{}", std::process::id()));
     let mut program = Command::new("/bin/sh");
-    let script = format!("echo $$ > '{}'\n{script}", id.display());
-    program.args(["-c", &script]);
+    program.args(["-c", script]);
     let mut render = {
         let mut inner = workspace.state().unwrap();
         let owner = inner.owner();
@@ -50,15 +50,13 @@ fn drawn_by(
     if stop {
         life.end();
     }
+    let (mut left, held_by_it) = std::io::pipe().unwrap();
+    ioctl_fionbio(&left, true).unwrap();
+    fcntl_setfd(&held_by_it, FdFlags::empty()).unwrap();
     let drawn = picture(render, read, &options, program, wait, &life);
-    if let Ok(process) = std::fs::read_to_string(&id) {
-        std::fs::remove_file(&id).unwrap();
-        let mut check = Command::new("/bin/kill");
-        let left = check.args(["-0", process.trim()]).output().unwrap();
-        assert!(!left.status.success(), "{process} still runs");
-    } else {
-        assert!(stop, "the second process never started");
-    }
+    drop(held_by_it);
+    let left = left.read(&mut [0]);
+    assert!(matches!(left, Ok(0)), "the second process runs: {left:?}");
     drawn
 }
 

@@ -242,13 +242,13 @@ void main() {
         ..turnList = [turnOf(1, status: .running, checkpoint: false)];
       final project = FakeAgentHost(session: host);
       final state = SessionState(project);
-      await pumpEventQueue();
+      await pumpEventQueue(times: 1);
       await state.openThread(host.id, root: acmeRoot);
-      await pumpEventQueue();
+      await pumpEventQueue(times: 1);
       final thread = state.thread;
       thread.statistics.addListener(() {});
       thread.diff.changed.addListener(() {});
-      await pumpEventQueue();
+      await pumpEventQueue(times: 1);
       host.recording = true;
       final changes = [
         host.write,
@@ -275,12 +275,12 @@ void main() {
       for (var round = 0; round < 6; round++) {
         for (var step = 0; step < 15; step++) {
           steps[dice.nextInt(steps.length)]();
-          if (dice.nextBool()) await pumpEventQueue(times: dice.nextInt(20));
+          if (dice.nextBool()) await pumpEventQueue(times: dice.nextInt(2));
         }
         host
           ..comeBack()
           ..sayOverlooked();
-        await pumpEventQueue();
+        await pumpEventQueue(times: 1);
         for (
           var calls = 0;
           host.pending.length + host.failing.length > 0 || !thread.isWhole;
@@ -289,7 +289,7 @@ void main() {
           expect(calls, lessThan(400), reason: 'reads without end, seed $seed');
           unawaited(thread.loadEarlier());
           host.answerOne();
-          await pumpEventQueue();
+          await pumpEventQueue(times: 1);
         }
         final reason = 'seed $seed, round $round';
         expect(
