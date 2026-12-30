@@ -128,6 +128,7 @@ void main() {
     final table = kit.views.first.block;
     expect(lastSet().table, table);
     expect(inPanel(find.text('Table')), findsWidgets, reason: 'Uses');
+    expect(inPanel(find.text('Expenses')), findsNWidgets(2));
 
     await tap(tester, find.byKey(const Key('chart Group by')));
     await tap(tester, find.text('Category').last);
@@ -215,6 +216,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expectOne(inPanel(find.text('Expenses')));
+    expectOne(inPanel(find.text('Table')));
+    expectOne(inPanel(find.textContaining('Calculation · ')));
     expectOne(inPanel(find.text('Budget')));
     kit.change(
       mutation(
