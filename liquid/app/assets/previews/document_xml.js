@@ -82,9 +82,6 @@ function plainText(node) {
   return node.name === 'text:ruby-text' ? (text.trim() ? `(${text})` : '') : text;
 }
 
-const escapeHtml = (value) =>
-  value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-
 function insideDocument(href) {
   if (/^(?:[a-z][a-z\d+.-]*:|\/|\\)/i.test(href)) return null;
   const parts = [];

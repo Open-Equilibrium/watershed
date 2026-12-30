@@ -30,7 +30,24 @@ export function intrinsicTileScale(intrinsic, bitmap) {
     return undefined;
   return { x: intrinsic.width / bitmap.width, y: intrinsic.height / bitmap.height };
 }
-export async function rasterize(request) {
+export function bitmapBytes(bitmap) {
+  return bitmap ? bitmap.width * bitmap.height * 4 : 0;
+}
+export function covers(bitmap, need) {
+  return !!bitmap && (!need || (bitmap.width >= need.width && bitmap.height >= need.height));
+}
+export async function present(engine, canvas, { bitmap, vectors }, signal, again) {
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap);
+  if (!again || !vectors.length) return;
+  const bitmaps = await Promise.all(vectors.map(rasterize));
+  if (signal.aborted) return bitmaps.forEach((value) => value.bitmap?.close());
+  const transfer = bitmaps.flatMap((value) => value.bitmap ?? []);
+  await engine.call('vectors', bitmaps, { transfer, signal });
+  if (!signal.aborted) await again();
+}
+async function rasterize(request) {
   const vector = measured(new Uint8Array(await request.blob.arrayBuffer()));
   if (vector?.type !== 'image/svg+xml') return { asset: request.asset, bitmap: undefined };
   const url = URL.createObjectURL(new Blob([vector.content], { type: vector.type }));

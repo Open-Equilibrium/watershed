@@ -19,6 +19,9 @@ APP = ROOT / "liquid/app/build/macos/Build/Products/Debug/Liquid.app"
 BUNDLED = APP / "Contents/Frameworks/App.framework/Resources/flutter_assets/assets/office"
 ENGINE = ROOT / "liquid/app/assets/office/engine"
 WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+SHEET = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+RELATIONS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 PACKAGE = "http://schemas.openxmlformats.org/package/2006"
 OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
 WORD_READS = {
@@ -120,10 +123,68 @@ def word(*paragraphs, font="Calibri"):
     return held.getvalue()
 
 
+def packed(files):
+    held = io.BytesIO()
+    with zipfile.ZipFile(held, "w") as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return held.getvalue()
+
+
+def relations(*targets):
+    return f'<Relationships xmlns="{PACKAGE}/relationships">' + "".join(
+        f'<Relationship Id="r{at}" Type="{RELATIONS}/{kind}" Target="{target}"/>'
+        for at, (kind, target) in enumerate(targets)) + "</Relationships>"
+
+
+def deck(*slides):
+    drawing = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    names = (f'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="{drawing}" '
+             f'xmlns:r="{RELATIONS}" xmlns:c="{drawing[:-4]}chart"')
+    place = '<a:xfrm><a:off x="0" y="0"/><a:ext cx="4000000" cy="2000000"/></a:xfrm>'
+
+    def text(value):
+        return (f'<p:sp><p:nvSpPr><p:cNvPr id="2" name="t"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>{place}</p:spPr>'
+                f"<p:txBody><a:bodyPr/><a:p><a:r><a:t>{value}</a:t></a:r></a:p></p:txBody></p:sp>")
+
+    picture = ('<p:pic><p:nvPicPr><p:cNvPr id="3" name="p"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill>'
+               f'<a:blip r:embed="r0"/></p:blipFill><p:spPr>{place}</p:spPr></p:pic>')
+    chart = ('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="c"/><p:cNvGraphicFramePr/><p:nvPr/>'
+             f'</p:nvGraphicFramePr>{place.replace("a:xfrm", "p:xfrm")}<a:graphic><a:graphicData uri="{drawing[:-4]}chart">'
+             '<c:chart r:id="r1"/></a:graphicData></a:graphic></p:graphicFrame>')
+    files = {"_rels/.rels": relations(("officeDocument", "ppt/presentation.xml")),
+             "ppt/_rels/presentation.xml.rels": relations(*(("slide", f"slide{at}.xml") for at in range(len(slides)))),
+             "ppt/presentation.xml": f'<p:presentation {names}><p:sldIdLst>' + "".join(
+                 f'<p:sldId id="{256 + at}" r:id="r{at}"/>' for at in range(len(slides))) +
+             '</p:sldIdLst><p:sldSz cx="9144000" cy="6858000"/></p:presentation>',
+             "ppt/media/a.png": PIXEL,
+             "ppt/chart.xml": f'<c:chartSpace {names}><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>\ub9e4\ucd9c</a:t></a:r></a:p>'
+                              "</c:rich></c:tx></c:title><c:plotArea><c:barChart/></c:plotArea></c:chart></c:chartSpace>",
+             "[Content_Types].xml": f'<Types xmlns="{PACKAGE}/content-types"/>'}
+    for at, value in enumerate(slides):
+        files[f"ppt/slide{at}.xml"] = f"<p:sld {names}><p:cSld><p:spTree>{text(value)}{picture}{chart}</p:spTree></p:cSld></p:sld>"
+        files[f"ppt/_rels/slide{at}.xml.rels"] = relations(("image", "media/a.png"), ("chart", "chart.xml"))
+    return packed(files)
+
+
+def book(**sheets):
+    names = f'xmlns="{SHEET}" xmlns:r="{RELATIONS}"'
+    files = {"_rels/.rels": relations(("officeDocument", "xl/workbook.xml")),
+             "xl/_rels/workbook.xml.rels": relations(*(("worksheet", f"{name}.xml") for name in sheets)),
+             "xl/workbook.xml": f"<workbook {names}><sheets>" + "".join(
+                 f'<sheet name="{name}" sheetId="{at + 1}" r:id="r{at}"/>' for at, name in enumerate(sheets)) + "</sheets></workbook>",
+             "[Content_Types].xml": f'<Types xmlns="{PACKAGE}/content-types"/>'}
+    for name, cells in sheets.items():
+        rows = "".join(f'<row r="{at}"{" hidden=%s1%s" % (chr(34), chr(34)) if value == "Hidden" else ""}>'
+                       f'<c r="A{at}" t="inlineStr"><is><t>{value}</t></is></c></row>' for at, value in enumerate(cells, 1))
+        files[f"xl/{name}.xml"] = f"<worksheet {names}><sheetData>{rows}</sheetData></worksheet>"
+    return packed(files)
+
+
 class OfficeViewer(unittest.TestCase):
-    def viewed(self, document):
+    def viewed(self, document, kind="docx"):
         folder = self.enterContext(tempfile.TemporaryDirectory())
-        done = subprocess.run(["node", ROOT / "tests/office_worker.mjs", folder], input=document, capture_output=True,
+        done = subprocess.run(["node", ROOT / "tests/office_worker.mjs", folder, kind], input=document, capture_output=True,
                               timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr.decode())
         return json.loads(done.stdout)
@@ -145,6 +206,20 @@ class OfficeViewer(unittest.TestCase):
         self.assertLessEqual({key for span in said["text"] for key in span},
                              {"text", "left", "top", "size", "transform", "dir", "link", "title", "after"})
         self.assertEqual(said["bookmark"].keys(), {"index", "y"})
+
+    @unittest.skipUnless((ENGINE / "pptx.pack").is_file(), "needs the installed Office viewer")
+    def test_the_slide_worker_draws_every_slide_with_its_text_and_picture(self):
+        seen = self.viewed(deck("First", "Second", "Third"), "pptx")
+        self.assertEqual(len(seen["shown"]), 3)
+        for slide, text in zip(seen["shown"], ("First", "Second", "Third")):
+            self.assertLessEqual({text, "[picture]", "\ub9e4"}, set(slide))
+        self.assertTrue(any(name.startswith("NotoSansKR") for name in seen["asked"]), seen["asked"])
+
+    @unittest.skipUnless((ENGINE / "xlsx.pack").is_file(), "needs the installed Office viewer")
+    def test_the_sheet_worker_draws_every_shown_row_of_every_sheet(self):
+        seen = self.viewed(book(One=["North", "Hidden", "South"], Two=["West"]), "xlsx")
+        self.assertEqual([[text for text in sheet if not text.isdigit() and len(text) > 1] for sheet in seen["shown"]],
+                         [["One", "North", "South"], ["Two", "West"]])
 
     @unittest.skipUnless((ENGINE / "docx.pack").is_file(), "needs the installed Office viewer")
     def test_a_document_loads_only_the_faces_its_text_needs(self):

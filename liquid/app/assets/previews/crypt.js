@@ -21,23 +21,6 @@ const HASH_ROUNDS = halves(HASH_PRIMES.map((prime) => rootBits(prime, 3)));
 const HASH_START = halves(HASH_PRIMES.slice(0, 8).map((prime) => rootBits(prime, 2)));
 const HASH_START_384 = halves(HASH_PRIMES.slice(8, 16).map((prime) => rootBits(prime, 2)));
 
-function hashBlocks(bytes, block) {
-  const tail = block / 8;
-  const padded = new Uint8Array(Math.ceil((bytes.length + 1 + tail) / block) * block);
-  padded.set(bytes);
-  padded[bytes.length] = 0x80;
-  const view = viewOf(padded);
-  view.setUint32(padded.length - 8, Math.floor(bytes.length / 0x20000000));
-  view.setUint32(padded.length - 4, bytes.length << 3);
-  return view;
-}
-
-function wordsToBytes(words, length) {
-  const digest = new Uint8Array(length);
-  for (let at = 0; at * 4 < length; at++) viewOf(digest).setInt32(at * 4, words[at]);
-  return digest;
-}
-
 function sha256(bytes) {
   const view = hashBlocks(bytes, 64);
   const state = Int32Array.from({ length: 8 }, (_, at) => HASH_START[at * 2]);
@@ -136,16 +119,6 @@ function wideHash(bytes, start, length) {
 
 const sha384 = (bytes) => wideHash(bytes, HASH_START_384, 48);
 const sha512 = (bytes) => wideHash(bytes, HASH_START, 64);
-
-const joined = (...parts) => {
-  const bytes = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    bytes.set(part, at);
-    at += part.length;
-  }
-  return bytes;
-};
 
 const sameBytes = (left, right) => left.length === right.length && left.every((byte, at) => byte === right[at]);
 

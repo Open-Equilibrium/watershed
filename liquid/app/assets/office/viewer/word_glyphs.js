@@ -1,11 +1,31 @@
-export function withWholeMissingGlyphs(page, measure) {
-  const regions = [
-    page.primitives,
-    page.header?.primitives,
-    page.footer?.primitives,
-    ...(page.noteAreas ?? []).map((area) => area.primitives),
+export function pagePrimitives(page) {
+  return [
+    ...page.primitives,
+    ...(page.header?.primitives ?? []),
+    ...(page.footer?.primitives ?? []),
+    ...(page.noteAreas ?? []).flatMap((area) => [
+      ...(area.separatorPrimitives ?? []),
+      ...(area.primitives ?? []),
+    ]),
   ];
-  if (!regions.some((primitives) => primitives?.some(missing))) return page;
+}
+export function mapPrimitives(page, map) {
+  return {
+    ...page,
+    primitives: map(page.primitives),
+    ...(page.header && { header: { ...page.header, primitives: map(page.header.primitives) } }),
+    ...(page.footer && { footer: { ...page.footer, primitives: map(page.footer.primitives) } }),
+    ...(page.noteAreas && {
+      noteAreas: page.noteAreas.map((area) => ({
+        ...area,
+        ...(area.separatorPrimitives && { separatorPrimitives: map(area.separatorPrimitives) }),
+        ...(area.primitives && { primitives: map(area.primitives) }),
+      })),
+    }),
+  };
+}
+export function withWholeMissingGlyphs(page, measure) {
+  if (!pagePrimitives(page).some(missing)) return page;
   const join = (primitives) =>
     primitives
       .reduce((joined, primitive) => {
@@ -27,18 +47,9 @@ export function withWholeMissingGlyphs(page, measure) {
       .map((primitive) => (missing(primitive) ? fitted(primitive, measure) : primitive));
   const marks = join(page.primitives.slice(0, page.watermarkPrimitiveCount ?? 0));
   return {
-    ...page,
+    ...mapPrimitives(page, join),
     primitives: [...marks, ...join(page.primitives.slice(page.watermarkPrimitiveCount ?? 0))],
     ...(page.watermarkPrimitiveCount === undefined ? {} : { watermarkPrimitiveCount: marks.length }),
-    ...(page.header ? { header: { ...page.header, primitives: join(page.header.primitives) } } : {}),
-    ...(page.footer ? { footer: { ...page.footer, primitives: join(page.footer.primitives) } } : {}),
-    ...(page.noteAreas
-      ? {
-          noteAreas: page.noteAreas.map((area) =>
-            area.primitives ? { ...area, primitives: join(area.primitives) } : area,
-          ),
-        }
-      : {}),
   };
 }
 function missing(primitive) {

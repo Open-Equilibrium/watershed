@@ -14,7 +14,7 @@ function scripts(text) {
 }
 export function deckText(bytes, snapshot) {
   try {
-    return fromInspection(inspectPresentation(withoutMedia(bytes)));
+    return fromInspection(inspectPresentation(bytes));
   } catch {
     return fromSnapshot(snapshot);
   }
@@ -47,77 +47,6 @@ function fromInspection(inspected) {
     inspected.slides.map((slide) => slide.hidden ?? false),
     (inspected.charts ?? []).flatMap((chart) => chartStrings(chart.chart)).join(''),
   );
-}
-function withoutMedia(bytes) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const end = endOfDirectory(view);
-  if (end === undefined) return bytes;
-  const count = view.getUint16(end + 10, true);
-  const directory = view.getUint32(end + 16, true);
-  if (count === 0xffff || directory === 0xffffffff || directory > end) return bytes;
-  const entries = readEntries(view, directory, end, count);
-  if (!entries || !entries.some((entry) => entry.name.startsWith('ppt/media/'))) return bytes;
-  const starts = entries.map((entry) => entry.local).sort((left, right) => left - right);
-  const kept = entries
-    .filter((entry) => !entry.name.startsWith('ppt/media/'))
-    .map((entry) => ({
-      entry,
-      start: entry.local,
-      end: starts.find((start) => start > entry.local) ?? directory,
-    }));
-  const locals = offsets(kept.map((part) => part.end - part.start));
-  const records = offsets(kept.map((part) => part.entry.length));
-  const size = locals.at(-1) ?? 0;
-  const directorySize = records.at(-1) ?? 0;
-  const out = new Uint8Array(size + directorySize + 22);
-  const writer = new DataView(out.buffer);
-  kept.forEach((part, index) => {
-    const local = locals[index] ?? 0;
-    const record = size + (records[index] ?? 0);
-    out.set(bytes.subarray(part.start, part.end), local);
-    out.set(bytes.subarray(part.entry.record, part.entry.record + part.entry.length), record);
-    writer.setUint32(record + 42, local, true);
-  });
-  const tail = size + directorySize;
-  out.set(bytes.subarray(end, end + 22), tail);
-  writer.setUint16(tail + 8, kept.length, true);
-  writer.setUint16(tail + 10, kept.length, true);
-  writer.setUint32(tail + 12, directorySize, true);
-  writer.setUint32(tail + 16, size, true);
-  writer.setUint16(tail + 20, 0, true);
-  return out;
-}
-function offsets(lengths) {
-  return lengths.reduce(
-    (list, length) => {
-      list.push((list.at(-1) ?? 0) + length);
-      return list;
-    },
-    [0],
-  );
-}
-function endOfDirectory(view) {
-  const last = view.byteLength - 22;
-  const first = Math.max(0, last - 0xffff);
-  for (let at = last; at >= first; at--) if (view.getUint32(at, true) === 0x06054b50) return at;
-  return undefined;
-}
-function readEntries(view, directory, end, count) {
-  const decoder = new TextDecoder();
-  return Array.from({ length: count }).reduce(
-    (state) => {
-      if (!state || state.at + 46 > end || view.getUint32(state.at, true) !== 0x02014b50) return undefined;
-      const nameLength = view.getUint16(state.at + 28, true);
-      const length =
-        46 + nameLength + view.getUint16(state.at + 30, true) + view.getUint16(state.at + 32, true);
-      const local = view.getUint32(state.at + 42, true);
-      if (state.at + length > end || local + 30 > directory) return undefined;
-      const name = decoder.decode(new Uint8Array(view.buffer, view.byteOffset + state.at + 46, nameLength));
-      state.entries.push({ name, record: state.at, length, local });
-      return { at: state.at + length, entries: state.entries };
-    },
-    { at: directory, entries: [] },
-  )?.entries;
 }
 function drawingRuns(drawing) {
   return [

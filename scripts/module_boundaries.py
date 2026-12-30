@@ -11,7 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CRATE_MAP = "docs/architecture.md"
 BASELINE = "scripts/module_cycles.txt"
-CHECKER = "scripts/module_boundaries.py"
 BASE_REF = "origin/main"
 FORBIDDEN_CRATE_EDGES = (
     (r"meta-harness-.*", r"liquid.*", "Meta-Harness works without Liquid (VISION.md, ADR-0215)"),
@@ -341,14 +340,6 @@ def base_baseline(root: Path) -> tuple[set[str] | None, list[str]]:
     if merge_base.returncode != 0:
         return None, [f"no merge base with {reference}; fetch it or set MODULE_BOUNDARIES_BASE"]
     commit = merge_base.stdout.strip()
-    listed = git("ls-tree", "--name-only", commit, "--", BASELINE, CHECKER)
-    if listed.returncode != 0:
-        return None, [f"cannot list {BASELINE} at {commit}: {listed.stderr.strip()}"]
-    present = set(listed.stdout.splitlines())
-    if not present:
-        return None, []
-    if BASELINE not in present:
-        return None, [f"{BASELINE} is missing at {commit} although {CHECKER} exists there"]
     shown = git("show", f"{commit}:{BASELINE}")
     if shown.returncode != 0:
         return None, [f"cannot read {BASELINE} at {commit}: {shown.stderr.strip()}"]

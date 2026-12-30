@@ -1,6 +1,6 @@
 import { PreviewError } from './failure.js';
 import { element, openPages } from './pages.js';
-import { rasterize } from './vector_pictures.js';
+import { present } from './vector_pictures.js';
 import { layerFont, lineHeight } from './word_layer.js';
 import { createWorkerClient } from './worker_calls.js';
 const breaks = { br: () => [element('br')], tab: () => ['\t'] };
@@ -20,15 +20,7 @@ export function start({ bytes, worker, tell }) {
     engine.call('build', { index: index + 1 }, { key: 'build', signal }).catch(() => undefined);
     if (!painted) return;
     if (signal.aborted) return painted.bitmap.close();
-    canvas.width = painted.bitmap.width;
-    canvas.height = painted.bitmap.height;
-    canvas.getContext('bitmaprenderer').transferFromImageBitmap(painted.bitmap);
-    if (again || !painted.vectors.length) return;
-    const bitmaps = await Promise.all(painted.vectors.map(rasterize));
-    if (signal.aborted) return bitmaps.forEach((value) => value.bitmap?.close());
-    const transfer = bitmaps.flatMap((value) => value.bitmap ?? []);
-    await engine.call('vectors', bitmaps, { transfer, signal });
-    if (!signal.aborted) await paint(index, canvas, scale, signal, cover, true);
+    await present(engine, canvas, painted, signal, !again && (() => paint(index, canvas, scale, signal, cover, true)));
   };
   const reach = (target, request) => {
     if (target && request === following.request && view.root.scrollTop === following.top)

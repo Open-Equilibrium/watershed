@@ -172,19 +172,14 @@ function agileParameters(attrs) {
   return { hash, keyBytes, salt };
 }
 function agileDecrypt(info, pkg, size, password) {
-  let data;
-  let key;
-  let integrity;
+  const found = new Map();
   const parser = xmlParser('office-invalid');
   parser.on('opentag', (tag) => {
-    if (tag.uri === ENCRYPTION_NS && tag.local === 'keyData')
-      data = Object.fromEntries(Object.values(tag.attributes).map((attr) => [attr.local, attr.value]));
-    if (tag.uri === PASSWORD_NS && tag.local === 'encryptedKey')
-      key = Object.fromEntries(Object.values(tag.attributes).map((attr) => [attr.local, attr.value]));
-    if (tag.uri === ENCRYPTION_NS && tag.local === 'dataIntegrity')
-      integrity = Object.fromEntries(Object.values(tag.attributes).map((attr) => [attr.local, attr.value]));
+    if (tag.uri === (tag.local === 'encryptedKey' ? PASSWORD_NS : ENCRYPTION_NS))
+      found.set(tag.local, Object.fromEntries(Object.values(tag.attributes).map((attr) => [attr.local, attr.value])));
   });
   parser.write(new TextDecoder().decode(info.subarray(8))).close();
+  const [data, key, integrity] = ['keyData', 'encryptedKey', 'dataIntegrity'].map((name) => found.get(name));
   if (!data) harmedLock();
   if (!key) refuse('encryption-unsupported');
   const dataParams = agileParameters(data);

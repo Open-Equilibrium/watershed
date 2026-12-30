@@ -418,6 +418,10 @@ class CiWorkflowContractTest(unittest.TestCase):
                 shutil.rmtree(reports / name) if (reports / name).is_dir() else (reports / name).unlink()
                 self.assertNotEqual(gate("dart-coverage")[0], 0)
             dart_shards("1 1", "1 1")
+            with (reports / "1-of-2/lcov.info").open("a") as shard:
+                shard.write("SF:\nDA:1,1\nend_of_record\n")
+            self.assertNotEqual(gate("dart-coverage")[0], 0)
+            dart_shards("1 1", "1 1")
             commit("liquid/app/test/d_test.dart")
             self.assertNotEqual(gate("dart-coverage")[0], 0)
             self.assertNotEqual(gate("dart-shard", SHARD="9/9")[0], 0)

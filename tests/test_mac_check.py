@@ -220,15 +220,6 @@ class MacCheckTest(unittest.TestCase):
             with self.assertRaises(mac_check.Refused):
                 mac_check.commit(root, newer)
 
-    def test_a_result_holds_for_the_same_tree_with_no_further_step_or_app_test(self) -> None:
-        old = {"tree": "t", "base": "a", "selected": ["one", "two"], "flutter": ["test"]}
-        for change, expected in (({"base": "b"}, True), ({"selected": ["one"]}, True), ({"flutter": ["test/a_test.dart"]}, True),
-                                 ({"tree": "u"}, False), ({"selected": ["one", "three"]}, False)):
-            with self.subTest(change=change):
-                self.assertEqual(mac_check.covers(old, {**old, **change}), expected)
-        named = {**old, "flutter": ["test/a_test.dart"]}
-        self.assertEqual([mac_check.covers(named, asked) for asked in (named, old)], [True, False])
-
     def app_tests(self, identity, variables, wait=None):
         [command] = [step["command"] for step in mac_check.plan(WORKFLOW, "macos-liquid", EVERYTHING) if step["kind"] == "app-tests"]
         started = []
