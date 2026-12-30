@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
 
 use crate::database::{CELLS, FIELDS, OPTIONS, ROWS};
 use crate::model::{self, BLOCKS, DELETED, NAME, PAGES, SORT, TEXT, VIEWS};
+use crate::mutation::At;
 use crate::review_text::TouchedIn;
 use crate::review_uses::Mentions;
 use crate::review_work::shown_by;
@@ -275,7 +276,7 @@ pub(crate) fn awaits_review(action: &Action) -> bool {
     by_agent(&action.actor)
         && action.approver.is_none()
         && match &action.operation {
-            Operation::Mutation(mutation) => !mutation.comments(),
+            Operation::Mutation(mutation) => !matches!(mutation.at(), At::Comment(_)),
             Operation::App { .. } => true,
             _ => false,
         }
