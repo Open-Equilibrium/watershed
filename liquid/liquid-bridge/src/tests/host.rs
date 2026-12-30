@@ -182,17 +182,23 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         false,
         Some("gone<U+202E>".to_owned())
     );
-    let server = convert::local_servers(vec![LocalServer {
+    let server = LocalServer {
         host: "local\u{202e}host".into(),
         port: 5173,
         url: "http://localhost:5173/".into(),
         process: Some("vi\u{200b}te".into()),
         pid: Some(4242),
         terminal: true,
-    }]);
-    let shown = (&*server[0].host, server[0].process.as_deref());
-    assert_eq!(shown, ("local<U+202E>host", Some("vi<U+200B>te")));
-    assert_eq!((server[0].port, server[0].pid), (5173, Some(4242)));
+    };
+    assert_wire!(
+        server,
+        "local<U+202E>host".to_owned(),
+        5173_u16,
+        "http://localhost:5173/".to_owned(),
+        Some("vi<U+200B>te".to_owned()),
+        Some(4242_u32),
+        true
+    );
     let routine = convert::automations(vec![Automation {
         id: "task-1".into(),
         created_at: "2026-01-01T00:00:00.000Z".into(),
@@ -229,14 +235,16 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     );
     assert_eq!(routine.schedule.weekdays, [1, 3]);
     for needs_access in [false, true] {
-        let limits = convert::usage_limits(UsageLimits {
+        let limits = UsageLimits {
             notice: Some("Token\u{202e} expired".into()),
             needs_access,
             windows: Vec::new(),
-        });
-        assert_eq!(
-            (limits.notice.as_deref(), limits.needs_access),
-            (Some("Token<U+202E> expired"), needs_access)
+        };
+        assert_wire!(
+            limits,
+            Some("Token<U+202E> expired".to_owned()),
+            needs_access,
+            Vec::<UsageWindow>::new()
         );
     }
 }

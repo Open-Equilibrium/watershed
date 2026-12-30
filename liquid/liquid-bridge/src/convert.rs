@@ -1,17 +1,14 @@
 use liquid_core::{ignoring_spaces, patch_lines};
 use meta_harness_core::{
     AgentEvent, Attached, Automation, ChatItem, DiffFile, DiffSource, EarlierItems, FileChange,
-    FilePatch, GitStatus, GuideRun, GuideStop, ItemDetail, ItemKind, ItemStatus, LocalServer,
-    ModelChoice, OptionValue, PendingRequest, Placement, Provider, PullRequestDetail,
-    PullRequestFile, Question, QueuedMessage, QueuedSource, Request, ReviewGuideState, ReviewThread,
-    RunStatus, Snapshot, Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadSummary, Turn,
-    TurnDiff, Undoable, UsageLimits, visible, visible_lines, visible_name,
+    FilePatch, GitStatus, GuideRun, GuideStop, ItemDetail, ItemKind, ItemStatus, ModelChoice,
+    OptionValue, PendingRequest, Placement, Provider, PullRequestDetail, PullRequestFile, Question,
+    QueuedMessage, QueuedSource, Request, ReviewGuideState, ReviewThread, RunStatus, Snapshot,
+    Statistics, StepStatus, ThreadChange, ThreadEvent, ThreadSummary, Turn, TurnDiff, Undoable,
+    visible, visible_lines, visible_name,
 };
 
-use crate::api::details::{
-    BridgeAutomation, BridgeLocalServer, BridgeRunStatus, BridgeSchedule, BridgeUsageLimits,
-    BridgeUsageWindow,
-};
+use crate::api::details::{BridgeAutomation, BridgeRunStatus, BridgeSchedule};
 use crate::api::diff_lines::{BridgeDiffLines, status_of};
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeDiffKind, BridgeDiffSection, BridgeDiffSource,
@@ -943,20 +940,6 @@ pub(crate) fn file_patch(patch: FilePatch) -> BridgeFilePatch {
     }
 }
 
-pub(crate) fn local_servers(servers: Vec<LocalServer>) -> Vec<BridgeLocalServer> {
-    servers
-        .into_iter()
-        .map(|server| BridgeLocalServer {
-            host: visible_name(&server.host),
-            port: int(server.port),
-            url: server.url,
-            process: server.process.map(|name| visible_name(&name)),
-            pid: server.pid.map(int),
-            terminal: server.terminal,
-        })
-        .collect()
-}
-
 pub(crate) fn automations(tasks: Vec<Automation>) -> Vec<BridgeAutomation> {
     tasks.into_iter().map(automation).collect()
 }
@@ -984,28 +967,5 @@ pub(crate) fn automation(task: Automation) -> BridgeAutomation {
         },
         blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
         delivery: task.delivery,
-    }
-}
-
-pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
-    BridgeUsageLimits {
-        notice: limits.notice.map(|notice| visible(&notice)),
-        needs_access: limits.needs_access,
-        windows: limits
-            .windows
-            .into_iter()
-            .map(|window| BridgeUsageWindow {
-                id: window.id,
-                kind: window.kind,
-                used_percent: window.used_percent,
-                duration_mins: window.duration_mins.map(int),
-                window_end_ms: window.window_end_ms.map(int),
-                label: visible_name(&window.label),
-                remaining_percent: window.remaining_percent,
-                resets_at_ms: window.resets_at_ms.map(int),
-                pace: window.pace,
-                window_left_percent: window.window_left_percent,
-            })
-            .collect(),
     }
 }

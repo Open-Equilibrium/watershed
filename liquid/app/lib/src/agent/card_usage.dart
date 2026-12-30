@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/details.dart';
-import '../rust/api/usage.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
@@ -18,7 +16,7 @@ import 'usage_access.dart';
 class const UsageSection({
   super.key,
   required final SessionState state,
-  required final BridgeUsageLimits? limits,
+  required final UsageLimits? limits,
   required final List<CardLimit> rows,
   required final bool divided,
 }) extends StatelessWidget {
@@ -32,7 +30,7 @@ class const UsageSection({
     final prompt = usageAccessPrompt(
       state,
       thread.address,
-      BridgeUsageAccessRequest(
+      UsageAccessRequest(
         instance: instance,
         driver: provider?.driver ?? instance,
         name: provider?.name,

@@ -144,7 +144,7 @@ class _SessionCardState() extends State<SessionCard> {
     final hasChanges = shown.shows(.changes) && repository;
     final servers = shown.shows(.servers)
         ? state.thread.servers.value
-        : const <BridgeLocalServer>[];
+        : const <LocalServer>[];
     final repositories = shown.shows(.gitActions) && repository
         ? state.thread.repositories.value
         : const <Repository>[];

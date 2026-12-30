@@ -201,11 +201,12 @@ pub mod shared_types {
         ChangeDirection, ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContextWindow,
         Delivery, EarlierTurns, FileAsset, FileChange, FileOperation, HandoffRequest, HostResources,
         InstructionOrigin, ItemKind, Lineage, LineageGroup, LineageRelation, LineageRow,
-        LinkedThreadProblem, MediaSize, Pace, PastedBack, Placement, ProjectScript,
+        LinkedThreadProblem, LocalServer, MediaSize, Pace, PastedBack, Placement, ProjectScript,
         PromptSuggestion, ProviderStatusKey, PullRequestState, Repository, Revertible, RunPhase,
         ScheduleKind, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, SignInPhase,
         Signals, SubagentAsk, SubagentRow, SubagentState, ThreadFailure, ThreadPullRequest,
-        ThreadState, TokenUsage, ToolAction, TurnStatus, WorktreeSetup,
+        ThreadState, TokenUsage, ToolAction, TurnStatus, UsageAccessRequest, UsageLimits,
+        UsageWindow, WorktreeSetup,
     };
     pub use crate::agents::{AgentChangeOutcome, ArrivedChoice, ElsewhereStanding};
     pub use crate::git::{

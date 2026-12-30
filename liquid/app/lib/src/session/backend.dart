@@ -890,8 +890,8 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<List<Repository>> repositories() => _session.repositories();
   Future<List<ProjectScript>> projectScripts() =>
       _session.projectScripts();
-  Future<List<BridgeLocalServer>> servers() => _session.serversSubscribe();
-  Stream<List<BridgeLocalServer>> serverChanges() => _sessionStream(
+  Future<List<LocalServer>> servers() => _session.serversSubscribe();
+  Stream<List<LocalServer>> serverChanges() => _sessionStream(
     (session) => session.serversEvents(),
     (session) => session.serversStop(),
   );
@@ -992,7 +992,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> disconnect() => _session.disconnect();
   Future<void> restartSession() => _session.restartSession();
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
-  Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
+  Future<UsageLimits?> usageLimits() => _session.usageLimits();
   Future<List<BridgeProviderLimits>> sourceLimits() => _session.sourceLimits();
   Future<List<String>> editors() => _session.editors();
   Future<void> openInEditor(String editor) =>

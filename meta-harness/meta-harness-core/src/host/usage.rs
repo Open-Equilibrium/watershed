@@ -57,8 +57,8 @@ pub enum UsageAnswer {
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
 pub struct UsageAccessRequest {
     pub instance: String,
-    pub driver: String,
-    pub name: Option<String>,
+    pub driver: ShownName,
+    pub name: Option<ShownName>,
 }
 
 impl std::fmt::Debug for UsageAccessRequest {
@@ -423,7 +423,7 @@ fn unanswered(requests: &Value, config: &Value) -> Vec<UsageAccessRequest> {
                 !config["settings"]["providerInstances"][instance]["usageAccess"].is_null();
             (!answered && provider["enabled"] != false).then(|| UsageAccessRequest {
                 instance: instance.to_owned(),
-                driver: text(&provider["driver"]),
+                driver: shown(&provider["driver"]),
                 name: trimmed(&provider["displayName"]),
             })
         })

@@ -4,9 +4,9 @@ use meta_harness_core::{
     HostSettingsPatch, Listing, Mention, MissingRoutines, ModelFallback, Permissions, ProjectChoice,
     ProjectFile, ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule,
     ScheduledTask, ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup,
-    TaskWorkspace, UnfinishedMove, UsageAccessRequest, UsageLimits, UsageSource, UsageSummary,
-    WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice, WorkflowDefinitions,
-    WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
+    TaskWorkspace, UnfinishedMove, UsageSource, UsageSummary, WebhookRequest, WebhookSettings,
+    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
+    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -16,7 +16,7 @@ use crate::api::agents::{
     BridgeMention,
 };
 use crate::api::attachments::BridgeAttachment;
-use crate::api::details::{BridgeSchedule, BridgeUsageLimits};
+use crate::api::details::BridgeSchedule;
 use crate::api::files::{
     BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
 };
@@ -37,9 +37,7 @@ use crate::api::scheduled_tasks::{
     BridgeWebhookSignature,
 };
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
-use crate::api::usage::{
-    BridgeProviderLimits, BridgeUsageAccessRequest, BridgeUsageSource, BridgeUsageSummary,
-};
+use crate::api::usage::{BridgeProviderLimits, BridgeUsageSource, BridgeUsageSummary};
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
     BridgeWorkflowInbox, BridgeWorkflowQuestion,
@@ -239,9 +237,6 @@ mirrors! {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
         prices_stale, chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
     }
-    (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
-        instance, driver: request.driver.name(), name: request.name.name(),
-    }
     (source: UsageSource) -> BridgeUsageSource {
         host_id, provider: source.provider.name(), shown_path: source.home_path.clone().name(),
         home_path, volume_id, physical_source_id, status, malformed_records, distinct_sessions,
@@ -290,12 +285,6 @@ impl Mirror<BridgeTaskWorkspace> for TaskWorkspace {
             from_origin,
             path,
         }
-    }
-}
-
-impl Mirror<BridgeUsageLimits> for UsageLimits {
-    fn mirror(self) -> BridgeUsageLimits {
-        convert::usage_limits(self)
     }
 }
 

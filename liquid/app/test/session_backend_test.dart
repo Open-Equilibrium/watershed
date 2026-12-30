@@ -94,7 +94,7 @@ class _Session(final List<Symbol> reached) implements AgentSession {
   Future<void> eventsStop() => _stop();
 
   @override
-  Stream<List<BridgeLocalServer>> serversEvents() => _open();
+  Stream<List<LocalServer>> serversEvents() => _open();
 
   @override
   Future<void> serversStop() => _stop();

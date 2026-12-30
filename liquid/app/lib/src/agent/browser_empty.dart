@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -11,7 +11,7 @@ import 'page_notice.dart';
 
 class const BrowserEmpty({
   super.key,
-  required final ValueListenable<List<BridgeLocalServer>> servers,
+  required final ValueListenable<List<LocalServer>> servers,
   required final ValueChanged<Uri> onOpen,
 }) extends StatelessWidget {
   @override

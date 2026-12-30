@@ -54,12 +54,12 @@ class ThreadSession._(
     },
   );
   final contextWindow = ValueNotifier<ContextWindow?>(null);
-  final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
+  final servers = ValueNotifier<List<LocalServer>>(const []);
   final repositories = ValueNotifier<List<Repository>>(const []);
   final projectScripts = ValueNotifier<List<ProjectScript>>(const []);
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
   final lineage = ValueNotifier<Lineage?>(null);
-  final limits = ValueNotifier<BridgeUsageLimits?>(null);
+  final limits = ValueNotifier<UsageLimits?>(null);
   final sourceLimits = ValueNotifier<List<BridgeProviderLimits>?>(null);
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());

@@ -1662,17 +1662,17 @@ class FakeSession({@override var String id = 'thread-1'})
   Object? modelError;
   final confirmed = <int>[];
   final _firstRead = <String>{};
-  List<BridgeLocalServer> serverList = [];
+  List<LocalServer> serverList = [];
   List<Repository> repositoryList = [];
   List<ProjectScript> scriptList = [];
-  final serverUpdates = StreamController<List<BridgeLocalServer>>.broadcast();
+  final serverUpdates = StreamController<List<LocalServer>>.broadcast();
   List<BridgeAutomation> automationList = [];
   final automationUpdates =
       StreamController<List<BridgeAutomation>>.broadcast();
   var visits = 0;
   Lineage family = lineageOf();
   final lineageUpdates = StreamController<Lineage>.broadcast();
-  BridgeUsageLimits? limits;
+  UsageLimits? limits;
   List<String> editorList = const ['cursor', 'vscode'];
   bool closed = false;
   FakeAgentHost? _host;
@@ -2068,13 +2068,13 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<List<ProjectScript>> projectScripts() async => scriptList;
 
   @override
-  Future<List<BridgeLocalServer>> servers() async {
+  Future<List<LocalServer>> servers() async {
     _firstRead.add('servers');
     return serverList;
   }
 
   @override
-  Stream<List<BridgeLocalServer>> serverChanges() =>
+  Stream<List<LocalServer>> serverChanges() =>
       _changes('servers', () => serverUpdates.stream);
 
   @override
@@ -2257,7 +2257,7 @@ class FakeSession({@override var String id = 'thread-1'})
   Future<void> stopSubagent(String id) async => calls.add('stop subagent $id');
 
   @override
-  Future<BridgeUsageLimits?> usageLimits() async => limits;
+  Future<UsageLimits?> usageLimits() async => limits;
 
   List<BridgeProviderLimits> sources = const [];
 

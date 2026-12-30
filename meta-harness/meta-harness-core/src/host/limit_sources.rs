@@ -254,7 +254,7 @@ fn failure(source: LimitSource, notice: String) -> ProviderLimits {
         source: Some(source),
         ..ProviderLimits::default()
     };
-    entry.limits.notice = Some(notice);
+    entry.limits.notice = Some(notice.into());
     entry
 }
 

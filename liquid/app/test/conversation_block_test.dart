@@ -19,7 +19,6 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
@@ -858,14 +857,14 @@ void main() {
       limitsOf(
         instance: at == 0 ? 'claude' : 'claude-$at',
         windows: const [
-          BridgeUsageWindow(
+          UsageWindow(
             id: 'five_hour',
             kind: 'session',
             usedPercent: 75,
             label: 'Session',
             remainingPercent: 25,
           ),
-          BridgeUsageWindow(
+          UsageWindow(
             id: 'seven_day',
             kind: 'weekly',
             usedPercent: 40,

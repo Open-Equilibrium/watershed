@@ -7,7 +7,6 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
-import '../rust/api/details.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -622,7 +621,7 @@ class _SegmentPainter({
 
 class const _SegmentDetails({
   required final LimitAccount account,
-  required final BridgeUsageWindow window,
+  required final UsageWindow window,
   required final int restores,
   required final int now,
   required final CreditHold? hold,

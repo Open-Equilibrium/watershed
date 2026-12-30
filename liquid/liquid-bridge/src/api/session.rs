@@ -10,14 +10,14 @@ use meta_harness_core::{
     LineageChanges, LocalServer, ModelFavorite, Outgoing, Placement, ProjectScript,
     ProviderStatusKey, ProviderUpdate, Reach, Repository, Resumed, ReviewComment, SetupOffer,
     Signals, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest,
-    ThreadReference, ThreadState, ThreadSummary, TurnStatus, Workspace, default_home, from_visible,
-    visible, visible_lines, visible_name,
+    ThreadReference, ThreadState, ThreadSummary, TurnStatus, UsageLimits, Workspace, default_home,
+    from_visible, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::bridge_permissions;
 use crate::api::attachments::BridgeAttachment;
-use crate::api::details::{BridgeAutomation, BridgeLocalServer, BridgeUsageLimits};
+use crate::api::details::BridgeAutomation;
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFilePatch, BridgeTurnDiff};
 use crate::api::file_database::FileDatabase;
 use crate::api::files::{BridgeContentSearch, BridgeFileContents, BridgeFileListing};
@@ -1382,23 +1382,22 @@ impl AgentSession {
             .set_branch(&branch, worktree.as_deref().map(Path::new)))
     }
 
-    pub fn servers_subscribe(&self) -> Result<Vec<BridgeLocalServer>, String> {
+    pub fn servers_subscribe(&self) -> Result<Vec<LocalServer>, String> {
         let watch = run(self.thread.servers())?;
-        Ok(convert::local_servers(self.servers.hold(watch)))
+        Ok(self.servers.hold(watch))
     }
 
-    pub fn servers_events(&self, sink: StreamSink<Vec<BridgeLocalServer>>) -> Result<(), String> {
+    pub fn servers_events(&self, sink: StreamSink<Vec<LocalServer>>) -> Result<(), String> {
         attach(sink, |deliver| self.servers_with(deliver))
     }
 
     #[flutter_rust_bridge::frb(ignore)]
     pub fn servers_with(
         &self,
-        mut deliver: impl FnMut(Vec<BridgeLocalServer>) -> bool + Send + 'static,
+        deliver: impl FnMut(Vec<LocalServer>) -> bool + Send + 'static,
     ) -> Result<(), String> {
         let open = |thread: Thread| async move { thread.servers().await };
-        let show = move |servers| deliver(convert::local_servers(servers));
-        self.servers.follow("servers", &self.thread, open, show)
+        self.servers.follow("servers", &self.thread, open, deliver)
     }
 
     pub fn servers_stop(&self) {
@@ -1548,8 +1547,8 @@ impl AgentSession {
         run(self.thread.stop_subagent(&id))
     }
 
-    pub fn usage_limits(&self) -> Result<Option<BridgeUsageLimits>, String> {
-        Ok(run(self.thread.usage_limits())?.map(convert::usage_limits))
+    pub fn usage_limits(&self) -> Result<Option<UsageLimits>, String> {
+        run(self.thread.usage_limits())
     }
 
     pub fn source_limits(&self) -> Result<Vec<BridgeProviderLimits>, String> {

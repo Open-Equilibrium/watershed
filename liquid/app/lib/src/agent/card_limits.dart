@@ -1,4 +1,3 @@
-import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import 'usage_limits.dart';
@@ -16,7 +15,7 @@ class CardLimit {
     this.from = const [],
   });
 
-  CardLimit.ofWindow(BridgeUsageWindow window, int now, {this.account})
+  CardLimit.ofWindow(UsageWindow window, int now, {this.account})
     : label = window.label,
       remaining = window.remainingPercent,
       resetsAt = window.resetsAtMs,
@@ -72,7 +71,7 @@ List<CardLimit> _pooled(PoolWindow window, int now) {
 }
 
 List<CardLimit> cardLimits(
-  BridgeUsageLimits? own,
+  UsageLimits? own,
   List<BridgeProviderLimits> sources, {
   required String? instance,
   required String? model,

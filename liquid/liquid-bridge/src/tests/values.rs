@@ -415,24 +415,31 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
         None::<u64>,
         Some(9_u64)
     );
-    let window = |pace| UsageWindow {
+    let window = UsageWindow {
         id: "primary".into(),
         kind: "session".into(),
         used_percent: 40.0,
         duration_mins: Some(300),
         window_end_ms: Some(2_000),
-        label: "5h".into(),
+        label: "5\u{200b}h".into(),
         remaining_percent: 60,
-        resets_at_ms: Some(2_000),
-        pace: Some(pace),
-        window_left_percent: Some(40),
+        resets_at_ms: Some(2_001),
+        pace: Some(Pace::Ahead),
+        window_left_percent: Some(41),
     };
-    let limits = UsageLimits {
-        notice: None,
-        needs_access: true,
-        windows: [Pace::Ahead, Pace::On, Pace::Under].map(window).to_vec(),
-    };
-    same(convert::usage_limits(limits.clone()), limits);
+    assert_wire!(
+        window,
+        "primary".to_owned(),
+        "session".to_owned(),
+        40.0_f64,
+        Some(300_u64),
+        Some(2_000_u64),
+        "5<U+200B>h".to_owned(),
+        60_i64,
+        Some(2_001_u64),
+        Some(Pace::Ahead),
+        Some(41_i64)
+    );
     for status in [
         GitHubStatus::SignedOut,
         GitHubStatus::CliMissing,
@@ -523,14 +530,16 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
     let input = summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file");
     let mut kept = summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file");
     kept.buckets.clone_from(&input.buckets);
+    kept.access_requests.clone_from(&input.access_requests);
     let shown: BridgeUsageSummary = input.mirror();
     let asked = &shown.access_requests[0];
-    assert_eq!(
-        (asked.instance.as_str(), asked.name.as_deref()),
-        ("claude\u{200b}work", Some("op<U+202E>us")),
-        "the answer goes to the instance T3 named"
-    );
     assert!(!format!("{asked:?}").contains("us"));
+    assert_wire!(
+        asked.clone(),
+        "claude\u{200b}work".to_owned(),
+        "cl<U+200B>i".to_owned(),
+        Some("op<U+202E>us".to_owned())
+    );
     let written_out = format!("shown_path: {:?}, ", "/home/<U+FE0F>p");
     let bucket = &shown.buckets[0];
     assert_wire!(bucket.provider.clone(), "cl<U+200B>i".to_owned());

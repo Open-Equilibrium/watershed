@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -14,7 +14,7 @@ import 'session_menus.dart';
 class const ServersSection({
   super.key,
   required final SessionState state,
-  required final List<BridgeLocalServer> servers,
+  required final List<LocalServer> servers,
   required final bool divided,
 }) extends StatelessWidget {
   @override
@@ -36,7 +36,7 @@ class const ServersSection({
 
 class const _ServerRow({
   required final SessionState state,
-  required final BridgeLocalServer server,
+  required final LocalServer server,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

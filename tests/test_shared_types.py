@@ -26,22 +26,21 @@ PLAIN = {
         Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
         SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
         TaskProject.id TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
-        TimelineEvent.oid WebhookDelivery.id WorkflowRunSummary.run_id
+        TimelineEvent.oid UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id
+        WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """
-        BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url
-        IssueLinkedPullRequest.url PullRequestCheck.url PullRequestSummary.url
-        ResolvedPullRequest.url
+        BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url IssueLinkedPullRequest.url
+        LocalServer.url PullRequestCheck.url PullRequestSummary.url ResolvedPullRequest.url
     """,
     "one of T3's own words, which the app translates": """
         BranchPullRequest.state IssueEvent.kind IssueLinkedPullRequest.state LinkedIssue.source
-        LinkedPullRequest.source ProjectScript.icon ProjectScriptConfig.icon PullRequestAbilities.actions
-        PullRequestAbilities.denied PullRequestAbilities.update_methods
-        PullRequestAbilities.verdicts
-        PullRequestAbilities.viewed_files PullRequestCheck.status
-        PullRequestSummary.checks_state PullRequestSummary.review_decision
-        PullRequestSummary.state Reaction.content ResetCreditUse.outcome
-        ResolvedPullRequest.state StackLayer.state TimelineEvent.kind TimelineEvent.state
+        LinkedPullRequest.source ProjectScript.icon ProjectScriptConfig.icon
+        PullRequestAbilities.actions PullRequestAbilities.denied PullRequestAbilities.update_methods
+        PullRequestAbilities.verdicts PullRequestAbilities.viewed_files PullRequestCheck.status
+        PullRequestSummary.checks_state PullRequestSummary.review_decision PullRequestSummary.state
+        Reaction.content ResetCreditUse.outcome ResolvedPullRequest.state StackLayer.state
+        TimelineEvent.kind TimelineEvent.state UsageWindow.kind
     """,
     "a time or a color, which the app parses": """
         ArrivedChoice.created_at IssueComment.at IssueEvent.at LimitsAccount.accent_color
