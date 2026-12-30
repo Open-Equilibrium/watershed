@@ -282,6 +282,24 @@ fn error_values_and_days_that_read_two_ways_are_said() {
 }
 
 #[test]
+fn undoing_an_import_refuses_to_hide_new_values_in_its_fields() {
+    let (mut desk, table) = invoices();
+    desk.aim(&table, "No.;Note\nINV-201;Check\n");
+    let imported = desk.import().applied.unwrap().action;
+    let field = desk.field(&table, "Note");
+    let row = desk.rows(&table)[1].id.clone();
+    set_cell(&mut desk.w, &table, &row, &field, Cell::Text("Paid".into()));
+    assert!(matches!(
+        desk.w.revert(&owner(), std::slice::from_ref(&imported)),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(desk.texts(&table, "Note"), ["Check", "Paid", ""]);
+    desk.w.undo(&owner()).unwrap().unwrap();
+    desk.w.revert(&owner(), &[imported]).unwrap();
+    assert!(!desk.fields(&table).iter().any(|(name, _)| name == "Note"));
+}
+
+#[test]
 fn a_later_file_updates_the_rows_it_names_and_adds_the_rest() {
     let (mut desk, table) = invoices();
     let before = desk.rows(&table);

@@ -354,6 +354,9 @@ impl<S: Store> Workspace<S> {
         past: &mut Past,
     ) -> Result<Applied, Error> {
         self.all_kept(actions)?;
+        for action in actions {
+            self.check_import_undo(action)?;
+        }
         let replayed = match kind {
             RevertKind::Redo => {
                 let Operation::Revert { reverted, .. } = &actions[0].operation else {

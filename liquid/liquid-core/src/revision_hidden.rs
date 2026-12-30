@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use automerge::{AutoCommit, ChangeHash, ROOT};
+use automerge::{AutoCommit, ChangeHash, PatchAction, Prop, ROOT};
 
 use crate::comment::COMMENTS;
 use crate::inverse::{self, Gone};
@@ -10,8 +10,8 @@ use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
-    Action, Actor, AreaId, BlockId, Cell, CommentId, Document, Error, PageId, RowId, SourceId,
-    connection, database, row_move, values,
+    Action, Actor, AreaId, BlockId, Cell, CommentId, Document, Error, Mutation, Operation, PageId,
+    RowId, SourceId, connection, database, row_move, values,
 };
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -87,6 +87,43 @@ fn hidden_by(doc: &mut AutoCommit, (map, id): (&str, &str), hash: &ChangeHash) -
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn check_import_undo(&mut self, action: &Action) -> Result<(), Error> {
+        let Operation::Mutation(Mutation::ImportTables { tables, .. }) = &action.operation else {
+            return Ok(());
+        };
+        for (document, heads) in &action.heads {
+            let Document::Table(table) = document else {
+                continue;
+            };
+            let fields: HashSet<_> = tables
+                .iter()
+                .filter(|change| change.table == *table)
+                .flat_map(|change| &change.fields)
+                .filter(|field| field.added)
+                .map(|field| field.field.as_str())
+                .collect();
+            if fields.is_empty() {
+                continue;
+            }
+            let doc = self.doc(document)?;
+            let now = doc.get_heads();
+            if now == *heads {
+                continue;
+            }
+            for patch in doc.diff(heads, &now) {
+                if let PatchAction::PutMap { key, .. } = &patch.action
+                    && fields.contains(values::field_of(key))
+                    && matches!(patch.path.last(), Some((_, Prop::Map(map))) if map == database::CELLS)
+                    && inverse::held(doc, &patch.obj, key, Some(heads))
+                        != inverse::held(doc, &patch.obj, key, None)
+                {
+                    return Err(Error::Conflict);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn others_since(
         &mut self,
         actor: &Actor,
