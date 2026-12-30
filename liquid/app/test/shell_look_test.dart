@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -45,13 +46,7 @@ void main() {
         WsMetrics.heightCommandEntry,
       ),
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('command center entry')),
-        matching: find.text('⌘K'),
-      ),
-      findsOneWidget,
-    );
+    expectOne(inside(keyed('command center entry'), find.text('⌘K')));
     expect(find.text('Search or run a command'), findsNothing);
 
     await tester.tap(entry);

@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/agent/local_model_pane.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/table_model_line.dart';
 import 'package:liquid/src/workspace/local_model.dart';
 
@@ -25,28 +24,26 @@ Future<(CoreKit, List<String>)> _show(
   await kit.connected(rows: [for (var at = 0; at < rows; at++) namedRow(at)]);
   final automation = kit.automate(sorting(kit));
   final opened = <String>[];
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(
-        body: Column(
-          children: [
-            TableModelLine(
+  await showAlone(
+    tester,
+    Scaffold(
+      body: Column(
+        children: [
+          TableModelLine(
+            state: kit.workspace,
+            table: kit.table,
+            database: kit.core.database(kit.table),
+            revision: 1,
+            held: const [],
+            onHeld: (_) {},
+          ),
+          Expanded(
+            child: LocalModelPane(
               state: kit.workspace,
-              table: kit.table,
-              database: kit.core.database(kit.table),
-              revision: 1,
-              held: const [],
-              onHeld: (_) {},
+              onAutomation: opened.add,
             ),
-            Expanded(
-              child: LocalModelPane(
-                state: kit.workspace,
-                onAutomation: opened.add,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
@@ -211,14 +208,10 @@ void main() {
     await tap(tester, find.text('Sort new rows'));
     expect(opened, [kit.core.ask(.automations).automations.single.id]);
     await tap(tester, find.text('Remove…'));
-    expect(
-      find.textContaining('“Sort new rows” uses it. New rows then stay empty'),
-      findsOneWidget,
-    );
+    expectTextWith('“Sort new rows” uses it. New rows then stay empty');
     await tap(tester, find.text('Cancel'));
     expect(_acts(kit), isEmpty);
-    await tap(tester, find.text('Remove…'));
-    await tap(tester, find.text('Remove'));
+    await tapTexts(tester, ['Remove…', 'Remove']);
     expect(_acts(kit), ['remove']);
   });
 

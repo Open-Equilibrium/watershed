@@ -55,8 +55,7 @@ void main() {
       requests: [_request],
     );
     expectNone(find.text(_always));
-    await tap(tester, find.text('More'));
-    await tap(tester, find.text(_always));
+    await tapTexts(tester, ['More', _always]);
     expect(chat.actions, ['respond a1 acceptAlways']);
   });
 
@@ -169,9 +168,7 @@ void main() {
           ),
         ),
       );
-      expectOne(find.text('Approve'));
-      expectNone(find.text('More'));
-      expectNone(find.text(_always));
+      expectTexts(['Approve'], none: ['More', _always]);
     });
   });
 
@@ -191,8 +188,7 @@ void main() {
           toolApprovalOf('html_render'),
         ];
       await show(tester, host);
-      expectOne(find.text('3 always allowed'));
-      expectNone(find.text('create_threads'));
+      expectTexts(['3 always allowed'], none: ['create_threads']);
       await tap(tester, find.text('T3 Code tools'));
       expectOne(find.text('web · Codex 2'));
 
@@ -205,10 +201,8 @@ void main() {
       );
       expect(host.calls, ['revoke create_threads']);
       expectOne(find.text('create_threads'));
-      gate.complete();
-      await tester.pumpAndSettle();
-      expectNone(find.text('create_threads'));
-      expectOne(find.text('2 always allowed'));
+      await letArrive(tester, gate);
+      expectTexts(['2 always allowed'], none: ['create_threads']);
 
       await tap(tester, find.text('Reset all'));
       expect(host.calls.last, 'revoke preview_open, html_render');

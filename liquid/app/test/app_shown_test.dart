@@ -49,35 +49,19 @@ void main() {
       final block = kit.views.single;
 
       await tap(tester, find.byKey(Key('app more ${block.id}')));
-      await tap(
-        tester,
-        find.descendant(
-          of: find.byType(Menu),
-          matching: find.text('Open as page'),
-        ),
-      );
+      await tap(tester, inside(find.byType(Menu), find.text('Open as page')));
       final open = kit.workspace.open.value;
       expect(open?.app, block.block);
       expect(open?.title, 'Fitness overview');
 
       final header = find.byKey(const Key('app-header'));
-      expect(
-        find.descendant(of: header, matching: find.text('Fitness overview')),
-        findsOneWidget,
-      );
-      await kit.appShows(
-        tester,
-        find.descendant(of: find.byType(AppPage), matching: _total),
-      );
+      expectOne(inside(header, find.text('Fitness overview')));
+      await kit.appShows(tester, inside(find.byType(AppPage), _total));
 
       await tap(tester, find.text('Code'));
-      expect(find.text('ui.tsx'), findsOneWidget);
-      expect(find.text('Tide edits Apps in drafts'), findsOneWidget);
+      expectTexts(['ui.tsx', 'Tide edits Apps in drafts']);
       await tap(tester, find.text('ui.tsx'));
-      final code = find.descendant(
-        of: find.byType(AppPage),
-        matching: find.byType(SelectableText),
-      );
+      final code = inside(find.byType(AppPage), find.byType(SelectableText));
       expect(tester.widget<SelectableText>(code).data, _fitness);
     },
   );

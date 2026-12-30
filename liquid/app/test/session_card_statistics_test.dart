@@ -5,9 +5,10 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
+import 'steps_kit.dart';
+import 'focus_kit.dart';
 
 const contextShown = SessionCardSettings(shown: {.context});
 
@@ -36,23 +37,18 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     state = SessionState(FakeAgentHost(session: session));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: AgentShell(
-          state: state,
-          cardSettings: SessionCardSettingsController(settings),
-        ),
+    await showAlone(
+      tester,
+      AgentShell(
+        state: state,
+        cardSettings: SessionCardSettingsController(settings),
       ),
     );
     await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
   }
 
-  Finder inCard(Finder finder) => find.descendant(
-    of: find.byKey(const Key('session-card-frame')),
-    matching: finder,
-  );
+  Finder inCard(Finder finder) => inside(keyed('session-card-frame'), finder);
 
   testWidgets('the card shows context and one Statistics row, whose tip opens '
       'with a tap or the keyboard', (tester) async {

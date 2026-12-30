@@ -21,10 +21,8 @@ const _page = 10;
 final _marks = find.byKey(const Key('minimap mark'));
 final _field = find.byKey(const Key('document find field'));
 
-Finder _row(String text) => find.descendant(
-  of: find.byType(HeldList),
-  matching: find.text(text, findRichText: true),
-);
+Finder _row(String text) =>
+    inside(find.byType(HeldList), find.text(text, findRichText: true));
 
 List<BridgeTranscriptItem> _items(int from, int to, String Function(int) say) =>
     [
@@ -109,8 +107,7 @@ void main() {
     }
     final read = _row('Answer ${_turns - _page + 2}');
     final top = tester.getTopLeft(read);
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(tester.getTopLeft(read), top);
     expect(isWhole(chat), isFalse);
     expect(reads(chat), 1);
@@ -251,8 +248,7 @@ void main() {
     await tester.pump();
     await turnPage(tester);
     expectOne(_row('Message $message'));
-    next.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, next);
   });
 
   testWidgets('the view follows the newest text at its end, and above it keeps '
@@ -307,8 +303,7 @@ void main() {
     await turnPage(tester);
     expect(reads(chat), 2);
     await tap(tester, find.byTooltip('Close find'));
-    second.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, second);
     expect(reads(chat), 2);
     expect(chat.session.calls, isNot(contains('drop earlier')));
     await chat.wheel(20000);
@@ -322,8 +317,7 @@ void main() {
     final gate = left.gates['earlier'] = Completer<void>();
     await search(chat, 'Answer');
     await chat.open('thread-2');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(left.calls.where((call) => call.startsWith('earlier')).length, 1);
   });
 

@@ -13,6 +13,7 @@ import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
 import 'capabilities_kit.dart';
 import 'focus_kit.dart' show codeIn, enterCode, expectNone, expectOne;
+import 'steps_kit.dart';
 
 const _id = 'github.json';
 const _pinned =
@@ -118,8 +119,7 @@ void main() {
       'untouched switch changes nothing', (tester) async {
     await open(tester);
     await _tap(tester, find.text('URL'));
-    expectOne(find.text('Headers'));
-    expectOne(find.text('The server’s operator sets its version.'));
+    expectTexts(['Headers', 'The server’s operator sets its version.']);
     await _tap(tester, find.text('Command'));
     expect(saved(), githubJson);
     expectOne(find.text('No fixed version'));
@@ -128,10 +128,7 @@ void main() {
     await type(tester, 'https://mcp.example.com/');
     expect(jsonDecode(saved()), {'url': 'https://mcp.example.com/'});
     await _tap(tester, find.text('Add header…'));
-    await tester.enterText(
-      find.byKey(const Key('Name field')),
-      'Authorization',
-    );
+    await tester.enterText(keyed('Name field'), 'Authorization');
     await tester.pump();
     await _tap(tester, find.widgetWithText(PrimaryButton, 'Add'));
     expect(saved(), contains('"Authorization": null'));
@@ -144,9 +141,7 @@ void main() {
     await open(tester);
     await _tap(tester, find.text('Change…'));
     expectOne(find.text('Change GITHUB_TOKEN'));
-    expectOne(
-      find.textContaining('meta config mcp set-env github GITHUB_TOKEN'),
-    );
+    expectTextWith('meta config mcp set-env github GITHUB_TOKEN');
     await tester.sendKeyEvent(.escape);
     await settle(tester);
     expectNone(find.text('Change GITHUB_TOKEN'));
@@ -278,20 +273,14 @@ void main() {
         found: [_found(releasedMs: day.millisecondsSinceEpoch)],
       );
       expect(metaOf(tester), 'MCP server · 1 change to review');
-      expectOne(
-        find.text(
-          '1.4.2 → 1.5.0, released Sep 14, ${day.year}. Hosts stay on 1.4.2 '
-          'until you keep it.',
-        ),
+      expectText(
+        '1.4.2 → 1.5.0, released Sep 14, ${day.year}. Hosts stay on 1.4.2 '
+        'until you keep it.',
       );
-      expectNone(find.text('Couldn’t check'));
-      expectOne(find.text('Update'));
+      expectTexts(['Update'], none: ['Couldn’t check']);
       expectOne(
         find.descendant(
-          of: find.ancestor(
-            of: inSidebar('github'),
-            matching: find.byType(CapabilitySideRow),
-          ),
+          of: around(inSidebar('github'), find.byType(CapabilitySideRow)),
           matching: find.text('1'),
         ),
       );
@@ -301,10 +290,8 @@ void main() {
       await _tap(tester, find.text('Keep'));
       expect(saved(), _pinned.replaceFirst('1.4.2', '1.5.0'));
       expect(kit.links.hosts[null]!.blocks[github], saved());
-      expectOne(
-        find.text(
-          'Fixed at 1.5.0. This does not fix the packages it depends on.',
-        ),
+      expectText(
+        'Fixed at 1.5.0. This does not fix the packages it depends on.',
       );
       expect(metaOf(tester), startsWith('MCP server · edited'));
     });
@@ -321,8 +308,7 @@ void main() {
         text: _pinned,
         found: [_found(error: 'The registry did not answer.')],
       );
-      expectOne(find.text('Update'));
-      expectOne(find.text('Last check failed'));
+      expectTexts(['Update', 'Last check failed']);
     });
 
     testWidgets('that is not newer or belongs to an earlier command is not '

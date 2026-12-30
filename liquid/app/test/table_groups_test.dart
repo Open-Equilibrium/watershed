@@ -33,13 +33,7 @@ void main() {
     expectOne(kit.inTable(find.textContaining('Sum 1,046')));
     expectOne(kit.inTable(find.textContaining('Sum 84.2')));
 
-    await tap(
-      tester,
-      inside(
-        find.byKey(const Key('group header')).at(2),
-        find.byKey(const Key('fold group')),
-      ),
-    );
+    await tap(tester, inside(keyed('group header').at(2), keyed('fold group')));
     expectNone(kit.inTable(find.textContaining('Sum 1,046')));
     expectOne(kit.inTable(find.textContaining('Sum 84.2')));
   });

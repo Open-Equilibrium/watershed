@@ -204,10 +204,7 @@ void main() {
     expect(document, contains("default-src 'none'"));
 
     await show(notebookJson(), maxNotebookBytes + 1);
-    expect(
-      find.text('Notebook preview limited to files under 8 MB.'),
-      findsOneWidget,
-    );
+    expectOne(find.text('Notebook preview limited to files under 8 MB.'));
   });
 
   testWidgets('Show more cells shows the rest of a long notebook', (

@@ -10,6 +10,7 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_host_fake.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   late FakeHostLinks links;
@@ -190,8 +191,7 @@ void main() {
     links.following[null] = other;
     await show(tester);
 
-    expectOne(find.text('Agent hosts'));
-    expectOne(find.text('None'));
+    expectTexts(['Agent hosts', 'None']);
     await tap(tester, find.text('Edits wait in the Workspace'));
     expect(opened, 1);
   });

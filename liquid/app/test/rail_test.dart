@@ -29,10 +29,8 @@ Future<List<String>> _tabRegions(WidgetTester tester) async {
     final region = regions.entries
         .where(
           (entry) => entry.value.any(
-            (finder) => find
-                .descendant(of: finder, matching: find.byType(Focus))
-                .evaluate()
-                .contains(focus),
+            (finder) =>
+                inside(finder, find.byType(Focus)).evaluate().contains(focus),
           ),
         )
         .map((entry) => entry.key)

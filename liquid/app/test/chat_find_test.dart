@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 
@@ -27,10 +26,7 @@ void main() {
       turns: [turnOf(30, status: .running)],
     );
     await chat.press(.keyF);
-    await tester.enterText(
-      find.byKey(const Key('document find field')),
-      'needle',
-    );
+    await tester.enterText(keyed('document find field'), 'needle');
     await tester.pumpAndSettle();
     final label = tester.widget<DocumentFind>(find.byType(DocumentFind)).label;
     expect(int.parse(label.split('/').first), greaterThan(20));

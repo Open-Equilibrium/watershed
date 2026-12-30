@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/several_values.dart';
@@ -87,16 +86,11 @@ void main() {
   Future<void> openLabels(WidgetTester tester) => tap(
     tester,
     inside(
-      find
-          .ancestor(
-            of: inside(
-              find.byKey(const Key('table columns')),
-              find.text('Labels'),
-            ),
-            matching: find.byType(Row),
-          )
-          .first,
-      find.byKey(const Key('column menu')),
+      around(
+        inside(keyed('table columns'), find.text('Labels')),
+        find.byType(Row),
+      ).first,
+      keyed('column menu'),
     ),
   );
 
@@ -156,8 +150,7 @@ void main() {
   testWidgets('⌫ in the empty field takes the last value back', (tester) async {
     await show(tester);
     await tap(tester, cellOf('t1', 'labels'));
-    await key(tester, .enter);
-    await key(tester, .backspace);
+    await pressKeys(tester, [.enter, .backspace]);
     expect(held('t1'), ['customer']);
     expectOne(picker);
   });
@@ -241,10 +234,7 @@ void main() {
       'tapped', (tester) async {
     await show(tester, layout: .board);
     expectOne(
-      find.descendant(
-        of: card('Export', 'Slow export'),
-        matching: find.byTooltip('Also in Customer'),
-      ),
+      inside(card('Export', 'Slow export'), find.byTooltip('Also in Customer')),
     );
     await tap(tester, card('Export', 'Slow export'));
     expectOne(find.byKey(const Key('row popover')));
@@ -259,10 +249,7 @@ void main() {
     final dialog = find.byType(Dialog);
     expectOne(inside(dialog, find.text('Slow export')));
     expectNone(inside(dialog, find.text('Broken icon')));
-    expect(
-      inside(dialog, find.textContaining('1 row has several labels')),
-      findsOneWidget,
-    );
+    expectOne(inside(dialog, find.textContaining('1 row has several labels')));
     await tap(tester, find.text('Keep one value'));
     final set = kit.applied(.setFieldSeveral).single;
     expect((set.on_, set.text), (false, 'More labels'));
@@ -300,20 +287,18 @@ void main() {
     final told = await kit.workspace.read(
       query(.surplus, block: table, field: kit.id('labels'), limit: 5),
     );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: OneValueDialog(
-          data: TableData(
-            PageViews(kit.workspace, kit.page),
-            table,
-            database: const BridgeDatabase(name: 'Tickets', fields: [parent]),
-            numbers: NumberFormat(),
-            days: 'yyyy-MM-dd',
-          ),
-          field: parent,
-          told: told,
+    await showAlone(
+      tester,
+      OneValueDialog(
+        data: TableData(
+          PageViews(kit.workspace, kit.page),
+          table,
+          database: const BridgeDatabase(name: 'Tickets', fields: [parent]),
+          numbers: NumberFormat(),
+          days: 'yyyy-MM-dd',
         ),
+        field: parent,
+        told: told,
       ),
     );
     expectOne(find.byKey(ValueKey('surplus ${kit.id('t1')}')));

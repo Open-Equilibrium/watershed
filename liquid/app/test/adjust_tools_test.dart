@@ -10,6 +10,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
+import 'steps_kit.dart';
 
 final _dialog = find.byKey(const Key('adjust tools'));
 
@@ -53,8 +54,7 @@ void main() {
     expectOne(find.text('On here'));
     await tap(tester, toolSwitch('budget-check'));
     expectOne(find.text('Off here'));
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     final tools = host.session.tools!;
     expect(tools.setId, 'set-hiring');
     expect(_switches(tools.changes.skills), [('budget-check', false)]);
@@ -160,9 +160,7 @@ void main() {
     await tap(tester, toolSwitch('github'));
     expect(_on(tester, 'github'), isFalse);
     semantics.dispose();
-    expectOne(
-      find.textContaining('The set can change once the current work finishes.'),
-    );
+    expectTextWith('The set can change once the current work finishes.');
 
     await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();

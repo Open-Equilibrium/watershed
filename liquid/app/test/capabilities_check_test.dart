@@ -6,6 +6,7 @@ import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 BridgeCheck failing(List<(int, String)> errors) => BridgeCheck(
   checked: true,
@@ -105,10 +106,7 @@ void main() {
     await slot(tester, null);
     expect(find.text('Not checked'), findsOneWidget);
     final tip = tester.widget<Tooltip>(
-      find.ancestor(
-        of: find.text('Not checked'),
-        matching: find.byType(Tooltip),
-      ),
+      around(find.text('Not checked'), find.byType(Tooltip)),
     );
     expect(tip.message, 'No agent host reachable');
   });

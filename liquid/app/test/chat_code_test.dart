@@ -88,8 +88,7 @@ void main() {
   ) async {
     await show(tester, '```dart\nfinal x = 1;\n```');
     await tap(tester, find.byTooltip('Disable line wrap'));
-    await tester.tap(find.byTooltip('Copy code'));
-    await tester.pump();
+    await tapAndPump(tester, find.byTooltip('Copy code'));
     expect(copied.single, startsWith('final x = 1;'));
     await tester.pump(const Duration(seconds: 2));
 
@@ -106,8 +105,7 @@ void main() {
     ]) {
       copied.clear();
       await tap(tester, _table);
-      await tester.tap(find.text(entry));
-      await tester.pump();
+      await tapAndPump(tester, find.text(entry));
       expect(copied, [text]);
       expectOne(find.byTooltip('Copied'));
       await tester.pump(const Duration(seconds: 2));
@@ -134,8 +132,7 @@ void main() {
     await show(tester, '| Name | N |\n| --- | --- |\n| 木 & co | 1 |');
     Future<Map<Object?, Object?>> copy(String entry) async {
       await tap(tester, _table);
-      await tester.tap(find.text(entry));
-      await tester.pump();
+      await tapAndPump(tester, find.text(entry));
       await answer(tester, 'The copy', () => written.isNotEmpty);
       await tester.pump(const Duration(seconds: 2));
       return written.removeLast();

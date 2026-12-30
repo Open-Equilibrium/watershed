@@ -5,15 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_conformance/live.dart';
+import 'steps_kit.dart';
 
 const _css =
     'main { font: 20px/1 Ahem; } p, svg { display: block; margin: 0; }'
     ' .gone { visibility: hidden; } .seen { visibility: visible; } .none { display: none; }';
 
 Future<Uint8List> _pixels(WidgetTester tester) async {
-  final page = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const Key('page')),
-  );
+  final page = tester.renderObject<RenderRepaintBoundary>(keyed('page'));
   final pixels = await tester.runAsync(() async {
     final image = await page.toImage();
     final bytes = await image.toByteData();

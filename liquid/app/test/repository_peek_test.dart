@@ -20,6 +20,7 @@ import 'focus_kit.dart';
 import 'messages_issues_test.dart' show detailOf, issueOf;
 import 'messages_kit.dart' show pickIn;
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 const _root = '/work/watershed';
 
@@ -217,8 +218,7 @@ void main() {
     await tap(tester, find.text('Explain this PR'));
 
     await session.openThread('thread-2', root: _root);
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     final drafts = session.composerDrafts;
     expect(drafts.composer.text, isEmpty);
     expect(session.thread.diff.comments.value, isEmpty);
@@ -249,12 +249,9 @@ void main() {
 
       await key(tester, .escape);
       expectNone(_peek);
-      await key(tester, .arrowDown);
-      await key(tester, .enter);
+      await pressKeys(tester, [.arrowDown, .enter]);
       expect(_peekHeader('#218'), findsOne);
-      await key(tester, .f6);
-      await key(tester, .tab);
-      await key(tester, .escape);
+      await pressKeys(tester, [.f6, .tab, .escape]);
       expectNone(_peek);
       final focused = FocusManager.instance.primaryFocus!.context!;
       expect(Actions.maybeFind<SwitchPartIntent>(focused), isNull);

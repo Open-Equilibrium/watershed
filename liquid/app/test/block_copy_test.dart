@@ -36,8 +36,7 @@ void main() {
   }
 
   Future<void> pasteIn(WidgetTester tester, int index) async {
-    await tester.tap(section(index));
-    await tester.pump();
+    await tapAndPump(tester, section(index));
     await tester.sendKeyDownEvent(.metaLeft);
     await key(tester, .keyV);
     await tester.sendKeyUpEvent(.metaLeft);

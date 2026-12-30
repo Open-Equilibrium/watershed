@@ -38,14 +38,9 @@ void main() {
   ) async {
     final chat = await show(tester, _long);
     await chat.press(.keyF);
-    await tester.enterText(
-      find.byKey(const Key('document find field')),
-      'Step 30',
-    );
+    await tester.enterText(keyed('document find field'), 'Step 30');
     await tester.pumpAndSettle();
-    expectOne(find.text('1/1'));
-    expectOne(find.text('Collapse plan'));
-    expectNone(find.text('Expand plan'));
+    expectTexts(['1/1', 'Collapse plan'], none: ['Expand plan']);
   });
 
   testWidgets('a plan is saved in the thread’s folder; a failed save keeps the '

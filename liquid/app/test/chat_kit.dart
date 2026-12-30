@@ -26,6 +26,8 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
+export 'steps_kit.dart';
+
 BridgeTurn runningTurn(int number, {String prompt = '', int? startedMs}) =>
     turnOf(number, status: .running, prompt: prompt, startedMs: startedMs);
 
@@ -237,8 +239,7 @@ class ChatBench(
 
   Finder get composer => find.byKey(const Key('composer'));
 
-  Finder inComposer(Finder finder) =>
-      find.descendant(of: composer, matching: finder);
+  Finder inComposer(Finder finder) => inside(composer, finder);
 
   TextEditingController get draft => textIn(tester, composer).controller;
 
@@ -316,8 +317,7 @@ class ChatBench(
 
   Finder get header => find.byKey(const Key('session-header'));
 
-  Finder inHeader(String text) =>
-      find.descendant(of: header, matching: find.text(text));
+  Finder inHeader(String text) => inside(header, find.text(text));
 
   Finder tab(String label) => find.descendant(
     of: find.descendant(

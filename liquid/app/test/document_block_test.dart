@@ -86,9 +86,7 @@ void main() {
 
   Future<void> hoverPdf(WidgetTester tester) async {
     final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(
-      location: tester.getCenter(find.byKey(const Key('document'))),
-    );
+    await mouse.addPointer(location: tester.getCenter(keyed('document')));
     addTearDown(mouse.removePointer);
     await tester.pump();
   }
@@ -106,8 +104,7 @@ void main() {
   }
 
   Offset screen(WidgetTester tester, Offset at) =>
-      tester.getTopLeft(find.byKey(const Key('whiteboard canvas'))) +
-      board(tester).toView(at);
+      tester.getTopLeft(keyed('whiteboard canvas')) + board(tester).toView(at);
 
   Future<void> draw(WidgetTester tester, List<Offset> path) async {
     final gesture = await tester.startGesture(
@@ -126,9 +123,7 @@ void main() {
 
   Future<void> openFullScreen(WidgetTester tester) async {
     final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(
-      location: tester.getCenter(find.byKey(const Key('document'))),
-    );
+    await mouse.addPointer(location: tester.getCenter(keyed('document')));
     addTearDown(mouse.removePointer);
     await tester.pump();
     await tap(tester, find.byKey(const Key('document full screen')));
@@ -204,11 +199,7 @@ void main() {
     );
     await hoverPdf(tester);
     await tap(tester, find.byKey(const Key('document find')));
-    await typeInto(
-      tester,
-      find.byKey(const Key('document find field')),
-      'lease',
-    );
+    await typeInto(tester, keyed('document find field'), 'lease');
     expectOne(find.text('1 of 2'));
     expect(board(tester).pages!.marks, hasLength(2));
 

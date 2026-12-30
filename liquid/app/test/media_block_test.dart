@@ -28,8 +28,7 @@ void main() {
       .file(name, kit.core.file(name, Uint8List(size)), size);
 
   Future<void> slash(WidgetTester tester, int index, String typed) async {
-    await tester.tap(section(index));
-    await tester.pump();
+    await tapAndPump(tester, section(index));
     await typeIn(tester, '/');
     await typeIn(tester, typed.substring(1));
   }
@@ -51,12 +50,10 @@ void main() {
     await key(tester, .enter);
     await tester.pump();
     await tester.pump();
-    expectOne(find.text('Tram ride.mov'));
-    expectOne(find.text('2.1 MB of 3.1 MB'));
+    expectTexts(['Tram ride.mov', '2.1 MB of 3.1 MB']);
     expectOne(find.byType(LinearProgressIndicator));
 
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expectNone(find.byType(LinearProgressIndicator));
     expectOne(find.text('3.1 MB · MOV'));
   });

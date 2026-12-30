@@ -278,11 +278,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tap(tester, find.text('Leave empty'));
-      await tap(tester, find.text('Paste 3 rows'));
+      await tapTexts(tester, ['Leave empty', 'Paste 3 rows']);
       expect(stored().map((row) => row[1]), ['10', '20', '30', '40']);
-      await tap(tester, find.text('Leave empty'));
-      await tap(tester, find.text('Paste 3 rows'));
+      await tapTexts(tester, ['Leave empty', 'Paste 3 rows']);
       expect(stored().map((row) => row[1]), ['1', '', '3', '40']);
     },
   );
@@ -303,8 +301,7 @@ void main() {
     await command(tester, .keyV);
     expectOne(find.textContaining('1 of 2 is no file: “none”'));
     expectOne(find.text('Add as text in “Receipt (text)”'));
-    await tap(tester, find.text('Leave as it is'));
-    await tap(tester, find.text('Paste 2 rows'));
+    await tapTexts(tester, ['Leave as it is', 'Paste 2 rows']);
     expect(stored().take(2), [
       ['Elm', '', '5'],
       ['Fir', '', '6'],
@@ -605,21 +602,13 @@ void main() {
     held = const Pasted(text: 'lost');
     final before = stored();
     final menu = find.byKey(const Key('field menu'));
-    Finder typing(Finder place) =>
-        find.descendant(of: place, matching: find.byType(TextField)).last;
+    Finder typing(Finder place) => inside(place, find.byType(TextField)).last;
     Future<void> open(String field) => tap(
       tester,
-      find
-          .descendant(
-            of: find
-                .ancestor(
-                  of: kit.inTable(find.text(field)),
-                  matching: find.byType(Row),
-                )
-                .first,
-            matching: find.byKey(const Key('column menu')),
-          )
-          .first,
+      inside(
+        around(kit.inTable(find.text(field)), find.byType(Row)).first,
+        find.byKey(const Key('column menu')),
+      ).first,
     );
     Future<void> press(Finder field) async {
       await tap(tester, field);
@@ -653,10 +642,7 @@ void main() {
     await press(typing(menu));
     await key(tester, .escape);
     await tap(tester, find.byKey(ValueKey('total ${kit.id('amount')}')));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('total menu')), find.text('Formula')),
-    );
+    await tap(tester, inside(keyed('total menu'), find.text('Formula')));
     await press(
       typing(find.byKey(ValueKey('footer formula ${kit.id('amount')}'))),
     );
@@ -670,8 +656,7 @@ void main() {
   }
 
   Future<void> release(WidgetTester tester, Completer<void> waits) async {
-    waits.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, waits);
   }
 
   Future<void> typeIn(WidgetTester tester, String text) async {

@@ -135,10 +135,8 @@ class TicketKit() extends CoreKit {
     await tester.pumpAndSettle();
   }
 
-  String titleShown(WidgetTester tester) => tester
-      .widget<TextField>(find.byKey(const Key('page-title')))
-      .controller!
-      .text;
+  String titleShown(WidgetTester tester) =>
+      tester.widget<TextField>(keyed('page-title')).controller!.text;
 
   Finder gridCell(String row, String field) =>
       find.byKey(ValueKey('cell ${id(row)} ${id(field)}'));

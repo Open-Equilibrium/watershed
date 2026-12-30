@@ -95,8 +95,7 @@ void main() {
       await tester.pump();
     }
     expect(kit.core.called('review_marks'), hasLength(1));
-    held.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, held);
     expect(kit.core.called('review_marks'), hasLength(2));
   });
 
@@ -114,10 +113,7 @@ void main() {
     final [changed, made, _] = kit.pending;
     TextStyle number(int n) => tester
         .widget<Text>(
-          find.descendant(
-            of: find.byKey(ValueKey('review number $n')),
-            matching: find.text('$n'),
-          ),
+          inside(find.byKey(ValueKey('review number $n')), find.text('$n')),
         )
         .style!;
     final tide = tester.element(find.byKey(Key('review mark $block'))).ws.tide;
@@ -126,8 +122,7 @@ void main() {
     expect(number(2).fontWeight, isNot(WsMetrics.fwBold));
     expect(find.byKey(Key('review mark $block')), findsOneWidget);
     expect(kit.cellMark('r1', 'amount'), findsOneWidget);
-    expect(find.text('1 row removed by Tide'), findsOneWidget);
-    expect(find.text('1 of 3'), findsOneWidget);
+    expectTexts(['1 row removed by Tide', '1 of 3']);
     expect(find.byTooltip(changed.title), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('review next')));
@@ -186,9 +181,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(popup).top, tester.getRect(made).bottom);
 
-    final page = find
-        .ancestor(of: made, matching: find.byType(CustomScrollView))
-        .first;
+    final page = around(made, find.byType(CustomScrollView)).first;
     final bottom = tester.getRect(page).bottom;
     await tester.drag(page, const Offset(0, -2000));
     await tester.pumpAndSettle();
@@ -225,12 +218,10 @@ void main() {
     await tester.pumpAndSettle();
     final controller = tester
         .widget<CustomScrollView>(
-          find
-              .ancestor(
-                of: find.byKey(ValueKey(first.id)),
-                matching: find.byType(CustomScrollView),
-              )
-              .first,
+          around(
+            find.byKey(ValueKey(first.id)),
+            find.byType(CustomScrollView),
+          ).first,
         )
         .controller!;
     final windows = (count / windowItems).ceil();
@@ -301,10 +292,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final count = find.byKey(Key('review count ${kit.page}'));
-    expect(
-      find.descendant(of: count, matching: find.text('2')),
-      findsOneWidget,
-    );
+    expectOne(inside(count, find.text('2')));
     expect(
       tester.getSemantics(count).label,
       contains('2 agent changes to review'),

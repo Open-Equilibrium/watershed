@@ -7,7 +7,6 @@ import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/handoff_model.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/unfinished_moves.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -86,21 +85,18 @@ void main() {
       );
       await model.load();
       var started = '';
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.light),
-          home: Scaffold(
-            body: HandoffDialog(
-              model: model,
-              onStarted: (label) => started = label,
-              onFailed: (label, message) => started = '$label: $message',
-            ),
+      await showAlone(
+        tester,
+        Scaffold(
+          body: HandoffDialog(
+            model: model,
+            onStarted: (label) => started = label,
+            onFailed: (label, message) => started = '$label: $message',
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Continue on another agent host'), findsOneWidget);
-      expect(find.text('Move to Studio'), findsOneWidget);
+      expectTexts(['Continue on another agent host', 'Move to Studio']);
 
       await tester.tap(find.text('Laptop'));
       await tester.pumpAndSettle();
@@ -141,10 +137,7 @@ void main() {
     );
     expect(find.text('News bot could not move to Studio'), findsOneWidget);
     expect(find.text('Studio did not answer.'), findsOneWidget);
-    expect(
-      find.text('Its thread continues there without its memory and routines.'),
-      findsOneWidget,
-    );
+    expectText('Its thread continues there without its memory and routines.');
     expect(find.text('Open on Studio'), findsOneWidget);
     final open = tester.element(find.text('Open on Studio'));
     expect(Focus.of(open).canRequestFocus, isTrue);
@@ -154,8 +147,7 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(chat.host.calls, contains('finish move thread-1'));
-    expect(find.text('Moving News bot to Studio…'), findsOneWidget);
-    expect(find.text('Studio did not answer.'), findsOneWidget);
+    expectTexts(['Moving News bot to Studio…', 'Studio did not answer.']);
     chat.host.calls.clear();
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();

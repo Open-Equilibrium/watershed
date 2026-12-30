@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'messages_kit.dart';
+import 'steps_kit.dart';
 
 const _problem =
     'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
@@ -314,8 +315,7 @@ void main() {
     await tap(tester, inMenu('perf'));
     await closeMenu(tester);
     await tap(tester, find.text('Assigned to me'));
-    slow.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, slow);
     expect(git.calls, contains('issues open all labels=bug,perf'));
     expect(git.calls.last, 'issues open assigned');
     expect(issueViews.chosen, 'Assigned to me');
@@ -349,12 +349,10 @@ void main() {
 
   testWidgets('a host without a Git project says so', (tester) async {
     await pumpPage(tester, repository: false, gitProjects: const []);
-    expectOne(find.text('No Git projects in this workspace'));
-    expectOne(
-      find.text(
-        'Add a project, and the issues from its repository appear here.',
-      ),
-    );
+    expectTexts([
+      'No Git projects in this workspace',
+      'Add a project, and the issues from its repository appear here.',
+    ]);
     expectNone(find.text('No issues yet.'));
   });
 
@@ -375,8 +373,7 @@ void main() {
     await pumpPage(tester, repository: false, gitProjects: const []);
     state.failHost(null, _problem);
     await tester.pumpAndSettle();
-    expectOne(find.text("Can’t reach This Mac"));
-    expectOne(find.text(_problem));
+    expectTexts(["Can’t reach This Mac", _problem]);
     expectNone(find.text('No Git projects in this workspace'));
   });
 
@@ -390,12 +387,10 @@ void main() {
       labels: const ['perf'],
       older: olderComments,
     );
-    expectOne(find.text('It crashes when the app starts.'));
-    expectOne(find.text('Activity (2)'));
+    expectTexts(['It crashes when the app starts.', 'Activity (2)']);
     expectOne(find.text('Same here.'));
     expectOne(find.textContaining('added the bug label'));
-    expectOne(find.text('Linked pull requests'));
-    expectOne(find.text('Closes this issue'));
+    expectTexts(['Linked pull requests', 'Closes this issue']);
     await tap(tester, find.text('Load older comments'));
     expect(git.calls.last, 'issue 7 older older');
     expectOne(find.text('First report.'));
@@ -410,10 +405,7 @@ void main() {
     expect(git.calls, contains('issue 7 state Closed'));
 
     await tap(tester, find.byTooltip('Edit title'));
-    await tester.enterText(
-      find.byKey(const Key('issue title')),
-      'Crash at start',
-    );
+    await tester.enterText(keyed('issue title'), 'Crash at start');
     await tap(tester, find.text('Save'));
     expect(git.calls, contains('issue 7 update title=Crash at start'));
 
@@ -495,16 +487,14 @@ void main() {
     git.issuePages['g2'] = pagedOf([lost]);
     expect(git.calls.first, 'issues closed all');
     expectOne(find.text('GitHub · github.com · 1 project'));
-    expectOne(find.text('GitLab · gitlab.com · 2 projects'));
-    expectOne(find.text('In review'));
+    expectTexts(['GitLab · gitlab.com · 2 projects', 'In review']);
     git.failures['issuesMore'] = StateError('rate limited');
     await tap(tester, find.text('Load more issues'));
     expectOne(find.text('The next page did not load.'));
     git.failures.remove('issuesMore');
     await tap(tester, find.text('Retry'));
     expect(git.calls.last, 'issues closed all cursors=g2');
-    expectOne(find.text('Lost draft'));
-    expectNone(find.text('Load more issues'));
+    expectTexts(['Lost draft'], none: ['Load more issues']);
     git.calls.clear();
     await tap(tester, find.byTooltip('Refresh issues'));
     expect(git.calls, ['issues closed all', 'issues closed all cursors=g2']);
@@ -581,10 +571,7 @@ void main() {
     await tap(tester, find.byTooltip('Back to the list'));
     await tap(tester, find.text('Crash on start'));
     expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('issue comment')))
-          .controller!
-          .text,
+      tester.widget<TextField>(keyed('issue comment')).controller!.text,
       'Fixed.',
     );
     expectOne(find.text('Reply to customer'));
@@ -594,10 +581,7 @@ void main() {
     await tap(tester, find.byTooltip('Back to the list'));
     await tap(tester, find.text('Crash on start'));
     expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('issue comment')))
-          .controller!
-          .text,
+      tester.widget<TextField>(keyed('issue comment')).controller!.text,
       isEmpty,
     );
   });
@@ -722,12 +706,8 @@ void main() {
     ];
     await tap(tester, find.text('Crash on start'));
     await tap(tester, find.byTooltip('Link to thread'));
-    expectOne(find.text('Link issue to a thread'));
-    expectOne(find.text('Linked'));
-    await tester.enterText(
-      find.byKey(const Key('issue thread search')),
-      'nothing',
-    );
+    expectTexts(['Link issue to a thread', 'Linked']);
+    await tester.enterText(keyed('issue thread search'), 'nothing');
     await tester.pumpAndSettle();
     expectOne(find.textContaining('No matching active threads on'));
     await tester.enterText(find.byKey(const Key('issue thread search')), 'fix');
@@ -790,8 +770,7 @@ void main() {
     await tap(tester, find.text('Crash on start'));
     await pickIn(tester, 'issue labels', ['perf']);
     await pickIn(tester, 'issue labels', ['docs']);
-    updating.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, updating);
     expect(
       git.calls.where((call) => call.contains('update labels=')).last,
       'issue 7 update labels=good\u200dfirst,perf,docs',
@@ -830,8 +809,7 @@ void main() {
     await tap(tester, find.text('Crash on start'));
     final late = Completer<void>();
     git.gates['issue'] = late;
-    await tester.tap(find.byTooltip('Refresh issue'));
-    await tester.pump();
+    await tapAndPump(tester, find.byTooltip('Refresh issue'));
     await tap(tester, find.byTooltip('Back to the list'));
     await tap(tester, find.text('Slow search'));
     late.complete();
@@ -871,8 +849,7 @@ void main() {
       nextCursors: const [],
     );
     await pickIn(tester, 'filter', ['Involvement', 'Assigned to me']);
-    slow.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, slow);
     await pickIn(tester, 'filter', ['Projects']);
     expectOne(find.text('mobile'));
   });
@@ -894,11 +871,9 @@ void main() {
     await label('docs');
     final second = git.gates['updateIssue'] = Completer<void>();
     git.issueDetail = detailOf(added: ['perf']);
-    first.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, first);
     await label('ci');
-    second.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, second);
     expect(
       git.calls.where((call) => call.contains('update labels=')).last,
       'issue 7 update labels=good\u200dfirst,perf,docs,ci',
@@ -931,8 +906,7 @@ void main() {
     git.failures['updateIssue'] = StateError('offline');
     await tap(tester, find.text('Save'));
     await tap(tester, find.byTooltip('Back to the list'));
-    saving.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, saving);
     expect(
       state.notices.value.map((notice) => notice.text),
       contains(contains('New words.')),
@@ -987,17 +961,14 @@ void main() {
     git
       ..issueDetail = first
       ..issuePage = BridgeIssueCommentPage(comments: [comment('0', 'Zero.')]);
-    await tap(tester, find.text('Crash on start'));
-    await tap(tester, find.text('Load older comments'));
+    await tapTexts(tester, ['Crash on start', 'Load older comments']);
     git.issueDetail = detailOf(
       cursor: 'newer-cursor',
       comments: [comment('2', 'On it.')],
     );
     await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
     await tap(tester, find.text('Comment'));
-    expectOne(find.text('Zero.'));
-    expectOne(find.text('Same here.'));
-    expectOne(find.text('On it.'));
+    expectTexts(['Zero.', 'Same here.', 'On it.']);
 
     await tap(tester, find.byTooltip('Back to the list'));
     await tester.enterText(find.byKey(const Key('repository search')), 'crash');

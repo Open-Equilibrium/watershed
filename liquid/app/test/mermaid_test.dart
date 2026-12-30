@@ -98,8 +98,7 @@ void main() {
     expectOne(_diagram);
     expect(pages.single.calls, hasLength(1));
 
-    await tester.tap(_diagram);
-    await tester.pump();
+    await tapAndPump(tester, _diagram);
     expect(pages.single.asked.last, containsPair('large', true));
     pages.single.tell(_drawn());
     await tester.pump();
@@ -172,12 +171,10 @@ void main() {
     final formulas = pages.single.asked.last['formulas']! as Map;
     expect((formulas['x'] as Map)['width'], inInclusiveRange(10, 30));
     await say(tester, pages.single, _drawn());
-    await tester.tap(_diagram);
-    await tester.pump();
+    await tapAndPump(tester, _diagram);
     pages.single.gone('');
     await tester.pumpAndSettle();
-    await tester.tap(_diagram);
-    await tester.pump();
+    await tapAndPump(tester, _diagram);
     expect(pages.last.asked.single, containsPair('large', true));
     pages.last.gone('');
   });
@@ -247,10 +244,7 @@ void main() {
     final chat = await show(tester, 'First\n\n${_fenced(_flow)}');
     await say(tester, pages.single, _drawn());
     await chat.press(.keyF);
-    await tester.enterText(
-      find.byKey(const Key('document find field')),
-      'needle',
-    );
+    await tester.enterText(keyed('document find field'), 'needle');
     await tester.pumpAndSettle();
     expectOne(_code);
     expectNone(_diagram);

@@ -4,10 +4,10 @@ import 'package:liquid/src/agent/git_actions.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<({FakeGit git, SessionState state})> openCommit(
   WidgetTester tester,
@@ -22,12 +22,7 @@ Future<({FakeGit git, SessionState state})> openCommit(
   );
   final state = SessionState(FakeAgentHost(git: git))
     ..chooseStartRoot(acmeRoot);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(body: GitActionsControl(state: state)),
-    ),
-  );
+  await showAlone(tester, Scaffold(body: GitActionsControl(state: state)));
   await tester.pump();
   await tap(tester, find.byTooltip('Git action options'));
   await tap(tester, find.text('Commit'));
@@ -51,9 +46,7 @@ void main() {
     await tap(
       tester,
       find.descendant(
-        of: find
-            .ancestor(of: find.text('b.dart'), matching: find.byType(Row))
-            .first,
+        of: around(find.text('b.dart'), find.byType(Row)).first,
         matching: find.byType(Checkbox),
       ),
     );

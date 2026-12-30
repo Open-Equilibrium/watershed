@@ -175,9 +175,7 @@ void main() {
       await show(tester, [
         _status(_notInstalled),
       ], setup: _installs(_idleInstall));
-      expectOne(find.text('Not installed.'));
-      expectOne(find.text('Runs on Mac mini:'));
-      expectOne(find.text(_command));
+      expectTexts(['Not installed.', 'Runs on Mac mini:', _command]);
       expectNone(find.text('Sign in'));
       expect(host.calls, isNot(contains('install codex')));
 
@@ -187,8 +185,7 @@ void main() {
         tester,
         _installs(.downloading, done: 12345678, total: 40000000),
       );
-      expectOne(find.text('Downloading 12.3 MB of 40.0 MB.'));
-      expectNone(find.text('Install Codex'));
+      expectTexts(['Downloading 12.3 MB of 40.0 MB.'], none: ['Install Codex']);
       await tap(tester, find.text('Cancel installation'));
       expect(host.calls, contains('cancel install codex op-1'));
       await now(tester, _installs(.extracting));
@@ -200,8 +197,7 @@ void main() {
       await now(tester, _installs(.succeeded));
       expect(host.refreshedProviders, ['codex']);
       expect(changes, 1);
-      expectOne(find.text('Sign in on Mac mini.'));
-      expectNone(find.text(_command));
+      expectTexts(['Sign in on Mac mini.'], none: [_command]);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await show(tester, [
@@ -217,8 +213,7 @@ void main() {
         _status(_notInstalled),
       ], setup: _installs(_idleInstall));
       final gate = host.gates['installProvider'] = Completer<void>();
-      await tester.tap(find.text('Install Codex'));
-      await tester.pump();
+      await tapAndPump(tester, find.text('Install Codex'));
       expect(enabled(tester, 'Install Codex on Mac mini'), isFalse);
       gate.completeError('the connection was lost');
       await tester.pumpAndSettle();
@@ -249,19 +244,13 @@ void main() {
     ) async {
       await show(tester, [_status(_signedIn)], setup: _signs(_idleSignIn));
       await tap(tester, find.text('Sign out'));
-      expectOne(find.text('Sign out of Codex on Mac mini?'));
-      expectOne(
-        find.text(
-          'This stops running threads that share this sign-in. Thread history '
-          'is kept.',
-        ),
-      );
-      expectOne(
-        find.text(
-          'Anything else on Mac mini that uses this sign-in, such as the '
-          'provider’s own command, is signed out too.',
-        ),
-      );
+      expectTexts([
+        'Sign out of Codex on Mac mini?',
+        'This stops running threads that share this sign-in. Thread history '
+            'is kept.',
+        'Anything else on Mac mini that uses this sign-in, such as the '
+            'provider’s own command, is signed out too.',
+      ]);
       await tap(tester, find.text('Cancel'));
       expect(host.calls, isNot(contains('sign out codex')));
 
@@ -277,8 +266,7 @@ void main() {
       expect(host.calls, contains('sign out codex'));
       expect(host.refreshedProviders, ['codex']);
       expect(changes, 1);
-      expectOne(find.text('Sign in on Mac mini.'));
-      expectNone(find.text('Sign out'));
+      expectTexts(['Sign in on Mac mini.'], none: ['Sign out']);
     });
 
     testWidgets('is offered only for an account the provider can sign out, and '
@@ -286,8 +274,7 @@ void main() {
       await show(tester, [
         _status(_offer(signedIn: true, canSignOut: false)),
       ], setup: _signs(_idleSignIn));
-      expectOne(find.text('Change account'));
-      expectNone(find.text('Sign out'));
+      expectTexts(['Change account'], none: ['Sign out']);
       await show(tester, [_status(_signedIn)], setup: _waits(_browser()));
       expectNone(find.text('Sign out'));
     });
@@ -302,8 +289,7 @@ void main() {
       await now(tester, _signs(.starting));
       expectOne(find.text('Starting sign-in…'));
       await now(tester, _waits(_browser()));
-      expectOne(find.text('Finish signing in in your browser.'));
-      expectOne(find.text('auth.example.com'));
+      expectTexts(['Finish signing in in your browser.', 'auth.example.com']);
       expectOne(find.byTooltip(_signInPage));
       expect(opened, isEmpty);
       expect(find.byType(TextField), findsNothing);
@@ -323,8 +309,7 @@ void main() {
       await now(tester, _signs(.succeeded));
       expect(host.refreshedProviders, ['codex']);
       expect(changes, 1);
-      expectOne(find.text('Signed in.'));
-      expectOne(find.text('Change account'));
+      expectTexts(['Signed in.', 'Change account']);
     });
 
     testWidgets('that asks for consent is accepted before its page opens', (
@@ -372,8 +357,7 @@ void main() {
           const BridgeSignInStep(kind: .unsafeLink, consent: false),
         ),
       );
-      expectOne(find.text(refused));
-      expectNone(find.text('Open browser'));
+      expectTexts([refused], none: ['Open browser']);
       await now(tester, _waits(_browser(url: 'http://auth.example.com/')));
       await tap(tester, find.text('Open browser'));
       expect(opened, isEmpty);
@@ -398,15 +382,13 @@ void main() {
       ], setup: _waits(_browser(paste: .code)));
       final field = find.widgetWithText(TextField, 'Paste the code');
       expect(tester.widget<TextField>(field).obscureText, isTrue);
-      expectOne(find.text('Never paste a password or a key.'));
-      expectOne(find.text('Open browser'));
+      expectTexts(['Never paste a password or a key.', 'Open browser']);
       expect(enabled(tester, 'Continue the sign-in'), isFalse);
 
       await tester.enterText(field, ' one#time ');
       await tester.pump();
       final gate = host.gates['finishSignIn'] = Completer<void>();
-      await tester.tap(find.text('Continue'));
-      await tester.pump();
+      await tapAndPump(tester, find.text('Continue'));
       expect(
         host.calls,
         contains('finish sign-in codex flow-1 step-1 code one#time'),
@@ -414,9 +396,7 @@ void main() {
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
       gate.completeError('the code has expired');
       await tester.pumpAndSettle();
-      expectOne(
-        find.text('Could not finish the sign-in: the code has expired'),
-      );
+      expectText('Could not finish the sign-in: the code has expired');
       expectNone(find.textContaining('one#time'));
     });
 
@@ -434,8 +414,7 @@ void main() {
         ),
         landed,
       );
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
+      await pressDone(tester);
       expect(
         host.calls,
         contains('finish sign-in codex flow-1 step-1 address $landed'),
@@ -504,9 +483,7 @@ void main() {
           ],
         ),
       );
-      await tap(tester, find.text('Provider default'));
-      await tap(tester, find.text('Device code'));
-      await tap(tester, find.text('Sign in'));
+      await tapTexts(tester, ['Provider default', 'Device code', 'Sign in']);
       expect(host.calls, contains('sign in codex device'));
       await now(tester, _signs(.failed, message: 'The sign-in link expired.'));
       expectOne(find.text('The sign-in link expired.'));
@@ -533,13 +510,11 @@ void main() {
         ),
       ], setup: _signs(_idleSignIn));
       expect(enabled(tester, 'Sign in to Codex on Mac mini'), isFalse);
-      expectOne(
-        find.text(
-          'No in-app sign-in advertised. Follow the provider’s docs to finish '
-          'setup.',
-        ),
-      );
-      expectOne(find.text('Open docs'));
+      expectTexts([
+        'No in-app sign-in advertised. Follow the provider’s docs to finish '
+            'setup.',
+        'Open docs',
+      ]);
       expect(host.calls, isNot(contains('follow setup pi')));
     });
 
@@ -590,18 +565,14 @@ void main() {
       expectNone(find.byTooltip('Delete instance codex'));
       await tap(tester, find.byTooltip('Delete instance codex_work'));
       expectOne(find.text('Remove the Work provider instance?'));
-      expectOne(
-        find.textContaining(
-          'prompt history, caches, logs and state. It '
-          'cannot be undone.',
-        ),
+      expectTextWith(
+        'prompt history, caches, logs and state. It '
+        'cannot be undone.',
       );
-      expectOne(
-        find.text(
-          'Its own folder, threads, memories, attachments and sign-in stay, '
-          'and any file Liquid does '
-          'not know.',
-        ),
+      expectText(
+        'Its own folder, threads, memories, attachments and sign-in stay, '
+        'and any file Liquid does '
+        'not know.',
       );
       await tap(tester, find.text('Cancel'));
       expect(host.calls, isNot(contains('remove provider codex_work')));
@@ -637,11 +608,9 @@ void main() {
       expectOne(find.textContaining('model-of-codex_work'));
 
       await tap(tester, find.byTooltip('Delete instance codex_work'));
-      expectOne(
-        find.text(
-          'These settings use it and will be reset: Text generation, Fallback '
-          'model.',
-        ),
+      expectText(
+        'These settings use it and will be reset: Text generation, Fallback '
+        'model.',
       );
       await tap(tester, find.text('Cancel'));
 
@@ -649,12 +618,9 @@ void main() {
       await tap(tester, find.bySemanticsLabel('Enable Work'));
       host.textGeneration = of('claudeAgent');
       host.fallback = null;
-      gate.complete();
-      await tester.pumpAndSettle();
-      expectOne(
-        find.text(
-          'Reset because they used Work: Text generation, Fallback model.',
-        ),
+      await letArrive(tester, gate);
+      expectText(
+        'Reset because they used Work: Text generation, Fallback model.',
       );
       expectNone(find.textContaining('model-of-codex_work'));
       expectOne(find.textContaining('model-of-claudeAgent'));
@@ -668,11 +634,7 @@ void main() {
       expectNone(find.text('Delete instance'));
       await tap(tester, find.text('Close'));
       await tap(tester, find.bySemanticsLabel('Enable Codex'));
-      expectOne(
-        find.text(
-          'Reset because they used Codex: Source control writer model.',
-        ),
-      );
+      expectText('Reset because they used Codex: Source control writer model.');
     });
 
     testWidgets('that are added say what their own folder is used for', (
@@ -680,9 +642,7 @@ void main() {
     ) async {
       await show(tester, [_status(null)]);
       await tap(tester, find.text('Add…'));
-      expectOne(
-        find.textContaining("Holds this account's sign-in and threads."),
-      );
+      expectTextWith("Holds this account's sign-in and threads.");
     });
 
     testWidgets('say once what their own folder held and where it goes', (
@@ -762,8 +722,7 @@ void main() {
       expectOne(find.text('gpt-6-preview'));
       await tap(tester, find.text('Add custom model'));
       await typeInto(tester, find.byType(TextField), ' gpt-7 ');
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
+      await pressDone(tester);
       expect(host.calls, contains('add model codex gpt-7'));
       expect(find.byType(TextField), findsNothing);
       await tap(tester, find.byTooltip('Remove custom model'));

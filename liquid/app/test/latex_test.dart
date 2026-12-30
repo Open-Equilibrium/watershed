@@ -195,15 +195,13 @@ void main() {
 
   testWidgets('a formula follows its text style', (tester) async {
     Future<Size> sizeAt(double size) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.light),
-          home: Center(
-            child: LatexView(
-              'x',
-              textStyle: TextStyle(fontSize: size),
-              instead: (_) => const SizedBox(),
-            ),
+      await showAlone(
+        tester,
+        Center(
+          child: LatexView(
+            'x',
+            textStyle: TextStyle(fontSize: size),
+            instead: (_) => const SizedBox(),
           ),
         ),
       );

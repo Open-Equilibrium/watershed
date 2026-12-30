@@ -199,8 +199,7 @@ void unsavedPageView() {
     await tester.enterText(title, 'Firs');
     await tester.pumpAndSettle();
     kit.core.holds.remove('sources');
-    listing.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, listing);
     final shown = tester.widget<TextField>(title).controller!;
     expect((shown.text, shown.selection.baseOffset), ('Firs', 4));
     expect(kit.workspace.titleOf(page), 'Firs');

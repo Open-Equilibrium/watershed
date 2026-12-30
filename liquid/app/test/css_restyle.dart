@@ -8,6 +8,7 @@ import 'package:liquid/src/workspace/css/css_scene.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_conformance/live.dart';
+import 'steps_kit.dart';
 
 typedef Restyle = ({String view, String from, String to});
 
@@ -47,9 +48,7 @@ CssInput inputOf(WidgetTester tester) =>
     tester.state<CssViewState>(find.byType(CssOpening)).input;
 
 Future<Uint8List> pixelsOf(WidgetTester tester) async {
-  final page = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const Key('page')),
-  );
+  final page = tester.renderObject<RenderRepaintBoundary>(keyed('page'));
   final pixels = await tester.runAsync(() async {
     final image = await page.toImage();
     final bytes = await image.toByteData();

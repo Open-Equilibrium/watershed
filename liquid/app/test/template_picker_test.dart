@@ -248,11 +248,8 @@ void main() {
     await typeInto(tester, search, 'nothing like it');
     expectOne(find.text('No template found'));
     await typeInto(tester, search, '');
-    await key(tester, .arrowDown);
-    await key(tester, .arrowDown);
-    await key(tester, .arrowUp);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressKeys(tester, [.arrowDown, .arrowDown, .arrowUp]);
+    await pressDone(tester);
     final made = kit.applied(.createPageFrom).single;
     expect(made.template, shipped('CRM'));
   });
@@ -326,19 +323,13 @@ void main() {
     await rowMenu(tester, 'Triage', 'Save as template');
     final template = named('Triage', template: true);
     expect(kit.workspace.open.value?.page, template);
-    expectOne(
-      find.text(
-        'Saved “Triage” as a template with the 2 Pages inside: each new Page '
-        'gets its own “Tickets” and “Epics” without the rows and uses the '
-        'same “Customers”; 1 Automation comes along, switched off',
-      ),
-    );
-    expectOne(
-      find.text(
-        'This is a template. Pages made from it use the same Table: '
-        'Customers.',
-      ),
-    );
+    expectTexts([
+      'Saved “Triage” as a template with the 2 Pages inside: each new Page '
+          'gets its own “Tickets” and “Epics” without the rows and uses the '
+          'same “Customers”; 1 Automation comes along, switched off',
+      'This is a template. Pages made from it use the same Table: '
+          'Customers.',
+    ]);
     await kit.workspace.rename(named('Sales'), 'Sales 2027');
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('status undo')));

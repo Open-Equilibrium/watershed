@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
@@ -12,6 +11,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   late FakeGit git;
@@ -33,18 +33,16 @@ void main() {
   Future<void> mount(WidgetTester tester) async {
     workspace.open.value = await workspace.start(show: false);
     await tester.binding.setSurfaceSize(const Size(1200, 800));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: CommandCenter(
-            state: workspace,
-            reads: reads,
-            onClose: () {},
-            onNewPage: () {},
-            onSettings: () {},
-            onAutomations: () {},
-          ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: CommandCenter(
+          state: workspace,
+          reads: reads,
+          onClose: () {},
+          onNewPage: () {},
+          onSettings: () {},
+          onAutomations: () {},
         ),
       ),
     );
@@ -67,8 +65,7 @@ void main() {
     await type(tester, '#218');
     await tester.pumpAndSettle();
 
-    expectOne(find.text('watershed'));
-    expectNone(find.text('Fix login timeout'));
+    expectTexts(['watershed'], none: ['Fix login timeout']);
     await tap(tester, find.text('Rate limit headers'));
 
     final open = workspace.open.value;

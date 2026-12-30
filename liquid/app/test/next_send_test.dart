@@ -56,9 +56,7 @@ void main() {
         expect(chat.draft.text, '', reason: typed);
         expect(chat.actions, isNot(contains(startsWith('send'))));
         expectOne(armed);
-        expectOne(
-          find.text('The agent won’t see earlier messages in this thread.'),
-        );
+        expectText('The agent won’t see earlier messages in this thread.');
 
         await chat.enter('Start over');
         await chat.enter('And then');
@@ -162,8 +160,7 @@ void main() {
       final sending = chat.session.gates['send'] = Completer<void>();
       await chat.enter('Go on');
       await chat.enter('And on');
-      sending.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, sending);
       expect(chat.actions, ['send compact Go on', 'send And on']);
 
       await tap(tester, compacts);

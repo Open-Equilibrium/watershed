@@ -6,6 +6,7 @@ import 'package:liquid/src/settings/source_control_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _acme = AccountOverride(
   kind: .owner,
@@ -42,29 +43,24 @@ void main() {
     final host = await show(tester, [accountHostOf()]);
     expectOne(find.text('Default account'));
     host.accountHosts = [accountHostOf(defaultAccount: 'home')];
-    await tap(tester, find.text('Active gh account (work)'));
-    await tap(tester, find.text('home'));
+    await tapTexts(tester, ['Active gh account (work)', 'home']);
     expect(saves(host), ['github account github.com home']);
     expectOne(find.text('home'));
 
     host.accountHosts = [accountHostOf()];
-    await tap(tester, find.text('home'));
-    await tap(tester, find.text('Active gh account (work)'));
+    await tapTexts(tester, ['home', 'Active gh account (work)']);
     expect(saves(host).last, 'github account github.com null');
   });
 
   testWidgets('an owner or a repository gets its own login, which can be '
       'changed and removed', (tester) async {
     final host = await show(tester, [accountHostOf()]);
-    expectOne(
-      find.text(
-        'Every repository uses the default account. Add an override to use '
-        'another login for one owner or repository.',
-      ),
+    expectText(
+      'Every repository uses the default account. Add an override to use '
+      'another login for one owner or repository.',
     );
     await tap(tester, find.text('Add override'));
-    expectOne(find.text('Repository owners'));
-    expectOne(find.text('Repositories'));
+    expectTexts(['Repository owners', 'Repositories']);
     host.accountHosts = [
       accountHostOf(overrides: [_acme], candidates: const []),
     ];
@@ -72,8 +68,7 @@ void main() {
     expect(saves(host), ['github account github.com owner acme home']);
     expectOne(find.text('All of this owner’s repositories'));
 
-    await tap(tester, find.text('home'));
-    await tap(tester, find.text('work'));
+    await tapTexts(tester, ['home', 'work']);
     expect(saves(host).last, 'github account github.com owner acme work');
     host.accountHosts = [accountHostOf()];
     await tap(tester, find.byTooltip('Remove override for acme'));
@@ -89,17 +84,11 @@ void main() {
         broken: const [BrokenAccount(account: 'old')],
       ),
     ], revealed: false);
-    expectOne(
-      find.text(
-        'Hidden account can’t be used: gh reports this login as invalid.',
-      ),
-    );
-    expectOne(
-      find.text(
-        'GH_TOKEN is set on the server, so it overrides the account chosen '
-        'here until it is unset.',
-      ),
-    );
+    expectTexts([
+      'Hidden account can’t be used: gh reports this login as invalid.',
+      'GH_TOKEN is set on the server, so it overrides the account chosen '
+          'here until it is unset.',
+    ]);
   });
 
   testWidgets('one login has nothing to choose, and none says how to sign '
@@ -107,16 +96,12 @@ void main() {
     await show(tester, [
       accountHostOf(logins: const ['work']),
     ]);
-    expectOne(find.text('Signed in as work'));
-    expectNone(find.text('Default account'));
-    expectNone(find.text('Overrides'));
+    expectTexts(['Signed in as work'], none: ['Default account', 'Overrides']);
 
     await show(tester, const []);
-    expectOne(
-      find.text(
-        'Sign in with gh auth login on the server host, then rescan to choose '
-        'accounts here.',
-      ),
+    expectText(
+      'Sign in with gh auth login on the server host, then rescan to choose '
+      'accounts here.',
     );
   });
 
@@ -124,8 +109,7 @@ void main() {
       'so', (tester) async {
     final host = await show(tester, [accountHostOf()]);
     host.failures['setGithubAccount'] = 'offline';
-    await tap(tester, find.text('Active gh account (work)'));
-    await tap(tester, find.text('home'));
+    await tapTexts(tester, ['Active gh account (work)', 'home']);
     expectOne(find.text('Active gh account (work)'));
     expectOne(find.textContaining('Could not save the GitHub account'));
 
@@ -189,15 +173,13 @@ void main() {
           ],
         ),
       ]);
-      await tap(tester, find.text('home'));
-      await tap(tester, find.text('Default (work)'));
+      await tapTexts(tester, ['home', 'Default (work)']);
       expect(saves(host), [
         'github account github.com repository acme/api null',
       ]);
 
       host.failures['setGithubAccount'] = 'offline';
-      await tap(tester, find.text('home'));
-      await tap(tester, find.text('Default (work)'));
+      await tapTexts(tester, ['home', 'Default (work)']);
       expectOne(find.text('Could not save the GitHub account: offline'));
     });
   });

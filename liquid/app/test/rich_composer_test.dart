@@ -89,12 +89,11 @@ void main() {
     await tester.pumpAndSettle();
     await chord(tester, .shiftLeft, .tab);
     expect(chat.composerFocused, isFalse);
-    expect(
-      find.descendant(
-        of: find.byWidget(FocusManager.instance.primaryFocus!.context!.widget),
-        matching: find.byIcon(LucideIcons.pencil),
+    expectOne(
+      inside(
+        find.byWidget(FocusManager.instance.primaryFocus!.context!.widget),
+        find.byIcon(LucideIcons.pencil),
       ),
-      findsOneWidget,
     );
     await key(tester, .tab);
     expect(chat.composerFocused, isTrue);

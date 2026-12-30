@@ -120,8 +120,7 @@ void main() {
     await tap(tester, find.byKey(const Key('filter match')));
     await tap(tester, inMenu('is between'));
     await tester.enterText(find.byKey(const Key('filter value')), dayAt(0));
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(filters(), isEmpty);
   });
 
@@ -247,8 +246,7 @@ void main() {
     await openAutomations(tester);
     await tap(tester, find.text('Soon due'));
     await tester.enterText(find.byKey(const Key('value 0')), dayAt(1));
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     final condition = saved(kit).conditions.single;
     expect((condition.value?.text, condition.until), (dayAt(1), dayAt(3)));
   });

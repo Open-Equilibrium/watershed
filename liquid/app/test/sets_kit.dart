@@ -150,13 +150,11 @@ Future<SessionState> showThread(
 
 Finder get picker => find.byKey(const Key('capability set'));
 
-Finder inPicker(String text) =>
-    find.descendant(of: picker, matching: find.text(text));
+Finder inPicker(String text) => inside(picker, find.text(text));
 
 Finder row(String label) => find.byKey(Key('set $label'));
 
-Finder inRow(String label, Finder matching) =>
-    find.descendant(of: row(label), matching: matching);
+Finder inRow(String label, Finder matching) => inside(row(label), matching);
 
 Finder toolSwitch(String name, {bool? server}) => find.byKey(
   Key(

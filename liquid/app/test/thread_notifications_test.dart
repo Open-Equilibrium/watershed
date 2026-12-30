@@ -267,9 +267,7 @@ void main() {
     await tap(tester, find.text('Notifications with sound'));
     expect(system.log, ['ask']);
     expect(settings.value.mode, NotificationMode.sound);
-    expectOne(
-      find.textContaining('Allow notifications in your system settings'),
-    );
+    expectTextWith('Allow notifications in your system settings');
 
     system.permission = () async => throw StateError('none');
     await tap(tester, find.text('Notifications only'));

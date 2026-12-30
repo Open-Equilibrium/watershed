@@ -153,29 +153,24 @@ void main() {
     await key(tester, .escape);
     expectNone(find.text('Remove'));
     await tap(tester, keyChip('TOKEN'));
-    expectOne(find.text('•••• •••• ${fakeKey().substring(36)}'));
-    expectNone(find.text('Rename'));
+    expectTexts(['•••• •••• ${fakeKey().substring(36)}'], none: ['Rename']);
 
     final name = find.byKey(const Key('key name'));
     await typeInto(tester, name, 'not a name');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(chat.keys.single.name, 'TOKEN');
     await typeInto(tester, name, 'DEPLOY_TOKEN');
     await tap(tester, find.text('Rename'));
     expect(chat.keys.single.name, 'DEPLOY_TOKEN');
 
     await tap(tester, find.text('Paste as is'));
-    expectOne(
-      find.text(
-        'The full key will appear in your draft and chat history if you '
-        'send it.',
-      ),
+    expectText(
+      'The full key will appear in your draft and chat history if you '
+      'send it.',
     );
     await tap(tester, find.text('Cancel'));
     expect(chat.draft.text, isEmpty);
-    await tap(tester, find.text('Paste as is'));
-    await tap(tester, find.text('Paste as is'));
+    await tapTexts(tester, ['Paste as is', 'Paste as is']);
     expect(chat.draft.text, 'TOKEN=${fakeKey()}');
     expect(chat.keys, isEmpty);
 
@@ -220,8 +215,7 @@ void main() {
     final gate = chat.host.gates['store key'] = Completer();
     await tap(tester, find.text('Secure all (2)'));
     chat.host.failures['store key'] = StateError('lost ${fakeKey('1')}');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
 
     expectOne(find.text('Could not secure all keys. Try again.'));
     expectNone(find.textContaining('ghp'));
@@ -250,14 +244,12 @@ void main() {
     await chat.type('First');
     await chat.paste(fakeKey());
     final gate = chat.host.gates['store key'] = Completer();
-    await tester.tap(secure);
-    await tester.pump();
+    await tapAndPump(tester, secure);
     await chat.open('thread-2');
     expect(chat.keys, isEmpty);
     expectNone(keyChip('GITHUB_TOKEN'));
     await chat.type('Second');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(chat.draft.text, 'Second');
 
     await chat.open('thread-1');
@@ -272,10 +264,7 @@ void main() {
     await chat.type(fakeKey());
     final draft = chat.state.thread;
     await chat.open('thread-1');
-    final row = find.descendant(
-      of: find.byType(DraftRows),
-      matching: find.text('API key'),
-    );
+    final row = inside(find.byType(DraftRows), find.text('API key'));
     expectOne(row);
 
     chat.state.discardDraft(draft);
@@ -342,10 +331,7 @@ void main() {
     await tap(tester, keyChip('GITHUB_TOKEN'));
     await tap(tester, find.byTooltip('Show GITHUB_TOKEN'));
     expectOne(find.text(fakeKey()));
-    expect(
-      find.bySemanticsLabel(RegExp('ghp|${fakeKey().substring(36)}')),
-      findsNothing,
-    );
+    expectNone(find.bySemanticsLabel(RegExp('ghp|${fakeKey().substring(36)}')));
     expect(
       tester
           .widgetList<Tooltip>(find.byType(Tooltip))
@@ -359,13 +345,7 @@ void main() {
       'and is deleted as one', (tester) async {
     final chat = await showChat(
       tester,
-      transcript: [
-        chatItem(
-          item(1, .userMessage, ended: true),
-          1,
-          'Push with ${_saved(1)} now',
-        ),
-      ],
+      transcript: [userMessage(1, 'Push with ${_saved(1)} now')],
     );
     expectOne(find.textContaining('GITHUB_TOKEN now', findRichText: true));
     expectNone(find.textContaining('secrets/files', findRichText: true));

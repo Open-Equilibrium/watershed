@@ -151,8 +151,7 @@ void main() {
 
   Future<void> typeValue(WidgetTester tester, String text) async {
     await tester.enterText(filterValue, text);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
   }
 
   Future<void> openNewFilter(WidgetTester tester) async {
@@ -234,8 +233,7 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     kit.core.deferReads(.tableViews);
     await tap(tester, find.byKey(const Key('view actions')));
-    await tester.tap(find.text('Delete View…'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Delete View…'));
     expectOne(find.textContaining('Delete the View'));
     expectNone(find.text('Delete the last View of “Expenses”?'));
     kit.core.resumeReads();
@@ -258,8 +256,7 @@ void main() {
     );
     kit.core.deferReads(.tableViews);
     await tap(tester, find.byKey(const Key('view actions')));
-    await tester.tap(find.text('Delete View…'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Delete View…'));
     await key(tester, .escape);
     kit.core.resumeReads();
     await tester.pumpAndSettle();
@@ -403,8 +400,7 @@ void main() {
     await tap(tester, sortButton);
     await tap(tester, menuText('Amount'));
     kit.core.gate = null;
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(view().tabs.single.sorts.single.field, kit.id('amount'));
   });
 

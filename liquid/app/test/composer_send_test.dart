@@ -68,8 +68,7 @@ void main() {
     await starting.show();
     starting.state.chooseStartRoot(acmeRoot);
     await starting.type('Hello agent');
-    answered.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, answered);
     host.openError = StateError('the host is busy');
     await starting.submit();
     expect(starting.draft.text, 'Hello agent');
@@ -87,8 +86,7 @@ void main() {
     await chat.open('thread-1');
     await chat.submit('Follow up');
     expect(chat.actions, ['send Follow up']);
-    attaching.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, attaching);
   });
 
   testWidgets('Submit says why it waits while a thread loads and after that '
@@ -101,8 +99,7 @@ void main() {
     unawaited(chat.state.openThread('thread-2', root: acmeRoot));
     await tester.pump();
     expect(chat.submitButton.disabledReason, 'Loading the thread…');
-    loading.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, loading);
     expect(chat.submitButton.disabledReason, 'Could not open the thread');
   });
 
@@ -159,8 +156,7 @@ void main() {
 
     await tap(tester, chat.composer);
     await chord(tester, .altLeft, .arrowUp);
-    expectOne(find.text('Editing in the composer'));
-    expectOne(find.text('Show fewer'));
+    expectTexts(['Editing in the composer', 'Show fewer']);
   });
 
   testWidgets('Escape in the composer stops the running turn once and keeps '
@@ -172,8 +168,7 @@ void main() {
     );
     await chat.type('Use the other flag');
     for (var press = 0; press < 2; press++) {
-      await tester.sendKeyEvent(.escape);
-      await tester.pump();
+      await keyAndPump(tester, .escape);
     }
     expect(chat.actions, ['stop']);
     expect(chat.draft.text, 'Use the other flag');
@@ -219,8 +214,7 @@ void main() {
     final declined = origin.gates['respond a1'] = Completer<void>();
     await chat.attachFiles();
     await chat.type('Use the other flag');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
+    await keyAndPump(tester, .enter);
 
     final other = FakeSession(id: 'thread-2')
       ..current = snapshotOf(
@@ -230,8 +224,7 @@ void main() {
       );
     await chat.open('thread-2', other);
     expectOne(find.text('Which scope?'));
-    declined.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, declined);
     expect(ChatBench.actionsOf(origin), ['respond a1 decline']);
     expect(ChatBench.actionsOf(other), isEmpty);
 
@@ -291,8 +284,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.byType(SendButton), warnIfMissed: false);
     await tester.pump();
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expect(chat.session.reviewComments, [_comment]);
     expect(comments.value, isEmpty);
 
@@ -311,9 +303,7 @@ void main() {
     ]) {
       final chat = await showChat(tester, builtIn: builtIn);
       expect(textIn(tester, chat.composer).hint, hint);
-      final glass = find
-          .ancestor(of: chat.composer, matching: find.byType(Glass))
-          .first;
+      final glass = around(chat.composer, find.byType(Glass)).first;
       expect(tester.widget<Glass>(glass).rim, rim);
     }
   });

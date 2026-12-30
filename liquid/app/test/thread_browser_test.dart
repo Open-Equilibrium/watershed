@@ -339,10 +339,7 @@ void main() {
 
     await listServerTabs(chat, [browserTabOf('t1', state: .idle)]);
     await tap(tester, chat.tab('Browser'));
-    final choice = find.descendant(
-      of: find.byType(ServerBrowserTab),
-      matching: row,
-    );
+    final choice = inside(find.byType(ServerBrowserTab), row);
     await tap(tester, choice);
     expect(chat.state.notices.value.last.text, serverTakeControl);
     chat.session.browserViews.values.last.add(_viewMessage(_youControl));

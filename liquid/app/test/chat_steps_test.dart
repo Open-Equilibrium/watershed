@@ -165,8 +165,7 @@ void main() {
       turn: 1,
       item: _step(_command, id: 90, failed: true),
     );
-    expectNone(find.text('Failed npm'));
-    expectOne(find.text('Thinking'));
+    expectTexts(['Thinking'], none: ['Failed npm']);
 
     await chat.setTurns([turnOf(1)]);
     await chat.emit(.itemStarted, turn: 1, item: item(95, .assistantMessage));

@@ -177,8 +177,7 @@ void main() {
     expect(chat.session.calls, contains('open in editor zed'));
     chat.session.files['lib/main.dart'] = 'main';
     await chat.openPanel('Files');
-    await tap(tester, find.text('lib'));
-    await tap(tester, find.text('main.dart'));
+    await tapTexts(tester, ['lib', 'main.dart']);
     await chat.press(.keyO);
     expect(chat.session.calls, contains('open path lib/main.dart zed'));
   });

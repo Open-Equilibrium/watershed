@@ -86,9 +86,7 @@ void main() {
       agentOf('Check', state: .failed, detail: 'No space'),
     ]);
     await chat.openPanel('Subagents');
-    expectOne(find.text('Reading the guide'));
-    expectOne(find.text('Needs approval'));
-    expectOne(find.text('No space'));
+    expectTexts(['Reading the guide', 'Needs approval', 'No space']);
     expectOne(find.text('2 working · 1 failed · 3 subagents'));
 
     await tap(tester, find.byTooltip('Stop subagent'));
@@ -99,8 +97,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expectOne(find.text('Read'));
-    expectOne(find.text('1 done · 1 subagent'));
+    expectTexts(['Read', '1 done · 1 subagent']);
   });
 
   testWidgets('⌘-click and the menu open a subagent in the other place, which '
@@ -170,8 +167,7 @@ void main() {
       agentOf('Verify', depth: 1, phase: 'Prove', state: .running),
     ]);
     await chat.openPanel('Subagents');
-    expectNone(find.text('Survey'));
-    expectOne(find.text('Verify'));
+    expectTexts(['Verify'], none: ['Survey']);
     await tap(tester, find.text('Find'));
     expectOne(find.text('Survey'));
     await tap(tester, find.byTooltip('Collapse Review'));

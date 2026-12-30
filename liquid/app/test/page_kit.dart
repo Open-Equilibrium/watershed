@@ -15,6 +15,7 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 import 'mac_input.dart';
 
 export 'focus_kit.dart' show key;
+export 'steps_kit.dart';
 
 sealed class const Part();
 

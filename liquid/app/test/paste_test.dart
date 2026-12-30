@@ -18,8 +18,7 @@ void main() {
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 
   Future<void> paste(WidgetTester tester, int index, int offset) async {
-    await tester.tap(section(index));
-    await tester.pump();
+    await tapAndPump(tester, section(index));
     await place(tester, index, (para: 0, offset: offset));
     await tester.sendKeyDownEvent(.metaLeft);
     await key(tester, .keyV);
@@ -99,14 +98,12 @@ void main() {
     await kit.show(tester, [const TextPart('Shares round:')]);
     final read = Completer<Pasted>();
     readClipboard = () => read.future;
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await place(tester, 0, (para: 0, offset: 13));
     await tester.sendKeyDownEvent(.metaLeft);
     await key(tester, .keyV);
     await tester.sendKeyUpEvent(.metaLeft);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-title')));
     read.complete(const Pasted(code: 'share()'));
     await tester.pumpAndSettle();
     expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);

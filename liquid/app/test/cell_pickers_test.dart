@@ -161,8 +161,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     final picker = find.byKey(const Key('select picker'));
     await tap(tester, cellOf('r1', 'category'));
-    await key(tester, .enter);
-    await key(tester, .enter);
+    await pressKeys(tester, [.enter, .enter]);
     expect(kit.applied(.setCell), isEmpty);
 
     await key(tester, .enter);
@@ -170,14 +169,10 @@ void main() {
     await key(tester, .enter);
     expectOne(inside(cellOf('r1', 'category'), find.text('Travel')));
 
-    await key(tester, .enter);
-    await key(tester, .tab);
-    await key(tester, .enter);
+    await pressKeys(tester, [.enter, .tab, .enter]);
     expectNone(picker);
     await tester.enterText(
-      kit.inTable(
-        inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
-      ),
+      kit.inTable(inside(keyed('cell editor'), find.byType(TextField))),
       '12',
     );
     await key(tester, .enter);

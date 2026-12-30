@@ -10,6 +10,7 @@ import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
 import 'capabilities_kit.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _gh3 = '{"command":"gh3"}';
 
@@ -44,11 +45,9 @@ void main() {
       ..blocks.addAll({server('github'): _gh3, server('deploy'): '{"url":"x"}'})
       ..blocks.remove(server('calendar'));
     await retry(tester);
-    expectOne(
-      find.text(
-        'This Mac was changed outside Liquid: 3 MCP servers. It keeps its '
-        'versions until you decide.',
-      ),
+    expectText(
+      'This Mac was changed outside Liquid: 3 MCP servers. It keeps its '
+      'versions until you decide.',
     );
     expectNone(inSidebar('deploy'));
 
@@ -62,11 +61,9 @@ void main() {
       expectOne(find.text(text));
     }
     expectOne(find.textContaining('gh3'));
-    expectOne(
-      find.text(
-        'Replace also deletes the value of DEPLOY_KEY on This Mac. Liquid has '
-        'no copy of it.',
-      ),
+    expectText(
+      'Replace also deletes the value of DEPLOY_KEY on This Mac. Liquid has '
+      'no copy of it.',
     );
     expect(
       FocusManager.instance.primaryFocus?.context
@@ -155,8 +152,7 @@ void main() {
     kit.links.reach(null, online: false);
     await settle(tester);
 
-    expectOne(find.text(wentOffline('This Mac')));
-    expectNone(find.text('Import 1 change'));
+    expectTexts([wentOffline('This Mac')], none: ['Import 1 change']);
     expectNone(find.text('Replace on This Mac'));
   });
 
@@ -166,11 +162,9 @@ void main() {
     kit.links.hosts[null]!.blocks[server('github')] = _gh3;
     kit.links.hosts[build]!.blocks[server('github')] = '{"command":"gh4"}';
     await retry(tester);
-    expectOne(
-      find.text(
-        'This Mac and Build server were changed outside Liquid. They keep '
-        'their versions until you decide.',
-      ),
+    expectText(
+      'This Mac and Build server were changed outside Liquid. They keep '
+      'their versions until you decide.',
     );
     await press(tester, find.text('Review'));
     expectOne(find.text('MCP server · also changed on Build server'));

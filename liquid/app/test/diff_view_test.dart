@@ -19,6 +19,7 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   late FakeAgentHost project;
@@ -103,10 +104,7 @@ void main() {
       patches: {'a.txt': changes('a'), 'b.txt': changes('b')},
     );
     final list = tester.getRect(
-      find.descendant(
-        of: find.byType(StackedDiff),
-        matching: find.byType(ListView),
-      ),
+      inside(find.byType(StackedDiff), find.byType(ListView)),
     );
     void expectOnTop(Finder finder) => expect(
       tester.getRect(finder).top,
@@ -121,12 +119,7 @@ void main() {
       expectOnTop(containing(text));
     }
     await key(tester, .arrowDown);
-    expectOnTop(
-      find.descendant(
-        of: find.byType(StackedDiff),
-        matching: find.text('b.txt'),
-      ),
-    );
+    expectOnTop(inside(find.byType(StackedDiff), find.text('b.txt')));
 
     for (final text in ['b 10', 'b 200']) {
       await chord(tester, .altLeft, .arrowDown);
@@ -249,10 +242,7 @@ void main() {
       (widget) => widget is MenuButton<Repository?>,
     );
     await tap(tester, picker);
-    await tap(
-      tester,
-      find.descendant(of: find.byType(Menu), matching: find.text('api')),
-    );
+    await tap(tester, inside(find.byType(Menu), find.text('api')));
     expect(find.text('server.txt'), findsWidgets);
     expectOne(find.text('api-work'));
 
@@ -288,10 +278,7 @@ void main() {
 
     Future<void> pick(WidgetTester tester, Finder picker, String name) async {
       await tap(tester, picker);
-      await tap(
-        tester,
-        find.descendant(of: find.byType(Menu), matching: find.text(name)),
-      );
+      await tap(tester, inside(find.byType(Menu), find.text(name)));
     }
 
     testWidgets('shows them all, and one of them when it is chosen', (
@@ -311,10 +298,7 @@ void main() {
 
       await tap(tester, sections);
       expectOne(find.text('services/api'));
-      await tap(
-        tester,
-        find.descendant(of: find.byType(Menu), matching: find.text('api')),
-      );
+      await tap(tester, inside(find.byType(Menu), find.text('api')));
       expectOne(find.byTooltip('Repository: api'));
       expectNone(find.text('README.md'));
       expect(find.text('services/api/server.txt'), findsWidgets);
@@ -346,9 +330,7 @@ void main() {
       await chooseScope(tester, 'Latest turn', 'Changes');
       expect(find.text('branch.txt'), findsWidgets);
       await tap(tester, find.byTooltip('Repository: api'));
-      expectNone(
-        find.descendant(of: find.byType(Menu), matching: find.text('acme-api')),
-      );
+      expectNone(inside(find.byType(Menu), find.text('acme-api')));
     });
   });
 
@@ -403,10 +385,7 @@ void main() {
         tester,
         find.byWidgetPredicate((widget) => widget is MenuButton<Repository?>),
       );
-      await tap(
-        tester,
-        find.descendant(of: find.byType(Menu), matching: find.text(name)),
-      );
+      await tap(tester, inside(find.byType(Menu), find.text(name)));
     }
 
     await pick('api');
@@ -437,13 +416,7 @@ void main() {
       ..change(gitStatusOf(branch: 'feature', branchBase: 'origin/main'));
     await chooseScope(tester, 'Latest turn', 'Changes');
     await tap(tester, find.text('origin/main'));
-    expect(
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.text('origin/main'),
-      ),
-      findsNothing,
-    );
+    expectNone(inside(find.byType(Dialog), find.text('origin/main')));
     expectOne(find.byTooltip('Remote only'));
     await tap(tester, find.byType(Switch));
     expect(
@@ -596,8 +569,7 @@ void main() {
     await tap(tester, find.byTooltip('Submit message'));
     expectNone(chip);
     await reconnect();
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expectOne(chip);
 
     final listed = state.thread.listed!;
@@ -619,8 +591,7 @@ void main() {
       truncated: false,
     );
     await tap(tester, find.text('Latest turn').last);
-    await tap(tester, find.text('Commits'));
-    await tap(tester, find.text('Add the form'));
+    await tapTexts(tester, ['Commits', 'Add the form']);
     expect(
       project.session.gitBackend.calls,
       contains('files of commit abcdef1234567890'),
@@ -641,7 +612,6 @@ void main() {
       confirmRevert(tester.element(find.byType(Scaffold)), state.thread, 1),
     );
     await tester.pumpAndSettle();
-    expectOne(find.text('Revert and keep changes'));
-    expectNone(find.text('Revert files too'));
+    expectTexts(['Revert and keep changes'], none: ['Revert files too']);
   });
 }

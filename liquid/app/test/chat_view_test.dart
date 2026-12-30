@@ -168,8 +168,7 @@ void main() {
     await tap(tester, find.text('Open diff'));
     expectOne(find.byType(DiffView));
     await chat.setGit(gitStatusOf(repository: false));
-    expectOne(find.text('2 changed files'));
-    expectNone(find.text('Open diff'));
+    expectTexts(['2 changed files'], none: ['Open diff']);
   });
 
   testWidgets('a run of steers shows one Steer marker, which says while the '
@@ -184,8 +183,7 @@ void main() {
     );
     expectOne(find.text('Steer · waiting to be read'));
     await chat.emit(.itemUpdated, turn: 1, item: _steer(12));
-    expectOne(find.text('Steer'));
-    expectNone(find.text('Steer · waiting to be read'));
+    expectTexts(['Steer'], none: ['Steer · waiting to be read']);
   });
 
   testWidgets('a finished turn folds its work into its time, and the fold '
@@ -231,8 +229,7 @@ void main() {
       tester,
       find.textContaining('npm test', findRichText: true).first,
     );
-    expectOne(find.text('All 12 passed'));
-    expectOne(find.text('\$ npm test'));
+    expectTexts(['All 12 passed', '\$ npm test']);
   });
 
   testWidgets('reasoning reads as Markdown in its opened tool group: one line '
@@ -280,10 +277,7 @@ void main() {
     expect(marks.evaluate().length, lessThan(40));
     await chat.hover(marks.last);
     await tap(tester, marks.last);
-    final newest = find.descendant(
-      of: find.byType(Menu),
-      matching: find.text('Prompt 40'),
-    );
+    final newest = inside(find.byType(Menu), find.text('Prompt 40'));
     await tap(tester, newest);
     expectNone(find.byType(Menu));
   });
@@ -388,8 +382,7 @@ void main() {
     tester,
   ) async {
     final chat = await showFinished(tester);
-    double composer() =>
-        tester.getSize(find.byKey(const Key('composer'))).width;
+    double composer() => tester.getSize(keyed('composer')).width;
     final comfortable = composer();
     Future<void> widen(ChatWidth width) => tester.pumpWidget(
       MaterialApp(

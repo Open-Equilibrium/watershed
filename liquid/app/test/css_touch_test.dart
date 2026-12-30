@@ -2,11 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
+import 'steps_kit.dart';
 
 const _heard = [
   'onPointerEnter',
@@ -34,24 +34,22 @@ final class _Hand(final WidgetTester tester) {
     Map<String, Object?>? inner,
   }) async {
     addTearDown(page.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Align(
-          alignment: .topLeft,
-          child: SizedBox(
-            width: 300,
-            height: 300,
-            child: Material(
-              child: SingleChildScrollView(
-                controller: page,
-                child: Column(
-                  children: [
-                    const SizedBox(height: 100),
-                    CssView(app: kit.app),
-                    const SizedBox(height: 1500),
-                  ],
-                ),
+    await showAlone(
+      tester,
+      Align(
+        alignment: .topLeft,
+        child: SizedBox(
+          width: 300,
+          height: 300,
+          child: Material(
+            child: SingleChildScrollView(
+              controller: page,
+              child: Column(
+                children: [
+                  const SizedBox(height: 100),
+                  CssView(app: kit.app),
+                  const SizedBox(height: 1500),
+                ],
               ),
             ),
           ),

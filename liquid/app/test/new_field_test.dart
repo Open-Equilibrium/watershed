@@ -44,10 +44,7 @@ void main() {
   final plus = find.byKey(const Key('add field'));
   final naming = find.byKey(const Key('new field name'));
   final menu = find.byKey(const Key('field menu'));
-  final editor = inside(
-    find.byKey(const Key('cell editor')),
-    find.byType(TextField),
-  );
+  final editor = inside(keyed('cell editor'), find.byType(TextField));
 
   Future<void> show(WidgetTester tester, {List<BridgeField> more = const []}) =>
       kit.show(tester, [
@@ -109,8 +106,7 @@ void main() {
     await type(tester, '5%');
     expect(last(), [0.05, null, null]);
     expect(fields().last.format?.style, BridgeNumberStyle.percent);
-    expectOne(find.text('“Discount” is a Number, from “5%”.'));
-    expectOne(find.text('5%'));
+    expectTexts(['“Discount” is a Number, from “5%”.', '5%']);
 
     await key(tester, .arrowDown);
     await type(tester, '7%');
@@ -140,10 +136,7 @@ void main() {
       ],
     );
     final left = tester.getTopLeft(find.text('Aster')).dx;
-    await tester.drag(
-      find.byKey(const Key('table columns')),
-      const Offset(-2000, 0),
-    );
+    await tester.drag(keyed('table columns'), const Offset(-2000, 0));
     await tester.pumpAndSettle();
     await add(tester, 'Discount');
     expect(tester.getTopLeft(find.text('Aster')).dx, left);
@@ -158,11 +151,9 @@ void main() {
   ) async {
     await show(tester);
     final added = kit.core.holds['add_found_field'] = Completer();
-    await tester.tap(plus);
-    await tester.pump();
+    await tapAndPump(tester, plus);
     kit.workspace.dropPendingPlacements();
-    added.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, added);
     expect(fields().last.name, 'Column 3');
     expectNone(naming);
     await tap(tester, plus);
@@ -184,8 +175,7 @@ void main() {
     expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
     await key(tester, .enter);
     expect(textIn(tester, editor).controller.text, '= Amount * (');
-    await key(tester, .escape);
-    await key(tester, .enter);
+    await pressKeys(tester, [.escape, .enter]);
     expect(textIn(tester, editor).controller.text, '');
     await typeInto(tester, editor, '= Amount * 2');
     await key(tester, .enter);
@@ -303,12 +293,10 @@ void main() {
     final undone = kit.core.called('undo').length;
     final held = kit.core.holds['undo'] = Completer<void>();
     await tester.sendKeyDownEvent(.metaLeft);
-    await tester.sendKeyEvent(.keyZ);
-    await tester.pump();
+    await keyAndPump(tester, .keyZ);
     await tester.sendKeyEvent(.keyZ);
     await tester.sendKeyUpEvent(.metaLeft);
-    held.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, held);
     expect(kit.core.called('undo'), hasLength(undone + 1));
   });
 }

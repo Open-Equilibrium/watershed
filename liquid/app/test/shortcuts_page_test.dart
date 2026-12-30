@@ -9,6 +9,7 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const metaE = Keys(.keyE, meta: true);
 const metaN = Keys(.keyN, meta: true);
@@ -112,8 +113,7 @@ void main() {
     await show(tester, .standard());
     await openSettings(tester);
 
-    expectOne(find.text('Move the selected Block up'));
-    expectOne(find.text('Move the selected Block down'));
+    expectTexts(['Move the selected Block up', 'Move the selected Block down']);
     expectOne(find.text('Delete the selected Block'));
     final search = find.descendant(
       of: find.byType(ShortcutsPane),

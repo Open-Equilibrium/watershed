@@ -58,9 +58,7 @@ void main() {
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
     expectOne(find.text('Delete the Table “Expenses”?'));
-    expectOne(
-      find.text('Its 3 rows go with it, and so do its 1 View on Untitled.'),
-    );
+    expectText('Its 3 rows go with it, and so do its 1 View on Untitled.');
     await tap(tester, find.text('Cancel'));
     expect(kit.core.tables, hasLength(1));
     await tap(tester, find.byKey(const Key('table actions')));
@@ -73,8 +71,7 @@ void main() {
     kit.core.gatedKinds = {.createTable};
     await tap(tester, find.byTooltip('New Table'));
     expectNone(find.textContaining('could not read the Workspace'));
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.gate!);
     expect(kit.workspace.open.value?.table, kit.core.tables.single.id);
   });
 }

@@ -12,8 +12,7 @@ void main() {
     await areaMenu(tester);
     await tap(tester, find.byKey(const Key('rename area')));
     await tester.enterText(find.byKey(const Key('area name')), 'Notes');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(kit.core.areas.single.name, 'Notes');
   });
 

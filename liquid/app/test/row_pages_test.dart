@@ -430,9 +430,7 @@ void _elsewhere() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
-    expectOne(
-      find.textContaining('Its 2 rows go with it, 1 of them with a Page'),
-    );
+    expectTextWith('Its 2 rows go with it, 1 of them with a Page');
   });
 
   testWidgets('a card popover’s empty line starts writing on the Page', (

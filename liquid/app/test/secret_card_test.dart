@@ -189,14 +189,12 @@ void main() {
     await _show(tester, _request('s1'), session);
     await _type(tester, find.byType(TextField), 'ghp_secret');
     final typed = _field(tester).controller;
-    await tester.tap(find.text('Save securely'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Save securely'));
     session.emit(event(.requestResolved, 2, requestId: 's1'));
     await tester.pump();
     expect(typed.text, isEmpty);
     await tester.enterText(find.byType(TextField), 'ghp_again');
-    saving.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, saving);
     expect(typed.text, isEmpty);
     expectOne(find.text('GITHUB_TOKEN · Request ended'));
   });
@@ -251,16 +249,12 @@ void main() {
       expect(_field(tester).focusNode.hasPrimaryFocus, isTrue);
 
       await _type(tester, find.byType(EditableText).last, 'hunter2');
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
+      await pressDone(tester);
       expect(
         session.calls,
         contains('answerSecret s2 DB_USER=dbuser DB_PASSWORD=hunter2'),
       );
-      expect(
-        find.text('Staging database · Saved securely and kept private'),
-        findsOneWidget,
-      );
+      expectText('Staging database · Saved securely and kept private');
       expect(find.byType(TextField), findsNothing);
     },
   );

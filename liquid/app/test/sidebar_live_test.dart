@@ -23,9 +23,7 @@ void main() {
       threadOf('3', title: 'Read the logs', signals: signalsOf(child: true)),
     ]);
     await tester.pumpAndSettle();
-    expectOne(find.text('Fix the login page'));
-    expectNone(find.text('Read the logs'));
-    expectOne(find.text('Write docs'));
+    expectTexts(['Fix the login page', 'Write docs'], none: ['Read the logs']);
 
     bench.host.announceThreads([threadOf('two', title: 'Write docs')]);
     await tester.pumpAndSettle();

@@ -229,8 +229,7 @@ void main() {
       await chat.submit();
       MediaPlatform.pickFiles = () async => [file('later.txt', 3)];
       await ChatBench.attachFilesIn(tester);
-      sending.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, sending);
       expect(chat.session.calls.last, endsWith('attachments=att-1'));
       expectOne(find.text('later.txt'));
     });
@@ -246,8 +245,7 @@ void main() {
       await chat.submit();
 
       await open(chat, 'thread-2');
-      sending.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, sending);
       expectNone(notes);
       expect(chat.draft.text, isEmpty);
 
@@ -334,8 +332,7 @@ void main() {
       MediaPlatform.pickFiles = () async => [file('extra.txt', 3)];
       await ChatBench.attachFilesIn(tester);
       expectOne(find.text('extra.txt'));
-      attaching.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, attaching);
 
       final start = chat.host.calls.singleWhere(
         (call) => call.startsWith('start '),

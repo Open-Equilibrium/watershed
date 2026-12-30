@@ -6,13 +6,11 @@ import 'package:liquid/src/workspace/history_dialog.dart';
 
 import 'capabilities_kit.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 String _titleText(WidgetTester tester) => tester
     .widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const Key('page-title')),
-        matching: find.byType(EditableText),
-      ),
+      inside(find.byKey(const Key('page-title')), find.byType(EditableText)),
     )
     .controller
     .text;
@@ -35,21 +33,15 @@ void main() {
       await tester.pumpAndSettle();
       final focused = FocusManager.instance.primaryFocus?.context;
       if (focused == null ||
-          find
-              .descendant(of: rail, matching: find.byWidget(focused.widget))
-              .evaluate()
-              .isEmpty) {
+          inside(rail, find.byWidget(focused.widget)).evaluate().isEmpty) {
         continue;
       }
-      final label = find
-          .ancestor(
-            of: find.byWidget(focused.widget),
-            matching: find.byType(Semantics),
-          )
-          .evaluate()
-          .map((element) => (element.widget as Semantics).properties.label)
-          .nonNulls
-          .firstOrNull;
+      final label =
+          around(find.byWidget(focused.widget), find.byType(Semantics))
+              .evaluate()
+              .map((element) => (element.widget as Semantics).properties.label)
+              .nonNulls
+              .firstOrNull;
       if (label != null && !order.contains(label)) order.add(label);
     }
     expect(order, ['Library', 'Messages', 'Capabilities', 'Settings']);
@@ -59,23 +51,14 @@ void main() {
       'SKILL.md', (tester) async {
     await kit.show(tester);
     expect(inSidebar('budget_check.py'), findsNothing);
-    expect(
-      find.bySemanticsLabel('budget-check, skill, collapsed'),
-      findsOneWidget,
-    );
+    expectOne(find.bySemanticsLabel('budget-check, skill, collapsed'));
 
     await tester.tap(find.byTooltip('Show budget-check files'));
     await tester.pumpAndSettle();
     expect(inSidebar('budget_check.py'), findsOneWidget);
     expect(inSidebar('reference.md'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('scripts/budget_check.py in budget-check'),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel('budget-check, skill, expanded'),
-      findsOneWidget,
-    );
+    expectOne(find.bySemanticsLabel('scripts/budget_check.py in budget-check'));
+    expectOne(find.bySemanticsLabel('budget-check, skill, expanded'));
 
     await tester.tap(inSidebar('budget-check'));
     await tester.pumpAndSettle();
@@ -141,16 +124,10 @@ void main() {
     await tester.tap(inSidebar('Code review'));
     await tester.pumpAndSettle();
     for (final crumb in ['Capabilities', 'Instructions', 'Code review']) {
-      expect(
-        find.descendant(of: areaHeader, matching: find.text(crumb)),
-        findsOneWidget,
-      );
+      expectOne(inside(areaHeader, find.text(crumb)));
     }
     expect(find.byTooltip('More actions'), findsWidgets);
-    expect(
-      find.descendant(of: areaHeader, matching: find.text('Ask Tide')),
-      findsOneWidget,
-    );
+    expectOne(inside(areaHeader, find.text('Ask Tide')));
     expect(
       metaOf(tester),
       editedByYou('Instruction · 1st of 3 in CLAUDE.md and AGENTS.md'),
@@ -200,10 +177,7 @@ void main() {
       lessThan(tester.getTopLeft(inSidebar('Writing style')).dy),
     );
     final title = tester.widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const Key('page-title')),
-        matching: find.byType(EditableText),
-      ),
+      inside(find.byKey(const Key('page-title')), find.byType(EditableText)),
     );
     expect(title.focusNode.hasFocus, isTrue);
     expect(
@@ -225,10 +199,7 @@ void main() {
       editedByYou('scripts/budget_check.py in budget-check · Python'),
     );
     for (final crumb in ['Capabilities', 'budget-check', 'budget_check.py']) {
-      expect(
-        find.descendant(of: areaHeader, matching: find.text(crumb)),
-        findsOneWidget,
-      );
+      expectOne(inside(areaHeader, find.text(crumb)));
     }
     final editor = find.byKey(const Key('capability code'));
     expect(codeIn(tester, editor).text, 'import sys\n');
@@ -238,10 +209,7 @@ void main() {
     expect(kit.core.codeOf('scripts/budget_check.py'), 'import os\n');
 
     await tap(tester, inSidebar('budget-check'));
-    await tester.enterText(
-      find.byKey(const Key('skill description')),
-      'Checks budgets.',
-    );
+    await tester.enterText(keyed('skill description'), 'Checks budgets.');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(kit.core.skillNamed('budget-check').description, 'Checks budgets.');

@@ -47,8 +47,7 @@ void main() {
     ]) {
       testWidgets('$way adds its Block on $at', (tester) async {
         await kit.show(tester, parts);
-        await tester.tap(section(0));
-        await tester.pump();
+        await tapAndPump(tester, section(0));
         await add(tester);
         expect(kinds(), [kind, BridgeBlockKind.section]);
         expect(kit.core.sectionsOf(kit.page), [

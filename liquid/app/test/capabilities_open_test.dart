@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'capabilities_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<void> _commandCenter(WidgetTester tester, [String typed = '']) async {
   await chord(tester, .metaLeft, .keyK);
@@ -49,13 +50,7 @@ void main() {
     await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.text('github'),
-      ),
-      findsOneWidget,
-    );
+    expectOne(inside(keyed('capability header'), find.text('github')));
 
     await _commandCenter(tester, 'budget');
     expect(inCommandCenter(find.text('budget-check')), findsOneWidget);
@@ -70,10 +65,7 @@ void main() {
     await kit.show(tester, open: false);
     int selected() => tester
         .widgetList<Semantics>(
-          find.descendant(
-            of: find.byType(TabStrip),
-            matching: find.byType(Semantics),
-          ),
+          inside(find.byType(TabStrip), find.byType(Semantics)),
         )
         .where((node) => node.properties.selected ?? false)
         .length;
@@ -156,36 +148,22 @@ void main() {
     expect(find.textContaining('and they differ.'), findsOneWidget);
     expect(find.textContaining('capability set'), findsNothing);
     expect(find.text('Capabilities'), findsWidgets);
-    expect(
-      find.text('Studio North · followed by This Mac, Build server and Laptop'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Used for threads · 3 instructions · 2 skills · 2 MCP servers'),
-      findsOneWidget,
-    );
-    expect(
+    expectTexts([
+      'Studio North · followed by This Mac, Build server and Laptop',
+      'Used for threads · 3 instructions · 2 skills · 2 MCP servers',
+    ]);
+    expectOne(
       find.text(
         '3 instructions · 2 skills · 3 MCP servers · differs from This Mac '
         'in 2',
         findRichText: true,
       ),
-      findsOneWidget,
     );
-    expect(
-      find.text('Offline since 09:10 · compared when it is back'),
-      findsOneWidget,
-    );
+    expectOne(find.text('Offline since 09:10 · compared when it is back'));
     expect(find.text('Take over'), findsNWidgets(2));
     expect(find.bySemanticsLabel('Take over from This Mac'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Take over from Build server'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Liquid’s own skills are already here and are not counted.'),
-      findsOneWidget,
-    );
+    expectOne(find.bySemanticsLabel('Take over from Build server'));
+    expectText('Liquid’s own skills are already here and are not counted.');
     await tester.tap(find.text('Take over').last);
     expect(taken, ['Build server']);
   });
@@ -218,8 +196,7 @@ void main() {
       ),
     );
     expectOne(find.text(warning));
-    await tester.tap(find.text('Start empty'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Start empty'));
     expect(
       notices.single,
       allOf(contains('Could not start empty.'), contains('disk full')),

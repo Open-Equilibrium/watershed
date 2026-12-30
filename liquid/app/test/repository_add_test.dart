@@ -88,8 +88,7 @@ void main() {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject];
     await showRepositories(tester, mac);
 
-    expectOne(find.text('acme/api'));
-    expectOne(find.text('acme/site'));
+    expectTexts(['acme/api', 'acme/site']);
     final semantics = tester.ensureSemantics();
     await check(tester, 'acme/api');
     expect(
@@ -138,8 +137,7 @@ void main() {
         expectOne(find.text('Not in your projects'));
         await check(tester, 'studio-north/brand');
         expectOne(find.text('/work'));
-        await tester.tap(add());
-        await tester.pump();
+        await tapAndPump(tester, add());
         expectOne(find.text('Cloning…'));
         await tester.sendKeyEvent(.escape);
         await settle(tester);
@@ -155,9 +153,7 @@ void main() {
           contains('clone https://github.com/studio-north/brand /work/brand'),
         );
         if (fails) {
-          expectOne(
-            find.text('Liquid did not add “studio-north/brand”: $error'),
-          );
+          expectText('Liquid did not add “studio-north/brand”: $error');
           expect(adds(), isEmpty);
         } else {
           expect(kit.core.sourcesOf(area()).single.name, 'brand');
@@ -192,10 +188,8 @@ void main() {
       build: FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject],
     );
 
-    expectOne(
-      find.text(
-        'GitHub is not signed in on This Mac, so it can’t read repositories.',
-      ),
+    expectText(
+      'GitHub is not signed in on This Mac, so it can’t read repositories.',
     );
     await check(tester, 'acme/api');
     expect(
@@ -259,20 +253,14 @@ void main() {
     await tap(tester, find.byKey(const Key('read through Build box')));
     await settle(tester);
 
-    expectOne(
-      inside(find.byKey(const Key('read through')), find.text('This Mac')),
-    );
+    expectOne(inside(keyed('read through'), find.text('This Mac')));
     expectOne(find.text('Clone to Build box'));
     await check(tester, 'studio-north/brand');
     expectOne(find.text('No folder yet'));
     await tap(tester, find.text('Change…'));
-    await tester.enterText(
-      find.byKey(const Key('clone folder field')),
-      '/Users/akim/Projects',
-    );
+    await tester.enterText(keyed('clone folder field'), '/Users/akim/Projects');
     await settle(tester);
-    await tester.tap(add());
-    await tester.pump();
+    await tapAndPump(tester, add());
     await tester.pump();
     expect(kit.core.sourcesOf(area()), isEmpty);
     clone.complete();
@@ -347,8 +335,7 @@ void main() {
 
     await tap(tester, find.byKey(const Key('repository search')));
     await tester.sendKeyEvent(.arrowDown);
-    await tester.sendKeyEvent(.space);
-    await tester.pump();
+    await keyAndPump(tester, .space);
     await tester.sendKeyEvent(.enter);
     await settle(tester);
 
@@ -378,10 +365,7 @@ void main() {
     await settle(tester);
     await tap(
       tester,
-      inside(
-        find.byKey(const Key('command center')),
-        find.text('Add GitHub repository…'),
-      ),
+      inside(keyed('command center'), find.text('Add GitHub repository…')),
     );
     await settle(tester);
 

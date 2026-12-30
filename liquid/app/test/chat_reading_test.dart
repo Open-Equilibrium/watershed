@@ -54,12 +54,7 @@ void main() {
         isFalse,
       );
     }
-    expectOne(
-      find.descendant(
-        of: _toEnd,
-        matching: find.text('· Waiting for approval'),
-      ),
-    );
+    expectOne(inside(_toEnd, find.text('· Waiting for approval')));
     await tap(tester, _toEnd);
     expectNone(_toEnd);
   });

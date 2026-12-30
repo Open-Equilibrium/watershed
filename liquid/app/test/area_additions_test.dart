@@ -195,11 +195,9 @@ void main() {
     expect(shade(), tester.element(heading).ws.hover);
     await mouse.removePointer();
 
-    await tester.tap(fold(name));
-    await tester.pump();
+    await tapAndPump(tester, fold(name));
     expectNone(inSidebar('Trip'));
-    await tester.tap(fold(name));
-    await tester.pump();
+    await tapAndPump(tester, fold(name));
     expectOne(inSidebar('Trip'));
 
     await key(tester, .enter);
@@ -207,9 +205,7 @@ void main() {
     await key(tester, .enter);
     await chord(tester, .shift, .f10);
     expectOne(find.byKey(const Key('import files')));
-    await key(tester, .escape);
-    await key(tester, .tab);
-    await key(tester, .enter);
+    await pressKeys(tester, [.escape, .tab, .enter]);
     expectOne(choices);
   });
 
@@ -233,8 +229,7 @@ void main() {
 
     await key(tester, .f2);
     await tester.enterText(field, 'Travel');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(stored(), 'Travel');
 
     await tap(tester, heading, buttons: kSecondaryButton);

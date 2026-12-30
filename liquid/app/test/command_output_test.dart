@@ -32,8 +32,7 @@ void main() {
       ],
       turns: [turnOf(1)],
     );
-    await tap(tester, find.text('Worked'));
-    await tap(tester, find.text('npm test'));
+    await tapTexts(tester, ['Worked', 'npm test']);
   }
 
   ScrollPosition position(WidgetTester tester) => tester
@@ -106,8 +105,7 @@ void main() {
       running: false,
     );
     await open(tester, 'first\nlast');
-    expectOne(find.text('Earlier output not shown'));
-    expectOne(find.text('end of 10'));
+    expectTexts(['Earlier output not shown', 'end of 10']);
   });
 
   Future<ChatBench> openLive(WidgetTester tester) async {

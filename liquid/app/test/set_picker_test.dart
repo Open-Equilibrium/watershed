@@ -9,6 +9,7 @@ import 'package:liquid/src/theme/icons.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
+import 'steps_kit.dart';
 
 const _busy = 'The set can change once the current work finishes.';
 const _hiring = BridgeSetChoice(kind: .oneSet, id: 'set-hiring');
@@ -170,17 +171,12 @@ void main() {
       host,
       tools: toolsOf(set: 'set-hiring', pending: true),
     );
-    final clock = find.descendant(
-      of: picker,
-      matching: find.byIcon(LucideIcons.clock),
-    );
+    final clock = inside(picker, find.byIcon(LucideIcons.clock));
     expectOne(clock);
     await tap(tester, picker);
-    expectOne(
-      find.text(
-        'A change to Hiring waits until the current work finishes.\n'
-        'Applies from the next message.',
-      ),
+    expectText(
+      'A change to Hiring waits until the current work finishes.\n'
+      'Applies from the next message.',
     );
 
     host.session.tools = toolsOf(set: 'set-hiring');
@@ -224,9 +220,7 @@ void main() {
         ];
       await showThread(tester, host, open: null);
       await tap(tester, picker);
-      expectOne(
-        find.text([?note, 'Applies from the next message.'].join('\n')),
-      );
+      expectText([?note, 'Applies from the next message.'].join('\n'));
       await tap(tester, row('Hiring'));
       expectOne(inPicker('Hiring'));
     });
@@ -245,11 +239,9 @@ void main() {
     );
     expectOne(inPicker('Custom'));
     await tap(tester, picker);
-    expectOne(
-      find.text(
-        'This thread has its own tools and follows no set.\n'
-        'Applies from the next message.',
-      ),
+    expectText(
+      'This thread has its own tools and follows no set.\n'
+      'Applies from the next message.',
     );
     for (final name in ['Hiring', 'Everyday', 'No set']) {
       expectNone(inRow(name, find.byIcon(LucideIcons.check)));

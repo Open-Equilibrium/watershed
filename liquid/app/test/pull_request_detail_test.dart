@@ -21,6 +21,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'file_clipboard.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _pr = BranchPullRequest(
   number: 7,
@@ -239,12 +240,10 @@ void main() {
       viewed: const [BridgeFileViewed(key: 'src/b.rs', state: 'dismissed')],
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
-    expectOne(find.text('0 / 3 viewed'));
-    expectOne(find.text('Changed'));
+    expectTexts(['0 / 3 viewed', 'Changed']);
     await tap(tester, find.byKey(const Key('viewed src/a.rs')));
     expect(git.calls, contains('pr 7 viewed src/a.rs=true'));
-    expectOne(find.text('1 / 3 viewed'));
-    expectNone(find.text('new'));
+    expectTexts(['1 / 3 viewed'], none: ['new']);
     await tester.sendKeyDownEvent(.shiftLeft);
     await tap(tester, find.byKey(const Key('viewed src/c.rs')));
     await tester.sendKeyUpEvent(.shiftLeft);
@@ -281,8 +280,7 @@ void main() {
     git.threadPage = BridgeThreadPage(comments: [commentOf('c9', 'Second')]);
     expectOne(find.text('Rename it'));
     expectNone(find.byTooltip('Edit comment'));
-    expectOne(find.text('Open · 2 comments'));
-    expectOne(find.text('Conversations not on the current diff'));
+    expectTexts(['Open · 2 comments', 'Conversations not on the current diff']);
     expectOne(find.text('Old remark'));
     await tap(tester, find.text('Load more comments'));
     expect(git.calls, contains('pr 7 thread t1 more next'));
@@ -292,8 +290,7 @@ void main() {
     expect(git.calls, contains('pr 7 thread t1 reply Done'));
     await tap(tester, find.byKey(const Key('thread resolve t1')));
     expect(git.calls, contains('pr 7 thread t1 resolved=true'));
-    await tap(tester, find.text('All commits'));
-    await tap(tester, find.text('First step'));
+    await tapTexts(tester, ['All commits', 'First step']);
     expectOne(find.byKey(const ValueKey('t1')));
   });
 
@@ -335,8 +332,7 @@ void main() {
     final gate = git.worktreeGate = Completer<void>();
     await chooseMore(tester, 'Fix findings in a thread');
     shown.chooseStartRoot('/work/other');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(shown.thread.worktree.value, isNull);
     expect(shown.composerDrafts.composer.text, isEmpty);
     expect(shown.notices.value.last.text, contains('moved to another project'));
@@ -392,10 +388,7 @@ void main() {
       );
     git = await pump(tester, files: [aFile], git: host);
     await tap(tester, find.text('Guide'));
-    expectOne(find.text('Stop 1'));
-    expectOne(find.text('Parsing'));
-    expectOne(find.text('A risk to judge'));
-    expectOne(find.text('The new call'));
+    expectTexts(['Stop 1', 'Parsing', 'A risk to judge', 'The new call']);
     expectOne(find.text('new'));
     expect(find.text('+'), findsWidgets);
     expectOne(find.text('Is the old path still reached?'));
@@ -426,8 +419,7 @@ void main() {
           currentHeadSha: 'abc1234',
         ),
     );
-    await tap(tester, find.text('Guide'));
-    await tap(tester, find.text('Open in Code'));
+    await tapTexts(tester, ['Guide', 'Open in Code']);
     await tester.pumpAndSettle();
     final more = tester.getRect(find.text('more'));
     expect(more.top, greaterThan(0));
@@ -506,9 +498,7 @@ void main() {
     );
     await tap(tester, find.text('Guide'));
     expectOne(find.text('Parsing'));
-    expectOne(
-      find.text('The diff could not be loaded, so excerpts are missing.'),
-    );
+    expectText('The diff could not be loaded, so excerpts are missing.');
   });
 
   testWidgets('resolved conversations on a line fold into one pill that '
@@ -522,13 +512,11 @@ void main() {
         threadOf('t3', path: 'src/a.rs', line: 2, resolved: true),
       ],
     );
-    expectOne(find.text('Still open'));
-    expectNone(find.text('Resolved · 1 comment'));
+    expectTexts(['Still open'], none: ['Resolved · 1 comment']);
     await tap(tester, find.byTooltip('2 resolved conversations'));
     expect(find.text('Resolved · 1 comment'), findsNWidgets(2));
     await tap(tester, find.byTooltip('2 resolved conversations'));
-    expectNone(find.text('Resolved · 1 comment'));
-    expectOne(find.text('Still open'));
+    expectTexts(['Still open'], none: ['Resolved · 1 comment']);
   });
 
   testWidgets('a line comment waits as pending and goes with the review', (
@@ -550,11 +538,7 @@ void main() {
     await tap(tester, find.text('Add to review'));
     expectNone(find.byKey(const Key('diff-comment-field')));
     expectOne(find.text('Pending. Sent when you submit the review'));
-    await typeInto(
-      tester,
-      find.byKey(const Key('pull request composer')),
-      'Two notes',
-    );
+    await typeInto(tester, keyed('pull request composer'), 'Two notes');
     await tap(tester, find.text('Submit review (1)'));
     expect(git.calls, contains('pr 7 review comment Two notes'));
     final sent = git.reviewed.single.single;
@@ -590,8 +574,7 @@ void main() {
     );
     await tap(tester, find.text('Squash and merge'));
     expect(git.calls, isEmpty);
-    await tester.sendKeyEvent(.escape);
-    await tester.pump();
+    await keyAndPump(tester, .escape);
     await tap(tester, find.text('Squash and merge'));
     await tester.pump(closeConfirmWindow);
     await tap(tester, find.text('Squash and merge'));
@@ -599,8 +582,7 @@ void main() {
       ..handleAppLifecycleStateChanged(.inactive)
       ..handleAppLifecycleStateChanged(.resumed);
     await tester.pump();
-    await tap(tester, find.text('Squash and merge'));
-    await tap(tester, find.text('Confirm merge?'));
+    await tapTexts(tester, ['Squash and merge', 'Confirm merge?']);
     expect(git.calls, ['pr 7 merge merge=squash head=abc1234']);
   });
 
@@ -665,8 +647,7 @@ void main() {
       ),
     );
     await chooseMore(tester, 'Rebase and merge');
-    await tap(tester, find.text('Rebase and merge'));
-    await tap(tester, find.text('Confirm merge?'));
+    await tapTexts(tester, ['Rebase and merge', 'Confirm merge?']);
     expect(git.calls, ['pr 7 merge merge=rebase head=abc1234']);
 
     git = await pump(
@@ -732,10 +713,7 @@ void main() {
     await chooseMore(tester, 'Delete branch');
     await tap(
       tester,
-      find.descendant(
-        of: find.byType(ActionDialog),
-        matching: find.text('Delete branch'),
-      ),
+      inside(find.byType(ActionDialog), find.text('Delete branch')),
     );
     expect(git.calls, contains('pr 7 delete-branch merge=null'));
   });
@@ -795,8 +773,7 @@ void main() {
     final sending = git.gates['submitPullRequestReview'] = Completer<void>();
     await tap(tester, find.text('Submit review (1)'));
     await writeComment(tester, 'And document it');
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     final sent = git.reviewed.single.single;
     expect((sent.start, sent.position.newLine), (null, 20));
     expectOne(find.text('And document it'));
@@ -865,8 +842,7 @@ void main() {
     await tap(tester, find.text('Summary'));
     expectNone(find.text('1 / 1 viewed'));
     await tap(tester, find.text('Code'));
-    expectOne(find.text('1 / 1 viewed'));
-    expectNone(find.text('new'));
+    expectTexts(['1 / 1 viewed'], none: ['new']);
   });
 
   testWidgets('after a refresh a pending comment stands on the line it is '
@@ -888,8 +864,7 @@ void main() {
 
     git.changedFiles = [pullFileOf('src/a.rs', '@@ -0,0 +9 @@\n+ninth\n')];
     await chooseMore(tester, 'Refresh');
-    expectOne(find.text('Pending comments not on the current diff'));
-    expectOne(find.text('src/a.rs:2'));
+    expectTexts(['Pending comments not on the current diff', 'src/a.rs:2']);
     await tap(tester, find.byTooltip('Discard this comment'));
     expectNone(pending);
     expectNone(find.text('Submit review (1)'));
@@ -910,13 +885,11 @@ void main() {
     await typeInto(tester, reply, 'Done in the next push');
     git.changedFiles = [aFile];
     await chooseMore(tester, 'Refresh');
-    expectOne(find.text('Rename it here'));
-    expectOne(find.text('Done in the next push'));
+    expectTexts(['Rename it here', 'Done in the next push']);
     await tap(tester, find.text('src/a.rs'));
     expectNone(reply);
     await tap(tester, find.text('src/a.rs'));
-    expectOne(find.text('Rename it here'));
-    expectOne(find.text('Done in the next push'));
+    expectTexts(['Rename it here', 'Done in the next push']);
     await tap(tester, sendReply);
     expectNone(find.text('Done in the next push'));
   });
@@ -953,8 +926,7 @@ void main() {
     await typeInto(tester, reply, 'Done');
     await tap(tester, sendReply);
     await tester.enterText(reply, 'One more thing');
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expectOne(find.text('One more thing'));
   });
 
@@ -972,8 +944,7 @@ void main() {
     await tap(tester, find.text('Send'));
     await tester.enterText(composer, 'One more thing');
     git.failures['pullRequestThreads'] = StateError('offline');
-    sending.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, sending);
     expectOne(find.text('Rename it'));
     expect(git.calls, contains('pr 7 comment Looks good'));
     expectOne(find.text('One more thing'));
@@ -1013,19 +984,14 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(find.text('Done'));
     expectNone(find.text('Submit review (1)'));
-    await typeInto(
-      tester,
-      find.byKey(const Key('pull request composer')),
-      'Fine',
-    );
+    await typeInto(tester, keyed('pull request composer'), 'Fine');
     await tap(tester, find.text('Send'));
     expect(there.session.gitBackend.calls, ['pr 7 comment Fine']);
     expect(there.session.gitBackend.reviewed, isEmpty);
 
     await state.openThread('thread-1', root: acmeRoot);
     await tester.pumpAndSettle();
-    expectOne(find.text('Done'));
-    expectOne(find.text('Submit review (1)'));
+    expectTexts(['Done', 'Submit review (1)']);
   });
 
   testWidgets('a merge armed on one checkout is not armed on the next one that '

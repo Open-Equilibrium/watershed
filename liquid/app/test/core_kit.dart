@@ -191,8 +191,7 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     core.asked.clear();
   }
 
-  Finder inTable(Finder finder) =>
-      find.descendant(of: find.byType(TableBlock), matching: finder);
+  Finder inTable(Finder finder) => inside(find.byType(TableBlock), finder);
 
   BoardController boardOf(WidgetTester tester) {
     final block = tester.widget<DrawingFrame>(

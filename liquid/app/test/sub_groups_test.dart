@@ -152,14 +152,8 @@ void main() {
   );
   Finder cellAt(String name, int column) =>
       inside(lane(name), find.byKey(const Key('board cell'))).at(column);
-  Finder head(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('column header')),
-  );
-  Finder card(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('board card')),
-  );
+  Finder head(String name) => around(find.text(name), keyed('column header'));
+  Finder card(String name) => around(find.text(name), keyed('board card'));
 
   Future<void> drag(WidgetTester tester, Finder from, Finder to) async {
     await tester.timedDrag(
@@ -170,16 +164,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> openMenu(WidgetTester tester, String column) => tap(
-    tester,
-    inside(head(column), find.byKey(const Key('board column menu'))),
-  );
+  Future<void> openMenu(WidgetTester tester, String column) =>
+      tap(tester, inside(head(column), keyed('board column menu')));
 
   Future<void> limit(WidgetTester tester, String column, String rows) async {
     await openMenu(tester, column);
     await typeInto(tester, find.byKey(const Key('column limit')), rows);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
   }
 
   bool holds(WidgetTester tester, Finder cell, Finder card) =>
@@ -214,8 +205,7 @@ void main() {
     expect(holds(tester, cellAt('Sign-in', 1), card('Single sign-on')), isTrue);
     expectOne(inside(head('In progress'), find.text('2')));
     await tap(tester, find.text('Import'));
-    expectNone(find.text('CSV breaks'));
-    expectOne(find.text('Single sign-on'));
+    expectTexts(['Single sign-on'], none: ['CSV breaks']);
     expect(
       view().tabs.first.subFolded.single.links.single.id,
       kit.id('import'),
@@ -533,10 +523,7 @@ void main() {
         find.text('Points'),
       ).last,
     );
-    await tap(
-      tester,
-      inside(find.byKey(const Key('total menu')), find.text('Sum')),
-    );
+    await tap(tester, inside(keyed('total menu'), find.text('Sum')));
     expect(view().tabs.first.totals.single.total, BridgeTotal.sum);
     expectOne(total('In progress', 'Points 8'));
     expectOne(total('Backlog', 'Points –'));

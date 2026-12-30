@@ -99,9 +99,7 @@ void main() {
       ],
     );
     expectOne(inside(find.byType(LinkedItemsTab), find.text('Issues')));
-    expectOne(find.text('Crash on start'));
-    expectOne(find.text('3 linked · 2 open'));
-    expectOne(find.text('Checks failing'));
+    expectTexts(['Crash on start', '3 linked · 2 open', 'Checks failing']);
     expect(shownOrder(tester, [4, 5, 6]), [5, 4, 6]);
     await tap(tester, find.byTooltip('Sort pull requests'));
     await tap(tester, find.text('Merge readiness'));
@@ -148,8 +146,7 @@ void main() {
     final gate = chat.host.gates['gitProjects'] = Completer<void>();
     await tap(tester, find.text('Change 4'));
     await tap(tester, chat.composer);
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(chat.composerFocused, isTrue);
     await tap(tester, find.byTooltip('Back to the linked items'));
     chat.git.issueDetail = detailOf();
@@ -209,8 +206,7 @@ void main() {
     );
     await chat.openPanel('Linked items');
     await tap(tester, find.text('Change 4'), buttons: kSecondaryButton);
-    expectOne(find.text('Unlink from thread'));
-    expectNone(find.text('Watch for changes'));
+    expectTexts(['Unlink from thread'], none: ['Watch for changes']);
   });
 
   testWidgets('an empty panel links a pull request by number or URL, once, and '

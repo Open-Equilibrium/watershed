@@ -16,6 +16,7 @@ import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'core_library.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const title = 'This Workspace did not open';
 const kept = 'Liquid deleted nothing from this Workspace.';
@@ -105,13 +106,11 @@ void main() {
     final before = file.readAsBytesSync();
     await show(tester);
 
-    expectOne(find.text(title));
-    expectOne(
-      find.text(
-        'It was last saved by a newer Liquid. Update Liquid to open it.',
-      ),
-    );
-    expectOne(find.text(kept));
+    expectTexts([
+      title,
+      'It was last saved by a newer Liquid. Update Liquid to open it.',
+      kept,
+    ]);
     expectNone(find.text('Try again'));
     expect(file.readAsBytesSync(), before);
     expect(told.lines.single, contains('newer than this Liquid'));
@@ -138,8 +137,7 @@ void main() {
       ),
     );
     expectOne(find.textContaining(folder));
-    expectOne(find.text(kept));
-    expectNone(find.text('Try again'));
+    expectTexts([kept], none: ['Try again']);
 
     await tester.tap(
       find.widgetWithText(PrimaryButton, 'Start a new, empty Workspace'),
@@ -171,11 +169,7 @@ void main() {
   ) async {
     final other = core.open(folder, rightKey);
     final workspaces = await show(tester);
-    expectOne(
-      find.text(
-        'It is open in another Liquid. Close it there, then try again.',
-      ),
-    );
+    expectText('It is open in another Liquid. Close it there, then try again.');
     expectNone(find.text(kept));
 
     await tester.tap(retry);
@@ -247,8 +241,7 @@ void main() {
       const .new(why: .missing, text: path, untouched: false),
       'The file was not taken',
     );
-    expectOne(find.text(path));
-    expectOne(find.text('The file was not taken'));
+    expectTexts([path, 'The file was not taken']);
 
     const start = 'Start a new, empty Workspace';
     await tap(tester, find.widgetWithText(SecondaryButton, start));

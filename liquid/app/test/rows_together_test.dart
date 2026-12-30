@@ -3,13 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/folded_text.dart';
 import 'package:liquid/src/agent/row_message.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/automation_editor.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
 
 import 'agents_bench.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _five = ['r1', 'r2', 'r3', 'r4', 'r5'];
 
@@ -132,16 +132,14 @@ void main() {
     tester,
   ) async {
     final bench = await agentsBench(tester, together: true);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: AutomationEditor(
-            state: bench.workspace,
-            automation: bench.table.automation,
-            onBack: () {},
-            onClose: () {},
-          ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: AutomationEditor(
+          state: bench.workspace,
+          automation: bench.table.automation,
+          onBack: () {},
+          onClose: () {},
         ),
       ),
     );

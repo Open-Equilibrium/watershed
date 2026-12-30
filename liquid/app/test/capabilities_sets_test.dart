@@ -8,13 +8,13 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_kit.dart';
 import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
+import 'steps_kit.dart';
 
 String _bar(WidgetTester tester) => metaOf(tester, 'bar');
 
@@ -67,11 +67,9 @@ void main() {
       find.bySemanticsLabel('Sets: choose which include linear'),
     );
     expectOne(find.bySemanticsLabel('Capability sets that include linear'));
-    expectOne(
-      find.text(
-        'Off: linear doesn’t start in that set’s threads, unless someone '
-        'turns it on for one thread.',
-      ),
+    expectText(
+      'Off: linear doesn’t start in that set’s threads, unless someone '
+      'turns it on for one thread.',
     );
     expect(_focused(), 'linear in Hiring');
     expect(
@@ -113,20 +111,15 @@ void main() {
     expect(find.text('Every agent'), findsNWidgets(3));
     expectOne(find.text('Always on'));
     for (final heading in ['Instructions', 'Skills', 'MCP servers']) {
-      final shown = find.descendant(
-        of: find.byType(AreaPage),
-        matching: find.text(heading),
-      );
+      final shown = inside(find.byType(AreaPage), find.text(heading));
       expect(tester.getSemantics(shown), isSemantics(isHeader: true));
     }
-    expectOne(find.text('liquid-apps, liquid-tables, liquid-workspace'));
-    expectOne(
-      find.text(
-        'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
-        'stay readable. Threads that use Hiring get a change from their next '
-        'message.',
-      ),
-    );
+    expectTexts([
+      'liquid-apps, liquid-tables, liquid-workspace',
+      'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
+          'stay readable. Threads that use Hiring get a change from their next '
+          'message.',
+    ]);
 
     await tap(tester, find.bySemanticsLabel('budget-check in Hiring'));
     await tap(tester, inSidebar('budget-check'));
@@ -160,12 +153,10 @@ void main() {
     expect(_bar(tester), 'Default for Hiring Scout');
 
     await _more(tester, 'Delete capability set…');
-    expectOne(find.text('Delete the capability set “Hiring”?'));
-    expectOne(
-      find.text(
-        'Hiring Scout and the threads that use it continue with No set.',
-      ),
-    );
+    expectTexts([
+      'Delete the capability set “Hiring”?',
+      'Hiring Scout and the threads that use it continue with No set.',
+    ]);
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(kit.core.tree.sets.map((set) => set.name), ['Everyday']);
     expectNone(inSidebar('Hiring'));
@@ -211,11 +202,7 @@ void main() {
       'its title at the same height', (tester) async {
     await show(tester);
     double top(String title) => tester
-        .getTopLeft(
-          find
-              .descendant(of: find.byType(AreaPage), matching: find.text(title))
-              .last,
-        )
+        .getTopLeft(inside(find.byType(AreaPage), find.text(title)).last)
         .dy;
     await tap(tester, inSidebar('Hiring'));
     expect(metaOf(tester), editedByYou('Capability set'));
@@ -229,19 +216,17 @@ void main() {
   testWidgets('on a narrow page the bar’s action starts at the text', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Align(
-          child: SizedBox(
-            width: 360,
-            child: AreaBar(
-              leading: const Icon(LucideIcons.layers),
-              line: const [('Default for ', false), ('Hiring Scout', true)],
-              action: GhostButton(
-                label: 'Make default for new threads',
-                onPressed: () {},
-              ),
+    await showAlone(
+      tester,
+      Align(
+        child: SizedBox(
+          width: 360,
+          child: AreaBar(
+            leading: const Icon(LucideIcons.layers),
+            line: const [('Default for ', false), ('Hiring Scout', true)],
+            action: GhostButton(
+              label: 'Make default for new threads',
+              onPressed: () {},
             ),
           ),
         ),

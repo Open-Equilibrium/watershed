@@ -116,8 +116,7 @@ void main() {
       ),
     );
     await tap(tester, find.text('Move…'));
-    expectOne(find.text('Move thread'));
-    expectNone(find.text('Move to Studio'));
+    expectTexts(['Move thread'], none: ['Move to Studio']);
   });
 
   testWidgets('Not now declines the request and moves nothing', (tester) async {

@@ -121,8 +121,7 @@ void main() {
         expectOne(find.text(text));
       }
     }
-    await tester.tap(find.text('Stop'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Stop'));
     expectOne(find.text('Stopping...'));
     expect(chat.actions, contains('stop'));
     await tester.pump(const Duration(seconds: 11));
@@ -159,18 +158,15 @@ void main() {
     );
     expectOne(find.text('Limit hit'));
     await chat.setActivity(limited());
-    expectNone(find.text('Limit hit'));
-    expectOne(find.text('Usage limit reached'));
+    expectTexts(['Usage limit reached'], none: ['Limit hit']);
     expectOne(find.text('Reset time unavailable; retry manually'));
     expectNone(find.text('Resume at reset'));
 
     final reset = DateTime(2026, 12, 15, 14, 5);
     await chat.setActivity(limited(reset: reset));
     expectOne(find.text('Resets 14:05'));
-    await tester.tap(find.text('Resume at reset'));
-    await tester.pump();
-    await tester.tap(find.text('Snooze until reset'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Resume at reset'));
+    await tapAndPump(tester, find.text('Snooze until reset'));
     expect(chat.actions, [
       'recover resume=true snooze=null',
       'recover resume=null snooze=true',
@@ -179,15 +175,12 @@ void main() {
     await chat.setActivity(
       limited(reset: reset, resumes: reset, snoozed: true),
     );
-    expectOne(find.text('Resumes 14:05'));
-    expectOne(find.text('Cancel auto-resume'));
-    expectOne(find.text('Wake now'));
+    expectTexts(['Resumes 14:05', 'Cancel auto-resume', 'Wake now']);
 
     await chat.setActivity(limited(reset: DateTime(2026, 12, 15, 8)));
     expectOne(find.text('Reset 08:00'));
     chat.session.limitError = 'offline';
-    await tester.tap(find.text('Resume now'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Resume now'));
     expect(
       chat.state.notices.value.last.text,
       'Could not change auto-resume: offline',
@@ -207,7 +200,6 @@ void main() {
         background: [_task('a', .command, label: 'npm test')],
       ),
     );
-    expectOne(find.text('Running · npm test'));
-    expectNone(find.text('Stop'));
+    expectTexts(['Running · npm test'], none: ['Stop']);
   });
 }

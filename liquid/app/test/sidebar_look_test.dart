@@ -7,6 +7,7 @@ import 'package:liquid/src/theme/icons.dart';
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -33,14 +34,8 @@ void main() {
   testWidgets('the workspace row names the current workspace', (tester) async {
     await kit.show(tester, const [TextPart('Hello')]);
     final row = find.byKey(const Key('current workspace'));
-    expect(
-      find.descendant(of: row, matching: find.text('Workspace')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: row, matching: find.byIcon(LucideIcons.chevronDown)),
-      findsOneWidget,
-    );
+    expectOne(inside(row, find.text('Workspace')));
+    expectOne(inside(row, find.byIcon(LucideIcons.chevronDown)));
   });
 
   testWidgets('the open Page row runs into the card and turns solid under '

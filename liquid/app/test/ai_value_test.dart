@@ -140,10 +140,7 @@ void main() {
       BridgeRowsWaiting(computer: 'Office Mac', rows: 1),
     ];
     await _add(tester, kit, _row('r5'));
-    expect(
-      _in(kit.cellOf('r4'), find.text('Waits for Office Mac')),
-      findsOneWidget,
-    );
+    expectOne(_in(kit.cellOf('r4'), find.text('Waits for Office Mac')));
     expect(find.text('1 row waits for Office Mac'), findsOneWidget);
     final asked = kit.called('rows_waiting');
     kit.core.tellModel(modelAt(.loading));
@@ -234,8 +231,7 @@ void main() {
     expect(kit.inTable(find.text(text)), findsOneWidget);
     expect(find.text('1 row held back'), findsOneWidget);
     await tap(tester, find.text('Held back'));
-    expect(find.text('Held back: this text looks suspicious'), findsOneWidget);
-    expect(find.text('Name: $text'), findsOneWidget);
+    expectTexts(['Held back: this text looks suspicious', 'Name: $text']);
     expect(find.textContaining('It can also be harmless.'), findsOneWidget);
     await tap(tester, find.text('Let it through'));
     expect(find.text('1 row held back'), findsNothing);
@@ -262,8 +258,7 @@ void main() {
       await tester.pump(LocalModelState.burst);
       await tester.pumpAndSettle();
       await tap(tester, find.text('Held back'));
-      expect(find.text('Held back: not every value fits'), findsOneWidget);
-      expect(find.text('Name: A question'), findsOneWidget);
+      expectTexts(['Held back: not every value fits', 'Name: A question']);
       expect(find.text('Amount: 8151'), findsOneWidget);
       await tap(tester, find.text('Let it through'));
       expect(find.text('1 row held back'), findsNothing);
@@ -290,8 +285,7 @@ void main() {
     await _add(tester, kit, _row('r1'));
     await tap(tester, find.text('Held back'));
     expect(find.text('It needs a newer version of Liquid.'), findsOneWidget);
-    expect(find.text('Let it through'), findsNothing);
-    expect(find.text('Delete'), findsOneWidget);
+    expectTexts(['Delete'], none: ['Let it through']);
   });
 
   testWidgets('a row the model failed on says so and can be tried again', (
@@ -317,10 +311,7 @@ void main() {
       ),
     );
     await _add(tester, kit, _row('r1'));
-    expect(
-      _in(find.byType(AgentCell), find.text('Waits for Category')),
-      findsOneWidget,
-    );
+    expectOne(_in(find.byType(AgentCell), find.text('Waits for Category')));
     expect(find.text('1 row waits for a person'), findsOneWidget);
   });
 
@@ -378,9 +369,8 @@ void main() {
     const why = 'Waits for you · shows text from outside: Everyone';
     final cell = kit.cellOf('r1', 'agent');
     expect(_in(cell, find.text(why)), findsOneWidget);
-    expect(
+    expectOne(
       find.byTooltip('The agent would read text from outside in “Everyone”.'),
-      findsOneWidget,
     );
     expect(find.byTooltip('This row comes from outside.'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -420,14 +410,8 @@ void main() {
     await _add(tester, kit, _row('r1'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Waits for you · cannot read Source: Everyone'),
-      findsOneWidget,
-    );
-    expect(
-      find.byTooltip('A Source used by “Everyone” cannot be read.'),
-      findsOneWidget,
-    );
+    expectOne(find.text('Waits for you · cannot read Source: Everyone'));
+    expectOne(find.byTooltip('A Source used by “Everyone” cannot be read.'));
     expect(find.text('Start'), findsOneWidget);
   });
 
@@ -504,10 +488,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('1 row held back'), findsOneWidget);
-    expect(
-      find.text('12 rows wait for The computer in the office'),
-      findsOneWidget,
-    );
+    expectOne(find.text('12 rows wait for The computer in the office'));
     for (final open in <void Function()>[
       () => showHeldRow(
         context,

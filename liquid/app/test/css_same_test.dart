@@ -15,6 +15,7 @@ import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _tags = ['div', 'p', 'li', 'span', 'b', 'input', 'img', 'svg', 'ol'];
 
@@ -358,9 +359,7 @@ List<String> _spoken(WidgetTester tester) {
 }
 
 Future<int> _painted(WidgetTester tester) async {
-  final page = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const Key('page')),
-  );
+  final page = tester.renderObject<RenderRepaintBoundary>(keyed('page'));
   return (await tester.runAsync(() async {
     final image = await page.toImage();
     final bytes = await image.toByteData();

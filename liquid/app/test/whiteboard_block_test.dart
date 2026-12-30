@@ -74,9 +74,7 @@ void main() {
   BridgeDrawingEdit lastEdit() => kit.applied(.editDrawing).last.drawing!;
 
   Offset screen(WidgetTester tester, Offset at) =>
-      tester.getTopLeft(find.byKey(const Key('whiteboard canvas'))) +
-      at +
-      const Offset(20, 20);
+      tester.getTopLeft(keyed('whiteboard canvas')) + at + const Offset(20, 20);
 
   Future<void> clickAt(WidgetTester tester, Offset at) async {
     await tester.tapAt(screen(tester, at));
@@ -130,10 +128,7 @@ void main() {
     await tapKey(tester, 'variant brush');
     await tapKey(tester, 'custom color');
     await tapKey(tester, 'grid #1971c2');
-    await tap(
-      tester,
-      inside(find.byKey(const Key('whiteboard widths')), find.text('L')),
-    );
+    await tap(tester, inside(keyed('whiteboard widths'), find.text('L')));
     await tapKey(tester, 'tool eraser');
     await tapKey(tester, 'tool eraser');
     await tapKey(tester, 'variant whole');
@@ -499,8 +494,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('')]);
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await typeIn(tester, '/');
     await typeIn(tester, 'whiteboard');
     kit.core.gate = Completer<void>();

@@ -7,8 +7,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-Finder _row(String text) =>
-    find.descendant(of: find.byType(DraftRows), matching: find.text(text));
+Finder _row(String text) => inside(find.byType(DraftRows), find.text(text));
 
 void main() {
   Future<ChatBench> showDrafts(WidgetTester tester) async {
@@ -76,10 +75,7 @@ void main() {
         (widget) => '${widget.key}'.contains('draft-thread-'),
       ),
     );
-    final discard = find.descendant(
-      of: row,
-      matching: find.byTooltip('Discard draft'),
-    );
+    final discard = inside(row, find.byTooltip('Discard draft'));
     await tap(tester, discard);
     expectNone(_row('Build the page'));
     expectOne(find.text('Discarded 1 draft'));

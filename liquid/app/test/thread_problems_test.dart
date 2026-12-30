@@ -56,12 +56,10 @@ void main() {
     expectOne(find.text('Sign in via the CLI to authenticate again.'));
 
     final gate = chat.host.gates['refreshProvider'] = Completer<void>();
-    await tester.tap(find.text('Refresh'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Refresh'));
     expectOne(find.text('Refreshing...'));
     chat.host.providerStatusList = [_status(null)];
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expectNone(signedOut);
     expect(chat.host.refreshedProviders, [_status(null).instance]);
 

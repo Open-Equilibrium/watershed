@@ -40,8 +40,7 @@ void main() {
   Future<void> addTable(WidgetTester tester, int index) async {
     await type(tester, index, '/');
     await type(tester, index, 'table');
-    await key(tester, .enter);
-    await key(tester, .enter);
+    await pressKeys(tester, [.enter, .enter]);
   }
 
   Finder inTable(Finder matching) => inside(find.byType(TableBlock), matching);

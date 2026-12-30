@@ -375,8 +375,7 @@ void _search() {
     kit.core.deferReads(.views);
     await open(tester);
     await type(tester, 'alfa');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
+    await keyAndPump(tester, .enter);
     return other.id;
   }
 
@@ -384,8 +383,7 @@ void _search() {
     'a click on the Page title while a text hit is still opening its Page cancels the hit',
     (tester) async {
       await textHitStillOpening(tester);
-      await tester.tap(find.byKey(const Key('page-title')));
-      await tester.pump();
+      await tapAndPump(tester, find.byKey(const Key('page-title')));
       for (final release in [...kit.core.deferred!]) {
         release.complete();
       }

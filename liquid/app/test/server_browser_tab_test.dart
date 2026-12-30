@@ -12,6 +12,7 @@ import 'package:liquid/src/rust/api/browser.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 BridgeBrowserViewItem message(Map<String, Object?> json) =>
     BridgeBrowserViewItem(
@@ -101,8 +102,7 @@ void main() {
     );
     expectOne(find.text('Connecting...'));
     await hear(tester, [message(control('agent', canOperate: false))]);
-    expectOne(find.text('Read-only'));
-    expectNone(find.text('Take control'));
+    expectTexts(['Read-only'], none: ['Take control']);
     await hear(tester, [message(control('agent'))]);
     expectOne(find.text('Agent has control'));
     expect(enabled(tester, 'server browser address'), isFalse);
@@ -112,13 +112,9 @@ void main() {
     await tap(tester, find.text('Take control'));
     expect(session.browserInputs.single['type'], 'takeControl');
     await hear(tester, [message(control('you'))]);
-    expectOne(find.text('You have control'));
-    expectOne(find.text('Release control'));
+    expectTexts(['You have control', 'Release control']);
     await tap(tester, find.byKey(const Key('server browser back')));
-    await tester.enterText(
-      find.byKey(const Key('server browser address')),
-      'example.com',
-    );
+    await tester.enterText(keyed('server browser address'), 'example.com');
     await tester.testTextInput.receiveAction(.go);
     await tester.pumpAndSettle();
     expect(session.browserInputs.where((input) => input['type'] != 'resize'), [
@@ -355,8 +351,7 @@ void main() {
     await tap(tester, find.text('Open in browser'));
     expect(opened, [Uri.parse('https://a.dev/')]);
     await ask('http://localhost:3000/');
-    expectOne(find.text(signInNotOffered));
-    expectNone(find.text('Open in browser'));
+    expectTexts([signInNotOffered], none: ['Open in browser']);
     session.browserInputs.clear();
     await tap(tester, find.text('Dismiss'));
     expect(session.browserInputs, [
@@ -435,15 +430,12 @@ void main() {
         session.browserInputs.where((input) => input['type'] == 'selectMenu');
     await hear(tester, [menu('m1')]);
     session.browserInputs.clear();
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
+    await pressKeys(tester, [.arrowDown, .enter]);
     expect(session.browserInputs, [
       {'type': 'selectMenu', 'id': 'm1', 'index': 2},
     ]);
     await hear(tester, [menu('m2')]);
-    await key(tester, .keyB);
-    await key(tester, .keyB);
-    await key(tester, .enter);
+    await pressKeys(tester, [.keyB, .keyB, .enter]);
     expect(chosen().last['index'], 3);
     await hear(tester, [menu('m3')]);
     session.browserInputs.clear();

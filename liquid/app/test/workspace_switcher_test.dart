@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'core_workspace.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   late Map<String, CoreWorkspace> opened;
@@ -57,14 +58,10 @@ void main() {
     expect(opened['Workspace']!.bridge.isDisposed, isTrue);
     expectOne(find.byKey(const Key('workspace menu')));
     expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('workspace name')))
-          .controller!
-          .text,
+      tester.widget<TextField>(keyed('workspace name')).controller!.text,
       newWorkspaceName,
     );
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expectNone(find.byKey(const Key('workspace menu')));
     await tap(tester, find.byKey(const Key('workspace 0')));
     expect(workspaces.at, 0);

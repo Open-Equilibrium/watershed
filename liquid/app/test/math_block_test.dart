@@ -43,8 +43,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, [const TextPart('')]);
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await typeIn(tester, r'$');
     await typeIn(tester, r'$');
     expect(kinds(), [BridgeBlockKind.math]);
@@ -67,8 +66,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, [const TextPart(r'The area is $A = \pi r^2$, so')]);
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await place(tester, 0, (para: 0, offset: 16));
     await tester.pumpAndSettle();
     expect(inside(find.byType(SectionEditor), find.byType(Math)), findsNothing);

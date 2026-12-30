@@ -5,7 +5,6 @@ import 'package:liquid/src/capabilities/github_notice.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -14,6 +13,7 @@ import 'capabilities_host_fake.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 CoreRepository _repository() => CoreRepository(
   tabs: [
@@ -113,33 +113,25 @@ void main() {
     final links = FakeHostLinks()
       ..githubStatuses[build] = const BridgeGitHubStatus(state: .cliMissing)
       ..githubStatuses[laptop] = const BridgeGitHubStatus(state: .signedOut);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: GithubNotice(
-            links: links,
-            hosts: const [
-              (address: build, name: 'Build box'),
-              (address: laptop, name: 'Laptop'),
-              (address: null, name: 'This Mac'),
-            ],
-          ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: GithubNotice(
+          links: links,
+          hosts: const [
+            (address: build, name: 'Build box'),
+            (address: laptop, name: 'Laptop'),
+            (address: null, name: 'This Mac'),
+          ],
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expectOne(
-      find.text(
-        'Build box can’t read GitHub links: Install the GitHub CLI (gh) on Build box.',
-      ),
-    );
-    expectOne(
-      find.text(
-        'Laptop can’t read GitHub links: Sign in with gh auth login on Laptop.',
-      ),
-    );
+    expectTexts([
+      'Build box can’t read GitHub links: Install the GitHub CLI (gh) on Build box.',
+      'Laptop can’t read GitHub links: Sign in with gh auth login on Laptop.',
+    ]);
     expectNone(find.textContaining('This Mac'));
   });
 }

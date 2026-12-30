@@ -101,8 +101,7 @@ void main() {
     expect(git.calls, ['list open all', 'list open all']);
 
     await tap(tester, inside(row, find.byTooltip('More actions')));
-    await tap(tester, find.text('Read through'));
-    await tap(tester, find.text('Build box'));
+    await tapTexts(tester, ['Read through', 'Build box']);
     expect(kit.core.readThroughOf(source), 'env-build');
 
     await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);

@@ -13,6 +13,7 @@ import 'focus_kit.dart';
 import 'messages_kit.dart';
 import 'messages_pull_requests_test.dart' show summaryOf;
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 const _wide = Size(1240, 900);
 
@@ -41,12 +42,9 @@ void main() {
       ..listedNext = [summaryOf(number: 3, title: 'Older work')]
       ..failures['listMore'] = StateError('offline');
     await mountMessagesList(tester, state, pullRequestViews, size: _wide);
-    expectOne(
-      find.text('1 loaded. Merge readiness sorts the loaded pull requests.'),
-    );
+    expectText('1 loaded. Merge readiness sorts the loaded pull requests.');
     await tap(tester, find.text('Load more pull requests'));
-    expectOne(find.text('The next page did not load.'));
-    expectOne(find.text('Add a feature'));
+    expectTexts(['The next page did not load.', 'Add a feature']);
     git.failures.clear();
     await tap(tester, find.text('Retry'));
     expectOne(find.text('Older work'));
@@ -84,9 +82,7 @@ void main() {
     state.failHost(null, 'gone');
     await tester.pumpAndSettle();
     expectOne(find.text('Add a feature'));
-    expectOne(
-      find.text('Can’t reach This Mac. Showing the last pull requests loaded.'),
-    );
+    expectText('Can’t reach This Mac. Showing the last pull requests loaded.');
     expect(there.calls, isEmpty);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -94,15 +90,13 @@ void main() {
     expectOne(find.text('Add a feature'));
     final offer = find.text('Read through ${state.hostNameOf('studio')}');
     await tap(tester, offer);
-    expectOne(find.text('Read there'));
-    expectNone(find.text('Add a feature'));
+    expectTexts(['Read there'], none: ['Add a feature']);
 
     await tester.pumpWidget(const SizedBox.shrink());
     final restarted = MessagesLists();
     addTearDown(restarted.dispose);
     await mount(restarted);
-    expectNone(find.text('Add a feature'));
-    expectOne(find.text('Can’t reach This Mac'));
+    expectTexts(['Can’t reach This Mac'], none: ['Add a feature']);
   });
 
   testWidgets('Read through and Refresh show nothing of a project that has '
@@ -159,8 +153,7 @@ void main() {
     expect(git.calls.last, 'list open all failing tide');
     expectOne(find.text('tide'));
 
-    await tap(tester, find.text('Open *'));
-    await tap(tester, find.text('Update saved view'));
+    await tapTexts(tester, ['Open *', 'Update saved view']);
     expectOne(find.text('Open'));
     await tap(tester, find.text('Closed'));
     expect(git.calls.last, 'list closed all');
@@ -175,8 +168,7 @@ void main() {
     expectOne(find.text('A view with this name already exists.'));
     await tester.enterText(name, 'Tides');
     await tester.pump();
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(pullRequestViews.chosen, 'Tides');
     expect(pullRequestViews.saved.last.name, 'Tides');
   });
@@ -241,9 +233,7 @@ void main() {
     await tester.sendKeyEvent(.keyF);
     await tester.sendKeyUpEvent(.metaLeft);
     await tester.pump();
-    final search = tester.widget<TextField>(
-      find.byKey(const Key('repository search')),
-    );
+    final search = tester.widget<TextField>(keyed('repository search'));
     expect(search.focusNode!.hasFocus, isTrue);
   });
 

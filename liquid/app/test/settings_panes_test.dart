@@ -17,6 +17,7 @@ import 'package:liquid/src/settings/worktrees_pane.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   FakeAgentHost twoModels() => FakeAgentHost()
@@ -76,8 +77,7 @@ void main() {
     (tester) async {
       final settings = ChatSettingsController();
       await show(tester, ChatPane(settings: settings));
-      await tap(tester, find.text('Queue'));
-      await tap(tester, find.text('Zen'));
+      await tapTexts(tester, ['Queue', 'Zen']);
       await tap(tester, find.byKey(const Key('auto-show-preview')));
       expect(settings.value.followUp, FollowUp.queue);
       await tap(tester, find.byTooltip('Reset follow-up behavior to default'));
@@ -104,14 +104,10 @@ void main() {
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.byKey(const Key('remove-agent-credits')));
     final seconds = find.byKey(const Key('git-fetch-seconds'));
-    final field = find.descendant(
-      of: seconds,
-      matching: find.byType(TextField),
-    );
+    final field = inside(seconds, find.byType(TextField));
     Future<void> enter(String text) async {
       await tester.enterText(field, text);
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
+      await pressDone(tester);
     }
 
     await enter('-5');
@@ -175,8 +171,7 @@ void main() {
     final host = twoModels()..textGeneration = choiceOf('claude-opus-5-5');
     await show(tester, SourceControlPane(host: host));
     await tester.enterText(find.byKey(const Key('git-fetch-seconds')), '0');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     await tap(tester, find.byTooltip('Reset Git fetch interval to default'));
     expect(host.hostSettingsValue.gitFetchSeconds, 30);
     await tap(tester, find.byKey(const Key('source-control-writer-switch')));
@@ -196,8 +191,7 @@ void main() {
     await edit(tester, 'source-control-instructions', 'For A only');
     final other = FakeAgentHost()..environment = 'other-env';
     await show(tester, SourceControlPane(host: other));
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(host.hostSettingsValue.customInstructions, 'For A only');
     expectNone(find.byKey(const Key('source-control-instructions')));
   });
@@ -242,8 +236,7 @@ void main() {
               : await state.addHost(null, other);
           await show();
         }
-        gate.complete();
-        await tester.pumpAndSettle();
+        await letArrive(tester, gate);
         int saves(FakeAgentHost host) =>
             host.calls.where((call) => call == 'host settings').length;
         expect(saves(a), 1);
@@ -251,10 +244,7 @@ void main() {
           expectOne(find.textContaining('Could not save the Source control'));
           await reconnect();
           expectOne(find.text('Keep this'));
-          await tap(
-            tester,
-            find.byKey(const Key('source-control-instructions')),
-          );
+          await tap(tester, keyed('source-control-instructions'));
           tester.binding.focusManager.primaryFocus?.unfocus();
           await tester.pumpAndSettle();
           expectNone(find.textContaining('Could not save'));
@@ -293,8 +283,7 @@ void main() {
     (tester) async {
       final settings = DiffSettingsController();
       await show(tester, DiffsPane(settings: settings));
-      await tap(tester, find.text('Split'));
-      await tap(tester, find.text('Collapsed'));
+      await tapTexts(tester, ['Split', 'Collapsed']);
       await tap(tester, find.byType(Switch));
       final saved = DiffSettings.fromJson(settings.value.toJson());
       expect(

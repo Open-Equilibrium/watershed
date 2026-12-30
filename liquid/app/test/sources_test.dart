@@ -161,9 +161,7 @@ void main() {
     expectOne(inSource(find.text('zip bag', findRichText: true)));
     expect(kit.workspace.open.value?.inside, 'packing-list.md');
 
-    await tester.tap(
-      inside(find.byKey(const Key('source-header')), find.text('docs')),
-    );
+    await tester.tap(inside(keyed('source-header'), find.text('docs')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('source entry drafts')));
     await settle(tester);
@@ -257,11 +255,9 @@ void main() {
     await settle(tester);
     kit.workspace.open.value = OpenPage(area(), kit.page);
     await settle(tester);
-    expectOne(
-      find.text(
-        'The Source this Chart shows was deleted for good. '
-        'Choose other data.',
-      ),
+    expectText(
+      'The Source this Chart shows was deleted for good. '
+      'Choose other data.',
     );
     expectNone(find.text(says));
     expect(kit.workspace.sources(area()).value, isEmpty);

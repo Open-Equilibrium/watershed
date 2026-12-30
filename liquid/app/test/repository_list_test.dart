@@ -20,6 +20,7 @@ import 'focus_kit.dart';
 import 'messages_kit.dart' show closeMenu, pickIn;
 import 'messages_pull_requests_test.dart' show summaryOf;
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 List<BridgeSourceTab> _pullTabs() => [
   sourceTabOf(.pullRequests, 'Open', [('state', 'open')]),
@@ -174,13 +175,11 @@ void main() {
     await h.mount();
     await h.tap(find.text('Load more pull requests'));
     await h.refresh();
-    expectOne(find.text('Older work'));
-    expectNone(find.text('Load more pull requests'));
+    expectTexts(['Older work'], none: ['Load more pull requests']);
     git.listed = [prOf(215, 'Add CSV export'), ...git.listed];
     await h.refresh();
     await h.tap(find.text('1 new pull request'));
-    expectOne(find.text('Add CSV export'));
-    expectOne(find.text('Older work'));
+    expectTexts(['Add CSV export', 'Older work']);
   });
 
   RepositoryList boundList() {
@@ -571,8 +570,7 @@ void main() {
         sourceTabOf(.branches, 'With', [('pull_request', 'with')]),
       ],
     );
-    expectNone(find.text('main'));
-    expectOne(find.text('feat/limits'));
+    expectTexts(['feat/limits'], none: ['main']);
   });
 
   listTest('a gone repository drops the rows of every View tab', (h) async {

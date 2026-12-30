@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   late FakeAgentHost project;
@@ -20,12 +20,7 @@ void main() {
     final state = SessionState(project);
     await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: AgentShell(state: state, workspace: workspace),
-      ),
-    );
+    await showAlone(tester, AgentShell(state: state, workspace: workspace));
     await tester.pumpAndSettle();
   }
 

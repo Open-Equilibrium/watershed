@@ -59,16 +59,11 @@ void main() {
   final menu = find.byKey(const Key('field menu'));
 
   Future<void> choose(WidgetTester tester, String kind) async {
-    final header = find
-        .ancestor(
-          of: kit.inTable(find.text('Reach')),
-          matching: find.byType(Row),
-        )
-        .first;
-    await tap(
-      tester,
-      inside(header, find.byKey(const Key('column menu'))).first,
-    );
+    final header = around(
+      kit.inTable(find.text('Reach')),
+      find.byType(Row),
+    ).first;
+    await tap(tester, inside(header, keyed('column menu')).first);
     await tap(tester, inside(menu, find.byKey(const Key('field kind'))));
     await tap(tester, inside(menu, find.text(kind)));
     if (menu.evaluate().isNotEmpty) await key(tester, .escape);
@@ -177,10 +172,7 @@ void main() {
       await tap(tester, shown);
       expect(opened, ['dial tel:+4930901820']);
 
-      final field = find.ancestor(
-        of: shown,
-        matching: find.byType(AddressView),
-      );
+      final field = around(shown, find.byType(AddressView));
       await tester.tapAt(
         tester.getRect(field).centerRight - const Offset(6, 0),
       );

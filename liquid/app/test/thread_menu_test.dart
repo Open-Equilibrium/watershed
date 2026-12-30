@@ -63,8 +63,7 @@ void main() {
     );
     final menu = find.byTooltip('Thread menu');
     await tap(tester, menu);
-    await tap(tester, find.text('Auto-settle behavior'));
-    await tap(tester, find.text('Never'));
+    await tapTexts(tester, ['Auto-settle behavior', 'Never']);
     expect(chat.host.calls, contains('neverAutoSettle thread-1'));
     await tap(tester, menu);
     await tap(tester, find.text('New thread on fix/login'));

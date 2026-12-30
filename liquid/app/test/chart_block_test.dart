@@ -110,8 +110,7 @@ void main() {
 
   testWidgets('/chart adds a Chart; its panel picks the data', (tester) async {
     await kit.show(tester, [TablePart(expenses), const TextPart('')]);
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await typeIn(tester, '/');
     await typeIn(tester, 'chart');
     await key(tester, .enter);
@@ -265,8 +264,7 @@ void main() {
     kit.core.refuseQueries = 'refused';
     await chooseKind(tester, 'Pie');
     kit.core.gate = null;
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     kit.core.refuseQueries = null;
     expect(
       (lastSet().kind, kit.nameOf(lastSet().group)),
@@ -341,8 +339,7 @@ void main() {
     await choose(tester, 'Value', 'Count of rows');
     await choose(tester, 'Along', 'Time, one step per day');
     await tap(tester, find.byKey(const Key('chart Value')));
-    expectNone(find.text('Sum of Share'));
-    expectOne(find.text('Sum of Amount'));
+    expectTexts(['Sum of Amount'], none: ['Sum of Share']);
   });
 
   testWidgets('a change made while the first picture is drawn is read again', (

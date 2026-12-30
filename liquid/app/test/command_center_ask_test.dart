@@ -87,8 +87,7 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(inBar('Ask Muse'));
     await key(tester, .enter);
-    listing.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, listing);
     expect(other.calls, isNot(contains('open thread-muse')));
   });
 
@@ -106,14 +105,10 @@ void main() {
       '[Habits](liquid://page/$habits) ',
     );
 
-    host.hold!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, host.hold!);
     expect(session.thread.session?.id, 'thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/$habits) ');
-    expect(
-      textIn(tester, find.byKey(const Key('composer'))).focus.hasFocus,
-      isTrue,
-    );
+    expect(textIn(tester, keyed('composer')).focus.hasFocus, isTrue);
   });
 
   testWidgets(
@@ -123,11 +118,7 @@ void main() {
       final (kit, session, _) = await show(tester);
       await session.openThread('thread-muse', root: acmeRoot);
       await tester.pumpAndSettle();
-      await typeInto(
-        tester,
-        find.byKey(const Key('composer')),
-        'Draft for Muse.',
-      );
+      await typeInto(tester, keyed('composer'), 'Draft for Muse.');
       await session.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
       await typeInto(tester, find.byKey(const Key('composer')), 'Plan notes.');

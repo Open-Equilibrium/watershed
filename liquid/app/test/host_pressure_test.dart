@@ -81,8 +81,7 @@ void main() {
     );
     expectOne(inside(_row, find.text('Disk I/O waits on This Mac')));
     await tap(tester, _row);
-    expectOne(find.text('Some tasks are waiting for disk reads or writes.'));
-    expectOne(find.text('300 MB'));
+    expectTexts(['Some tasks are waiting for disk reads or writes.', '300 MB']);
     expectOne(find.text('Claude (shared)'));
 
     await tap(tester, find.text('Fix login').last);
@@ -127,8 +126,7 @@ void main() {
       await open(tester);
       expectOne(find.text('Move'));
       await tap(tester, find.text('Move'));
-      expectNone(find.text('Dismiss notice'));
-      expectOne(find.text('Continue on another agent host'));
+      expectTexts(['Continue on another agent host'], none: ['Dismiss notice']);
 
       final bench = await open(tester, running: true);
       expectNone(find.text('Move'));
@@ -151,11 +149,9 @@ void main() {
 
       bench.host.forceStopped = const ForceStop(end: .shared, sharedWith: 1);
       await stop();
-      expectOne(
-        find.text(
-          'Turn stopped; the agent process kept running. It is shared with 1 '
-          'working thread. Stop that thread to free it.',
-        ),
+      expectText(
+        'Turn stopped; the agent process kept running. It is shared with 1 '
+        'working thread. Stop that thread to free it.',
       );
       bench.host.forceStopped = const ForceStop(
         end: .shuttingDown,

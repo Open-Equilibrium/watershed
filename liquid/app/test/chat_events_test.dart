@@ -49,9 +49,7 @@ void main() {
     await chat.emit(.itemUpdated, item: agent(20, 'Docs', .completed));
     expectOne(find.text('Completed'));
     await chat.setTurns([turnOf(1, startedMs: 1000, endedMs: 13000)]);
-    expectNone(find.text('Completed'));
-    expectOne(find.text('Failed'));
-    expectOne(find.text('Open fork'));
+    expectTexts(['Failed', 'Open fork'], none: ['Completed']);
     await tap(tester, find.text('Worked for 12s'));
     expectOne(find.text('Completed'));
   });

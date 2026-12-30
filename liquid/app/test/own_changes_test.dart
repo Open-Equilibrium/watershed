@@ -205,8 +205,7 @@ void main() {
         edits: [edit(.insert, at: 1, text: 'Our ')],
       ),
     );
-    acknowledged.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, acknowledged);
     expect(editorOf(tester, 0).model.paras.single.text, 'Our Plan');
   });
 

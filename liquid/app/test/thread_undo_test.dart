@@ -8,8 +8,7 @@ import 'focus_kit.dart';
 
 final _undo = find.byKey(const Key('status undo'));
 
-Finder _said(String text) =>
-    find.descendant(of: find.byType(StatusBar), matching: find.text(text));
+Finder _said(String text) => inside(find.byType(StatusBar), find.text(text));
 
 void main() {
   Future<ChatBench> showThreads(WidgetTester tester, {String? open}) =>

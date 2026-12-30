@@ -165,24 +165,22 @@ void main() {
   ) async {
     final speech = tester.ensureSemantics();
     var pressed = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: Menu(
-            entries: [
-              const MenuHeading('Heading'),
-              MenuRow(label: 'Plain', onTap: () => pressed++),
-              MenuRow(label: 'Held', checked: true, onTap: () {}),
-              const MenuRow(label: 'Off', disabledReason: 'Not now'),
-              const MenuRow.submenu(
-                label: 'More',
-                submenu: [MenuRow(label: 'Inner')],
-              ),
-              MenuRow.custom(child: const Text('Own'), onTap: () {}),
-              const MenuRow(label: 'Told'),
-            ],
-          ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: Menu(
+          entries: [
+            const MenuHeading('Heading'),
+            MenuRow(label: 'Plain', onTap: () => pressed++),
+            MenuRow(label: 'Held', checked: true, onTap: () {}),
+            const MenuRow(label: 'Off', disabledReason: 'Not now'),
+            const MenuRow.submenu(
+              label: 'More',
+              submenu: [MenuRow(label: 'Inner')],
+            ),
+            MenuRow.custom(child: const Text('Own'), onTap: () {}),
+            const MenuRow(label: 'Told'),
+          ],
         ),
       ),
     );
@@ -243,11 +241,9 @@ void main() {
       expect(find.text('in'), findsNothing);
     }
     var closed = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: LargeDialog(onClose: () => closed++, child: const Text('in')),
-      ),
+    await showAlone(
+      tester,
+      LargeDialog(onClose: () => closed++, child: const Text('in')),
     );
     expect(
       tester.getSemantics(find.bySemanticsLabel('Close')),

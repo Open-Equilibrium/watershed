@@ -171,11 +171,9 @@ void main() {
     final attaching = bench.session.gates['subscribe'] = Completer<void>();
     await bench.choose('Fix login', ['Rename thread']);
     expectNone(field);
-    attaching.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, attaching);
     await tester.enterText(field, 'Login fix');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(bench.host.calls, contains('rename one Login fix'));
   });
 
@@ -224,11 +222,9 @@ void main() {
     final search = find.byKey(const Key('move project search'));
     await bench.choose('Fix login', ['Move to project…', 'api']);
     expectNone(find.text('2026-12-13 1030'));
-    expectOne(
-      find.text(
-        'The conversation stays with the thread. Files stay in their current '
-        'folder.',
-      ),
+    expectText(
+      'The conversation stays with the thread. Files stay in their current '
+      'folder.',
     );
     await tester.enterText(search, 'web');
     await tester.pump();
@@ -282,8 +278,7 @@ void main() {
     expect((short - const Duration(hours: 3)).inSeconds.abs(), lessThan(60));
 
     await custom();
-    await tap(tester, find.text('Duration'));
-    await tap(tester, find.text('Days'));
+    await tapTexts(tester, ['Duration', 'Days']);
     await tester.enterText(amount, '1000000000000');
     expect((await until()).isAfter(.now()), isTrue);
 

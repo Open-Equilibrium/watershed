@@ -221,8 +221,7 @@ void main() {
     await tester.pump();
     expectOffer(tester, open: false);
     expectOne(inPanel(find.text('Using…')));
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expectOffer(tester, open: true);
   });
 

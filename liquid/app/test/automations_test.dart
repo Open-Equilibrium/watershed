@@ -88,10 +88,7 @@ Future<void> choose(WidgetTester tester, String token, String choice) async {
   final shown = find.byKey(Key('token $token'));
   await tap(tester, shown);
   final menu = find.ancestor(of: shown, matching: find.byType(Token));
-  await tap(
-    tester,
-    find.descendant(of: menu, matching: find.text(choice)).last,
-  );
+  await tap(tester, inside(menu, find.text(choice)).last);
 }
 
 BridgeAutomationSetup lastSetup(CoreKit kit) =>
@@ -109,8 +106,7 @@ String named(CoreKit kit, String text) =>
 
 Future<void> rename(WidgetTester tester, String name) async {
   await tester.enterText(find.byKey(const Key('automation name')), name);
-  await tester.testTextInput.receiveAction(.done);
-  await tester.pumpAndSettle();
+  await pressDone(tester);
 }
 
 String _cell(BridgeCell? cell) => switch (cell) {
@@ -190,8 +186,7 @@ void main() {
     await choose(tester, 'add condition', 'Amount');
     await choose(tester, 'test 0', 'is more than');
     await tester.enterText(find.byKey(const Key('value 0')), '500');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     final condition = lastSetup(kit).conditions.single;
     expect(condition.matches, BridgeMatch.above);
     expect(condition.value?.number, 500);
@@ -207,16 +202,11 @@ void main() {
     await choose(tester, 'condition field 0', 'Amount');
     await choose(tester, 'test 0', 'is more than');
     await tester.enterText(find.byKey(const Key('value 0')), '500');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
 
     await choose(tester, 'add action', 'show a notification');
-    await tester.enterText(
-      find.byKey(const Key('message 0')),
-      'Large expense: {Name}',
-    );
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await tester.enterText(keyed('message 0'), 'Large expense: {Name}');
+    await pressDone(tester);
     expect(
       named(kit, lastSetup(kit).steps.single.message!),
       'Large expense: {name}',
@@ -231,12 +221,8 @@ void main() {
       (BridgeStepKind.set_, 'category', 'home'),
     );
 
-    await tester.enterText(
-      find.byKey(const Key('automation name')),
-      'Flag large expenses',
-    );
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await tester.enterText(keyed('automation name'), 'Flag large expenses');
+    await pressDone(tester);
     expect(lastSetup(kit).name, 'Flag large expenses');
   });
 
@@ -253,8 +239,7 @@ void main() {
       );
       addAutomation(kit, 'Flag large expenses', trigger: flag);
       await tester.pumpAndSettle();
-      await tester.tap(kit.inTable(find.byType(CellButton)).first);
-      await tester.pump();
+      await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
       expectOne(find.text('Large expense: Groceries'));
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
@@ -277,11 +262,8 @@ void main() {
       await tester.pumpAndSettle();
       await openAutomations(tester);
       await tap(tester, find.text('Pay'));
-      await tester.tap(find.text('Test'));
-      await tester.pump();
-      expectOne(
-        find.text('“Pay” did not run: its Role allows no Apply on “Expenses”'),
-      );
+      await tapAndPump(tester, find.text('Test'));
+      expectText('“Pay” did not run: its Role allows no Apply on “Expenses”');
 
       await tap(tester, find.byKey(const Key('automation on')));
       expect(
@@ -458,8 +440,7 @@ void main() {
     await choose(tester, 'add condition', 'Label');
     await choose(tester, 'test 0', 'contains');
     await tester.enterText(find.byKey(const Key('value 0')), 'big');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     final condition = lastSetup(kit).conditions.single;
     expect(
       (kit.nameOf(condition.field), condition.matches, condition.value?.text),
@@ -504,10 +485,8 @@ void main() {
     await tester.pumpAndSettle();
     await openAutomations(tester);
     await tap(tester, find.text('Flag large expenses'));
-    expectOne(
-      find.textContaining(
-        'Turned off: the option “Review” of “Category” in “Expenses” was removed',
-      ),
+    expectTextWith(
+      'Turned off: the option “Review” of “Category” in “Expenses” was removed',
     );
   });
 
@@ -679,8 +658,7 @@ void main() {
     await pick('only if 0', 'Amount');
     await pick('test 0 0', 'is more than');
     await tester.enterText(find.byKey(const Key('value 0 0')), '500');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(onlyIf(0), ['amount above 500.0']);
     expectOne(find.byKey(const Key('token condition field 0 0')));
 
@@ -756,11 +734,8 @@ void main() {
         .text!;
 
     await tap(tester, find.text('Test'));
-    expectOne(find.text('Test with “$title”?'));
-    expectOne(find.text('Step 1, set “Paid”'));
-    expectOne(
-      find.text('Step 2, show a notification: only if “Amount” is empty'),
-    );
+    expectTexts(['Test with “$title”?', 'Step 1, set “Paid”']);
+    expectText('Step 2, show a notification: only if “Amount” is empty');
     expect(tested(), 0);
     await tap(tester, find.text('Run'));
     expect(tested(), 1);
@@ -785,13 +760,8 @@ void main() {
       ..core.now((bridge) => bridge.revert(actions: [extra.action]));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Test'));
-    expectOne(
-      find.textContaining(
-        'the condition of step 2 uses a field that was deleted',
-      ),
-    );
-    expectOne(find.text('Skipped'));
-    expectNone(find.text('Runs'));
+    expectTextWith('the condition of step 2 uses a field that was deleted');
+    expectTexts(['Skipped'], none: ['Runs']);
     await tap(tester, find.text('Run'));
     expect(tested(), 1);
   });
@@ -827,10 +797,8 @@ void main() {
     await tester.pumpAndSettle();
     await openAutomations(tester);
     await tap(tester, find.text('Flag large expenses'));
-    expectOne(
-      find.textContaining(
-        'stopped: its condition uses “Amount”, whose type was changed',
-      ),
+    expectTextWith(
+      'stopped: its condition uses “Amount”, whose type was changed',
     );
     expectNone(find.textContaining('changed nothing'));
   });
@@ -907,8 +875,7 @@ void main() {
     final field = find.byKey(const Key('automation name'));
     Future<void> rename(String name) async {
       await tester.enterText(field, name);
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
+      await pressDone(tester);
     }
 
     String? shown() => tester.widget<TextField>(field).controller?.text;
@@ -934,8 +901,7 @@ void main() {
     await choose(tester, 'field', 'Paid');
     final earlier = kit.core.gate!;
     kit.core.gate = Completer();
-    earlier.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, earlier);
     final tokens = tester.widgetList<Token>(find.byType(Token));
     expect(tokens.singleWhere((token) => token.name == 'field').label, 'Paid');
 

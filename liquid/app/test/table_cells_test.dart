@@ -12,9 +12,8 @@ void main() {
   Finder cellOf(String row, String field) =>
       kit.inTable(find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id(field)}')));
 
-  Finder editor() => kit.inTable(
-    inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
-  );
+  Finder editor() =>
+      kit.inTable(inside(keyed('cell editor'), find.byType(TextField)));
 
   List<(String, String, BridgeCell)> written() => [
     for (final set in kit.applied(.setCell))
@@ -24,17 +23,13 @@ void main() {
   testWidgets('the arrows and ⇥ move the selection', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
-    await key(tester, .arrowRight);
-    await key(tester, .delete);
-    await key(tester, .arrowDown);
-    await key(tester, .delete);
+    await pressKeys(tester, [.arrowRight, .delete, .arrowDown, .delete]);
     await tester.sendKeyDownEvent(.shift);
     await key(tester, .tab);
     await tester.sendKeyUpEvent(.shift);
     await key(tester, .delete);
     await tap(tester, cellOf('r1', 'amount'));
-    await key(tester, .arrowRight);
-    await key(tester, .tab);
+    await pressKeys(tester, [.arrowRight, .tab]);
     expect(written().map((write) => (write.$1, write.$2)), [
       ('r1', 'date'),
       ('r2', 'date'),
@@ -199,8 +194,7 @@ void main() {
     testWidgets('⇥ writes the day typed and moves on', (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
       await open(tester, 'r1');
-      await key(tester, .arrowDown);
-      await key(tester, .tab);
+      await pressKeys(tester, [.arrowDown, .tab]);
       expectNone(picker);
       expect(written(), [('r1', '2026-11-02')]);
       await key(tester, .enter);

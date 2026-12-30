@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 import 'focus_kit.dart';
 import 'line_kit.dart';
 import 'mac_input.dart';
+import 'steps_kit.dart';
 
 BridgeParagraph paragraph(
   String text, {
@@ -189,17 +190,13 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('Edit'));
     await tester.enterText(find.byKey(const Key('link title')), 'Guide');
-    await tester.enterText(
-      find.byKey(const Key('link address')),
-      'https://b.dev',
-    );
+    await tester.enterText(keyed('link address'), 'https://b.dev');
     await tap(tester, find.text('Save'));
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0)?.url, 'https://b.dev');
     await mouse.moveTo(linked());
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Edit'));
-    await tap(tester, find.text('Remove link'));
+    await tapTexts(tester, ['Edit', 'Remove link']);
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0), isNull);
     tester.state<SectionEditorState>(find.byType(SectionEditor))
@@ -307,8 +304,7 @@ void main() {
           paragraph('', indent: 1),
         ]);
         final editor = await section.pump(tester);
-        await tester.tap(find.byKey(const Key('toggle')));
-        await tester.pump();
+        await tapAndPump(tester, find.byKey(const Key('toggle')));
         editor.place(section.model.tail());
         editor.focus.requestFocus();
         await type(tester, 'Next');
@@ -332,8 +328,7 @@ void main() {
           paragraph('Monday', indent: 1),
         ]);
         final editor = await section.pump(tester);
-        await tester.tap(find.byKey(const Key('toggle')));
-        await tester.pump();
+        await tapAndPump(tester, find.byKey(const Key('toggle')));
         editor.place(section.model.tail());
         editor.focus.requestFocus();
         await type(tester, 'Next');
@@ -422,8 +417,7 @@ void main() {
     ]);
     final editor = await section.pump(tester);
     editor.select((para: 3, offset: 0));
-    await tester.sendKeyEvent(.backspace);
-    await tester.pump();
+    await keyAndPump(tester, .backspace);
     expect(section.model.hidden, everyElement(isFalse));
   });
 }

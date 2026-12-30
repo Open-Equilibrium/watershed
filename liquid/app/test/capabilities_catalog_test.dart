@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'capabilities_kit.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<void> _menu(WidgetTester tester, String row) =>
     tap(tester, inSidebar(row), buttons: kSecondaryButton);
@@ -165,11 +166,9 @@ void main() {
     await tap(tester, find.widgetWithText(PrimaryButton, 'Add'));
     expect(kit.core.tree.clis.last.command, 'stripe');
     expect(metaOf(tester), editedByYou('CLI · no skill names it'));
-    expectOne(
-      find.text(
-        'Sets don’t hold CLIs: an agent can run any CLI its account can '
-        'reach.',
-      ),
+    expectText(
+      'Sets don’t hold CLIs: an agent can run any CLI its account can '
+      'reach.',
     );
 
     expect(
@@ -189,11 +188,9 @@ void main() {
     expect(metaOf(tester), editedByYou('CLI · named by release-notes'));
     await _menu(tester, 'gh');
     await tap(tester, find.text('Delete CLI…'));
-    expectOne(
-      find.text(
-        'It leaves this list, not the agent hosts. release-notes still '
-        'names it.',
-      ),
+    expectText(
+      'It leaves this list, not the agent hosts. release-notes still '
+      'names it.',
     );
   });
 

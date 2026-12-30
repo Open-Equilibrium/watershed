@@ -11,6 +11,7 @@ import 'package:liquid/src/system_open.dart';
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   testWidgets('Open in editor opens a thread on another host over SSH in this '
@@ -92,8 +93,7 @@ void main() {
     );
     final session = FakeSession()..repositoryList = const [api];
     await pumpCard(tester, session: session, height: 1200);
-    expectOne(find.text('+5'));
-    expect(find.text('CPU'), findsNothing);
+    expectTexts(['+5'], none: ['CPU']);
 
     await pumpCard(
       tester,
@@ -101,10 +101,7 @@ void main() {
       settings: SessionCardSettings(shown: {.machineLoad}),
       height: 1200,
     );
-    expect(find.text('CPU'), findsOneWidget);
-    expect(find.text('25%'), findsOneWidget);
-    expect(find.text('12.0 GB / 16.0 GB'), findsOneWidget);
-    expect(find.text('100 GB free'), findsOneWidget);
+    expectTexts(['CPU', '25%', '12.0 GB / 16.0 GB', '100 GB free']);
   });
 
   testWidgets('a block dragged onto another takes its place, and the order is '

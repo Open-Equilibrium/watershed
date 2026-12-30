@@ -138,8 +138,7 @@ void main() {
     askedLink.value = linkTo(bench.host.environment, 'new');
     await tester.pump();
     await key(tester, .keyA);
-    looked.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, looked);
     expect(bench.state.thread.key.thread, 'one');
     await tester.pump(noticeFade);
     await tester.pumpAndSettle();
@@ -152,8 +151,7 @@ void main() {
     final again = bench.host.gates['threads'] = Completer<void>();
     askedLink.value = linkTo(bench.host.environment, 'next');
     await tester.pump(const Duration(seconds: 2));
-    again.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, again);
     expect(bench.state.thread.key.thread, 'next');
   });
 

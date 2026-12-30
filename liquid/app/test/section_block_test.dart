@@ -102,8 +102,7 @@ void main() {
     elsewhere(edit(.insert, at: 1, text: 'Our '));
     await tester.pumpAndSettle();
     expect(shown(), 'Plans');
-    acknowledged.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, acknowledged);
     expect(shown(), 'Our Plans');
   });
 
@@ -120,8 +119,7 @@ void main() {
     elsewhere(edit(.insert, at: 1, text: 'Our '));
     await tester.pumpAndSettle();
     expect(shown(), 'Plans');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(shown(), 'Our Plan');
   });
 
@@ -139,8 +137,7 @@ void main() {
       ..toggle(.bold)
       ..select((para: 0, offset: 4));
     await typeIn(tester, 's');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(sections(), [
       ['Plans'],
     ]);
@@ -169,8 +166,7 @@ void main() {
     await place(tester, 1, (para: 0, offset: 0));
     kit.core.deferReads(.section);
     await key(tester, .backspace);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-title')));
     kit.core.resumeReads();
     await tester.pumpAndSettle();
     expect(kit.applied(.joinSection), hasLength(1));
@@ -182,11 +178,9 @@ void main() {
     final gate = kit.core.gate = Completer<void>();
     kit.core.gatedKinds = {.editSection};
     await typeIn(tester, ' world');
-    await tester.tap(find.byKey(const Key('page-tail')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-tail')));
     await typeIn(tester, '!');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(sections(), [
       ['Hello world', '!'],
     ]);
@@ -277,8 +271,7 @@ void main() {
     expect(sections(), [
       ['Hello'],
     ]);
-    saving.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, saving);
     expect(sections(), [
       ['Hello', ''],
     ]);
@@ -333,8 +326,7 @@ void main() {
   testWidgets('Save in the link dialog and in the Edit link dialog opened from '
       'the hover card returns focus to the Section', (tester) async {
     await kit.show(tester, const [TextPart('Read the plan')]);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-title')));
     editorOf(tester, 0).focus.requestFocus();
     editorOf(tester, 0).select((para: 0, offset: 9), (para: 0, offset: 13));
     await tester.pump();
@@ -344,8 +336,7 @@ void main() {
     await tap(tester, find.text('Add link').last);
     expectNone(find.byKey(const Key('link address')));
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-title')));
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: .zero);
     final linked = fieldOf(
@@ -436,8 +427,7 @@ void main() {
           find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
         ),
       );
-      kit.core.gate!.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, kit.core.gate!);
       expect(sections(), [
         [''],
       ]);
@@ -463,8 +453,7 @@ void main() {
           find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
         ),
       );
-      kit.core.gate!.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, kit.core.gate!);
       expect(editorOf(tester, 1).focus.hasFocus, isFalse);
     },
   );
@@ -529,8 +518,7 @@ void main() {
   ) async {
     await kit.show(tester, const [TextPart('One'), CodePart('x = 1')]);
     await tester.tap(find.byKey(const Key('page-title')));
-    await key(tester, .enter);
-    await key(tester, .arrowDown);
+    await pressKeys(tester, [.enter, .arrowDown]);
     expect(editorOf(tester, 0).focus.hasFocus, isFalse);
     await key(tester, .arrowUp);
     expect(editorOf(tester, 0).caret, (para: 0, offset: 3));
@@ -546,8 +534,7 @@ void main() {
       settle: false,
     );
     await tester.tap(find.byKey(const Key('page-title')));
-    await tester.sendKeyEvent(.arrowDown);
-    await tester.pump();
+    await keyAndPump(tester, .arrowDown);
     kit.workspace.dropPendingPlacements();
     kit.core.resumeReads();
     await tester.pumpAndSettle();
@@ -589,8 +576,7 @@ void main() {
     kit.core.gatedKinds = {.breakSection};
     await key(tester, .enter);
     await chord(tester, .metaLeft, .keyK);
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.gate!);
     expect(editorOf(tester, 1).focus.hasFocus, isFalse);
   });
 

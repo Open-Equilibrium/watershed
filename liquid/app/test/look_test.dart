@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/side_row.dart';
 import 'package:liquid/src/theme/glass.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -16,10 +16,7 @@ void main() {
   ) async {
     await kit.show(tester, const [TextPart('Hello')]);
     final title = tester.widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const Key('page-title')),
-        matching: find.byType(EditableText),
-      ),
+      inside(find.byKey(const Key('page-title')), find.byType(EditableText)),
     );
     expect(title.style.fontFamily, 'Liquid Serif');
     final body = tester.widget<RichText>(
@@ -30,25 +27,18 @@ void main() {
 
   testWidgets('glass turns opaque under Increase Contrast', (tester) async {
     Future<Color> surface({required bool highContrast}) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.light),
-          home: MediaQuery(
-            data: MediaQueryData(highContrast: highContrast),
-            child: const Center(
-              child: Glass(child: SizedBox(width: 120, height: 40)),
-            ),
+      await showAlone(
+        tester,
+        MediaQuery(
+          data: MediaQueryData(highContrast: highContrast),
+          child: const Center(
+            child: Glass(child: SizedBox(width: 120, height: 40)),
           ),
         ),
       );
       return tester
           .widget<ColoredBox>(
-            find
-                .descendant(
-                  of: find.byType(Glass),
-                  matching: find.byType(ColoredBox),
-                )
-                .first,
+            inside(find.byType(Glass), find.byType(ColoredBox)).first,
           )
           .color;
     }
@@ -72,22 +62,13 @@ void main() {
         increaseContrast.value = false;
       });
       await watchAccessibility();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.light),
-          home: const Center(
-            child: Glass(child: SizedBox(width: 120, height: 40)),
-          ),
-        ),
+      await showAlone(
+        tester,
+        const Center(child: Glass(child: SizedBox(width: 120, height: 40))),
       );
       Color surface() => tester
           .widget<ColoredBox>(
-            find
-                .descendant(
-                  of: find.byType(Glass),
-                  matching: find.byType(ColoredBox),
-                )
-                .first,
+            inside(find.byType(Glass), find.byType(ColoredBox)).first,
           )
           .color;
       expect(surface(), WsPalette.light.glassOpaque);
@@ -119,28 +100,21 @@ void main() {
         increaseContrast.value = false;
       });
       await watchAccessibility();
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.light),
-          home: const Center(
-            child: Column(
-              mainAxisSize: .min,
-              children: [
-                Glass(child: SizedBox(width: 120, height: 40)),
-                SoftStart(child: SizedBox(width: 120, height: 40)),
-              ],
-            ),
+      await showAlone(
+        tester,
+        const Center(
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              Glass(child: SizedBox(width: 120, height: 40)),
+              SoftStart(child: SizedBox(width: 120, height: 40)),
+            ],
           ),
         ),
       );
       Color glassSurface() => tester
           .widget<ColoredBox>(
-            find
-                .descendant(
-                  of: find.byType(Glass),
-                  matching: find.byType(ColoredBox),
-                )
-                .first,
+            inside(find.byType(Glass), find.byType(ColoredBox)).first,
           )
           .color;
       bool softSolid() =>

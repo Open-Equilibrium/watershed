@@ -142,8 +142,7 @@ void main() {
         expect(_lit(tester, 'Entry 0'), isTrue);
         expect(_inView(tester, 'Entry 0'), isTrue);
         for (var step = 0; step < 20; step++) {
-          await tester.sendKeyEvent(.arrowDown);
-          await tester.pump();
+          await keyAndPump(tester, .arrowDown);
         }
         await tester.pumpAndSettle();
         expect(_lit(tester, 'Entry 20'), isTrue);
@@ -196,12 +195,7 @@ void main() {
           expect(
             tester
                 .widget<IndexedSemantics>(
-                  find
-                      .ancestor(
-                        of: find.text(label),
-                        matching: find.byType(IndexedSemantics),
-                      )
-                      .first,
+                  around(find.text(label), find.byType(IndexedSemantics)).first,
                 )
                 .index,
             place,
@@ -281,9 +275,7 @@ void main() {
     ];
     await _mouseAt(
       tester,
-      tester.getCenter(
-        inside(find.byKey(const Key('table picker')), find.text(shown[2])),
-      ),
+      tester.getCenter(inside(keyed('table picker'), find.text(shown[2]))),
     );
     expect(_lit(tester, shown[2]), isTrue);
     await tester.enterText(find.byKey(const Key('table search')), 'T');
@@ -299,9 +291,7 @@ void main() {
       _own([MenuRow.submenu(label: 'Copy', submenu: _rows(1))]),
     );
     await tester.sendKeyEvent(.arrowDown);
-    await key(tester, .arrowRight);
-    await key(tester, .arrowLeft);
-    await key(tester, .enter);
+    await pressKeys(tester, [.arrowRight, .arrowLeft, .enter]);
     expectOne(find.text('Entry 0'));
   });
 
@@ -322,8 +312,7 @@ void main() {
     await tester.sendKeyEvent(.arrowRight);
     await tester.pumpAndSettle();
     for (var step = 0; step < 59; step++) {
-      await tester.sendKeyEvent(.arrowDown);
-      await tester.pump();
+      await keyAndPump(tester, .arrowDown);
     }
     await tester.pumpAndSettle();
     expect(_inView(tester, 'Entry 59'), isTrue);

@@ -13,6 +13,7 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 const _studio = 'ws://studio.local:3774';
 const _build = 'ws://build.local:3774';
@@ -61,8 +62,7 @@ void main() {
       host.noticeNews.add(BridgeHostNotices(updates: updates));
 
   Future<void> press(WidgetTester tester, Finder target) async {
-    await tester.tap(target);
-    await tester.pump();
+    await tapAndPump(tester, target);
     await tester.pump(const Duration(seconds: 1));
   }
 
@@ -204,8 +204,7 @@ void main() {
       ),
     ]);
     studio.gates.remove('updateProvider');
-    gates.last.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gates.last);
     await tap(tester, _inPill('Studio failed'));
     expectOne(_inDialog('1 of 2 agent hosts updated'));
     expectOne(_inDialog('No space left.'));
@@ -279,8 +278,7 @@ void main() {
     tell(studio, [_update('codex')]);
     await tester.pumpAndSettle();
     await tap(tester, _inPill('Updates for Studio'));
-    await key(tester, .tab);
-    await key(tester, .enter);
+    await pressKeys(tester, [.tab, .enter]);
     await tester.pumpAndSettle();
     expect(asked(studio), isEmpty);
     expectNone(_inDialog('not connected').hitTestable());

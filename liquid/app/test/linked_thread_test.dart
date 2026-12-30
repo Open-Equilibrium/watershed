@@ -215,10 +215,7 @@ void main() {
     await tellTurns(4, .more);
     await tap(tester, _in(find.text('Built part 4', findRichText: true)));
     await chat.press(.keyF);
-    await tester.enterText(
-      _in(find.byKey(const Key('document find field'))),
-      'built',
-    );
+    await tester.enterText(_in(keyed('document find field')), 'built');
     await tester.pumpAndSettle();
     expect((label(), reads()), ('1/1+', 1));
     await tellTurns(3, .more);
@@ -242,8 +239,7 @@ void main() {
     await tell(tester, chat, const BridgeLinkedThreadFrame(title: 'Build'));
     await tell(tester, chat, _failure(.unreachable));
     expect(confirmed, isEmpty);
-    first.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, first);
     expect(confirmed.values, [
       [1, 3],
     ]);

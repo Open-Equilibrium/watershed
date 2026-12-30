@@ -123,8 +123,7 @@ void main() {
     final bench = await showThreads(tester);
     await search(tester, 'acme');
     await key(tester, .arrowDown);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(bench.host.calls, contains('open two'));
 
     await tester.tap(_field);
@@ -145,11 +144,8 @@ void main() {
     expectOne(_row('one'));
     expect(_row('two'), findsNothing);
 
-    await key(tester, .escape);
-    await key(tester, .arrowDown);
-    await key(tester, .arrowDown);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressKeys(tester, [.escape, .arrowDown, .arrowDown]);
+    await pressDone(tester);
     expect(find.text('login'), findsNothing);
     expect(find.text('Clear search history'), findsNothing);
     await key(tester, .escape);

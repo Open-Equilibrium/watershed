@@ -19,8 +19,7 @@ import 'core_workspace.dart' show canEdit;
 import 'focus_kit.dart';
 import 'row_agents_kit.dart';
 
-Finder inHistory(Finder finder) =>
-    inside(find.byKey(const Key('history')), finder);
+Finder inHistory(Finder finder) => inside(keyed('history'), finder);
 
 extension on CoreKit {
   Future<void> budget(WidgetTester tester, List<Part> parts) async {
@@ -132,11 +131,9 @@ void main() {
         ),
       );
     await tap(tester, find.byKey(const Key('sidebar history')));
-    expectOne(
-      find.text(
-        'Its steps changed nothing: its condition uses “Amount”, whose type '
-        'was changed',
-      ),
+    expectText(
+      'Its steps changed nothing: its condition uses “Amount”, whose type '
+      'was changed',
     );
   });
 
@@ -145,8 +142,7 @@ void main() {
     await kit.budget(tester, const [TextPart('October')]);
     kit.write(edit(.insert, at: 8, text: ' 2026'));
     await tap(tester, find.byKey(const Key('sidebar history')));
-    await tap(tester, find.text('Revert…'));
-    await tap(tester, find.text('Revert'));
+    await tapTexts(tester, ['Revert…', 'Revert']);
     expectNone(find.text('Revert “$textEdited”?'));
   });
 
@@ -155,9 +151,7 @@ void main() {
   ) async {
     await shownRun(tester);
     expectOne(inHistory(find.textContaining('skipped 1 step')));
-    expectOne(
-      find.text('Step 2, show a notification: only if “Name” is “Rent”'),
-    );
+    expectText('Step 2, show a notification: only if “Name” is “Rent”');
   });
 
   testWidgets('an agent on a linked host is named with its host, also after '
@@ -216,8 +210,7 @@ void main() {
         ],
       ),
     );
-    expectOne(find.text('removed: Rent'));
-    expectOne(find.text('added: Food'));
+    expectTexts(['removed: Rent', 'added: Food']);
   });
 
   testWidgets('an entry lists what it changed, Revert lists what comes back, '
@@ -235,13 +228,10 @@ void main() {
     await tap(tester, find.text('Cancel'));
 
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tap(tester, find.text('Revert…'));
-    await tap(tester, find.text('Revert'));
+    await tapTexts(tester, ['Revert…', 'Revert']);
     expectOne(find.textContaining('“$textEdited” changed it later'));
     await tap(tester, find.text('Show the later change'));
-    expectOne(
-      inside(find.byKey(const Key('history detail')), find.text(textEdited)),
-    );
+    expectOne(inside(keyed('history detail'), find.text(textEdited)));
     expect(
       kit.core.called('entry_changes').last['actions'],
       kit.core.entries()[1].actions,
@@ -253,17 +243,13 @@ void main() {
     final held = kit.core.holds['revert'] = Completer<void>();
     await tap(tester, inHistory(find.text(textEdited)).at(2));
     await tap(tester, find.text('Revert…'));
-    await tester.tap(find.text('Revert'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Revert'));
     await key(tester, .escape);
-    held.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, held);
     expect(notices.single, contains('“$textEdited” changed it later'));
 
     await tap(tester, inHistory(find.text(textEdited)).at(2));
-    await tap(tester, find.text('Revert…'));
-    await tap(tester, find.text('Revert'));
-    await tap(tester, find.text('Restore version…'));
+    await tapTexts(tester, ['Revert…', 'Revert', 'Restore version…']);
     expect(kit.workspace.pageHistory.value, kit.page);
   });
 
@@ -288,7 +274,7 @@ void main() {
       left,
       600,
       scrollable: inside(
-        find.byKey(const Key('history detail')),
+        keyed('history detail'),
         find.byType(Scrollable),
       ).first,
     );
@@ -373,18 +359,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final loading = kit.core.holds['preview'] = Completer<void>();
-    await tester.tap(find.text('Save point'));
-    await tester.pump();
-    await tester.tap(find.text('Restore version'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Save point'));
+    await tapAndPump(tester, find.text('Restore version'));
     expect(kit.core.called('restore'), isEmpty);
     loading.complete();
 
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expectOne(
-      inside(find.byKey(const Key('page history')), sectionText('May')),
-    );
+    expectOne(inside(keyed('page history'), sectionText('May')));
     await tester.tap(find.text('Restore version'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
@@ -403,8 +385,7 @@ void main() {
     }
 
     await settled();
-    Finder within(Finder finder) =>
-        inside(find.byKey(const Key('page history')), finder);
+    Finder within(Finder finder) => inside(keyed('page history'), finder);
     final refusal = within(find.textContaining('its content is gone'));
 
     kit.core.failures['preview'] = 'its content is gone';
@@ -413,8 +394,7 @@ void main() {
     expectOne(refusal);
     expectNone(within(sectionText('October')));
     expectOne(within(find.textContaining('Version from')));
-    await tester.tap(find.text('Restore version'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Restore version'));
     expect(kit.core.called('restore'), isEmpty);
 
     kit.core.failures.remove('preview');
@@ -426,8 +406,7 @@ void main() {
     expectOne(within(sectionText('October')));
 
     final late = kit.core.holds['preview'] = Completer<void>();
-    await tester.tap(find.text('Save point'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Save point'));
     expectOne(within(find.textContaining('The current version')));
     kit.core.holds.remove('preview');
     await tester.tap(newest);
@@ -457,11 +436,9 @@ void main() {
     kit.change(mutation(.deleteTable, block: bills));
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Deleted the Table “Bills”')).first);
-    await tap(tester, find.text('Delete for good…'));
-    await tap(tester, find.text('Cancel'));
+    await tapTexts(tester, ['Delete for good…', 'Cancel']);
     expect(kit.purged, isEmpty);
-    await tap(tester, find.text('Delete for good…'));
-    await tap(tester, find.text('Delete for good'));
+    await tapTexts(tester, ['Delete for good…', 'Delete for good']);
     expect(kit.purged.single, (null, bills, null));
 
     await tap(tester, find.byTooltip('Close'));
@@ -554,8 +531,7 @@ void main() {
     await tester.tap(find.text('Delete earlier versions…'));
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Cancel'));
-    versions.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, versions);
     expect(reads(), 2);
   });
 
@@ -570,8 +546,7 @@ void main() {
 
     final restore = kit.core.holds['restore'] = Completer<void>();
     final versions = kit.core.holds['versions'] = Completer<void>();
-    await tester.tap(find.text('Restore version'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Restore version'));
     await tester.tap(find.byKey(const Key('page history actions')));
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('Delete earlier versions…'));
@@ -631,9 +606,7 @@ void main() {
       kit.workspace.history.value = (block: null, name: '', page: page);
       await tester.pumpAndSettle();
       await tap(tester, inHistory(find.text(title)).last);
-      await tap(tester, find.text('Revert…'));
-      await tap(tester, find.text('Revert'));
-      await tap(tester, find.text('Restore version…'));
+      await tapTexts(tester, ['Revert…', 'Revert', 'Restore version…']);
       expect(kit.workspace.pageHistory.value, page);
     }
   });

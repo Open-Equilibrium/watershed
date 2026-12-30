@@ -36,10 +36,7 @@ void main() {
     matching: find.byKey(const Key('board column')),
   );
 
-  Finder card(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('board card')),
-  );
+  Finder card(String name) => around(find.text(name), keyed('board card'));
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
@@ -169,8 +166,7 @@ void main() {
         .descendant(of: popover, matching: find.byType(TextField))
         .at(1);
     await tester.enterText(amount, '120');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(
       [
         for (final set in cellsSet())

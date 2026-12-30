@@ -59,9 +59,7 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Close Files'));
     expectNone(_panel);
     await chat.togglePanel();
-    await key(tester, .arrowDown);
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
+    await pressKeys(tester, [.arrowDown, .arrowDown, .enter]);
     expect(tabs(tester), ['[Terminal 1]']);
   });
 
@@ -202,8 +200,7 @@ void main() {
     expectOne(find.textContaining('is not connected'));
     expect(tabs(tester), ['[Terminal 1]']);
 
-    connects.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, connects);
     await menuOf(tester, chat.tab('Terminal 1'), 'Close');
     await tap(tester, find.text('Close terminal'));
     expect(back.calls, contains('terminal close term-1'));
@@ -226,8 +223,7 @@ void main() {
       await chat.pick('Add tests', FakeSession(id: 'thread-2'));
       expect(first.calls, contains('write file a.dart'));
       expect(first.closed, isFalse);
-      writes.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, writes);
       expect(first.closed, isTrue);
       expect(first.files['a.dart'], fails ? 'a\n' : 'mine\n');
       final told = find.textContaining('Could not save a.dart');
@@ -258,8 +254,7 @@ void main() {
     expect(session.calls, contains('write file a.dart'));
     expect(answer, isNull);
     expect(session.closed, isFalse);
-    writes.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, writes);
     expect(answer, AppExitResponse.exit);
     expect(session.files['a.dart'], 'mine\n');
   });
@@ -465,10 +460,7 @@ void main() {
     await chat.press(.keyD);
     await chat.press(.keyD);
     expect(panes(), hasLength(4));
-    expect(
-      find.byTooltip('Split Terminal Vertically (max 4 per group)'),
-      findsOneWidget,
-    );
+    expectOne(find.byTooltip('Split Terminal Vertically (max 4 per group)'));
 
     await tap(tester, find.byTooltip('Close Terminal 2'));
     await tap(tester, find.text('Close terminal'));

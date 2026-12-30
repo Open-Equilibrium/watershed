@@ -28,8 +28,7 @@ void main() {
   }
 
   Future<void> caretInCode(WidgetTester tester, int offset) async {
-    await tester.tap(code);
-    await tester.pump();
+    await tapAndPump(tester, code);
     codeIn(tester, code).selection = .collapsed(offset: offset);
     await tester.pump();
   }
@@ -51,8 +50,7 @@ void main() {
     await key(tester, .tab);
     expect(codeOf(0), 'if (total) {\n    return 0;\n    }');
     await tester.sendKeyDownEvent(.shiftLeft);
-    await key(tester, .tab);
-    await key(tester, .tab);
+    await pressKeys(tester, [.tab, .tab]);
     await tester.sendKeyUpEvent(.shiftLeft);
     expect(codeOf(0), 'if (total) {\nreturn 0;\n}');
     expect(
@@ -72,10 +70,7 @@ void main() {
     await kit.show(tester, [const CodePart('let x = 1;')]);
     await tap(
       tester,
-      inside(
-        find.byKey(const Key('code options')),
-        find.byTooltip('More actions'),
-      ),
+      inside(keyed('code options'), find.byTooltip('More actions')),
     );
     await tap(tester, find.text('Copy'));
     expect(copied, 'let x = 1;');
@@ -87,8 +82,7 @@ void main() {
     await caretInCode(tester, 0);
     kit.core.deferReads(.section);
     await key(tester, .backspace);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pump();
+    await tapAndPump(tester, find.byKey(const Key('page-title')));
     for (final read in [...kit.core.deferred!]) {
       read.complete();
     }

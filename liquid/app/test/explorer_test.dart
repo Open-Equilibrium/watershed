@@ -279,8 +279,7 @@ void main() {
     unawaited(kit.workspace.readPages(kit.core.areas.single.id));
     await typeTitle(tester, 'A');
     await typeTitle(tester, 'AB');
-    kit.core.deferred!.first.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.deferred!.first);
     expect(shownTitle(tester), 'AB');
   });
 
@@ -295,11 +294,9 @@ void main() {
     await tester.pump();
     unawaited(kit.workspace.readPages(kit.core.areas.single.id));
     await tester.pump();
-    kit.core.deferred!.single.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.deferred!.single);
     expect(shownTitle(tester), 'Porto');
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, kit.core.gate!);
   });
 
   testWidgets('a title stored elsewhere during a local rename shows once that '
@@ -315,8 +312,7 @@ void main() {
       if (late) kit.core.deferReads(.pages);
       kit.change(mutation(.renamePage, page: pageId(), text: other));
       await tester.pumpAndSettle();
-      kit.core.ackGate!.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, kit.core.ackGate!);
       kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(shownTitle(tester), other);

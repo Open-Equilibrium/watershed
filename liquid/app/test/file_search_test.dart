@@ -3,18 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_picker.dart';
 import 'package:liquid/src/agent/project_search.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'steps_kit.dart';
 
 Future<void> _pump(WidgetTester tester, Widget dialog) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(body: dialog),
-    ),
-  );
+  await showAlone(tester, Scaffold(body: dialog));
   await tester.pumpAndSettle();
 }
 

@@ -53,8 +53,7 @@ void main() {
     ),
   );
 
-  Finder tab(String title) =>
-      find.descendant(of: find.byType(TabStrip), matching: find.text(title));
+  Finder tab(String title) => inside(find.byType(TabStrip), find.text(title));
 
   Finder row(String title) => find
       .descendant(of: find.byType(InkButton), matching: find.text(title))
@@ -267,10 +266,7 @@ void main() {
     await tester.pumpAndSettle();
     await type(tester, 'Write the notes');
     await tap(tester, row('Fix login'));
-    final draft = find.descendant(
-      of: find.byType(DraftRows),
-      matching: find.text('Write the notes'),
-    );
+    final draft = inside(find.byType(DraftRows), find.text('Write the notes'));
     await commandTap(tester, draft);
     expect(bar(tester), ['Fix login', '[New thread]']);
     expect(session.composerDrafts.composer.text, 'Write the notes');
@@ -542,8 +538,7 @@ void main() {
       await tester.pump();
       await tester.tap(tab('Plan'));
       await tester.pump(const Duration(milliseconds: 500));
-      sending.complete();
-      await tester.pumpAndSettle();
+      await letArrive(tester, sending);
       expect(session.thread.key.thread, 'thread-1');
       expect(bar(tester), ['[Plan]', 'Fix login']);
     }, variant: TargetPlatformVariant.only(.macOS));

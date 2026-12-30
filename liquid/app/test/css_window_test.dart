@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/css/css_style.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
+import 'steps_kit.dart';
 
 const _block = {'display': 'block', 'width': 100, 'height': 40};
 const _listens = {
@@ -116,18 +117,16 @@ void main() {
     final kit = CssKit(tester);
     final scroll = ScrollController();
     addTearDown(scroll.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Material(
-          child: SingleChildScrollView(
-            controller: scroll,
-            child: Column(
-              children: [
-                CssView(app: kit.app),
-                const SizedBox(height: 3000),
-              ],
-            ),
+    await showAlone(
+      tester,
+      Material(
+        child: SingleChildScrollView(
+          controller: scroll,
+          child: Column(
+            children: [
+              CssView(app: kit.app),
+              const SizedBox(height: 3000),
+            ],
           ),
         ),
       ),
@@ -266,27 +265,25 @@ void main() {
     final screen = ValueNotifier<double>(600);
     addTearDown(above.dispose);
     addTearDown(screen.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: RepaintBoundary(
-          key: const Key('page'),
-          child: Material(
-            color: Colors.white,
-            child: Align(
-              alignment: .topLeft,
-              child: ListenableBuilder(
-                listenable: .merge([above, screen]),
-                builder: (_, _) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 100),
-                  height: screen.value,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        SizedBox(height: above.value),
-                        CssView(app: kit.app),
-                      ],
-                    ),
+    await showAlone(
+      tester,
+      RepaintBoundary(
+        key: const Key('page'),
+        child: Material(
+          color: Colors.white,
+          child: Align(
+            alignment: .topLeft,
+            child: ListenableBuilder(
+              listenable: .merge([above, screen]),
+              builder: (_, _) => AnimatedContainer(
+                duration: const Duration(milliseconds: 100),
+                height: screen.value,
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      SizedBox(height: above.value),
+                      CssView(app: kit.app),
+                    ],
                   ),
                 ),
               ),

@@ -306,9 +306,6 @@ void main() {
     final area = kit.core.areas.first.id;
     await _open(tester, kit, OpenPage(area, made['page'] as String));
     await tester.pumpAndSettle();
-    expect(
-      seamOver(find.textContaining('Tide created this Page')),
-      findsOneWidget,
-    );
+    expectOne(seamOver(find.textContaining('Tide created this Page')));
   });
 }

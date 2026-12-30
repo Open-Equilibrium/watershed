@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'preview_kit.dart';
+import 'steps_kit.dart';
 
 void main() {
   Future<FakePage> opened(WidgetTester tester, String path) async {
@@ -28,15 +29,13 @@ void main() {
       'titles': [null, null],
     });
     await say(tester, page, {'type': 'page', 'index': 0});
-    expectOne(find.text('page of notes.ODT'));
-    expectOne(find.text('Page 1 of 2'));
-    expectOne(find.text('2 pages · 6 B'));
-    expectOne(
-      find.text(
-        'Text and images. Layout and embedded objects may differ from the '
-        'original.',
-      ),
-    );
+    expectTexts([
+      'page of notes.ODT',
+      'Page 1 of 2',
+      '2 pages · 6 B',
+      'Text and images. Layout and embedded objects may differ from the '
+          'original.',
+    ]);
     expect(buttonEnabled(tester, 'Previous page'), isFalse);
     await tap(tester, find.byTooltip('Next page'));
     await tap(tester, find.byTooltip('Increase reading size'));
@@ -50,20 +49,16 @@ void main() {
     final page = await opened(tester, 'deck.odp');
     await say(tester, page, {'type': 'password', 'incorrect': false});
     await tester.enterText(find.byType(EditableText).last, 'wrong');
-    await tester.tap(find.text('Unlock'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Unlock'));
     await say(tester, page, {'type': 'password', 'incorrect': true});
     expectOne(find.text('Incorrect password. Try again.'));
     await tester.enterText(find.byType(EditableText).last, 'right');
-    await tester.tap(find.text('Unlock'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Unlock'));
     expect(page.calls, ['open ["wrong"]', 'open ["right"]']);
     await say(tester, page, {'type': 'failed', 'code': 'odf-page-count'});
-    expectOne(
-      find.text(
-        'This document has no pages or too many pages to preview. Save it or '
-        'open it in another app.',
-      ),
+    expectText(
+      'This document has no pages or too many pages to preview. Save it or '
+      'open it in another app.',
     );
     expect(page.closed, isTrue);
   });
@@ -99,8 +94,7 @@ void main() {
     for (final shown in ['A', 'AB', 'rent', '900', '1', '42']) {
       expectOne(find.text(shown, findRichText: true));
     }
-    await tap(tester, find.text('Costs'));
-    await tap(tester, find.text('Sheet 2'));
+    await tapTexts(tester, ['Costs', 'Sheet 2']);
     expectOne(find.text('This sheet is empty.'));
     expect(buttonEnabled(tester, 'Next sheet'), isFalse);
   });
@@ -188,20 +182,17 @@ void main() {
   ) async {
     final page = await opened(tester, 'deck.pptx');
     await say(tester, page, {'type': 'slide', 'page': 1, 'count': 2});
-    expectOne(find.text('2 slides · Fit to width'));
-    expectOne(find.text('Slide 2 of 2'));
+    expectTexts(['2 slides · Fit to width', 'Slide 2 of 2']);
     expect(buttonEnabled(tester, 'Next slide'), isFalse);
     await tap(tester, find.byTooltip('Previous slide'));
     expect(page.calls, ['select [0]']);
     await say(tester, page, {'type': 'failed', 'code': 'office-render'});
     expect(page.closed, isTrue);
-    expectOne(find.text('No preview for this file'));
-    expectOne(
-      find.text(
-        'Could not render this Office document. Save it or open it in another '
-        'app.',
-      ),
-    );
+    expectTexts([
+      'No preview for this file',
+      'Could not render this Office document. Save it or open it in another '
+          'app.',
+    ]);
   });
 
   testWidgets('a presentation whose engine never answers ends in words', (

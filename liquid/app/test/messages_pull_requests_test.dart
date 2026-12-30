@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'messages_kit.dart';
+import 'steps_kit.dart';
 
 PullRequestSummary summaryOf({
   required int number,
@@ -239,11 +240,7 @@ void main() {
     expect(state.notice.value?.text, contains('#8'));
     await tap(tester, find.text('Site header'));
     expectOne(find.text('Fix the site header'));
-    await typeInto(
-      tester,
-      find.byKey(const Key('pull request composer')),
-      'Looks good',
-    );
+    await typeInto(tester, keyed('pull request composer'), 'Looks good');
     await tap(tester, find.text('Send'));
     expect(site.calls, contains('pr 9 comment Looks good'));
     expect(open.calls, isNot(contains('pr 9 comment Looks good')));
@@ -293,8 +290,7 @@ void main() {
     git.detail = pullRequestDetailOf(number: 7, title: 'Add a feature');
     late.complete();
     await tester.pumpAndSettle();
-    expectOne(find.text('Refactor the parser'));
-    expectNone(find.text('Add a feature'));
+    expectTexts(['Refactor the parser'], none: ['Add a feature']);
   });
 
   testWidgets('a refresh that fails keeps the pull request on screen', (
@@ -312,22 +308,22 @@ void main() {
     expectNone(find.text('Could not read this pull request.'));
   });
 
-  testWidgets('the empty workspace explains missing Git projects and an offline '
-      'host', (tester) async {
-    await pumpPage(tester, repository: false, gitProjects: const []);
-    expectOne(find.text('No Git projects in this workspace'));
-    expectOne(
-      find.text(
+  testWidgets(
+    'the empty workspace explains missing Git projects and an offline '
+    'host',
+    (tester) async {
+      await pumpPage(tester, repository: false, gitProjects: const []);
+      expectTexts([
+        'No Git projects in this workspace',
         'Add a project, and the pull requests from its repository appear here.',
-      ),
-    );
-    expectNone(find.text('No pull requests yet.'));
-    state.failHost(null, _problem);
-    await tester.pumpAndSettle();
-    expectOne(find.text("Can’t reach This Mac"));
-    expectOne(find.text(_problem));
-    expectNone(find.text('No Git projects in this workspace'));
-  });
+      ]);
+      expectNone(find.text('No pull requests yet.'));
+      state.failHost(null, _problem);
+      await tester.pumpAndSettle();
+      expectTexts(["Can’t reach This Mac", _problem]);
+      expectNone(find.text('No Git projects in this workspace'));
+    },
+  );
 
   testWidgets('a listed pull request opens after its agent host '
       'reconnected', (tester) async {

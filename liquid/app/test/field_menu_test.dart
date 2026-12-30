@@ -18,12 +18,10 @@ void main() {
   Finder header(String name) => kit.inTable(find.text(name));
   final dialog = find.byType(Dialog);
 
-  Finder chevron(String name) => find
-      .descendant(
-        of: find.ancestor(of: header(name), matching: find.byType(Row)).first,
-        matching: find.byKey(const Key('column menu')),
-      )
-      .first;
+  Finder chevron(String name) => inside(
+    find.ancestor(of: header(name), matching: find.byType(Row)).first,
+    find.byKey(const Key('column menu')),
+  ).first;
 
   Future<void> open(WidgetTester tester, String name) =>
       tap(tester, chevron(name));

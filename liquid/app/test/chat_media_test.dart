@@ -106,19 +106,13 @@ void main() {
 
     await tap(tester, find.bySemanticsLabel('Play recording'));
     expect(
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.text('player of recording'),
-      ),
+      inside(find.byType(Dialog), find.text('player of recording')),
       findsOne,
     );
     expect(pages.last, contains(source('video/mp4', 'clip')));
     await tap(
       tester,
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.byTooltip('Download recording'),
-      ),
+      inside(find.byType(Dialog), find.byTooltip('Download recording')),
     );
     expect(chat.actions.last, 'save attachment v');
 

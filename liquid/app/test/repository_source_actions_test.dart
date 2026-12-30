@@ -4,13 +4,13 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_source_actions.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
+import 'steps_kit.dart';
 
 const _brandRepository = BridgeSourceRepository(
   owner: 'studio-north',
@@ -45,15 +45,13 @@ void main() {
     Future<void> Function(BuildContext context) action,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1200, 800));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => action(context),
-              child: const Text('Start'),
-            ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => action(context),
+            child: const Text('Start'),
           ),
         ),
       ),

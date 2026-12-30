@@ -25,7 +25,6 @@ import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/page_view.dart';
@@ -117,16 +116,14 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
     }
     core.applied.clear();
     reopen();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: AgentShell(
-          state: session,
-          workspace: workspace,
-          capabilities: capabilities
-              ? CapabilitiesState(core.bridge, workspace)
-              : null,
-        ),
+    await showAlone(
+      tester,
+      AgentShell(
+        state: session,
+        workspace: workspace,
+        capabilities: capabilities
+            ? CapabilitiesState(core.bridge, workspace)
+            : null,
       ),
     );
     await tester.pumpAndSettle();
@@ -152,9 +149,7 @@ Finder composerIn(Finder tile) =>
     find.descendant(of: tile, matching: find.byKey(const Key('composer')));
 
 ScrollPosition pageScroll(WidgetTester tester) => tester
-    .state<ScrollableState>(
-      find.ancestor(of: tiles.first, matching: find.byType(Scrollable)).first,
-    )
+    .state<ScrollableState>(around(tiles.first, find.byType(Scrollable)).first)
     .position;
 
 ScrollPosition chatScroll(WidgetTester tester) =>
@@ -180,9 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<StartChip>(
-            find.descendant(of: chip, matching: find.byType(StartChip)).first,
-          )
+          .widget<StartChip>(inside(chip, find.byType(StartChip)).first)
           .label,
       'Sonnet',
     );
@@ -194,8 +187,7 @@ void main() {
       final kit = _Kit(tester);
       final login = kit.on('thread-1', title: 'Fix login', messages: 1);
       await kit.show([conversationAt('thread-1', 'Fix login')]);
-      expect(find.text('Line 0 of thread-1'), findsOneWidget);
-      expect(find.text('Fix login  acme-api · This Mac'), findsOneWidget);
+      expectTexts(['Line 0 of thread-1', 'Fix login  acme-api · This Mac']);
       FocusNode focused() => FocusManager.instance.primaryFocus!;
       for (var press = 0; press < 60; press++) {
         if (focused().debugLabel == 'Conversation') break;
@@ -236,8 +228,7 @@ void main() {
 
     final gate = kit.host.gates['start'] = Completer();
     await writeIn(tester, composerIn(tiles), 'Ship it');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
+    await keyAndPump(tester, .enter);
     kit.workspace.open.value = null;
     await tester.pump();
     expect(kit.core.applied, isEmpty);
@@ -247,8 +238,7 @@ void main() {
       ...kit.host.threadList,
       threadOf(started, title: 'Ship it'),
     ];
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(kit.conversationOn(0).thread, conversationAt(started, 'Ship it'));
     expect(kit.session.thread.draft, isTrue);
   });
@@ -261,12 +251,10 @@ void main() {
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     final gate = login.gates['permissions'] = Completer();
     await writeIn(tester, composerIn(tiles), 'Go on');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
+    await keyAndPump(tester, .enter);
     kit.workspace.open.value = null;
     await tester.pumpAndSettle();
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(login.calls, contains('send Go on'));
     expect(login.closed, isTrue);
   });
@@ -403,8 +391,7 @@ void main() {
       conversationAt('gone', 'Lost work'),
       conversationAt('thread-3', 'Old work'),
     ]);
-    expect(find.text('This thread was deleted.'), findsOneWidget);
-    expect(find.text('Lost work'), findsOneWidget);
+    expectTexts(['This thread was deleted.', 'Lost work']);
     expect(find.text('This thread is archived.'), findsOneWidget);
     expect(composerIn(tiles), findsNothing);
 
@@ -425,8 +412,7 @@ void main() {
     kit.host.threadList = [];
     await kit.session.loadThreads();
     await tester.pumpAndSettle();
-    expect(find.text('This thread was deleted.'), findsOneWidget);
-    expect(find.text('Line 0 of thread-1'), findsNothing);
+    expectTexts(['This thread was deleted.'], none: ['Line 0 of thread-1']);
   });
 
   testWidgets('a conversation comes back after a look at Capabilities', (
@@ -645,8 +631,7 @@ void main() {
     final kit = _Kit(tester);
     kit.on('thread-1', title: 'Fix login', messages: 1);
     await kit.show([conversationAt('thread-1', 'Fix login')]);
-    Finder tab(String title) =>
-        find.descendant(of: find.byType(TabStrip), matching: find.text(title));
+    Finder tab(String title) => inside(find.byType(TabStrip), find.text(title));
 
     await tester.tap(find.byTooltip('Open in Messages'));
     await tester.pumpAndSettle();
@@ -666,25 +651,23 @@ void main() {
     kit.on('thread-1', title: 'Fix login');
     await kit.show([conversationAt('thread-1', 'Fix login')]);
     kit.host.calls.clear();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Material(
-          child: WorkspacePage(
-            state: kit.workspace,
-            open: OpenPage(kit.area, kit.page),
-            version: true,
-            conversation: (views, view) => ConversationBlock(
-              views: views,
-              view: view,
-              conversations: ConversationBlocks(
-                onTerminal: (_) {},
-                main: kit.session,
-                onDiff: (_) {},
-                onHosts: () {},
-                onRun: (_) {},
-                diffSettings: DiffSettingsController(),
-              ),
+    await showAlone(
+      tester,
+      Material(
+        child: WorkspacePage(
+          state: kit.workspace,
+          open: OpenPage(kit.area, kit.page),
+          version: true,
+          conversation: (views, view) => ConversationBlock(
+            views: views,
+            view: view,
+            conversations: ConversationBlocks(
+              onTerminal: (_) {},
+              main: kit.session,
+              onDiff: (_) {},
+              onHosts: () {},
+              onRun: (_) {},
+              diffSettings: DiffSettingsController(),
             ),
           ),
         ),
@@ -783,8 +766,7 @@ void main() {
     );
     expect(other.label, 'Using…');
     expect(other.onPressed, isNull);
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
   });
 
   testWidgets('limits leave the prompt of the lowest conversation usable', (
@@ -828,13 +810,8 @@ void main() {
     await tap(tester, composerIn(tiles.first));
     await chord(tester, .meta, .keyF);
     expectOne(find.byType(DocumentFind));
-    expectOne(
-      find.descendant(of: tiles.first, matching: find.byType(DocumentFind)),
-    );
-    await tester.enterText(
-      find.byKey(const Key('document find field')),
-      'line',
-    );
+    expectOne(inside(tiles.first, find.byType(DocumentFind)));
+    await tester.enterText(keyed('document find field'), 'line');
     await tester.pumpAndSettle();
     expectOne(find.text('1/2'));
     expect(kit.workspace.open.value?.page, kit.page);
@@ -868,20 +845,11 @@ void main() {
     addTearDown(mouse.removePointer);
     await mouse.addPointer(
       location: tester.getCenter(
-        find.descendant(
-          of: first,
-          matching: find.text('Use the cache.', findRichText: true),
-        ),
+        inside(first, find.text('Use the cache.', findRichText: true)),
       ),
     );
     await tester.pumpAndSettle();
-    await tap(
-      tester,
-      find.descendant(
-        of: first,
-        matching: find.byTooltip('Reply to this response'),
-      ),
-    );
+    await tap(tester, inside(first, find.byTooltip('Reply to this response')));
     expect(find.text('Replying to'), findsNWidgets(2));
     expect((typingIn(first), typingIn(tiles.last)), (true, false));
 
@@ -990,8 +958,7 @@ void main() {
   ) async {
     final kit = _Kit(tester);
     await kit.show(const [], text: '');
-    await tester.tap(section(0));
-    await tester.pump();
+    await tapAndPump(tester, section(0));
     await typeIn(tester, '/');
     await typeIn(tester, 'conversation');
     await key(tester, .enter);

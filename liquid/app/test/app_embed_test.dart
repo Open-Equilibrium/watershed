@@ -11,6 +11,8 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'repository_kit.dart';
 import 'seam_kit.dart';
+import 'steps_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
@@ -53,12 +55,7 @@ void main() {
     final workspace = WorkspaceState(core.bridge);
     await workspace.start(show: false);
     await tester.binding.setSurfaceSize(const Size(1400, 900));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: AgentShell(state: session, workspace: workspace),
-      ),
-    );
+    await showAlone(tester, AgentShell(state: session, workspace: workspace));
     await tester.pumpAndSettle();
     addTearDown(workspace.dispose);
     return workspace;
@@ -75,18 +72,9 @@ void main() {
 
     final embed = find.byKey(ValueKey('app embed $habits'));
     expect(find.text('I built the habit tracker.'), findsOneWidget);
-    expect(
-      find.descendant(of: embed, matching: find.text('Habits')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: embed, matching: find.text('· Habits page')),
-      findsOneWidget,
-    );
-    await core.shows(
-      tester,
-      find.descendant(of: embed, matching: find.bySemanticsLabel('Ready')),
-    );
+    expectOne(inside(embed, find.text('Habits')));
+    expectOne(inside(embed, find.text('· Habits page')));
+    await core.shows(tester, inside(embed, find.bySemanticsLabel('Ready')));
     expect(find.text('Draft to review'), findsOneWidget);
     expect(
       find.text('Notes', findRichText: true),

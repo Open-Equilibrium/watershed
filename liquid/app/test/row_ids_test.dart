@@ -21,18 +21,11 @@ void main() {
     await tap(tester, kit.inTable(find.byKey(const Key('table filter'))).first);
     await tap(tester, find.text('Add a filter'));
     await tap(tester, find.byKey(const Key('filter field')));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('table query menu')), find.text('ID')).last,
-    );
+    await tap(tester, inside(keyed('table query menu'), find.text('ID')).last);
     await typeInto(tester, find.byKey(const Key('filter value')), 'app-2');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('filter value')))
-          .controller!
-          .text,
+      tester.widget<TextField>(keyed('filter value')).controller!.text,
       'APP-2',
     );
   });
@@ -81,8 +74,7 @@ void _adding() {
     expectOne(find.text('“REQ” is already used in this Workspace.'));
 
     await typeInto(tester, prefix, 'app');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expectNone(panel);
     final added = kit.applied(.addIdField).last;
     expect((added.text, added.prefix, added.field), ('ID', 'APP', null));
@@ -151,24 +143,13 @@ void _inTheTable() {
     await tap(tester, kit.gridCell('t1', 'id'));
     await key(tester, .backspace);
     expect(kit.core.applied.length, before);
-    final header = find.ancestor(
-      of: kit.inTable(find.text('ID')),
-      matching: find.byType(Row),
-    );
-    await tap(
-      tester,
-      inside(header.first, find.byKey(const Key('column menu'))),
-    );
+    final header = around(kit.inTable(find.text('ID')), find.byType(Row));
+    await tap(tester, inside(header.first, keyed('column menu')));
     final menu = find.byKey(const Key('field menu'));
     await tap(tester, inside(menu, find.byKey(const Key('field kind'))));
     expectNone(inside(menu, find.byKey(const Key('kind text'))));
-    await typeInto(
-      tester,
-      inside(menu, find.byKey(const Key('id prefix'))),
-      'bug',
-    );
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await typeInto(tester, inside(menu, keyed('id prefix')), 'bug');
+    await pressDone(tester);
     final written = kit.applied(.setPrefix).single;
     expect((written.field, written.prefix), (kit.id('id'), 'BUG'));
   });
@@ -184,10 +165,7 @@ void _inTheTable() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expectOne(
-      inside(
-        find.byKey(const Key('command center')),
-        find.text('APP-2  Quotes are lost'),
-      ),
+      inside(keyed('command center'), find.text('APP-2  Quotes are lost')),
     );
     await key(tester, .enter);
     expect(kit.titleShown(tester), 'Quotes are lost');

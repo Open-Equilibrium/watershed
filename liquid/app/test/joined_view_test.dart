@@ -69,9 +69,7 @@ class NewLine(final WidgetTester tester, final CoreKit kit) {
   bool get isOpen => _typed.evaluate().isNotEmpty;
   String get title => tester.widget<TextField>(_typed).controller!.text;
   String get table => tester
-      .widget<Text>(
-        inside(find.byKey(const Key('new row table')), find.byType(Text)),
-      )
+      .widget<Text>(inside(keyed('new row table'), find.byType(Text)))
       .data!;
   List<(String, String)> get added => [
     for (final row in kit.applied(.addViewRow))
@@ -92,8 +90,7 @@ class NewLine(final WidgetTester tester, final CoreKit kit) {
     final asked = kit.core.gate!;
     kit.core.refuseKinds = {if (refused) .addViewRow};
     hold();
-    asked.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, asked);
   }
 
   Future<void> type(String title) async {
@@ -233,16 +230,12 @@ void main() {
     matching: find.byKey(const Key('board column')),
   );
 
-  Finder card(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('board card')),
-  );
+  Finder card(String name) => around(find.text(name), keyed('board card'));
 
   Finder cellOf(String table, String row, String field) =>
       find.byKey(ValueKey('cell $table/${kit.id(row)} ${columnId(field)}'));
 
-  Finder header(String name) =>
-      inside(find.byKey(const Key('table columns')), find.text(name));
+  Finder header(String name) => inside(keyed('table columns'), find.text(name));
 
   Future<void> openColumn(WidgetTester tester, String name) => tap(
     tester,
@@ -351,10 +344,7 @@ void main() {
     await tap(tester, find.text('New'));
     expectOne(find.byKey(const Key('new row tables')));
     await tap(tester, find.byKey(Key('new in $requests')));
-    await tester.enterText(
-      find.byKey(const Key('new row title')),
-      'Export to PDF',
-    );
+    await tester.enterText(keyed('new row title'), 'Export to PDF');
     await key(tester, .enter);
     final added = kit.applied(.addViewRow).single;
     expect((added.block, added.last), (requests, true));
@@ -364,9 +354,7 @@ void main() {
     await key(tester, .escape);
     await tap(tester, find.text('New'));
     expectNone(find.byKey(const Key('new row tables')));
-    expectOne(
-      inside(find.byKey(const Key('new row table')), find.text('Requests')),
-    );
+    expectOne(inside(keyed('new row table'), find.text('Requests')));
   });
 
   testWidgets('a card dropped on a value takes the option of its own '
@@ -458,10 +446,7 @@ void main() {
     await tap(tester, find.byKey(Key('values ${columnId('Status')}')));
     expectOne(find.text('Not in Tickets.'));
     await tap(tester, find.byKey(Key('value $requests ${kit.id('waiting')}')));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('value menu')), find.text('Open')),
-    );
+    await tap(tester, inside(keyed('value menu'), find.text('Open')));
     final placed = kit.applied(.joinValue).single;
     expect(
       (placed.option, placed.value),
@@ -497,11 +482,9 @@ void main() {
     await openFields(tester);
     expectOne(find.text('Number in Tickets, text in Requests'));
     await tap(tester, find.byKey(Key('open field ${columnId('Size')}')));
-    expectOne(
-      find.textContaining(
-        '1 of 2 values are numbers. “large” stays as text and is left out of '
-        'sums.',
-      ),
+    expectTextWith(
+      '1 of 2 values are numbers. “large” stays as text and is left out of '
+      'sums.',
     );
     await tap(tester, find.text('Change to Number'));
     final fields = kit.core.database(requests).fields;
@@ -556,9 +539,7 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(inside(card('Refund'), find.text('Requests')));
     await tap(tester, card('Refund'));
-    expectOne(
-      inside(find.byKey(const Key('row popover')), find.text('Requests')),
-    );
+    expectOne(inside(keyed('row popover'), find.text('Requests')));
     await key(tester, .escape);
     await openFields(tester);
     await tap(tester, find.bySemanticsLabel('Show Table'));
@@ -607,8 +588,7 @@ void main() {
     await tester.enterText(typed, 'First');
     await key(tester, .enter);
     await tester.enterText(typed, 'Second');
-    gate.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
     expect(text(), 'Second');
     await tester.tapAt(const Offset(2, 2));
     await tester.pumpAndSettle();
@@ -751,8 +731,7 @@ void main() {
     expect(view().tables, [tickets, requests, gone]);
     kit.core.applied.clear();
     await tap(tester, find.byKey(const Key('view actions')));
-    await tap(tester, find.text('Tables…'));
-    await tap(tester, find.text('Show 4 rows'));
+    await tapTexts(tester, ['Tables…', 'Show 4 rows']);
     final set = kit.applied(.setViewTables).single;
     expect(set.tables, [tickets, requests]);
   });
@@ -811,8 +790,7 @@ void main() {
     kit.change(mutation(.deleteTable, block: requests));
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Some Tables of this View are not open'));
-    expectOne(find.text('Login fails'));
-    expectNone(find.text('Refund'));
+    expectTexts(['Login fails'], none: ['Refund']);
     expectNone(kit.inTable(find.textContaining('Requests')));
   });
 
@@ -886,8 +864,7 @@ void main() {
     await tap(tester, find.byKey(Key('choose $tickets')));
     await tap(tester, find.text('Show 2 rows'));
     expect(view().tables, isEmpty);
-    expectOne(find.text('Refund'));
-    expectNone(find.text('Login fails'));
+    expectTexts(['Refund'], none: ['Login fails']);
     expectOne(header('Size'));
   });
 

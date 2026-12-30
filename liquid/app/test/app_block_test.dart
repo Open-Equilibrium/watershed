@@ -29,43 +29,22 @@ void main() {
     await mouse.moveTo(tester.getCenter(find.byKey(Key('handle ${view.id}'))));
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(Key('handle ${view.id}')));
-    await tap(
-      tester,
-      find.descendant(
-        of: find.byType(Menu),
-        matching: find.text('Connections…'),
-      ),
-    );
+    await tap(tester, inside(find.byType(Menu), find.text('Connections…')));
     final dialog = find.byType(ActionDialog);
     expect(find.text('Connections'), findsOneWidget);
-    expect(
-      find.descendant(of: dialog, matching: find.text('Cancel')),
-      findsNothing,
-    );
-    expect(
-      find.descendant(of: dialog, matching: find.text('Done')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: dialog, matching: find.text('Not connected')),
-      findsOneWidget,
-    );
+    expectNone(inside(dialog, find.text('Cancel')));
+    expectOne(inside(dialog, find.text('Done')));
+    expectOne(inside(dialog, find.text('Not connected')));
 
     await tap(tester, find.byKey(const Key('connect workouts')));
-    await tap(
-      tester,
-      find.descendant(of: find.byType(Menu), matching: find.text('Expenses')),
-    );
+    await tap(tester, inside(find.byType(Menu), find.text('Expenses')));
     final bind = kit.applied(.bindAppConnection).single;
     expect(
       (bind.block, bind.text, bind.table),
       (view.block, 'workouts', table),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: dialog, matching: find.text('Expenses')),
-      findsOneWidget,
-    );
+    expectOne(inside(dialog, find.text('Expenses')));
 
     await tap(tester, find.byKey(const Key('disconnect workouts')));
     await tester.pumpAndSettle();

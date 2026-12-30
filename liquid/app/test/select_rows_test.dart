@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/page_view.dart';
@@ -37,10 +36,7 @@ void main() {
   Finder cell(String row, [String field = 'name']) =>
       kit.inTable(find.byKey(ValueKey('cell ${kit.id(row)} ${kit.id(field)}')));
   Finder box(String row) => find.byKey(ValueKey('pick ${kit.id(row)}'));
-  Finder card(String name) => find.ancestor(
-    of: find.text(name),
-    matching: find.byKey(const Key('board card')),
-  );
+  Finder card(String name) => around(find.text(name), keyed('board card'));
   Finder column(String name) => find.ancestor(
     of: inside(find.byKey(const Key('column header')), find.text(name)),
     matching: find.byKey(const Key('board column')),
@@ -141,8 +137,7 @@ void main() {
     await chord(tester, .metaLeft, .keyA);
     await key(tester, .escape);
     kit.core.holds.clear();
-    slow.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, slow);
     expectNone(bar);
   }, variant: _mac);
 
@@ -165,8 +160,7 @@ void main() {
     expectOne(find.text('1 selected'));
     await chord(tester, .metaLeft, .keyA);
     expectOne(find.text('3 selected'));
-    await key(tester, .tab);
-    await key(tester, .enter);
+    await pressKeys(tester, [.tab, .enter]);
     expectOne(find.byKey(const Key('set field menu')));
     await tap(tester, find.byKey(ValueKey('set field ${kit.id('date')}')));
     await key(tester, .tab);
@@ -175,8 +169,7 @@ void main() {
     await tap(tester, cell('r2'));
     await shifted(tester, () => tester.sendKeyEvent(.space));
     expectOne(find.text('1 selected'));
-    await key(tester, .tab);
-    await key(tester, .escape);
+    await pressKeys(tester, [.tab, .escape]);
     expectNone(bar);
     await key(tester, .enter);
     expectOne(find.byKey(const Key('cell editor')));
@@ -243,8 +236,7 @@ void main() {
       [for (final row in order()) category(row!)],
       ['food', 'food', 'food'],
     );
-    expectOne(find.text('Set Category to Food on 3 rows'));
-    expectOne(find.text('3 selected'));
+    expectTexts(['Set Category to Food on 3 rows', '3 selected']);
 
     await tap(tester, find.byKey(const Key('status undo')));
     expect(
@@ -263,12 +255,10 @@ void main() {
     await tap(tester, find.byKey(ValueKey('set field ${kit.id('amount')}')));
     final typed = find.byKey(const Key('set value'));
     await tester.enterText(typed, 'many');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expectOne(find.text('“many” is no number.'));
     await tester.enterText(typed, '12');
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
+    await pressDone(tester);
     expect(
       [held('r1', 'amount')?.number, held('r2', 'amount')?.number],
       [12, 12],
@@ -312,8 +302,7 @@ void main() {
     await tap(tester, web);
     await tap(tester, find.byKey(ValueKey('set value ${kit.id('app')}')));
     kit.core.holds.clear();
-    slow.complete();
-    await tester.pumpAndSettle();
+    await letArrive(tester, slow);
     expect(tags('r2'), ['web', 'app']);
   }, variant: _mac);
 
@@ -400,11 +389,9 @@ void main() {
     await showOnly(tester, 'home');
     await tap(tester, find.text('Delete 2 rows'));
     expect(order(), ['r1', 'r3']);
-    expectOne(
-      find.text(
-        'Deleted 1 row. 1 row left the View in the meantime and stayed as it '
-        'was',
-      ),
+    expectText(
+      'Deleted 1 row. 1 row left the View in the meantime and stayed as it '
+      'was',
     );
   }, variant: _mac);
 
@@ -428,8 +415,7 @@ void main() {
     await tick(tester, 'r1');
     await tick(tester, 'r2');
     await tester.sendKeyEvent(.keyX, character: 'x');
-    await key(tester, .space);
-    await key(tester, .enter);
+    await pressKeys(tester, [.space, .enter]);
     await chord(tester, .metaLeft, .keyX);
     await chord(tester, .metaLeft, .keyV);
     expectNone(find.byKey(const Key('cell editor')));
@@ -519,10 +505,7 @@ void main() {
     await tester.pump();
     await drag.moveTo(to);
     await tester.pump();
-    expect(
-      inside(find.byKey(const Key('carried rows')), find.text('2')),
-      findsOneWidget,
-    );
+    expectOne(inside(find.byKey(const Key('carried rows')), find.text('2')));
     await drag.up();
     await tester.pumpAndSettle();
     expect(
@@ -565,10 +548,7 @@ void main() {
     await tap(tester, find.byKey(const Key('pick all')));
     await tap(tester, find.byKey(const Key('move picked')));
     await tap(tester, find.byKey(Key('move to $archive')));
-    await tap(
-      tester,
-      inside(find.byKey(const Key('move rows')), find.text('Move')),
-    );
+    await tap(tester, inside(keyed('move rows'), find.text('Move')));
     expectOne(find.text('Assign 7 rows at once?'));
     expectOne(find.textContaining('This reaches 7 rows of Archive.'));
     expect(kit.core.rowsOf(archive), isEmpty);
@@ -613,14 +593,12 @@ void main() {
       'actions stand at the bottom', (tester) async {
     await show(tester);
     await tester.binding.setSurfaceSize(const Size(360, 780));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: Scaffold(
-          body: WorkspacePage(
-            state: kit.workspace,
-            open: kit.workspace.open.value!,
-          ),
+    await showAlone(
+      tester,
+      Scaffold(
+        body: WorkspacePage(
+          state: kit.workspace,
+          open: kit.workspace.open.value!,
         ),
       ),
     );

@@ -99,8 +99,7 @@ void main() {
     expectNone(find.text('Open terminal'));
     expectNone(find.text('/work/fix-login'));
 
-    await tester.tap(find.text('Details'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Details'));
     for (final shown in [
       't3/fix-login',
       'origin/main',
@@ -110,8 +109,7 @@ void main() {
       expectOne(find.text(shown));
     }
 
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Cancel'));
     expect(chat.actions, contains('cancelSetup'));
   });
 
@@ -128,11 +126,8 @@ void main() {
           ),
         ], error: 'The setup script exited with 1.'),
       );
-      expectOne(find.text('Worktree setup failed'));
-      expectOne(find.text('The setup script exited with 1.'));
-      expectOne(find.text('npm failed'));
-      expectNone(find.text('one'));
-      expectNone(find.text('Cancel'));
+      expectTexts(['Worktree setup failed', 'The setup script exited with 1.']);
+      expectTexts(['npm failed'], none: ['one', 'Cancel']);
     },
   );
 
@@ -165,13 +160,10 @@ void main() {
       ),
     );
     expectNone(find.byType(WorktreeSetupCard));
-    await tester.tap(find.text('Background setup'));
-    await tester.pump();
-    expectOne(find.text('added 12 packages'));
-    expectNone(find.text('Cancel'));
+    await tapAndPump(tester, find.text('Background setup'));
+    expectTexts(['added 12 packages'], none: ['Cancel']);
 
-    await tester.tap(find.text('Open terminal'));
-    await tester.pump();
+    await tapAndPump(tester, find.text('Open terminal'));
     await tester.pump();
     expectNone(find.byType(WorktreeSetupCard));
     expect(chat.actions, contains(startsWith('terminal open setup-install')));

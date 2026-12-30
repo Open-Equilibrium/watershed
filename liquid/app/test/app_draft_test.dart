@@ -174,10 +174,7 @@ void main() {
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();
     expect(find.text('Restore v1?'), findsOneWidget);
-    expect(
-      find.text('This would drop the Table Habits with its rows.'),
-      findsOneWidget,
-    );
+    expectOne(find.text('This would drop the Table Habits with its rows.'));
 
     await tap(tester, find.text('Restore'));
     await tester.pumpAndSettle();
