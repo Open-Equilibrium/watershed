@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -363,7 +364,9 @@ class LineInput({
     }
     return switch (delta) {
       TextEditingDeltaInsertion(:final insertionOffset, :final textInserted)
-          when !_filled(marked) &&
+          when (defaultTargetPlatform == .linux ||
+                  defaultTargetPlatform == .windows) &&
+              !_filled(marked) &&
               _filled(selection) &&
               now.isValid &&
               insertionOffset == selection.start =>

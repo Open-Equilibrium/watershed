@@ -1,4 +1,5 @@
 #include <flutter_linux/flutter_linux.h>
+#include <glib/gstdio.h>
 #include <gtk/gtk.h>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -46,6 +47,10 @@ static void open_window(GApplication* application, gpointer) {
 
 int main(int argc, char** argv) {
   g_set_prgname(APPLICATION_ID);
+  g_autofree gchar* kept = g_build_filename(g_get_home_dir(), ".local/share/liquid", nullptr);
+  if (g_mkdir_with_parents(kept, 0700) != 0 || g_chmod(kept, 0700) != 0) {
+    g_warning("%s could not be closed to other accounts", kept);
+  }
   g_autoptr(GtkApplication) application =
       gtk_application_new(APPLICATION_ID, static_cast<GApplicationFlags>(0));
   g_signal_connect(application, "activate", G_CALLBACK(open_window), nullptr);

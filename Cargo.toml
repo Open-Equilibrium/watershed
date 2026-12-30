@@ -38,6 +38,9 @@ jiff = "=1.1.1"
 # write-fonts takes CFF curves as kurbo paths; App fonts are rebuilt only in the App worker.
 kurbo = { version = "=0.13.2", default-features = false }
 keyring = "=4.2.0"
+# Only to connect to the Linux keyring again; both are what keyring already locks.
+keyring-core = "=1.0.1"
+zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
 liquid-app-layout = { path = "liquid/liquid-app-layout", version = "0.0.0" }
 liquid-app-runtime = { path = "liquid/liquid-app-runtime", version = "0.0.0" }
 liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }

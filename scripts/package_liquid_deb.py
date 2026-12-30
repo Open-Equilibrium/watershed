@@ -1,6 +1,7 @@
 import argparse
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def glibc_of(bundle):
 
 
 def package(bundle, version, output):
+    subprocess.run([sys.executable, ROOT / "scripts/check_release_bundle.py", bundle], check=True)
     with tempfile.TemporaryDirectory() as folder:
         stage = Path(folder)
         stage.chmod(0o755)

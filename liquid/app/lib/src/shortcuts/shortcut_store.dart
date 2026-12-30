@@ -23,8 +23,7 @@ String dataDirectory(
   TargetPlatform platform,
 ) => switch (platform) {
   .macOS || .windows => settingsDirectory(environment, platform),
-  _ =>
-    '${_xdg(environment, 'XDG_DATA_HOME') ?? '${environment['HOME']}/.local/share'}/liquid',
+  _ => '${environment['HOME']}/.local/share/liquid',
 };
 
 class ShortcutStore(final SettingsFile _file) {

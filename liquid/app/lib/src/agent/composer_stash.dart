@@ -115,9 +115,10 @@ class ComposerStash(
     if (!open) return .ignored;
     final keyboard = HardwareKeyboard.instance;
     if (event.logicalKey == .backspace &&
-        keyboard.isLeadPressed &&
+        keyboard.isMetaPressed != controlLeads &&
+        keyboard.isAltPressed == controlLeads &&
+        !keyboard.isControlPressed &&
         !keyboard.isShiftPressed &&
-        !keyboard.isAltPressed &&
         entries.isNotEmpty) {
       if (event is KeyDownEvent) delete(entries[chosen]);
       return .handled;

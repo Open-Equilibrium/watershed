@@ -10,9 +10,9 @@ Agents require [Meta-Harness](../meta-harness/README.md) and a signed-in provide
 
 ### Linux
 
-Install the [Linux packages](../TESTING.md#development-toolchain) and run `flutter run -d linux`. [package_liquid_deb.py](../scripts/package_liquid_deb.py) makes a `.deb` from `flutter build linux --release`. Built on Ubuntu 22.04 it installs there and on newer systems: `sudo apt install ./liquid.deb`, and `sudo apt remove liquid` leaves your data. [Meta-Harness](../meta-harness/README.md#install) is installed apart.
+Install the [Linux packages](../TESTING.md#development-toolchain) and run `flutter run -d linux`. [package_liquid_deb.py](../scripts/package_liquid_deb.py) makes a `.deb` from `flutter build linux --release`. Built on Ubuntu 22.04 it installs there and on newer systems: `sudo apt install ./liquid.deb`, and `sudo apt remove liquid` leaves your data and the link `~/.local/share/liquid/bin/liq`, which then leads nowhere. [Meta-Harness](../meta-harness/README.md#install) is installed apart.
 
-Workspaces, `Threads/` and `liq` live in `~/.local/share/liquid`, settings in `~/.config/liquid`, the keys in the keyring. The socket of `liq` lives in `$XDG_RUNTIME_DIR/liquid` (by default `/run/user/<uid>`) if that folder belongs to the same account, otherwise beside them. Ctrl replaces ⌘, Ctrl+Shift does so in a terminal, where plain Ctrl belongs to the shell. Not there yet: PDFs, HTML renders and other web views, ink to text, notifications, `liquid` links, pasting pictures and files.
+Workspaces, `Threads/` and `liq` live in `~/.local/share/liquid`, settings in `~/.config/liquid`, the keys in the keyring. The socket of `liq` lives in `$XDG_RUNTIME_DIR/liquid` (by default `/run/user/<uid>`) if that folder belongs to the same account and no other may write to it, otherwise beside them. Ctrl replaces ⌘, Ctrl+Shift does so in a terminal, where plain Ctrl belongs to the shell. Not there yet: PDFs, HTML renders and other web views, ink to text, notifications, `liquid` links, pasting pictures and files.
 
 ### Agent hosts and projects
 

@@ -180,6 +180,11 @@ pub(crate) fn refused(error: keyring::Error) -> String {
         keyring::Error::NoDefaultStore => "Liquid keeps its keys in the system keyring, and none \
             answered. Set up GNOME Keyring or KWallet, then start Liquid again."
             .into(),
+        keyring::Error::NoStorageAccess(why) if format!("{why:?}") == "NoResult" => {
+            "The system keyring is not set up yet. Sign in to this computer with your password, or \
+            create a default keyring in Passwords and Keys, then try again."
+                .into()
+        }
         keyring::Error::NoStorageAccess(_) if cfg!(target_os = "linux") => {
             "The system keyring is locked. Unlock it, then try again.".into()
         }
@@ -187,34 +192,52 @@ pub(crate) fn refused(error: keyring::Error) -> String {
     }
 }
 
-impl Keychain {
-    fn entry(service: &str, name: &str) -> Result<keyring::Entry, String> {
-        keyring::Entry::new(service, name).map_err(refused)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn delete(&self, name: &str) -> Result<(), String> {
-        match Self::entry(self.0, name)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(refused(error)),
-        }
-    }
+#[cfg(target_os = "linux")]
+fn connected_again() -> bool {
+    zbus_secret_service_keyring_store::Store::new()
+        .map(|store| keyring_core::set_default_store(store))
+        .is_ok()
 }
 
-impl Keys for Keychain {
-    fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String> {
-        match Self::entry(self.0, name)?.get_secret() {
-            Ok(secret) => secret
-                .try_into()
-                .map(Some)
-                .map_err(|_| "the keychain holds a key of the wrong length".into()),
+fn kept(written: Option<()>) -> Result<(), String> {
+    written.ok_or_else(|| "the keychain did not keep it".into())
+}
+
+impl Keychain {
+    fn entry<T>(
+        service: &str,
+        name: &str,
+        act: impl Fn(&keyring::Entry) -> keyring::Result<T>,
+    ) -> Result<Option<T>, String> {
+        let once = || keyring::Entry::new(service, name).and_then(|entry| act(&entry));
+        let outcome = match once() {
+            #[cfg(target_os = "linux")]
+            Err(keyring::Error::PlatformFailure(_)) if connected_again() => once(),
+            outcome => outcome,
+        };
+        match outcome {
+            Ok(done) => Ok(Some(done)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(error) => Err(refused(error)),
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn delete(&self, name: &str) -> Result<(), String> {
+        Self::entry(self.0, name, keyring::Entry::delete_credential).map(drop)
+    }
+}
+
+impl Keys for Keychain {
+    fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String> {
+        Self::entry(self.0, name, keyring::Entry::get_secret)?
+            .map(|secret| secret.try_into())
+            .transpose()
+            .map_err(|_| "the keychain holds a key of the wrong length".into())
+    }
+
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
-        Self::entry(self.0, name)?.set_secret(key).map_err(refused)
+        Self::entry(self.0, name, |entry| entry.set_secret(key)).and_then(kept)
     }
 }
 
@@ -222,23 +245,14 @@ pub(crate) struct DeviceTokens {}
 
 impl Tokens for DeviceTokens {
     fn read(&self, address: &str) -> Result<Option<String>, String> {
-        match Keychain::entry(TOKEN_SERVICE, address)?.get_password() {
-            Ok(token) => Ok(Some(token)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(error) => Err(refused(error)),
-        }
+        Keychain::entry(TOKEN_SERVICE, address, keyring::Entry::get_password)
     }
 
     fn write(&self, address: &str, token: &str) -> Result<(), String> {
-        Keychain::entry(TOKEN_SERVICE, address)?
-            .set_password(token)
-            .map_err(refused)
+        Keychain::entry(TOKEN_SERVICE, address, |entry| entry.set_password(token)).and_then(kept)
     }
 
     fn delete(&self, address: &str) -> Result<(), String> {
-        match Keychain::entry(TOKEN_SERVICE, address)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(refused(error)),
-        }
+        Keychain::entry(TOKEN_SERVICE, address, keyring::Entry::delete_credential).map(drop)
     }
 }

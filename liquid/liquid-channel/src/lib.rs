@@ -94,7 +94,7 @@ fn runtime_socket(home: &Path, runtime: Option<std::ffi::OsString>) -> Option<Pa
     let owner = std::fs::metadata(home).ok()?.uid();
     let runtime = runtime.map_or_else(|| format!("/run/user/{owner}").into(), PathBuf::from);
     let found = std::fs::symlink_metadata(&runtime).ok()?;
-    (runtime.is_absolute() && found.is_dir() && found.uid() == owner)
+    (runtime.is_absolute() && found.is_dir() && found.uid() == owner && found.mode() & 0o022 == 0)
         .then(|| runtime.join("liquid/channel.sock"))
 }
 
@@ -177,6 +177,8 @@ impl From<Result<Value, Failure>> for Response {
 
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     #[test]
@@ -192,6 +194,8 @@ mod tests {
             assert_eq!(socket(Path::new(refused)), None, "{refused}");
         }
         assert_eq!(socket(&link), None);
+        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(socket(&own), None);
         std::fs::remove_dir_all(&home).unwrap();
     }
 }

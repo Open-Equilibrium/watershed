@@ -29,10 +29,6 @@ void main() {
     expect(settingsDirectory(home, .linux), '/home/b/.config/liquid');
     expect(dataDirectory(home, .linux), '/home/b/.local/share/liquid');
     expect(
-      dataDirectory({...home, 'XDG_DATA_HOME': '/data'}, .linux),
-      '/data/liquid',
-    );
-    expect(
       dataDirectory({'HOME': '/Users/b'}, .macOS),
       settingsDirectory({'HOME': '/Users/b'}, .macOS),
     );

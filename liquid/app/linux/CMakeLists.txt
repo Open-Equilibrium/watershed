@@ -43,6 +43,8 @@ add_custom_target(liq ALL
   WORKING_DIRECTORY "${REPOSITORY}"
   USES_TERMINAL)
 
+set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
+set(CMAKE_INSTALL_RPATH "$ORIGIN")
 include(flutter/generated_plugins.cmake)
 
 set(BUILD_BUNDLE_DIR "${PROJECT_BINARY_DIR}/bundle")
