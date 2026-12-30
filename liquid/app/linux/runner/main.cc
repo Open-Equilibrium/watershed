@@ -6,9 +6,11 @@
 
 static void answer_shown_file(GObject* bus, GAsyncResult* result, gpointer data) {
   g_autoptr(FlMethodCall) call = FL_METHOD_CALL(data);
+  g_autoptr(GError) error = nullptr;
   g_autoptr(GVariant) reply =
-      g_dbus_connection_call_finish(G_DBUS_CONNECTION(bus), result, nullptr);
-  g_autoptr(FlValue) shown = fl_value_new_bool(reply != nullptr);
+      g_dbus_connection_call_finish(G_DBUS_CONNECTION(bus), result, &error);
+  const gboolean starting = g_error_matches(error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT);
+  g_autoptr(FlValue) shown = fl_value_new_bool(reply != nullptr || starting);
   fl_method_call_respond_success(call, shown, nullptr);
 }
 
