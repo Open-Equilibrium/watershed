@@ -53,7 +53,13 @@ typedef NoticeSink = void Function(
   VoidCallback? undo,
   VoidCallback? open,
   String? openLabel,
+  Future<void>? until,
 });
+
+class _Reverted(final String text) {
+  Completer<void>? told;
+  String? again;
+}
 
 typedef HistoryShown = ({String? block, String name, String? page});
 
@@ -553,46 +559,81 @@ class WorkspaceState(
     }
   }
 
-  Future<({BridgeWorkTaken? taken})?> workRevertedWith(
-    List<String> actions,
-  ) async {
-    await settled;
-    try {
-      return (taken: await workspace.workRevertedWith(actions: actions));
-    } on Object catch (error) {
-      report('Liquid did not revert this: $error');
-      return null;
-    }
-  }
-
   Future<BridgeReverted?> revertChanges(
     List<String> actions, {
-    String? told,
     bool explain = true,
-  }) => track(_revertChanges(actions, told, explain));
+    bool undoes = false,
+  }) => track(_revertChanges(actions, explain, undoes));
 
   Future<BridgeReverted?> _revertChanges(
     List<String> actions,
-    String? told,
     bool explain,
+    bool undoes,
   ) async {
     await settled;
     final BridgeReverted reverted;
     try {
-      reverted = await edited(workspace.revert(actions: actions, told: told));
+      reverted = await edited(workspace.revert(actions: actions));
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
+      await _tellReverts();
       return null;
     }
     if (reverted.purged) {
       report('Its content was deleted for good, so it cannot be reverted.');
     } else if (reverted.refused && explain) {
       reportConflict(reverted);
-    } else if (!reverted.refused && reverted.work == null) {
+    } else if (!reverted.refused) {
+      final BridgeReverted(:action, :left, :went) = reverted;
+      if (action != null &&
+          left != null &&
+          (!undoes || went.isNotEmpty || undoNotice(left) != null)) {
+        _reverts[action] = _Reverted(undoNotice(left, went: went)!);
+      }
+      await _tellReverts(action);
       rowAgents?.reverted(actions);
-      tellLeft(reverted.left);
     }
     return reverted;
+  }
+
+  final _reverts = <String, _Reverted>{};
+
+  Future<void> _tellReverts([String? now]) async {
+    if (_reverts.isEmpty) return;
+    final List<String> undone;
+    try {
+      undone = await workspace.undone(actions: [..._reverts.keys]);
+    } on Object catch (error) {
+      return report('Liquid could not check what is still reverted: $error');
+    }
+    for (final MapEntry(key: action, value: revert) in _reverts.entries) {
+      final told = revert.told;
+      if (undone.contains(action)) {
+        told?.complete();
+        revert.told = null;
+      } else if (told == null) {
+        if (action != now && _reverts.containsKey(now)) revert.again = now;
+        if (revert.again case final again? when !undone.contains(again)) {
+          continue;
+        }
+        final gone = revert.told = Completer();
+        var undoing = false;
+        _notify(
+          .info,
+          revert.text,
+          undo: () {
+            if (undoing) return;
+            undoing = true;
+            unawaited(
+              revertChanges([
+                action,
+              ], undoes: true).whenComplete(() => undoing = false),
+            );
+          },
+          until: gone.future,
+        );
+      }
+    }
   }
 
   void tellLeft(BridgeLeft? left) {
@@ -679,6 +720,7 @@ class WorkspaceState(
   Future<void> _revised(Future<BridgeLeft?> Function() revise) async {
     try {
       tellLeft(await revise());
+      await _tellReverts();
     } finally {
       revised++;
     }
@@ -1377,6 +1419,7 @@ class WorkspaceState(
     VoidCallback? undo,
     VoidCallback? open,
     String? openLabel,
+    Future<void>? until,
   }) {
     if (_disposed) return;
     final sink = _sink;
@@ -1384,7 +1427,14 @@ class WorkspaceState(
       _queued.add((level, text));
       return;
     }
-    sink(level, text, undo: undo, open: open, openLabel: openLabel);
+    sink(
+      level,
+      text,
+      undo: undo,
+      open: open,
+      openLabel: openLabel,
+      until: until,
+    );
   }
 
   void report(String problem) => _notify(.error, problem);
@@ -1795,7 +1845,9 @@ class WorkspaceState(
           '${counted(left, 'row')} left the View in the meantime and stayed as '
               '${left == 1 ? 'it was' : 'they were'}',
       ].join('. '),
-      undo: actions.isEmpty ? null : () => unawaited(revertChanges(actions)),
+      undo: actions.isEmpty
+          ? null
+          : () => unawaited(revertChanges(actions, undoes: true)),
     );
   }
 

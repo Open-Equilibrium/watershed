@@ -1405,6 +1405,7 @@ pub struct Applied {
     pub changed: Vec<Changed>,
     pub ran: Vec<crate::Ran>,
     pub left: Left,
+    pub went: Vec<crate::Went>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1416,6 +1417,7 @@ pub struct Left {
     pub purged: usize,
     pub views: usize,
     pub app_views: usize,
+    pub unnamed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

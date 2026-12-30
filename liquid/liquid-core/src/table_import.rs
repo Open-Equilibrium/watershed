@@ -173,7 +173,7 @@ pub struct ImportedCell {
 pub enum Imported {
     Changed(Box<ImportCheck>),
     Done {
-        applied: Applied,
+        applied: Box<Applied>,
         tables: Vec<ImportedTable>,
     },
 }

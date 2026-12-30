@@ -360,7 +360,7 @@ void main() {
       'title again and one notice', (tester) async {
     await show(tester);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
         notices.add(text);
     await typeTitle(tester, 'Trip');
     kit.core.refuseNext = 1;

@@ -45,6 +45,12 @@ pub(crate) struct Unit {
     pub(crate) value: Held,
 }
 
+impl Unit {
+    pub(crate) fn is_blank(&self) -> bool {
+        matches!(&self.value, Held::Scalar(ScalarValue::Str(text)) if text.trim().is_empty())
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Units {
     pub(crate) text: bool,

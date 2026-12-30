@@ -1359,9 +1359,13 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn is_reverted(&mut self, id: &ActionId) -> Result<bool, Error> {
-        let recent = self.reaching(std::slice::from_ref(id))?;
-        Ok(undone(&recent).contains(id))
+    pub fn undone(&mut self, ids: &[ActionId]) -> Result<Vec<ActionId>, Error> {
+        let undone = undone(&self.reaching(ids)?);
+        Ok(ids
+            .iter()
+            .filter(|id| undone.contains(id))
+            .cloned()
+            .collect())
     }
 
     pub(crate) fn reaching(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {

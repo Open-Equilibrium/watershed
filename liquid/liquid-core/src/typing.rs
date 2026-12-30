@@ -320,6 +320,7 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
             left: Left::default(),
+            went: Vec::new(),
         })
     }
 

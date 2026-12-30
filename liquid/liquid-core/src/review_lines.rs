@@ -1,22 +1,22 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc};
 
 use crate::database::{CELLS, Database, FIELDS, any_cell};
 use crate::model::{self, BLOCKS, NAME};
-use crate::review::{FieldMark, field_marks};
+use crate::review::{Compared, FieldMark, field_marks};
 use crate::review_stand::{Path, cell_of, is_aside, value_in};
 use crate::review_text::SeenText;
-use crate::review_work::{Counted, Over, made, page_of, row_of};
+use crate::review_work::{Over, made, page_of, row_of};
 use crate::revision::Known;
-use crate::revision_changes::object;
+use crate::revision_changes::{Reading, object, written_within};
 use crate::store::Store;
 use crate::told_name::quoted;
 use crate::values::field_of;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Actor, BlockId, Document, Error, FieldId, PageId, Permission, RowId,
-    WorkDone, WorkedOn,
+    Action, ActionId, Actor, BlockId, Document, Error, FieldId, PageId, Permission, RowId, WorkedOn,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,7 +26,6 @@ pub struct ChangeLine {
     pub places: usize,
     pub lost: usize,
     pub by: Vec<Actor>,
-    pub work: Vec<WorkDone>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -292,7 +291,11 @@ impl Line {
 }
 
 impl<S: Store> Workspace<S> {
-    fn line_of(&mut self, action: &Action) -> Result<Line, Error> {
+    fn line_of(
+        &mut self,
+        action: &Action,
+        readings: &mut HashMap<Document, Reading>,
+    ) -> Result<Line, Error> {
         let mut line = Line {
             about: About::Other,
             actions: vec![action.id.clone()],
@@ -317,8 +320,17 @@ impl<S: Store> Workspace<S> {
             ) {
                 continue;
             }
-            let change = self.compared(document, hash)?;
+            let known = self.reviewed.compared.get(hash).cloned();
             let doc = self.doc(document)?;
+            let change = known.unwrap_or_else(|| {
+                let reading = readings.entry(document.clone()).or_default();
+                let paths = written_within(doc, hash, reading);
+                let mut paths: Vec<Path> = paths.into_iter().collect();
+                paths.sort_unstable();
+                let before = doc.get_change_meta_by_hash(hash).map(|change| change.deps);
+                let before = before.unwrap_or_default();
+                Arc::new(Compared { before, paths })
+            });
             let found = made(document, &change.paths).into_iter();
             line.made
                 .extend(found.map(|(on, path)| (on, document.clone(), path)));
@@ -366,8 +378,9 @@ impl<S: Store> Workspace<S> {
 
     fn review_lines_of(&mut self, actions: &[&Action]) -> Result<Vec<Line>, Error> {
         let mut lines: Vec<Line> = Vec::new();
+        let mut readings = HashMap::new();
         for action in actions {
-            let next = self.line_of(action)?;
+            let next = self.line_of(action, &mut readings)?;
             let within = lines.iter().position(|line| line.takes(&next));
             let line = within.or_else(|| lines.iter().position(|line| line.is_like(&next)));
             match line.map(|at| &mut lines[at]) {
@@ -426,6 +439,40 @@ impl<S: Store> Workspace<S> {
             .map(|text| (title, text)))
     }
 
+    fn table_title(&mut self, line: &Line) -> Result<Option<String>, Error> {
+        let table = match line.table() {
+            Some(table) => self.database(&table)?,
+            None => None,
+        };
+        Ok(table.and_then(|table| line.title(&table)))
+    }
+
+    pub(crate) fn action_titles(
+        &mut self,
+        actions: &[&Action],
+        tables: &HashMap<BlockId, Database>,
+        (titles, known): (&HashMap<PageId, String>, &mut Known),
+    ) -> Result<Vec<(String, Vec<ActionId>)>, Error> {
+        let mut titled = Vec::new();
+        for line in self.review_lines_of(actions)? {
+            let first = actions.iter().find(|action| action.id == line.actions[0]);
+            let was = line.table().and_then(|table| tables.get(&table));
+            let title = match was.and_then(|was| line.title(was)) {
+                Some(title) => Some(title),
+                None => self.table_title(&line)?,
+            };
+            let title = match (title, first) {
+                (Some(title), _) => title,
+                (None, Some(first)) => {
+                    self.title(&Permission::Owner, &first.operation, titles, known)
+                }
+                (None, None) => continue,
+            };
+            titled.push((title, line.actions));
+        }
+        Ok(titled)
+    }
+
     pub fn changes_to_review(&mut self, page: &PageId) -> Result<Vec<ThreadChanges>, Error> {
         let pending = self.to_review()?.into_iter();
         let shown = pending.filter(|pending| pending.pages.contains(page));
@@ -434,7 +481,6 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         let since = self.since(&shown)?;
-        let mut work = self.work_since(&since, &[])?;
         let over = self.written_over(&since)?;
         let titles = self.page_titles()?;
         let mut known = Known::default();
@@ -460,13 +506,8 @@ impl<S: Store> Workspace<S> {
             let mut lines = Vec::new();
             for mut line in self.review_lines_of(&here)? {
                 line.value = self.value_set(&line, &here, &over)?;
-                let table = match line.table() {
-                    Some(table) => self.database(&table)?,
-                    None => None,
-                };
                 let first = here.iter().find(|action| action.id == line.actions[0]);
-                let title = table.and_then(|table| line.title(&table));
-                let title = match (title, first) {
+                let title = match (self.table_title(&line)?, first) {
                     (Some(title), _) => title,
                     (None, Some(first)) => match self.text_title(first, &mut seen)? {
                         Some(title) => title,
@@ -476,7 +517,7 @@ impl<S: Store> Workspace<S> {
                     },
                     (None, None) => continue,
                 };
-                lines.push(told(line, title, &mut work, &over));
+                lines.push(told(line, title, &over));
             }
             found.push(ThreadChanges {
                 actor: actor.clone(),
@@ -490,7 +531,12 @@ impl<S: Store> Workspace<S> {
     }
 }
 
-fn is_own_cell(doc: &AutoCommit, row: &[String], field: &str, hash: &ChangeHash) -> bool {
+pub(crate) fn is_own_cell(
+    doc: &AutoCommit,
+    row: &[String],
+    field: &str,
+    hash: &ChangeHash,
+) -> bool {
     let keys: Vec<&str> = row.iter().map(String::as_str).collect();
     let cells = object(doc, &keys).and_then(|row| model::child(doc, &row, CELLS));
     let Some(cells) = cells else {
@@ -507,27 +553,17 @@ fn is_own_cell(doc: &AutoCommit, row: &[String], field: &str, hash: &ChangeHash)
     then == now
 }
 
-fn told(
-    line: Line,
-    title: String,
-    work: &mut HashMap<ActionId, Vec<Counted>>,
-    over: &HashMap<ActionId, Over>,
-) -> ChangeLine {
+fn told(line: Line, title: String, over: &HashMap<ActionId, Over>) -> ChangeLine {
     let over = line.actions.iter().filter_map(|action| over.get(action));
     let mut told = ChangeLine {
         title,
         places: over.clone().map(|over| over.places).sum(),
         lost: over.clone().map(|over| over.lost).sum(),
         by: Vec::new(),
-        work: Vec::new(),
         actions: Vec::new(),
     };
     for actor in over.flat_map(|over| &over.by) {
         add_actor(&mut told.by, actor);
-    }
-    for action in &line.actions {
-        let work = work.remove(action).into_iter().flatten();
-        told.work.extend(work.map(|counted| counted.work));
     }
     told.actions = line.actions;
     told

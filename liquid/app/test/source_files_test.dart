@@ -259,7 +259,8 @@ void main() {
     final heard = kit.workspace.located.listen(located.add);
     addTearDown(heard.cancel);
     final told = <String>[];
-    kit.workspace.notify = (_, text, {undo, open, openLabel}) => told.add(text);
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+        told.add(text);
     kit.core.failures['source_changed'] = 'disk full';
     await kit.workspace.locateSource(source, folder: false);
     await tester.pumpAndSettle();

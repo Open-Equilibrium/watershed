@@ -220,7 +220,7 @@ void main() {
       'other', (tester) async {
     final bench = await agentsBench(tester, together: true);
     final heard = <String>[];
-    bench.workspace.notify = (level, text, {undo, open, openLabel}) =>
+    bench.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
         heard.add(text);
     bench.pressTogether(_five);
     final lost = await _working(tester, bench);

@@ -4,8 +4,7 @@ use common::desk::{Desk, text};
 use common::*;
 use liquid_core::{
     ActionId, BlockId, Cell, Created, FieldChange, FieldId, FieldKind, FieldMark, Mutation,
-    NewOption, NumberFormat, OptionId, Place, Reverted, RowChange, RowId, SectionEdit, Shown,
-    TableChange, WorkedOn,
+    NewOption, NumberFormat, OptionId, Place, RowChange, RowId, SectionEdit, Shown, TableChange,
 };
 
 fn shaped(field: &FieldId, name: &str, kind: FieldKind) -> FieldChange {
@@ -103,7 +102,6 @@ fn a_paste_is_one_change_to_review_that_marks_all_it_wrote() {
     wanted.sort();
     assert_eq!(cells, wanted);
 
-    assert_eq!(desk.work(&action), None);
     desk.w.revert(&owner(), &[action]).unwrap();
     assert_eq!(desk.fields(), ["Name", "State"]);
     let names = ["Press kit", "Pricing", "Beta"].map(text);
@@ -113,7 +111,7 @@ fn a_paste_is_one_change_to_review_that_marks_all_it_wrote() {
 }
 
 #[test]
-fn what_people_did_in_a_paste_is_told_and_left() {
+fn what_people_did_in_a_paste_is_told_or_left() {
     let mut desk = Desk::new();
     let state = state_of(&mut desk);
     let made = pasted(&mut desk, &state);
@@ -122,22 +120,12 @@ fn what_people_did_in_a_paste_is_told_and_left() {
     desk.person(desk.set(2, &made.share, Cell::Number(9.)));
     desk.person(desk.set(2, &state, Cell::Select(made.paid.clone())));
     let ids = [made.action];
-    let taken = desk.w.work_reverted_with(&ids).unwrap().unwrap();
-    let mut told: Vec<_> = taken
-        .work
-        .iter()
-        .map(|work| (format!("{:?}", work.on), work.name.as_str(), work.values))
-        .collect();
-    told.sort();
-    let wanted = [("Field", "Share", 1), ("Option", "Paid", 1)];
-    assert_eq!(
-        told,
-        wanted.map(|(on, name, values)| (on.to_owned(), name, values))
-    );
-    let refused = desk.w.revert_told(&owner(), &ids, None).unwrap();
-    assert!(matches!(refused, Reverted::Asks(_)));
     let done = desk.w.revert(&owner(), &ids).unwrap();
     assert_eq!(done.left.cells, 1);
+    let mut went: Vec<_> = done.went.iter().map(|went| went.title.as_str()).collect();
+    went.sort_unstable();
+    let set = |field| format!("Set “{field}” on 1 row in “Tasks”");
+    assert_eq!(went, ["Share", "State"].map(set));
     let names = ["Press pack", "Pricing", "Beta"].map(text);
     assert_eq!(desk.cells(&name), names);
     assert_eq!(desk.fields(), ["Name", "State"]);
@@ -180,16 +168,14 @@ fn a_kind_a_paste_turned_comes_back_with_every_value() {
         _ => action,
     };
     assert_eq!(desk.cells(&code), numbers);
-    assert_eq!(desk.work(&action), None);
     desk.person(desk.set(1, &code, Cell::Number(8.)));
-    assert_eq!(desk.work(&action).unwrap().work[0].on, WorkedOn::Kind);
     desk.w.undo(&owner()).unwrap().unwrap();
     desk.w.revert(&owner(), &[action]).unwrap();
     assert_eq!(desk.cells(&code), held);
 }
 
 #[test]
-fn a_pasted_table_goes_with_its_revert_unless_a_person_worked_in_it() {
+fn a_pasted_table_goes_with_its_revert_and_names_what_a_person_added() {
     let mut desk = Desk::new();
     let pasted = |desk: &mut Desk| -> (ActionId, BlockId) {
         let fields = [FieldId::new().unwrap(), FieldId::new().unwrap()];
@@ -219,7 +205,6 @@ fn a_pasted_table_goes_with_its_revert_unless_a_person_worked_in_it() {
     let (plain, table) = pasted(&mut desk);
     let blocks = [(table.clone(), plain.clone())];
     assert_eq!(desk.w.review_marks(&desk.page).unwrap().blocks, blocks);
-    assert_eq!(desk.work(&plain), None);
     desk.w.revert(&owner(), &[plain]).unwrap();
     assert!(desk.w.tables().unwrap().iter().all(|it| it.id != table));
 
@@ -229,9 +214,8 @@ fn a_pasted_table_goes_with_its_revert_unless_a_person_worked_in_it() {
         place: Place::Last,
         cells: Vec::new(),
     });
-    let taken = desk.work(&worked).unwrap();
-    let told = (taken.work[0].on, taken.work[0].name.as_str());
-    assert_eq!(told, (WorkedOn::Table, "Orders"));
+    let went = desk.w.revert(&owner(), &[worked]).unwrap().went;
+    assert_eq!(went[0].title, "Added 1 row to “Orders”");
 }
 
 #[test]
@@ -285,7 +269,6 @@ fn a_result_written_by_itself_is_no_change_to_review_and_no_work() {
     assert_eq!(shown(&mut desk, &theirs), "750 in all");
     assert_eq!(desk.pending(), pending);
     assert_eq!(desk.w.review_marks(&page).unwrap(), marks);
-    assert_eq!(desk.work(&valued), None);
     desk.w.revert(&owner(), &[valued]).unwrap();
     assert_eq!(shown(&mut desk, &theirs), " in all");
     assert_eq!(shown(&mut desk, &own), "750 spent");
