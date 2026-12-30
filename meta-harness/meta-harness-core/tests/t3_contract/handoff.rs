@@ -1389,25 +1389,6 @@ pub(super) async fn in_t3(home: &Path, title: &str) -> Option<serde_json::Value>
     task_with(home, "title", title).await
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_task_from_t3_stays_on_its_host_when_its_agent_moves() {
-    let (dir, link, thread) = departing_bot_in_new_dir().await;
-    let (a, b) = (&link.a.1, &link.b.1);
-    added_hourly(a, "Made here", "Read.").await;
-    let home = dir.path().join("a");
-    let direct = made_in_t3(&home, "Direct").await;
-    let id = depart(&link, &thread).await;
-    moved_once(a, b, &id).await;
-    assert_eq!(titles(b).await, ["Made here"]);
-    let kept = in_t3(&home, "Direct").await.unwrap();
-    for key in ["id", "createdAt", "threadId", "enabled", "prompt"] {
-        assert_eq!(kept[key], direct[key], "{key}");
-    }
-    assert_eq!(in_t3(&home, "Made here").await.unwrap()["enabled"], false);
-    assert!(in_t3(&dir.path().join("b"), "Direct").await.is_none());
-    assert!(b.agent_changes("news-bot").await.unwrap().is_empty());
-}
-
 async fn retry_keeps_a_task_from_t3(managed: bool) {
     let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let a = if managed {
@@ -1438,6 +1419,7 @@ async fn retry_keeps_a_task_from_t3(managed: bool) {
     }
     assert_eq!(in_t3(&home, "Made here").await.unwrap()["enabled"], false);
     assert!(in_t3(&dir.path().join("b"), "Direct").await.is_none());
+    assert!(link.b.1.agent_changes("news-bot").await.unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]
