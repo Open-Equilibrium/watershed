@@ -65,7 +65,7 @@ fn summary_reply() -> Value {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
-    let fake = Fake::start(|tag, _, id| match tag {
+    let fake = Fake::start(|tag, input, id| match tag {
         "server.getConfig" => vec![ok(
             id,
             json!({
@@ -74,7 +74,16 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
                     "auth": {"status": "authenticated", "subscriptionSharing": true}}],
             }),
         )],
-        "server.getUsageSummary" => vec![ok(id, summary_reply())],
+        "server.getUsageSummary" => {
+            let mut reply = summary_reply();
+            reply["pricing"]["status"] = if input["maxStaleMs"].is_null() {
+                json!("fresh")
+            } else {
+                json!("cached")
+            };
+            vec![ok(id, reply)]
+        }
+        "server.refreshUsageRates" => vec![fail(id, json!("offline"))],
         _ => vec![ok(id, json!({}))],
     })
     .await;
@@ -113,10 +122,12 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
     );
     assert!(source.refreshing && source.status == "partial");
 
-    read(&client, &day, UsageRead::Complete).await.unwrap();
+    let cached = read(&client, &day, UsageRead::Complete).await.unwrap();
     assert!(fake.payloads("server.refreshUsageRates").is_empty());
     let month = period(30, NOW, "UTC").unwrap();
-    read(&client, &month, UsageRead::Refresh).await.unwrap();
+    let old = read(&client, &month, UsageRead::Refresh).await.unwrap();
+    assert!(!first.prices_stale && cached.prices_stale && old.prices_stale);
+    assert_eq!(old.priced_at_ms, Some(NOW - 3_600_000));
     assert_eq!(fake.payloads("server.refreshUsageRates").len(), 1);
     let asked = fake.payloads("server.getUsageSummary");
     let hourly = json!({
