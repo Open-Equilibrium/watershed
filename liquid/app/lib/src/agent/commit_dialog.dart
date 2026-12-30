@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../pasted_keys/key_pastes.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
@@ -160,13 +161,17 @@ class _CommitDialogState() extends State<_CommitDialog> {
             'Commit message (optional)',
             style: compactStyle(ws.text, WsMetrics.fwMedium),
           ),
-          TextField(
-            controller: _message,
-            minLines: 1,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              isDense: true,
-              hintText: 'Leave empty to auto-generate',
+          WithoutKeys(
+            builder: (keys) => TextField(
+              controller: _message,
+              minLines: 1,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'Leave empty to auto-generate',
+              ),
+              inputFormatters: [keys],
+              contextMenuBuilder: keys.menu,
             ),
           ),
         ],

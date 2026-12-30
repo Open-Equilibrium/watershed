@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_dialogs.dart';
 import 'package:liquid/src/agent/citation_comment.dart';
 import 'package:liquid/src/agent/image_drawing.dart';
+import 'package:liquid/src/agent/pull_request_edit.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/workflow_question.dart';
@@ -19,6 +20,7 @@ import 'package:liquid/src/workspace/task_field.dart';
 import 'capabilities_kit.dart';
 import 'chat_kit.dart';
 import 'comment_fields_kit.dart';
+import 'commit_dialog_test.dart' show openCommit;
 import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -103,6 +105,32 @@ final _leavesKeysOut = <String, _Open>{
   for (final MapEntry(key: name, value: open) in commentFields.entries)
     name: (tester) async => (await open(tester)).field,
   ...issueFields,
+  'commit message': (tester) async {
+    await openCommit(tester, [fileOf('a.dart')]);
+    return find.byType(TextField);
+  },
+  for (final multiline in [false, true])
+    '${multiline ? 'description' : 'title'} of a pull request': (tester) async {
+      final state = SessionState(FakeAgentHost());
+      final edit = PullRequestEdit()..begin('');
+      addTearDown(state.dispose);
+      addTearDown(edit.dispose);
+      return _shown(
+        _key('Edited'),
+        (_) => PullRequestText(
+          state: state,
+          edit: edit,
+          text: '',
+          canEdit: true,
+          shown: const SizedBox(),
+          fieldLabel: 'Edited',
+          failure: 'Not saved.',
+          write: (_) async {},
+          onSaved: () async {},
+          multiline: multiline,
+        ),
+      )(tester);
+    },
   'citation comment': _asked(
     _key('citation-comment'),
     (context) => askCitationComment(context, null, (_) {}),
