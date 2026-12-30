@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/handoff.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
@@ -28,7 +27,7 @@ class const ProjectsPane({super.key, required super.host}) extends HostPane {
 }
 
 class _ProjectsPaneState() extends HostPaneState<ProjectsPane> {
-  List<BridgeHostProject>? _projects;
+  List<HostProject>? _projects;
   String? _problem;
 
   @override
@@ -84,7 +83,7 @@ class _ProjectsPaneState() extends HostPaneState<ProjectsPane> {
 
 class const _ProjectSettings({
   required super.host,
-  required final BridgeHostProject project,
+  required final HostProject project,
   required final Widget? account,
 }) extends HostPane {
   @override

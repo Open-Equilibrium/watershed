@@ -14,10 +14,10 @@ import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
@@ -90,7 +90,7 @@ Future<ChatBench> showChat(
   ShortcutSettings? shortcuts,
   NotificationSettingsController? notifications,
   String root = acmeRoot,
-  List<BridgeHostProject> gitProjects = const [acmeGitProject],
+  List<HostProject> gitProjects = const [acmeGitProject],
   String? open = 'thread-1',
   void Function(FakeAgentHost host)? prepare,
   DateTime Function()? clock,

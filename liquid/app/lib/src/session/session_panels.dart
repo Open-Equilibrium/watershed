@@ -120,7 +120,7 @@ extension ThreadPanels on ThreadSession {
       (await _diffGit.refs(query)).refs;
 
   Future<BridgeSourceRepository?> _projectRemote() async {
-    final projects = await host?.gitProjects() ?? const <BridgeHostProject>[];
+    final projects = await host?.gitProjects() ?? const <HostProject>[];
     final own = projects.where((project) => project.root == root).firstOrNull;
     return githubRemoteOf(own?.remoteUrl);
   }

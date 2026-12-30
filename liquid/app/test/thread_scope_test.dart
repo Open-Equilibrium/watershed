@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/sidebar_settings.dart';
 
@@ -30,7 +30,7 @@ void main() {
     prepare: (host) => host
       ..threadRoots = {'two': '/work/web', 'three': '/work/ops'}
       ..projectList = const [
-        BridgeHostProject(root: '/work/new-app', title: 'new-app'),
+        HostProject(root: '/work/new-app', title: 'new-app'),
       ],
   );
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -7,7 +7,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'repository_kit.dart';
 
-const _watershedProject = BridgeHostProject(
+const _watershedProject = HostProject(
   root: '/work/watershed',
   title: 'watershed',
   remoteUrl: 'https://github.com/Open-Equilibrium/watershed.git',

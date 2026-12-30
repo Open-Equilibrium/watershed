@@ -103,7 +103,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String id,
   ) => workspace.leaveRequestedRoutine(host: _host, id: id);
 
-  Future<List<handoff.BridgeHandoffOption>> handoffOptions(
+  Future<List<HandoffOption>> handoffOptions(
     String root,
     String id,
   ) => _projects.use(
@@ -145,17 +145,17 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     (project) async => (await project.open(id: id)).handoffCancel(),
   );
 
-  Future<List<handoff.BridgeUnfinishedMove>> unfinishedMoves() =>
+  Future<List<UnfinishedMove>> unfinishedMoves() =>
       _host.unfinishedMoves();
 
   Future<void> finishMove(String thread) => _host.finishMove(thread: thread);
 
-  Future<List<handoff.BridgeHostProject>> hostProjects() =>
+  Future<List<HostProject>> hostProjects() =>
       _host.hostProjects();
-  Future<List<handoff.BridgeHostProject>> gitProjects() => _host.gitProjects();
-  Future<handoff.BridgeHostProject> addProject(String root) =>
+  Future<List<HostProject>> gitProjects() => _host.gitProjects();
+  Future<HostProject> addProject(String root) =>
       _host.addHostProject(root: root);
-  Future<handoff.BridgeHostProject> cloneProject(
+  Future<HostProject> cloneProject(
     String remoteUrl,
     String path,
   ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);

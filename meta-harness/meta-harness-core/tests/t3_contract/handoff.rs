@@ -1327,8 +1327,7 @@ async fn limits_that_did_not_arrive_with_a_move_t3_started_are_told_and_brought_
     assert!(left.limited);
     assert!(
         left.reason.contains("uses no capability sets"),
-        "{}",
-        left.reason
+        "{}", left.reason.spelled()
     );
 
     apply_sets(b, "w1", sets()).await;
@@ -1424,7 +1423,7 @@ async fn retry_keeps_a_task_from_t3(managed: bool) {
     there.execute_batch("CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile BEGIN SELECT RAISE(ABORT, 'refused'); END;").unwrap();
     depart(&link, &thread).await;
     let reason = unfinished(&a, thread.id()).await.reason;
-    assert!(reason.contains("refused"), "{reason}");
+    assert!(reason.contains("refused"), "{reason:?}");
     let waiting = in_t3(&home, "Direct").await.unwrap();
     assert_eq!(waiting["createdAt"], direct["createdAt"]);
     link.a.0.stop().await;
@@ -1513,7 +1512,7 @@ async fn waiting_reviews_follow_the_agent(by_liquid: bool, routines: bool) {
     there.execute_batch("CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile BEGIN SELECT RAISE(ABORT, 'refused'); END;").unwrap();
     let id = depart(&link, &thread).await;
     let reason = unfinished(a, thread.id()).await.reason;
-    assert!(reason.contains("refused"), "{reason}");
+    assert!(reason.contains("refused"), "{reason:?}");
     assert_eq!(a.agent_changes("news-bot").await.unwrap(), before);
     link.a.0.stop().await;
     there.execute_batch("DROP TRIGGER refuse_agent").unwrap();

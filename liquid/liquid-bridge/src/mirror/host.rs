@@ -1,11 +1,11 @@
 use meta_harness_core::{
     AddedRoutine, Agent, AgentChange, ArrivedRoutine, Attachment, Change, ContentMatch,
-    ContentSearch, Difference, Elsewhere, FileContents, HandoffOption, HostProject, HostSettings,
-    HostSettingsPatch, Listing, Mention, ModelFallback, Permissions, ProjectChoice, ProjectFile,
-    ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduledTask,
-    ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace,
-    UnfinishedMove, UsageSource, UsageSummary, WebhookRequest, WorkflowChoice, WorkflowDefinitions,
-    WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
+    ContentSearch, Difference, Elsewhere, FileContents, HostSettings, HostSettingsPatch, Listing,
+    Mention, ModelFallback, Permissions, ProjectFile, ProjectSettings, ProjectSettingsPatch,
+    ProviderLimits, Retention, Schedule, ScheduledTask, ScheduledTasks, Secret, SettleAfter,
+    SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace, UsageSource, UsageSummary,
+    WebhookRequest, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
+    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -19,10 +19,7 @@ use crate::api::details::BridgeSchedule;
 use crate::api::files::{
     BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
 };
-use crate::api::handoff::{
-    BridgeConfigChange, BridgeConfigKind, BridgeHandoffOption, BridgeHostProject,
-    BridgeProjectChoice, BridgeUnfinishedMove,
-};
+use crate::api::handoff::{BridgeConfigChange, BridgeConfigKind};
 use crate::api::host_settings::{
     BridgeHostSettings, BridgeHostSettingsPatch, BridgeRetention, BridgeSnoozeKind,
     BridgeSnoozePreset,
@@ -156,16 +153,6 @@ mirrors! {
     (search: ContentSearch) -> BridgeContentSearch { matches, truncated, regex_error }
     (found: ContentMatch) -> BridgeContentMatch { path, line, text, spans }
     (span: Span) -> BridgeTextSpan { start, end }
-    (project: HostProject) -> BridgeHostProject { root, title, remote_url }
-    (choice: ProjectChoice) -> BridgeProjectChoice { id, title, workspace_root }
-    (option: HandoffOption) -> BridgeHandoffOption {
-        environment_id, label, project_id, reason, project_selection_required, project_choices,
-    }
-    (moved: UnfinishedMove) -> BridgeUnfinishedMove {
-        thread, environment, label, arrived_as, limited, trying,
-        agent: moved.agent.name(),
-        reason: moved.reason.text(),
-    }
     (settings: ProjectSettings) -> BridgeProjectSettings {
         actions: settings.scripts, auto_pull, file,
     }

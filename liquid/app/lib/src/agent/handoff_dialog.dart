@@ -228,7 +228,7 @@ class const _MachineRow({
 
 class const _Projects({
   required final HandoffModel model,
-  required final BridgeHandoffOption selected,
+  required final HandoffOption selected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

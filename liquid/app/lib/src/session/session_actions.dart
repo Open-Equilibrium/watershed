@@ -304,10 +304,10 @@ extension SessionActions on SessionState {
     await loadThreadsOf(listed.address);
   }, pinned ? 'reorder pinned threads' : 'reorder active threads');
 
-  Future<List<BridgeHostProject>> hostProjectsOf(String? address) async =>
+  Future<List<HostProject>> hostProjectsOf(String? address) async =>
       _connected(address).hostProjects();
 
-  Future<List<BridgeHostProject>> gitProjectsOf(String? address) async =>
+  Future<List<HostProject>> gitProjectsOf(String? address) async =>
       _connected(address).gitProjects();
 
   Future<BridgeGitHubStatus> githubStatusOf(String? address) =>

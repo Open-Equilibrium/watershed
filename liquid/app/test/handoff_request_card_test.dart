@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
@@ -30,19 +29,19 @@ BridgeItem _asked({
   ),
 );
 
-BridgeHandoffOption _option(
+HandoffOption _option(
   String environment,
   String label, {
-  List<BridgeProjectChoice> projects = const [],
-}) => BridgeHandoffOption(
+  List<HandoffProject> projects = const [],
+}) => HandoffOption(
   environmentId: environment,
   label: label,
   projectSelectionRequired: projects.isNotEmpty,
   projectChoices: projects,
 );
 
-BridgeProjectChoice _project(String id) =>
-    BridgeProjectChoice(id: id, title: id, workspaceRoot: '/work/$id');
+HandoffProject _project(String id) =>
+    HandoffProject(id: id, title: id, workspaceRoot: '/work/$id');
 
 void main() {
   setUp(readPlainMarkdown);

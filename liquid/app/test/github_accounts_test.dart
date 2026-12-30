@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/settings/projects_pane.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
@@ -151,8 +150,8 @@ void main() {
       final host = FakeAgentHost()
         ..accountHosts = hosts
         ..projectList = const [
-          BridgeHostProject(root: acmeRoot, title: 'acme-api'),
-          BridgeHostProject(root: '/work/notes', title: 'notes'),
+          HostProject(root: acmeRoot, title: 'acme-api'),
+          HostProject(root: '/work/notes', title: 'notes'),
         ];
       await pumpApp(
         tester,

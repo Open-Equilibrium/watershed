@@ -15,8 +15,10 @@ PLAIN = {
         ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
         BrokenAccount.account FileEntry.path GitHubAccountHost.active
         GitHubAccountHost.default_account GitHubAccountHost.environment_variable
-        GitHubAccountHost.host GitHubAccountHost.logins HandoffRequest.environment HandoffRequest.id
-        HandoffRequest.project IssueComment.id IssueEvent.id IssueRef.host IssueRef.key
+        GitHubAccountHost.host GitHubAccountHost.logins HandoffOption.environment_id
+        HandoffOption.project_id HandoffProject.id HandoffProject.workspace_root
+        HandoffRequest.environment HandoffRequest.id HandoffRequest.project HostProject.remote_url
+        HostProject.root IssueComment.id IssueEvent.id IssueRef.host IssueRef.key
         IssueRef.project_id IssueRef.scope IssueRef.tracker IssueScope.host IssueScope.project_id
         IssueScope.scope IssueScope.tracker IssueThread.id IssueThread.project_id IssueTracker.host
         IssueTracker.tracker LimitSource.account LimitSource.id LimitSource.instance
@@ -32,8 +34,8 @@ PLAIN = {
         SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
         TaskProject.id TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
         TimelineEvent.oid ToolApproval.instance ToolApproval.project_id ToolApproval.server
-        ToolApproval.tool UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id
-        WorkflowRunSummary.run_id
+        ToolApproval.tool UnfinishedMove.arrived_as UnfinishedMove.environment UnfinishedMove.thread
+        UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """
         BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url IssueLinkedPullRequest.url
@@ -74,7 +76,9 @@ PLAIN = {
         ProjectScriptConfig.name ProjectScriptConfig.preview_url
     """,
     "shown as it is, as before the type was shared; spelling it out is a change of its own": """
-        ProviderStatus.detail ProviderStatus.headline ProviderStatus.name ProviderStatus.version UnusedHome.holds
+        HandoffOption.label HandoffOption.reason HandoffProject.title HostProject.title
+        ProviderStatus.detail ProviderStatus.headline ProviderStatus.name ProviderStatus.version
+        UnfinishedMove.label UnusedHome.holds
     """,
 }
 

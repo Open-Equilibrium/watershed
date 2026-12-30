@@ -12,7 +12,6 @@ import 'package:liquid/src/controls.dart' show InputCard;
 import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -837,7 +836,7 @@ void main() {
     ) async {
       await show(tester);
       project.projectList = const [
-        BridgeHostProject(root: acmeRoot, title: 'acme-api'),
+        HostProject(root: acmeRoot, title: 'acme-api'),
       ];
       await openSettings(tester, 'Projects');
       await tapShown(tester, inSettings(find.text('Add action')));

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_order.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/device_views.dart';
@@ -52,7 +51,7 @@ PullRequestSummary summaryOf({
 const _problem =
     'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
 const siteRoot = '/work/site';
-const siteGitProject = BridgeHostProject(
+const siteGitProject = HostProject(
   root: siteRoot,
   title: 'site',
   remoteUrl: 'git@gitlab.com:acme/site.git',
@@ -76,7 +75,7 @@ void main() {
     List<String> problems = const [],
     bool repository = true,
     String? provider,
-    List<BridgeHostProject> gitProjects = const [acmeGitLabProject],
+    List<HostProject> gitProjects = const [acmeGitLabProject],
     Map<String, FakeGit> projectGits = const {},
   }) async {
     final git =

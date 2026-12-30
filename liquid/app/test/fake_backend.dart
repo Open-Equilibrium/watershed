@@ -240,12 +240,12 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   final startReviewComments = <BridgeReviewComment>[];
   Object? cloneError;
-  List<BridgeHostProject> projectList = [];
-  List<BridgeHostProject> gitProjectList = [acmeGitProject];
+  List<HostProject> projectList = [];
+  List<HostProject> gitProjectList = [acmeGitProject];
   Object? gitProjectsError;
   final projectSettingsByRoot = <String, BridgeProjectSettings>{};
-  List<BridgeHandoffOption> handoffOptionList = [];
-  List<BridgeUnfinishedMove> unfinishedMoveList = [];
+  List<HandoffOption> handoffOptionList = [];
+  List<UnfinishedMove> unfinishedMoveList = [];
   String hostName = 'Mac mini';
   bool closed = false;
 
@@ -401,23 +401,23 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeHostProject>> hostProjects() async {
+  Future<List<HostProject>> hostProjects() async {
     await hook('hostProjects');
     return projectList;
   }
 
   @override
-  Future<List<BridgeHostProject>> gitProjects() async {
+  Future<List<HostProject>> gitProjects() async {
     await hook('gitProjects');
     if (gitProjectsError case final error?) throw error;
     return gitProjectList;
   }
 
   @override
-  Future<BridgeHostProject> addProject(String root) async {
+  Future<HostProject> addProject(String root) async {
     await hook('addProject');
     calls.add('add project $root');
-    return BridgeHostProject(
+    return HostProject(
       root: root,
       title: root,
       remoteUrl: 'git@github.com:acme/api.git',
@@ -425,11 +425,11 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<BridgeHostProject> cloneProject(String remoteUrl, String path) async {
+  Future<HostProject> cloneProject(String remoteUrl, String path) async {
     await hook('cloneProject');
     calls.add('clone $remoteUrl $path');
     if (cloneError case final error?) throw error;
-    return BridgeHostProject(root: path, title: path, remoteUrl: remoteUrl);
+    return HostProject(root: path, title: path, remoteUrl: remoteUrl);
   }
 
   BridgeGitHubStatus githubStatusValue = const BridgeGitHubStatus(
@@ -1375,7 +1375,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeUnfinishedMove>> unfinishedMoves() async {
+  Future<List<UnfinishedMove>> unfinishedMoves() async {
     await hook('unfinishedMoves');
     return unfinishedMoveList;
   }
@@ -1387,7 +1387,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeHandoffOption>> handoffOptions(
+  Future<List<HandoffOption>> handoffOptions(
     String root,
     String id,
   ) async {
@@ -3270,13 +3270,13 @@ class FakeConfigurationChanges() implements ConfigurationChanges {
   List<BridgeConfigChange> get changes => const [];
 }
 
-const acmeGitProject = BridgeHostProject(
+const acmeGitProject = HostProject(
   root: acmeRoot,
   title: 'acme-api',
   remoteUrl: 'git@github.com:acme/api.git',
 );
 
-const acmeGitLabProject = BridgeHostProject(
+const acmeGitLabProject = HostProject(
   root: acmeRoot,
   title: 'acme-api',
   remoteUrl: 'git@gitlab.com:acme/api.git',

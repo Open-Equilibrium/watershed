@@ -89,7 +89,7 @@ void main() {
       host.agentList = [if (agent) _bot(), ...others];
       host.changeList = changes;
       host.handoffOptionList = [
-        const BridgeHandoffOption(
+        const HandoffOption(
           environmentId: 'env-studio',
           label: 'Studio',
           projectSelectionRequired: false,

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::database::Database;
 use crate::handoff::Handoff;
+use crate::{ShownName, ShownText};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE liquid_move (thread TEXT PRIMARY KEY, handoff TEXT);
@@ -19,9 +20,9 @@ pub struct UnfinishedMove {
     pub environment: String,
     pub label: String,
     pub arrived_as: String,
-    pub agent: Option<String>,
+    pub agent: Option<ShownName>,
     pub limited: bool,
-    pub reason: String,
+    pub reason: ShownText,
     pub trying: bool,
 }
 
