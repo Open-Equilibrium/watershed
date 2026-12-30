@@ -653,37 +653,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn export_markdown(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
+        self.scanning(|w| w.export_of(page, subpages))
+    }
+
+    fn export_of(&mut self, page: &PageId, subpages: bool) -> Result<Export, Error> {
         let reader = Reader {
             by: &Permission::Owner,
             held: true,
         };
-        self.export_for(reader, page, subpages)
-    }
-
-    pub fn export_markdown_as(
-        &mut self,
-        by: &Permission,
-        page: &PageId,
-        subpages: bool,
-    ) -> Result<Export, Error> {
-        self.export_for(by.into(), page, subpages)
-    }
-
-    fn export_for(
-        &mut self,
-        reader: Reader,
-        page: &PageId,
-        subpages: bool,
-    ) -> Result<Export, Error> {
-        self.scanning(|w| w.export_of(reader, page, subpages))
-    }
-
-    fn export_of(
-        &mut self,
-        reader: Reader,
-        page: &PageId,
-        subpages: bool,
-    ) -> Result<Export, Error> {
         let area = self.area_of(page)?;
         let all = self.pages(&area)?;
         let title = match all.iter().find(|entry| &entry.id == page) {
@@ -746,9 +723,7 @@ impl<S: Store> Workspace<S> {
                 items.extend(w.items_for(id, reader, left_out)?);
                 Ok::<_, Error>(items)
             })?;
-            if matches!(reader.by, Permission::Owner) {
-                items.extend(comment::items(&self.comments(id)?));
-            }
+            items.extend(comment::items(&self.comments(id)?));
             for target in linked_pages(&items) {
                 if !exported.contains_key(target)
                     && !places.contains_key(target)
