@@ -51,6 +51,28 @@ void main() {
     expect(tester.widget<TextField>(editor()).controller!.text, 'ab');
   });
 
+  testWidgets('a dead key opens a selected cell with its letter', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'name'));
+    final system = tester.testTextInput;
+    system.updateEditingValue(
+      const TextEditingValue(
+        text: '´',
+        selection: .collapsed(offset: 1),
+        composing: TextRange(start: 0, end: 1),
+      ),
+    );
+    await tester.sendKeyEvent(.keyE);
+    expectNone(editor());
+    system.updateEditingValue(
+      const TextEditingValue(text: 'é', selection: .collapsed(offset: 1)),
+    );
+    await key(tester, .keyT);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'ét');
+  }, variant: TargetPlatformVariant.only(.linux));
+
   testWidgets('Space ticks a checkbox', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r2', 'paid'));

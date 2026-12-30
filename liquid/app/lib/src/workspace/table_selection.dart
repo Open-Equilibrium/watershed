@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../editing/first_letters.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
@@ -77,6 +78,7 @@ class CellSelection({
   final bool Function(BridgeRow row, BridgeField column)? absent,
 }) extends ChangeNotifier {
   this {
+    _letters = FirstLetters(focus: cellsFocus, onText: _opens);
     editFocus.addListener(() {
       if (!editFocus.hasFocus && editing) commit(stay: false);
     });
@@ -116,6 +118,7 @@ class CellSelection({
     debugLabel: 'Table cells',
     onKeyEvent: _cellKey,
   );
+  late final FirstLetters _letters;
 
   final _editorKey = GlobalKey(debugLabel: 'Cell editor');
 
@@ -738,7 +741,7 @@ class CellSelection({
       );
       return .handled;
     }
-    if (!cellsFocus.hasPrimaryFocus) return .ignored;
+    if (!cellsFocus.hasPrimaryFocus || _letters.composing) return .ignored;
     if (rangeKeys?.call(event) case final done?) return done;
     final row = _selectedRow;
     if (row == null || fields().isEmpty) return .ignored;
@@ -806,15 +809,22 @@ class CellSelection({
             keys.isMetaPressed) {
           return .ignored;
         }
-        if (edits || field != null && field.found && field.kind == .checkbox) {
-          _startEdit(typed);
-        } else if (picks) {
-          _startPick(typed);
-        } else {
-          return .ignored;
-        }
+        return _opens(typed) ? .handled : .ignored;
     }
     return .handled;
+  }
+
+  bool _opens(String typed) {
+    final field = target?.$2;
+    if (field == null || editing || picking) return false;
+    if (_edits(field.kind) || field.found && field.kind == .checkbox) {
+      _startEdit(typed);
+    } else if (_picks(field.kind)) {
+      _startPick(typed);
+    } else {
+      return false;
+    }
+    return true;
   }
 
   static bool _printable(String typed) =>
@@ -880,6 +890,7 @@ class CellSelection({
     edit.dispose();
     pickText.dispose();
     editFocus.dispose();
+    _letters.dispose();
     cellsFocus.dispose();
     super.dispose();
   }
