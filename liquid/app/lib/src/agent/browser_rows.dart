@@ -49,7 +49,6 @@ SettingRow _menuSetting(
   SettingText text, {
   required String shown,
   required bool isDefault,
-  required String resetLabel,
   required VoidCallback onReset,
   required List<MenuEntry> Function(ValueChanged<VoidCallback> choose) entries,
   Widget? below,
@@ -57,7 +56,10 @@ SettingRow _menuSetting(
   text,
   reset: isDefault
       ? null
-      : SettingResetIcon(label: resetLabel, onPressed: onReset),
+      : SettingResetIcon(
+          label: 'Reset ${text.title.toLowerCase()} to default',
+          onPressed: onReset,
+        ),
   control: SettingMenu(
     key: Key(text.title),
     title: text.title,
@@ -81,7 +83,6 @@ List<Widget> browserRows(
           ? 'Fill panel'
           : viewport.preset?.label ?? 'Responsive',
       isDefault: viewport == null,
-      resetLabel: 'Reset default browser viewport to default',
       onReset: () => resize(null),
       entries: (choose) => [
         MenuRow(
@@ -125,7 +126,6 @@ List<Widget> browserRows(
       browserZoomText,
       shown: zoomPercent(value.zoom),
       isDefault: value.zoom == 1,
-      resetLabel: 'Reset default browser zoom to default',
       onReset: () => onChanged(value.copyWith(zoom: 1)),
       entries: (choose) => choiceRows(
         [for (final level in browserZoomLevels) (level, zoomPercent(level))],
@@ -137,7 +137,6 @@ List<Widget> browserRows(
       browserAppearanceText,
       shown: value.appearance.label,
       isDefault: value.appearance == .system,
-      resetLabel: 'Reset default browser appearance to default',
       onReset: () => onChanged(value.copyWith(appearance: .system)),
       entries: (choose) => choiceRows(
         [for (final look in BrowserAppearance.values) (look, look.label)],
@@ -149,7 +148,6 @@ List<Widget> browserRows(
       searchEngineText,
       shown: value.search.label,
       isDefault: value.search == .duckduckgo && value.customSearch.isEmpty,
-      resetLabel: 'Reset search engine to default',
       onReset: () =>
           onChanged(value.copyWith(search: .duckduckgo, customSearch: '')),
       entries: (choose) => choiceRows(
