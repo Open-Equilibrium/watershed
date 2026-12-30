@@ -183,6 +183,10 @@ class MainReuseTest(unittest.TestCase):
         case(cache_delta=1)
         for path in (*WORKFLOWS, ".github/workflows/README.md"):
             case(changes={"paths": [path], "selected": NONE | {"tooling": True}})
+        for path in ("liquid/app/hook/build.dart", "liquid/app/macos/Runner/Release.entitlements", "liquid/app/macos/Runner.xcodeproj/project.pbxproj",
+                     "scripts/build-macos-app-worker.sh"):
+            case(NONE | {"macos_liquid": True}, changes={"paths": [path]})
+        case(NONE, changes={"paths": ["liquid/app/macos/RunnerTests/start.sh", "liquid/app/lib/main.dart"]})
         for change in (dict(event="workflow_dispatch"), dict(path="other.yml"), dict(head_sha=BASE), dict(pull_requests=[{"number": 1}]),
                        dict(head_repository={"full_name": "fork/repo"}), dict(repository={"full_name": "other/repo"}),
                        dict(created_at=OLD), dict(status="in_progress")):

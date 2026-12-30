@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 
 const DAY = 24 * 60 * 60 * 1000;
 const CHECKS = /^\.github\/workflows\/|^scripts\/(ci-main|ci-product-scope|gate)\.mjs$/;
+const ONLY_RELEASED = /^liquid\/app\/(hook|macos\/Runner(\.xcodeproj|\/Configs))\/|^liquid\/app\/macos\/Runner\/[^/]+\.(entitlements|plist)$|^scripts\/build-macos-app-worker\.sh$/;
 const shards = (name, total) => Array.from({ length: total }, (_, i) => `${name} (ubuntu-24.04, ${i + 1}/${total})`);
 const GROUPS = {
   tooling: { scopes: ["tooling"], jobs: ["Checks"], caches: ["target-v2-checks-Linux"] },
@@ -114,6 +115,9 @@ export function reuse({ event, paths, selected, rust, native, now = Date.now(), 
       proven.delete("macos_rust");
       console.error(`Running macos_rust in full: ${error.message}`);
     }
+  }
+  if (push && paths.some(path => ONLY_RELEASED.test(path)) && proven.delete("macos_liquid")) {
+    console.error("Running macos_liquid: a pull request does not build the released app");
   }
   const pending = { ...selected };
   try {
