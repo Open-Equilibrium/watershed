@@ -17,6 +17,7 @@ pub(crate) use cli::{
     revoke_pairing_code, sessions, unlink, verified,
 };
 pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
+pub use client::{FIRST_WAIT, in_time};
 pub(crate) use http::{FilePart, Socket};
 pub(crate) use instances::Using;
 pub use left_behind::running_t3;
@@ -29,6 +30,8 @@ pub(crate) use shell::RESOLVED;
 pub(crate) use shell::SHELL;
 
 use serde_json::Value;
+
+pub(crate) const SAFE_INTEGER_MAX: u64 = (1 << 53) - 1;
 
 pub(crate) fn fresh_id(prefix: &str) -> String {
     let mut bytes = [0u8; 12];

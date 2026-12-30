@@ -4,19 +4,25 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../hidden_characters.dart';
 import '../menu.dart';
 import '../rust/api/details.dart';
+import '../rust/api/scheduled_tasks.dart';
+import '../session/agents_state.dart';
+import '../session/arrived_routines.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'arrived_routines.dart';
+import 'restricted_automations.dart';
 import 'session_card_rows.dart';
 
 const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 String scheduleLabel(BridgeSchedule schedule) => switch (schedule.kind) {
   .webhook => 'On webhook',
-  .once => 'Once, ${_onceLabel(schedule.runAt)}',
+  .once => 'Once, ${onceLabel(schedule.runAt)}',
   .interval => _everyLabel(schedule.everyMs ?? 0),
   .fixedTime =>
     '${_daysLabel(schedule.weekdays)} at ${_timeLabel(schedule.timeOfDay)}',
@@ -27,10 +33,51 @@ String _timeLabel(String? time) {
   return at == null ? '$time' : formatClock(at);
 }
 
-String _onceLabel(String? runAt) {
-  final at = DateTime.tryParse(runAt ?? '')?.toLocal();
-  if (at == null) return 'at an unknown time';
-  return '${shortMonth(at)} ${at.day}, ${at.year}, ${formatClock(at)}';
+final _moment = RegExp(
+  r'^\d{4}-\d\d-\d\d[Tt ](?:[01]\d|2[0-3]):[0-5]\d'
+  r'(?::([0-5]\d)(?:\.(\d{1,9}))?)?(?:[Zz]|[+-]\d\d:?\d\d)$',
+);
+
+bool readsMoment(String? runAt) => _read(runAt ?? '') != null;
+
+(DateTime, RegExpMatch)? _read(String runAt) =>
+    switch ((DateTime.tryParse(runAt), _moment.firstMatch(runAt))) {
+      (final at?, final match?) => (at.toUtc(), match),
+      _ => null,
+    };
+
+String onceLabel(String? runAt, [Duration Function(DateTime at)? offsetAt]) {
+  if (runAt == null) return 'at an unknown time';
+  final read = _read(runAt);
+  if (read == null) return escapeHidden(runAt);
+  final (at, match) = read;
+  final offsetOf = offsetAt ?? (at) => at.toLocal().timeZoneOffset;
+  final offset = offsetOf(at);
+  final local = at.add(offset);
+  final second = match[1] ?? '00';
+  final fraction = (match[2] ?? '').replaceFirst(RegExp(r'0+$'), '');
+  final exact = [
+    if (second != '00' || fraction.isNotEmpty) ':$second',
+    if (fraction.isNotEmpty) '.$fraction',
+  ].join();
+  final clock = formatClock(local)
+      .replaceFirstMapped(RegExp(r':\d\d'), (minute) => '${minute[0]}$exact');
+  const day = Duration(days: 1);
+  final repeated =
+      {
+        offsetOf(at.subtract(day)),
+        offsetOf(at.add(day)),
+      }.where((near) => offsetOf(local.subtract(near)) == near).length >
+      1;
+  return '${shortMonth(local)} ${local.day}, ${local.year}, $clock'
+      '${repeated ? ' ${_offsetLabel(offset)}' : ''}';
+}
+
+String _offsetLabel(Duration offset) {
+  final minutes = offset.inMinutes.abs();
+  String two(int part) => '$part'.padLeft(2, '0');
+  return 'UTC${offset.isNegative ? '-' : '+'}'
+      '${two(minutes ~/ 60)}:${two(minutes % 60)}';
 }
 
 String _everyLabel(int ms) => ms % 60000 == 0
@@ -87,34 +134,113 @@ class const AutomationsSection({
   super.key,
   required final SessionState state,
   required final List<BridgeAutomation> tasks,
+  final HostAgent? hosted,
   required final bool divided,
   final VoidCallback? onAdd,
 }) extends StatelessWidget {
+  HostAgent? get _connected => state.thread.answered ? hosted : null;
+
+  HostAgent? get _restricted => switch (hosted) {
+    final hosted? when hosted.restricted => hosted,
+    _ => null,
+  };
+
+  String? get _addRefused => switch (_restricted) {
+    _ when !state.thread.answered =>
+      'Liquid is not connected to ${state.hostNameOf(state.thread.address)}',
+    final hosted? => '${hosted.title} does not have Full Access here.',
+    null => null,
+  };
+
+  Widget? _add(BuildContext context) {
+    if (onAdd == null) return null;
+    final refused = _addRefused;
+    final text = Text(
+      'Add routine…',
+      key: const Key('add-routine'),
+      style: smallStyle(
+        refused == null ? context.ws.accent : context.ws.textDisabled,
+      ),
+    );
+    return refused == null
+        ? InkWell(onTap: onAdd, child: text)
+        : Tooltip(message: refused, child: text);
+  }
+
+  BridgeMissingRoutines? get _missing => switch (hosted) {
+    final hosted? => state.scheduledTasks.missingOf(hosted),
+    null => null,
+  };
+
+  RoutineLimit? _limit(BridgeAutomation task) =>
+      .of(hosted, () => state.scheduledTasks.accessOf(hosted!.host, task));
+
   @override
-  Widget build(BuildContext context) => CardSection(
+  Widget build(BuildContext context) => hosted == null
+      ? _section(context)
+      : ListenableBuilder(
+          listenable: state.scheduledTasks,
+          builder: (context, _) => _section(context),
+        );
+
+  Widget _section(BuildContext context) => CardSection(
     divided: divided,
     children: [
-      CardHeading(
-        title: 'Automations',
-        trailing: onAdd == null
-            ? null
-            : InkWell(
-                key: const Key('add-routine'),
-                onTap: onAdd,
-                child: Text(
-                  'Add routine…',
-                  style: smallStyle(context.ws.accent),
-                ),
-              ),
-      ),
-      for (final task in tasks) _AutomationRow(state: state, task: task),
+      CardHeading(title: 'Automations', trailing: _add(context)),
+      const _Caption('Only routines managed by Liquid'),
+      for (final task in tasks)
+        _AutomationRow(
+          key: ValueKey(task.identity),
+          state: state,
+          task: task,
+          hosted: hosted,
+          limit: _limit(task),
+        ),
+      for (final task in tasks)
+        if (_limit(task)?.captionOf(task) case final caption?)
+          _Caption(caption),
+      if (_missing case final missing?)
+        Semantics(
+          liveRegion: true,
+          child: _Caption(
+            missing.unfinished
+                ? 'Some routines may be missing here. The change to a new '
+                      'thread is not finished.'
+                : 'Some routines may be missing here.',
+          ),
+        ),
+      if (_restricted case final hosted? when tasks.isNotEmpty)
+        _Caption(
+          'Liquid can only show, pause and delete these. ${hosted.title} does '
+          'not have Full Access here.',
+        ),
+      if (state.thread.arrived.value.isNotEmpty ||
+          _connected?.agent.elsewhere != null)
+        PausedRoutines(state: state, hosted: _connected),
     ],
   );
 }
 
+class const _Caption(final String text) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const .fromLTRB(10, 0, WsMetrics.space1, WsMetrics.space1),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: WsMetrics.fsCaption,
+        color: context.ws.textMuted,
+      ),
+    ),
+  );
+}
+
 class const _AutomationRow({
+  super.key,
   required final SessionState state,
   required final BridgeAutomation task,
+  required final HostAgent? hosted,
+  required final RoutineLimit? limit,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -135,6 +261,7 @@ class const _AutomationRow({
           ],
         ),
         Flexible(
+          fit: limit == null ? .loose : .tight,
           child: Column(
             mainAxisSize: .min,
             crossAxisAlignment: .start,
@@ -162,57 +289,66 @@ class const _AutomationRow({
             ],
           ),
         ),
-        if (task.delivery case final delivery?)
-          MenuButton<BridgeDelivery>(
-            icon: delivery == .queue
-                ? LucideIcons.listOrdered
-                : LucideIcons.cornerUpRight,
-            tooltip: 'Delivery',
-            semanticsLabel: 'Delivery of ${task.title}',
-            end: true,
-            onSelected: (next) {
-              if (next != delivery) {
-                unawaited(thread.setAutomationDelivery(task.id, next));
-              }
-            },
-            entries: (choose) => [
-              const MenuHeading('Delivery'),
-              for (final (choice, name, meaning) in deliveryChoices)
-                MenuRow(
-                  label: name,
-                  description: meaning,
-                  wrap: true,
-                  checked: choice == delivery,
-                  onTap: () => choose(choice),
+        if ((hosted, limit) case (final hosted?, final limit?))
+          RestrictedAutomationActions(
+            state: state,
+            hosted: hosted,
+            limit: limit,
+            task: task,
+          )
+        else ...[
+          if (task.delivery case final delivery?)
+            MenuButton<BridgeDelivery>(
+              icon: delivery == .queue
+                  ? LucideIcons.listOrdered
+                  : LucideIcons.cornerUpRight,
+              tooltip: 'Delivery',
+              semanticsLabel: 'Delivery of ${task.title}',
+              end: true,
+              onSelected: (next) {
+                if (next != delivery) {
+                  unawaited(thread.setAutomationDelivery(task, next));
+                }
+              },
+              entries: (choose) => [
+                const MenuHeading('Delivery'),
+                for (final (choice, name, meaning) in deliveryChoices)
+                  MenuRow(
+                    label: name,
+                    description: meaning,
+                    wrap: true,
+                    checked: choice == delivery,
+                    onTap: () => choose(choice),
+                  ),
+              ],
+            ),
+          if (task.schedule.kind != .webhook)
+            LiquidIconButton(
+              icon: LucideIcons.play,
+              tooltip: 'Run now',
+              semanticsLabel: 'Run ${task.title} now',
+              onPressed: running
+                  ? null
+                  : () => unawaited(thread.runAutomation(task)),
+              disabledReason: 'Already running',
+            ),
+          SizedBox(
+            width: 36,
+            height: 24,
+            child: FittedBox(
+              child: Semantics(
+                label: task.enabled
+                    ? 'Pause ${task.title}'
+                    : 'Resume ${task.title}',
+                child: Switch(
+                  value: task.enabled,
+                  onChanged: (on) =>
+                      unawaited(thread.setAutomationEnabled(task, on)),
                 ),
-            ],
-          ),
-        if (task.schedule.kind != .webhook)
-          LiquidIconButton(
-            icon: LucideIcons.play,
-            tooltip: 'Run now',
-            semanticsLabel: 'Run ${task.title} now',
-            onPressed: running
-                ? null
-                : () => unawaited(thread.runAutomation(task.id)),
-            disabledReason: 'Already running',
-          ),
-        SizedBox(
-          width: 36,
-          height: 24,
-          child: FittedBox(
-            child: Semantics(
-              label: task.enabled
-                  ? 'Pause ${task.title}'
-                  : 'Resume ${task.title}',
-              child: Switch(
-                value: task.enabled,
-                onChanged: (on) =>
-                    unawaited(thread.setAutomationEnabled(task.id, on)),
               ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }

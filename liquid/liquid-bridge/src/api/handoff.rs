@@ -122,7 +122,43 @@ impl AgentSession {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAutomationTransferStatus {
+    Pending,
+    Succeeded,
+    Failed,
+    Unconfirmed,
+}
+
 impl AgentHost {
+    pub fn automation_transfer_handoff(&self, thread: String) -> Result<Option<String>, String> {
+        run(self.host.automation_transfer_handoff(&thread))
+    }
+
+    pub fn automation_transfer_job(
+        &self,
+        thread: String,
+        handoff: String,
+    ) -> Result<Option<String>, String> {
+        run(self.host.automation_transfer_job(&thread, &handoff))
+    }
+
+    pub fn automation_transfer_status(
+        &self,
+        thread: String,
+        job: String,
+    ) -> Result<Option<BridgeAutomationTransferStatus>, String> {
+        use meta_harness_core::AutomationTransferStatus as Status;
+        Ok(
+            run(self.host.automation_transfer_status(&thread, &job))?.map(|status| match status {
+                Status::Pending => BridgeAutomationTransferStatus::Pending,
+                Status::Succeeded => BridgeAutomationTransferStatus::Succeeded,
+                Status::Failed => BridgeAutomationTransferStatus::Failed,
+                Status::Unconfirmed => BridgeAutomationTransferStatus::Unconfirmed,
+            }),
+        )
+    }
+
     pub fn unfinished_moves(&self) -> Result<Vec<BridgeUnfinishedMove>, String> {
         run(self.host.unfinished_moves()).map(Mirror::mirror)
     }

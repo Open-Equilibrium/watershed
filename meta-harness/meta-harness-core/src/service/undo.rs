@@ -98,10 +98,10 @@ fn check_database(
         }
     }
     Err(format!(
-        "Cannot verify {} for Meta-Harness with T3 {}. Keep the existing installation. \
-         A database change needs a backup and trial.",
-        path.display(),
-        crate::t3_version()
+        "This version of Meta-Harness, with T3 {}, cannot open {}. Nothing was changed. Keep using \
+         the Meta-Harness you had before; if it is gone, install that version again.",
+        crate::t3_version(),
+        path.display()
     ))
 }
 

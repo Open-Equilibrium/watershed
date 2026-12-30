@@ -390,6 +390,8 @@ impl<S: Store> Workspace<S> {
             "row rm" => self.row_rm(call),
             "row move" => self.row_move(call),
             "proposals" => self.proposals_listed(call),
+            "routine add" => self.routine_add(call),
+            "routines" => self.routines_listed(call),
             "history" => self.history_listed(call),
             "apps" => self.apps_listed(call),
             "app new" => self.app_new(call),

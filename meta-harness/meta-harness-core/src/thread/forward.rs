@@ -1,5 +1,6 @@
 use super::{Thread, decode, editor_ids};
 use crate::api::ThreadCall;
+use crate::host::scheduled_tasks::{self, Allowed};
 use serde_json::{Value, json};
 
 impl Thread {
@@ -53,21 +54,8 @@ impl Thread {
                 thread,
             } => return Ok(json!(self.linked_thread_earlier(environment, thread)?)),
             StopServer { pid, port } => ("preview.stopLocalServer", json!({"pid":pid,"port":port})),
-            SetAutomationEnabled { id, enabled } => (
-                "scheduledTasks.setEnabled",
-                json!({"id":id,"enabled":enabled}),
-            ),
-            SetAutomationDelivery {
-                id: routine,
-                delivery,
-            } => {
-                self.set_delivery(routine, *delivery).await?;
-                return Ok(Value::Null);
-            }
-            RunAutomationNow(id) => {
-                let using = self.using().await?;
-                let run = using.call("scheduledTasks.runNow", json!({"id":id}));
-                return run.await.map(|_| Value::Null);
+            SetAutomationEnabled { .. } | SetAutomationDelivery { .. } => {
+                return self.change_automation(call, &|_| Ok(())).await;
             }
             Editors => {
                 return Ok(json!(editor_ids(
@@ -127,6 +115,29 @@ impl Thread {
             _ => return Err("This thread operation cannot be forwarded.".into()),
         };
         self.client.call(tag, payload).await?;
+        Ok(Value::Null)
+    }
+
+    pub(crate) async fn change_automation(
+        &self,
+        call: &ThreadCall,
+        allowed: Allowed<'_>,
+    ) -> Result<Value, String> {
+        use ThreadCall::{SetAutomationDelivery, SetAutomationEnabled};
+        let (SetAutomationEnabled { id, created_at, .. }
+        | SetAutomationDelivery { id, created_at, .. }) = call
+        else {
+            return Err("This call changes no automation.".into());
+        };
+        let list = self.task_list().await?;
+        let task = scheduled_tasks::created(&list, (id, created_at), &json!(self.id), allowed)?;
+        match call {
+            SetAutomationDelivery { delivery, .. } => self.set_delivery(task, *delivery).await?,
+            SetAutomationEnabled { enabled, .. } => {
+                scheduled_tasks::set_enabled(&self.client, task, *enabled).await?;
+            }
+            _ => {}
+        }
         Ok(Value::Null)
     }
 

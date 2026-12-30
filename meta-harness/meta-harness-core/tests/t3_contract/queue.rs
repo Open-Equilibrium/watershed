@@ -121,3 +121,55 @@ async fn a_message_that_left_the_queue_does_not_stop_the_next_turn_from_being_re
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn queued_assignment_keeps_its_model_across_reconnect_and_manual_selection() {
+    let (_dir, repo, home) = fixture();
+    let mut config = service_config(&home);
+    config.acp_agents[0].args.push("--models".into());
+    config.acp_agents[0]
+        .models
+        .extend(["manual".into(), "assigned".into()]);
+    let (_service, host) = start_with(config, &home).await;
+    let project = host.project(&repo).await.unwrap();
+    let waiting = start("paragraphs 1", Workspace::Checkout, Permissions::FullAccess);
+    let thread = project.start(waiting).await.unwrap();
+    until_running(&thread).await;
+    let mut assignment = model();
+    assignment.model = "assigned".into();
+    let outgoing = Outgoing {
+        model: Some(Box::new(assignment)),
+        ..Default::default()
+    };
+    thread
+        .send_with("append current-model", false, outgoing)
+        .await
+        .unwrap();
+    wait(&thread, |s| s.turns.iter().any(|t| t.queued.is_some())).await;
+    let id = thread.id().to_owned();
+    drop(thread);
+    drop(project);
+    drop(host);
+    let reconnected = remote::Host::connect(&home, "reconnected").await.unwrap();
+    let project = reconnected.project(&repo).await.unwrap();
+    let thread = project.open(&id).await.unwrap();
+    let mut manual = model();
+    manual.model = "manual".into();
+    thread.set_model(&manual).await.unwrap();
+    settle("manual selection", async || {
+        (thread.model().await.unwrap() == Some(manual.clone())).then_some(())
+    })
+    .await;
+    std::fs::write(repo.join(".git/seen-1"), "").unwrap();
+    let result = wait(&thread, |s| {
+        s.turns.get(1).is_some_and(|t| t.ended_ms.is_some())
+    })
+    .await;
+    assert_eq!(
+        std::fs::read_to_string(repo.join("contract.txt"))
+            .unwrap()
+            .trim(),
+        "assigned"
+    );
+    assert_eq!(result.turns[1].status, TurnStatus::Completed);
+}

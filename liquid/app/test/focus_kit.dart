@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
@@ -32,13 +33,31 @@ Future<void> undo(WidgetTester tester) => chord(tester, .metaLeft, .keyZ);
 
 Future<void> tabTo(WidgetTester tester, Finder target) async {
   final inside = find.descendant(of: target, matching: find.byType(Focus));
-  for (var press = 0; press < 40; press++) {
+  for (var press = 0; press < 80; press++) {
     final focus = FocusManager.instance.primaryFocus?.context;
     if (focus != null && inside.evaluate().contains(focus)) return;
     await tester.sendKeyEvent(.tab);
     await tester.pumpAndSettle();
   }
   fail('Tab never reached $target');
+}
+
+Future<void> repeatOn(WidgetTester tester, Finder button) async {
+  for (final key in [
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.space,
+    LogicalKeyboardKey.select,
+    LogicalKeyboardKey.gameButtonA,
+  ]) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(key);
+    await tabTo(tester, button);
+    await tester.sendKeyRepeatEvent(key);
+    await tester.sendKeyUpEvent(key);
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<void> _pass(
@@ -78,12 +97,30 @@ void runIdleTasksDuringAnimations(WidgetTester tester) {
   addTearDown(() => tester.binding.schedulingStrategy = strategy);
 }
 
+Future<void> press(
+  WidgetTester tester,
+  Finder finder, {
+  int buttons = kPrimaryButton,
+}) async {
+  final card = find.ancestor(
+    of: finder,
+    matching: find.byType(FocusableButtons),
+  );
+  if (card.evaluate().isNotEmpty) await tester.pump(answerStands);
+  await tester.tap(finder, buttons: buttons);
+}
+
 Future<void> tap(
   WidgetTester tester,
   Finder finder, {
   int buttons = kPrimaryButton,
 }) async {
-  await tester.tap(finder, buttons: buttons);
+  await press(tester, finder, buttons: buttons);
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapAt(WidgetTester tester, Offset at) async {
+  await tester.tapAt(at);
   await tester.pumpAndSettle();
 }
 

@@ -1,13 +1,14 @@
 use meta_harness_core::{
-    AddedRoutine, Automation, Delivery, FilterTest, ModelChoice, Permissions, RunStatus, Schedule,
-    ScheduleKind, ScheduledTask, Secret, SignatureEdit, TaskDestination, TaskSetup, TaskWorkspace,
-    WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings, WebhookSignature,
+    AddedRoutine, Automation, Delivery, FilterTest, MissingRoutines, ModelChoice, Permissions,
+    RunStatus, Schedule, ScheduleKind, ScheduledTask, ScheduledTasks, Secret, SignatureEdit,
+    TaskDestination, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookRequest,
+    WebhookSettings, WebhookSignature,
 };
 
 use crate::api::agents::BridgeAddedRoutine;
 use crate::api::scheduled_tasks::{
-    BridgeScheduledTask, BridgeSignatureEdit, BridgeTaskEdit, BridgeWebhookRequest,
-    BridgeWebhookSettings, told_if_lost,
+    BridgeMissingRoutines, BridgeScheduledTasks, BridgeSignatureEdit, BridgeTaskEdit,
+    BridgeWebhookRequest, BridgeWebhookSettings, told_if_lost,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::shown::{decode_name, encode_name};
@@ -18,6 +19,7 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
     let task = ScheduledTask {
         automation: Automation {
             id: "t1".into(),
+            created_at: String::new(),
             title: "Night\u{202e}ly".into(),
             schedule: Schedule {
                 kind: ScheduleKind::FixedTime,
@@ -63,7 +65,22 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
             }],
         }),
     };
-    let shown: BridgeScheduledTask = task.clone().mirror();
+    let mut list: BridgeScheduledTasks = ScheduledTasks {
+        tasks: vec![task.clone()],
+        may_miss: vec![MissingRoutines {
+            agent: "agent-1".into(),
+            title: "news\u{202e}bot".into(),
+            unfinished: true,
+        }],
+    }
+    .mirror();
+    let named = BridgeMissingRoutines {
+        agent: "agent-1".into(),
+        title: "news<U+202E>bot".into(),
+        unfinished: true,
+    };
+    assert_eq!(list.may_miss, [named]);
+    let shown = list.tasks.remove(0);
     assert_eq!(shown.automation.title, "Night<U+202E>ly");
     assert_eq!(shown.prompt, "one\ntw<U+200B>o");
     assert_eq!(shown.failure.as_deref(), Some("No<U+202E> model"));

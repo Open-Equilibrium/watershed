@@ -50,6 +50,7 @@ import 'prompt_stash.dart';
 import 'recent_searches.dart';
 import 'reads.dart';
 import 'review_drafts.dart';
+import 'scheduled_tasks.dart';
 import 'sidebar_settings.dart';
 import 'thread_folders.dart';
 import 'thread_undo.dart';
@@ -240,9 +241,12 @@ class SessionState {
       main?.dismissedProblems ?? ValueNotifier(const {});
 
   late final AgentHostSet _agents =
-      main?._agents ?? AgentHostSet(_agentsAnnounced, _rereadThreads);
+      main?._agents ?? AgentHostSet(_agentsAnnounced, _threadsChanged);
 
   late final agents = AgentsState(this);
+
+  late final ScheduledTasks scheduledTasks =
+      main?.scheduledTasks ?? ScheduledTasks(this);
 
   late final threadUndo = ThreadUndo(this);
 

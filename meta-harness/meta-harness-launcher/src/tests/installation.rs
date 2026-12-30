@@ -50,7 +50,7 @@ fn losing_the_selection_does_not_authorize_replacing_an_older_t3() {
     fs::rename(lib.join("t3-0.1.18-any"), lib.join("t3-other-any")).unwrap();
     let before = files(&versions);
     let refused = root.installation().install(&bundle).unwrap_err();
-    assert!(refused.contains("T3"));
+    assert!(refused.contains("Nothing was changed. Keep using the installed version."));
     assert_eq!(files(&versions), before);
     assert_eq!(fs::read(launcher).unwrap(), b"launcher 1.0.0");
     root.install("1.0.0", "").unwrap();

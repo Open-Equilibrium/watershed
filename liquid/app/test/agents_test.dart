@@ -26,20 +26,35 @@ BridgeAgentChange _change(
   BridgeAutomation? routine,
   bool undone = false,
   bool held = false,
+  bool outsideLiquid = false,
+  int? turn = 1,
+  int createdMs = 1000,
+  String thread = 'thread-1',
+  String shownIn = 'thread-1',
+  bool? applies,
+  BridgeAgentChangeOutcome? outcome,
 }) => BridgeAgentChange(
   id: id,
-  thread: 'thread-1',
-  turn: 1,
+  thread: thread,
+  shownIn: shownIn,
+  applies: applies ?? held && !undone && !outsideLiquid,
+  turn: turn,
+  createdMs: createdMs,
   kind: kind,
   before: before,
   after: after,
   routine: routine,
   undone: undone,
+  outcome: outcome,
   held: held,
+  outsideLiquid: outsideLiquid,
 );
 
-final _routine = BridgeAutomation(
+const _born = '2026-01-01T00:00:00.000Z';
+
+BridgeAutomation _routineOf(String createdAt) => BridgeAutomation(
   id: 'task-1',
+  createdAt: createdAt,
   title: 'Morning news',
   schedule: BridgeSchedule(
     kind: .interval,
@@ -49,6 +64,8 @@ final _routine = BridgeAutomation(
   enabled: true,
   lastRun: .never,
 );
+
+final _routine = _routineOf(_born);
 
 final _row = find.byKey(const Key('agent-agent-news-bot'));
 final _agentText = find.byKey(const Key('agent-text'));
@@ -61,17 +78,22 @@ void main() {
     List<BridgeAgent>? agents,
     List<BridgeThreadSummary> threads = const [],
     List<BridgeTranscriptItem> transcript = const [],
+    List<BridgeTurn>? turns,
     List<BridgeAgentChange> changes = const [],
     List<BridgeMention> mentions = const [],
+    List<BridgeAutomation>? automations,
     String? open = 'thread-1',
   }) => showChat(
     tester,
     open: open,
     threads: threads,
     transcript: transcript,
-    turns: [
-      if (transcript.isNotEmpty) turnOf(1, checkpoint: false, startedMs: 1000),
-    ],
+    turns:
+        turns ??
+        [
+          if (transcript.isNotEmpty)
+            turnOf(1, checkpoint: false, startedMs: 1000),
+        ],
     prepare: (host) {
       host
         ..agentList = agents ?? [agentOf('news-bot', thread: 'thread-1')]
@@ -79,7 +101,7 @@ void main() {
         ..mentionList = mentions
         ..instructionsText = '# news-bot\n\nRead the feeds.\n';
       host.session
-        ..automationList = [_routine]
+        ..automationList = automations ?? [_routine]
         ..sessionTitle = 'Session';
     },
   );
@@ -145,7 +167,14 @@ void main() {
       tester.getTopLeft(find.text('Agents')).dy,
       lessThan(tester.getTopLeft(find.text('Threads')).dy),
     );
-    expectOne(find.textContaining('next '));
+    const tip = 'Next task created in Liquid. Others may run sooner.';
+    expectOne(find.text('Liquid 12:00'));
+    expectOne(find.byTooltip(tip));
+    expect(tester.getSemantics(find.byTooltip(tip)), isSemantics(tooltip: tip));
+    Focus.of(tester.element(find.text('Liquid 12:00'))).requestFocus();
+    await tester.pumpAndSettle();
+    expectOne(find.text(tip));
+    expectNone(find.textContaining('next '));
     expectNone(find.text('news-bot earlier'));
     expectOne(find.text('Fix the move dialog'));
     await tap(tester, find.text('news-bot'));
@@ -201,10 +230,10 @@ void main() {
         ),
       ],
     );
-    chat.host.scheduledTaskList = [
+    chat.host.taskNews.add([
       scheduledTaskOf('other', 'Digest'),
       scheduledTaskOf('task-1', 'Morning news'),
-    ];
+    ]);
     expectOne(find.text('Open automation'));
     await chat.hover(find.text('Look for releases.'));
     await tap(tester, find.text('Open automation'));
@@ -270,6 +299,13 @@ void main() {
     await rightClick(tester, _row);
     await tap(tester, find.text('Remove agent…'));
     expectOne(find.text('Remove agent “news-bot”?'));
+    expectOne(
+      find.text(
+        'Only its scheduled tasks managed by Liquid end. Tasks created '
+        'directly in T3 Code may continue. Its memory folder stays on the '
+        'agent host, and its threads stay in the list of threads.',
+      ),
+    );
     expect(chat.host.calls, isNot(contains('agent remove agent-news-bot')));
     await tap(tester, find.text('Remove agent'));
     expect(chat.host.calls, contains('agent remove agent-news-bot'));
@@ -390,7 +426,14 @@ void main() {
           after: '# a\n\nTwice.\n',
           held: true,
         ),
-        _change(6, added, routine: _routine, held: true, undone: true),
+        _change(
+          6,
+          added,
+          routine: _routine,
+          held: true,
+          undone: true,
+          outcome: .discarded,
+        ),
       ],
     );
     for (final text in [
@@ -409,7 +452,7 @@ void main() {
     expectNone(action(1, 'Undo'));
     expectNone(action(6, 'Run now'));
     await tap(tester, action(3, 'Run now'));
-    expect(chat.actions, contains('run automation task-1'));
+    expect(chat.actions, contains('run automation task-1 $_born'));
     for (final (id, name, call) in [
       (3, 'Undo', 'agent undo agent-news-bot 3'),
       (5, 'Apply', 'agent apply agent-news-bot 5'),
@@ -419,6 +462,312 @@ void main() {
       expect(chat.host.calls, contains(call));
     }
   });
+
+  testWidgets('an old card never runs a later task with the same ID, nor one '
+      'of another thread', (tester) async {
+    const later = '2026-02-02T00:00:00.000Z';
+    final chat = await show(
+      tester,
+      transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+      changes: [
+        _change(1, .routineAdded, routine: _routine),
+        _change(2, .routineAdded, routine: _routineOf(later)),
+        _change(
+          3,
+          .routineAdded,
+          thread: 'thread-0',
+          routine: _routineOf(later),
+        ),
+      ],
+      automations: [_routineOf(later)],
+    );
+    expectNone(find.byKey(const Key('change-1-Run now')));
+    expectOne(find.byKey(const Key('change-1-Undo')));
+    expectNone(find.byKey(const Key('change-3-Run now')));
+    await tap(tester, find.byKey(const Key('change-2-Run now')));
+    expect(chat.actions, ['run automation task-1 $later']);
+  });
+
+  testWidgets('a held change of an earlier thread waits in the thread it is '
+      'shown in, whatever its turn', (tester) async {
+    BridgeAgentChange held(int id, String shownIn, int turn) => _change(
+      id,
+      .instructions,
+      thread: 'thread-0',
+      shownIn: shownIn,
+      turn: turn,
+      before: '# a\n',
+      after: '# a\n\nTwice.\n',
+      held: true,
+    );
+    final chat = await show(
+      tester,
+      transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+      changes: [
+        held(1, 'thread-1', 1),
+        held(7, 'thread-1', 7),
+        held(8, 'thread-0', 1),
+        _change(
+          9,
+          .instructions,
+          shownIn: 'thread-2',
+          before: '# a\n',
+          after: '# b\n',
+          held: true,
+        ),
+      ],
+    );
+    expect(
+      find.text('Waiting for you · Instructions saved · 3 lines'),
+      findsNWidgets(2),
+    );
+    expectNone(find.byKey(const Key('change-8-Apply')));
+    expectNone(find.byKey(const Key('change-9-Apply')));
+    for (final id in [1, 7]) {
+      await tap(tester, find.byKey(Key('change-$id-Apply')));
+      expect(chat.host.calls, contains('agent apply agent-news-bot $id'));
+    }
+  });
+
+  testWidgets('a held change that can no longer be applied is only discarded', (
+    tester,
+  ) async {
+    final chat = await show(
+      tester,
+      transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+      changes: [
+        _change(
+          1,
+          .instructions,
+          before: '# a\n',
+          after: '# b\n',
+          held: true,
+          applies: false,
+        ),
+      ],
+    );
+    expectOne(find.text('Waiting for you · Instructions saved · 1 lines'));
+    expectNone(find.text('Apply'));
+    expectNone(find.text('Dismiss'));
+    expectNone(find.text('Cannot be applied without Full Access.'));
+    await tap(tester, find.byKey(const Key('change-1-Discard')));
+    expect(chat.host.calls, contains('agent undo agent-news-bot 1'));
+  });
+
+  testWidgets(
+    'Undo is offered for a rewritten routine only when it is known to '
+    'have Full Access',
+    (tester) async {
+      const auto = '{"runtimeMode":"auto"}';
+      final cases = <(BridgeAgentChangeKind, String?, String?, bool)>[
+        (.routineChanged, auto, '{"runtimeMode":"full-access"}', true),
+        (.routineChanged, '{"runtimeMode":"full-access"}', auto, false),
+        (.routineChanged, null, '{"title":"News"}', false),
+        (.routineChanged, null, '{"runtimeMode":7}', false),
+        (.routineChanged, null, '["full-access"]', false),
+        (.routineChanged, null, 'not readable', false),
+        (.routineChanged, null, null, false),
+        (.routineAdded, null, auto, true),
+        (.routineRemoved, auto, null, true),
+        (.instructions, null, 'Read.', true),
+      ];
+      await show(
+        tester,
+        transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+        changes: [
+          for (final (id, (kind, before, after, _)) in cases.indexed)
+            _change(id, kind, before: before, after: after, routine: _routine),
+        ],
+      );
+      expect(tester.takeException(), isNull);
+      for (final (id, (_, _, _, offered)) in cases.indexed) {
+        expect(
+          find.byKey(Key('change-$id-Undo')).evaluate(),
+          hasLength(offered ? 1 : 0),
+          reason: 'change $id',
+        );
+      }
+    },
+  );
+
+  testWidgets('without Full Access a held change is only discarded, and an '
+      'effective one offers neither Undo nor Run now', (tester) async {
+    final chat = await show(
+      tester,
+      agents: [agentOf('news-bot', thread: 'thread-1', permissions: .auto)],
+      transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+      changes: [
+        _change(1, .routineAdded, routine: _routine, held: true),
+        _change(2, .routineAdded, routine: _routine),
+        _change(3, .routineChanged, held: true, outsideLiquid: true),
+      ],
+    );
+    expectOne(find.text('Cannot be applied without Full Access.'));
+    for (final (id, label) in [
+      (1, 'Apply'),
+      (1, 'Dismiss'),
+      (2, 'Undo'),
+      (2, 'Run now'),
+      (3, 'Discard'),
+    ]) {
+      expectNone(find.byKey(Key('change-$id-$label')));
+    }
+    expectOne(find.byKey(const Key('change-3-Dismiss')));
+    chat.host.changeList = [
+      _change(
+        1,
+        .routineAdded,
+        routine: _routine,
+        held: true,
+        undone: true,
+        outcome: .discarded,
+      ),
+    ];
+    await tap(tester, find.byKey(const Key('change-1-Discard')));
+    expect(chat.host.calls.where((call) => call.startsWith('agent')), [
+      'agent undo agent-news-bot 1',
+    ]);
+    expectOne(find.text('Discarded'));
+    expectNone(find.text('Cannot be applied without Full Access.'));
+  });
+
+  testWidgets('a scheduled task outside Liquid changes without details, and '
+      'only a held change can be dismissed', (tester) async {
+    const text = 'Change detected for a scheduled task managed outside Liquid';
+    BridgeAgentChange notice(
+      int id, {
+      bool held = false,
+      bool undone = false,
+    }) => _change(
+      id,
+      .routineChanged,
+      held: held,
+      undone: undone,
+      outcome: undone ? .dismissed : null,
+      outsideLiquid: true,
+    );
+    final dismiss = find.byKey(const Key('change-2-Dismiss'));
+    final chat = await show(
+      tester,
+      transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+      changes: [notice(1), notice(2, held: true)],
+    );
+    expect(find.text(text), findsNWidgets(2));
+    expect(
+      tester.getSemantics(find.text(text).first),
+      isSemantics(isLiveRegion: true),
+    );
+    expectOne(find.text('Held'));
+    for (final label in ['Undo', 'Apply', 'Run now', 'Discard']) {
+      expectNone(find.text(label));
+    }
+
+    chat.host.failures['agentUndo'] = 'The connection closed.';
+    await tap(tester, dismiss);
+    expect(chat.state.notice.value!.text, contains('The connection closed.'));
+    expectOne(find.text('Held'));
+
+    chat.host.changeList = [notice(1), notice(2, held: true, undone: true)];
+    Focus.of(tester.element(find.text('Dismiss'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expect(
+      chat.host.calls.where((call) => call == 'agent undo agent-news-bot 2'),
+      hasLength(1),
+    );
+    expectNone(dismiss);
+    expectNone(find.text('Held'));
+    expectOne(find.text('Dismissed'));
+    expect(
+      Focus.of(tester.element(find.text('Dismissed'))).hasPrimaryFocus,
+      isTrue,
+    );
+  });
+
+  testWidgets('a notice of a task outside Liquid offers it for review, and '
+      'only the person’s choice takes it over', (tester) async {
+    final chat = await show(
+      tester,
+      transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+      changes: [_change(1, .routineChanged, outsideLiquid: true)],
+    );
+    final review = find.byKey(const Key('change-1-Review'));
+    await tap(tester, review);
+    expectNone(find.byType(ActionDialog));
+    expect(
+      chat.state.notice.value!.text,
+      'This thread has no scheduled task outside Liquid now.',
+    );
+
+    chat.host.outsideList = [
+      BridgeArrivedRoutine(
+        routine: _routine,
+        prompt: 'Read the feeds.',
+        permissions: .fullAccess,
+        came: false,
+        starts: false,
+        proposed: false,
+        version: 'v1',
+      ),
+    ];
+    Iterable<String> taken() =>
+        chat.host.calls.where((call) => call.startsWith('take over'));
+    await tap(tester, review);
+    expectOne(find.text('Manage scheduled tasks from outside Liquid?'));
+    expectOne(find.textContaining('Liquid has no record of creating them'));
+    expectNone(find.textContaining('came with'));
+    await tap(tester, find.text('Cancel'));
+    expect(taken(), isEmpty);
+
+    await tap(tester, review);
+    await tap(tester, find.byKey(Key('arrived-${_routine.id}')));
+    await tap(tester, find.text('Manage 1 routine'));
+    expect(taken(), [
+      'take over agent-news-bot '
+          '${_routine.id}|${_routine.createdAt}|v1',
+    ]);
+    expectNone(find.byType(ActionDialog));
+  });
+
+  for (final outside in [false, true]) {
+    for (final (outcome, says) in const [
+      (BridgeAgentChangeOutcome.dismissed, 'Dismissed'),
+      (BridgeAgentChangeOutcome.discarded, 'Discarded'),
+      (null, 'No longer waiting'),
+    ]) {
+      testWidgets('a closed review of a task ${outside ? 'outside' : 'in'} '
+          'Liquid with the choice ${outcome?.name} says “$says”', (
+        tester,
+      ) async {
+        await show(
+          tester,
+          transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
+          changes: [
+            _change(
+              1,
+              .routineChanged,
+              routine: outside ? null : _routine,
+              held: true,
+              undone: true,
+              outsideLiquid: outside,
+              outcome: outcome,
+            ),
+          ],
+        );
+        expectOne(find.text(says));
+        for (final other in [
+          'Dismissed',
+          'Discarded',
+          'No longer waiting',
+          'Undone',
+          'Held',
+        ]) {
+          if (other != says) expectNone(find.text(other));
+        }
+      });
+    }
+  }
 
   testWidgets('a message starting with an agent goes to that agent, by its '
       'slug, and its answer shows under the agent’s current title', (
@@ -488,5 +837,41 @@ void main() {
     await chat.open('thread-4');
     expectNone(find.byType(MentionMenu));
     expect(chat.draft.text, isEmpty);
+  });
+
+  testWidgets('a change outside any turn is told when it happened, apart from '
+      'the changes of the turns', (tester) async {
+    final turns = [
+      for (final (number, started) in [(1, 1000), (2, 3000)])
+        turnOf(number, checkpoint: false, startedMs: started),
+    ];
+    BridgeAgentChange between(int id, int createdMs) => _change(
+      id,
+      .routineRemoved,
+      outsideLiquid: true,
+      turn: null,
+      createdMs: createdMs,
+    );
+    await show(
+      tester,
+      transcript: [
+        for (final number in [1, 2]) ...[
+          userMessage(number, 'Ask $number'),
+          reply(number, 'Answer $number'),
+        ],
+      ],
+      turns: turns,
+      changes: [between(1, 500), between(2, 2000), between(3, 4000)],
+    );
+    double top(Finder found) => tester.getTopLeft(found).dy;
+    final next = top(find.text('Ask 2'));
+    for (final (id, before) in [(1, true), (2, true), (3, false)]) {
+      final line = find.byKey(ValueKey(id));
+      expectOne(line);
+      expect(top(line) < next, before);
+      expectNone(
+        find.descendant(of: find.byType(AgentTurnLines), matching: line),
+      );
+    }
   });
 }

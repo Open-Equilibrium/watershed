@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/turn_rows.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/settings_page.dart';
 
@@ -78,6 +79,10 @@ void main() {
     expectOne(find.text('rm -rf build'));
     await tap(tester, find.byTooltip('Runs outside the project'));
     expect(chat.actions, ['respond a1 accept']);
+
+    chat = await showRunning(tester, requests: [approvalOf('a1')]);
+    await repeatOn(tester, find.widgetWithText(PrimaryButton, 'Approve'));
+    expect(chat.actions, isEmpty);
 
     for (final (labels, answer) in [
       (['Decline'], 'decline'),

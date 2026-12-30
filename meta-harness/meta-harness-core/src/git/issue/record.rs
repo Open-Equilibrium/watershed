@@ -6,7 +6,7 @@ use super::{
 };
 use crate::git::project::projects_of;
 use crate::git::reaction::reactions_of;
-use crate::git::read::{count, cursors, list, names, number, optional, problem_of, shown, text};
+use crate::git::read::{count, cursors, list, names, optional, problem_of, shown, text};
 use crate::host::each;
 
 impl IssueScope {
@@ -86,6 +86,24 @@ impl IssueComment {
     }
 }
 
+impl IssueLinkedPullRequest {
+    fn of(pull: &Value) -> Option<Self> {
+        let number = pull["number"].as_u64()?;
+        if !(1..=crate::t3::SAFE_INTEGER_MAX).contains(&number) {
+            return None;
+        }
+        Some(Self {
+            repository: shown(&pull["repository"]),
+            number,
+            title: shown(&pull["title"]),
+            url: text(&pull["url"]),
+            state: text(&pull["state"]),
+            draft: pull["isDraft"] == true,
+            closes: pull["closesIssue"] == true,
+        })
+    }
+}
+
 impl IssueDetail {
     pub(super) fn of(issue: &Value, reference: &IssueRef) -> Self {
         let mut summary = IssueSummary::of(issue);
@@ -112,17 +130,9 @@ impl IssueDetail {
                 detail: optional(&event["detail"]),
                 reference_url: optional(&event["reference"]["url"]),
             }),
-            linked: list(&issue["linkedPullRequests"], |pull| {
-                IssueLinkedPullRequest {
-                    repository: shown(&pull["repository"]),
-                    number: number(&pull["number"]),
-                    title: shown(&pull["title"]),
-                    url: text(&pull["url"]),
-                    state: text(&pull["state"]),
-                    draft: pull["isDraft"] == true,
-                    closes: pull["closesIssue"] == true,
-                }
-            }),
+            linked: each(&issue["linkedPullRequests"])
+                .filter_map(IssueLinkedPullRequest::of)
+                .collect(),
             states: names(&issue["states"], "name"),
             can: IssueAbilities::of(issue),
         }

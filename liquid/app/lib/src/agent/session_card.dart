@@ -101,6 +101,7 @@ class _SessionCardState() extends State<SessionCard> {
                     widget.state.thread.repositories,
                     widget.state.thread.projectScripts,
                     widget.state.thread.automations,
+                    widget.state.thread.arrived,
                     widget.state.agents.open,
                     widget.state.thread.tools,
                     widget.state.thread.model,
@@ -154,6 +155,7 @@ class _SessionCardState() extends State<SessionCard> {
         ? state.thread.automations.value
         : const <BridgeAutomation>[];
     final agent = state.agents.composing.value ? null : state.agents.open.value;
+    final arrived = showAutomations ? state.thread.arrived.value.length : 0;
     final instructions = state.thread.tools.instructions.isNotEmpty;
     final lineage = state.thread.lineage.value;
     final hasLineage =
@@ -190,7 +192,9 @@ class _SessionCardState() extends State<SessionCard> {
       servers.length,
       showAutomations,
       automations.length,
+      arrived,
       agent != null,
+      agent?.restricted,
       state.thread.tools.instructions.length,
       hasLineage,
       hasSideChats,
@@ -222,6 +226,7 @@ class _SessionCardState() extends State<SessionCard> {
         scripts.isNotEmpty ||
         servers.isNotEmpty ||
         automations.isNotEmpty ||
+        arrived > 0 ||
         agent != null ||
         instructions ||
         hasLineage ||
@@ -293,10 +298,13 @@ class _SessionCardState() extends State<SessionCard> {
           divided: divided,
           openerOf: widget.sourceOpener,
         ),
-      if (full && showAutomations && (automations.isNotEmpty || agent != null))
+      if (full &&
+          showAutomations &&
+          (automations.isNotEmpty || arrived > 0 || agent != null))
         'automations': (divided) => AutomationsSection(
           state: state,
           tasks: automations,
+          hosted: agent,
           divided: divided,
           onAdd: agent == null || state.agents.earlier
               ? null

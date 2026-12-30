@@ -204,7 +204,12 @@ pub(crate) fn upgrade(
 
 pub(crate) async fn assert_version_checked(url: &str, token: &str) {
     use tokio_tungstenite::tungstenite::{Error, http::StatusCode};
-    let cases: [&[(&str, &str)]; 2] = [&[], &[("meta-harness-api", "1")]];
+    let previous = (meta_harness_core::api::API_VERSION - 1).to_string();
+    let cases: [&[(&str, &str)]; 3] = [
+        &[],
+        &[("meta-harness-api", "1")],
+        &[("meta-harness-api", &previous)],
+    ];
     for headers in cases {
         let refused = match tokio_tungstenite::connect_async(upgrade(url, token, headers)).await {
             Err(Error::Http(response)) => response,
@@ -443,4 +448,21 @@ pub(crate) async fn t3_calls(
 pub(crate) async fn t3_tasks(home: &Path) -> Vec<serde_json::Value> {
     let list = t3_call(home, "scheduledTasks.subscribe", json!({})).await;
     list["tasks"].as_array().unwrap().clone()
+}
+
+pub(crate) async fn stamp_of(host: &remote::Host, id: &str) -> String {
+    let listed = host.watch_scheduled_tasks().await.unwrap().current().tasks;
+    let live = listed.into_iter().find(|task| task.automation.id == id);
+    live.map_or("2026-01-01T00:00:00.000Z".into(), |task| {
+        task.automation.created_at
+    })
+}
+
+pub(crate) async fn run_live(thread: &remote::Thread, id: &str) -> Result<(), String> {
+    let listed = thread.automations().await?.current();
+    let live = listed.into_iter().find(|routine| routine.id == id);
+    let created = live.map_or("2026-01-01T00:00:00.000Z".into(), |routine| {
+        routine.created_at
+    });
+    thread.run_automation_now(id, &created).await
 }

@@ -216,6 +216,14 @@ extension SessionActions on SessionState {
       for (final address in {for (final listed in threads) listed.address})
         onHost(address, threads.where((listed) => listed.address == address)),
     ]);
+    return tellFailed(threads, what, failures);
+  }
+
+  List<HostThread> tellFailed(
+    List<HostThread> threads,
+    String what,
+    Map<HostThread, Object> failures,
+  ) {
     final failed = threads.where(failures.containsKey).toList();
     if (failed.isNotEmpty) {
       final named = [
@@ -408,6 +416,12 @@ extension SessionActions on SessionState {
 
   HostThread? listedThread(String? id, HostBackend? host) => recent.value
       .where((listed) => listed.thread.id == id && identical(listed.host, host))
+      .firstOrNull;
+
+  HostThread? threadIn(String environment, String id) => recent.value
+      .where(
+        (listed) => listed.thread.id == id && listed.environment == environment,
+      )
       .firstOrNull;
 
   Future<bool> act(Future<void> Function() action, String what) async =>
@@ -1110,19 +1124,37 @@ extension ThreadActions on ThreadSession {
   Future<void> stopServer(int pid, int port) =>
       _state.act(() => _open.stopServer(pid, port), 'stop server');
 
-  Future<void> setAutomationEnabled(String id, bool enabled) => _state.act(
-    () => _open.setAutomationEnabled(id, enabled: enabled),
-    'update automation',
-  );
+  Future<void> _changeAutomation(
+    BridgeAutomation task,
+    Future<void> Function() change,
+    String what,
+  ) => _state.scheduledTasks.change(host, task, change, what);
 
-  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
-      _state.act(
-        () => _open.setAutomationDelivery(id, delivery),
-        'change the delivery',
+  Future<void> setAutomationEnabled(BridgeAutomation task, bool enabled) =>
+      _changeAutomation(
+        task,
+        () => _open.setAutomationEnabled(
+          task.id,
+          task.createdAt,
+          enabled: enabled,
+        ),
+        'update automation',
       );
 
-  Future<void> runAutomation(String id) =>
-      _state.act(() => _open.runAutomationNow(id), 'run automation');
+  Future<void> setAutomationDelivery(
+    BridgeAutomation task,
+    BridgeDelivery delivery,
+  ) => _changeAutomation(
+    task,
+    () => _open.setAutomationDelivery(task.id, task.createdAt, delivery),
+    'change the delivery',
+  );
+
+  Future<void> runAutomation(BridgeAutomation task) => _changeAutomation(
+    task,
+    () => _open.runAutomationNow(task.id, task.createdAt),
+    'run automation',
+  );
 
   Future<void> mergeBack() async {
     final target = lineage.value?.rows

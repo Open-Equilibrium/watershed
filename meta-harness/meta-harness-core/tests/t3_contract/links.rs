@@ -351,13 +351,15 @@ async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
     assert_eq!(link_sessions(&home_b, ["Laptop"]), [1]);
 
     service.stop().await;
-    rusqlite::Connection::open(home_b.join("meta-harness.sqlite"))
+    let updated = rusqlite::Connection::open(home_b.join("meta-harness.sqlite"))
         .unwrap()
-        .execute_batch(
-            "UPDATE host_label SET requested = 'Laptop', label = 'Laptop'
-             WHERE client = 'beta-host';",
+        .execute(
+            "UPDATE host_label SET migrated_from = 'Laptop'
+             WHERE client = 'beta-host' AND label = 'Laptop 2'",
+            [],
         )
         .unwrap();
+    assert_eq!(updated, 1);
     let (_service, b) = start_service(&home_b).await;
     b.revoke_client("beta-host").await.unwrap();
 

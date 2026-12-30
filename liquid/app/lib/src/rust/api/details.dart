@@ -11,6 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 class BridgeAutomation {
   final String id;
+  final String createdAt;
   final String title;
   final BridgeSchedule schedule;
   final bool enabled;
@@ -21,6 +22,7 @@ class BridgeAutomation {
 
   const BridgeAutomation({
     required this.id,
+    required this.createdAt,
     required this.title,
     required this.schedule,
     required this.enabled,
@@ -33,6 +35,7 @@ class BridgeAutomation {
   @override
   int get hashCode =>
       id.hashCode ^
+      createdAt.hashCode ^
       title.hashCode ^
       schedule.hashCode ^
       enabled.hashCode ^
@@ -47,6 +50,7 @@ class BridgeAutomation {
       other is BridgeAutomation &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          createdAt == other.createdAt &&
           title == other.title &&
           schedule == other.schedule &&
           enabled == other.enabled &&

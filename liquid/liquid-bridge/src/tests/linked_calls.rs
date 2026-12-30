@@ -788,6 +788,27 @@ fn a_linked_thread_hears_of_its_own_proposal_and_raises_no_request() {
 }
 
 #[test]
+fn a_linked_thread_asks_for_a_routine_only_while_its_host_lists_it() {
+    let desk = Desk::new("linked-routine");
+    let pair = Pairing::new(&desk.tokens, "wss://a", "a routine token");
+    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
+    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    desk.started(0, pair.link(), "t1");
+    let ask = |claimed: &str| {
+        let mut liq = pair.fake.call("t1").unwrap();
+        let news = json!({"title": "News", "text": "Read.", "every": "60"});
+        liq.say(&json!({"thread": claimed, "command": "routine add", "args": news}));
+        liq.answer()
+    };
+    assert_eq!(ask("t1").unwrap_err().code, "busy");
+    pair.lists(&["t1"]);
+    assert_eq!(ask("t2").unwrap()["state"], "waiting");
+    let waiting = desk.open().routine_requests().unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!((&*waiting[0].host, &*waiting[0].thread), (IDS[0], "t1"));
+}
+
+#[test]
 fn a_call_ends_with_its_thread_its_listener_and_its_workspace() {
     let mut desk = Desk::new("calls-end");
     let pair = Pairing::new(&desk.tokens, "wss://a", "a token");

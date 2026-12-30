@@ -205,8 +205,7 @@ impl Host {
     }
 
     pub(crate) async fn scheduled_tasks(&self) -> Result<Value, String> {
-        let list = self.client.first("scheduledTasks.subscribe").await?;
-        list.ok_or_else(|| "T3 sent no routines".to_owned())
+        crate::thread::details::checked_task_list(&self.client).await
     }
 
     pub(crate) async fn peer_url(&self) -> Result<String, String> {
@@ -629,6 +628,7 @@ pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary
             .collect(),
         provider,
         reaches_lost: false,
+        agent: None,
     }
 }
 
@@ -676,11 +676,12 @@ pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, Str
 }
 
 pub(crate) async fn thread_known(client: &Client, id: &str) -> Result<bool, String> {
-    let input = json!({"threadIds": [id]});
-    let known = client
-        .call("orchestration.getThreadLinkMetadata", input)
-        .await?;
-    Ok(known.get(id).is_some())
+    Ok(link_metadata(client, &[id]).await?.get(id).is_some())
+}
+
+async fn link_metadata(client: &Client, ids: &[&str]) -> Result<Value, String> {
+    let input = json!({"threadIds": ids});
+    crate::in_time(client.call("orchestration.getThreadLinkMetadata", input)).await
 }
 
 pub(crate) async fn delete_without_project(client: &Client, id: &str) -> Result<(), String> {
@@ -699,10 +700,7 @@ pub(crate) async fn existing_threads(
     if ids.is_empty() {
         return Ok(HashSet::new());
     }
-    let input = json!({"threadIds": ids});
-    let found = client
-        .call("orchestration.getThreadLinkMetadata", input)
-        .await?;
+    let found = link_metadata(client, ids).await?;
     let found = ids.iter().filter_map(|id| Some((*id, found.get(*id)?)));
     let found: Vec<_> = found.collect();
     if found.is_empty() {
@@ -790,6 +788,13 @@ pub(crate) async fn fresh_shell(client: &Client) -> Result<Arc<Value>, String> {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadAgent {
+    pub id: String,
+    pub title: String,
+    pub current: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ThreadSummary {
     pub id: String,
     pub title: String,
@@ -811,6 +816,7 @@ pub struct ThreadSummary {
     pub earlier_providers: Vec<String>,
     #[serde(default)]
     pub reaches_lost: bool,
+    pub agent: Option<ThreadAgent>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -898,6 +904,15 @@ pub enum Permissions {
 }
 
 impl Permissions {
+    pub(crate) fn check_existing(self, held: Option<Self>) -> Result<(), String> {
+        if self == Self::FullAccess && held != Some(self) {
+            return Err(
+                "The host operator must confirm Full Access for this thread in T3 Code.".into(),
+            );
+        }
+        Ok(())
+    }
+
     pub fn from_mode(mode: &str) -> Option<Self> {
         [
             Self::Supervised,
@@ -1059,9 +1074,12 @@ impl Project {
         };
         let (title, start) = (&launch.title, &launch.start);
         if let Some(left) = left {
+            start.permissions.check_existing(left.permissions())?;
             left.set_title(title).await?;
             left.select(using, &start.model).await?;
-            left.set_permissions(start.permissions).await?;
+            if start.permissions != Permissions::FullAccess {
+                left.set_permissions(start.permissions).await?;
+            }
         }
         if !launch.created {
             return Ok(launch);
@@ -1124,6 +1142,11 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
+        if (existing || created) && start.permissions == Permissions::FullAccess {
+            start
+                .permissions
+                .check_existing(self.open(thread).await?.permissions())?;
+        }
         using
             .command(
                 "orchestration.launchThread",
@@ -1407,6 +1430,20 @@ fn initial_message(start: &StartThread, text: &str, context: Option<Value>) -> V
         message["context"] = context;
     }
     message
+}
+
+#[cfg(test)]
+impl Host {
+    pub(crate) fn scripted(client: Client, binary: crate::t3::Verified) -> Self {
+        Self {
+            server: tokio::sync::Mutex::new(Server::stopped(binary)),
+            client,
+            origin: String::new(),
+            settings_edits: Default::default(),
+            provider_edits: Default::default(),
+            sign_ins: Arc::default(),
+        }
+    }
 }
 
 #[cfg(test)]

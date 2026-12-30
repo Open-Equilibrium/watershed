@@ -142,11 +142,15 @@ void main() {
           id: 5,
           kind: .instructions,
           thread: 'thread-1',
+          shownIn: 'thread-1',
+          applies: true,
           turn: 1,
           before: '# a\n',
           after: '# b\n',
           held: true,
           undone: false,
+          outsideLiquid: false,
+          createdMs: 1000,
         ),
       ];
     done(host, place);
@@ -319,11 +323,16 @@ void main() {
       'agent apply agent-news-bot 5',
       find.byKey(const Key('change-5-Apply')),
     ),
-    _Action('Run now', working, 'run automation a1', find.byTooltip('Run now')),
+    _Action(
+      'Run now',
+      working,
+      'run automation a1 a1 was made',
+      find.byTooltip('Run now'),
+    ),
     _Action(
       'a paused task',
       working,
-      'automation a1 enabled=false',
+      'automation a1 a1 was made enabled=false',
       find.byType(Switch),
     ),
     _Action(

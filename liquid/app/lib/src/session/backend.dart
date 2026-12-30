@@ -23,6 +23,7 @@ import '../rust/api/hosts.dart';
 import '../rust/api/project_settings.dart';
 import '../rust/api/provider_setup.dart';
 import '../rust/api/replica.dart';
+import '../rust/api/routine_requests.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
@@ -34,6 +35,8 @@ import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import 'live.dart';
 import 'project_handles.dart';
+
+var _lastReading = 0;
 
 const defaultSet = BridgeSetChoice(kind: .defaultSet);
 const noSet = BridgeSetChoice(kind: .noSet);
@@ -72,6 +75,34 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   Future<BridgeHostAccess> answerTo(LiquidWorkspace workspace, String name) =>
       workspace.answerHost(host: _host, name: name);
+
+  Future<List<String>> expireRoutines(LiquidWorkspace workspace) =>
+      workspace.expireSwitchedRoutines(host: _host);
+
+  Future<BridgeRoutineStanding> routineStanding(
+    LiquidWorkspace workspace,
+    String id,
+  ) => workspace.routineRequestStanding(host: _host, id: id);
+
+  Future<BridgeRoutineOutcome> addRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => workspace.addRequestedRoutine(host: _host, id: id);
+
+  Future<BridgeRoutineOutcome> checkRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => workspace.checkRequestedRoutine(host: _host, id: id);
+
+  Future<BridgeRoutineOutcome> declineRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => workspace.declineRequestedRoutine(host: _host, id: id);
+
+  Future<BridgeRoutineOutcome> leaveRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => workspace.leaveRequestedRoutine(host: _host, id: id);
 
   Future<List<handoff.BridgeHandoffOption>> handoffOptions(
     String root,
@@ -114,6 +145,17 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     root,
     (project) async => (await project.open(id: id)).handoffCancel(),
   );
+
+  Future<String?> automationTransferHandoff(String thread) =>
+      _host.automationTransferHandoff(thread: thread);
+
+  Future<String?> automationTransferJob(String thread, String arrival) =>
+      _host.automationTransferJob(thread: thread, handoff: arrival);
+
+  Future<handoff.BridgeAutomationTransferStatus?> automationTransferStatus(
+    String thread,
+    String job,
+  ) => _host.automationTransferStatus(thread: thread, job: job);
 
   Future<List<handoff.BridgeUnfinishedMove>> unfinishedMoves() =>
       _host.unfinishedMoves();
@@ -257,6 +299,26 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       _host.agentUndo(name: name, change: change);
   Future<void> agentApply(String name, int change) =>
       _host.agentApply(name: name, change: change);
+  Future<void> agentGoOnWithout(String name, String job) =>
+      _host.agentGoOnWithout(name: name, job: job);
+
+  Future<List<BridgeArrivedRoutine>> agentArrivedRoutines(
+    String name, {
+    bool outside = false,
+  }) => _host.agentArrivedRoutines(name: name, outside: outside);
+  Future<void> agentConfirmRoutines(
+    String name,
+    List<BridgeArrivedChoice> routines, {
+    bool outside = false,
+  }) => _host.agentConfirmRoutines(
+    name: name,
+    routines: routines,
+    outside: outside,
+  );
+  Future<void> agentStartRoutines(
+    String name,
+    List<BridgeArrivedChoice> routines,
+  ) => _host.agentStartRoutines(name: name, routines: routines);
   Future<BridgeAddedRoutine> agentRoutineAdd(
     String name,
     String id,
@@ -290,22 +352,53 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   Stream<BridgeHostNotices> notices() =>
       stopOnCancel(_host.notices(), _host.noticesStop);
 
-  Stream<List<BridgeScheduledTask>> scheduledTasks() =>
-      stopOnCancel(_host.scheduledTasks(), _host.scheduledTasksStop);
+  bool routineChanged(Object error) => taskChanged(error: '$error');
 
-  Future<void> runScheduledTask(String id) => _host.runScheduledTask(id: id);
+  Stream<BridgeScheduledTasks> scheduledTasks() {
+    try {
+      final (host, reading) = (_host, ++_lastReading);
+      return stopOnCancel(
+        host.scheduledTasks(reading: reading),
+        () => host.isDisposed
+            ? Future.value()
+            : host.scheduledTasksStop(reading: reading),
+      );
+    } on Object catch (error) {
+      return Stream.error(error);
+    }
+  }
 
-  Future<void> setScheduledTaskEnabled(String id, {required bool enabled}) =>
-      _host.setScheduledTaskEnabled(id: id, enabled: enabled);
+  Future<void> runScheduledTask(String id, String createdAt) =>
+      _host.runScheduledTask(id: id, createdAt: createdAt);
 
-  Future<void> setScheduledTaskDelivery(String id, BridgeDelivery delivery) =>
-      _host.setScheduledTaskDelivery(id: id, delivery: delivery);
+  Future<void> setScheduledTaskEnabled(
+    String id,
+    String createdAt, {
+    required bool enabled,
+  }) => _host.setScheduledTaskEnabled(
+    id: id,
+    createdAt: createdAt,
+    enabled: enabled,
+  );
 
-  Future<String?> editScheduledTask(String id, BridgeTaskEdit edit) =>
-      _host.editScheduledTask(id: id, edit: edit);
+  Future<void> setScheduledTaskDelivery(
+    String id,
+    String createdAt,
+    BridgeDelivery delivery,
+  ) => _host.setScheduledTaskDelivery(
+    id: id,
+    createdAt: createdAt,
+    delivery: delivery,
+  );
 
-  Future<void> deleteScheduledTask(String id) =>
-      _host.deleteScheduledTask(id: id);
+  Future<String?> editScheduledTask(
+    String id,
+    String createdAt,
+    BridgeTaskEdit edit,
+  ) => _host.editScheduledTask(id: id, createdAt: createdAt, edit: edit);
+
+  Future<void> deleteScheduledTask(String id, String createdAt) =>
+      _host.deleteScheduledTask(id: id, createdAt: createdAt);
 
   Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) =>
       _host.addScheduledTask(task: task);
@@ -880,17 +973,34 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     String chooser,
     List<BridgeBrowserUpload> files,
   ) => _session.browserUpload(tab: tab, chooser: chooser, files: files);
-  Future<List<BridgeAutomation>> automations() =>
-      _session.automationsSubscribe();
-  Stream<List<BridgeAutomation>> automationChanges() => _sessionStream(
-    (session) => session.automationsEvents(),
-    (session) => session.automationsStop(),
+  Stream<List<BridgeAutomation>> automations() {
+    final reading = ++_lastReading;
+    return _sessionStream(
+      (session) => session.automations(reading: reading),
+      (session) => session.automationsStop(reading: reading),
+    );
+  }
+
+  Future<void> setAutomationEnabled(
+    String id,
+    String createdAt, {
+    required bool enabled,
+  }) => _session.setAutomationEnabled(
+    id: id,
+    createdAt: createdAt,
+    enabled: enabled,
   );
-  Future<void> setAutomationEnabled(String id, {required bool enabled}) =>
-      _session.setAutomationEnabled(id: id, enabled: enabled);
-  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
-      _session.setAutomationDelivery(id: id, delivery: delivery);
-  Future<void> runAutomationNow(String id) => _session.runAutomationNow(id: id);
+  Future<void> setAutomationDelivery(
+    String id,
+    String createdAt,
+    BridgeDelivery delivery,
+  ) => _session.setAutomationDelivery(
+    id: id,
+    createdAt: createdAt,
+    delivery: delivery,
+  );
+  Future<void> runAutomationNow(String id, String createdAt) =>
+      _session.runAutomationNow(id: id, createdAt: createdAt);
   Future<void> visit() => _session.visit();
   Future<BridgeLineage> lineage() => _session.lineageSubscribe();
   Stream<BridgeLineage> lineageChanges() => _sessionStream(
@@ -1307,13 +1417,17 @@ class GitBackend._(Future<GitCheckout> git, {Live<Object>? within}) {
 
 Stream<T> stopOnCancel<T>(Stream<T> changes, Future<void> Function() stop) {
   late final StreamSubscription<T> subscription;
+  var ended = false;
   final controller = StreamController<T>(
-    onCancel: () => Future.wait([subscription.cancel(), stop()]),
+    onCancel: () => Future.wait([subscription.cancel(), if (!ended) stop()]),
   );
   subscription = changes.listen(
     controller.add,
     onError: controller.addError,
-    onDone: controller.close,
+    onDone: () {
+      ended = true;
+      unawaited(controller.close());
+    },
   );
   return controller.stream;
 }

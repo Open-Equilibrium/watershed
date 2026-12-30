@@ -68,10 +68,33 @@ pub(crate) fn note_started(home: &Path, pid: u32) -> Result<(), String> {
     crate::store::write_private(&home.join(STARTED), &text)
 }
 
+pub(crate) fn running(home: &Path) -> Result<Option<String>, String> {
+    let Some(known) = read_json::<Started>(&home.join(STARTED)) else {
+        return Ok(None);
+    };
+    match runs(&known)? {
+        true => serde_json::to_string(&known)
+            .map(Some)
+            .map_err(|e| e.to_string()),
+        false => Ok(None),
+    }
+}
+
+pub(crate) fn has_ended(instance: &str) -> Result<bool, String> {
+    match serde_json::from_str(instance) {
+        Ok(known) => runs(&known).map(|runs| !runs),
+        Err(_) => Ok(false),
+    }
+}
+
+fn runs(known: &Started) -> Result<bool, String> {
+    let now = crate::platform::process(known.pid)?;
+    Ok(now.is_some_and(|now| now.mark == known.started))
+}
+
 pub fn running_t3(home: &Path) -> Option<u32> {
-    let Started { pid, started } = read_json(&home.join("t3").join(STARTED))?;
-    let there = crate::platform::process(pid).ok()??;
-    (there.mark == started).then_some(pid)
+    let known: Started = read_json(&home.join("t3").join(STARTED))?;
+    runs(&known).ok()?.then_some(known.pid)
 }
 
 pub(crate) fn stop_left_behind(home: &Path) -> Result<(), String> {
@@ -150,7 +173,7 @@ fn published(home: &Path) -> Result<Option<Started>, String> {
 }
 
 fn stop(t3: &Started) -> Result<(), String> {
-    let runs = || Ok(crate::platform::process(t3.pid)?.is_some_and(|now| now.mark == t3.started));
+    let runs = || runs(t3);
     for stop in [crate::platform::terminate, crate::platform::kill] {
         if !runs()? {
             return Ok(());

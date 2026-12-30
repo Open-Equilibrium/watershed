@@ -198,7 +198,10 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
             _ => json!(last),
         };
     }
-    if matches!(command.name, "code set" | "page edit" | "table new") {
+    if matches!(
+        command.name,
+        "code set" | "page edit" | "table new" | "routine add"
+    ) {
         args["text"] = text_input(None)?.into();
     }
     let request = Request {

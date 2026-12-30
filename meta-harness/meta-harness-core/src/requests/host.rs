@@ -19,6 +19,12 @@ requests! {
         [Nothing] EnvironmentMachine => environment_machine -> String;
         [Nothing] Editors => editors -> Vec<String>;
         [Nothing] EnvironmentId => environment_id -> String;
+        [Nothing] AutomationTransferHandoff(thread: String)
+            => automation_transfer_handoff -> Option<String>, by_service;
+        [Nothing] AutomationTransferJob { thread: String, handoff: String }
+            => automation_transfer_job -> Option<String>, by_service;
+        [Nothing] AutomationTransferStatus { thread: String, job: String }
+            => automation_transfer_status -> Option<crate::AutomationTransferStatus>, by_service;
         [Nothing] UnfinishedMoves => unfinished_moves -> Vec<UnfinishedMove>, by_service;
         [Nothing] FinishMove(thread: String) => finish_move -> (), by_service;
         [Nothing] TextGenerationModel => text_generation_model -> Option<ModelChoice>;
@@ -60,7 +66,8 @@ requests! {
             | TaskChange::Edit(_)
             | TaskChange::Delete => Nothing,
         }]
-        ChangeTask { id: String, change: TaskChange } => change_task -> Option<Secret>, by_service;
+        ChangeTask { id: String, created_at: String, change: TaskChange }
+            => change_task -> Option<Secret>, by_service;
         [Nothing] AddTask(task: NewTask) => add_task -> AddedRoutine, by_service;
         [Nothing] TaskProjects => task_projects -> Vec<TaskProject>;
         [Nothing] TaskWebhook(id: String) => task_webhook -> Secret;

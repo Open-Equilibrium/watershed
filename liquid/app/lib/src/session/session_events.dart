@@ -30,7 +30,7 @@ extension ThreadEvents on ThreadSession {
     _sequence = snapshot.sequence;
     _held = null;
     _byId.clear();
-    handoff.value = snapshot.handoff;
+    _restoreHandoff(snapshot.handoff);
     activity.value = snapshot.activity;
     tools.restore(snapshot);
     for (final read in snapshot.transcript) {
@@ -272,6 +272,9 @@ extension ThreadEvents on ThreadSession {
   Future<bool> _readSnapshot() async {
     final session = _session;
     if (session == null) return true;
+    _transferReads++;
+    _handoffReads++;
+    _readingHandoff = false;
     _held ??= [];
     try {
       final snapshot = await session.snapshot();

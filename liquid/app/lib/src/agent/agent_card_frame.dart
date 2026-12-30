@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../addressed_text.dart';
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -10,6 +11,7 @@ class const AgentCardFrame({
   required final String title,
   required final List<Widget> children,
   required final List<Widget> actions,
+  final Widget? status,
   final double spacing = WsMetrics.space2,
   final double iconSize = WsMetrics.iconSm,
 }) extends StatelessWidget {
@@ -33,22 +35,29 @@ class const AgentCardFrame({
               spacing: spacing,
               runSpacing: WsMetrics.space2,
               children: [
-                Row(
-                  mainAxisSize: .min,
-                  spacing: spacing,
-                  children: [
-                    Icon(LucideIcons.shield, size: iconSize, color: ws.warning),
-                    Text(
-                      'Waiting for approval',
-                      style: compactStyle(ws.warning),
+                status ??
+                    Row(
+                      mainAxisSize: .min,
+                      spacing: spacing,
+                      children: [
+                        Icon(
+                          LucideIcons.shield,
+                          size: iconSize,
+                          color: ws.warning,
+                        ),
+                        Text(
+                          'Waiting for approval',
+                          style: compactStyle(ws.warning),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                Wrap(
-                  crossAxisAlignment: .center,
-                  spacing: spacing,
-                  runSpacing: WsMetrics.space2,
-                  children: actions,
+                FocusableButtons(
+                  child: Wrap(
+                    crossAxisAlignment: .center,
+                    spacing: spacing,
+                    runSpacing: WsMetrics.space2,
+                    children: actions,
+                  ),
                 ),
               ],
             ),
@@ -67,7 +76,7 @@ class const CardLine(final String text, {super.key, final Widget? action})
       Expanded(
         child: AddressedText(text, style: compactStyle(context.ws.textMuted)),
       ),
-      ?action,
+      if (action case final action?) FocusableButtons(child: action),
     ],
   );
 }

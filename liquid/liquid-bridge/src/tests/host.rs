@@ -1,11 +1,12 @@
 use meta_harness_core::{
     Attachment, AttachmentKind, Automation, BrowserViewItem, BrowserViewport, Change, Delivery,
-    Difference, Direction, GitHubStatus, Handoff, HostNotices, HostPressure, HostSettingsPatch,
-    IssueAbilities, IssueCandidates, IssueDetail, IssueRef, IssueSummary, LabelCandidate,
-    LocalServer, MacMemory, PressureAgent, PressureKind, PressureWarning, ProviderLabel, Reaction,
+    Difference, Direction, GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff,
+    HostNotices, HostPressure, HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail,
+    IssueLinkedPullRequest, IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory,
+    PressureAgent, PressureKind, PressureWarning, ProviderLabel, PullRequestStack, Reaction,
     Retention, ReviewComment, ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter,
-    SnoozeDay, SnoozePreset, StackHeads, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice,
-    WorkflowFile, WorkflowProblem, WorkflowQuestion,
+    SnoozeDay, SnoozePreset, StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits,
+    WorkflowChoice, WorkflowFile, WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
 };
 
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
@@ -70,7 +71,15 @@ fn an_issue_shows_hidden_characters_written_out_and_keeps_its_raw_text_for_edits
         comments_unavailable: false,
         comment_audiences: true,
         events: Vec::new(),
-        linked: Vec::new(),
+        linked: vec![IssueLinkedPullRequest {
+            repository: "o/r".into(),
+            number: i64::MAX as u64,
+            title: "Fi\u{200b}x".into(),
+            url: String::new(),
+            state: "open".into(),
+            draft: false,
+            closes: true,
+        }],
         states: vec!["Won\u{200d}t fix".into()],
         can: IssueAbilities::default(),
     });
@@ -82,6 +91,43 @@ fn an_issue_shows_hidden_characters_written_out_and_keeps_its_raw_text_for_edits
     assert_eq!(
         (&detail.raw_title, &detail.raw_body),
         (&issue().title.to_string(), &issue().title.to_string())
+    );
+    assert_wire!(
+        detail.summary,
+        issue().reference,
+        "repo".to_owned(),
+        "#7".to_owned(),
+        shown.to_owned(),
+        "https://github.com/o/r/issues/7".to_owned(),
+        "open".to_owned(),
+        "Open".to_owned(),
+        Some("oc<U+200B>to".to_owned()),
+        "2026-11-15T09:00:00.000Z".to_owned(),
+        "2026-11-16T10:00:00.000Z".to_owned(),
+        None::<String>,
+        vec!["good <U+200D> first".to_owned()],
+        vec!["ana".to_owned()],
+        3_u32
+    );
+    assert_wire!(
+        detail.reactions,
+        true,
+        1_i32,
+        "heart".to_owned(),
+        2_u32,
+        vec!["ana".to_owned(), "b<U+202E>o".to_owned()],
+        true
+    );
+    assert_wire!(
+        detail.linked,
+        1_i32,
+        "o/r".to_owned(),
+        i64::MAX as u64,
+        "Fi<U+200B>x".to_owned(),
+        String::new(),
+        "open".to_owned(),
+        false,
+        true
     );
     let label = &detail.labels[0];
     assert_eq!(
@@ -117,6 +163,26 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     };
     let login: BridgeGitHubStatus = login.mirror();
     assert_eq!(login.login.as_deref(), Some("oc<U+200B>to"));
+    let found = GitHubRepositoryLookup {
+        repository: Some(GitHubRepository {
+            name_with_owner: "cli/\u{200b}cli".into(),
+            url: "https://github.com/cli/cli".into(),
+            ssh_url: "git@github.com:cli/cli.git".into(),
+            renamed: true,
+        }),
+        reason: None,
+        detail: Some("gone\u{202e}".into()),
+    };
+    assert_wire!(
+        found,
+        true,
+        "cli/<U+200B>cli".to_owned(),
+        "https://github.com/cli/cli".to_owned(),
+        "git@github.com:cli/cli.git".to_owned(),
+        true,
+        false,
+        Some("gone<U+202E>".to_owned())
+    );
     let server = convert::local_servers(vec![LocalServer {
         host: "local\u{202e}host".into(),
         port: 5173,
@@ -130,6 +196,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     assert_eq!((server[0].port, server[0].pid), (5173, Some(4242)));
     let routine = convert::automations(vec![Automation {
         id: "task-1".into(),
+        created_at: "2026-01-01T00:00:00.000Z".into(),
         title: "Nightly\u{202e}check".into(),
         schedule: Schedule {
             kind: ScheduleKind::FixedTime,
@@ -149,6 +216,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     assert_eq!(routine.delivery, Some(BridgeDelivery::SteerOrStart));
     let blocked = routine.blocked_by_policy.as_deref();
     assert_eq!(routine.next_run_ms, Some(1_000));
+    assert_eq!(routine.created_at, "2026-01-01T00:00:00.000Z");
     assert_eq!(routine.last_run, BridgeRunStatus::Failed);
     let kept = (
         routine.schedule.kind,
@@ -176,6 +244,27 @@ fn names_from_a_host_show_hidden_characters_written_out() {
 
 #[test]
 fn a_workflow_keeps_the_raw_ids_it_is_answered_and_saved_with() {
+    let run = WorkflowRunSummary {
+        run_id: "run\u{200b}1".into(),
+        workflow: "triage".into(),
+        title: "Triage\u{200b}login".into(),
+        status: "paused".into(),
+        detail: Some("Waiting\u{202e}for you".into()),
+        started: "2026-12-06T09:00:00.000Z".into(),
+        updated: "2026-12-06T09:30:00.000Z".into(),
+        ended: None,
+    };
+    assert_wire!(
+        run,
+        "run\u{200b}1".to_owned(),
+        "triage".to_owned(),
+        "Triage<U+200B>login".to_owned(),
+        "paused".to_owned(),
+        Some("Waiting<U+202E>for you".to_owned()),
+        "2026-12-06T09:00:00.000Z".to_owned(),
+        "2026-12-06T09:30:00.000Z".to_owned(),
+        None::<String>
+    );
     let question: BridgeWorkflowQuestion = Mirror::mirror(WorkflowQuestion {
         run_id: "run\u{200b}1".into(),
         name: "approve\u{200b}".into(),
@@ -473,7 +562,15 @@ fn host_notices_keep_their_numbers_and_show_hidden_characters_written_out() {
         }],
     }
     .mirror();
-    assert_eq!(notices.providers[0].name.spelled(), "Wo<U+200B>rk");
+    assert_wire!(
+        notices.providers,
+        1_i32,
+        "codex".to_owned(),
+        "codex".to_owned(),
+        "Wo<U+200B>rk".to_owned(),
+        true,
+        0_i32
+    );
     let pressure = notices.pressure.expect("the pressure");
     assert_eq!(pressure.warnings[0].kind, PressureKind::Io);
     assert_eq!(pressure.warnings[0].since_ms, Some(5));
@@ -517,6 +614,30 @@ fn what_a_pull_request_offers_to_choose_shows_hidden_characters_and_keeps_the_ho
     assert_eq!(label.name, "bug\u{200b}", "the name the host knows");
     assert_eq!(label.shown, "bug<U+200B>");
     assert_eq!(label.description.as_deref(), Some("Broken<U+202E>"));
+    let stack = PullRequestStack {
+        number: 7,
+        base: "ma\u{200b}in".into(),
+        layers: vec![StackLayer {
+            number: 41,
+            title: Some("Fi\u{202e}rst".into()),
+            head: "one".into(),
+            head_sha: Some("aaa".into()),
+            state: "open".into(),
+            draft: false,
+        }],
+    };
+    assert_wire!(
+        stack,
+        7_u64,
+        "ma<U+200B>in".to_owned(),
+        1_i32,
+        41_u64,
+        Some("Fi<U+202E>rst".to_owned()),
+        "one".to_owned(),
+        Some("aaa".to_owned()),
+        "open".to_owned(),
+        false
+    );
     let heads: StackHeads = Mirror::mirror(BridgeStackHeads {
         number: 7,
         heads: vec![BridgeStackHead {

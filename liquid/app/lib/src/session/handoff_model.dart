@@ -12,6 +12,7 @@ class HandoffModel({
   required final String sourceName,
   required final Future<HostBackend> Function(String environment) targetHost,
   final BridgeHandoffRequest? request,
+  final Future<void> Function()? ready,
 }) extends ChangeNotifier {
   List<BridgeHandoffOption> _options = const [];
   String? _problem;
@@ -53,7 +54,10 @@ class HandoffModel({
 
   Future<void> load() async {
     try {
-      _options = await source.handoffOptions(root, threadId);
+      final known = ready?.call()?..ignore();
+      final options = await source.handoffOptions(root, threadId);
+      await known;
+      _options = options;
       final suggested = request?.environment;
       _selected = _options
           .where(

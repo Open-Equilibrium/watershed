@@ -128,7 +128,11 @@ void main() {
     await choose(tester, 'Digest', 'Steer or start');
     expect(
       mini.calls,
-      containsAllInOrder(['run b', 'pause b', 'deliver b steerOrStart']),
+      containsAllInOrder([
+        'run b b was made',
+        'pause b b was made',
+        'deliver b b was made steerOrStart',
+      ]),
     );
     expect(mac.calls.where((call) => call.endsWith(' a')), isEmpty);
 
@@ -142,10 +146,10 @@ void main() {
     await show(tester, [scheduledTaskOf('a', 'Morning')]);
     await choose(tester, 'Morning', 'Delete');
     await tap(tester, find.text('Cancel'));
-    expect(mac.calls, isNot(contains('delete a')));
+    expect(mac.calls, isNot(contains(startsWith('delete'))));
     await choose(tester, 'Morning', 'Delete');
     await tap(tester, find.text('Delete').last);
-    expect(mac.calls, contains('delete a'));
+    expect(mac.calls, contains('delete a a was made'));
   });
 
   testWidgets('editing starts from what the task holds and sends only what the '
@@ -202,7 +206,12 @@ void main() {
     tester,
   ) async {
     await show(tester, const []);
-    expectOne(find.textContaining('No scheduled tasks yet.'));
+    expectOne(
+      find.text('No scheduled tasks yet. A task runs a prompt on a schedule.'),
+    );
+    expectOne(
+      find.text('Only tasks managed by Liquid. Others stay in T3 Code.'),
+    );
     await tester.pumpWidget(const SizedBox());
     mac.failures['scheduledTasks'] = 'T3 is too old.';
     await pumpApp(
@@ -219,6 +228,70 @@ void main() {
       ..scheduledTaskList = [scheduledTaskOf('a', 'Morning')];
     await tap(tester, find.text('Try again'));
     expectOne(find.text('Morning'));
+  });
+
+  testWidgets('without Full Access the task of an agent is only paused and '
+      'deleted, and pausing asks first', (tester) async {
+    await show(tester, const []);
+    mac.agentList = [
+      agentOf(
+        'news-bot',
+        title: 'Avalon',
+        thread: 'agent-thread',
+        permissions: .auto,
+      ),
+    ];
+    await state.agents.load();
+    void list({bool enabled = true, String thread = 'agent-thread'}) =>
+        mac.taskNews.add([
+          scheduledTaskOf('a', 'Morning', thread: thread, enabled: enabled),
+        ]);
+    list();
+    await tester.pumpAndSettle();
+
+    final toggle = find.byType(Switch);
+    await tap(tester, toggle);
+    expectOne(find.text('Pause “Morning”?'));
+    expectOne(
+      find.text(
+        'It stops running on ${state.hostNameOf(null)}. Liquid cannot turn it '
+        'on again, because Avalon does not have Full Access there.',
+      ),
+    );
+    await tap(tester, find.text('Cancel'));
+    expect(mac.calls, isNot(contains(startsWith('pause'))));
+    await tap(tester, toggle);
+    await tap(tester, find.text('Pause'));
+    expect(mac.calls, contains('pause a a was made'));
+
+    list(enabled: false);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(toggle).onChanged, isNull);
+
+    final before = mac.calls.length;
+    for (final action in ['Edit', 'Run now', 'Steer or start']) {
+      await tap(tester, find.bySemanticsLabel('Actions for Morning'));
+      await tester.tap(find.text(action).last, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Edit task'));
+      await tester.sendKeyEvent(.escape);
+      await tester.pumpAndSettle();
+    }
+    expect(mac.calls, hasLength(before));
+    await choose(tester, 'Morning', 'Delete');
+    expectOne(
+      find.text(
+        'This deletes the routine on ${state.hostNameOf(null)}. Liquid cannot '
+        'bring it back.',
+      ),
+    );
+    await tap(tester, find.text('Delete').last);
+    expect(mac.calls, contains('delete a a was made'));
+
+    list(thread: 'other');
+    await tester.pumpAndSettle();
+    await tap(tester, toggle);
+    expectNone(find.text('Pause “Morning”?'));
   });
 
   testWidgets('a routine names its persistent agent and opens its thread', (
@@ -243,7 +316,12 @@ void main() {
     await tap(tester, find.text('Cancel'));
 
     mac.taskNews.add([
-      scheduledTaskOf('a', 'Morning', thread: 'agent-thread', setup: _setup()),
+      scheduledTaskOf(
+        'a',
+        'Morning',
+        thread: 'agent-thread',
+        setup: setupOf(.fullAccess),
+      ),
     ]);
     await tester.pumpAndSettle();
     await choose(tester, 'Morning', 'Edit');

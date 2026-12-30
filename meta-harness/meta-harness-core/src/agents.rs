@@ -13,18 +13,26 @@ use crate::store::{now_ms, sql};
 use crate::{ModelChoice, Permissions};
 
 pub(crate) const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS liquid_agent (agent TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS left_thread (
+    thread TEXT PRIMARY KEY, agent TEXT NOT NULL, title TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_unreverted (agent TEXT PRIMARY KEY, changes TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_profile (
     id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, named INTEGER NOT NULL, root TEXT NOT NULL,
     model TEXT NOT NULL, permissions TEXT NOT NULL, request TEXT, thread TEXT NOT NULL,
     previous TEXT, generation INTEGER NOT NULL, seen_instructions TEXT NOT NULL,
-    seen_routines TEXT NOT NULL, created_ms INTEGER NOT NULL);
+    seen_routines TEXT NOT NULL, created_ms INTEGER NOT NULL, title TEXT,
+    icon TEXT NOT NULL DEFAULT '', carried TEXT, set_id TEXT, sent TEXT, noticed TEXT);
+CREATE TABLE IF NOT EXISTS agent_given_up (
+    agent TEXT NOT NULL, job TEXT NOT NULL, sent TEXT NOT NULL, stated_ms INTEGER NOT NULL,
+    state TEXT NOT NULL, PRIMARY KEY (agent, job));
 CREATE TABLE IF NOT EXISTS agent_thread (
     agent TEXT NOT NULL, thread TEXT NOT NULL, generation INTEGER NOT NULL,
     PRIMARY KEY (agent, generation));
 CREATE TABLE IF NOT EXISTS agent_change (
     id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, thread TEXT NOT NULL,
     turn INTEGER, kind TEXT NOT NULL, before TEXT, after TEXT, created_ms INTEGER NOT NULL,
-    undone INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0);
+    undone INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0, outcome TEXT);
 CREATE TABLE IF NOT EXISTS agent_mention (
     id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, source TEXT NOT NULL,
     thread TEXT NOT NULL, message TEXT NOT NULL, text TEXT NOT NULL,
@@ -46,7 +54,7 @@ pub(crate) const ROUTINE_KEYS: [&str; 10] = [
     "runtimeMode",
     "interactionMode",
 ];
-const OPTIONAL_ROUTINE_KEYS: [&str; 2] = ["sendMode", "gateScript"];
+pub(crate) const OPTIONAL_ROUTINE_KEYS: [&str; 2] = ["sendMode", "gateScript"];
 const COMPARED_KEYS: [&str; 5] = ["id", "title", "prompt", "enabled", "schedule"];
 const PERSON_WRITES: &str = "\n\nThe person writes:\n";
 
@@ -80,6 +88,23 @@ pub struct Agent {
     pub next_run_ms: Option<u64>,
     pub threads: Vec<String>,
     pub set: Option<String>,
+    pub elsewhere: Option<Elsewhere>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Elsewhere {
+    pub host: String,
+    pub job: String,
+    pub standing: ElsewhereStanding,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElsewhereStanding {
+    Silent,
+    Unlinked,
+    Unclear,
+    Forgotten,
+    Arrived,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -98,12 +123,34 @@ pub struct AddedRoutine {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RoutineStanding {
+    Unchanged,
+    Changed,
+    Unproven,
+    Removed,
+    Moved,
+    Unknown,
+    Untraced,
+    Unrecorded,
+    Absent,
+    Withdrawn,
+    Kept,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentChangeKind {
     Name,
     Instructions,
     RoutineAdded,
     RoutineRemoved,
     RoutineChanged,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentChangeOutcome {
+    Dismissed,
+    Discarded,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -117,7 +164,30 @@ pub struct AgentChange {
     pub routine: Option<crate::Automation>,
     pub created_ms: u64,
     pub undone: bool,
+    pub outcome: Option<AgentChangeOutcome>,
     pub held: bool,
+    pub outside_liquid: bool,
+    pub shown_in: String,
+    pub applies: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ArrivedRoutine {
+    pub routine: crate::Automation,
+    pub prompt: String,
+    pub model: Option<crate::ModelChoice>,
+    pub permissions: Permissions,
+    pub came: bool,
+    pub starts: bool,
+    pub proposed: bool,
+    pub version: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ArrivedChoice {
+    pub id: String,
+    pub created_at: String,
+    pub version: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -144,16 +214,37 @@ pub(crate) struct Snapshot {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub(crate) struct Sent {
-    pub handoff: String,
-    pub routines: Vec<Value>,
     #[serde(default)]
-    pub ids: Vec<Value>,
+    pub job: String,
+    #[serde(default)]
+    pub fingerprint: String,
+    pub handoff: String,
+    #[serde(default)]
+    pub carried: Vec<Value>,
     #[serde(default)]
     pub thread: String,
     #[serde(default)]
     pub environment: String,
     #[serde(default)]
     pub departed_as: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub waiting: Vec<i64>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GivenUpState {
+    Stated,
+    Absent,
+    Arrived,
+    Paused,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GivenUp {
+    pub sent: Sent,
+    pub state: GivenUpState,
 }
 
 pub const MAX_MEMORY_BYTES: u64 = 100 * 1024 * 1024;
@@ -170,11 +261,28 @@ pub struct AgentCarry {
     pub permissions: Permissions,
     pub files: Vec<CarriedFile>,
     pub routines: Vec<Value>,
-    #[serde(default)]
     pub handoff: String,
     pub set: Option<crate::CarriedTools>,
-    #[serde(default)]
-    pub paused: Vec<usize>,
+    pub waiting: Vec<CarriedChange>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct CarriedChange {
+    pub kind: AgentChangeKind,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub created_ms: u64,
+    pub applies: bool,
+}
+
+pub(crate) type Found = (AgentChangeKind, Option<String>, Option<String>);
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unreverted {
+    pub change: Found,
+    pub target: Option<String>,
+    pub turn: Option<u64>,
+    pub recorded: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -371,10 +479,10 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
         model: agent.model.clone(),
         permissions: agent.permissions,
         files,
-        routines,
+        routines: routines.iter().map(remembered_routine).collect(),
         handoff: String::new(),
         set: None,
-        paused: Vec::new(),
+        waiting: Vec::new(),
     })
 }
 
@@ -598,23 +706,6 @@ pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
     format!("# {name}\n{}", body)
 }
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
-    let _ = db.execute_batch("ALTER TABLE agent_profile DROP COLUMN move_failed");
-    crate::store::add_columns(
-        db,
-        "agent_profile",
-        &[
-            ("title", "TEXT"),
-            ("icon", "TEXT NOT NULL DEFAULT ''"),
-            ("carried", "TEXT"),
-            ("set_id", "TEXT"),
-            ("sent", "TEXT"),
-            ("noticed", "TEXT"),
-        ],
-    )
-    .map(|_| ())
-}
-
 pub(crate) fn create(
     db: &Connection,
     home: &Path,
@@ -702,18 +793,31 @@ fn update(
 }
 
 pub(crate) fn advance(db: &Connection, id: &str, next: &str, previous: &str) -> Result<(), String> {
+    let tx = db.unchecked_transaction().map_err(failed)?;
     update(
-        db,
+        &tx,
         id,
         "UPDATE agent_profile SET previous = ?3, thread = ?2, generation = generation + 1
          WHERE id = ?1",
         params![id, next, previous],
     )?;
-    db.run(
+    tx.run(
         "INSERT INTO agent_thread (agent, thread, generation)
          SELECT id, thread, generation FROM agent_profile WHERE id = ?1",
         [id],
-    )
+    )?;
+    tx.commit().map_err(failed)
+}
+
+pub(crate) fn replaced(db: &Connection, agent: &Agent) -> Result<Option<String>, String> {
+    let mut threads = threads(db, &agent.id)?.into_iter();
+    if threads.next().as_ref() != Some(&agent.thread) {
+        return Err(format!(
+            "The recorded threads of {} do not match its profile, so its routines stay as they are.",
+            agent.title
+        ));
+    }
+    Ok(threads.next())
 }
 
 pub(crate) fn settle(db: &Connection, id: &str) -> Result<(), String> {
@@ -781,24 +885,73 @@ pub(crate) fn set_mark(
     update(db, id, &sql, params![id, to])
 }
 
-pub(crate) fn note_sent(
+pub(crate) fn note_sent(db: &Connection, id: &str, sent: &Sent) -> Result<(), String> {
+    set_mark(db, id, Mark::Sent, Some(&json(sent)))
+}
+
+pub(crate) fn give_up(db: &mut Connection, id: &str, sent: &Sent) -> Result<(), String> {
+    let tx = db.transaction().map_err(crate::database::failed)?;
+    tx.run(
+        "INSERT OR REPLACE INTO agent_given_up (agent, job, sent, stated_ms, state)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            id,
+            sent.job,
+            json(sent),
+            sql(now_ms()),
+            json(&GivenUpState::Stated)
+        ],
+    )?;
+    set_mark(&tx, id, Mark::Sent, None)?;
+    tx.commit().map_err(crate::database::failed)
+}
+
+pub(crate) fn given_up(db: &Connection, id: &str) -> Result<Vec<GivenUp>, String> {
+    let sql = "SELECT sent, state FROM agent_given_up WHERE agent = ?1 ORDER BY stated_ms DESC";
+    let rows: Vec<(String, String)> = db.all(sql, [id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let given_up = rows.into_iter().map(|(sent, state)| {
+        Ok(GivenUp {
+            sent: serde_json::from_str(&sent).map_err(|e| e.to_string())?,
+            state: serde_json::from_str(&state).map_err(|e| e.to_string())?,
+        })
+    });
+    given_up.collect()
+}
+
+pub(crate) fn settle_given_up(
     db: &Connection,
     id: &str,
-    mut sent: Sent,
-) -> Result<Option<String>, String> {
-    let before = mark_of(db, id, Mark::Sent)?;
-    let earlier = sent_in(before.as_deref())?.filter(|earlier| earlier.handoff == sent.handoff);
-    sent.ids = sent
-        .routines
-        .iter()
-        .map(|task| task["id"].clone())
-        .collect();
-    if let Some(earlier) = earlier {
-        sent.routines.retain(|task| earlier.routines.contains(task));
-        sent.ids.extend(earlier.ids);
+    job: &str,
+    state: GivenUpState,
+) -> Result<(), String> {
+    db.run(
+        "UPDATE agent_given_up SET state = ?3 WHERE agent = ?1 AND job = ?2",
+        [id, job, &json(&state)],
+    )
+}
+
+fn unresolved(db: &Connection, id: &str) -> Result<(), String> {
+    let Some(mark) = mark_of(db, id, Mark::Sent)? else {
+        return Ok(());
+    };
+    let carried = match sent_in(Some(&mark)) {
+        Ok(sent) => sent
+            .unwrap_or_default()
+            .carried
+            .into_iter()
+            .map(Some)
+            .collect(),
+        Err(_) => vec![None],
+    };
+    for task in carried {
+        db.run(
+            "UPDATE routine SET state = 'untraced'
+             WHERE origin = 'request' AND state IN ('here', 'waits', 'sent')
+             AND (id = ?2 OR ?2 IS NULL AND agent = ?1)",
+            params![id, task.as_ref().and_then(|task| task["id"].as_str())],
+        )?;
     }
-    set_mark(db, id, Mark::Sent, Some(&json(&sent)))?;
-    Ok(before)
+    Ok(())
 }
 
 pub(crate) fn sent(db: &Connection, id: &str) -> Result<Option<Sent>, String> {
@@ -871,17 +1024,119 @@ pub(crate) fn threads(db: &Connection, id: &str) -> Result<Vec<String>, String> 
 }
 
 pub(crate) fn remove(db: &Connection, id: &str) -> Result<(), String> {
+    let tx = db.unchecked_transaction().map_err(failed)?;
+    tx.run("DELETE FROM agent_change WHERE agent = ?1", [id])?;
+    unresolved(&tx, id)?;
+    erase(&tx, id)?;
+    tx.commit().map_err(failed)
+}
+
+fn erase(db: &Connection, id: &str) -> Result<(), String> {
     crate::arrival::remember(db, id)?;
     update(db, id, "DELETE FROM agent_profile WHERE id = ?1", [id])?;
     for table in [
+        "liquid_agent",
+        "agent_given_up",
         "agent_thread",
-        "agent_change",
         "agent_mention",
         "agent_arrival",
+        "agent_unreverted",
     ] {
         db.run(&format!("DELETE FROM {table} WHERE agent = ?1"), [id])?;
     }
     Ok(())
+}
+
+pub(crate) fn unreverted(db: &Connection, id: &str) -> Result<Vec<Unreverted>, String> {
+    let sql = "SELECT changes FROM agent_unreverted WHERE agent = ?1";
+    let saved: Option<String> = db.found(sql, [id], |row| row.get(0))?;
+    saved.map_or(Ok(Vec::new()), |saved| {
+        serde_json::from_str(&saved).map_err(|e| e.to_string())
+    })
+}
+
+pub(crate) fn set_unreverted(
+    db: &Connection,
+    id: &str,
+    unreverted: &[Unreverted],
+) -> Result<(), String> {
+    if unreverted.is_empty() {
+        return db.run("DELETE FROM agent_unreverted WHERE agent = ?1", [id]);
+    }
+    db.run(
+        "INSERT OR REPLACE INTO agent_unreverted (agent, changes) VALUES (?1, ?2)",
+        params![id, json(&unreverted)],
+    )
+}
+
+pub(crate) fn leave(
+    db: &Connection,
+    agent: &Agent,
+    notices: &[i64],
+    deleted: &[String],
+) -> Result<(), String> {
+    let Sent {
+        waiting: brought,
+        carried,
+        ..
+    } = sent(db, &agent.id)?.unwrap_or_default();
+    let tx = db.unchecked_transaction().map_err(failed)?;
+    tx.run(
+        "INSERT OR REPLACE INTO left_thread (thread, agent, title)
+         SELECT thread, agent, ?2 FROM agent_thread WHERE agent = ?1",
+        [&agent.id, &agent.title],
+    )?;
+    tx.run(
+        "DELETE FROM agent_change WHERE agent = ?1
+         AND (id IN (SELECT value FROM json_each(?2))
+              OR (held = 0 OR undone = 1) AND id NOT IN (SELECT value FROM json_each(?3)))",
+        params![agent.id, json(&brought), json(&notices)],
+    )?;
+    crate::routines::moved(&tx, &carried)?;
+    erase(&tx, &agent.id)?;
+    for thread in deleted {
+        forget_left(&tx, thread)?;
+    }
+    tx.commit().map_err(failed)
+}
+
+pub(crate) fn has_left(db: &Connection, id: &str) -> Result<bool, String> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM left_thread WHERE agent = ?1)";
+    db.one(sql, [id], |row| row.get(0))
+}
+
+pub(crate) fn mark_threads(
+    db: &Connection,
+    listed: &mut [crate::HostThread],
+) -> Result<(), String> {
+    let mut known: std::collections::HashMap<_, _> = db.all(
+        "SELECT t.thread, p.id, COALESCE(NULLIF(p.title, ''), p.name), t.thread = p.thread
+         FROM agent_thread t JOIN agent_profile p ON p.id = t.agent
+         UNION ALL SELECT thread, agent, title, 0 FROM left_thread
+         WHERE thread NOT IN (SELECT thread FROM agent_thread)",
+        [],
+        |row| {
+            let agent = crate::ThreadAgent {
+                id: row.get(1)?,
+                title: row.get(2)?,
+                current: row.get(3)?,
+            };
+            Ok((row.get::<_, String>(0)?, agent))
+        },
+    )?;
+    for crate::HostThread { thread, .. } in listed {
+        thread.agent = known.remove(&thread.id);
+    }
+    Ok(())
+}
+
+pub(crate) fn forget_left(db: &Connection, thread: &str) -> Result<(), String> {
+    db.run(
+        "DELETE FROM agent_change WHERE thread = ?1
+         AND agent IN (SELECT agent FROM left_thread WHERE thread = ?1)",
+        [thread],
+    )?;
+    db.run("DELETE FROM left_thread WHERE thread = ?1", [thread])
 }
 
 pub(crate) fn seen(db: &Connection, id: &str) -> Result<Snapshot, String> {
@@ -924,10 +1179,39 @@ pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
         "workspaceStrategy": {"type": "root"},
     });
     copy_optional(task, &mut adopted);
+    adopted["threadMode"] = match task["threadMode"].as_str() {
+        Some("fresh_session") => "fresh_session",
+        _ => "continue",
+    }
+    .into();
     if adopted.get("gateScript").is_some() && cap != Permissions::FullAccess {
         adopted["enabled"] = Value::Bool(false);
     }
     adopted
+}
+
+pub(crate) fn routine_identity(task: &Value) -> Option<(&str, &str)> {
+    let id = task["id"]
+        .as_str()
+        .filter(|id| !id.is_empty() && id.trim() == *id)?;
+    let created = task["createdAt"].as_str().filter(|stamp| {
+        stamp.len() == 24 && stamp.ends_with('Z') && crate::util::rfc3339_millis(stamp).is_some()
+    })?;
+    Some((id, created))
+}
+
+pub(crate) fn observed_routine(task: &Value) -> Value {
+    let mut copy = routine_copy(task);
+    copy["createdAt"] = task["createdAt"].clone();
+    copy
+}
+
+pub(crate) fn remembered_routine(task: &Value) -> Value {
+    let mut copy = observed_routine(task);
+    if let Some(mode) = task.get("threadMode") {
+        copy["threadMode"] = mode.clone();
+    }
+    copy
 }
 
 pub(crate) fn routine_copy(task: &Value) -> Value {
@@ -966,7 +1250,9 @@ pub(crate) fn expired(task: &Value, now_ms: u64) -> bool {
 pub(crate) fn last_state(seen: &Snapshot, listed: Option<&Vec<Value>>) -> Vec<(Value, bool)> {
     let last = listed.unwrap_or(&seen.routines);
     let known = |task: &Value| {
-        listed.is_some() && seen.routines.iter().any(|seen| same_routine(seen, task))
+        let same =
+            |seen: &Value| same_routine(seen, task) && seen["threadMode"] == task["threadMode"];
+        listed.is_some() && seen.routines.iter().any(same)
     };
     last.iter()
         .map(|task| {
@@ -981,7 +1267,30 @@ pub(crate) fn last_state(seen: &Snapshot, listed: Option<&Vec<Value>>) -> Vec<(V
 }
 
 pub(crate) fn same_routine(left: &Value, right: &Value) -> bool {
-    compared(left) == compared(right)
+    ROUTINE_KEYS
+        .into_iter()
+        .chain(OPTIONAL_ROUTINE_KEYS)
+        .chain(["createdAt"])
+        .all(|key| left[key] == right[key])
+}
+
+pub(crate) fn routine_change(
+    before: Option<&Value>,
+    task: &Value,
+) -> Option<(AgentChangeKind, Option<String>, Option<String>)> {
+    use AgentChangeKind::*;
+    Some(match before {
+        None => (RoutineAdded, None, Some(task.to_string())),
+        Some(old) if old["createdAt"] != task["createdAt"] => {
+            (RoutineRemoved, Some(old.to_string()), None)
+        }
+        Some(old) if compared(old) != compared(task) => (
+            RoutineChanged,
+            Some(old.to_string()),
+            Some(task.to_string()),
+        ),
+        Some(_) => return None,
+    })
 }
 
 pub(crate) fn differences(
@@ -1009,20 +1318,12 @@ pub(crate) fn differences(
             Some(now.instructions.clone()),
         ));
     }
-    let find = |list: &[Value], id: &Value| list.iter().find(|task| &task["id"] == id).cloned();
     for task in &now.routines {
-        match find(&seen.routines, &task["id"]) {
-            None => found.push((AgentChangeKind::RoutineAdded, None, Some(task.to_string()))),
-            Some(before) if compared(&before) != compared(task) => found.push((
-                AgentChangeKind::RoutineChanged,
-                Some(before.to_string()),
-                Some(task.to_string()),
-            )),
-            Some(_) => {}
-        }
+        let before = seen.routines.iter().find(|t| t["id"] == task["id"]);
+        found.extend(routine_change(before, task));
     }
     for task in &seen.routines {
-        if find(&now.routines, &task["id"]).is_none() {
+        if !now.routines.iter().any(|t| t["id"] == task["id"]) {
             found.push((
                 AgentChangeKind::RoutineRemoved,
                 Some(task.to_string()),
@@ -1040,7 +1341,7 @@ pub(crate) fn record(
     turn: Option<u64>,
     held: bool,
     (kind, before, after): (AgentChangeKind, Option<String>, Option<String>),
-) -> Result<(), String> {
+) -> Result<i64, String> {
     db.run(
         "INSERT INTO agent_change (agent, thread, turn, kind, before, after, created_ms, held)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -1054,18 +1355,56 @@ pub(crate) fn record(
             sql(now_ms()),
             held
         ],
+    )?;
+    Ok(db.last_insert_rowid())
+}
+
+pub(crate) fn bring(
+    db: &Connection,
+    id: &str,
+    thread: &str,
+    change: CarriedChange,
+) -> Result<(), String> {
+    let found = (change.kind, change.before, change.after);
+    let brought = record(db, id, thread, None, true, found)?;
+    db.run(
+        "UPDATE agent_change SET created_ms = ?2 WHERE id = ?1",
+        params![brought, sql(change.created_ms)],
     )
 }
 
+pub(crate) fn recreated(
+    db: &Connection,
+    agent: &str,
+    id: i64,
+    saved: &Value,
+) -> Result<(), String> {
+    let field = match change(db, agent, id)?.kind {
+        AgentChangeKind::RoutineRemoved => "before",
+        AgentChangeKind::RoutineAdded => "after",
+        _ => return Err("Only an addition or removal can recreate a routine.".into()),
+    };
+    update(
+        db,
+        agent,
+        &format!("UPDATE agent_change SET {field} = ?2 WHERE id = ?1"),
+        params![id, json(saved)],
+    )?;
+    let mut baseline = seen(db, agent)?;
+    baseline.routines.retain(|task| task["id"] != saved["id"]);
+    baseline.routines.push(saved.clone());
+    set_seen(db, agent, &baseline)
+}
+
 pub(crate) fn changes(db: &Connection, id: &str) -> Result<Vec<AgentChange>, String> {
-    let sql = "SELECT id, thread, turn, kind, before, after, created_ms, undone, held
+    let sql = "SELECT id, thread, turn, kind, before, after, created_ms, undone, held, outcome
                FROM agent_change WHERE agent = ?1 ORDER BY id";
     db.all(sql, [id], change_of)?
 }
 
 pub(crate) fn change(db: &Connection, id: &str, change: i64) -> Result<AgentChange, String> {
     db.found(
-        "SELECT id, thread, turn, kind, before, after, created_ms, undone, held
+        "SELECT id, thread, turn, kind, before, after, created_ms, undone, held, outcome
          FROM agent_change WHERE agent = ?1 AND id = ?2",
         params![id, change],
         change_of,
@@ -1073,17 +1412,31 @@ pub(crate) fn change(db: &Connection, id: &str, change: i64) -> Result<AgentChan
     .ok_or_else(|| format!("The agent has no change {change}."))?
 }
 
+pub(crate) fn refresh(
+    db: &Connection,
+    change: i64,
+    before: &Option<String>,
+    after: &Option<String>,
+) -> Result<(), String> {
+    db.run(
+        "UPDATE agent_change SET before = ?2, after = ?3 WHERE id = ?1",
+        params![change, before, after],
+    )
+}
+
 pub(crate) fn mark_applied(db: &Connection, change: i64) -> Result<(), String> {
-    mark(db, change, "held = 0")
+    let sql = "UPDATE agent_change SET held = 0 WHERE id = ?1";
+    update(db, &change.to_string(), sql, [change])
 }
 
-pub(crate) fn mark_undone(db: &Connection, change: i64) -> Result<(), String> {
-    mark(db, change, "undone = 1")
-}
-
-fn mark(db: &Connection, change: i64, set: &str) -> Result<(), String> {
-    let sql = format!("UPDATE agent_change SET {set} WHERE id = ?1");
-    update(db, &change.to_string(), &sql, [change])
+pub(crate) fn mark_undone(
+    db: &Connection,
+    change: i64,
+    outcome: Option<AgentChangeOutcome>,
+) -> Result<(), String> {
+    let sql = "UPDATE agent_change SET undone = 1, outcome = ?2 WHERE id = ?1";
+    let outcome = outcome.as_ref().map(json);
+    update(db, &change.to_string(), sql, params![change, outcome])
 }
 
 pub(crate) fn add_mention(
@@ -1204,6 +1557,7 @@ fn change_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Result<AgentChange, St
     let created: i64 = row.get(6)?;
     let undone: bool = row.get(7)?;
     let held: bool = row.get(8)?;
+    let outcome: Option<String> = row.get(9)?;
     let id: i64 = row.get(0)?;
     let thread: String = row.get(1)?;
     let turn: Option<i64> = row.get(2)?;
@@ -1218,6 +1572,7 @@ fn change_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Result<AgentChange, St
         .and_then(|task| crate::thread::routine(&task));
         Ok(AgentChange {
             id,
+            shown_in: thread.clone(),
             thread,
             turn: turn.and_then(|turn| u64::try_from(turn).ok()),
             kind,
@@ -1226,7 +1581,10 @@ fn change_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Result<AgentChange, St
             routine,
             created_ms: u64::try_from(created).unwrap_or_default(),
             undone,
+            outcome: outcome.and_then(|outcome| serde_json::from_str(&outcome).ok()),
             held,
+            outside_liquid: false,
+            applies: false,
         })
     })())
 }
@@ -1257,6 +1615,7 @@ fn row_of(row: &rusqlite::Row<'_>, home: &Path) -> rusqlite::Result<Result<Agent
             next_run_ms: None,
             threads: Vec::new(),
             set: row.get(12).map_err(failed)?,
+            elsewhere: None,
             id,
         })
     })())

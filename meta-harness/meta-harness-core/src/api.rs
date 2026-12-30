@@ -54,6 +54,7 @@ pub struct T3Pairing {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Call {
+    Liquid(Box<Call>),
     Host(HostCall),
     Remote(RemoteCall),
     Invite {
@@ -144,6 +145,7 @@ pub(crate) enum Stream {
     Update(UpdateTo),
     ProviderSetup(String),
     ScheduledTasks,
+    LiquidTasks(Option<(String, String)>),
     Servers {
         root: String,
         id: String,

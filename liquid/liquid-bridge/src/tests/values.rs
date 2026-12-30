@@ -1,18 +1,18 @@
 use std::fmt::Debug;
 
 use meta_harness_core::{
-    Agent, AgentChange, AgentChangeKind, BrowserDownload, BrowserViewport, CategoryCost, ChatItem,
-    ChecksState, GitHubStatus, Group, HostResources, ItemDetail, ItemId, ItemKind, LimitSource,
-    LimitsAccount, Lineage, LineageRow, ModelChoice, Pace, Permissions, Placement,
-    PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
+    Agent, AgentChange, AgentChangeKind, AgentChangeOutcome, BrowserDownload, BrowserViewport,
+    CategoryCost, ChatItem, ChecksState, GitHubStatus, Group, HostResources, ItemDetail, ItemId,
+    ItemKind, LimitSource, LimitsAccount, Lineage, LineageRow, ModelChoice, Pace, Permissions,
+    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
     RemoteBranches, Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals,
-    SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
-    ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
-    UsageSource, UsageSummary, UsageWindow,
+    SubagentAsk, SubagentRow, SubagentState, ThreadAgent, ThreadChange, ThreadPullRequest,
+    ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket,
+    UsageLimits, UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 use serde_json::json;
 
-use crate::api::agents::{BridgeAgent, BridgeAgentChange};
+use crate::api::agents::{BridgeAgent, BridgeAgentChange, BridgeAgentChangeOutcome};
 use crate::api::browser::{BridgeServerBrowserTab, BridgeServerBrowserTabState};
 use crate::api::git::{BridgeRefs, BridgeRemoteBranches};
 use crate::api::github::BridgeGitHubStatus;
@@ -45,6 +45,7 @@ fn a_thread_crosses_with_the_pull_requests_and_issues_linked_to_it() {
         "running": false, "archived": false, "visited_ms": null, "state": null,
         "placement": Placement::default(), "regenerating_title": false, "pull_request": null,
         "signals": Signals::default(), "earlier_providers": [], "reaches_lost": false,
+        "agent": null,
         "links": [{
             "key": {"host": "github.com", "repository": "owner/repo", "number": 42},
             "source": "manual", "read": true, "watching": false,
@@ -167,6 +168,11 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
             model: Some("gpt-6".into()),
             earlier_providers: vec!["claudeAgent".into()],
             reaches_lost: true,
+            agent: Some(ThreadAgent {
+                id: "agent-1".into(),
+                title: "Scribe".into(),
+                current: true,
+            }),
         };
         let shown = convert::thread_summary(summary.clone());
         same(shown.clone(), summary.clone());
@@ -375,6 +381,27 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
 }
 
 #[test]
+fn a_queued_workflow_step_shows_its_name_and_keeps_its_place() {
+    let step = WorkflowStepEntry {
+        name: "re\u{200b}view".into(),
+        kind: "ask".into(),
+        status: "queued".into(),
+        attempts: 2,
+        detail: None,
+        ahead: Some(3),
+    };
+    assert_wire!(
+        step,
+        "re<U+200B>view".to_owned(),
+        "ask".to_owned(),
+        "queued".to_owned(),
+        2_u32,
+        None::<String>,
+        Some(3_u32)
+    );
+}
+
+#[test]
 fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
     let summary = |provider: &str, model: &str, problem: &str| UsageSummary {
         read_at_ms: 9,
@@ -428,8 +455,10 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
         }],
         access_problem: Some(problem.into()),
     };
-    let shown: BridgeUsageSummary =
-        summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file").mirror();
+    let input = summary("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file");
+    let mut kept = summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file");
+    kept.buckets.clone_from(&input.buckets);
+    let shown: BridgeUsageSummary = input.mirror();
     let asked = &shown.access_requests[0];
     assert_eq!(
         (asked.instance.as_str(), asked.name.as_deref()),
@@ -438,11 +467,9 @@ fn a_usage_summary_keeps_its_counts_and_writes_out_hidden_characters() {
     );
     assert!(!format!("{asked:?}").contains("us"));
     let written_out = format!("shown_path: {:?}, ", "/home/<U+FE0F>p");
-    let mut kept = summary("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file");
-    kept.buckets.clone_from(&shown.buckets);
-    let bucket = &kept.buckets[0];
-    let names = (bucket.provider.spelled(), bucket.model.spelled());
-    assert_eq!(names, ("cl<U+200B>i".to_owned(), "op<U+202E>us".to_owned()));
+    let bucket = &shown.buckets[0];
+    assert_wire!(bucket.provider.clone(), "cl<U+200B>i".to_owned());
+    assert_wire!(bucket.model.clone(), "op<U+202E>us".to_owned());
     assert_eq!(
         plain(shown).replace(&written_out, ""),
         plain(kept),
@@ -600,8 +627,12 @@ fn a_count_dart_cannot_hold_stays_absent() {
         after: None,
         routine: None,
         created_ms: 1,
-        undone: false,
+        undone: true,
+        outcome: Some(AgentChangeOutcome::Dismissed),
         held: false,
+        outside_liquid: true,
+        shown_in: "next".into(),
+        applies: true,
     });
     let agent: BridgeAgent = Mirror::mirror(Agent {
         id: "scribe".into(),
@@ -624,6 +655,11 @@ fn a_count_dart_cannot_hold_stays_absent() {
         next_run_ms: over,
         threads: Vec::new(),
         set: None,
+        elsewhere: None,
     });
     assert_eq!((change.turn, agent.next_run_ms), (None, None));
+    assert!(change.outside_liquid && change.applies);
+    assert_eq!(change.outcome, Some(BridgeAgentChangeOutcome::Dismissed));
+    assert_eq!((&*change.thread, &*change.shown_in), ("t", "next"));
+    assert_eq!(change.created_ms, 1);
 }

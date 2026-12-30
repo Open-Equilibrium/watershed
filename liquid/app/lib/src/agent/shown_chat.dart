@@ -7,10 +7,23 @@ import '../session/session_state.dart';
 import 'chat_rows.dart';
 import 'chat_settings.dart';
 
+extension ShownChange on BridgeAgentChange {
+  int? get shownTurn => shownIn == thread ? turn : null;
+
+  String get closed => !held
+      ? 'Undone'
+      : switch (outcome) {
+          .dismissed => 'Dismissed',
+          .discarded => 'Discarded',
+          null => 'No longer waiting',
+        };
+}
+
 class ShownChat._(
   final List<ShownPart> parts, {
   required final int? divider,
   required final Map<int, List<BridgeMention>> mentionsAfter,
+  required final Map<int, List<BridgeAgentChange>> changesAfter,
   required final ToolCallVisibility _visibility,
   required final Set<int> _limited,
   required final List<BridgeTurn> _turns,
@@ -26,6 +39,7 @@ class ShownChat._(
     required List<BridgeTurn> turns,
     required Set<int> unfolded,
     required List<BridgeMention> mentions,
+    List<BridgeAgentChange> changes = const [],
     int? visited,
   }) {
     final filtered =
@@ -50,16 +64,24 @@ class ShownChat._(
         : _firstSince(contents, byNumber, visited, whole: whole);
     final mentionsAfter = <int, List<BridgeMention>>{};
     final mentioned = <int, Set<int>>{};
-    for (final mention in mentions) {
-      final anchor = _anchor(
-        contents,
-        byNumber,
-        mention.createdMs,
-        whole: whole,
-      );
-      if (anchor == null) continue;
-      (mentionsAfter[anchor.item.id] ??= []).add(mention);
+    int? place(int createdMs) {
+      final anchor = _anchor(contents, byNumber, createdMs, whole: whole);
+      if (anchor == null) return null;
       (mentioned[anchor.part] ??= {}).add(anchor.item.id);
+      return anchor.item.id;
+    }
+
+    for (final mention in mentions) {
+      if (place(mention.createdMs) case final item?) {
+        (mentionsAfter[item] ??= []).add(mention);
+      }
+    }
+    final changesAfter = <int, List<BridgeAgentChange>>{};
+    for (final change in changes) {
+      if (change.shownTurn != null) continue;
+      if (place(change.createdMs) case final item?) {
+        (changesAfter[item] ??= []).add(change);
+      }
     }
     return ._(
       [
@@ -78,6 +100,7 @@ class ShownChat._(
       ],
       divider: divider?.id,
       mentionsAfter: mentionsAfter,
+      changesAfter: changesAfter,
       visibility: visibility,
       limited: limited,
       turns: turns,
@@ -107,7 +130,8 @@ class ShownChat._(
           for (final row in part.rows)
             if (row.first.turn != turn ||
                 !foldsWithAgents(row.first) ||
-                mentionsAfter.containsKey(row.last.id))
+                mentionsAfter.containsKey(row.last.id) ||
+                changesAfter.containsKey(row.last.id))
               row,
         ]
       else

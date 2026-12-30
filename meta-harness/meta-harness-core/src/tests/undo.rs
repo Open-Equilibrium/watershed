@@ -165,23 +165,17 @@ async fn an_interrupted_first_start_is_resumed_only_by_the_same_pin() {
     let served =
         "CREATE TABLE auth_pairing_links (id TEXT); INSERT INTO auth_pairing_links VALUES ('one')";
     write(&data.join("t3/userdata"), served);
-    assert!(start().await.contains("backup and trial"));
+    assert!(start().await.contains("cannot open"));
     assert!(marker.exists() && check_databases(&data).is_err());
     assert_eq!(runs(), before);
     let folder = data.join("t3/userdata");
     std::fs::write(folder.join("statev2.sqlite"), "damaged").unwrap();
-    assert!(start().await.contains("backup and trial"));
+    assert!(start().await.contains("cannot open"));
     std::fs::remove_dir_all(&folder).unwrap();
     std::fs::create_dir(&folder).unwrap();
     std::fs::write(folder.join("server-owner.sqlite"), "").unwrap();
     let foreign = Connection::open(&meta).unwrap();
-    let hosts = "INSERT INTO host_label (client, requested, label)
-                 VALUES ('one', 'Work', 'Work'), ('two', 'Work', 'Work')";
-    foreign.execute(hosts, []).unwrap();
     start().await;
-    let labels = "SELECT count(DISTINCT label) FROM host_label";
-    let labels: i64 = foreign.query_row(labels, [], |row| row.get(0)).unwrap();
-    assert_eq!(labels, 2);
     foreign.pragma_update(None, "user_version", 1).unwrap();
     assert!(check_databases(&data).is_err());
     foreign.pragma_update(None, "user_version", 2).unwrap();
@@ -190,6 +184,39 @@ async fn an_interrupted_first_start_is_resumed_only_by_the_same_pin() {
     assert!(refused.contains("T3 0.1.17 did not finish"), "{refused}");
     std::fs::remove_file(&marker).unwrap();
     let before = runs();
-    assert!(start().await.contains("backup and trial"));
+    assert!(start().await.contains("cannot open"));
     assert_eq!(runs(), before);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_trial_refuses_incompatible_meta_before_t3_opens_its_database() {
+    use crate::{Service, ServiceConfig, Trial, store::Store};
+
+    let home = super::Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    store
+        .db()
+        .execute_batch("ALTER TABLE baseline DROP COLUMN deleted")
+        .unwrap();
+    drop(store);
+    let before = std::fs::read(&path).unwrap();
+    let t3 = home.join("t3-command");
+    super::fake_t3(&t3, r#"touch "$T3CODE_HOME/migrated""#).await;
+    let config = ServiceConfig {
+        home: home.to_path_buf(),
+        t3,
+        relay: Default::default(),
+        liq: Default::default(),
+        acp_agents: vec![],
+    };
+    let trial = Trial {
+        verify_backup: |_| Ok(()),
+        prepared: Box::pin(async { panic!("incompatible store reached preparation") }),
+        started: Box::new(|| panic!("no work may start")),
+    };
+    assert!(Service::start_on_trial(config, trial).await.is_err());
+    assert!(std::fs::read(&path).unwrap() == before);
+    assert!(!home.join("t3/migrated").exists());
 }

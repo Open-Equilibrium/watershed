@@ -47,6 +47,7 @@ Future<SessionState> pumpCard(
   String root = acmeRoot,
   String? branch,
   List<LinkedPullRequest>? links,
+  void Function(FakeAgentHost host)? prepare,
 }) async {
   final project = FakeAgentHost(session: session)
     ..agentList = agents
@@ -58,6 +59,7 @@ Future<SessionState> pumpCard(
         links: links,
       ),
     ];
+  prepare?.call(project);
   final state = SessionState(
     address == null ? project : computer ?? FakeAgentHost(),
   );

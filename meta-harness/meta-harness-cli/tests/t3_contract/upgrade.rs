@@ -2,6 +2,8 @@ use std::fs;
 
 use super::*;
 
+const NEXT_STEP: &str = "Nothing was changed. Keep using the Meta-Harness you had before";
+
 #[test]
 fn isolated_children_remain_visible_to_the_test_runner() {
     let dir = tempdir::Dir::new();
@@ -54,7 +56,7 @@ async fn ordinary_start_refuses_a_legacy_meta_schema_even_without_t3() {
         fs::read(&meta).unwrap() == before,
         "the legacy column was dropped"
     );
-    assert!(denied.err().unwrap().contains("backup and trial"));
+    assert!(denied.err().unwrap().contains(NEXT_STEP));
     assert!(meta_harness_core::check_databases(home).is_err());
 }
 
@@ -123,7 +125,7 @@ async fn an_unfinished_t3_database_is_resumed_only_until_t3_has_served() {
     let started = Service::start(service_config(home)).await.unwrap();
     started.stop().await;
     assert!(!marker.exists());
-    assert!(unfinished().unwrap_err().contains("backup and trial"));
+    assert!(unfinished().unwrap_err().contains("cannot open"));
 }
 
 async fn direct_trial(home: &Path, binary: &Path) -> String {
@@ -216,7 +218,12 @@ async fn launcher_trials_with_the_current_t3_pin() {
         String::from_utf8(output.stdout).unwrap().trim(),
         format!("t3 v{}", meta_harness_core::t3_version())
     );
-    for outcome in [Outcome::Success, Outcome::BeforeWork, Outcome::AfterWork] {
+    for outcome in [
+        Outcome::Success,
+        Outcome::BeforeWork,
+        Outcome::AfterWork,
+        Outcome::Incompatible,
+    ] {
         trial(outcome).await;
     }
 }
@@ -235,6 +242,7 @@ enum Outcome {
     Success,
     BeforeWork,
     AfterWork,
+    Incompatible,
 }
 
 async fn trial(outcome: Outcome) {
@@ -270,16 +278,19 @@ async fn trial(outcome: Outcome) {
     let contents = || [&meta, &database].map(|file| fs::read(file).unwrap());
     meta_harness_core::check_databases(&home).unwrap();
 
-    sqlite(&meta)
-        .execute_batch(
-            "ALTER TABLE agent_profile ADD COLUMN move_failed TEXT;
-             ALTER TABLE baseline DROP COLUMN deleted;",
-        )
-        .unwrap();
+    if outcome == Outcome::Incompatible {
+        sqlite(&meta)
+            .execute_batch(
+                "ALTER TABLE agent_profile ADD COLUMN move_failed TEXT;
+                 ALTER TABLE baseline DROP COLUMN deleted;",
+            )
+            .unwrap();
+        let before = contents();
+        let denied = Service::start(config.clone()).await;
+        assert!(denied.err().unwrap().contains(NEXT_STEP));
+        assert!(contents() == before);
+    }
     let before = contents();
-    let denied = Service::start(config.clone()).await;
-    assert!(denied.err().unwrap().contains("backup and trial"));
-    assert!(contents() == before);
 
     let installation = Installation::at(dir.path().join("prefix"));
     let old = "1.0.0_1";
@@ -308,6 +319,7 @@ async fn trial(outcome: Outcome) {
     .unwrap();
     fs::set_permissions(&broken, fs::Permissions::from_mode(0o755)).unwrap();
     let requested = Cell::new(false);
+    let tried = Cell::new(false);
     let undo = Cell::new(false);
     let launcher = Launcher {
         installation: installation.clone(),
@@ -320,6 +332,9 @@ async fn trial(outcome: Outcome) {
                     driver.args(["-c", "echo \"$0\"; cat", &request.to_string()]);
                 }
                 return Ok(driver);
+            }
+            if verb == "try" {
+                tried.set(true);
             }
             if verb == "undo" {
                 undo.set(true);
@@ -347,7 +362,7 @@ async fn trial(outcome: Outcome) {
                 &installation.program(folder, "meta")?,
                 dir.path(),
             ));
-            let fail = verb == "try" && outcome != Outcome::Success;
+            let fail = verb == "try" && matches!(outcome, Outcome::BeforeWork | Outcome::AfterWork);
             command
                 .args(["launch", verb])
                 .env("META_HARNESS_HOME", &home)
@@ -372,11 +387,19 @@ async fn trial(outcome: Outcome) {
     assert_eq!(ended.unwrap(), Ok(0));
     let state = installation.state().unwrap().unwrap();
     let last = state.last.unwrap();
+    assert!(tried.get(), "{last:?}");
     assert_eq!(
         last.failed.is_some(),
         outcome != Outcome::Success,
         "{last:?}"
     );
+    if outcome == Outcome::Incompatible {
+        assert!(!undo.get(), "the trial reached T3 startup");
+        assert!(!last.kept);
+        assert_eq!(state.current, old);
+        assert!(contents() == before);
+        return;
+    }
     assert_eq!(undo.get(), outcome != Outcome::Success);
     assert_eq!(last.kept, outcome != Outcome::BeforeWork);
     if outcome == Outcome::BeforeWork {

@@ -10,7 +10,7 @@ use tokio::time::Instant;
 
 use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
 use crate::device_threads::{Pairing, Starting};
-use crate::host::{HostThread, scheduled_tasks, workflows};
+use crate::host::{HostThread, workflows};
 use crate::instruction_sources::{self, Found};
 use crate::requests::Begins;
 use crate::store::Store;
@@ -788,10 +788,6 @@ pub(super) async fn before(shared: &Shared, begins: Begins<'_>) -> Result<Asked,
                 .before_workflow(client, store, run)
                 .await?;
         }
-        Begins::Routine(id) => {
-            let tasks = shared.host.scheduled_tasks().await?;
-            before_run(shared, &scheduled_tasks::find(&tasks, id)?).await?;
-        }
     }
     Ok(Asked(()))
 }
@@ -1007,6 +1003,7 @@ pub(super) fn removed(store: &Store, thread: &str) -> Result<(), String> {
         return Ok(());
     }
     unfinished_moves::forget(&db, thread)?;
+    crate::agents::forget_left(&db, thread)?;
     thread_sets::drop_removed(&db, thread)
 }
 

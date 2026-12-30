@@ -1,0 +1,378 @@
+use super::{Outgoing, Shared, answer, missing::Missing, to};
+use crate::database::Database;
+use crate::host::scheduled_tasks;
+use crate::routines;
+use crate::store::Store;
+use crate::{Permissions, ScheduledTasks, TaskChange, Thread};
+use serde_json::Value;
+use tokio::sync::broadcast::error::RecvError;
+
+pub(super) const FOREIGN: &str = "Liquid did not create this scheduled task on this host.";
+pub(super) const UNSUPPORTED: &str =
+    "This agent needs a new configuration with Full Access in Liquid.";
+
+pub(crate) fn record(
+    db: &rusqlite::Connection,
+    task: &Value,
+    requested: &Value,
+) -> Result<(), String> {
+    let (id, created) = crate::agents::routine_identity(task).ok_or(FOREIGN)?;
+    if requested["id"] != id
+        || task["runtimeMode"] != requested["runtimeMode"]
+        || task["threadId"] != requested["threadId"]
+    {
+        return Err(FOREIGN.into());
+    }
+    routines::give_to_liquid(db, (id, created))
+}
+
+pub(super) fn require(store: &Store, task: &Value, active: bool) -> Result<(), String> {
+    require_owned(store, task, active, FOREIGN)
+}
+
+pub(crate) fn allowed(
+    store: &Store,
+    liquid: bool,
+    active: bool,
+) -> impl Fn(&Value) -> Result<(), String> {
+    move |task| match liquid {
+        true => require(store, task, active),
+        false => Ok(()),
+    }
+}
+
+fn require_owned(store: &Store, task: &Value, active: bool, missing: &str) -> Result<(), String> {
+    if !routines::is_liquids(&store.db(), task)? {
+        return Err(missing.into());
+    }
+    if active { full_access(task) } else { Ok(()) }
+}
+
+pub(super) fn full_access(task: &Value) -> Result<(), String> {
+    match task["runtimeMode"] == "full-access" {
+        true => Ok(()),
+        false => Err("The host operator must confirm Full Access for this task in T3 Code.".into()),
+    }
+}
+
+pub(super) fn check_change(
+    shared: &Shared,
+    task: &Value,
+    change: &TaskChange,
+) -> Result<(), String> {
+    require(
+        &shared.store,
+        task,
+        !matches!(change, TaskChange::Enabled(false) | TaskChange::Delete),
+    )?;
+    if matches!(change, TaskChange::Edit(edit) if edit.permissions.is_some()) {
+        return Err("Manage task permissions in T3 Code.".into());
+    }
+    Ok(())
+}
+
+pub(super) fn profile(shared: &Shared, thread: &str) -> Result<(), String> {
+    let mode: Option<String> = shared.store.db().found(
+        "SELECT permissions FROM agent_profile p JOIN agent_thread t ON p.id = t.agent
+         WHERE t.thread = ?1",
+        [thread],
+        |row| row.get(0),
+    )?;
+    if mode.is_some_and(|mode| {
+        serde_json::from_str::<Permissions>(&mode).ok() != Some(Permissions::FullAccess)
+    }) {
+        return Err(UNSUPPORTED.into());
+    }
+    Ok(())
+}
+
+pub(super) fn owned_list(shared: &Shared, list: &Value) -> Result<Value, String> {
+    let tasks = crate::host::each(&list["tasks"]);
+    let db = shared.store.db();
+    let mut owned = Vec::new();
+    for task in tasks {
+        if routines::is_liquids(&db, task)? {
+            owned.push(task);
+        }
+    }
+    Ok(serde_json::json!({"tasks":owned}))
+}
+
+pub(super) fn incomplete(shared: &Shared, owned: &Value) -> Result<Vec<crate::Agent>, String> {
+    let db = shared.store.db();
+    let shown: Vec<&Value> = crate::host::each(&owned["tasks"]).collect();
+    let mut incomplete = Vec::new();
+    for agent in crate::agents::list(&db, &shared.home)? {
+        let seen = crate::agents::seen(&db, &agent.id)?;
+        let listed = shared.agents.listed(&agent.id);
+        for (task, _) in crate::agents::last_state(&seen, listed.as_ref()) {
+            let absent = shown.iter().all(|shown| shown["id"] != task["id"]);
+            if absent && routines::is_or_was_liquids(&db, &task)? {
+                incomplete.push(agent);
+                break;
+            }
+        }
+    }
+    Ok(incomplete)
+}
+
+pub(super) async fn watch(
+    shared: &Shared,
+    thread: Option<String>,
+    out: &Outgoing,
+    id: u64,
+) -> Result<(), String> {
+    let announced = shared.announced.subscribe();
+    let mut stream = shared
+        .host
+        .client
+        .action("scheduledTasks.subscribe", serde_json::json!({}))
+        .await?;
+    let serial = &shared.agents.serial;
+    let read = |list: &Value, missing: &mut Missing| {
+        scheduled_tasks::tasks(list)?;
+        let list = owned_list(shared, list)?;
+        if let Some(thread) = &thread {
+            return to(crate::thread::details::automations(&list, thread));
+        }
+        let tasks = crate::host::each(&list["tasks"]);
+        to(ScheduledTasks {
+            tasks: tasks.filter_map(scheduled_tasks::scheduled_task).collect(),
+            may_miss: missing.routines(&list)?,
+        })
+    };
+    let mut missing = Missing::new(shared);
+    let list = if thread.is_some() {
+        let first = tokio::time::timeout(crate::t3::FIRST_WAIT, stream.recv()).await;
+        first.map_err(|_| "T3 did not answer in time.")?
+    } else {
+        stream.recv().await
+    };
+    let list = list.ok_or("T3 ended the task list.")?;
+    let recording = serial.try_lock().is_err();
+    let first = read(&list, &mut missing)?;
+    let state = (stream, announced, list, first.clone(), recording, missing);
+    let items = futures_util::stream::unfold(state, |state| {
+        let read = &read;
+        async move {
+            let (mut stream, mut announced, mut list, shown, mut recording, mut missing) = state;
+            loop {
+                recording = tokio::select! {
+                    next = stream.recv() => {
+                        list = next?;
+                        missing.relist();
+                        serial.try_lock().is_err()
+                    }
+                    announcement = announced.recv() => {
+                        if matches!(announcement, Err(RecvError::Closed)) {
+                            return None;
+                        }
+                        serial.try_lock().is_err()
+                    }
+                    _ = serial.lock(), if recording => false,
+                    () = missing.answered() => recording,
+                };
+                let now = read(&list, &mut missing);
+                if now.as_ref() != Ok(&shown) {
+                    let next = now.clone().unwrap_or(shown);
+                    return Some((now, (stream, announced, list, next, recording, missing)));
+                }
+            }
+        }
+    });
+    answer(out, id, first, items).await;
+    Ok(())
+}
+
+pub(crate) fn automation<'a>(
+    store: &Store,
+    list: &'a Value,
+    thread: &str,
+    identity: (&str, &str),
+    active: bool,
+) -> Result<&'a Value, String> {
+    let owned =
+        |task: &Value| require_owned(store, task, active, scheduled_tasks::TASK_UNAVAILABLE);
+    scheduled_tasks::created(list, identity, &serde_json::json!(thread), &owned)
+}
+
+pub(super) async fn check_thread(
+    shared: &Shared,
+    thread: &Thread,
+    call: &crate::api::ThreadCall,
+) -> Result<(), String> {
+    use crate::api::ThreadCall::*;
+    let task = match call {
+        SetAutomationEnabled {
+            id,
+            created_at,
+            enabled,
+        } => Some(((id.as_str(), created_at.as_str()), *enabled)),
+        SetAutomationDelivery { id, created_at, .. } | RunAutomationNow { id, created_at } => {
+            Some(((id.as_str(), created_at.as_str()), true))
+        }
+        Send { .. }
+        | SendQueuedNow(_)
+        | EditQueued { .. }
+        | RecoverFromLimit {
+            resume: Some(true), ..
+        }
+        | Fork { .. }
+        | SideChat(_)
+        | RetrySetup(_)
+        | Answer { .. }
+        | AnswerSecret { .. } => None,
+        Respond { decision, .. } if decision != "decline" => None,
+        _ => return Ok(()),
+    };
+    if let Some((identity, active)) = task {
+        let list = shared.host.scheduled_tasks().await?;
+        automation(&shared.store, &list, thread.id(), identity, active)?;
+        if !active {
+            return Ok(());
+        }
+    }
+    profile(shared, thread.id())?;
+    crate::Permissions::FullAccess.check_existing(thread.permissions())
+}
+
+pub(super) fn check_new(
+    shared: &Shared,
+    id: Option<&str>,
+    mode: Permissions,
+) -> Result<(), String> {
+    let id = id
+        .filter(|id| !id.is_empty() && id.trim() == *id)
+        .ok_or(FOREIGN)?;
+    if mode != Permissions::FullAccess {
+        return Err(UNSUPPORTED.into());
+    }
+    shared.store.db().one(
+        "SELECT EXISTS(SELECT 1 FROM routine WHERE id=?1)",
+        [id],
+        |_| Ok(()),
+    )
+}
+
+pub(super) fn managed(store: &crate::store::Store, agent: &str) -> Result<bool, String> {
+    store.db().one(
+        "SELECT EXISTS(SELECT 1 FROM liquid_agent WHERE agent=?1)",
+        [agent],
+        |row| row.get(0),
+    )
+}
+
+pub(super) fn routines(
+    store: &crate::store::Store,
+    agent: &crate::Agent,
+    list: &Value,
+    thread: &str,
+) -> Result<Vec<Value>, String> {
+    let copies = super::agents::bound(list, thread);
+    match managed(store, &agent.id)? {
+        true => owned(store, copies),
+        false => Ok(copies),
+    }
+}
+
+pub(crate) fn carried(
+    store: &crate::store::Store,
+    agent: &crate::Agent,
+    tasks: Vec<Value>,
+) -> Result<Vec<Value>, String> {
+    along(store, agent, managed(store, &agent.id)?, tasks)
+}
+
+pub(super) fn along(
+    store: &crate::store::Store,
+    agent: &crate::Agent,
+    scoped: bool,
+    tasks: Vec<Value>,
+) -> Result<Vec<Value>, String> {
+    let db = store.db();
+    let mut along = Vec::new();
+    for task in tasks {
+        if routines::goes_along(&db, &agent.id, &task, scoped)? {
+            along.push(task);
+        }
+    }
+    Ok(along)
+}
+
+pub(super) fn owned(store: &crate::store::Store, tasks: Vec<Value>) -> Result<Vec<Value>, String> {
+    let db = store.db();
+    let mut owned = Vec::new();
+    for task in tasks {
+        if routines::is_liquids(&db, &task)? {
+            owned.push(task);
+        }
+    }
+    Ok(owned)
+}
+
+pub(super) fn check_edit(shared: &Shared, change: &crate::AgentChange) -> Result<(), String> {
+    if of_routine(change) {
+        let rewrites = change.before.is_some() && change.after.is_some();
+        for (text, existing) in [(&change.before, change.held), (&change.after, !change.held)] {
+            let Some(text) = text else { continue };
+            let copy: Value = serde_json::from_str(text).map_err(|_| FOREIGN)?;
+            require(&shared.store, &copy, rewrites && existing)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn waiting(
+    store: &crate::store::Store,
+    agent: &str,
+) -> Result<Vec<crate::AgentChange>, String> {
+    let db = store.db();
+    let mut waiting = Vec::new();
+    for change in crate::agents::changes(&db, agent)? {
+        if change.held && !change.undone && !outside(&db, &change)? {
+            waiting.push(change);
+        }
+    }
+    Ok(waiting)
+}
+
+pub(super) fn outside(
+    db: &rusqlite::Connection,
+    change: &crate::AgentChange,
+) -> Result<bool, String> {
+    Ok(of_routine(change) && !made_here(db, change)?)
+}
+
+fn of_routine(change: &crate::AgentChange) -> bool {
+    use crate::AgentChangeKind::*;
+    matches!(change.kind, RoutineAdded | RoutineRemoved | RoutineChanged)
+}
+
+pub(crate) fn shown(
+    db: &rusqlite::Connection,
+    mut changes: Vec<crate::AgentChange>,
+) -> Result<Vec<crate::AgentChange>, String> {
+    for change in &mut changes {
+        if outside(db, change)? {
+            change.kind = crate::AgentChangeKind::RoutineChanged;
+            (change.before, change.after, change.routine) = (None, None, None);
+            change.outside_liquid = true;
+            change.applies = false;
+        }
+    }
+    Ok(changes)
+}
+
+fn made_here(db: &rusqlite::Connection, change: &crate::AgentChange) -> Result<bool, String> {
+    let mut texts = change.before.iter().chain(&change.after).peekable();
+    if texts.peek().is_none() {
+        return Ok(false);
+    }
+    for text in texts {
+        let copy: Value = serde_json::from_str(text).unwrap_or_default();
+        if !routines::is_or_was_liquids(db, &copy)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}

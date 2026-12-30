@@ -322,3 +322,16 @@ impl Links {
         Ok(())
     }
 }
+
+#[cfg(test)]
+impl Links {
+    pub(crate) fn disconnected(t3: t3::Verified) -> Self {
+        Self {
+            name: String::new(),
+            t3,
+            t3_home: PathBuf::new(),
+            serial: Default::default(),
+            pairing: tokio::sync::Semaphore::new(0),
+        }
+    }
+}

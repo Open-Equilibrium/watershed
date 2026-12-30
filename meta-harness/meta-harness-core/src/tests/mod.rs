@@ -53,6 +53,7 @@ mod repositories;
 mod repository;
 mod requests;
 mod revert;
+mod routines;
 mod scheduled_tasks;
 mod secrets;
 mod setup_retry;

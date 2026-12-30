@@ -2,9 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../controls.dart';
-import '../format.dart';
-import '../owned_subtree.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../session/thread_selection.dart';
@@ -34,21 +31,8 @@ class const ThreadsMenu({
   }
 
   Future<void> _delete(List<HostThread> threads) async {
-    if (!asksBeforeDelete(state)) return _run(state.deleteThreads(threads));
-    final confirmed = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Delete ${plural(threads.length, 'thread')}?',
-        action: 'Delete',
-        children: [
-          Text(
-            'This permanently clears conversation history for these threads.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
-    );
-    if (confirmed ?? false) await _run(state.deleteThreads(threads));
+    final failed = await confirmDeleteThreads(context, state, threads);
+    if (failed != null) selection.keep(failed);
   }
 
   List<RowAction?> get actions {

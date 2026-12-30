@@ -1,10 +1,12 @@
+use super::deleted::{are, starting};
 use super::handoff::{
     LARGE, answer_lost, depart, depart_by_t3, departed, departing_bot, destination_at, finished,
-    gives_all, hiring_thread, moved_once, point_at, store, tried, unfinished, without_sets,
+    gives_all, gone, hiring_thread, in_t3, moved_once, point_at, store, tried, unfinished,
+    without_sets,
 };
 use super::leftover::{signal, t3_pid};
 use super::*;
-use meta_harness_core::UnfinishedMove;
+use meta_harness_core::{TaskChange, UnfinishedMove};
 
 const SETS: usize = 0;
 const EMPTY: usize = 1;
@@ -259,6 +261,10 @@ async fn a_thread_that_came_back_is_another_one_and_its_agent_and_set_follow_it(
     unfinished(&sets.host, &thread).await;
     let back = moved_by_t3(empty, sets, &there).await;
     assert_ne!(back, thread);
+    assert_eq!(
+        sets.host.automation_transfer_handoff(&back).await.unwrap(),
+        None
+    );
     let again = json!({"threadId": thread, "environmentId": open.environment});
     let home = sets.home.clone();
     let started = async move { t3_call(&home, "threadHandoff.start", again).await };
@@ -894,4 +900,135 @@ fn from_env(name: &str, otherwise: u64) -> u64 {
 async fn any_order_of_moves_keeps_one_agent_and_the_limits_or_says_what_is_left() {
     let steps = usize::try_from(from_env("MOVES_STEPS", 8)).unwrap();
     any_moves(from_env("MOVES_SEED", 7), steps).await;
+}
+
+async fn transferring_agent(first: &Place, middle: &Place) -> Agent {
+    apply_sets(&middle.host, "w1", both_sets()).await;
+    let agent = first
+        .host
+        .agent_create(news_bot(&first.repo))
+        .await
+        .unwrap();
+    wait(&first.open(&agent.thread).await, completed(1)).await;
+    first
+        .host
+        .agent_routine_add("news-bot", every_hour("Inherited", "Read."))
+        .await
+        .unwrap();
+    agent
+}
+
+async fn wait_for_arrival_tools(thread: &remote::Thread) {
+    wait(thread, |s| {
+        !s.turns
+            .iter()
+            .any(|turn| matches!(turn.status, TurnStatus::Queued | TurnStatus::Running))
+    })
+    .await;
+    on_set(thread, ThreadSet::None, &[]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_second_move_from_liquid_takes_along_what_still_waits_for_a_person() {
+    let dir = tempdir::Dir::new();
+    let [last, middle, first] = &three(dir.path()).await;
+    let agent = transferring_agent(first, middle).await;
+    let chosen = first
+        .host
+        .agent_routine_add("news-bot", every_hour("Chosen", "Read."));
+    chosen.await.unwrap();
+    let there = moved(first, middle, &agent.thread).await.unwrap();
+    handoff::left(&first.host).await;
+    are(&middle.host, &[("Chosen", false), ("Inherited", false)]).await;
+    let thread = middle.open(&there).await;
+    wait_for_arrival_tools(&thread).await;
+    let task = in_t3(&middle.home, "Chosen").await.unwrap();
+    let (id, made) = (
+        task["id"].as_str().unwrap(),
+        task["createdAt"].as_str().unwrap(),
+    );
+    let on = middle.host.change_task(id, made, TaskChange::Enabled(true));
+    on.await.unwrap();
+    let liquid = middle.host.clone().for_liquid();
+    liquid
+        .agent_routine_add(
+            "news-bot",
+            NewRoutine {
+                id: Some("own".into()),
+                ..every_hour("Owned", "Read.")
+            },
+        )
+        .await
+        .unwrap();
+    wait(&thread, |s| {
+        s.turns
+            .last()
+            .is_some_and(|turn| turn.status == TurnStatus::Completed)
+    })
+    .await;
+    last.refuse_agents(true);
+    let project = liquid.project(&middle.repo).await.unwrap();
+    let leaving = project.open(&there).await.unwrap();
+    let started = leaving.handoff_start(&last.environment, None, None).await;
+    started.unwrap();
+    gone(&leaving).await;
+    assert!(
+        unfinished(&middle.host, &there)
+            .await
+            .reason
+            .contains("refused")
+    );
+    last.refuse_agents(false);
+    liquid.finish_move(&there).await.unwrap();
+    handoff::left(&middle.host).await;
+    are(&last.host, &[("Inherited", false), ("Owned", false)]).await;
+    assert_eq!(starting(&last.host).await.len(), 2);
+    let mut left: Vec<_> = t3_tasks(&middle.home).await;
+    left.sort_by_key(|task| task["title"].to_string());
+    let left: Vec<_> = left
+        .iter()
+        .map(|task| (&task["title"], &task["enabled"]))
+        .collect();
+    assert_eq!(
+        left,
+        [
+            (&json!("Chosen"), &json!(true)),
+            (&json!("Inherited"), &json!(false)),
+            (&json!("Owned"), &json!(false))
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_from_liquid_before_the_profile_arrived_forwards_its_routines_switched_off() {
+    let dir = tempdir::Dir::new();
+    let [last, middle, first] = &three(dir.path()).await;
+    let agent = transferring_agent(first, middle).await;
+    middle.refuse_agents(true);
+    let there = moved(first, middle, &agent.thread).await.unwrap();
+    unfinished(&first.host, &agent.thread).await;
+    let liquid = middle.host.clone().for_liquid();
+    let thread = liquid
+        .project(&middle.repo)
+        .await
+        .unwrap()
+        .open(&there)
+        .await
+        .unwrap();
+    wait_for_arrival_tools(&thread).await;
+    thread
+        .handoff_start(&last.environment, None, None)
+        .await
+        .unwrap();
+    wait(&thread, |s| departed(s).is_some()).await;
+    middle.refuse_agents(false);
+    first.host.finish_move(&agent.thread).await.unwrap();
+    settle("the late profile arrives", async || {
+        last.host.agents().await.ok()?.into_iter().next()
+    })
+    .await;
+    handoff::left(&middle.host).await;
+    are(&last.host, &[("Inherited", false)]).await;
+    assert_eq!(starting(&last.host).await.len(), 1);
+    assert_eq!(t3_tasks(&middle.home).await[0]["enabled"], false);
 }

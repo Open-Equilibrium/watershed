@@ -108,7 +108,11 @@ void main() {
     expect(_fill(kit)!.instruction, 'Food: what one eats.');
     expect(_names(kit, _fill(kit)!.fill), ['category', 'paid']);
 
-    await tap(tester, find.byKey(const Key('token add action')));
+    final add = find.byKey(const Key('token add action'));
+    await tester.ensureVisible(add);
+    await tester.pumpAndSettle();
+    await tap(tester, add);
+    expect(find.text('set a field'), findsOneWidget);
     expect(find.text('fill in fields with AI'), findsNothing);
   });
 
@@ -246,6 +250,7 @@ void main() {
         await tap(tester, find.byKey(Key('remove step $index')));
         expect(_kept(kit).setup.outside, false);
         if (step == 'assign') return;
+        await tester.ensureVisible(find.byKey(const Key('token add action')));
         await tap(tester, find.byKey(const Key('token add action')));
         await tap(tester, find.text('fill in fields with AI').last);
         expect(_fill(kit), isNotNull);

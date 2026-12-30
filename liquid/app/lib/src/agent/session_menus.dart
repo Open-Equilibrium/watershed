@@ -5,12 +5,14 @@ import 'package:flutter/material.dart';
 
 import '../browser/browser_address.dart';
 import '../controls.dart';
+import '../format.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../system_open.dart';
 import '../theme/icons.dart';
 import '../workspace/section/section_links.dart' show Links;
+import 'deleted_agents.dart';
 
 class RowAction {
   const RowAction(
@@ -157,29 +159,125 @@ Future<void> confirmArchiveSession(
   await state.archive(listed, archived: true);
 }
 
-bool asksBeforeDelete(SessionState state) =>
-    state.chatSettings?.value.confirmDelete ?? true;
+bool asksBeforeDelete(SessionState state, Iterable<HostThread> threads) =>
+    (state.chatSettings?.value.confirmDelete ?? true) ||
+    threads.any((listed) => state.agents.agentOf(listed) != null);
 
 Future<void> confirmDeleteSession(
   BuildContext context,
   SessionState state,
   HostThread listed,
 ) async {
-  if (!asksBeforeDelete(state)) {
-    await state.delete(listed, worktree: false);
-    return;
-  }
-  final deleteWorktree = await showOwnedDialog<bool>(
-    context: context,
-    builder: (context) => _DeleteThreadDialog(state: state, listed: listed),
+  final (:confirmed, answer: worktree, unread: _) = await _askToDelete<bool>(
+    context,
+    state,
+    [listed],
+    unasked: false,
+    unreadable: (failures) => state.notify(
+      .error,
+      'Could not delete the thread: ${failures[listed]}',
+    ),
+    ask: (context, threads, agents) => showOwnedDialog<bool>(
+      context: context,
+      builder: (context) => _DeleteThreadDialog(
+        state: state,
+        listed: listed,
+        warnings: threadDeleteWarnings(agents),
+      ),
+    ),
   );
-  if (deleteWorktree == null || !context.mounted) return;
-  await state.delete(listed, worktree: deleteWorktree);
+  if (confirmed.isEmpty) return;
+  await state.delete(listed, worktree: worktree ?? false);
+}
+
+Future<List<HostThread>?> confirmDeleteThreads(
+  BuildContext context,
+  SessionState state,
+  List<HostThread> threads,
+) async {
+  final (:confirmed, answer: _, :unread) = await _askToDelete<bool>(
+    context,
+    state,
+    threads,
+    unasked: true,
+    unreadable: (failures) => state.tellFailed(threads, 'delete', failures),
+    ask: (context, threads, agents) async {
+      final answer = await showOwnedDialog<bool>(
+        context: context,
+        builder: (context) => DangerDialog(
+          title: 'Delete ${plural(threads.length, 'thread')}?',
+          action: 'Delete',
+          children: [
+            Text(
+              'This permanently clears conversation history for these threads.',
+              style: DangerDialog.text(context),
+            ),
+            if (bulkDeleteWarning(agents) case final warning?)
+              Text(warning, style: DangerDialog.text(context)),
+          ],
+        ),
+      );
+      return answer ?? false ? true : null;
+    },
+  );
+  if (confirmed.isEmpty) return null;
+  return [...unread, ...await state.deleteThreads(confirmed)];
+}
+
+typedef _Confirmed<T> = ({
+  List<HostThread> confirmed,
+  T? answer,
+  List<HostThread> unread,
+});
+
+Future<_Confirmed<T>> _askToDelete<T extends Object>(
+  BuildContext context,
+  SessionState state,
+  List<HostThread> threads, {
+  required T unasked,
+  required void Function(Map<HostThread, Object> failures) unreadable,
+  required Future<T?> Function(
+    BuildContext context,
+    List<HostThread> threads,
+    DeletedAgents agents,
+  )
+  ask,
+}) async {
+  final page = Navigator.of(context).context;
+  final unread = <HostThread>[];
+  var left = threads;
+  _Confirmed<T> done(T? answer) => (
+    confirmed: answer == null ? const [] : left,
+    answer: answer,
+    unread: unread,
+  );
+  T? answer;
+  DeletedAgents? told;
+  while (true) {
+    final failures = await state.reread(left);
+    if (failures.isNotEmpty) {
+      unreadable(failures);
+      unread.addAll(failures.keys);
+      left = [
+        for (final listed in left)
+          if (!failures.containsKey(listed)) listed,
+      ];
+    }
+    final shown = context.mounted ? context : page;
+    if (left.isEmpty || !shown.mounted) return done(null);
+    final agents = deletedAgents(state, left);
+    if (told != null && coversDeleted(told, agents)) return done(answer);
+    if (told == null && !asksBeforeDelete(state, left)) return done(unasked);
+    answer = await ask(shown, left, agents);
+    if (answer == null) return done(null);
+    told = agents;
+  }
 }
 
 class const _DeleteThreadDialog({
   required final SessionState state,
   required final HostThread listed,
+  required final List<String> warnings,
 }) extends StatefulWidget {
   @override
   State<_DeleteThreadDialog> createState() => _DeleteThreadDialogState();
@@ -229,6 +327,8 @@ class _DeleteThreadDialogState() extends State<_DeleteThreadDialog> {
           'This permanently clears conversation history for this thread.',
           style: DangerDialog.text(context),
         ),
+        for (final warning in widget.warnings)
+          Text(warning, style: DangerDialog.text(context)),
         if (only == null) const LoadingRow(),
         if (only ?? false)
           CheckboxListTile(

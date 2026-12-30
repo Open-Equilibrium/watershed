@@ -28,6 +28,7 @@ pub mod release;
 pub mod remote;
 mod requests;
 mod review;
+mod routines;
 mod service;
 mod shown;
 mod statistics;
@@ -44,11 +45,13 @@ mod unfinished_moves;
 mod util;
 
 pub use agents::{
-    AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, CarriedFile, Mention, NewAgent,
-    NewRoutine,
+    AddedRoutine, Agent, AgentCarry, AgentChange, AgentChangeKind, AgentChangeOutcome,
+    ArrivedChoice, ArrivedRoutine, CarriedChange, CarriedFile, Elsewhere, ElsewhereStanding,
+    Mention, NewAgent, NewRoutine, RoutineStanding,
 };
 pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
 pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus, UpdateStep, UpdateTo};
+pub use arrival::AutomationTransferStatus;
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
@@ -113,9 +116,10 @@ pub use host::provider_status::{
 };
 pub use host::provider_update::{ProviderUpdate, UpdateState};
 pub use host::scheduled_tasks::{
-    FilterTest, NewTask, ScheduledTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit,
-    TaskProject, TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookRequest,
-    WebhookSettings, WebhookSignature,
+    FilterTest, MissingRoutines, NewTask, ScheduledTask, ScheduledTasks, SignatureEdit,
+    TASK_CHANGED, TASK_UNAVAILABLE, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
+    TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
+    WebhookSignature,
 };
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{
@@ -131,7 +135,8 @@ pub use host::workflows::{
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,
     ModelOption, ModelOptionChoice, OptionValue, Permissions, Project, Provider, ProviderSkill,
-    SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Undoable, Workspace,
+    SlashCommand, StartThread, ThreadAgent, ThreadChange, ThreadMatch, ThreadSummary, Undoable,
+    Workspace,
 };
 pub use host_settings::{
     BranchNamingMode, DefaultMergeMethod, HostSettings, HostSettingsPatch, KeepWhen, Retention,
@@ -150,7 +155,7 @@ pub use service::{
 };
 pub use shown::{ShownLines, ShownName, ShownText};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
-pub use t3::{Watch, running_t3, t3_version};
+pub use t3::{FIRST_WAIT, Watch, in_time, running_t3, t3_version};
 pub(crate) use thread::Thread;
 pub use thread::files::{
     AssetPart, ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media,

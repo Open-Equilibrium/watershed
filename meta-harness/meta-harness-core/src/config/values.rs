@@ -2,11 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{Blocks, McpServer};
-use crate::database::{Database, failed};
-use crate::store::parse;
+use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS mcp_value (
@@ -239,26 +238,6 @@ pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn bind(db: &Connection) -> Result<(), String> {
-    let columns: Vec<String> = db.all(
-        "SELECT name FROM pragma_table_xinfo('mcp_value') ORDER BY name",
-        [],
-        |row| row.get(0),
-    )?;
-    if columns == ["key", "kind", "server", "value"] {
-        db.run("DROP TABLE mcp_value", [])?;
-        db.execute_batch(SCHEMA).map_err(failed)?;
-    }
-    db.run("DELETE FROM mcp_value WHERE target IS NULL", [])?;
-    for (server, mcp) in &latest(db)?.mcp_servers {
-        db.run(
-            "DELETE FROM mcp_value WHERE server = ?1 AND target IS NOT ?2",
-            params![server, target(mcp)],
-        )?;
-    }
-    Ok(())
-}
-
 fn latest(db: &Connection) -> Result<Blocks, String> {
     db.one(
         "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",
@@ -266,123 +245,4 @@ fn latest(db: &Connection) -> Result<Blocks, String> {
         |row| row.get::<_, String>(0),
     )
     .and_then(|text| super::shared::load(db, &text))
-}
-
-type Found = BTreeMap<(String, ValueKind, String), (Option<String>, String)>;
-
-pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
-    let mut found = Found::new();
-    let revisions = rows(db, "SELECT number, blocks FROM revision ORDER BY number")?;
-    let mut revised = Vec::new();
-    for (number, text) in revisions {
-        let mut blocks: Value = parse(&text)?;
-        let mut changed = false;
-        if let Some(servers) = blocks.get_mut("mcp_servers").and_then(Value::as_object_mut) {
-            for (name, server) in servers {
-                changed |= migrate_server(name, server, &mut found);
-            }
-        }
-        if changed {
-            revised.push(("revision", "blocks", number, blocks.to_string()));
-        }
-    }
-    let pending = rows(
-        db,
-        "SELECT number, proposed FROM proposal \
-         WHERE number NOT IN (SELECT proposal FROM log WHERE action != 'proposed') ORDER BY number",
-    )?;
-    let decided = rows(
-        db,
-        "SELECT number, proposed FROM proposal \
-         WHERE number IN (SELECT proposal FROM log WHERE action != 'proposed') ORDER BY number",
-    )?;
-    let mut proposed = Found::new();
-    for (rows, keep) in [(pending, true), (decided, false)] {
-        for (number, text) in rows {
-            let mut value: Value = parse(&text)?;
-            let mut changed = false;
-            let mut values = Found::new();
-            for change in value
-                .get_mut("changes")
-                .and_then(Value::as_array_mut)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(entry) = change.get_mut("mcp_server") {
-                    let name = entry["name"].as_str().unwrap_or_default().to_owned();
-                    if let Some(server) = entry.get_mut("server").filter(|s| s.is_object()) {
-                        changed |= migrate_server(&name, server, &mut values);
-                    }
-                }
-            }
-            if keep {
-                proposed.extend(values);
-            }
-            if changed {
-                revised.push(("proposal", "proposed", number, value.to_string()));
-            }
-        }
-    }
-    if revised.is_empty() {
-        return Ok(());
-    }
-    db.execute_batch(
-        "DROP TRIGGER IF EXISTS revision_no_UPDATE; DROP TRIGGER IF EXISTS proposal_no_UPDATE;",
-    )
-    .map_err(failed)?;
-    for (table, column, number, text) in revised {
-        db.run(
-            &format!("UPDATE {table} SET {column} = ?1 WHERE number = ?2"),
-            params![text, number],
-        )?;
-    }
-    let blocks = latest(db)?;
-    found.retain(|(server, kind, key), _| named(&blocks, server, *kind, key));
-    for (key, value) in proposed {
-        found.entry(key).or_insert(value);
-    }
-    for ((server, kind, key), (target, value)) in found {
-        db.run(
-            "INSERT OR IGNORE INTO mcp_value (server, kind, key, value, target) \
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![server, kind.column(), key, value, target],
-        )?;
-    }
-    Ok(())
-}
-
-fn migrate_server(name: &str, server: &mut Value, found: &mut Found) -> bool {
-    let old = |field: &str| {
-        server.as_object().is_some_and(|object| {
-            object.len() == 1 && object.get(field).is_some_and(Value::is_object)
-        })
-    };
-    let (field, kind, keys) = if old("command") {
-        ("command", ValueKind::Env, "env")
-    } else if old("url") {
-        ("url", ValueKind::Header, "headers")
-    } else {
-        return false;
-    };
-    let mut inner = server[field].take();
-    let mut texts = Vec::new();
-    if let Some(map) = inner.get_mut(keys).and_then(Value::as_object_mut) {
-        for (key, value) in map.iter_mut() {
-            if let Value::String(text) = value.take() {
-                texts.push((key.clone(), text));
-            }
-        }
-    }
-    let bound = serde_json::from_value(inner.clone())
-        .ok()
-        .map(|mcp: McpServer| target(&mcp));
-    for (key, text) in texts {
-        found.insert((name.to_owned(), kind, key), (bound.clone(), text));
-    }
-    *server = inner;
-    true
-}
-
-fn rows(db: &Connection, query: &str) -> Result<Vec<(i64, String)>, String> {
-    db.all(query, [], |row| Ok((row.get(0)?, row.get(1)?)))
 }

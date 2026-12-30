@@ -5,6 +5,7 @@ use crate::database::Database;
 use crate::handoff::Handoff;
 
 pub(crate) const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS liquid_move (thread TEXT PRIMARY KEY, handoff TEXT);
 CREATE TABLE IF NOT EXISTS thread_move (
     thread TEXT PRIMARY KEY, handoff TEXT NOT NULL, environment TEXT NOT NULL,
     label TEXT NOT NULL, arrived_as TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL);
@@ -129,7 +130,27 @@ pub(crate) fn tell(
     )
 }
 
+pub(crate) fn scope_move(
+    db: &Connection,
+    thread: &str,
+    handoff: Option<&str>,
+) -> Result<(), String> {
+    db.run(
+        "INSERT OR REPLACE INTO liquid_move (thread, handoff) VALUES (?1, ?2)",
+        params![thread, handoff],
+    )
+}
+
+pub(crate) fn liquid(db: &Connection, departed: &Departed) -> Result<bool, String> {
+    db.one(
+        "SELECT EXISTS(SELECT 1 FROM liquid_move WHERE thread=?1 AND (handoff IS NULL OR handoff=?2))",
+        [&departed.thread, &departed.handoff],
+        |row| row.get(0),
+    )
+}
+
 pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
+    db.run("DELETE FROM liquid_move WHERE thread = ?1", [thread])?;
     db.run("DELETE FROM thread_move WHERE thread = ?1", [thread])
 }
 

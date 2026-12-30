@@ -83,16 +83,16 @@ fn each_paired_host_gets_its_own_t3_label_and_holds_only_the_others() {
 }
 
 #[test]
-fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
+fn reopening_preserves_assigned_labels_and_reservations_for_existing_t3_sessions() {
     let home = Dir::new();
     let path = home.join("meta-harness.sqlite");
     let store = Store::open(&path).unwrap();
     store
         .db()
         .execute_batch(
-            "ALTER TABLE host_label DROP COLUMN requested;
-             INSERT INTO host_label (client, label) VALUES
-                 ('alpha', 'Work'), ('beta', 'Work'), ('gamma', 'Work 2');",
+            "INSERT INTO host_label (client, requested, label, migrated_from) VALUES
+                 ('alpha', 'Work', 'Work', NULL), ('beta', 'Work', 'Work 3', 'Work'),
+                 ('gamma', 'Work 2', 'Work 2', NULL);",
         )
         .unwrap();
     drop(store);
@@ -133,30 +133,24 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
 }
 
 #[test]
-fn a_store_that_an_earlier_version_made_and_main_completed_is_known() {
-    let columns = |requested: &str| {
-        format!(
-            "CREATE TABLE host_label (client TEXT PRIMARY KEY, label TEXT NOT NULL{requested});
-             CREATE TABLE baseline (workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL);
-             CREATE TABLE thread_set (
-                 thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL, notice INTEGER);
-             CREATE TABLE mcp_value (
-                 server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
-                 PRIMARY KEY (server, kind, key));"
-        )
-    };
-    for (requested, known) in [
-        ("", true),
-        (", requested TEXT NOT NULL DEFAULT 'Work'", false),
-        (", requested TEXT DEFAULT ''", false),
-    ] {
+fn a_store_with_another_schema_is_refused_and_left_as_it_is() {
+    let change = |sql: &str| {
         let home = Dir::new();
         let path = home.join("meta-harness.sqlite");
-        let db = rusqlite::Connection::open(&path).unwrap();
-        db.execute_batch(&columns(requested)).unwrap();
-        assert_eq!(Store::open(&path).is_ok(), known, "{requested}");
-        assert_eq!(crate::check_databases(&home).is_ok(), known, "{requested}");
-    }
+        drop(Store::open(&path).unwrap());
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(sql)
+            .unwrap();
+        let before = std::fs::read(&path).unwrap();
+        assert!(Store::open(&path).is_err(), "{sql}");
+        let refused = crate::check_databases(&home).unwrap_err();
+        assert!(refused.contains("Nothing was changed."), "{refused}");
+        assert!(std::fs::read(&path).unwrap() == before, "{sql}");
+    };
+    change("DROP TABLE routine; DROP TABLE agent_given_up");
+    change("ALTER TABLE agent_change DROP COLUMN outcome");
+    change("PRAGMA user_version = 3");
 }
 
 #[test]

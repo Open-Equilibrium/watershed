@@ -8,8 +8,8 @@ use meta_harness_core::{
 use crate::api::events::{BridgeEvent, BridgeEventKind};
 use crate::state::locked;
 use crate::stream::{
-    Acknowledged, Credit, Generation, Items, MOST_ANSWERED, Missed, Opened, Outbox, Sink, Unread,
-    WINDOW, attach, follow_items, forward,
+    Acknowledged, Credit, Generation, Items, MOST_ANSWERED, Missed, Opened, Outbox, Readings, Sink,
+    Unread, WINDOW, attach, connected, follow_items, follow_list, forward,
 };
 
 fn ev(event: AgentEvent) -> ThreadEvent {
@@ -526,4 +526,64 @@ fn a_stream_says_what_broke_it_and_goes_on_once_that_passes() {
         ]
     );
     assert_eq!(openings.len(), 1);
+}
+
+struct Told(i64, std::sync::mpsc::Sender<(i64, bool)>);
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        let _ = self.1.send((self.0, false));
+    }
+}
+
+#[test]
+fn a_reading_goes_on_until_its_stop_or_a_later_one_whichever_comes_first() {
+    let readings = Readings::default();
+    let (told, said) = std::sync::mpsc::channel();
+    let next = || said.recv_timeout(Duration::from_secs(10)).unwrap();
+    let start = |number| {
+        let (news, mut heard) = tokio::sync::mpsc::unbounded_channel();
+        let told = Told(number, told.clone());
+        readings.start(number, async move {
+            let told = told;
+            while heard.recv().await.is_some() {
+                let _ = told.1.send((told.0, true));
+            }
+        });
+        move || {
+            let _ = news.send(());
+            next()
+        }
+    };
+    let first = start(1);
+    let second = start(2);
+    assert_eq!((second(), first()), ((2, true), (1, true)));
+    readings.stop(1);
+    assert_eq!((next(), second()), ((1, false), (2, true)));
+    readings.stop(4);
+    assert_eq!(next(), (2, false));
+    readings.stop(3);
+    for late in [4, 3] {
+        assert_eq!(start(late)(), (late, false));
+    }
+    let last = start(5);
+    assert_eq!(last(), (5, true));
+    drop(readings);
+    assert_eq!(next(), (5, false));
+}
+
+#[test]
+fn a_list_waits_for_a_lost_connection_and_tells_a_real_failure_once() {
+    let mut answers = vec!["No such command.", "Meta-Harness is not running."];
+    let mut open = || std::future::ready(Err(answers.pop().unwrap().to_owned()));
+    let mut told = Vec::new();
+    paused_runtime().block_on(async {
+        let opened = connected(&mut open).await;
+        let tell = |item| {
+            told.push(item);
+            true
+        };
+        follow_list::<(), _>(opened, open, tell).await;
+    });
+    assert_eq!(told, [Err("No such command.".to_owned())]);
 }

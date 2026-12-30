@@ -8,7 +8,7 @@ use meta_harness_core::{
 const SIGNING: &str = "fake-signing-secret";
 const REPLACED: &str = "fake-replaced-secret";
 
-fn webhook(project: String) -> NewTask {
+pub(super) fn webhook(project: String) -> NewTask {
     let hourly = every_hour("Triage", "Handle {{body.title}}");
     NewTask {
         id: Some("contract-webhook".to_owned()),
@@ -95,6 +95,31 @@ async fn delivered(host: &remote::Host, id: &str, count: usize) -> Vec<WebhookDe
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_creation_retry_cannot_claim_a_different_webhook_was_saved() {
+    let (_dir, repo, home) = fixture();
+    let (_service, host) = start_service(&home).await;
+    host.project(&repo).await.unwrap();
+    let mut task = webhook(host.task_projects().await.unwrap().remove(0).id);
+    task.signature = check(Some(SIGNING)).signature;
+    let added = host.add_task(task.clone()).await.unwrap();
+    let mut changed = task.clone();
+    changed.signature = check(Some(REPLACED)).signature;
+    assert_refused(host.add_task(changed).await, "Edit the existing");
+    task.signature = check(None).signature;
+    assert_eq!(host.add_task(task.clone()).await.unwrap(), added);
+    let mut changed = task.clone();
+    changed.prompt = "New prompt".into();
+    assert_refused(host.add_task(changed).await, "Edit the existing");
+    let mut changed = task.clone();
+    changed.filters.clear();
+    assert_refused(host.add_task(changed).await, "Edit the existing");
+    task.signature = None;
+    assert_refused(host.add_task(task).await, "Edit the existing");
+    assert_eq!(t3_tasks(&home).await.len(), 1);
+    assert!(post_signed(&added.webhook.unwrap(), "closed", Some(SIGNING)).await < 300);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
     let dir = tempdir::Dir::new();
     let home = dir.path().join("t3");
@@ -119,13 +144,26 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
     let same = saved.iter().filter(|task| task["title"] == "Triage");
     assert_eq!(same.count(), 1, "a repeated save makes no second task");
     let live = async || {
-        let tasks = host.watch_scheduled_tasks().await.unwrap().current();
+        let tasks = host.watch_scheduled_tasks().await.unwrap().current().tasks;
         let mut tasks = tasks.into_iter();
         tasks.find(|task| task.automation.id == id).unwrap()
     };
     let task = live().await;
+    let made = &task.automation.created_at;
     assert_eq!(task.setup, Some(webhook(listed.id.clone()).setup));
     assert_eq!(task.webhook.unwrap().filters, [action("opened")]);
+    host.change_task(id, made, TaskChange::Enabled(false))
+        .await
+        .unwrap();
+    let mut retry = webhook(listed.id.clone());
+    retry.setup.permissions = Permissions::FullAccess;
+    assert_eq!(host.add_task(retry).await.unwrap(), added);
+    let retried = live().await;
+    assert_eq!(retried.automation.runtime_mode, "auto-accept-edits");
+    assert!(!retried.automation.enabled);
+    host.change_task(id, made, TaskChange::Enabled(true))
+        .await
+        .unwrap();
     let address = added.webhook.unwrap();
     assert_eq!(host.task_webhook(id).await.unwrap(), address);
 
@@ -154,9 +192,12 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
     assert_eq!(record["thread"]["runtimeMode"], "auto-accept-edits");
 
     let unset = TaskChange::Edit(check(None).into());
-    assert_refused(host.change_task(id, unset).await, "needs a signing secret");
+    assert_refused(
+        host.change_task(id, made, unset).await,
+        "needs a signing secret",
+    );
     let signed = TaskChange::Edit(check(Some(SIGNING)).into());
-    host.change_task(id, signed).await.unwrap();
+    host.change_task(id, made, signed).await.unwrap();
     assert!(post_signed(&address, "closed", Some(SIGNING)).await < 300);
     let edit = TaskEdit {
         filters: Some(vec![action("reopened")]),
@@ -164,7 +205,9 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
         permissions: Some(Permissions::Supervised),
         ..TaskEdit::default()
     };
-    let changed = host.change_task(id, TaskChange::Edit(edit.into())).await;
+    let changed = host
+        .change_task(id, made, TaskChange::Edit(edit.into()))
+        .await;
     assert_eq!(changed.unwrap(), None);
     let task = live().await;
     let setup = task.setup.as_ref().unwrap();
@@ -188,7 +231,7 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
         destination: Some(TaskDestination::Continue),
         ..TaskEdit::default()
     };
-    host.change_task(id, TaskChange::Edit(continued.into()))
+    host.change_task(id, made, TaskChange::Edit(continued.into()))
         .await
         .unwrap();
     let still_checked = async |delivery: Delivery| {
@@ -200,7 +243,7 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
         assert!(post_signed(&address, "closed", Some(SIGNING)).await < 300);
     };
     let steered = TaskChange::Delivery(Delivery::SteerOrStart);
-    host.change_task(id, steered).await.unwrap();
+    host.change_task(id, made, steered).await.unwrap();
     still_checked(Delivery::SteerOrStart).await;
     assert!(post_signed(&address, "reopened", Some(SIGNING)).await < 300);
     let bound = settle("the signed request binds a thread", async || {
@@ -209,13 +252,13 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
     .await;
     let bound = project.open(&bound).await.unwrap();
     bound
-        .set_automation_delivery(id, Delivery::Queue)
+        .set_automation_delivery(id, made, Delivery::Queue)
         .await
         .unwrap();
     still_checked(Delivery::Queue).await;
 
     let replaced = TaskChange::Edit(check(Some(REPLACED)).into());
-    host.change_task(id, replaced).await.unwrap();
+    host.change_task(id, made, replaced).await.unwrap();
     assert!(post_signed(&address, "closed", Some(SIGNING)).await >= 400);
     assert!(post_signed(&address, "closed", Some(REPLACED)).await < 300);
     let removed = TaskEdit {
@@ -223,7 +266,7 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
         ..TaskEdit::default()
     };
     let removed = TaskChange::Edit(removed.into());
-    host.change_task(id, removed).await.unwrap();
+    host.change_task(id, made, removed).await.unwrap();
     let left = live().await.webhook.unwrap();
     assert_eq!(left.signature, None);
     assert_eq!(left.filters, [action("reopened")]);
@@ -233,7 +276,9 @@ async fn a_webhook_task_runs_without_an_agent_and_changes_afterwards() {
     assert_ne!(renewed, address);
     assert_eq!(post(&address, "opened").await, 404);
     assert_eq!(host.task_webhook(id).await.unwrap(), renewed);
-    host.change_task(id, TaskChange::Delete).await.unwrap();
+    host.change_task(id, made, TaskChange::Delete)
+        .await
+        .unwrap();
     moved_off_its_thread(host, &home, &listed.id).await;
 }
 
@@ -256,7 +301,10 @@ async fn moved_off_its_thread(host: &remote::Host, home: &Path, project: &str) {
         tasks.into_iter().find(|task| task["id"] == *id).unwrap()
     };
     let bound = async || {
-        host.change_task(&id, TaskChange::RunNow).await.unwrap();
+        let created_at = stored().await["createdAt"].as_str().unwrap().to_owned();
+        host.change_task(&id, &created_at, TaskChange::RunNow)
+            .await
+            .unwrap();
         settle("the run binds a thread", async || {
             stored().await["threadId"].as_str().map(str::to_owned)
         })
@@ -264,7 +312,10 @@ async fn moved_off_its_thread(host: &remote::Host, home: &Path, project: &str) {
     };
     let first = bound().await;
     let edit = async |edit: TaskEdit| {
-        let changed = host.change_task(&id, TaskChange::Edit(edit.into())).await;
+        let made = stamp_of(host, &id).await;
+        let changed = host
+            .change_task(&id, &made, TaskChange::Edit(edit.into()))
+            .await;
         changed.unwrap();
         stored().await["threadId"].clone()
     };
@@ -281,5 +332,197 @@ async fn moved_off_its_thread(host: &remote::Host, home: &Path, project: &str) {
     assert_ne!(bound().await, first);
     assert!(edit(to(TaskDestination::NewThread)).await.is_null());
     assert!(edit(to(TaskDestination::Continue)).await.is_null());
-    host.change_task(&id, TaskChange::Delete).await.unwrap();
+    let made = stamp_of(host, &id).await;
+    host.change_task(&id, &made, TaskChange::Delete)
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn liquid_manages_only_the_task_created_here_across_reconnect_and_id_reuse() {
+    let (_dir, repo, home) = fixture();
+    let (service, other) = start_service(&home).await;
+    other.project(&repo).await.unwrap();
+    let mut task = webhook(other.task_projects().await.unwrap().remove(0).id);
+    task.setup.permissions = Permissions::FullAccess;
+    let liquid = remote::Host::connect(&home, "liquid")
+        .await
+        .unwrap()
+        .for_liquid();
+    let mut watch = liquid.watch_scheduled_tasks().await.unwrap();
+    assert!(watch.current().tasks.is_empty());
+    let saved = liquid.add_task(task.clone()).await.unwrap();
+    let id = &saved.id;
+    let shown = tokio::time::timeout(std::time::Duration::from_secs(10), watch.changed())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(shown.tasks[0].automation.id, *id);
+    let time = || async { t3_tasks(&home).await.remove(0)["createdAt"].clone() };
+    let created = time().await;
+    let made = created.as_str().unwrap();
+    assert!(
+        created
+            .as_str()
+            .is_some_and(|stamp| stamp.len() == 24 && stamp.ends_with('Z')),
+        "expected UTC milliseconds: {created}"
+    );
+    liquid
+        .change_task(id, made, TaskChange::Enabled(false))
+        .await
+        .unwrap();
+    liquid
+        .change_task(
+            id,
+            made,
+            TaskChange::Edit(Box::new(TaskEdit {
+                title: Some("Changed".into()),
+                ..Default::default()
+            })),
+        )
+        .await
+        .unwrap();
+    assert_eq!(time().await, created);
+    service.stop().await;
+    let (_service, other) = start_service(&home).await;
+    let liquid = remote::Host::connect(&home, "liquid")
+        .await
+        .unwrap()
+        .for_liquid();
+    liquid
+        .change_task(id, made, TaskChange::Enabled(true))
+        .await
+        .unwrap();
+    other
+        .change_task(id, made, TaskChange::Delete)
+        .await
+        .unwrap();
+    other.add_task(task.clone()).await.unwrap();
+    assert_ne!(time().await, created);
+    assert!(
+        liquid
+            .watch_scheduled_tasks()
+            .await
+            .unwrap()
+            .current()
+            .tasks
+            .is_empty()
+    );
+    assert!(liquid.add_task(task).await.is_err());
+    assert!(liquid.renew_task_webhook(id).await.is_err());
+    assert!(liquid.task_webhook(id).await.is_err());
+    let replacement = t3_tasks(&home).await;
+    let again = replacement[0]["createdAt"].as_str().unwrap();
+    let edit = TaskEdit {
+        prompt: Some("Meant for the first task.".into()),
+        ..Default::default()
+    };
+    for change in [
+        TaskChange::Enabled(false),
+        TaskChange::Enabled(true),
+        TaskChange::Delivery(Delivery::SteerOrStart),
+        TaskChange::Edit(Box::new(edit)),
+        TaskChange::RunNow,
+        TaskChange::Delete,
+    ] {
+        for host in [&liquid, &other] {
+            let stale = host.change_task(id, made, change.clone()).await;
+            assert_eq!(stale.unwrap_err(), TASK_CHANGED, "{change:?}");
+        }
+        let outside = liquid.change_task(id, again, change).await;
+        assert_refused(outside, "did not create");
+    }
+    assert_eq!(t3_tasks(&home).await, replacement);
+    let paused = other.change_task(id, again, TaskChange::Enabled(false));
+    paused.await.unwrap();
+    assert_eq!(t3_tasks(&home).await[0]["enabled"], false);
+    let deleted = other.change_task(id, again, TaskChange::Delete);
+    deleted.await.unwrap();
+    let gone = other.change_task(id, again, TaskChange::Delete).await;
+    assert_eq!(gone.unwrap_err(), TASK_CHANGED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn liquid_never_claims_an_interrupted_creation_or_an_unrelated_task() {
+    let (_dir, repo, home) = fixture();
+    let (_service, other) = start_service(&home).await;
+    other.project(&repo).await.unwrap();
+    let mut task = webhook(other.task_projects().await.unwrap().remove(0).id);
+    task.setup.permissions = Permissions::FullAccess;
+    let liquid = remote::Host::connect(&home, "liquid")
+        .await
+        .unwrap()
+        .for_liquid();
+    let id = other.add_task(task.clone()).await.unwrap().id;
+    assert!(liquid.add_task(task.clone()).await.is_err());
+    let made = stamp_of(&other, &id).await;
+    let deleted = liquid.change_task(&id, &made, TaskChange::Delete).await;
+    assert_refused(deleted, "did not create");
+    let store = handoff::store(&home, ".");
+    store.execute_batch("CREATE TRIGGER refused BEFORE INSERT ON routine BEGIN SELECT RAISE(ABORT, 'interrupted'); END;").unwrap();
+    task.id = Some("interrupted".into());
+    assert!(liquid.add_task(task.clone()).await.is_err());
+    store.execute_batch("DROP TRIGGER refused").unwrap();
+    assert_eq!(t3_tasks(&home).await.len(), 2);
+    assert!(liquid.add_task(task).await.is_err());
+    assert!(
+        liquid
+            .watch_scheduled_tasks()
+            .await
+            .unwrap()
+            .current()
+            .tasks
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn liquid_refuses_a_restricted_task_and_separates_hosts() {
+    let dir = tempdir::Dir::new();
+    let (repo, repo2, link) = handoff::linked_repos(dir.path()).await;
+    let home = dir.path().join("a");
+    let other = &link.a.1;
+    other.project(&repo).await.unwrap();
+    let mut task = webhook(other.task_projects().await.unwrap().remove(0).id);
+    task.setup.permissions = Permissions::FullAccess;
+    let liquid = remote::Host::connect(&home, "liquid")
+        .await
+        .unwrap()
+        .for_liquid();
+    let added = liquid.add_task(task.clone()).await.unwrap();
+    assert_eq!(liquid.add_task(task.clone()).await.unwrap(), added);
+    let made = &stamp_of(&liquid, &added.id).await;
+    let second = &link.b.1;
+    second.project(&repo2).await.unwrap();
+    task.setup.project = second.task_projects().await.unwrap().remove(0).id;
+    second.add_task(task).await.unwrap();
+    let there = second.clone().for_liquid();
+    let elsewhere = there.change_task(&added.id, made, TaskChange::Delete).await;
+    assert_eq!(elsewhere.unwrap_err(), TASK_CHANGED);
+    let mut saved = t3_tasks(&home).await.remove(0);
+    saved["runtimeMode"] = json!("approval-required");
+    t3_call(&home, "scheduledTasks.upsert", saved).await;
+    let change = TaskChange::Edit(Box::new(TaskEdit {
+        prompt: Some("Blocked".into()),
+        ..Default::default()
+    }));
+    assert_refused(
+        liquid.change_task(&added.id, made, change).await,
+        "Full Access",
+    );
+    assert_eq!(t3_tasks(&home).await[0]["runtimeMode"], "approval-required");
+    liquid
+        .change_task(&added.id, made, TaskChange::Enabled(false))
+        .await
+        .unwrap();
+    handoff::store(&home, ".")
+        .execute_batch("DROP TABLE routine")
+        .unwrap();
+    assert!(
+        liquid
+            .change_task(&added.id, made, TaskChange::Delete)
+            .await
+            .is_err()
+    );
+    assert_eq!(t3_tasks(&home).await.len(), 1);
 }

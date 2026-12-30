@@ -14,6 +14,7 @@ import 'chart.dart';
 import 'comment.dart';
 import 'conversation.dart';
 import 'database.dart';
+import 'details.dart';
 import 'diff_lines.dart';
 import 'drawing.dart';
 import 'events.dart';
@@ -31,6 +32,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'reader.dart';
 import 'role.dart';
+import 'routine_requests.dart';
 import 'section.dart';
 import 'session.dart';
 import 'several_rows.dart';
@@ -59,6 +61,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String area,
     String? parent,
     required List<BridgeSourceRepository> repositories,
+  });
+
+  Future<BridgeRoutineOutcome> addRequestedRoutine({
+    required AgentHost host,
+    required String id,
   });
 
   Future<String> addSource({
@@ -281,6 +288,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeRegion region,
   });
 
+  Future<BridgeRoutineOutcome> checkRequestedRoutine({
+    required AgentHost host,
+    required String id,
+  });
+
   Future<BridgeApplied> chooseFoundKind({
     required String table,
     required String field,
@@ -342,6 +354,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> dayBegan();
 
+  Future<BridgeRoutineOutcome> declineRequestedRoutine({
+    AgentHost? host,
+    required String id,
+  });
+
   Future<String> deny({required String proposal});
 
   Future<String> denyAgentGrant({required String host, required String thread});
@@ -357,6 +374,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<BridgeObjectChange>> entryChanges({
     required List<String> actions,
   });
+
+  Future<List<String>> expireSwitchedRoutines({required AgentHost host});
 
   Future<BridgeTableExport> exportCells({
     required BridgeCellRange range,
@@ -426,6 +445,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeKnownHosts> knownHosts();
 
   Future<BridgeLastEdit?> lastEdit({required String page});
+
+  Future<BridgeRoutineOutcome> leaveRequestedRoutine({
+    required AgentHost host,
+    required String id,
+  });
 
   Future<String?> liqNotice();
 
@@ -592,6 +616,13 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String host,
     required String thread,
   });
+
+  Future<BridgeRoutineStanding> routineRequestStanding({
+    AgentHost? host,
+    required String id,
+  });
+
+  Future<List<BridgeRoutineRequest>> routineRequests();
 
   Future<List<BridgeRowId>> rowIds({required BridgeQuery query});
 

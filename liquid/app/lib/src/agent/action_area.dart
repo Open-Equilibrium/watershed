@@ -9,6 +9,7 @@ import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_switch_notice.dart';
 import 'chat_settings.dart';
 import 'composer.dart';
 import 'handoff_dialog.dart';
@@ -63,6 +64,7 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
         _HostReconnecting(state: state),
         ModelStandInNotice(state: state),
         _ArrivedWithout(state: state),
+        AgentSwitchNotice(state: state),
         ReplyChip(
           state: state,
           focus: widget.composerFocus,

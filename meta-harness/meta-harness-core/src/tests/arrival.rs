@@ -136,7 +136,8 @@ fn retained_arrivals_need_unique_threads_even_after_a_trial_migration() {
         .execute_batch(
             "DROP TABLE agent_arrival;
          CREATE TABLE agent_arrival (
-             agent TEXT PRIMARY KEY, thread TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '[]');",
+             agent TEXT PRIMARY KEY, thread TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '[]',
+             routines TEXT NOT NULL DEFAULT '[]');",
         )
         .unwrap();
     for index in [
@@ -180,36 +181,58 @@ fn extra_unique_constraints_on_routines_refuse_both_startup_and_trial() {
     let path = home.join("meta-harness.sqlite");
     let store = Store::open(&path).unwrap();
     let db = store.db();
-    for index in ["(agent)", "(agent) WHERE settled = 0", "(lower(routine))"] {
-        db.execute_batch(&format!(
-            "CREATE UNIQUE INDEX extra ON agent_arrival_routine{index}"
-        ))
-        .unwrap();
+    for index in ["(agent)", "(agent) WHERE id <> ''", "(lower(id))"] {
+        db.execute_batch(&format!("CREATE UNIQUE INDEX extra ON routine{index}"))
+            .unwrap();
         assert!(crate::check_databases(&home).is_err(), "{index}");
         assert!(Store::open(&path).is_err(), "{index}");
         db.execute_batch("DROP INDEX extra").unwrap();
     }
-    db.execute_batch("CREATE INDEX lookup ON agent_arrival_routine(agent) WHERE settled = 0")
+    db.execute_batch("CREATE INDEX lookup ON routine(agent) WHERE id <> ''")
         .unwrap();
     crate::check_databases(&home).unwrap();
     Store::open(&path).unwrap();
 }
 
-#[test]
-fn retrying_one_routine_never_replaces_another() {
+#[tokio::test]
+async fn copies_of_routines_are_neither_placed_nor_removed_on_an_incomplete_task_list() {
+    use super::fake_t3::{chunk, ok};
+    use super::thread::{follow_answering, projection};
+    use crate::service::adoption::{place_routines, remove_copies};
+    use serde_json::json;
+
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
-    let db = store.db();
-    db.execute_batch("CREATE UNIQUE INDEX extra ON agent_arrival_routine(agent) WHERE settled = 0")
-        .unwrap();
-    let begin = |id, title| {
-        arrival::begin_routine(&db, "agent", &serde_json::json!({"id": id, "title": title}))
-    };
-    begin("one", "first").unwrap();
-    begin("one", "retry").unwrap();
-    assert!(begin("two", "other").is_err());
-    let routines = arrival::routines(&db, "agent").unwrap();
-    assert_eq!(routines.len(), 1);
-    assert_eq!(routines[0].id, "one");
-    assert_eq!(routines[0].written["title"], "retry");
+    let id = arrival::begin(&store.db(), "thread-1").unwrap();
+    let carried =
+        json!({"id":"source", "title":"Sent", "schedule":{"type":"interval","everyMs":300000}});
+    let copy = arrival::routine_id(&id, 0, &carried);
+    let saved = json!({"id":copy, "threadId":"thread-1"});
+    for list in [
+        json!({}),
+        json!({"tasks":{}}),
+        json!({"tasks":[{}]}),
+        json!({"tasks":[{"id":null}]}),
+        json!({"tasks":[{"id":123}]}),
+        json!({"tasks":[{"id":""}]}),
+        json!({"tasks":[{"id":" other "}]}),
+        json!({"tasks":[{"id":"other"},{"id":"other"}]}),
+        json!({"tasks":[saved,{}]}),
+    ] {
+        let reply = list.clone();
+        let (fake, thread) =
+            follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
+                "scheduledTasks.subscribe" => vec![chunk(id, vec![reply.clone()])],
+                _ => vec![ok(id, json!({}))],
+            })
+            .await;
+        let carried = std::slice::from_ref(&carried);
+        let placed = place_routines(&store, &thread, &id, carried, crate::Permissions::Auto);
+        assert!(placed.await.is_err(), "{list}");
+        let removed = remove_copies(&thread, std::slice::from_ref(&copy));
+        assert!(removed.await.is_err(), "{list}");
+        assert!(fake.payloads("scheduledTasks.upsert").is_empty(), "{list}");
+        assert!(fake.payloads("scheduledTasks.delete").is_empty(), "{list}");
+        assert_eq!(arrival::copies(&store.db(), &id).unwrap(), [&*copy]);
+    }
 }

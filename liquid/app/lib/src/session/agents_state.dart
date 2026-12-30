@@ -6,6 +6,7 @@ import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread_tools.dart';
+import 'arrived_routines.dart';
 import 'backend.dart';
 import 'host_answers.dart';
 import 'session_state.dart';
@@ -19,7 +20,13 @@ class const HostAgent({
   String get name => agent.name;
 
   String get title => agent.title;
+
+  bool get restricted => agent.permissions != .fullAccess;
+
+  ReviewedAgent get reviewed => (host: host, address: address, id: agent.id);
 }
+
+typedef ReviewedAgent = ({HostBackend host, String? address, String id});
 
 typedef _Listed = ({List<BridgeAgent> agents, Set<String> threads});
 
@@ -29,6 +36,14 @@ class AgentsState(final SessionState _state) {
   late final ValueNotifier<List<HostAgent>> list =
       _state.main?.agents.list ?? ValueNotifier(const []);
   final composing = ValueNotifier(false);
+
+  late final ValueNotifier<Set<ThreadKey>> switchNoticesClosed =
+      _state.main?.agents.switchNoticesClosed ?? ValueNotifier(const {});
+
+  void closeSwitchNotice() => switchNoticesClosed.value = {
+    ...switchNoticesClosed.value,
+    _state.thread.key,
+  };
 
   late final ValueListenable<HostAgent?> open = _OpenAgent(this);
 
@@ -62,6 +77,42 @@ class AgentsState(final SessionState _state) {
   HostAgent? hostedOf(ThreadSession thread) =>
       on(thread.host, (agent) => agent.threads.contains(thread.key.thread));
 
+  BridgeThreadAgent? agentOf(HostThread listed) =>
+      (_state.threadIn(listed.environment, listed.thread.id) ?? listed)
+          .thread
+          .agent;
+
+  String? movingWith(HostThread listed) => switch (agentOf(listed)) {
+    BridgeThreadAgent(:final title, current: true) => title,
+    _ => null,
+  };
+
+  bool movedWith(ThreadSession thread) => switch (thread.listed?.thread.agent) {
+    final agent? => agent.current || hostedOf(thread) == null,
+    null => false,
+  };
+
+  ReviewedAgent? reviewedIn(ThreadSession thread) {
+    if (hostedOf(thread) case final hosted?) return hosted.reviewed;
+    return switch (thread.listed) {
+      HostThread(
+        :final host,
+        :final address,
+        thread: BridgeThreadSummary(:final agent?),
+      ) =>
+        (host: host, address: address, id: agent.id),
+      _ => null,
+    };
+  }
+
+  HostThread? before(HostAgent hosted, String? thread) {
+    final threads = hosted.agent.threads;
+    final at = threads.indexWhere((id) => id == thread);
+    return at < 0 || at + 1 >= threads.length
+        ? null
+        : _state.listedThread(threads[at + 1], hosted.host);
+  }
+
   bool isOpen(HostAgent hosted) =>
       open.value?.agent.id == hosted.agent.id &&
       identical(open.value?.host, hosted.host);
@@ -83,10 +134,12 @@ class AgentsState(final SessionState _state) {
           return null;
         }
       },
-      (agents) => _listed[_state.environmentOf(address)!] = (
-        agents: agents,
-        threads: {for (final agent in agents) ...agent.threads},
-      ),
+      (agents) {
+        _listed[_state.environmentOf(address)!] = (
+          agents: agents,
+          threads: {for (final agent in agents) ...agent.threads},
+        );
+      },
     );
     _show();
   }
@@ -203,7 +256,10 @@ class AgentsState(final SessionState _state) {
     final threads = [for (final state in _state.together) state.thread];
     await loadOf(address);
     await Future.wait([
-      for (final thread in threads) thread.readAgentChanges(),
+      for (final thread in threads) ...[
+        thread.readAgentChanges(),
+        thread.readArrivedRoutines(),
+      ],
     ]);
   }
 
@@ -245,14 +301,23 @@ class AgentsState(final SessionState _state) {
   bool isMention(ThreadSession thread, String text) =>
       _mentioned(thread, text) != null;
 
+  Future<void> goOnWithout(HostAgent hosted, String host, String job) =>
+      _state.act(() async {
+        try {
+          await hosted.host.agentGoOnWithout(hosted.agent.id, job);
+        } finally {
+          await loadOf(hosted.address);
+        }
+      }, 'go on without $host');
+
   Future<void> apply(HostAgent hosted, BridgeAgentChange change) => _changeOf(
-    hosted,
+    hosted.reviewed,
     'apply the change',
     (host, id) => host.agentApply(id, change.id),
   );
 
-  Future<void> undo(HostAgent hosted, BridgeAgentChange change) => _changeOf(
-    hosted,
+  Future<void> undo(ReviewedAgent agent, BridgeAgentChange change) => _changeOf(
+    agent,
     'undo the change',
     (host, id) => host.agentUndo(id, change.id),
   );
@@ -265,7 +330,7 @@ class AgentsState(final SessionState _state) {
     BridgeModelChoice? model,
     BridgeSetChoice? choice,
   }) => _changeOf(
-    hosted,
+    hosted.reviewed,
     what,
     (host, id) => host.agentUpdate(
       id,
@@ -282,7 +347,7 @@ class AgentsState(final SessionState _state) {
   );
 
   Future<void> setInstructions(HostAgent hosted, String text) => _changeOf(
-    hosted,
+    hosted.reviewed,
     'save the instructions',
     (host, id) => host.agentSetInstructions(id, text),
   );
@@ -307,6 +372,25 @@ class AgentsState(final SessionState _state) {
     return added;
   }, 'add the routine');
 
+  Future<void> onSameRoutine(
+    ThreadSession thread,
+    BridgeAutomation task,
+    Future<void> Function() run,
+  ) async {
+    if (thread.automations.value.any((now) => now.identity == task.identity)) {
+      return run();
+    }
+    _state.scheduledTasks.tellChanged(task);
+  }
+
+  Future<void> deleteRoutine(HostAgent hosted, BridgeAutomation task) =>
+      _state.scheduledTasks.change(
+        hosted.host,
+        task,
+        () => hosted.host.deleteScheduledTask(task.id, task.createdAt),
+        'delete the routine',
+      );
+
   Future<void> remove(HostAgent hosted) async {
     if (_state.main case final main?) return main.agents.remove(hosted);
     if (isOpen(hosted)) _state.newSession();
@@ -321,14 +405,14 @@ class AgentsState(final SessionState _state) {
   }
 
   Future<void> _changeOf(
-    HostAgent hosted,
+    ReviewedAgent agent,
     String what,
     Future<Object?> Function(HostBackend host, String id) action,
   ) async {
     final thread = _state.thread;
     await _state.act(() async {
-      await action(hosted.host, hosted.agent.id);
-      await loadOf(hosted.address);
+      await action(agent.host, agent.id);
+      await loadOf(agent.address);
       await Future.wait([
         for (final view in _state.viewsOf(thread)) view.readAgentChanges(),
       ]);

@@ -24,8 +24,7 @@ CREATE TABLE IF NOT EXISTS proposal (
 CREATE TABLE IF NOT EXISTS log (
     number INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, client TEXT NOT NULL,
     action TEXT NOT NULL, proposal INTEGER NOT NULL, revision INTEGER);
-INSERT INTO revision (number, blocks)
-    SELECT 0, '{}' WHERE NOT EXISTS (SELECT 1 FROM revision WHERE number = 0);
+INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
 ";
 
 const VERSION: i64 = 2;
@@ -73,15 +72,21 @@ pub(crate) fn compatible(db: &Connection) -> rusqlite::Result<bool> {
             return Ok(false);
         }
     }
+    let mut labels = BTreeSet::new();
+    let mut hosts = db.prepare("SELECT label FROM host_label")?;
+    let mut rows = hosts.query([])?;
+    while let Some(row) = rows.next()? {
+        if !labels.insert(crate::hosts::link_session_label(&row.get::<_, String>(0)?)) {
+            return Ok(false);
+        }
+    }
     Ok(true)
 }
 
 fn columns(db: &Connection, table: &str) -> rusqlite::Result<Vec<Vec<rusqlite::types::Value>>> {
     db.prepare(
-        "SELECT name, type, [notnull],
-                CASE WHEN ?1 = 'host_label' AND name = 'requested'
-                     THEN nullif(dflt_value, quote('')) ELSE dflt_value END,
-                pk, hidden FROM pragma_table_xinfo(?1) ORDER BY name",
+        "SELECT name, type, [notnull], dflt_value, pk, hidden
+         FROM pragma_table_xinfo(?1) ORDER BY name",
     )?
     .query_map([table], |row| (0..6).map(|i| row.get(i)).collect())?
     .collect()
@@ -100,11 +105,14 @@ fn unique_keys(db: &Connection, table: &str) -> rusqlite::Result<BTreeSet<(bool,
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
         let mut db = Connection::open(path).map_err(failed)?;
-        let tx = Self::initialize(&mut db)?;
+        let empty = "SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema)";
+        let tx = if db.query_row(empty, [], |row| row.get(0)).map_err(failed)? {
+            Self::initialize(&mut db)?
+        } else {
+            db.transaction().map_err(failed)?
+        };
         if !compatible(&tx).map_err(failed)? {
-            return Err(
-                "The migrated Meta-Harness database has an incompatible schema.".to_owned(),
-            );
+            return Err("The Meta-Harness database has an incompatible schema.".to_owned());
         }
         tx.commit().map_err(failed)?;
         Ok(Self {
@@ -127,10 +135,11 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             crate::arrival::SCHEMA,
+            crate::routines::SCHEMA,
             values::SCHEMA,
             desired::SCHEMA,
             sets::SCHEMA,
@@ -144,21 +153,8 @@ impl Store {
             crate::unfinished_moves::SCHEMA
         ))
         .map_err(failed)?;
-        crate::agents::migrate(&tx)?;
-        crate::hosts::migrate(&tx)?;
-        thread_sets::migrate(&tx)?;
-        desired::migrate(&tx)?;
-        let version: i64 = tx
-            .pragma_query_value(None, "user_version", |row| row.get(0))
+        tx.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
-        if version < VERSION {
-            if version < 1 {
-                values::migrate(&tx)?;
-            }
-            values::bind(&tx)?;
-            tx.pragma_update(None, "user_version", VERSION)
-                .map_err(failed)?;
-        }
         tx.execute_batch(&triggers).map_err(failed)?;
         Ok(tx)
     }
@@ -693,26 +689,6 @@ pub(crate) fn create_private_dir(path: &Path) -> Result<(), String> {
 pub(crate) fn write_private(path: &Path, text: &str) -> Result<(), String> {
     crate::platform::write_atomic(path, text.as_bytes(), true)
         .map_err(|e| format!("Could not write {}: {e}", path.display()))
-}
-
-pub(crate) fn add_columns<'a>(
-    db: &Connection,
-    table: &str,
-    columns: &[(&'a str, &str)],
-) -> Result<Vec<&'a str>, String> {
-    let sql = format!("SELECT name FROM pragma_table_info('{table}')");
-    let existing: Vec<String> = db.all(&sql, [], |row| row.get(0))?;
-    let mut added = Vec::new();
-    for (column, kind) in columns {
-        if !existing.iter().any(|name| name == column) {
-            db.run(
-                &format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"),
-                [],
-            )?;
-            added.push(*column);
-        }
-    }
-    Ok(added)
 }
 
 pub(crate) fn sql(value: u64) -> i64 {

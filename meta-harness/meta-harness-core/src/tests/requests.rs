@@ -37,6 +37,7 @@ fn only_these_requests_can_begin_work_of_an_agent() {
     assert_eq!(host[0].0, "ChangeTask");
     let change = |change| HostCall::ChangeTask {
         id: "task".to_owned(),
+        created_at: String::new(),
         change,
     };
     assert_eq!(change(TaskChange::RunNow).begins(), Begins::Checked);

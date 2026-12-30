@@ -106,7 +106,7 @@ void main() {
     String once() => scheduleLabel(
       BridgeSchedule(
         kind: .once,
-        runAt: at.toIso8601String(),
+        runAt: at.toUtc().toIso8601String(),
         weekdays: const [],
       ),
     );

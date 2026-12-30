@@ -6,13 +6,17 @@ import '../controls.dart';
 import '../format.dart';
 import '../rust/api/agents.dart';
 import '../session/agents_state.dart';
+import '../session/routine_access.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_dialogs.dart';
 import 'agents_section.dart';
+import 'apply_routine.dart';
+import 'arrived_routines.dart';
 import 'card_automations.dart';
+import 'shown_chat.dart';
 
 class const ChatDivider({
   super.key,
@@ -86,13 +90,72 @@ class const OpeningLine({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final name = state.agents.open.value?.name ?? 'an agent';
-    return Text(
-      item.opening == .handoff
-          ? 'Continued from the earlier thread, with $name’s memory'
-          : 'Started as $name',
-      style: smallStyle(ws.textFaint),
+    final handoff = item.opening == .handoff;
+    return Column(
+      crossAxisAlignment: .start,
+      spacing: WsMetrics.space3,
+      children: [
+        Text(
+          handoff
+              ? 'Continued from the earlier thread, with $name’s memory'
+              : 'Started as $name',
+          style: smallStyle(ws.textFaint),
+        ),
+        if (handoff) _EarlierThread(state: state),
+      ],
     );
   }
+}
+
+class const _EarlierThread({required final SessionState state})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: .merge([state.agents.open, (state.main ?? state).recent]),
+    builder: (context, _) {
+      final hosted = state.agents.open.value;
+      final earlier = hosted == null
+          ? null
+          : state.agents.before(hosted, state.thread.key.thread);
+      if (hosted == null || earlier == null) return const SizedBox.shrink();
+      final ws = context.ws;
+      return _TaskLine(
+        children: [
+          Expanded(
+            child: Text(
+              'Any tasks created directly in T3 Code stay with the earlier '
+              'thread',
+              style: compactStyle(ws.text),
+            ),
+          ),
+          InkWell(
+            onTap: () =>
+                unawaited(state.agents.show(hosted, earlier.thread.id)),
+            child: Text('Open earlier thread', style: smallStyle(ws.accent)),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class const _TaskLine({required final List<Widget> children})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const .symmetric(
+      horizontal: WsMetrics.space4,
+      vertical: WsMetrics.space2,
+    ),
+    decoration: roundedBox(context.ws.subtle),
+    child: Row(
+      spacing: WsMetrics.space3,
+      children: [
+        SmallIcon(LucideIcons.calendarClock, context.ws.textFaint),
+        ...children,
+      ],
+    ),
+  );
 }
 
 class const AgentTurnLines({
@@ -105,24 +168,134 @@ class const AgentTurnLines({
     valueListenable: state.agents.changes,
     builder: (context, changes, _) {
       final thread = state.thread.session?.id;
-      final hosted = state.agents.open.value;
-      final shown = [
-        for (final change in changes)
-          if (change.turn == turn && change.thread == thread) change,
-      ];
-      if (hosted == null || shown.isEmpty) return const SizedBox.shrink();
-      return Padding(
-        padding: const .only(top: WsMetrics.space3),
-        child: Column(
-          spacing: WsMetrics.space1,
-          children: [
-            for (final change in shown)
-              _ChangeLine(state: state, hosted: hosted, change: change),
-          ],
-        ),
+      return AgentChangeLines(
+        state: state,
+        changes: [
+          for (final change in changes)
+            if (change.shownTurn == turn && change.shownIn == thread) change,
+        ],
       );
     },
   );
+}
+
+class const AgentChangeLines({
+  super.key,
+  required final SessionState state,
+  required final List<BridgeAgentChange> changes,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final hosted = state.agents.open.value;
+    final agent = state.agents.reviewedIn(state.thread);
+    final shown = [
+      for (final change in changes)
+        if (hosted != null || change.outsideLiquid) change,
+    ];
+    if (agent == null || shown.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const .only(top: WsMetrics.space3),
+      child: Column(
+        spacing: WsMetrics.space1,
+        children: [
+          for (final change in shown)
+            if (hosted == null || change.outsideLiquid)
+              _OutsideNotice(
+                key: ValueKey(change.id),
+                state: state,
+                agent: agent,
+                hosted: hosted,
+                change: change,
+              )
+            else
+              _ChangeLine(state: state, hosted: hosted, change: change),
+        ],
+      ),
+    );
+  }
+}
+
+class const _OutsideNotice({
+  super.key,
+  required final SessionState state,
+  required final ReviewedAgent agent,
+  required final HostAgent? hosted,
+  required final BridgeAgentChange change,
+}) extends StatefulWidget {
+  @override
+  State<_OutsideNotice> createState() => _OutsideNoticeState();
+}
+
+class _OutsideNoticeState() extends State<_OutsideNotice> {
+  final _dismiss = FocusNode();
+  final _dismissed = FocusNode(skipTraversal: true);
+  var _busy = false;
+
+  @override
+  void didUpdateWidget(_OutsideNotice old) {
+    super.didUpdateWidget(old);
+    if (!old.change.undone && widget.change.undone && _dismiss.hasFocus) {
+      _dismissed.requestFocus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _dismiss.dispose();
+    _dismissed.dispose();
+    super.dispose();
+  }
+
+  Future<void> _close() async {
+    if (_busy) return;
+    _busy = true;
+    await widget.state.agents.undo(widget.agent, widget.change);
+    _busy = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final change = widget.change;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: _TaskLine(
+        children: [
+          Expanded(
+            child: Text(
+              'Change detected for a scheduled task managed outside Liquid',
+              style: compactStyle(ws.text),
+            ),
+          ),
+          if (widget.hosted case final hosted?
+              when !change.undone &&
+                  hosted.agent.thread == widget.state.thread.key.thread)
+            InkWell(
+              key: Key('change-${change.id}-Review'),
+              onTap: () =>
+                  unawaited(reviewOutsideTasks(context, widget.state, hosted)),
+              child: Text('Review…', style: smallStyle(ws.accent)),
+            ),
+          if (change.held)
+            Focus(
+              focusNode: _dismissed,
+              child: Text(
+                change.undone ? change.closed : 'Held',
+                style: smallStyle(ws.textFaint),
+              ),
+            ),
+          if (change.held && !change.undone)
+            InkWell(
+              key: Key('change-${change.id}-Dismiss'),
+              focusNode: _dismiss,
+              onTap: () => unawaited(_close()),
+              child: Text('Dismiss', style: smallStyle(ws.accent)),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class const _ChangeLine({
@@ -130,6 +303,19 @@ class const _ChangeLine({
   required final HostAgent hosted,
   required final BridgeAgentChange change,
 }) extends StatelessWidget {
+  Future<void> _apply(BuildContext context) async {
+    if (change.kind == .routineAdded &&
+        change.routineAccess != .full &&
+        !await confirmApplyLimited(
+          context,
+          change,
+          host: state.hostNameOf(hosted.address),
+        )) {
+      return;
+    }
+    await state.agents.apply(hosted, change);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -165,17 +351,30 @@ class const _ChangeLine({
       ),
     };
     final link = smallStyle(ws.accent);
-    Widget action(String label, VoidCallback onTap) => InkWell(
-      key: Key('change-${change.id}-$label'),
-      onTap: onTap,
-      child: Text(label, style: link),
+    Widget action(String label, VoidCallback onTap) => Semantics(
+      container: true,
+      button: true,
+      child: InkWell(
+        key: Key('change-${change.id}-$label'),
+        onTap: onTap,
+        child: Text(label, style: link),
+      ),
     );
     final waiting = change.held && !change.undone;
+    final limited =
+        change.kind == .routineChanged &&
+        !change.applies &&
+        change.routineAccess == .limited;
     final live =
+        !hosted.restricted &&
         !change.held &&
         change.kind == .routineAdded &&
         routine != null &&
-        thread.automations.value.any((task) => task.id == routine.id);
+        change.thread == thread.session?.id &&
+        thread.automations.value.any(
+          (task) =>
+              task.id == routine.id && task.createdAt == routine.createdAt,
+        );
     return Container(
       padding: const .symmetric(
         horizontal: WsMetrics.space4,
@@ -191,19 +390,30 @@ class const _ChangeLine({
         children: [
           SmallIcon(icon, waiting ? ws.warning : ws.textFaint),
           Expanded(
-            child: OneLine(
-              waiting ? 'Waiting for you · $text' : text,
-              compactStyle(ws.text),
+            child: Column(
+              crossAxisAlignment: .start,
+              children: [
+                OneLine(
+                  waiting ? 'Waiting for you · $text' : text,
+                  compactStyle(ws.text),
+                ),
+                if (waiting && (hosted.restricted || limited))
+                  Text(
+                    'Cannot be applied without Full Access.',
+                    style: smallStyle(ws.textMuted),
+                  ),
+              ],
             ),
           ),
           if (waiting) ...[
-            action('Discard', () => unawaited(agents.undo(hosted, change))),
-            action('Apply', () => unawaited(agents.apply(hosted, change))),
+            action(
+              'Discard',
+              () => unawaited(agents.undo(hosted.reviewed, change)),
+            ),
+            if (change.applies && !hosted.restricted)
+              action('Apply', () => unawaited(_apply(context))),
           ] else if (change.undone)
-            Text(
-              change.held ? 'Discarded' : 'Undone',
-              style: smallStyle(ws.textFaint),
-            )
+            Text(change.closed, style: smallStyle(ws.textFaint))
           else ...[
             if (change.kind == .name)
               action(
@@ -216,12 +426,15 @@ class const _ChangeLine({
                 () => showEditInstructions(context, agents, hosted),
               ),
             if (live)
+              action('Run now', () => unawaited(thread.runAutomation(routine))),
+            if (!hosted.restricted &&
+                (change.kind != .routineChanged ||
+                    change.routineAccess == .full) &&
+                (change.kind != .name || change.before != null))
               action(
-                'Run now',
-                () => unawaited(thread.runAutomation(routine.id)),
+                'Undo',
+                () => unawaited(agents.undo(hosted.reviewed, change)),
               ),
-            if (change.kind != .name || change.before != null)
-              action('Undo', () => unawaited(agents.undo(hosted, change))),
           ],
         ],
       ),

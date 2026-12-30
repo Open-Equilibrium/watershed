@@ -104,11 +104,12 @@ requests! {
         [if *resume == Some(true) { Turn(thread.id()) } else { Nothing }]
         RecoverFromLimit { resume: Option<bool>, snooze: Option<bool> } => recover_from_limit -> ();
         [Nothing] SearchFiles(query: ContentQuery) => search_files -> ContentSearch;
-        [Nothing] SetAutomationEnabled { id: String, enabled: bool }
+        [Nothing] SetAutomationEnabled { id: String, created_at: String, enabled: bool }
             => set_automation_enabled -> (), by_service;
-        [Nothing] SetAutomationDelivery { id: String, delivery: Delivery }
+        [Nothing] SetAutomationDelivery { id: String, created_at: String, delivery: Delivery }
             => set_automation_delivery -> (), by_service;
-        [Routine(id)] RunAutomationNow(id: String) => run_automation_now -> (), forwarded;
+        [Checked] RunAutomationNow { id: String, created_at: String }
+            => run_automation_now -> (), by_service;
         [Nothing] Visit => visit -> (), forwarded;
         [Nothing] RestartSession => restart_session -> ();
         [Nothing] UsageLimits => usage_limits -> Option<UsageLimits>;

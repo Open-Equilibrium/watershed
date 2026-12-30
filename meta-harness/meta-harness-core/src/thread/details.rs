@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
 use super::Thread;
-use crate::host::limit_sources;
 use crate::host::usage::{ProviderLimits, host_limits};
+use crate::host::{limit_sources, scheduled_tasks};
 use crate::store::now_ms;
 use crate::t3::{Client, Watch, millis};
 
@@ -112,6 +112,7 @@ pub struct Schedule {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Automation {
     pub id: String,
+    pub created_at: String,
     pub title: String,
     pub schedule: Schedule,
     pub enabled: bool,
@@ -186,29 +187,15 @@ async fn task_list(client: &Client) -> Result<Value, String> {
     list.ok_or("T3 sent no routines".to_owned())
 }
 
+pub(crate) async fn checked_task_list(client: &Client) -> Result<Value, String> {
+    let list = task_list(client).await?;
+    scheduled_tasks::tasks(&list)?;
+    Ok(list)
+}
+
 async fn delete_routine(client: &Client, id: &str) -> Result<(), String> {
     let deleted = client.call("scheduledTasks.delete", json!({"id": id}));
     deleted.await.map(|_| ())
-}
-
-pub(crate) async fn remove_sent(
-    client: &Client,
-    thread: &str,
-    sent: &[Value],
-) -> Result<(), String> {
-    let list = task_list(client).await?;
-    for routine in bound(&list, thread).map(crate::agents::routine_copy) {
-        if sent.contains(&routine) {
-            delete_routine(client, routine["id"].as_str().unwrap_or_default()).await?;
-        } else {
-            eprintln!(
-                "meta: the routine {} of the moved thread {thread} was changed after it was sent \
-                 and stays on this host",
-                routine["title"]
-            );
-        }
-    }
-    Ok(())
 }
 
 fn continues(task: &Value) -> bool {
@@ -219,6 +206,7 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
     let schedule = &t["schedule"];
     Some(Automation {
         id: t["id"].as_str()?.to_owned(),
+        created_at: t["createdAt"].as_str().unwrap_or_default().to_owned(),
         title: t["title"].as_str()?.to_owned(),
         runtime_mode: t["runtimeMode"].as_str().unwrap_or_default().to_owned(),
         schedule: Schedule {
@@ -366,14 +354,18 @@ impl Thread {
             .client
             .stream("scheduledTasks.subscribe", json!({}))
             .await?;
-        Watch::follow(stream, move |list| Some(automations(list, &thread))).await
+        Watch::follow(stream, move |list| {
+            scheduled_tasks::tasks(list).ok()?;
+            Some(automations(list, &thread))
+        })
+        .await
     }
 
-    pub(crate) async fn add_routine(
+    pub(crate) fn new_routine(
         &self,
         agent: &crate::agents::Agent,
         routine: &crate::agents::NewRoutine,
-    ) -> Result<Value, String> {
+    ) -> Value {
         let mut task = json!({
             "title": routine.title,
             "prompt": routine.prompt,
@@ -391,54 +383,77 @@ impl Thread {
         if let Some(id) = &routine.id {
             task["id"] = json!(id);
         }
-        let answer = self.client.call("scheduledTasks.upsert", task).await?;
-        Ok(answer["task"].clone())
+        task
     }
 
-    pub(crate) async fn set_delivery(&self, id: &str, delivery: Delivery) -> Result<(), String> {
-        let list = self.task_list().await?;
-        let task = bound(&list, &self.id)
-            .find(|task| task["id"] == id)
-            .ok_or("This thread no longer has that automation.")?;
+    pub(crate) async fn set_delivery(
+        &self,
+        task: &Value,
+        delivery: Delivery,
+    ) -> Result<(), String> {
         if !continues(task) {
             return Err("Only an automation that continues this thread has a delivery.".to_owned());
         }
         let mut saved = crate::agents::routine_copy(task);
-        for key in ["threadId", "projectId", "threadMode", "creationSource"] {
+        for key in ["threadId", "projectId", "threadMode"] {
             if let Some(value) = task.get(key) {
                 saved[key] = value.clone();
             }
         }
         saved["sendMode"] = json!(delivery.mode());
         saved["requireExisting"] = json!(true);
-        self.store_routine(&saved).await.map(|_| ())
+        let identity =
+            crate::agents::routine_identity(task).ok_or(scheduled_tasks::TASK_CHANGED)?;
+        scheduled_tasks::unreplaced(&self.store_routine(&saved).await?, identity)
     }
 
     pub(crate) async fn remove_routine(&self, id: &str) -> Result<(), String> {
         delete_routine(&self.client, id).await
     }
 
-    pub(crate) async fn routine_tasks(&self) -> Result<Vec<Value>, String> {
-        Ok(bound(&self.task_list().await?, &self.id)
-            .map(crate::agents::routine_copy)
-            .collect())
+    pub(crate) async fn task_list(&self) -> Result<Value, String> {
+        checked_task_list(&self.client).await
     }
 
-    async fn task_list(&self) -> Result<Value, String> {
-        task_list(&self.client).await
+    pub(crate) async fn save_routine(
+        &self,
+        seen: &Value,
+        from: &str,
+        change: impl FnOnce(Value) -> Result<Option<Value>, String>,
+    ) -> Result<(), String> {
+        let identity =
+            crate::agents::routine_identity(seen).ok_or(scheduled_tasks::TASK_CHANGED)?;
+        let list = self.task_list().await?;
+        let live = scheduled_tasks::created(&list, identity, &json!(from), &|_| Ok(()))?;
+        let Some(copy) = change(crate::agents::remembered_routine(live))? else {
+            return Ok(());
+        };
+        let saved = self.store_routine(&self.bind_existing(&copy, live)).await?;
+        scheduled_tasks::unreplaced(&saved, identity)
     }
 
-    pub(crate) async fn save_routine(&self, copy: &Value, existing: bool) -> Result<Value, String> {
+    pub(crate) fn bind_existing(&self, copy: &Value, live: &Value) -> Value {
         let mut task = self.bind_routine(copy);
-        if existing {
-            task["requireExisting"] = json!(true);
+        if !live["threadMode"].is_null() {
+            task["threadMode"] = live["threadMode"].clone();
         }
-        let saved = self.store_routine(&task).await?;
-        Ok(crate::agents::routine_copy(&saved))
+        task["requireExisting"] = json!(true);
+        task
+    }
+
+    pub(crate) fn bind_recreated(&self, copy: &Value) -> Value {
+        let mut task = self.bind_routine(copy);
+        if copy["threadMode"] == "fresh_session" {
+            task["threadMode"] = copy["threadMode"].clone();
+        }
+        task
     }
 
     pub(crate) fn bind_routine(&self, copy: &Value) -> Value {
         let mut task = copy.clone();
+        if let Some(fields) = task.as_object_mut() {
+            fields.remove("createdAt");
+        }
         task["threadId"] = json!(self.id);
         task["projectId"] = self.state().projection.thread["projectId"].clone();
         task["threadMode"] = json!("continue");
@@ -451,26 +466,6 @@ impl Thread {
             .call("scheduledTasks.upsert", task.clone())
             .await?;
         Ok(answer["task"].clone())
-    }
-
-    pub(crate) async fn rebind_routines(&self, to: &Thread) -> Result<(), String> {
-        for task in self.routine_tasks().await? {
-            to.save_routine(&task, true).await?;
-        }
-        Ok(())
-    }
-
-    pub(crate) async fn retune_routines(
-        &self,
-        model: &crate::ModelChoice,
-        permissions: crate::Permissions,
-    ) -> Result<(), String> {
-        for mut task in self.routine_tasks().await? {
-            task["modelSelection"] = model.to_t3();
-            task["runtimeMode"] = json!(permissions.mode());
-            self.save_routine(&task, true).await?;
-        }
-        Ok(())
     }
 
     pub async fn html_render_page(&self, attachment: &str, title: &str) -> Result<String, String> {

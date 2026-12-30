@@ -9,18 +9,9 @@ use crate::database::Database;
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS follows (
     only INTEGER PRIMARY KEY CHECK (only = 0), workspace TEXT NOT NULL, name TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS baseline (workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS baseline (
+    workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL, sent TEXT, deleted TEXT);
 ";
-
-pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
-    let added =
-        crate::store::add_columns(db, "baseline", &[("sent", "TEXT"), ("deleted", "TEXT")])?;
-    let last = super::sets::load(db)?.and_then(|sets| sets.sent);
-    match last.filter(|_| added.contains(&"sent")) {
-        Some(sent) => set_sent(db, &sent.workspace, Some(&sent)),
-        None => Ok(()),
-    }
-}
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Follows {

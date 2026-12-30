@@ -19,6 +19,7 @@ import '../rust/api/thread.dart';
 import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/composer_drafts.dart';
+import '../session/agents_state.dart' show AgentsState;
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../text.dart';
@@ -802,22 +803,7 @@ class _ComposerState() extends State<Composer> with Listening {
           ]),
           builder: (context, _) {
             if (state.agents.earlier) {
-              return Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'An earlier thread of ${state.agents.open.value?.title}. '
-                      'It stays as it was.',
-                      style: TextStyle(color: ws.textMuted),
-                    ),
-                  ),
-                  GhostButton(
-                    label: 'Open current thread',
-                    onPressed: () =>
-                        unawaited(state.agents.show(state.agents.open.value!)),
-                  ),
-                ],
-              );
+              return _EarlierThread(agents: state.agents);
             }
             final busy = _thread.status.value != RunStatus.idle;
             final attaching =
@@ -1160,4 +1146,38 @@ class const _Chips<T extends Object>({
             ),
           ),
   );
+}
+
+class const _EarlierThread({required final AgentsState agents})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final hosted = agents.open.value!;
+    final told = Text(
+      'An earlier thread of ${hosted.title}. Tasks created directly in T3 '
+      'Code may still run here.',
+      style: TextStyle(color: context.ws.textMuted),
+    );
+    final open = GhostButton(
+      label: 'Open current thread',
+      onPressed: () => unawaited(agents.show(hosted)),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth < 460
+          ? Column(
+              mainAxisSize: .min,
+              crossAxisAlignment: .stretch,
+              children: [
+                told,
+                Align(alignment: .centerRight, child: open),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: told),
+                open,
+              ],
+            ),
+    );
+  }
 }

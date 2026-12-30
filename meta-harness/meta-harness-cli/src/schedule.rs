@@ -1,8 +1,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use meta_harness_core::{
-    Delivery, NewRoutine, Schedule, ScheduleKind, ScheduledTask, Secret, TaskChange, TaskEdit,
-    remote, rfc3339_millis, visible_lines, visible_name,
+    Automation, Delivery, NewRoutine, Schedule, ScheduleKind, ScheduledTask, Secret, TaskChange,
+    TaskEdit, remote, rfc3339_millis, visible_lines, visible_name,
 };
 use serde_json::{Value, json};
 
@@ -32,28 +32,29 @@ pub(crate) async fn schedule(host: &remote::Host, args: &[&str]) -> Result<Strin
         }
         ["edit", rest @ ..] => {
             let given = edited("meta schedule edit", rest)?;
-            let now = match (given.one("--at")?, given.one("--days")?) {
-                (Some(_), None) | (None, Some(_)) => Some(planned_now(host, &given).await?),
-                _ => None,
-            };
-            let edit = TaskChange::Edit(Box::new(edit(&given, now.as_ref())?));
-            change(host, &given, edit, "Changed").await
+            let task = listed(host, &given).await?;
+            let edit = TaskChange::Edit(Box::new(edit(&given, Some(&task.schedule))?));
+            change(host, &given, &task, edit, "Changed").await
         }
         ["pause", rest @ ..] => {
             let given = given("meta schedule pause", rest, &[], &["--json"])?;
-            change(host, &given, TaskChange::Enabled(false), "Paused").await
+            let task = listed(host, &given).await?;
+            change(host, &given, &task, TaskChange::Enabled(false), "Paused").await
         }
         ["resume", rest @ ..] => {
             let given = given("meta schedule resume", rest, &[], &["--json"])?;
-            change(host, &given, TaskChange::Enabled(true), "Resumed").await
+            let task = listed(host, &given).await?;
+            change(host, &given, &task, TaskChange::Enabled(true), "Resumed").await
         }
         ["run", rest @ ..] => {
             let given = given("meta schedule run", rest, &[], &["--json"])?;
-            change(host, &given, TaskChange::RunNow, "Started").await
+            let task = listed(host, &given).await?;
+            change(host, &given, &task, TaskChange::RunNow, "Started").await
         }
         ["remove", rest @ ..] => {
             let given = given("meta schedule remove", rest, &[], &["--json"])?;
-            change(host, &given, TaskChange::Delete, "Removed").await
+            let task = listed(host, &given).await?;
+            change(host, &given, &task, TaskChange::Delete, "Removed").await
         }
         _ => Err(format!("unknown schedule command\n{USAGE}")),
     }
@@ -63,25 +64,24 @@ fn edited<'a>(command: &'static str, args: &[&'a str]) -> Result<Given<'a>, Stri
     given(command, args, &EDITED, &["--webhook", "--json"])
 }
 
-async fn planned_now(host: &remote::Host, given: &Given<'_>) -> Result<Schedule, String> {
+async fn listed(host: &remote::Host, given: &Given<'_>) -> Result<Automation, String> {
     let [id] = given.words("needs the ID of a scheduled task")?;
-    let tasks = host.watch_scheduled_tasks().await?.current();
-    let task = tasks.iter().find(|task| task.automation.id == id);
-    task.map(|task| task.automation.schedule.clone())
-        .ok_or_else(|| {
-            format!("This host has no scheduled task {id:?}; meta schedule list prints them.")
-        })
+    let tasks = host.watch_scheduled_tasks().await?.current().tasks;
+    let task = tasks.into_iter().find(|task| task.automation.id == id);
+    task.map(|task| task.automation).ok_or_else(|| {
+        format!("This host has no scheduled task {id:?}; meta schedule list prints them.")
+    })
 }
 
 async fn change(
     host: &remote::Host,
     given: &Given<'_>,
+    task: &Automation,
     change: TaskChange,
     done: &str,
 ) -> Result<String, String> {
-    let [id] = given.words("needs the ID of a scheduled task")?;
-    let webhook = host.change_task(id, change).await?;
-    told(given, id, webhook, done)
+    let webhook = host.change_task(&task.id, &task.created_at, change).await?;
+    told(given, &task.id, webhook, done)
 }
 
 fn told(
@@ -108,7 +108,7 @@ async fn list(host: &remote::Host, args: &[&str]) -> Result<String, String> {
         let agent = agents.iter().find(|agent| agent.thread == *thread)?;
         Some(agent.name.clone())
     };
-    let tasks = tasks.current();
+    let tasks = tasks.current().tasks;
     if given.is("--json") {
         let listed = tasks.iter().map(|task| shape(task, owner(task)));
         return pretty(&listed.collect::<Result<Vec<_>, _>>()?);
@@ -401,6 +401,7 @@ mod tests {
         let mut task = ScheduledTask {
             automation: Automation {
                 id: "t1".to_owned(),
+                created_at: String::new(),
                 title: "Feeds\u{202e}".to_owned(),
                 schedule: Schedule {
                     time_of_day: Some("07:30".to_owned()),

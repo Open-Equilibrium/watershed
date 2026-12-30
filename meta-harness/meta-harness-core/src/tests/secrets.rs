@@ -132,7 +132,7 @@ async fn a_secret_answer_reaches_t3_as_its_own_client_sends_it_and_shows_in_no_e
 async fn a_signing_secret_shows_in_no_debug_output_or_error_and_a_lost_answer_is_told_apart() {
     let secret = "fake \"signing\" secret";
     let change: Call = serde_json::from_value(json!({"host": {"change_task": {"id": "t1",
-        "change": {"edit": {"signature": {"check": {"secret": secret, "signature":
+        "created_at": "2026-01-01T00:00:00.000Z", "change": {"edit": {"signature": {"check": {"secret": secret, "signature":
             {"header": "x-signature", "encoding": "hex", "prefix": ""}}}}}}}}))
     .unwrap();
     assert!(!format!("{change:?}").contains("signing"), "{change:?}");

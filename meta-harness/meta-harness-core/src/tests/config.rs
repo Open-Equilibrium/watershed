@@ -496,3 +496,51 @@ fn a_change_with_an_unknown_field_is_refused_instead_of_read_as_a_removal() {
         }
     );
 }
+
+#[test]
+fn current_store_keeps_approved_and_pending_changes_on_reopen() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    let first = propose(&store, vec![instruction("rules", "one")]);
+    let current = store.approve("cli", first, |_| Ok(())).unwrap();
+    let pending = propose(&store, vec![instruction("rules", "two")]);
+    drop(store);
+
+    crate::check_databases(&home).unwrap();
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.current().unwrap(), current);
+    let next = store.approve("cli", pending, |_| Ok(())).unwrap();
+    assert_eq!(next.blocks.instructions["rules"], "two");
+    assert_eq!(next.revision, current.revision + 1);
+}
+
+#[test]
+fn incompatible_meta_stores_are_refused_without_rewriting_them() {
+    for change in [
+        "INSERT INTO host_label (client, requested, label) VALUES
+         ('one', 'Work', 'Work'), ('two', 'Work', 'Work ')",
+        "PRAGMA user_version = 0",
+        "PRAGMA user_version = 1; ALTER TABLE mcp_value DROP COLUMN target",
+        "ALTER TABLE host_label DROP COLUMN requested",
+        "ALTER TABLE host_label DROP COLUMN requested;
+         ALTER TABLE host_label ADD COLUMN requested TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE agent_profile ADD COLUMN move_failed TEXT",
+        "ALTER TABLE thread_set DROP COLUMN confined",
+        "ALTER TABLE baseline DROP COLUMN deleted",
+        "DROP TRIGGER revision_no_UPDATE",
+    ] {
+        let home = Dir::new();
+        let path = home.join("meta-harness.sqlite");
+        let store = Store::open(&path).unwrap();
+        propose(&store, vec![instruction("rules", "keep")]);
+        store.db().execute_batch(change).unwrap();
+        drop(store);
+        let before = std::fs::read(&path).unwrap();
+        assert!(crate::check_databases(&home).is_err(), "{change}");
+        assert!(std::fs::read(&path).unwrap() == before, "{change}");
+        let refused = Store::open(&path).is_err();
+        assert!(std::fs::read(&path).unwrap() == before, "{change}");
+        assert!(refused, "{change}");
+    }
+}

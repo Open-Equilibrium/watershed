@@ -6,24 +6,50 @@ import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
+import 'agents_state.dart';
+import 'arrived_routines.dart';
 import 'backend.dart';
+import 'routine_access.dart';
 import 'session_state.dart';
 
 class HostTasks(final String? address, final HostBackend host) {
   List<BridgeScheduledTask>? tasks;
+  List<BridgeMissingRoutines> mayMiss = const [];
   String? problem;
   StreamSubscription<Object?>? _heard;
 
+  RoutineAccess accessTo(BridgeAutomation routine) {
+    if (problem != null || routine.createdAt.isEmpty) return .unknown;
+    final listed = tasks;
+    if (listed == null) return .loading;
+    return .of(
+      listed
+          .where((task) => task.automation.identity == routine.identity)
+          .firstOrNull
+          ?.setup
+          ?.permissions,
+    );
+  }
+
   void _follow(VoidCallback changed) {
-    unawaited(_heard?.cancel());
     problem = null;
+    tasks = null;
+    mayMiss = const [];
+    _read(changed);
+  }
+
+  void _read(VoidCallback changed) {
+    _leave();
     _heard = host.scheduledTasks().listen(
       (next) {
-        tasks = next;
+        problem = null;
+        tasks = next.tasks;
+        mayMiss = next.mayMiss;
         changed();
       },
       onError: (Object error) {
         problem = messageOf(error);
+        mayMiss = const [];
         changed();
       },
     );
@@ -33,10 +59,47 @@ class HostTasks(final String? address, final HostBackend host) {
 }
 
 class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
-  this {
+  var _reading = false;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    if (_reading) return;
+    _reading = true;
     _hosts.addListener(_update);
-    _update();
+    _followHosts();
   }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    scheduleMicrotask(() {
+      if (!hasListeners) _stop();
+    });
+  }
+
+  void _stop() {
+    if (!_reading) return;
+    _reading = false;
+    _hosts.removeListener(_update);
+    for (final known in _followed) {
+      known._leave();
+    }
+    _followed.clear();
+  }
+
+  RoutineAccess accessOf(HostBackend host, BridgeAutomation routine) =>
+      _followed
+          .where((known) => identical(known.host, host))
+          .firstOrNull
+          ?.accessTo(routine) ??
+      .unknown;
+
+  BridgeMissingRoutines? missingOf(HostAgent hosted) => _followed
+      .where((known) => identical(known.host, hosted.host))
+      .expand((known) => known.mayMiss)
+      .where((missing) => missing.agent == hosted.agent.id)
+      .firstOrNull;
 
   final _followed = <HostTasks>[];
 
@@ -57,6 +120,11 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
   ];
 
   void _update() {
+    _followHosts();
+    notifyListeners();
+  }
+
+  void _followHosts() {
     _followed.removeWhere((known) {
       final gone = !identical(_state.hostOf(known.address), known.host);
       if (gone) known._leave();
@@ -71,7 +139,6 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
       _followed.add(known);
       known._follow(notifyListeners);
     }
-    notifyListeners();
   }
 
   void retry(HostTasks host) {
@@ -79,23 +146,80 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> run(HostTasks on, String id) =>
-      _change(() => on.host.runScheduledTask(id));
+  Future<T?> change<T>(
+    HostBackend? host,
+    BridgeAutomation task,
+    Future<T> Function() change, [
+    String what = 'update the scheduled task',
+  ]) => _state.attempt<T?>(() async {
+    try {
+      return await change();
+    } on Object catch (error) {
+      if (host == null || !host.routineChanged(error)) rethrow;
+      tellChanged(task);
+      for (final known in _followed) {
+        if (identical(known.host, host)) known._read(notifyListeners);
+      }
+      for (final SessionState(:thread) in _state.together) {
+        if (identical(thread.host, host)) unawaited(thread.readAutomations());
+      }
+      return null;
+    }
+  }, what);
 
-  Future<void> setEnabled(HostTasks on, String id, {required bool enabled}) =>
-      _change(() => on.host.setScheduledTaskEnabled(id, enabled: enabled));
+  void tellChanged(BridgeAutomation task) =>
+      _state.notify(.warning, '“${task.title}” changed. Check it again.');
 
-  Future<void> setDelivery(HostTasks on, String id, BridgeDelivery delivery) =>
-      _change(() => on.host.setScheduledTaskDelivery(id, delivery));
+  Future<void> run(HostTasks on, BridgeAutomation task) => change(
+    on.host,
+    task,
+    () => on.host.runScheduledTask(task.id, task.createdAt),
+  );
+
+  Future<void> setEnabled(
+    HostTasks on,
+    BridgeAutomation task, {
+    required bool enabled,
+  }) => _onSame(
+    on,
+    task,
+    () => change(
+      on.host,
+      task,
+      () => on.host.setScheduledTaskEnabled(
+        task.id,
+        task.createdAt,
+        enabled: enabled,
+      ),
+    ),
+  );
+
+  Future<void> setDelivery(
+    HostTasks on,
+    BridgeAutomation task,
+    BridgeDelivery delivery,
+  ) => change(
+    on.host,
+    task,
+    () => on.host.setScheduledTaskDelivery(task.id, task.createdAt, delivery),
+  );
 
   Future<BridgeAddedRoutine?> edit(
     HostTasks on,
-    String id,
+    BridgeAutomation task,
     BridgeTaskEdit edit,
-  ) => _state.attempt(() async {
-    final webhook = await on.host.editScheduledTask(id, edit);
-    return BridgeAddedRoutine(id: id, webhook: webhook);
-  }, 'update the scheduled task');
+  ) => _onSame(
+    on,
+    task,
+    () => change(on.host, task, () async {
+      final webhook = await on.host.editScheduledTask(
+        task.id,
+        task.createdAt,
+        edit,
+      );
+      return BridgeAddedRoutine(id: task.id, webhook: webhook);
+    }),
+  );
 
   Future<BridgeAddedRoutine?> add(
     HostTasks on,
@@ -123,23 +247,35 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
     'create the scheduled task',
   );
 
-  Future<String?> renewWebhook(HostTasks on, String id) => _state.attempt(
-    () => on.host.renewTaskWebhook(id),
-    'rotate the webhook URL',
+  Future<String?> renewWebhook(HostTasks on, BridgeAutomation task) => _onSame(
+    on,
+    task,
+    () => _state.attempt(
+      () => on.host.renewTaskWebhook(task.id),
+      'rotate the webhook URL',
+    ),
   );
 
-  Future<void> delete(HostTasks on, String id) =>
-      _change(() => on.host.deleteScheduledTask(id));
+  Future<void> delete(HostTasks on, BridgeAutomation task) => _onSame(
+    on,
+    task,
+    () => change(
+      on.host,
+      task,
+      () => on.host.deleteScheduledTask(task.id, task.createdAt),
+    ),
+  );
 
-  Future<void> _change(Future<void> Function() action) =>
-      _state.act(action, 'update the scheduled task');
-
-  @override
-  void dispose() {
-    _hosts.removeListener(_update);
-    for (final known in _followed) {
-      known._leave();
+  Future<T?> _onSame<T>(
+    HostTasks on,
+    BridgeAutomation task,
+    Future<T?> Function() run,
+  ) async {
+    final listed = on.tasks ?? const [];
+    if (listed.any((now) => now.automation.identity == task.identity)) {
+      return run();
     }
-    super.dispose();
+    tellChanged(task);
+    return null;
   }
 }

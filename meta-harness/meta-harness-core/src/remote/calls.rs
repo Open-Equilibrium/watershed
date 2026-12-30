@@ -29,7 +29,7 @@ impl Host {
 
     pub async fn watch_scheduled_tasks(
         &self,
-    ) -> Result<crate::Watch<Vec<crate::ScheduledTask>>, String> {
+    ) -> Result<crate::Watch<crate::ScheduledTasks>, String> {
         self.watch(api::Stream::ScheduledTasks).await
     }
 

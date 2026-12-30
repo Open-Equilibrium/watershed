@@ -8,6 +8,7 @@ import '../owned_subtree.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../session/agents_state.dart';
+import '../session/arrived_routines.dart';
 import '../session/scheduled_tasks.dart';
 import '../session/session_state.dart';
 import '../session/task_setup.dart';
@@ -16,7 +17,9 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/confirm_danger.dart';
+import 'agent_cards.dart';
 import 'card_automations.dart';
+import 'restricted_automations.dart';
 import 'routine_dialog.dart';
 import 'webhook_deliveries.dart';
 import 'webhook_fields.dart';
@@ -25,25 +28,41 @@ class const ScheduledTasksPane({
   super.key,
   required final SessionState state,
   required final VoidCallback onLeave,
+  final AgentCards? cards,
 }) extends StatefulWidget {
   @override
   State<ScheduledTasksPane> createState() => _ScheduledTasksPaneState();
 }
 
 class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
-  late final _tasks = ScheduledTasks(widget.state);
+  late final _tasks = widget.state.scheduledTasks;
 
   SessionState get _state => widget.state;
 
   TaskAsked? _asked;
-  var _askedGone = false;
+  TaskAsked? _away;
+
+  bool get _askedGone => switch (_away) {
+    null => false,
+    final away => !_tasks.hosts.any(
+      (host) =>
+          host.address == away.address &&
+          (host.tasks ?? const []).any(
+            (task) => task.automation.id == away.task,
+          ),
+    ),
+  };
 
   @override
   void initState() {
     super.initState();
     _asked = _state.taskAsked.value;
     _state.taskAsked.value = null;
-    if (_asked != null) _tasks.addListener(_openAsked);
+    if (_asked == null) return;
+    _tasks.addListener(_openAsked);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openAsked();
+    });
   }
 
   void _openAsked() {
@@ -58,21 +77,22 @@ class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
         .where((task) => task.automation.id == asked.task)
         .firstOrNull;
     if (task == null) {
-      setState(() => _askedGone = true);
-    } else if (ModalRoute.of(context)?.isCurrent ?? true) {
+      setState(() => _away = asked);
+    } else if (_limitOf(_state, on, task) == null &&
+        (ModalRoute.of(context)?.isCurrent ?? true)) {
       unawaited(_editTask(context, _state, _tasks, on, task));
     }
   }
 
   @override
   void dispose() {
-    _tasks.dispose();
+    _tasks.removeListener(_openAsked);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([_tasks, _state.agents.list]),
+    listenable: .merge([_tasks, _state.agents.list, widget.cards?.changes]),
     builder: (context, _) {
       final hosts = _tasks.hosts;
       final agents = _state.agents.list.value;
@@ -80,7 +100,9 @@ class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
       return SettingsPane(
         title: 'Scheduled tasks',
         children: [
-          if (_askedGone) _note('Task unavailable. This task was deleted.'),
+          _note('Only tasks managed by Liquid. Others stay in T3 Code.'),
+          if (_askedGone) _note(taskUnavailable()),
+          ...?widget.cards?.withoutChat,
           if (hosts.isNotEmpty) _newTask(agents, several: several),
           for (final on in hosts) ...[
             if (several) SettingsSectionTitle(_state.hostNameOf(on.address)),
@@ -147,26 +169,47 @@ class _ScheduledTasksPaneState() extends State<ScheduledTasksPane> {
         GhostButton(label: 'Try again', onPressed: () => _tasks.retry(on)),
       ];
     }
+    final missing = _missing(on.mayMiss);
     return switch (on.tasks) {
       null => [_note('Loading scheduled tasks…')],
+      [] when missing != null => [missing],
       [] => [
-        _note(
-          'No scheduled tasks yet. A task runs a prompt on a schedule. Create '
-          'one here, or ask an agent in a thread for one.',
-        ),
+        _note('No scheduled tasks yet. A task runs a prompt on a schedule.'),
       ],
       final tasks => [
         for (final task in tasks)
           _TaskRow(
-            key: ValueKey(task.automation.id),
+            key: ValueKey(task.automation.identity),
             state: _state,
             tasks: _tasks,
             on: on,
             task: task,
             onLeave: widget.onLeave,
           ),
+        ?missing,
       ],
     };
+  }
+
+  Widget? _missing(List<BridgeMissingRoutines> mayMiss) {
+    final whose = switch (mayMiss) {
+      [] => null,
+      [final one] => one.title,
+      [final one, final other] => '${one.title} and ${other.title}',
+      _ => '${mayMiss.length} agents',
+    };
+    if (whose == null) return null;
+    final unfinished = switch (mayMiss) {
+      [BridgeMissingRoutines(unfinished: true)] =>
+        ' Its change to a new thread is not finished.',
+      _ => '',
+    };
+    return Semantics(
+      liveRegion: true,
+      child: _note(
+        'Routines of $whose may be missing from this list.$unfinished',
+      ),
+    );
   }
 }
 
@@ -190,10 +233,10 @@ Future<void> _editTask(
       address: _onWebhook(task)
           ? SavedWebhookAddress(
               read: () => on.host.taskWebhook(id),
-              rotate: () => tasks.renewWebhook(on, id),
+              rotate: () => tasks.renewWebhook(on, task.automation),
             )
           : null,
-      save: (id, edit) => tasks.edit(on, id, edit),
+      save: (_, edit) => tasks.edit(on, task.automation, edit),
     ),
   );
 }
@@ -203,6 +246,12 @@ HostAgent? _agentOf(
   HostTasks on,
   BridgeScheduledTask task,
 ) => state.agents.on(on.host, (agent) => agent.threads.contains(task.thread));
+
+RoutineLimit? _limitOf(
+  SessionState state,
+  HostTasks on,
+  BridgeScheduledTask task,
+) => .of(_agentOf(state, on, task), () => on.accessTo(task.automation));
 
 bool _onWebhook(BridgeScheduledTask task) =>
     task.automation.schedule.kind == .webhook;
@@ -223,6 +272,27 @@ class const _TaskRow({
   required final VoidCallback onLeave,
 }) extends StatelessWidget {
   BridgeAutomation get _automation => task.automation;
+
+  RoutineLimit? get _limit => _limitOf(state, on, task);
+
+  String? get _refused => _limit?.refused;
+
+  String? get _runRefused =>
+      _automation.lastRun == .running ? 'Already running' : _refused;
+
+  Future<void> _setEnabled(BuildContext context, bool enabled) async {
+    final limit = _limit;
+    if (limit != null &&
+        !await confirmPauseForGood(
+          context,
+          _automation,
+          limit: limit,
+          host: state.hostNameOf(on.address),
+        )) {
+      return;
+    }
+    await tasks.setEnabled(on, _automation, enabled: enabled);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -274,9 +344,9 @@ class const _TaskRow({
                 : 'Resume ${_automation.title}',
             child: Switch(
               value: _automation.enabled,
-              onChanged: (enabled) => unawaited(
-                tasks.setEnabled(on, _automation.id, enabled: enabled),
-              ),
+              onChanged: _limit != null && !_automation.enabled
+                  ? null
+                  : (enabled) => unawaited(_setEnabled(context, enabled)),
             ),
           ),
           _menu(context),
@@ -310,24 +380,26 @@ class const _TaskRow({
     end: true,
     onSelected: (choice) => switch (choice) {
       final BridgeDelivery delivery => unawaited(
-        tasks.setDelivery(on, _automation.id, delivery),
+        tasks.setDelivery(on, _automation, delivery),
       ),
-      _Act.run => unawaited(tasks.run(on, _automation.id)),
+      _Act.run => unawaited(tasks.run(on, _automation)),
       _Act.edit => unawaited(_editTask(context, state, tasks, on, task)),
       _Act.deliveries => unawaited(_deliveries(context)),
       _ => unawaited(_delete(context)),
     },
     entries: (choose) => [
-      MenuRow(label: 'Edit', onTap: () => choose(_Act.edit)),
+      MenuRow(
+        label: 'Edit',
+        disabledReason: _refused,
+        onTap: _refused == null ? () => choose(_Act.edit) : null,
+      ),
       if (_onWebhook(task))
         MenuRow(label: 'Deliveries', onTap: () => choose(_Act.deliveries))
       else
         MenuRow(
           label: 'Run now',
-          disabledReason: _automation.lastRun == .running
-              ? 'Already running'
-              : null,
-          onTap: () => choose(_Act.run),
+          disabledReason: _runRefused,
+          onTap: _runRefused == null ? () => choose(_Act.run) : null,
         ),
       if (_automation.delivery case final delivery?) ...[
         const MenuHeading('Delivery'),
@@ -337,7 +409,8 @@ class const _TaskRow({
             description: meaning,
             wrap: true,
             checked: choice == delivery,
-            onTap: () => choose(choice),
+            disabledReason: _refused,
+            onTap: _refused == null ? () => choose(choice) : null,
           ),
       ],
       const MenuDivider(),
@@ -355,13 +428,19 @@ class const _TaskRow({
   );
 
   Future<void> _delete(BuildContext context) async {
-    final confirmed = await confirmDanger(
-      context,
-      title: 'Delete "${_automation.title}"?',
-      action: 'Delete',
-      text: 'This cannot be undone.',
-    );
-    if (confirmed) await tasks.delete(on, _automation.id);
+    final confirmed = _limit == null
+        ? await confirmDanger(
+            context,
+            title: 'Delete "${_automation.title}"?',
+            action: 'Delete',
+            text: 'This cannot be undone.',
+          )
+        : await confirmDeleteForGood(
+            context,
+            _automation,
+            host: state.hostNameOf(on.address),
+          );
+    if (confirmed) await tasks.delete(on, _automation);
   }
 
   static String _statusName(BridgeRunStatus status) => switch (status) {

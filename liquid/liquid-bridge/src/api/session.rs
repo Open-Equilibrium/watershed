@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
-    PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
-    ProviderUpdate, Reach, Resumed, ReviewComment, SetupOffer, StartThread, StreamPoint,
-    ThreadChange, ThreadEvent, ThreadReference, ThreadSummary, TurnStatus, Workspace, default_home,
-    from_visible, visible, visible_lines, visible_name,
+    Attachment, LineageChanges, LocalServer, ModelFavorite, Outgoing, PreviewAnnotation,
+    PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey, ProviderUpdate, Reach,
+    Resumed, ReviewComment, SetupOffer, StartThread, StreamPoint, ThreadChange, ThreadEvent,
+    ThreadReference, ThreadSummary, TurnStatus, Workspace, default_home, from_visible, visible,
+    visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -338,6 +338,13 @@ pub struct BridgeHostThread {
     pub thread: BridgeThreadSummary,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadAgent {
+    pub id: String,
+    pub title: String,
+    pub current: bool,
+}
+
 #[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadSummary {
@@ -362,6 +369,7 @@ pub struct BridgeThreadSummary {
     pub earlier_providers: Vec<String>,
     #[frb(default = false)]
     pub reaches_lost: bool,
+    pub agent: Option<BridgeThreadAgent>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -513,7 +521,7 @@ pub struct AgentHost {
     announcements: stream::Generation,
     thread_changes: stream::Generation,
     pub(crate) notices: stream::Generation,
-    pub(crate) scheduled_tasks: stream::Generation,
+    pub(crate) scheduled_tasks: stream::Readings,
     pub(crate) provider_setups: Arc<Mutex<HashMap<String, tokio::sync::watch::Sender<()>>>>,
 }
 
@@ -530,12 +538,12 @@ impl AgentHost {
 
     fn of(host: Host, linked: Option<Linked>) -> Self {
         Self {
-            host,
+            host: host.for_liquid(),
             linked,
             announcements: stream::Generation::default(),
             thread_changes: stream::Generation::default(),
             notices: stream::Generation::default(),
-            scheduled_tasks: stream::Generation::default(),
+            scheduled_tasks: stream::Readings::default(),
             provider_setups: Arc::default(),
         }
     }
@@ -1195,6 +1203,11 @@ pub fn call_unanswered(error: String) -> bool {
     meta_harness_core::remote::may_pass(&error)
 }
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn task_changed(error: String) -> bool {
+    error == meta_harness_core::TASK_CHANGED
+}
+
 #[flutter_rust_bridge::frb(opaque)]
 pub struct AgentSession {
     pub(crate) thread: Thread,
@@ -1205,7 +1218,7 @@ pub struct AgentSession {
     ended: tokio::sync::watch::Sender<()>,
     loaded: Arc<Mutex<stream::Loaded>>,
     servers: Subscribed<Vec<LocalServer>>,
-    automations: Subscribed<Vec<Automation>>,
+    automations: stream::Readings,
     terminal_generations: Mutex<HashMap<String, stream::Generation>>,
     pub(crate) views: Mutex<HashMap<i64, stream::View>>,
     lineage: Mutex<Option<LineageChanges>>,
@@ -1237,7 +1250,7 @@ impl AgentSession {
             ended: tokio::sync::watch::channel(()).0,
             loaded: Arc::default(),
             servers: Subscribed::default(),
-            automations: Subscribed::default(),
+            automations: stream::Readings::default(),
             terminal_generations: Mutex::default(),
             views: Mutex::default(),
             lineage: Mutex::default(),
@@ -1646,61 +1659,72 @@ impl AgentSession {
         run(self.thread.stop_server(pid, port))
     }
 
-    pub fn automations_subscribe(&self) -> Result<Vec<BridgeAutomation>, String> {
-        let watch = run(self.thread.automations())?;
-        Ok(convert::automations(self.automations.hold(watch)))
-    }
-
-    pub fn automations_events(
+    pub fn automations(
         &self,
+        reading: i64,
         sink: StreamSink<Vec<BridgeAutomation>>,
     ) -> Result<(), String> {
-        attach(sink, |deliver| self.automations_with(deliver))
+        attach_results(sink, |deliver| {
+            self.automations_with(reading, deliver);
+            Ok(())
+        })
     }
 
     #[flutter_rust_bridge::frb(ignore)]
     pub fn automations_with(
         &self,
-        mut deliver: impl FnMut(Vec<BridgeAutomation>) -> bool + Send + 'static,
-    ) -> Result<(), String> {
-        let open = |thread: Thread| async move { thread.automations().await };
-        let show = move |tasks| deliver(convert::automations(tasks));
-        self.automations
-            .follow("automations", &self.thread, open, show)
+        reading: i64,
+        mut deliver: impl FnMut(Result<Vec<BridgeAutomation>, String>) -> bool + Send + 'static,
+    ) {
+        let thread = self.thread.clone();
+        let show = move |tasks: Result<_, _>| deliver(tasks.map(convert::automations));
+        self.automations.start(reading, async move {
+            stream::follow_list(thread.automations().await, || thread.automations(), show).await
+        });
     }
 
-    pub fn automations_stop(&self) {
-        self.automations.stop();
+    pub fn automations_stop(&self, reading: i64) {
+        self.automations.stop(reading);
     }
 
-    fn check_automation(&self, id: &str) -> Result<(), String> {
+    fn check_automation(&self, id: &str, created_at: &str) -> Result<(), String> {
         self.require_full_access()?;
         let tasks = run(self.thread.automations())?.current();
         let task = tasks
             .iter()
-            .find(|task| task.id == id)
-            .ok_or("This thread no longer has that automation.")?;
+            .find(|task| task.id == id && task.created_at == created_at)
+            .ok_or(meta_harness_core::TASK_CHANGED)?;
         crate::api::scheduled_tasks::require_task_access(task)
     }
 
-    pub fn set_automation_enabled(&self, id: String, enabled: bool) -> Result<(), String> {
+    pub fn set_automation_enabled(
+        &self,
+        id: String,
+        created_at: String,
+        enabled: bool,
+    ) -> Result<(), String> {
         if enabled {
-            self.check_automation(&id)?;
+            self.check_automation(&id, &created_at)?;
         }
-        run(self.thread.set_automation_enabled(&id, enabled))
+        run(self
+            .thread
+            .set_automation_enabled(&id, &created_at, enabled))
     }
 
     pub fn set_automation_delivery(
         &self,
         id: String,
+        created_at: String,
         delivery: BridgeDelivery,
     ) -> Result<(), String> {
-        run(self.thread.set_automation_delivery(&id, delivery.mirror()))
+        run(self
+            .thread
+            .set_automation_delivery(&id, &created_at, delivery.mirror()))
     }
 
-    pub fn run_automation_now(&self, id: String) -> Result<(), String> {
-        self.check_automation(&id)?;
-        run(self.thread.run_automation_now(&id))
+    pub fn run_automation_now(&self, id: String, created_at: String) -> Result<(), String> {
+        self.check_automation(&id, &created_at)?;
+        run(self.thread.run_automation_now(&id, &created_at))
     }
 
     pub fn visit(&self) -> Result<(), String> {

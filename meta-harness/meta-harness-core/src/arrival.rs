@@ -1,25 +1,41 @@
+pub(crate) mod transfer;
+
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use crate::agents::{self, AgentChangeKind, CarriedFile, Mark, NewAgent, Snapshot};
+use crate::agents::{self, AgentChangeKind, CarriedChange, CarriedFile, Mark, NewAgent, Snapshot};
 use crate::database::{Database, failed};
+use crate::routines;
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AutomationTransferStatus {
+    Pending,
+    Succeeded,
+    Failed,
+    Unconfirmed,
+}
 
 pub(crate) const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS agent_transfer (
+    job TEXT PRIMARY KEY, thread TEXT NOT NULL, handoff TEXT NOT NULL,
+    client TEXT NOT NULL, paired INTEGER NOT NULL, access TEXT NOT NULL,
+    fingerprint TEXT NOT NULL, payload TEXT, state TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS agent_transfer_pending ON agent_transfer(state) WHERE state='pending';
+CREATE INDEX IF NOT EXISTS agent_transfer_thread ON agent_transfer(thread, handoff);
 CREATE TABLE IF NOT EXISTS agent_arrival (
-    agent TEXT PRIMARY KEY, thread TEXT NOT NULL UNIQUE, memory TEXT NOT NULL DEFAULT '[]');
-CREATE TABLE IF NOT EXISTS agent_arrival_routine (
-    agent TEXT NOT NULL, routine TEXT NOT NULL, written TEXT NOT NULL, settled INTEGER NOT NULL,
-    PRIMARY KEY (agent, routine));
+    agent TEXT PRIMARY KEY, thread TEXT NOT NULL UNIQUE, memory TEXT NOT NULL DEFAULT '[]',
+    routines TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS agent_arrived (thread TEXT PRIMARY KEY, handoff TEXT NOT NULL);
 ";
 
 pub(crate) const MAX_ARRIVED: i64 = 1000;
-
-pub(crate) type Change = (AgentChangeKind, Option<String>, Option<String>);
+pub(crate) const UNCONFIRMED: &str = "T3 did not confirm the routine.";
 
 pub(crate) struct Arrival<'a> {
+    pub job: &'a str,
     pub id: &'a str,
     pub thread: &'a str,
     pub new: &'a NewAgent,
@@ -27,14 +43,9 @@ pub(crate) struct Arrival<'a> {
     pub icon: &'a str,
     pub set: Option<&'a str>,
     pub handoff: &'a str,
-    pub seen: &'a Snapshot,
-    pub changes: Vec<Change>,
-}
-
-pub(crate) struct RoutineCopy {
-    pub id: String,
-    pub written: Value,
-    pub settled: bool,
+    pub instructions: String,
+    pub routines: Vec<Value>,
+    pub waiting: Vec<CarriedChange>,
 }
 
 pub(crate) fn begin(db: &Connection, thread: &str) -> Result<String, String> {
@@ -49,20 +60,35 @@ pub(crate) fn begin(db: &Connection, thread: &str) -> Result<String, String> {
 pub(crate) fn finish(db: &mut Connection, arrival: Arrival) -> Result<(), String> {
     let id = arrival.id;
     let tx = db.transaction().map_err(failed)?;
-    let instructions = &arrival.seen.instructions;
-    agents::insert(&tx, id, arrival.new, arrival.thread, instructions)?;
+    let mut seen = Snapshot {
+        instructions: arrival.instructions,
+        routines: arrival.routines,
+        fresh: false,
+    };
+    agents::insert(&tx, id, arrival.new, arrival.thread, &seen.instructions)?;
     if !arrival.title.is_empty() {
         agents::rename(&tx, id, arrival.title)?;
     }
     agents::set_icon(&tx, id, arrival.icon)?;
     agents::set_tools(&tx, id, arrival.set)?;
-    agents::set_seen(&tx, id, arrival.seen)?;
     agents::set_mark(&tx, id, Mark::Carried, Some(arrival.handoff))?;
-    for change in arrival.changes {
-        agents::record(&tx, id, arrival.thread, None, false, change)?;
+    for routine in &mut seen.routines {
+        routines::arrived(&tx, id, routine, routine["enabled"] == true)?;
+        routine["enabled"] = Value::Bool(false);
     }
-    tx.run("DELETE FROM agent_arrival_routine WHERE agent = ?1", [id])?;
+    agents::set_seen(&tx, id, &seen)?;
+    for change in arrival.waiting {
+        if change.kind == AgentChangeKind::RoutineAdded
+            && let Some(proposed) =
+                crate::service::agents::routine_text(change.kind, &change.after)?
+            && agents::routine_identity(&proposed).is_some()
+        {
+            routines::arrived(&tx, id, &proposed, false)?;
+        }
+        agents::bring(&tx, id, arrival.thread, change)?;
+    }
     crate::thread_sets::keep_copy(&tx, arrival.thread)?;
+    transfer::finish(&tx, arrival.job, AutomationTransferStatus::Succeeded)?;
     tx.commit().map_err(failed)
 }
 
@@ -78,8 +104,23 @@ pub(crate) fn end(db: &Connection, id: &str) -> Result<(), String> {
 pub(crate) fn acknowledged(db: &Connection, thread: &str, handoff: &str) -> Result<bool, String> {
     let sql = "SELECT EXISTS (SELECT 1 FROM agent_profile p JOIN agent_thread t ON t.agent = p.id
                WHERE t.thread = ?1 AND p.carried = ?2 AND ?2 <> '')
-               OR EXISTS (SELECT 1 FROM agent_arrived WHERE thread = ?1 AND handoff = ?2)";
+               OR EXISTS (SELECT 1 FROM agent_arrived WHERE thread = ?1 AND handoff = ?2)
+               OR EXISTS (SELECT 1 FROM agent_transfer WHERE thread = ?1 AND handoff = ?2
+                          AND ?2 <> '' AND state = 'succeeded')";
     db.one(sql, [thread, handoff], |row| row.get(0))
+}
+
+pub(crate) fn awaiting_introduction(
+    db: &Connection,
+    thread: &str,
+    handoff: &str,
+) -> Result<Option<String>, String> {
+    db.found(
+        "SELECT a.agent FROM agent_arrival a JOIN agent_profile p ON p.id=a.agent
+         WHERE a.thread=?1 AND p.thread=a.thread AND p.carried=?2",
+        [thread, handoff],
+        |row| row.get(0),
+    )
 }
 
 pub(crate) fn remember(db: &Connection, id: &str) -> Result<(), String> {
@@ -115,75 +156,17 @@ pub(crate) fn routine_id(agent: &str, index: usize, task: &Value) -> String {
     format!("scheduled-task:{digest}")
 }
 
-pub(crate) fn as_written(task: &Value) -> Value {
-    let mut written = agents::routine_copy(task);
-    for key in ["threadId", "threadMode", "gateScript"] {
-        written[key] = task[key].clone();
-    }
-    if written["sendMode"].is_null() {
-        written["sendMode"] = json!("queue");
-    }
-    written
+pub(crate) fn copies(db: &Connection, agent: &str) -> Result<Vec<String>, String> {
+    let sql = "SELECT routines FROM agent_arrival WHERE agent = ?1";
+    let routines: Option<String> = db.found(sql, [agent], |row| row.get(0))?;
+    let routines = routines.as_deref().unwrap_or("[]");
+    serde_json::from_str(routines).map_err(|e| e.to_string())
 }
 
-pub(crate) fn unchanged(task: &Value, written: &Value) -> bool {
-    let mut written = written.clone();
-    written["projectId"] = task["projectId"].clone();
-    *task == written
-}
-
-pub(crate) fn used_up(copy: &RoutineCopy, routine: &Value, now_ms: u64) -> bool {
-    copy.id == routine["id"] && copy.written["schedule"] == routine["schedule"] && ran(copy, now_ms)
-}
-
-pub(crate) fn ran(copy: &RoutineCopy, now_ms: u64) -> bool {
-    let schedule = &copy.written["schedule"];
-    let run_at = schedule["runAt"].as_str();
-    let run_at = run_at.and_then(crate::util::rfc3339_millis);
-    copy.settled
-        && copy.written["enabled"] == true
-        && schedule["type"] == "once"
-        && run_at.is_some_and(|run_at| run_at <= crate::store::sql(now_ms))
-}
-
-pub(crate) fn routines(db: &Connection, agent: &str) -> Result<Vec<RoutineCopy>, String> {
-    let sql = "SELECT routine, written, settled FROM agent_arrival_routine WHERE agent = ?1";
-    let rows: Vec<(String, String, bool)> = db.all(sql, [agent], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-    })?;
-    rows.into_iter()
-        .map(|(id, written, settled)| {
-            let written = serde_json::from_str(&written).map_err(|e| e.to_string())?;
-            Ok(RoutineCopy {
-                id,
-                written,
-                settled,
-            })
-        })
-        .collect()
-}
-
-pub(crate) fn begin_routine(db: &Connection, agent: &str, written: &Value) -> Result<(), String> {
+pub(crate) fn set_copies(db: &Connection, agent: &str, ids: &[String]) -> Result<(), String> {
     db.run(
-        "INSERT INTO agent_arrival_routine (agent, routine, written, settled)
-         VALUES (?1, ?2, ?3, 0)
-         ON CONFLICT(agent, routine) DO UPDATE SET written = excluded.written, settled = 0",
-        params![agent, written["id"].as_str(), written.to_string()],
-    )
-}
-
-pub(crate) fn settle_routine(db: &Connection, agent: &str, written: &Value) -> Result<(), String> {
-    db.run(
-        "UPDATE agent_arrival_routine SET written = ?3, settled = 1
-         WHERE agent = ?1 AND routine = ?2",
-        params![agent, written["id"].as_str(), written.to_string()],
-    )
-}
-
-pub(crate) fn forget_routine(db: &Connection, agent: &str, routine: &str) -> Result<(), String> {
-    db.run(
-        "DELETE FROM agent_arrival_routine WHERE agent = ?1 AND routine = ?2",
-        [agent, routine],
+        "UPDATE agent_arrival SET routines = ?2 WHERE agent = ?1",
+        params![agent, json!(ids).to_string()],
     )
 }
 
@@ -212,7 +195,14 @@ pub(crate) fn discard_memory(
 ) -> Result<(), String> {
     let folder = agents::memory(home, id);
     untouched_memory(&store.db(), &folder, id)?;
-    agents::remove_memory(&folder)
+    #[cfg(any(test, feature = "test-harness"))]
+    let paused = crate::harness::removal::before(&folder);
+    let result = agents::remove_memory(&folder);
+    #[cfg(any(test, feature = "test-harness"))]
+    if let Some(done) = paused {
+        let _ = done.send(());
+    }
+    result
 }
 
 fn set_memory(db: &Connection, id: &str, known: &[&String]) -> Result<(), String> {

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
@@ -67,6 +69,104 @@ class const KeyBadge(final String text, {super.key}) extends StatelessWidget {
   }
 }
 
+const answerStands = Duration(milliseconds: 500);
+
+class const FocusableButtons({super.key, required final Widget child})
+    extends StatelessWidget {
+  static final _presses = _Presses();
+
+  static bool around(BuildContext context) =>
+      context.findAncestorWidgetOfExactType<FocusableButtons>() != null;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (_, event) {
+      _presses.held = event is KeyRepeatEvent;
+      return .ignored;
+    },
+    child: Actions(
+      dispatcher: _presses,
+      actions: const {},
+      child: _Standing(child: child),
+    ),
+  );
+}
+
+class _Presses() extends ActionDispatcher {
+  var held = false;
+
+  @override
+  (bool, Object?) invokeActionIfEnabled(
+    Action<Intent> action,
+    Intent intent, [
+    BuildContext? context,
+  ]) => held && (intent is ActivateIntent || intent is ButtonActivateIntent)
+      ? (true, null)
+      : super.invokeActionIfEnabled(action, intent, context);
+}
+
+class const _Standing({required super.child})
+    extends SingleChildRenderObjectWidget {
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderStanding();
+}
+
+class _RenderStanding() extends RenderProxyBox {
+  Rect? _place;
+  Timer? _still;
+  var _followed = false;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_pressed);
+    _place = null;
+    if (!_followed) _follow();
+  }
+
+  @override
+  void detach() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pressed);
+    _still?.cancel();
+    super.detach();
+  }
+
+  void _follow() {
+    _followed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _followed = false;
+      if (!attached) return;
+      _follow();
+      if (!hasSize) return;
+      final place = localToGlobal(.zero) & size;
+      if (place == _place) return;
+      _place = place;
+      _wait();
+    });
+  }
+
+  void _wait() {
+    _still?.cancel();
+    _still = Timer(answerStands, markNeedsPaint);
+  }
+
+  void _pressed(PointerEvent event) {
+    if (event is PointerDownEvent) _wait();
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (_place != null && !_still!.isActive) {
+      return super.hitTest(result, position: position);
+    }
+    if (!size.contains(position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+}
+
 class const _Button({
   required final String label,
   required final VoidCallback? onPressed,
@@ -99,7 +199,8 @@ class const _Button({
       child: _Pressable(
         onTap: onPressed,
         focusNode: focusNode,
-        canRequestFocus: focusable || focusNode != null,
+        canRequestFocus:
+            focusable || focusNode != null || FocusableButtons.around(context),
         shape: const StadiumBorder(),
         fill: background == null || enabled ? background : ws.hoverCard,
         child: Container(

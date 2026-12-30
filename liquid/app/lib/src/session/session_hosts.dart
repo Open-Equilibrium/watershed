@@ -134,9 +134,19 @@ extension SessionHosts on SessionState {
   String _unanswered(String? address) =>
       hostProblems.value[address] ?? _notConnected;
 
+  void _threadsChanged(String? address) {
+    unawaited(_rereadThreads(address));
+    final environment = environmentOf(address);
+    for (final SessionState(:thread) in together) {
+      if (environment != null && thread._transferEnvironment == environment) {
+        unawaited(thread._readTransfer());
+      }
+    }
+  }
+
   void _agentsAnnounced(String? address) {
     unawaited(agents.agentChanged(address));
-    unawaited(_rereadThreads(address));
+    _threadsChanged(address);
     for (final SessionState(:thread) in together) {
       if (thread.draft) unawaited(thread.tools.read());
     }
@@ -189,6 +199,21 @@ extension SessionHosts on SessionState {
       unawaited(_readGitProjects(address, host).onError((_, _) => const []));
     }
     await _rereadThreads(address);
+  }
+
+  Future<Map<HostThread, Object>> reread(Iterable<HostThread> threads) async {
+    if (main case final main?) return main.reread(threads);
+    final read = {
+      for (final address in {for (final listed in threads) listed.address})
+        address: _rereadThreads(address),
+    };
+    await Future.wait(read.values);
+    return {
+      for (final listed in threads)
+        if (!await read[listed.address]! ||
+            environmentOf(listed.address) != listed.environment)
+          listed: StateError(_unanswered(listed.address)),
+    };
   }
 
   Future<void> loadStart() async {
@@ -273,15 +298,28 @@ extension SessionHosts on SessionState {
     recent.value = [for (final (_, listed) in sorted) listed];
   }
 
-  Future<void> _rereadThreads(String? address) async {
+  Future<bool> _rereadThreads(String? address) async {
+    var read = false;
     await _threadLists.ask(
       address,
-      (host) => _listSessions(address, host),
+      (host) async {
+        final threads = await _listSessions(address, host);
+        read = threads != null;
+        return threads;
+      },
       (threads) => panelMemory.retain(environmentOf(address)!, {
         for (final listed in threads) listed.thread.id,
       }, address: address),
     );
     _showThreads();
+    for (final SessionState(:thread) in together) {
+      if (thread.address == address &&
+          agents.hostedOf(thread) == null &&
+          agents.reviewedIn(thread) != null) {
+        unawaited(thread.readAgentChanges());
+      }
+    }
+    return read;
   }
 
   Future<void> _readName(String? address, HostBackend host) async {
@@ -368,6 +406,8 @@ extension SessionHosts on SessionState {
       } else {
         current._end('Another agent host answers at this address now.');
       }
+    } else if (current._transferEnvironment == environment) {
+      unawaited(current._readTransfer());
     }
   }
 

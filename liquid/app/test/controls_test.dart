@@ -94,4 +94,39 @@ void main() {
       expectNone(find.text('⏎'));
     },
   );
+
+  testWidgets('a quick second click answers nothing, a slow one does, and keys '
+      'and screen readers are not delayed', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    var answers = 0;
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: FocusableButtons(
+          child: PrimaryButton(
+            label: 'Add',
+            focusNode: focus,
+            onPressed: () => answers++,
+          ),
+        ),
+      ),
+    );
+    final add = find.text('Add');
+    await press(tester, add);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(add);
+    expect(answers, 1);
+    focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(.enter);
+    expect(answers, 2);
+    tester.semantics.tap(find.semantics.byLabel('Add'));
+    expect(answers, 3);
+    await tester.pump(answerStands);
+    await tester.tap(add);
+    expect(answers, 4);
+    semantics.dispose();
+  });
 }

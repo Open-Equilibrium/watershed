@@ -1,4 +1,4 @@
-use meta_harness_core::{NewAgent, NewRoutine, Permissions, from_visible};
+use meta_harness_core::{ArrivedChoice, NewAgent, NewRoutine, Permissions, from_visible, in_time};
 
 use crate::api::details::{BridgeAutomation, BridgeDelivery, BridgeSchedule};
 use crate::api::session::{AgentHost, BridgeModelChoice, BridgePermissions, run};
@@ -22,6 +22,23 @@ pub struct BridgeAgent {
     pub threads: Vec<String>,
     pub next_run_ms: Option<i64>,
     pub set_id: Option<String>,
+    pub elsewhere: Option<BridgeElsewhere>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeElsewhere {
+    pub host: String,
+    pub job: String,
+    pub standing: BridgeElsewhereStanding,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeElsewhereStanding {
+    Silent,
+    Unlinked,
+    Unclear,
+    Forgotten,
+    Arrived,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +48,12 @@ pub enum BridgeAgentChangeKind {
     RoutineAdded,
     RoutineRemoved,
     RoutineChanged,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeAgentChangeOutcome {
+    Dismissed,
+    Discarded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +66,31 @@ pub struct BridgeAgentChange {
     pub after: Option<String>,
     pub routine: Option<BridgeAutomation>,
     pub undone: bool,
+    pub outcome: Option<BridgeAgentChangeOutcome>,
     pub held: bool,
+    pub outside_liquid: bool,
+    pub shown_in: String,
+    pub applies: bool,
+    pub created_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeArrivedRoutine {
+    pub routine: BridgeAutomation,
+    pub prompt: String,
+    pub model: Option<BridgeModelChoice>,
+    pub permissions: BridgePermissions,
+    pub came: bool,
+    pub starts: bool,
+    pub proposed: bool,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeArrivedChoice {
+    pub id: String,
+    pub created_at: String,
+    pub version: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +123,7 @@ impl std::fmt::Debug for BridgeAddedRoutine {
 
 impl AgentHost {
     pub fn agents(&self) -> Result<Vec<BridgeAgent>, String> {
-        run(self.host.agents()).map(Mirror::mirror)
+        run(in_time(self.host.agents())).map(Mirror::mirror)
     }
 
     pub fn agent_start(
@@ -167,6 +214,37 @@ impl AgentHost {
 
     pub fn agent_changes(&self, name: String) -> Result<Vec<BridgeAgentChange>, String> {
         run(self.host.agent_changes(&name)).map(Mirror::mirror)
+    }
+
+    pub fn agent_arrived_routines(
+        &self,
+        name: String,
+        outside: bool,
+    ) -> Result<Vec<BridgeArrivedRoutine>, String> {
+        run(self.host.agent_arrived_routines(&name, outside)).map(Mirror::mirror)
+    }
+
+    pub fn agent_confirm_routines(
+        &self,
+        name: String,
+        routines: Vec<BridgeArrivedChoice>,
+        outside: bool,
+    ) -> Result<(), String> {
+        let routines: Vec<ArrivedChoice> = routines.mirror();
+        run(self.host.agent_confirm_routines(&name, &routines, outside))
+    }
+
+    pub fn agent_start_routines(
+        &self,
+        name: String,
+        routines: Vec<BridgeArrivedChoice>,
+    ) -> Result<(), String> {
+        let routines: Vec<ArrivedChoice> = routines.mirror();
+        run(self.host.agent_start_routines(&name, &routines))
+    }
+
+    pub fn agent_go_on_without(&self, name: String, job: String) -> Result<(), String> {
+        run(self.host.agent_go_on_without(&name, &job))
     }
 
     pub fn agent_apply(&self, name: String, change: i64) -> Result<(), String> {

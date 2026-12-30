@@ -346,6 +346,47 @@ void main() {
     expectNone(find.text('Can manage'));
   });
 
+  for (final (card, before, answers, result) in [
+    (
+      'an access request',
+      (CoreWorkspace core) => core.asksToWork(_thread),
+      ['Deny', 'Allow'],
+      'Allowed as Can edit · while this thread runs',
+    ),
+    (
+      'a proposed change',
+      (CoreWorkspace core) =>
+          core.proposesToDelete(_tableOf(core, 'Lisbon'), _thread),
+      ['Allow', 'Deny'],
+      'Denied · Deleted a row of “Lisbon”',
+    ),
+  ]) {
+    testWidgets('the keyboard reaches both answers of $card and gives one', (
+      tester,
+    ) async {
+      await _chat(tester, before: before);
+      for (final answer in answers) {
+        await repeatOn(
+          tester,
+          find.ancestor(
+            of: find.text(answer),
+            matching: find.byWidgetPredicate(
+              (shown) => shown is PrimaryButton || shown is SecondaryButton,
+            ),
+          ),
+        );
+        expectNone(find.textContaining(result));
+      }
+      await tester.sendKeyEvent(.enter);
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining(result));
+      if (card == 'an access request') {
+        await repeatOn(tester, find.byKey(const Key('revoke grant')));
+        expectNone(find.byType(ActionDialog));
+      }
+    });
+  }
+
   testWidgets('a proposed change shows what it would change', (tester) async {
     final chat = await _chat(
       tester,

@@ -169,41 +169,6 @@ fn unique_label(requested: &str, held: &[String]) -> String {
     label
 }
 
-pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
-    let added = crate::store::add_columns(
-        db,
-        "host_label",
-        &[
-            ("requested", "TEXT NOT NULL DEFAULT ''"),
-            ("migrated_from", "TEXT"),
-        ],
-    )?;
-    if added.contains(&"requested") {
-        db.run("UPDATE host_label SET requested = label", [])?;
-    }
-    let sql = "SELECT client, label FROM host_label ORDER BY rowid";
-    let rows: Vec<(String, String)> = db.all(sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    let mut reserved: Vec<String> = rows
-        .iter()
-        .map(|(_, label)| link_session_label(label))
-        .collect();
-    let mut claimed = Vec::new();
-    for (client, label) in rows {
-        let session = link_session_label(&label);
-        if claimed.contains(&session) {
-            let unique = unique_label(&label, &reserved);
-            db.run(
-                "UPDATE host_label SET label = ?1, migrated_from = ?2 WHERE client = ?3",
-                [unique.as_str(), label.as_str(), client.as_str()],
-            )?;
-            reserved.push(link_session_label(&unique));
-        } else {
-            claimed.push(session);
-        }
-    }
-    Ok(())
-}
-
 fn t3_client_name(name: &str) -> String {
     let units: Vec<u16> = name
         .trim_matches(is_js_space)
