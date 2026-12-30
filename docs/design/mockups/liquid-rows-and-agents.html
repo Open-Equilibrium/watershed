@@ -294,112 +294,16 @@ a{color:var(--ws-accent);text-decoration:none}
 <main class="doc">
 <div class="top"><div>
 <h1>Rows and agents</h1>
-<p class="sub">Approved 2026-12-22. Unbuilt: a row’s Page going along in the message (<a href="../../../PLAN.md#after-m3a">PLAN.md</a>). Two general parts let people build something like Jira from Tables, Boards and Automations: <b>an Automation step that assigns a row to an agent</b>, and <b>a Page for every row</b>. Everything else shown here is built today or drawn as today's app draws it. Rules: <a href="../guidelines.md">design guidelines</a>, <a href="../../../GLOSSARY.md">glossary</a>, <a href="../../../SECURITY.md#liquid-workspace-access--external-agent-edits">security</a>, <a href="../../adr/ADR-LOG.md">ADR-0317, ADR-0283</a>.</p>
+<p class="sub">Approved 2026-12-22. Unbuilt: a row’s Page going along in the message (<a href="../../../PLAN.md#after-m3a">PLAN.md</a>). The rest of rows and agents is built; rules: <a href="../guidelines.md">design guidelines</a>.</p>
 </div><span class="seg" role="group" aria-label="Theme" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system">System</button></span></div>
-<ol class="toc" id="toc"></ol>
-
-<h2 class="part">Assign a row to an agent</h2>
-
-<section><h2>The step</h2>
-<p class="sub">One new step in today's Automation editor, under + action as “assign to an agent”. <b>Assign</b> is the word Linear, GitHub and Jira use for this. Where it runs, its permissions and its Workspace access all stand in the step. The first such step adds one new field kind, <b>Agent</b>, to the Table.</p>
-<div id="f-step"></div></section>
-
-<section><h2>A persistent agent instead of a new thread</h2>
-<p class="sub">The picker lists the agents of all connected agent hosts, then New thread. An agent brings its own model, permissions and memory, so the step only shows them. Full access gets a warning, because anyone who can write in the Table then writes text for an agent nobody watches.</p>
-<div id="f-agent"></div></section>
 
 <section><h2>Test, and what the agent gets</h2>
 <p class="sub">Test asks first as soon as an Automation has this step. The default runs the other steps only. A field named in the task stays a name: its value arrives only in the row's part of the message, so text in a ticket never becomes part of the task.</p>
 <div id="f-test"></div></section>
-
-<section><h2>The row shows its thread</h2>
-<p class="sub">The Agent field says who works on the row and how it goes, in the thread list's own state words. A click on it opens the thread in a tab of its own; a click on the card still opens the card.</p>
-<div id="f-board"></div></section>
-
 <section><h2>The thread shows its row</h2>
 <p class="sub">The run is headed by the Automation's name and time, as a routine's is. The row stands on top of the message and in the thread details card; a click opens the row's Page.</p>
 <div id="f-thread"></div></section>
 
-<section><h2>How the Status moves along</h2>
-<p class="sub">No link between thread state and Status, and no new trigger. The Automation's own “set a field” step moves the row when the agent starts, and the agent moves it when it is done, because the task says so and its access allows it. If it forgets, the card still reads “Completed”.</p>
-<div id="f-status"></div></section>
-
-<section><h2>When the agent cannot start or go on</h2>
-<p class="sub">The start comes first: the run writes its other changes only after the agent host has taken the row. A ticket therefore never says “In progress” with nobody on it. Tooltip and card carry the reason and the actions; an error also shows in the status bar.</p>
-<div id="f-states"></div></section>
-
-<section><h2>Many rows at once</h2>
-<p class="sub">If one change of yours (a paste, an import, an App) would assign more than five rows, Liquid asks before the first start. Your change itself is already saved. Cancel leaves the rows unassigned, and the button or the next change assigns them later.</p>
-<div id="f-many"></div></section>
-
-<section><h2>No loops</h2>
-<p class="sub">Only a person's own change or click starts an Automation, any Automation (ADR-0317). Today an agent's row write through <b>liq</b> still can; that gap closes before this step ships. Liquid checks who made the change where it is saved, so every way in is covered.</p>
-<div id="f-loop"></div></section>
-
-<h2 class="part">A Page for every row</h2>
-
-<section><h2>From the row to its Page</h2>
-<p class="sub">In a Table, Open appears on the first cell on hover or when it is selected. The card of a Board or Calendar gets the same Open button and a line to write on. The card stays for quick changes. The file mark tells which rows have something written.</p>
-<div id="f-open"></div></section>
-
-<section><h2>Nothing written yet</h2>
-<p class="sub">Every row can be opened. The title is the row's first field, the other fields stand below it, and the first character or Block you add creates the Page. Opening, reading and changing fields create nothing.</p>
-<div id="f-empty"></div></section>
-
-<section><h2>A written Page</h2>
-<p class="sub">Fields on top, then normal Blocks. All Views of the Table open the same Page, because it belongs to the row and not to a View.</p>
-<div id="f-page"></div></section>
-
-<section><h2>In the Calendar</h2>
-<p class="sub">A day's entry shows the file mark before its title and the fields chosen under Fields after it, as today. A Board card has the mark behind its title (section 4). The Page's text never shows on either.</p>
-<div id="f-cal"></div></section>
-
-<section><h2>Explorer, tabs, breadcrumbs and search</h2>
-<p class="sub">Rows are not listed in the Explorer; a Table can hold thousands. While a row's Page is open, its Table is the selected entry. The tab carries the row's title, the breadcrumb leads through the Table, and ⌘K finds title and text.</p>
-<div id="f-nav"></div></section>
-
-<section><h2>It belongs to the row</h2>
-<div id="f-rules"></div></section>
-
-<section><h2>“Create a Page” fills the row's own Page</h2>
-<p class="sub">Today's step gets one more place, “this row”, and new steps start with it. The template's Blocks then go below the row's fields. A row whose Page already has text is left as it is, and the last run says so. Existing Automations keep their place.</p>
-<div id="f-tpl"></div></section>
-
-<section><h2>Links between rows, and a list inside a row</h2>
-<p class="sub">A linked row shows its file mark, and a click opens its Page. A Table on a row's Page can filter a Link field by “this row”; that is all an epic with its tickets needs. Formulas and Connections read a row's fields as before, never its Page's text.</p>
-<div id="f-link"></div></section>
-
-<h2 class="part">Put together</h2>
-
-<section><h2>The template “Tickets”</h2>
-<p class="sub">A normal template: two Tables, their Views, one template for a bug report and one Automation. Nothing in it exists only for tickets. An Automation that assigns rows always arrives switched off, because a project and permissions are a choice about this computer.</p>
-<div id="f-tickets"></div></section>
-
-<section><h2>What stands in for Jira</h2>
-<div id="f-jira"></div></section>
-
-<section><h2>Keyboard and accessibility</h2>
-<div id="f-keys"></div></section>
-
-<section><h2>Weak spots, and what is better</h2>
-<div id="f-weak"></div></section>
-
-<section><h2>Decided here</h2>
-<ol class="dec">
-<li><b>One row, one thread.</b> Assigning again continues the row's thread. While that thread works or waits, the step does nothing and says so. A new thread starts only if the old one is archived or the step names another agent, project or host.</li>
-<li><b>One Agent field per Table.</b> It stores the thread's host, id and last title, like a Conversation on a Page, never the state. A device without that host shows the name and the host only.</li>
-<li><b>Default permissions are Supervised</b>, whatever new threads use otherwise, because nobody is watching when the thread starts.</li>
-<li><b>An agent may propose such an Automation, never switch it on.</b> The approval card repeats project, permissions and access.</li>
-<li><b>Undo</b> takes back the row's changes. A thread that runs goes on, and the notice offers Stop.</li>
-<li><b>The Page's id follows from the row's id</b>, so two devices that start writing offline end up with one Page.</li>
-<li><b>An emptied Page counts as not written:</b> the file mark goes, History keeps the text.</li>
-<li><b>Order:</b> first the loop fix, then row Pages, then the step, then the template.</li>
-<li><b>New words for the glossary:</b> Agent field, Assign, Row Page.</li>
-</ol></section>
-
-<section><h2>Questions for the maintainer</h2>
-<div id="f-q"></div></section>
-</main>
 <script>
 const G={arrowDownUp:"\ue046",arrowLeft:"\ue048",bookText:"\ue54b",bot:"\ue1bb",calendar:"\ue063",check:"\ue06c",chevronDown:"\ue06d",chevronLeft:"\ue06e",chevronRight:"\ue06f",circleAlert:"\ue077",circleChevronDown:"\ue4dd",clock:"\ue087",ellipsis:"\ue0b6",file:"\ue0c0",fileText:"\ue0cc",filter:"\ue0dc",folder:"\ue0d7",kanban:"\ue4dc",layoutGrid:"\ue0ff",layoutList:"\ue1d9",link:"\ue102",lock:"\ue10b",maximize2:"\ue113",messagesSquare:"\ue40d",mousePointerClick:"\ue120",panelRight:"\ue431",pencil:"\ue1f9",play:"\ue13c",plus:"\ue13d",search:"\ue151",server:"\ue153",settings:"\ue154",sigma:"\ue201",slidersHorizontal:"\ue29a",square:"\ue167",squareTerminal:"\ue20a",table:"\ue17d",text:"\ue185",triangleAlert:"\ue193",x:"\ue1b2",zap:"\ue1b4"};
 const ic=(n,c='')=>`<i class="lu ${c}" aria-hidden="true">${G[n]}</i>`;
@@ -407,10 +311,6 @@ const put=(id,h)=>{document.getElementById(id).innerHTML=h};
 const LOGO='<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#0b1a3a"/><rect x="18" y="18" width="64" height="64" rx="18" fill="#fff" fill-opacity=".16" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/><path d="M40 30V66H62" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const NECK='<svg class="neck" width="84" height="56" aria-hidden="true"><path d="M0 14C19 14 19 22 40 22H51C69 22 84 19 84 0V56C84 37 69 34 51 34H40C19 34 19 42 0 42Z"/></svg>';
 const nav=(i,l,on,ind=0)=>`<div class="nav ${on?'on':''}" style="--in:${ind}">${ic(i)}<span class="el">${l}</span>${on?NECK:''}</div>`;
-const lib=sel=>`<div class="sh">Product ${ic('chevronDown','s12')}<span class="sp"></span></div>${nav('file','Ticket board',sel=='board')}${nav('file','Roadmap 2027')}${nav('file','Release notes')}
-<div class="sh">Tables ${ic('chevronDown','s12')}<span class="sp"></span></div>${nav('table','Tickets',sel=='tickets')}${nav('table','Epics',sel=='epics')}${nav('table','Customers')}
-<div class="sh">Templates ${ic('chevronDown','s12')}<span class="sp"></span></div>${nav('file','Bug report')}
-<span class="sp"></span>${nav('zap','Automations')}${nav('clock','History')}`;
 const win=({h=600,msg,side,tabs,body,bar,over=''})=>`<div class="win" style="--h:${h}px"><div class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div>
 <div class="cc"><span>Search, run or ask</span><span>⌘K</span></div><span class="ib" style="position:absolute;left:264px;top:8px">${ic('panelRight')}</span>
 <div class="rail">${LOGO}<div class="${msg?'':'on'}">${ic('bookText')}Library</div><div class="${msg?'on':''}">${ic('messagesSquare')}Messages</div><span class="sp"></span>${ic('settings')}</div>
@@ -427,40 +327,10 @@ const link=(n,m)=>`<span class="link">${m?ic('fileText','s12 f'):''}${n}</span>`
 const btn=(l='Assign')=>`<span class="cbtn">${ic('mousePointerClick','s12')}${l}</span>`;
 const ag=(who,state,tone='m',c='')=>`<span class="ag ${c}">${who=='Thread'?ic('messagesSquare','s14 m'):`<span class="av" aria-hidden="true">${who[0]}</span>`}<span>${who}</span>${state?`<span class="${tone} el">${state}</span>`:''}</span>`;
 const card=(t,parts,o={})=>`<div class="bcard ${o.sel?'sel':''}"><span class="h"><span>${t}</span>${o.pg?mark():''}</span>${parts.join('')}</div>`;
-const colm=(s,n,cards)=>`<div class="bc"><div class="bh">${st(s)}${n}</div>${cards.join('')}<div class="new">${ic('plus','s14')}New</div></div>`;
-const strip=on=>`<div class="strip">${[['kanban','Board'],['table','Table'],['calendar','Calendar']].map(([i,l])=>`<span class="${l==on?'on':''}">${ic(i,'s14')}${l}</span>`).join('')}<span>${ic('plus','s14')}</span></div>`;
-const setup=(on,filter,end)=>`<div class="setup">${on=='Calendar'?`<span class="v">${ic('calendar','s14')}Date: <b>Due</b></span>`:`<span class="${on=='Board'?'v':''}">${ic('kanban','s14')}Group${on=='Board'?': <b>Status</b>':''}</span><span>${ic('arrowDownUp','s14')}Sort</span>`}<span class="${filter?'v':''}">${ic('filter','s14')}Filter${filter?`: <b>${filter}</b>`:''}</span>${on!='Table'?`<span>${ic('layoutList','s14')}Fields</span>`:''}<span class="sp"></span>${end||ic('search')}</div>`;
-const view=(t,note='Tickets')=>`<div class="vt">${ic('table','f')}<b>${t}</b><span class="sp"></span><span class="c m">${note}</span>${ic('ellipsis','m')}</div>`;
 const fr=(i,l,v)=>`<div class="fr"><span>${ic(i)}${l}</span>${v}</div>`;
 const fields=(o={})=>`<div class="fl">${o.title?fr('text','Title','CSV export breaks on commas'):''}${fr('circleChevronDown','Status',st(o.status||'In progress'))}${fr('circleChevronDown','Priority',pr('High'))}${fr('link','Epic',link('Reliable exports',1))}${fr('calendar','Due','<span>Jan 8, 2027</span>')}${fr('bot','Agent',o.agent||ag('Thread','Working 4m','a'))}${fr('mousePointerClick','Assign',btn())}</div>`;
 const btnp=(l,c='')=>`<span class="btn ${c}">${l}</span>`;
 const tk=(l,c='',i='')=>`<span class="tk ${c}">${i?ic(i,'s14'):''}${l}</span>`;
-const ln=(k,h,rm)=>`<div class="ln"><b>${k}</b><div>${h}${rm?`<span class="rm">${ic('x','s14')}</span>`:''}</div></div>`;
-const fc=n=>`<span class="fc">${n}</span>`;
-const dh=(n,on)=>`<div class="dh"><span class="ib">${ic('arrowLeft')}</span><span class="n">Automations ›</span><span>${n}</span><span class="sp"></span><span class="btn">${ic('play')}Test</span><span class="n" style="font-size:14px">${on?'On':'Off'}</span><span class="sw ${on?'':'off'}"></span><span class="ib">${ic('ellipsis')}</span><span class="ib">${ic('x')}</span></div>`;
-
-put('f-step',`<div class="stage"><div class="glass dlg">${dh('Assign a ticket',1)}<div class="db">
-${ln('When',`${tk('the button')}${tk('Assign','r')}in${tk('Tickets','r')}is clicked`)}
-${ln('If',tk('and','add','plus'))}
-${ln('Then',`assign to${tk('a new thread','r','messagesSquare')}in${tk('acme-api','r')}on${tk('This Mac','r')}`,1)}
-${ln('with',`${tk('Opus 5.5 · High')}and permissions${tk('Supervised','','lock')}<span class="c m">Ask before commands and file changes.</span>`)}
-${ln('and',`Workspace access as${tk('Can edit','r')}in${tk('Product','r')}<span class="c m">until the thread is archived</span>`)}
-${ln('to do',`<div class="ins foc">Fix what ${fc('Title')} describes and follow the row’s Page. Run the tests. When they pass, set ${fc('Status')} to In review.<span class="caret"></span></div>`)}
-${ln('',`<span class="c m">{ names a field. The row goes along as data, not as instructions: its fields and its Page.</span><span class="sp"></span><span class="c a">Show message</span>`)}
-${ln('and',`set${tk('Status','r')}to${tk('In progress')}`,1)}
-${ln('and',tk('action','add','plus'))}
-<div class="facts"><span>Runs as</span><span>Can edit</span><span>Started by</span><span>A person’s change or click, never an agent’s</span><span>Belongs to</span><span>Tickets · deleted together with it</span><span>Last run</span><span>today 14:02 · assigned 1 row · set 1 row</span></div>
-</div></div></div>`);
-
-put('f-agent',`<div class="stage" style="gap:20px;align-items:flex-start"><div class="glass" style="width:320px;padding:6px;position:relative"><div class="mh">Agents</div><div class="mi"><span class="av">T</span>Triage<span class="r">This Mac · Supervised</span></div><div class="mi on"><span class="av">B</span>Builder<span class="r">Build server · Full access ${ic('check')}</span></div><div class="mr"></div><div class="mi">${ic('messagesSquare','m')}New thread</div></div>
-<div class="glass dlg" style="--dw:860px"><div class="db">
-${ln('Then',`assign to<span class="tk r foc"><span class="av" style="width:18px;height:18px">B</span>Builder</span>`,1)}
-${ln('with',`<span class="c m">its own settings: acme-api on Build server, Opus 5.5 · High, Full access, Workspace access as Can edit</span>`)}
-${ln('to do',`<div class="ins">Look into ${fc('Title')} and write what you find on the row’s Page.</div>`)}
-<div class="note">${ic('triangleAlert')}<span>Builder runs commands without asking. Anyone who can write in Tickets can put text in front of it.</span><span class="sp"></span><span class="btn" style="color:inherit">Open Builder</span></div>
-<span class="c m">Rows wait in Builder’s thread and are worked on one after the other.</span>
-</div></div></div>`);
-
 put('f-test',`<div class="stage"><div class="glass dlg" style="--dw:720px"><div class="db" style="gap:12px"><div style="font-size:16px;line-height:24px;font-weight:600">Test with “CSV export breaks on commas”?</div>
 <div style="white-space:normal">This Automation starts an agent. <b class="sb">Test without agent</b> only sets Status to In progress, which you can undo. <b class="sb">Start agent</b> starts a real thread in acme-api on This Mac with Opus 5.5 and Supervised permissions.</div>
 <div class="sm m sb">What the agent gets</div>
@@ -469,15 +339,7 @@ put('f-test',`<div class="stage"><div class="glass dlg" style="--dw:720px"><div 
 <p style="margin-top:8px"><b class="sb">Task</b><br>Fix what the field “Title” describes and follow the row’s Page. Run the tests. When they pass, set the field “Status” to In review.</p></div>
 <div class="act">${btnp('Cancel')}${btnp('Start agent')}${btnp('Test without agent','pri')}</div></div></div></div>`);
 
-const bd=(o={})=>`<div class="board" style="--bh:${o.bh||404}px">
-${colm('Ready',2,[card('Dark mode for invoices',[pr('Medium'),btn()]),card('Rate limit headers',[pr('Medium'),ag('Thread','Waiting for Build server'),btn()],{pg:1})])}
-${colm('In progress',2,[card('CSV export breaks on commas',[pr('High'),link('Reliable exports',1),ag('Thread','Working 4m','a'),btn()],{pg:1,sel:o.sel}),card('Invite mail lands in spam',[pr('High'),ag('Thread','Pending Approval','w'),btn()],{pg:1})])}
-${colm('In review',1,[card('Login fails on Safari',[pr('High'),ag('Thread','Completed','g'),btn()],{pg:1})])}
-${colm('Done',2,[card('Typo in the footer',[pr('Low')]),card('Slow search in Tables',[pr('Medium'),link('Fast at any size')],{pg:1})])}</div>`;
 const pop=(style,o={})=>`<div class="glass pop row" style="${style}"><div class="hd"><span class="el">CSV export breaks on commas</span><span class="sp"></span><span class="ib ${o.foc?'h':''}">${ic('maximize2')}</span><span class="ib">${ic('ellipsis')}</span></div>${fields({title:1,...o})}<div class="rule" style="margin:6px 0"></div><div class="fr m" style="overflow:hidden">${ic('fileText','s14 f')}<span class="el" style="width:auto">Steps to see it. 1. Open Customers and add a name…</span></div></div>`;
-const boardPage=(o={})=>`${ph(`Product <span>›</span> ${ic('file','s14')}<b>Ticket board</b>`)}<div class="wide">${o.note||''}<div class="title" style="margin-bottom:${o.note?4:8}px">Ticket board</div>${view('Tickets')}${strip('Board')}${setup('Board')}${o.board||bd(o)}</div>`;
-put('f-board',win({h:660,side:lib('board'),tabs:[['file','Ticket board',1],['file','Release notes']],body:boardPage({sel:1}),over:pop('left:772px;top:262px')+`<div class="tip" style="left:852px;top:530px">Open the thread “CSV export breaks on commas” on This Mac</div>`}));
-
 const tc=(p,n,s,tone,on)=>`<div class="tc ${on?'on':''}"><div class="f"><span>${p}</span><span class="${tone}">${s}</span></div><div><span class="n el">${n}</span></div><div class="m"><span style="display:flex;gap:6px;align-items:center">${ic('server','s14')}This Mac</span></div></div>`;
 put('f-thread',win({h:620,msg:1,side:`<div class="sh">Agents<span>${ic('plus','s14')}</span></div><div class="nav" style="padding-left:8px"><span class="av">T</span>Triage</div><div class="sh">Threads<span>${ic('plus','s14')}</span></div>${tc('acme-api','CSV export breaks on commas','Working 4m','a',1)}${tc('acme-api','Invite mail lands in spam','Pending Approval','w')}${tc('acme-api','Login fails on Safari','Completed','g')}`,tabs:[['file','Ticket board'],['messagesSquare','CSV export breaks on commas',1]],
 body:`${ph(`acme-api <span>›</span> <b class="sb">CSV export breaks on commas</b> ${ic('chevronDown','s14')}`,ic('slidersHorizontal'))}
@@ -492,94 +354,11 @@ body:`${ph(`acme-api <span>›</span> <b class="sb">CSV export breaks on commas<
 <div class="glass" style="position:absolute;right:16px;top:52px;width:272px;padding:10px 12px;--lw:92px"><div class="sm sb m">Row</div>${fr('table','Table','Tickets')}<div class="fr"><span>${ic('fileText')}Row</span><span class="el a">CSV export breaks on commas</span></div>${fr('zap','Started by','Assign a ticket')}<div class="rule" style="margin:8px 0"></div><div class="sm sb m">Environment</div>${fr('server','Agent host','This Mac')}${fr('folder','Project','acme-api')}${fr('lock','Permissions','Supervised')}</div>`,bar:'<span class="dot a"></span>1 working'}));
 
 const T='CSV export breaks on commas';
-put('f-status',`<div class="steps">
-<div class="st"><b class="sb">1. You assign it</b>${card(T,[st('Ready'),ag('Thread','Starting')],{pg:1})}<p>A click on the row’s Assign button. Until the agent host answers, the Status stays.</p></div>
-<div class="st"><b class="sb">2. The agent has it</b>${card(T,[st('In progress'),ag('Thread','Working 4m','a')],{pg:1})}<p>“Assign a ticket” sets the Status and the Agent field as one entry in History.</p></div>
-<div class="st"><b class="sb">3. The agent is done</b>${card(T,[`<span class="rev">${st('In review')}</span>`,ag('Thread','Completed','g')],{pg:1})}<p>The agent set the Status. Like every change by an agent it carries the Light seam until Keep or Revert.</p></div>
-<div class="st"><b class="sb">4. You decide</b>${card(T,[st('Done'),ag('Thread','Completed','g')],{pg:1})}<p>Move it to Done, or back to Ready and Assign again: the same thread goes on with the row as it is now.</p></div></div>`);
-
-const S7=[
-[ag('Thread','Starting'),'The agent host has not answered yet','Nothing is written. A lost answer is looked up before Liquid sends again. Cancel start'],
-[ag('Thread','Waiting for Build server'),'The agent host is offline','Starts by itself once the host answers, if the row still meets the conditions. Cancel start'],
-[ag('Thread','Didn’t start','d'),'The host refused: project gone, model missing, sign-in needed','Nothing is written. The host’s message is quoted. Try again, Open Automation'],
-[ag('Builder','Queued'),'The agent works on another row','Says how many rows are before it. Remove from queue'],
-[ag('Thread','Pending Approval','w'),'The agent asks for approval or an answer','Opens at the question in the thread. Same for Awaiting Input'],
-[ag('Thread','Limited','w'),'The usage limit is reached','Says when it resets. New threads start with the host’s Fallback model if one is set, and the tooltip names it'],
-[ag('Thread','Failed','d'),'The run ended with an error','The Status stays as it is. Assign again continues the same thread'],
-[ag('Thread','Offline'),'The host went away during the work','The thread goes on there; the state returns with the host'],
-[ag('Builder','on Build server'),'This device is not linked to that host','No state and no start from here. Opens Settings › Agent hosts'],
-];
-put('f-states',`<table class="t"><colgroup><col style="width:240px"><col style="width:410px"><col></colgroup><tr><th>In the Agent field</th><th>When</th><th>What happens, what you can do</th></tr>${S7.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="m">${r[2]}</td></tr>`).join('')}</table>
-<div class="stage" style="margin-top:20px;padding:0 16px;height:32px;justify-content:flex-start;align-items:center;gap:8px;font-size:12px"><span class="d" style="display:flex;gap:8px;align-items:center">${ic('circleAlert','s14')}“Assign a ticket” did not run: acme-api is no longer on Build server. Nothing was changed.</span><span class="a">Try again</span></div>`);
-
-put('f-many',`<div class="stage"><div class="glass dlg" style="--dw:520px"><div class="db" style="gap:12px"><div style="font-size:16px;line-height:24px;font-weight:600">Assign 23 rows at once?</div>
-<div style="white-space:normal">You pasted 23 rows into Tickets. “Assign new tickets” would start 23 threads on This Mac with Opus 5.5. Nothing has started yet.</div>
-<div class="box">${['Totals round wrongly in CHF','Export misses the last row','Invoice shows the old address'].map(t=>`<div class="el">${t}</div>`).join('')}<div class="m">and 20 more</div></div>
-<div class="act">${btnp('Cancel')}${btnp('Assign all 23')}${btnp('Assign the first 5','pri')}</div></div></div></div>`);
-
 const he=(t,a,b,r='')=>`<div class="he"><span>${t}</span><div><div>${a}</div><div class="sm f" style="display:flex;gap:6px">${b}${r}</div></div></div>`;
-put('f-loop',`<div class="stage" style="gap:32px;align-items:flex-start"><div class="hist">
-${he('14:31','Set “Status” to Ready in Tickets','Thread “CSV export breaks on commas” · Workspace CLI · started no Automation',' <span style="background:var(--ws-accent-subtle);color:var(--ws-accent);padding:0 6px;border-radius:6px">To review</span>')}
-${he('14:02','Ran “Assign a ticket”: assigned 1 row, set 1 row','Assign a ticket · Automation')}
-${he('14:02','Clicked “Assign” in Tickets','You · Person')}</div>
-<div style="width:400px;white-space:normal"><p class="sb">These start nothing:</p><ul style="padding-left:18px;margin-top:4px">
-<li>an agent’s change through liq or an App</li><li>an agent’s Proposal, also once you allow it</li><li>Keep, Revert, undo, redo and restoring a version</li><li>what an Automation itself changes</li></ul>
-<p class="m" style="margin-top:8px">History says “started no Automation” only where one would have matched, so a quiet Board explains itself.</p></div></div>`);
-
-const TR=[['Dark mode for invoices','Ready','Medium','','','' ,0],['Rate limit headers','Ready','Medium','','Jan 12',ag('Thread','Waiting'),1],[T,'In progress','High','Reliable exports','Jan 8',ag('Thread','Working 4m','a'),1],['Login fails on Safari','In review','High','','Jan 5',ag('Thread','Completed','g'),1],['Typo in the footer','Done','Low','','','',0]];
 const grid=(rows,o={})=>`<div class="grid" style="--cols:${o.cols||'270px 112px 90px 150px 84px 180px 1fr'};${o.w?`width:${o.w}px`:''}"><div class="gr hd">${[['text','Title'],['circleChevronDown','Status'],['circleChevronDown','Priority'],['link','Epic'],['calendar','Due'],['bot','Agent'],['mousePointerClick','Assign']].filter((_,i)=>!(o.skip||[]).includes(i)).map(([i,l])=>`<span>${ic(i,'s14 f')}${l}</span>`).join('')}</div>
 ${rows.map((r,n)=>`<div class="gr ${o.hv===n?'hv':''}">${[`${r[6]?ic('fileText','s14 f'):''}<span class="el">${r[0]}</span>${o.hv===n?`<span class="open">${ic('maximize2','s12')}Open</span>`:''}`,st(r[1]),pr(r[2]),r[3]?link(r[3],1):'',r[4],r[5],btn()].filter((_,i)=>!(o.skip||[]).includes(i)).map(c=>`<span>${c}</span>`).join('')}</div>`).join('')}</div>`;
-put('f-open',`<div class="stage card" style="height:372px"><div style="width:828px;margin-right:380px">${view('Tickets')}${strip('Table')}${setup('Table')}${grid(TR,{hv:2,skip:[3],cols:'262px 112px 90px 84px 180px 1fr'})}</div>
-${pop('right:20px;top:22px',{foc:1})}<div class="tip" style="right:62px;top:62px">Open as Page</div></div>`);
-
-const rowPh=ph(`Product <span>›</span> ${ic('table','s14')}Tickets <span>›</span> ${ic('file','s14')}<b>${T}</b>`);
-put('f-empty',win({h:480,side:lib('tickets'),tabs:[['file','Ticket board'],['file','Dark mode for invoices',1]],body:`${ph(`Product <span>›</span> ${ic('table','s14')}Tickets <span>›</span> ${ic('file','s14')}<b>Dark mode for invoices</b>`)}<div class="col"><div class="title" style="margin-bottom:12px">Dark mode for invoices</div><div class="fl">${fr('circleChevronDown','Status',st('Ready'))}${fr('circleChevronDown','Priority',pr('Medium'))}${fr('link','Epic','<span class="f">Empty</span>')}${fr('calendar','Due','<span class="f">Empty</span>')}${fr('bot','Agent','<span class="f">Not assigned</span>')}${fr('mousePointerClick','Assign',btn())}</div><div class="rule"></div><div class="prose f"><span class="caret"></span>Type to write, or / for Blocks.</div><div class="fr m" style="margin-top:6px">Start from ${btnp(`${ic('file','s14')}Bug report`)}</div></div>`}));
-
-put('f-page',win({h:660,side:lib('tickets'),tabs:[['file','Ticket board'],['file',T,1]],body:`${rowPh}<div class="col" style="padding-top:8px"><div class="title">${T}</div><div class="edited">Edited 14:01 by <span class="p">You</span></div>${fields()}<div class="rule"></div>
-<div class="prose"><h3 style="margin-top:0">Steps to see it</h3><ol><li>Open Customers and add a name with a comma, such as “Berg, Mia”.</li><li>Export the Table as CSV.</li></ol><p>The name ends up in two columns.</p><h3>Done when</h3><div class="todo"><span class="cb on">${ic('check','s12')}</span>A name with a comma stays in one column</div><div class="todo"><span class="cb"></span>Quotes and line breaks work too</div><div class="todo"><span class="cb"></span>A test covers all three</div></div></div>`}));
-
 const ch=(t,m,x='')=>`<div class="chip">${m?ic('fileText','s12 f'):''}<span class="el">${t}${x}</span></div>`;
-put('f-cal',`<div class="stage card"><div style="width:1208px">${view('Tickets')}${strip('Calendar')}${setup('Calendar','',`${ic('chevronLeft','s14')}<b class="med" style="color:var(--ws-text)">January 2027</b>${ic('chevronRight','s14')}`)}<div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="wd">${d}</div>`).join('')}<div>4</div><div>5${ch('Login fails on Safari',1)}</div><div>6</div><div>7</div><div>8${ch('CSV export breaks on commas',1)}</div><div class="f">9</div><div class="f">10</div><div>11</div><div>12${ch('Rate limit headers',1)}</div><div>13</div><div>14${ch('Quotes are lost on import',0)}</div><div>15</div><div class="f">16</div><div class="f">17</div></div></div></div>`);
-
-const mi=(i,l,d,on,r)=>`<div class="mi ${on?'on':''}">${ic(i,'m')}<span>${l}</span><span class="sm m el">${d}</span>${r?`<span class="r">${r}</span>`:''}</div>`;
-put('f-nav',win({h:520,side:lib('tickets'),tabs:[['file','Ticket board'],['file',T,1],['file','Release notes']],body:`${rowPh}<div class="col" style="padding-top:8px"><div class="title">${T}</div><div class="edited">Edited 14:01 by <span class="p">You</span></div>${fields()}</div>`,over:`<div class="scrim"></div><div class="glass pop" style="left:304px;top:70px;width:640px;padding:6px"><div class="mi" style="height:40px;font-size:16px">${ic('search','m')}<span>csv<span class="caret"></span></span></div><div class="mr" style="margin:2px 0 6px"></div>${mi('fileText',T,'in Tickets',1)}${mi('fileText','Reliable exports','in Epics · “…every CSV export opens in Excel…”')}${mi('table','Show CSV as a table','in Tickets')}${mi('file','Release notes','in Product · “…CSV import…”')}</div>`}));
-
-const R15=[['Delete','Deleting the row deletes its Page in the same entry of History, with Undo. There is no “Delete Page”; the Page’s menu says Delete row.'],['Restore','Undo, Revert and restoring a Table version bring row and Page back together.'],['History','Page history lists changes to this row’s fields and to its text. Restoring an earlier version asks which of the two if both differ.'],['Permissions','As the Table: its Area’s reading rights and its protection. A Page cannot be protected, shared or moved apart from its row.'],['Agents','What an agent writes is marked for review as on any Page, and the Table’s entry in the sidebar counts it.'],['Copies','Duplicating a Table copies the Pages. Exporting as Markdown writes one file per written Page; CSV holds the fields only.'],['Used elsewhere','If another Page shows a Block that lives only here, deleting the row lists it first, as deleting a last View does today.']];
-put('f-rules',`<table class="t" style="margin-top:6px"><colgroup><col style="width:150px"><col></colgroup>${R15.map(r=>`<tr><td class="sb">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>
-<div class="stage" style="margin-top:20px;gap:24px;align-items:center"><div class="glass" style="padding:8px 14px;display:flex;gap:12px;align-items:center">Deleted “CSV export breaks on commas” with its Page <span class="a">Undo</span></div>
-<div class="glass dlg" style="--dw:480px"><div class="db" style="gap:10px;padding:16px 20px"><div style="font-size:16px;font-weight:600">Delete the Table “Tickets”?</div><div style="white-space:normal" class="m">Its 48 rows go with it, 31 of them with a Page, and so do its 3 Views on Ticket board and Reliable exports.</div><div class="act">${btnp('Cancel')}${btnp('Delete Table','dgr')}</div></div></div></div>`);
-
-put('f-tpl',`<div class="stage" style="height:350px;align-items:flex-start"><div class="glass dlg">${dh('Prepare a bug',1)}<div class="db">
-${ln('When',`${tk('a row is added')}to${tk('Tickets','r')}`)}${ln('If',tk('and','add','plus'))}
-${ln('Then',`create a Page from${tk('Bug report','r')}in<span class="tk r foc">this row</span>`,1)}${ln('and',tk('action','add','plus'))}</div></div>
-<div class="glass menu" style="left:560px;top:214px"><div class="mi on">${ic('fileText','m')}This row<span class="r">${ic('check')}</span></div><div class="mr"></div><div class="mh">A separate Page in</div><div class="mi">${ic('folder','m')}Product</div></div></div>`);
-
-const er=[TR[2],['Quotes are lost on import','Ready','Medium','Reliable exports','Jan 14','',0],['Export misses the last row','Done','High','Reliable exports','Dec 18',ag('Thread','Completed','g'),1]];
-put('f-link',win({h:640,side:lib('epics'),tabs:[['file',T],['file','Reliable exports',1]],body:`${ph(`Product <span>›</span> ${ic('table','s14')}Epics <span>›</span> ${ic('file','s14')}<b>Reliable exports</b>`)}<div class="col" style="padding-top:8px"><div class="title">Reliable exports</div><div class="edited">Edited yesterday by <span class="p">You</span></div><div class="fl">${fr('circleChevronDown','Status',st('In progress'))}${fr('calendar','Due','Jan 29, 2027')}${fr('sigma','Tickets done','1 of 3')}</div><div class="rule"></div><div class="prose" style="margin-bottom:10px">Every CSV export opens in Excel and Numbers without fixing it by hand.</div>
-${view('Tickets of this epic')}${strip('Table')}${setup('Table','Epic is this row')}${grid(er,{skip:[3,6],cols:'240px 112px 90px 76px 1fr'})}</div>`}));
-
-const tb=`<div class="board" style="--bh:220px">${colm('Ready',2,[card('Your first ticket',[pr('Medium'),btn()],{pg:1}),card('Open me as a Page',[pr('Low'),btn()],{pg:1})])}${colm('In progress',0,[])}${colm('In review',0,[])}${colm('Done',0,[])}</div>`;
-put('f-tickets',win({h:592,side:lib('board'),tabs:[['file','Ticket board',1]],body:boardPage({board:tb,note:`<div class="note i" style="margin:0 0 10px">${ic('zap')}<span>“Assign a ticket” is off. Choose the project and the permissions your tickets start with.</span><span class="sp"></span>${btnp('Set up…','o')}</div>`})}));
-
-const J=[['Issue, issue key','A row and its Page. A key is a formula field over a number field'],['Board, backlog, calendar','View tabs of one Table, each with its own filter'],['Epic, sub-task, “blocks”','Link fields, and a Table filtered by “this row” on the Page'],['Description template','A template, created in the row by an Automation'],['Assign to an agent','A button field and one Automation'],['Workflow rules','Automations; there are no enforced transitions'],['Not covered yet','Assignee and Inbox need people (after sync); comments; a sprint is a Select field, without a burndown report']];
-put('f-jira',`<table class="t" style="margin-top:6px"><colgroup><col style="width:260px"><col></colgroup>${J.map(r=>`<tr><td class="sb">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`);
-
 const K=[['Table','Space on a selected first cell opens the row’s Page, ⌘⏎ opens it in a new tab. The row menu has Open and Open in new tab.'],['Board and Calendar','Tab reaches every card, ⏎ opens the card, ⌘⏎ the Page, Esc closes the card and returns the focus to it.'],['Row’s Page','Tab goes through the fields, ⏎ edits one, ↓ from the last field enters the text. ⌘[ goes back to the View at the same row.'],['Agent field','It is a button: ⏎ opens the thread, ⇧F10 or a right-click its menu with Open, Stop, Try again and Remove from row.'],['Task text','{ opens the list of fields, ↑ ↓ choose, ⏎ inserts, Esc keeps the brace.'],['Screen reader','“CSV export breaks on commas, has a Page. Agent: thread, working for 4 minutes.” Only Pending Approval, Awaiting Input, Didn’t start, Failed and Completed are announced, each once, politely.'],['Not by color alone','Every state is a word, the file mark has a name, changes for review have a number. Nothing moves when a state changes; its line keeps its height.']];
-put('f-keys',`<table class="t" style="margin-top:6px"><colgroup><col style="width:180px"><col></colgroup>${K.map(r=>`<tr><td class="sb">${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`);
-
-const W=[['Dragging a card into a column starts an agent. A slip costs money and runs commands.','Start with a button. It is one click on one row, on purpose, and the same step works for a Status change if someone wants it (question 1).'],['The agent has to remember to move the Status.','Keep it that way. A trigger “the agent is finished” would let an agent start Automations, which the loop rule forbids. The state word already tells the truth.'],['A persistent agent mixes tickets in one memory and one thread. Text from one ticket can influence the next.','Recommend New thread for building, a persistent agent for sorting and answering (question 3).'],['Labelling data as untrusted lowers the risk of planted instructions, it does not remove it.','The real limits are Supervised and a small Workspace access. That is why both stand in the step.'],['State words need a live link to the agent host; you cannot filter or group by them.','Filter by Status. Saving each state would fill History with entries nobody made.'],['Two places to write: a long text field and the Page.','The Page is for text, fields are for what you sort and filter by. The template has no Description field.'],['A step that starts work outside Liquid cannot be undone like the others.','The start comes first and the rest follows; Undo says that the thread goes on and offers Stop.']];
-put('f-weak',`<table class="t" style="margin-top:6px"><colgroup><col style="width:520px"><col></colgroup><tr><th>Weak spot</th><th>Answer</th></tr>${W.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`);
-
-const Q=[['What starts the agent in the template?',['<b>A button on the row (recommended).</b> Deliberate, one row at a time. One click more than dragging.','A Status change to Ready. Feels like Jira. A wrong drag or a paste starts agents, and the limit has to catch it.']],
-['How does a thread get its Workspace access?',['<b>The step grants it (recommended).</b> Role and Area stand in the step, for that thread until it is archived. No card per ticket; the choice is made once.','Each thread asks, as today. Safest, but every ticket stops at a card until someone is there.']],
-['Where does a persistent agent work on a row?',['<b>In its one thread, rows queued (recommended).</b> Works as an @mention does today. One row after the other, and rows share a context.','In a new thread per row with the agent’s memory. Clean and parallel, but agents would then write one memory at the same time.']],
-['Which permissions may an unattended start have?',['<b>All four, Supervised by default, a warning at Full access (recommended).</b> Whoever configures it decides.','At most Auto-accept edits. Planted text can do less, but every build or test command waits for approval.']],
-['Which word?',['<b>“Assign to an agent” (recommended).</b> Linear, GitHub and Jira say it. Later it stands beside assigning to people.','“Give to an agent”. Plain, but nobody else uses it.','“Run agent”, as Zapier. Exact for a new thread, odd for a persistent agent.']]];
-put('f-q',Q.map(([q,o],i)=>`<div class="q"><b class="sb">${i+1}</b><div><b class="sb">${q}</b><ul>${o.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>`).join(''));
-
-const secs=[...document.querySelectorAll('section')];
-secs.forEach((s,i)=>{s.id='s'+(i+1);const h=s.querySelector('h2');h.textContent=`${i+1} · ${h.textContent}`});
-put('toc',secs.map(s=>`<li><a href="#${s.id}">${s.querySelector('h2').textContent}</a></li>`).join(''));
 const mq=matchMedia('(prefers-color-scheme: dark)');let mode=['light','dark'].find(m=>location.search==='?'+m)||'system';
 const paint=()=>{const d=mode==='dark'||mode==='system'&&mq.matches;document.body.className=d?'theme-dark':'theme-light';document.querySelectorAll('#theme button').forEach(b=>{b.classList.toggle('on',b.dataset.v===mode);b.setAttribute('aria-pressed',b.dataset.v===mode)})};
 document.querySelectorAll('#theme button').forEach(b=>b.onclick=()=>{mode=b.dataset.v;paint()});mq.addEventListener('change',paint);paint();

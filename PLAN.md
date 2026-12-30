@@ -16,7 +16,6 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 Follow ADR-0350 for Liquid's agent surface.
 
 - **Right panel.** The Devices tab.
-- **Routines are built (ADR-0425, ADR-0428, ADR-0429, ADR-0430).** Compare them once more with their mockups for [outside tasks](docs/design/mockups/liquid-outside-tasks.html), [missing routines](docs/design/mockups/liquid-missing-routines.html) and [routine requests](docs/design/mockups/liquid-routine-requests.html), then delete those.
 - **Voice and files.** Add T3's microphone and speech models to the composer. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
@@ -124,7 +123,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - Left from the Tables concept (ADR-0244), next: more field kinds (person with sync, created and edited time and by whom) and layouts (list, gallery, timeline).
 - **Excel, in the Linux stabilization phase:** .xlsx import and export, formulas translated where Excel has the function, and URL, Email and Phone cells clickable. The decided rules and what is built stay.
 
-- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message. Access to only the assigned rows as a third choice, for one row too; every way in (cells, Pages, search, links, formulas, copies, Apps, new rows) must check it and refuse by default. Trusting a Source, so that rows showing its text start by themselves; today its text counts as from outside.
+- **Left from assigning rows (ADR-0375, [mockup](docs/design/mockups/liquid-rows-and-agents.html)).** A row’s Page going along in the message, as data like its fields; today the message only says that there is one. Access to only the assigned rows as a third choice, for one row too; every way in (cells, Pages, search, links, formulas, copies, Apps, new rows) must check it and refuse by default. Trusting a Source, so that rows showing its text start by themselves; today its text counts as from outside.
 - **Left from selecting rows (ADR-0413).** Selecting rows in a View over several Tables and in a Calendar; dragging several rows onto a group of a Table.
 - **Large changes beside the Workspace.** One change that starts agents on 1,000 selected rows holds the Workspace for 3 to 5 s until its question and as long after the answer: the core makes the change twice, and each start reads all starts that wait; taking back a button pressed on 1,000 rows holds it for 2.7 s (50,000 rows, release build). Such changes should run beside the Workspace, so people go on working meanwhile.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
