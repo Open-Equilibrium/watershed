@@ -248,7 +248,14 @@ pub(crate) trait QueryRow {
     fn id(&self) -> &RowId;
     fn stored(&self, field: &FieldId) -> Option<&Cell>;
     fn computed(&self, field: &FieldId) -> Option<&crate::Value>;
-    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>>;
+
+    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
+        match self.computed(field) {
+            Some(value) => value_cell(value).map(Cow::Owned),
+            None => self.stored(field).map(Cow::Borrowed),
+        }
+    }
+
     fn number(&self, field: &FieldId) -> Option<f64> {
         database::number(self.stored(field), self.computed(field))
     }
@@ -268,10 +275,6 @@ impl<R: QueryRow> QueryRow for &R {
     fn computed(&self, field: &FieldId) -> Option<&crate::Value> {
         (**self).computed(field)
     }
-
-    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
-        (**self).value(field)
-    }
 }
 
 impl QueryRow for Indexed {
@@ -288,10 +291,6 @@ impl QueryRow for Indexed {
     fn computed(&self, _: &FieldId) -> Option<&crate::Value> {
         None
     }
-
-    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
-        self.stored(field).map(Cow::Borrowed)
-    }
 }
 
 impl QueryRow for Row {
@@ -307,13 +306,6 @@ impl QueryRow for Row {
 
     fn computed(&self, field: &FieldId) -> Option<&crate::Value> {
         self.computed(field)
-    }
-
-    fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
-        match self.computed(field) {
-            Some(value) => value_cell(value).map(Cow::Owned),
-            None => self.cell(field).map(Cow::Borrowed),
-        }
     }
 }
 
