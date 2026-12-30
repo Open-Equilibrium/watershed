@@ -457,11 +457,9 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Listening {
                     color: ws.textMuted,
                   ),
                   Expanded(
-                    child: Text(
+                    child: OneLine(
                       '#${pull.number} ${pull.title}',
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(color: ws.text),
+                      TextStyle(color: ws.text),
                     ),
                   ),
                   if (pull.closes) Text('Closes this issue', style: muted),

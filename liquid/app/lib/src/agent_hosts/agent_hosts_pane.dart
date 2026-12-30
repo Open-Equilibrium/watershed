@@ -13,6 +13,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/confirm_danger.dart';
 import 'add_agent_host_dialog.dart';
 import 'agent_hosts.dart';
 
@@ -231,20 +232,14 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
       _report(() => widget.hosts.use(address));
 
   Future<void> _remove(SavedAgentHost host) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Remove ${host.name} from this device?',
-        action: 'Remove host',
-        children: [
-          Text(
-            'This forgets its address and device token here. ${host.name} keeps this device paired as ${host.client}, until meta host revoke ${host.client} runs there.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Remove ${host.name} from this device?',
+      action: 'Remove host',
+      text:
+          'This forgets its address and device token here. ${host.name} keeps this device paired as ${host.client}, until meta host revoke ${host.client} runs there.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await _report(() => widget.hosts.remove(host));
   }
 
@@ -304,14 +299,8 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
 
   int _updates(String? address) => widget.updates()[address] ?? 0;
 
-  Widget _row(
-    BuildContext context, {
-    required String? address,
-    required String name,
-    required bool active,
-    required IconData icon,
-    SavedAgentHost? host,
-  }) {
+  Widget _hostRow(BuildContext context, String? address, String? active) {
+    final (_, name, icon) = _named(address);
     final ws = context.ws;
     final failed = _checks[address]?.error != null;
     final pinned = _settings.pinned.contains(address);
@@ -321,13 +310,13 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
         RowAction(
           'Use for threads',
           () => unawaited(_use(address)),
-          enabled: !active && !widget.hosts.changing,
+          enabled: address != active && !widget.hosts.changing,
         ),
         RowAction(
           pinned ? 'Unpin' : 'Pin',
           () => unawaited(_pin(address, pinned: !pinned)),
         ),
-        if (host case final host?) ...[
+        if (_saved(address) case final host?) ...[
           null,
           RowAction(
             'Remove from this device…',
@@ -352,7 +341,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
                 ],
               ),
             ),
-            if (active)
+            if (address == active)
               Container(
                 margin: const .only(right: WsMetrics.space2),
                 padding: const .symmetric(
@@ -386,18 +375,6 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _hostRow(BuildContext context, String? address, String? active) {
-    final (_, name, icon) = _named(address);
-    return _row(
-      context,
-      address: address,
-      name: name,
-      active: address == active,
-      icon: icon,
-      host: _saved(address),
     );
   }
 
@@ -654,20 +631,9 @@ class const _FollowDialog({
   State<_FollowDialog> createState() => _FollowDialogState();
 }
 
-class _FollowDialogState() extends State<_FollowDialog> {
-  final _main = FocusNode(debugLabel: 'Follow');
-
+class _FollowDialogState() extends State<_FollowDialog> with FocusOnOpen {
   @override
-  void initState() {
-    super.initState();
-    afterBuild(_main.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _main.dispose();
-    super.dispose();
-  }
+  final initialFocus = FocusNode(debugLabel: 'Follow');
 
   @override
   Widget build(BuildContext context) {
@@ -681,7 +647,7 @@ class _FollowDialogState() extends State<_FollowDialog> {
       actions: [
         PrimaryButton(
           label: 'Follow $to',
-          focusNode: _main,
+          focusNode: initialFocus,
           onPressed: () => Navigator.of(context).pop(true),
         ),
       ],

@@ -52,20 +52,22 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
   final _search = FocusNode(debugLabel: 'Repository search');
   final _rows = <String, FocusNode>{};
   final _folder = TextEditingController();
-  var _order = <String>[];
+  final _order = <String>[];
   var _changingFolder = false;
   var _closed = false;
+
+  RepositoryAddModel get _model => widget.model;
 
   @override
   void initState() {
     super.initState();
-    widget.model.addListener(_closeWhenDone);
+    _model.addListener(_closeWhenDone);
     afterBuild(_search.requestFocus);
   }
 
   @override
   void dispose() {
-    widget.model.removeListener(_closeWhenDone);
+    _model.removeListener(_closeWhenDone);
     _search.dispose();
     for (final node in _rows.values) {
       node.dispose();
@@ -84,7 +86,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
   }
 
   void _closeWhenDone() {
-    if (!widget.model.done || _closed || !mounted) return;
+    if (!_model.done || _closed || !mounted) return;
     _closed = true;
     Navigator.of(context).pop();
   }
@@ -119,71 +121,56 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final model = widget.model;
-    return ListenableBuilder(
-      listenable: model,
-      builder: (context, _) {
-        final ws = context.ws;
-        final host = model.readThroughHost;
-        final blocked = model.blocked;
-        final options = <Widget>[];
-        final order = <String>[];
-        _options(context, model, options, order);
-        _order = order;
-        return ActionDialog(
-          key: const Key('add repository dialog'),
-          title: 'Add GitHub repository',
-          actions: [
-            PrimaryButton(
-              key: const Key('add repositories'),
-              label: model.addLabel,
-              onPressed: blocked == null ? () => unawaited(model.add()) : null,
-              disabledReason: blocked,
-            ),
-          ],
-          children: [
-            Text(
-              'Liquid keeps only the repository’s name in the Workspace. Its pull requests, issues and branches are read from GitHub when you open them and stay on this device until Liquid quits; nothing is written to GitHub.',
-              style: _muted(ws),
-            ),
-            _readThrough(context, model, host),
-            if (host != null) ..._status(context, model, host),
-            Focus(
-              onKeyEvent: (_, event) =>
-                  _isDown(event) ? _focusFirstRow() : .ignored,
-              child: TextField(
-                key: const Key('repository search'),
-                focusNode: _search,
-                onChanged: model.setQuery,
-                style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: 'Search your projects’ repositories',
-                  prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
-                  prefixIconConstraints: const BoxConstraints(minWidth: 28),
-                  border: OutlineInputBorder(
-                    borderRadius: .circular(WsMetrics.radius),
-                  ),
-                ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _model,
+    builder: (context, _) {
+      final ws = context.ws;
+      final host = _model.readThroughHost;
+      final blocked = _model.blocked;
+      _order.clear();
+      return ActionDialog(
+        key: const Key('add repository dialog'),
+        title: 'Add GitHub repository',
+        actions: [
+          PrimaryButton(
+            key: const Key('add repositories'),
+            label: _model.addLabel,
+            onPressed: blocked == null ? () => unawaited(_model.add()) : null,
+            disabledReason: blocked,
+          ),
+        ],
+        children: [
+          Text(
+            'Liquid keeps only the repository’s name in the Workspace. Its pull requests, issues and branches are read from GitHub when you open them and stay on this device until Liquid quits; nothing is written to GitHub.',
+            style: _muted,
+          ),
+          _readThrough(host),
+          if (host != null) ..._status(host),
+          Focus(
+            onKeyEvent: (_, event) =>
+                _isDown(event) ? _focusFirstRow() : .ignored,
+            child: TextField(
+              key: const Key('repository search'),
+              focusNode: _search,
+              onChanged: _model.setQuery,
+              style: const TextStyle(fontSize: WsMetrics.fsCompact),
+              decoration: searchDecoration(
+                ws,
+                'Search your projects’ repositories',
               ),
             ),
-            ...options,
-            if (model.clonePick != null || model.cloning.isNotEmpty)
-              _folderRow(context, model),
-          ],
-        );
-      },
-    );
-  }
+          ),
+          ..._options(),
+          if (_model.clonePick != null || _model.cloning.isNotEmpty)
+            _folderRow(),
+        ],
+      );
+    },
+  );
 
-  TextStyle _muted(WsPalette ws) => compactStyle(ws.textMuted);
+  TextStyle get _muted => compactStyle(context.ws.textMuted);
 
-  Widget _readThrough(
-    BuildContext context,
-    RepositoryAddModel model,
-    RepositoryHost? host,
-  ) {
+  Widget _readThrough(RepositoryHost? host) {
     final ws = context.ws;
     return Row(
       children: [
@@ -191,15 +178,15 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
         const SizedBox(width: WsMetrics.space3),
         MenuButton<String>(
           key: const Key('read through'),
-          onSelected: model.chooseHost,
+          onSelected: _model.chooseHost,
           entries: (choose) => [
-            for (final candidate in model.hosts)
+            for (final candidate in _model.hosts)
               MenuRow(
                 key: Key('read through ${candidate.name}'),
                 icon: LucideIcons.laptop,
                 label: candidate.name,
                 detail: candidate.checkout ? _statusOf(candidate) : _noCheckout,
-                checked: candidate.environment == model.environment,
+                checked: candidate.environment == _model.environment,
                 onTap: () => choose(candidate.environment),
               ),
           ],
@@ -229,23 +216,16 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
           _ => 'Can’t tell if signed in',
         };
 
-  List<Widget> _status(
-    BuildContext context,
-    RepositoryAddModel model,
-    RepositoryHost host,
-  ) {
+  List<Widget> _status(RepositoryHost host) {
     final ws = context.ws;
-    final fixes = model.fixes;
+    final fixes = _model.fixes;
     return [
       if (host.signedIn)
         Row(
           children: [
             Icon(LucideIcons.check, size: WsMetrics.iconMd, color: ws.success),
             const SizedBox(width: WsMetrics.space2),
-            Text(
-              'Signed in to GitHub as ${host.status?.login ?? ''}',
-              style: compactStyle(ws.text),
-            ),
+            Text(_statusOf(host), style: compactStyle(ws.text)),
           ],
         )
       else
@@ -257,8 +237,8 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
           alignment: .centerStart,
           child: Segments<RepositoryFix>(
             options: fixes,
-            selected: model.fix!,
-            onSelect: model.chooseFix,
+            selected: _model.fix!,
+            onSelect: _model.chooseFix,
             wrap: true,
           ),
         ),
@@ -272,97 +252,52 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
     _ => 'Can’t tell if GitHub is signed in on ${host.name}.',
   };
 
-  void _options(
-    BuildContext context,
-    RepositoryAddModel model,
-    List<Widget> out,
-    List<String> order,
-  ) {
-    final ws = context.ws;
-    final heading = smallStyle(ws.textMuted, WsMetrics.fwSemibold);
-    if (!model.loaded) {
-      out.add(const LoadingRow());
-      return;
-    }
-    final query = model.query.trim();
-    final projects = model.visibleProjects;
-    final typed = model.typed;
-    final noProjects = model.projects.isEmpty;
-    if (noProjects && query.isEmpty) {
-      out.addAll([
+  List<Widget> _options() {
+    if (!_model.loaded) return const [LoadingRow()];
+    final heading = smallStyle(context.ws.textMuted, WsMetrics.fwSemibold);
+    final searched = _model.query.trim().isNotEmpty;
+    if (_model.projects.isEmpty && !searched) {
+      return [
         Text('No GitHub repositories in your projects yet', style: heading),
-        Text('Type owner/name to clone one.', style: _muted(ws)),
-      ]);
-      return;
+        Text('Type owner/name to clone one.', style: _muted),
+      ];
     }
-    if (projects.isNotEmpty) {
-      out.add(Text('From your projects', style: heading));
-    }
-    for (final project in projects) {
-      final added = model.isAdded(project.key);
-      final checked = model.checked.contains(project.key);
-      final note = added
-          ? 'Already added'
-          : 'on ${project.hosts.map((host) => host.name).join(' and ')}';
-      order.add(project.key);
-      out.add(
+    final projects = _model.visibleProjects;
+    final typed = _model.typed;
+    final found = _model.found;
+    return [
+      if (projects.isNotEmpty) Text('From your projects', style: heading),
+      for (final project in projects)
         _option(
-          context,
-          model,
-          key: project.key,
-          label: '${project.repository.owner}/${project.repository.name}',
-          note: note,
-          checked: checked,
-          disabled: added,
+          project.key,
+          '${project.repository.owner}/${project.repository.name}',
+          'on ${project.hosts.map((host) => host.name).join(' and ')}',
         ),
-      );
-    }
-    if (typed != null && !model.hasProject(keyOf(typed))) {
-      out.add(
+      if (typed != null && !_model.hasProject(keyOf(typed))) ...[
         Text(
           'You don’t have ${typed.owner}/${typed.name}. Clone it to work on it here.',
-          style: _muted(ws),
+          style: _muted,
         ),
-      );
-      out.add(Text('Not in your projects', style: heading));
-      if (model.searching) {
-        out.add(const LoadingRow());
-      } else if (model.found?.repository case final repository?) {
-        final name = repositoryOf(repository.nameWithOwner);
-        if (name != null) {
-          final key = keyOf(name);
-          final added = model.isAdded(key);
-          order.add(key);
-          out.add(
+        Text('Not in your projects', style: heading),
+        if (_model.searching)
+          const LoadingRow()
+        else if (found?.repository case final repository?) ...[
+          if (repositoryOf(repository.nameWithOwner) case final name?)
             _option(
-              context,
-              model,
-              key: key,
-              label: repository.nameWithOwner,
-              note: added
-                  ? 'Already added'
-                  : '${repository.renamed ? 'Renamed on GitHub · ' : ''}Clone to ${model.cloneHost?.name ?? ''}',
-              checked: model.checked.contains(key),
-              disabled: added,
+              keyOf(name),
+              repository.nameWithOwner,
+              '${repository.renamed ? 'Renamed on GitHub · ' : ''}Clone to ${_model.cloneHost?.name ?? ''}',
             ),
-          );
-        }
-      } else if (model.found?.reason case final reason?) {
-        out.add(
-          Text(
-            _problemOf(reason, model.found?.detail, model.readThroughHost),
-            style: _muted(ws),
-          ),
-        );
-      }
-    }
-    if (projects.isEmpty && typed == null && query.isNotEmpty) {
-      out.add(Text('No results', style: _muted(ws)));
-    }
+        ] else if (found?.reason case final reason?)
+          Text(_problemOf(reason, found?.detail), style: _muted),
+      ],
+      if (projects.isEmpty && typed == null && searched)
+        Text('No results', style: _muted),
+    ];
   }
 
-  String _problemOf(ReadProblem reason, String? detail, RepositoryHost? host) {
-    final name = host?.name ?? 'this host';
+  String _problemOf(ReadProblem reason, String? detail) {
+    final name = _model.readThroughHost?.name ?? 'this host';
     return switch (reason) {
       .notFound || .noAccess =>
         'Not found or no access${detail == null ? '' : ' · $detail'}',
@@ -374,34 +309,28 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
     };
   }
 
-  Widget _option(
-    BuildContext context,
-    RepositoryAddModel model, {
-    required String key,
-    required String label,
-    required String note,
-    required bool checked,
-    required bool disabled,
-  }) {
-    final node = _nodeFor(key);
-    final cloningNow = model.cloning.contains(key);
-    final failure = model.failures[key];
+  Widget _option(String key, String label, String detail) {
+    _order.add(key);
+    final added = _model.isAdded(key);
+    final note = added ? 'Already added' : detail;
+    final cloningNow = _model.cloning.contains(key);
+    final failure = _model.failures[key];
     return _RepositoryOption(
       key: Key('repository $key'),
-      focus: node,
+      focus: _nodeFor(key),
       label: label,
       note: note,
       spoken: [label, note, if (cloningNow) 'cloning', ?failure].join(', '),
-      checked: disabled ? false : checked,
-      disabled: disabled,
+      checked: !added && _model.checked.contains(key),
+      disabled: added,
       busy: cloningNow,
       error: failure,
-      onTap: disabled ? null : () => model.toggle(key),
-      onKey: (event) => _rowKey(key, event, () => model.toggle(key)),
+      onTap: added ? null : () => _model.toggle(key),
+      onKey: (event) => _rowKey(key, event, () => _model.toggle(key)),
     );
   }
 
-  Widget _folderRow(BuildContext context, RepositoryAddModel model) {
+  Widget _folderRow() {
     final ws = context.ws;
     return Column(
       crossAxisAlignment: .stretch,
@@ -413,7 +342,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: Text(
-                model.folder.isEmpty ? 'No folder yet' : model.folder,
+                _model.folder.isEmpty ? 'No folder yet' : _model.folder,
                 key: const Key('clone folder'),
                 maxLines: 1,
                 overflow: .ellipsis,
@@ -424,7 +353,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
               label: 'Change…',
               onPressed: () => setState(() {
                 _changingFolder = true;
-                _folder.text = model.folder;
+                _folder.text = _model.folder;
               }),
             ),
           ],
@@ -433,7 +362,7 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
           TextField(
             key: const Key('clone folder field'),
             controller: _folder,
-            onChanged: model.setFolder,
+            onChanged: _model.setFolder,
             style: const TextStyle(fontSize: WsMetrics.fsCompact),
             decoration: const InputDecoration(isDense: true),
           ),

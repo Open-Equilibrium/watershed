@@ -22,7 +22,6 @@ class const WorktreesPane({super.key, required final HostBackend host})
           fieldKey: const Key('worktree-location'),
           value: settings.worktreesDirectory,
           hint: 'Default',
-          resetLabel: 'Reset worktree location to default',
           onCommit: (value) => save(
             BridgeHostSettingsPatch(
               settleAfterOff: false,
@@ -127,7 +126,6 @@ class const WorktreesPane({super.key, required final HostBackend host})
             fieldKey: const Key('branch-prefix'),
             value: settings.branchNamePrefix,
             hint: 'No prefix',
-            resetLabel: 'Reset branch prefix to default',
             defaultValue: 't3',
             onCommit: (value) => save(
               BridgeHostSettingsPatch(
@@ -143,7 +141,6 @@ class const WorktreesPane({super.key, required final HostBackend host})
             value: settings.branchNameInstructions,
             hint:
                 'Use julius/ followed by the issue ID and a short description.',
-            resetLabel: 'Reset branch naming instructions to default',
             multiline: true,
             onCommit: (value) => save(
               BridgeHostSettingsPatch(

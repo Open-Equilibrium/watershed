@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../choice_dialog.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../shortcuts/keymap.dart';
@@ -220,22 +221,13 @@ class _CandidatePickerState() extends State<CandidatePicker> {
               child: ChoiceList(
                 count: shown.length,
                 resetOn: _query.text,
-                header: Padding(
-                  padding: const .only(bottom: WsMetrics.space2),
-                  child: TextField(
-                    key: const Key('candidate search'),
-                    controller: _query,
-                    autofocus: true,
-                    onChanged: _typed,
-                    style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                    decoration: InputDecoration(
-                      isDense: true,
-                      hintText: words.search,
-                      border: OutlineInputBorder(
-                        borderRadius: .circular(WsMetrics.radius),
-                      ),
-                    ),
-                  ),
+                header: choiceSearch(
+                  context,
+                  fieldKey: const Key('candidate search'),
+                  hint: words.search,
+                  controller: _query,
+                  icon: false,
+                  onChanged: _typed,
                 ),
                 onChoose: (index) => setState(() {
                   final candidate = shown[index];

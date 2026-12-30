@@ -202,16 +202,8 @@ extension ThreadPanels on ThreadSession {
 
   Future<bool> _readStatistics() async {
     final session = _session;
-    if (session == null) return true;
-    try {
-      final read = await session.statistics();
-      if (_left) return true;
-      statistics.value = read;
-      return true;
-    } on Object catch (error) {
-      if (_left) return true;
-      _state.notify(.warning, 'Could not read the statistics: $error');
-      return false;
-    }
+    return session == null ||
+        await _fill('the statistics', session.statistics, statistics) ||
+        _left;
   }
 }

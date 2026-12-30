@@ -10,6 +10,7 @@ import '../theme/light_seam.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'app_view.dart';
+import 'confirm_danger.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'history_dialog.dart' show actorName, whenOf;
 import 'workspace_state.dart';
@@ -116,20 +117,13 @@ Future<void> discardDraft(
   required String page,
   required String block,
 }) async {
-  final discard = await showDialog<bool>(
-    context: context,
-    builder: (context) => DangerDialog(
-      title: 'Discard the draft?',
-      action: 'Discard draft',
-      children: [
-        Text(
-          'Its changes go. The App keeps running as it does now.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
+  final discard = await confirmDanger(
+    context,
+    title: 'Discard the draft?',
+    action: 'Discard draft',
+    text: 'Its changes go. The App keeps running as it does now.',
   );
-  if (discard != true) return;
+  if (!discard) return;
   await _sent(state, mutation(.discardAppDraft, page: page, block: block));
 }
 

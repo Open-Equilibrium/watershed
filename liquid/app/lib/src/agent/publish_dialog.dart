@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -28,8 +29,9 @@ class const _PublishDialog({
   State<_PublishDialog> createState() => _PublishDialogState();
 }
 
-class _PublishDialogState() extends State<_PublishDialog> {
-  final _repository = TextEditingController();
+class _PublishDialogState() extends State<_PublishDialog> with OwnsText {
+  @override
+  final input = TextEditingController();
   bool _public = false;
   bool _publishing = false;
   bool _published = false;
@@ -38,24 +40,18 @@ class _PublishDialogState() extends State<_PublishDialog> {
   @override
   void initState() {
     super.initState();
-    _repository.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _repository.dispose();
-    super.dispose();
+    input.addListener(() => setState(() {}));
   }
 
   bool get _named {
-    final parts = _repository.text.trim().split('/');
+    final parts = input.text.trim().split('/');
     return parts.length >= 2 &&
         parts.first.trim().isNotEmpty &&
         parts.skip(1).join('/').trim().isNotEmpty;
   }
 
   Future<void> _publish() async {
-    final repository = _repository.text.trim();
+    final repository = input.text.trim();
     setState(() {
       _publishing = true;
       _error = null;
@@ -109,7 +105,7 @@ class _PublishDialogState() extends State<_PublishDialog> {
                   _label('Repository published', ws),
                 ],
               ),
-              Text(_repository.text.trim(), style: monoStyle(context)),
+              Text(input.text.trim(), style: monoStyle(context)),
             ]
           : [
               Text(
@@ -118,7 +114,7 @@ class _PublishDialogState() extends State<_PublishDialog> {
               ),
               _label('Repository', ws),
               TextField(
-                controller: _repository,
+                controller: input,
                 autofocus: true,
                 enabled: !_publishing,
                 style: monoStyle(context),

@@ -437,11 +437,9 @@ class _FileTreeState() extends State<FileTree> {
             ),
             const SizedBox(width: WsMetrics.space2),
             Expanded(
-              child: Text(
+              child: OneLine(
                 name,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: TextStyle(color: entry.ignored ? ws.textFaint : ws.text),
+                TextStyle(color: entry.ignored ? ws.textFaint : ws.text),
               ),
             ),
           ],

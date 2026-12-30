@@ -47,14 +47,7 @@ class const _EndWork(final ThreadQueues queues) extends StatelessWidget {
     Widget row(ThreadAt at, String state) => Row(
       spacing: WsMetrics.space3,
       children: [
-        Expanded(
-          child: Text(
-            at.title,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: compactStyle(context.ws.text),
-          ),
-        ),
+        Expanded(child: OneLine(at.title, compactStyle(context.ws.text))),
         Text(state, style: text),
       ],
     );

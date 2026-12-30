@@ -14,6 +14,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/confirm_danger.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'page_notice.dart';
@@ -208,17 +209,12 @@ class _WorkflowsPageState() extends State<WorkflowsPage> with Listening {
   Future<void> _cancel(WorkflowRunSummary run) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => DangerDialog(
-            title:
-                'Cancel ${run.title}? Its agents stop and the run cannot be resumed.',
-            action: 'Cancel run',
-            children: const [],
-          ),
-        ) ??
-        false;
+    final confirmed = await confirmDanger(
+      context,
+      title:
+          'Cancel ${run.title}? Its agents stop and the run cannot be resumed.',
+      action: 'Cancel run',
+    );
     if (!mounted) return;
     setState(() => _busy = false);
     if (!confirmed) return;

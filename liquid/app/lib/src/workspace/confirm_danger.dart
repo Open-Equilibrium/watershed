@@ -7,14 +7,16 @@ Future<bool> confirmDanger(
   BuildContext context, {
   required String title,
   required String action,
-  required String text,
+  String? text,
 }) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(
         title: title,
         action: action,
-        children: [Text(text, style: DangerDialog.text(context))],
+        children: [
+          if (text != null) Text(text, style: DangerDialog.text(context)),
+        ],
       ),
     ) ??
     false;
@@ -23,7 +25,7 @@ Future<bool> confirmAction(
   BuildContext context, {
   required String title,
   required String action,
-  required String text,
+  String? text,
   List<Widget> above = const [],
 }) async =>
     await showOwnedDialog<bool>(
@@ -38,7 +40,7 @@ Future<bool> confirmAction(
         ],
         children: [
           ...above,
-          Text(text, style: DangerDialog.text(context)),
+          if (text != null) Text(text, style: DangerDialog.text(context)),
         ],
       ),
     ) ??

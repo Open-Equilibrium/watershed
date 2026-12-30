@@ -244,11 +244,11 @@ class CapabilitiesSync({
 
   Map<CapabilityBlock, Object> get desired => _desired;
 
-  String? _idAt(CapabilityBlock block) =>
+  String? itemOf(CapabilityBlock block) =>
       _items?.items.where((item) => item.block == block).firstOrNull?.id;
 
   bool _stands(CapabilityBlock block, _Seen seen) =>
-      seen.replace || seen.id == _idAt(block);
+      seen.replace || seen.id == itemOf(block);
 
   BridgeFollows? get _follows => switch (_items) {
     final items? => BridgeFollows(
@@ -859,10 +859,6 @@ class CapabilitiesSync({
     return itemId;
   }
 
-  String nameOfBlock(CapabilityBlock block) =>
-      _items?.items.where((item) => item.block == block).firstOrNull?.name ??
-      shownName(block);
-
   List<HostQuestion> get questions => [
     for (final address in followers) ?_questionOf(address),
   ];
@@ -914,8 +910,6 @@ class CapabilitiesSync({
     return message ?? (online(address) ? _hosts[address]?.failure : null);
   }
 
-  String? itemOf(CapabilityBlock block) => _idAt(block);
-
   _Host _stillAsking(HostQuestion question) {
     final host = _hostAt(question.address);
     if (identical(host, question.host)) return host;
@@ -962,7 +956,7 @@ class CapabilitiesSync({
     for (final report in question.found) {
       final block = blockOf(report);
       host.reports.remove(block);
-      if (_idAt(block) case final id?) {
+      if (itemOf(block) case final id?) {
         final taken = differing(block, hostVersion(report));
         host.seen[block] = (report: taken, id: id, replace: false);
       }

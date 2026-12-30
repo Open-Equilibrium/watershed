@@ -1,5 +1,6 @@
 import '../rust/api/session.dart';
 import '../rust/api/thread_tools.dart';
+import '../session/model_names.dart';
 import '../session/session_state.dart' show setNamed;
 
 const setClosed = 'The set can change once the current work finishes.';
@@ -12,7 +13,7 @@ String? providerNote(
   BridgeHostSets? sets,
 ) {
   if (instance == null || sharesHome(providers, instance)) return null;
-  final provider = _providerOf(providers, instance);
+  final provider = providerOf(providers, instance);
   final name = provider?.name ?? instance;
   final driver = provider?.driver ?? instance;
   if (driver == 'pi' || driver == 'muse') {
@@ -44,13 +45,10 @@ String? _limitedNote(String provider, String driver, BridgeHostSets? sets) {
       '${silent ? 'doesn’t' : 'may not'} say which thread asks.';
 }
 
-BridgeProvider? _providerOf(List<BridgeProvider> providers, String instance) =>
-    providers.where((provider) => provider.instance == instance).firstOrNull;
-
 bool sharesHome(List<BridgeProvider> providers, String instance) => const {
   'claudeAgent',
   'codex',
-}.contains(_providerOf(providers, instance)?.driver ?? instance);
+}.contains(providerOf(providers, instance)?.driver ?? instance);
 
 String setName(BridgeHostSets sets, String? id) =>
     setNamed(sets, id)?.name ?? 'No set';

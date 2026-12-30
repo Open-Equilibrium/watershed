@@ -49,7 +49,11 @@ void main() {
     'its line',
     (tester) async {
       final session = FakeSession()
-        ..files.addAll({'a.txt': 'alpha\nbeta alpha\n', 'b.txt': 'gamma\n'});
+        ..files.addAll({
+          'a.txt': 'alpha\nbeta alpha\n',
+          'b.txt': 'gamma\n',
+          'c.txt': 'Alpha\nalphabet\n',
+        });
       String? openedPath;
       int? openedLine;
       await _pump(
@@ -68,6 +72,16 @@ void main() {
       expectOne(find.text('a.txt'));
       expectNone(find.text('b.txt'));
       expectOne(find.text('beta alpha'));
+      expectOne(find.text('Alpha'));
+      expectOne(find.text('alphabet'));
+      await tester.tap(find.byTooltip('Match case'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+      expectNone(find.text('Alpha'));
+      expectOne(find.text('alphabet'));
+      await tester.tap(find.byTooltip('Match whole word'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+      expectNone(find.text('alphabet'));
+      expectOne(find.text('beta alpha'));
 
       await tester.tap(find.text('beta alpha'));
       await tester.pumpAndSettle();
@@ -75,6 +89,43 @@ void main() {
       expect(openedLine, 2);
     },
   );
+
+  testWidgets('Enter right after an arrow key opens the row the arrow chose', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    Future<void> downAndEnter() async {
+      await tester.sendKeyEvent(.arrowDown);
+      await tester.sendKeyEvent(.enter);
+      await tester.pumpAndSettle();
+    }
+
+    final git = FakeGit()
+      ..pathList = const [
+        FileEntry(path: 'a.txt', directory: false, ignored: false),
+        FileEntry(path: 'b.txt', directory: false, ignored: false),
+      ];
+    await _pump(
+      tester,
+      FilePicker(git: git, onOpen: opened.add, onClose: () {}),
+    );
+    await downAndEnter();
+    expect(opened, ['b.txt']);
+
+    final session = FakeSession()..files['a.txt'] = 'alpha\nbeta alpha\n';
+    await _pump(
+      tester,
+      ProjectSearch(
+        session: session,
+        onOpen: (path, line) => opened.add('$path:$line'),
+        onClose: () {},
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'alpha');
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await downAndEnter();
+    expect(opened.last, 'a.txt:2');
+  });
 
   testWidgets('an invalid regular expression says so', (tester) async {
     final session = FakeSession()..files['a.txt'] = 'alpha\n';

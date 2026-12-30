@@ -66,7 +66,7 @@ const _narrowColumns = {'title', 'number'};
 const _besideColumns = {..._narrowColumns, 'status'};
 const _aside = {'labels', 'hidden', 'host', 'group', 'query'};
 
-const _fixed = {'state', 'involvement', 'group'};
+const _fixed = {'state', 'involvement', 'group', 'query'};
 
 const _many = {'labels', 'hidden'};
 
@@ -612,9 +612,9 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   var _shownRowHeight = _rowHeight;
 
-  RepositoryRow? _moveFocus(int by, RepositoryList list) {
+  void _move(int by, RepositoryList list) {
     final rows = _visible(list);
-    if (rows.isEmpty) return null;
+    if (rows.isEmpty) return;
     final at = (rows.indexWhere((row) => row.target == _focused) + by).clamp(
       0,
       rows.length - 1,
@@ -635,17 +635,12 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
         _scroll.jumpTo(top + height - position.viewportDimension);
       }
     }
-    return rows[at];
+    if (_peek != null) _setPeek(rows[at]);
   }
 
   void _focus(RowTarget row) {
     setState(() => _focused = row);
     _grid.requestFocus();
-  }
-
-  void _move(int by, RepositoryList list) {
-    final row = _moveFocus(by, list);
-    if (row != null && _peek != null) _setPeek(row);
   }
 
   void _focusedRow(RepositoryList list, void Function(RepositoryRow) act) {
@@ -1189,17 +1184,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       if (!mounted) return;
       if (_place.onDevice) {
         final typed = _search.text.trim();
-        return _edit(
-          (setup) => setupWith(
-            setup,
-            filters: [
-              for (final filter in setup.filters)
-                if (filter.field != 'query') filter,
-              if (typed.isNotEmpty)
-                BridgeSourceFilter(field: 'query', value: typed),
-            ],
-          ),
-        );
+        return _setFilter('query', typed.isEmpty ? null : typed);
       }
       _refresh();
     });

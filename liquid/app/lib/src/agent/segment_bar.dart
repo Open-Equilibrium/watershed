@@ -2,11 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-class const BarSegment(
-  final int value,
-  final Color color, {
-  final bool hatched = false,
-});
+class const BarSegment(final int value, final Color color);
 
 class const SegmentBar({
   super.key,
@@ -40,29 +36,9 @@ class _SegmentPainter(final List<BarSegment> segments) extends CustomPainter {
         .fromLTWH(left, 0, width, size.height),
         .circular(math.min(1.5, size.height / 2)),
       );
-      if (segment.hatched) {
-        _hatch(canvas, rect, segment.color);
-      } else {
-        canvas.drawRRect(rect, Paint()..color = segment.color);
-      }
+      canvas.drawRRect(rect, Paint()..color = segment.color);
       left += width + _gap;
     }
-  }
-
-  static void _hatch(Canvas canvas, RRect rect, Color color) {
-    canvas.save();
-    canvas.clipRRect(rect);
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.5;
-    for (var x = rect.left - rect.height; x < rect.right; x += 4) {
-      canvas.drawLine(
-        Offset(x, rect.bottom),
-        Offset(x + rect.height, rect.top),
-        paint,
-      );
-    }
-    canvas.restore();
   }
 
   @override

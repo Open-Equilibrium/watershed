@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../theme/theme.dart';
+
 class const FillBar({
   super.key,
   required final double? fraction,
   final double? tick,
-  required final Color track,
-  required final Color fill,
-  required final Color mark,
+  final Color? fill,
+  final Color? mark,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -15,9 +16,9 @@ class const FillBar({
       painter: _FillPainter(
         fraction: fraction,
         tick: tick,
-        track: track,
-        fill: fill,
-        mark: mark,
+        track: context.ws.borderStrong,
+        fill: fill ?? context.ws.textFaint,
+        mark: mark ?? context.ws.textMuted,
       ),
     ),
   );

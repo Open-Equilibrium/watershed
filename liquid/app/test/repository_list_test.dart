@@ -513,6 +513,20 @@ void main() {
     expect(git.calls.last, 'list open all approved');
   });
 
+  listTest(
+    'the keyboard reaches involvement after state and keeps the selected filter',
+    (h) async {
+      await h.mount();
+      await h.tap(find.byKey(const Key('filter')));
+      await key(h.tester, .home);
+      await key(h.tester, .arrowDown);
+      await key(h.tester, .arrowRight);
+      await key(h.tester, .arrowDown);
+      await key(h.tester, .enter);
+      expect(git.calls.last, 'list open reviewing');
+    },
+  );
+
   listTest('a sort chosen on a View tab is saved on that tab', (h) async {
     await h.mount();
     await h.tap(find.byKey(const Key('sort')));

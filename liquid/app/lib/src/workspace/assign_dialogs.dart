@@ -254,20 +254,9 @@ class const _StopTracking(final BridgeStart start) extends StatefulWidget {
   State<_StopTracking> createState() => _StopTrackingState();
 }
 
-class _StopTrackingState() extends State<_StopTracking> {
-  final _keep = FocusNode(debugLabel: 'Keep tracking');
-
+class _StopTrackingState() extends State<_StopTracking> with FocusOnOpen {
   @override
-  void initState() {
-    super.initState();
-    afterBuild(_keep.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _keep.dispose();
-    super.dispose();
-  }
+  final initialFocus = FocusNode(debugLabel: 'Keep tracking');
 
   @override
   Widget build(BuildContext context) {
@@ -278,7 +267,7 @@ class _StopTrackingState() extends State<_StopTracking> {
       width: 2 * WsMetrics.widthSide,
       cancelled: false,
       dismiss: 'Keep tracking',
-      dismissFocus: _keep,
+      dismissFocus: initialFocus,
       primaryDismiss: true,
       actions: [
         SecondaryButton(

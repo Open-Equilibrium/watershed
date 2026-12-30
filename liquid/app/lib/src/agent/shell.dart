@@ -340,15 +340,8 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     HardwareKeyboard.instance.addHandler(_keyDown);
     FocusManager.instance.addEarlyKeyEventHandler(_tabKeys);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
-    for (final other in [
-      _commandCenter,
-      _automations,
-      _filePicker,
-      _projectSearch,
-      widget.workspace?.pageHistory,
-      widget.workspace?.history,
-    ]) {
-      listen(other, _overlaid);
+    for (final (overlay, _) in _overlays) {
+      if (overlay != _page) listen(overlay, _overlaid);
     }
     _lifecycle;
     mergeMethodPicks.kept = _chatSettings;
@@ -451,15 +444,9 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   }
 
   void _overlaid() {
-    final shown = [
-      _commandCenter.value,
-      widget.workspace?.history.value != null,
-      _automations.value,
-      widget.workspace?.pageHistory.value != null,
-      _filePicker.value,
-      _projectSearch.value,
-    ];
-    if (shown.contains(true)) _settings.value = null;
+    if (_overlaying.any((overlay) => overlay.$1 != _page)) {
+      _settings.value = null;
+    }
   }
 
   void _toggleSettings() {
@@ -641,9 +628,8 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   void _closeShown() {
     if (!_onTop) return;
     if (_settings.value != null) return _toggleSettings();
-    if (_overlays.where((overlay) => overlay.$2()).firstOrNull
-        case (final close, _)?) {
-      return close();
+    if (_overlaying.firstOrNull case (final overlay, final closed)?) {
+      return _closeOverlay(overlay, closed);
     }
     if (_overTabs) return _onTabs(() {});
     if (_panels case final panels? when _tabs.showsThread) {
@@ -689,26 +675,20 @@ class _AgentShellState() extends State<AgentShell> with Listening {
   void _followPanel() =>
       _panels!.tabs.shown ? _panels.takeFocus() : _focusComposer();
 
-  late final _overlays = <(VoidCallback, bool Function())>[
-    for (final shown in [
-      _commandCenter,
-      _automations,
-      _filePicker,
-      _projectSearch,
-    ])
-      (() => _closeOverlay(shown, false), () => shown.value),
-    (_closePage, () => _page.value != null),
+  late final _overlays = <(ValueNotifier<Object?>, Object?)>[
+    (_commandCenter, false),
+    (_automations, false),
+    (_filePicker, false),
+    (_projectSearch, false),
+    (_page, null),
     if (widget.workspace case final workspace?) ...[
-      (
-        () => _closeOverlay(workspace.history, null),
-        () => workspace.history.value != null,
-      ),
-      (
-        () => _closeOverlay(workspace.pageHistory, null),
-        () => workspace.pageHistory.value != null,
-      ),
+      (workspace.history, null),
+      (workspace.pageHistory, null),
     ],
   ];
+
+  Iterable<(ValueNotifier<Object?>, Object?)> get _overlaying =>
+      _overlays.where((overlay) => overlay.$1.value != overlay.$2);
 
   void _stepThread(SessionState state, int by) {
     final threads = sidebarThreads(state);
@@ -723,7 +703,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     }
     final recent = _recent;
     final stepping = recent != null && recent.stepping;
-    final overlaid = _overlays.any((overlay) => overlay.$2());
+    final overlaid = _overlaying.isNotEmpty;
     final keys = _shortcuts.value;
     for (final MapEntry(:key, :value) in {
       if (!stepping)
@@ -1145,7 +1125,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _pickSection(.capabilities);
   }
 
-  List<CommandFind> _skillFinds(String typed) => switch (widget.capabilities) {
+  List<CommandItem> _skillFinds(String typed) => switch (widget.capabilities) {
     final caps? => skillFinds(
       caps,
       typed,

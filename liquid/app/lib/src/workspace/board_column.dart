@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -302,17 +303,12 @@ class const LimitField({
   State<LimitField> createState() => _LimitFieldState();
 }
 
-class _LimitFieldState() extends State<LimitField> {
-  late final _text = TextEditingController(text: widget.limit?.toString());
-
+class _LimitFieldState() extends State<LimitField> with OwnsText {
   @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
+  late final input = TextEditingController(text: widget.limit?.toString());
 
   void _save() {
-    final typed = int.tryParse(_text.text) ?? 0;
+    final typed = int.tryParse(input.text) ?? 0;
     final limit = typed == 0 ? null : typed.clamp(1, mostRowsOfALimit);
     if (limit != widget.limit) widget.onLimit(limit);
   }
@@ -339,7 +335,7 @@ class _LimitFieldState() extends State<LimitField> {
                 decoration: roundedBox(ws.surface, border: ws.borderStrong),
                 child: TextField(
                   key: const Key('column limit'),
-                  controller: _text,
+                  controller: input,
                   keyboardType: .number,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,

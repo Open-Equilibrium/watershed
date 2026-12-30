@@ -25,6 +25,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -1103,6 +1104,12 @@ void main() {
       conversationAt('thread-1', 'Fix login', address: 'mini.local'),
     ], connected: false);
     await tester.pump(hostGrace);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Agent hosts'));
+    final settings = tester.widget<SettingsPage>(find.byType(SettingsPage));
+    expect(settings.section, SettingsSection.agentHosts);
+    settings.onClose();
+    await tester.pumpAndSettle();
     await kit.session.addHost('mini.local', kit.host);
     await tester.pumpAndSettle();
     expect(find.text('Line 0 of thread-1'), findsOneWidget);

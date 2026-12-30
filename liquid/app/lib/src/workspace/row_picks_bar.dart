@@ -28,14 +28,26 @@ import 'workspace_state.dart';
 const _compactBelow = 480.0;
 const _barHeight = 28.0;
 
-typedef _Action = ({
-  Key key,
-  IconData icon,
-  String label,
-  VoidCallback? onTap,
-  String? reason,
-  bool danger,
-});
+class const _Action(
+  final Key key,
+  final IconData icon,
+  final String label,
+  final VoidCallback run, {
+  final String? reason,
+  final bool danger = false,
+}) {
+  VoidCallback? get onTap => reason == null ? run : null;
+
+  MenuRow entry(ValueChanged<VoidCallback> choose) => MenuRow(
+    key: key,
+    icon: icon,
+    label: label,
+    danger: danger,
+    disabledReason: reason,
+    detail: reason,
+    onTap: reason == null ? () => choose(run) : null,
+  );
+}
 
 Future<void> deletePicked(
   BuildContext context,
@@ -260,50 +272,33 @@ class _RowPicksBarState() extends State<RowPicksBar> {
     final busy = buttons.any(_assigns) ? _busy.length : 0;
     return [
       for (final field in buttons)
-        switch (_refusal(field, busy)) {
-          final reason => (
-            key: ValueKey('press ${field.id}'),
-            icon: LucideIcons.mousePointerClick,
-            label: titled(field.name),
-            onTap: reason == null ? () => unawaited(_press(field)) : null,
-            reason: reason,
-            danger: false,
-          ),
-        },
+        _Action(
+          ValueKey('press ${field.id}'),
+          LucideIcons.mousePointerClick,
+          titled(field.name),
+          () => unawaited(_press(field)),
+          reason: _refusal(field, busy),
+        ),
     ];
   }
 
-  _Action get _moving => (
-    key: const Key('move picked'),
-    icon: LucideIcons.arrowRightLeft,
-    label: 'Move to…',
-    onTap: () => unawaited(_move()),
-    reason: null,
-    danger: false,
+  _Action _setting(VoidCallback open) =>
+      _Action(const Key('set field'), LucideIcons.pencil, 'Set field', open);
+
+  _Action get _moving => _Action(
+    const Key('move picked'),
+    LucideIcons.arrowRightLeft,
+    'Move to…',
+    () => unawaited(_move()),
   );
 
-  _Action get _deleting => (
-    key: const Key('delete picked'),
-    icon: LucideIcons.trash,
-    label: 'Delete',
-    onTap: () => unawaited(_delete()),
-    reason: null,
+  _Action get _deleting => _Action(
+    const Key('delete picked'),
+    LucideIcons.trash,
+    'Delete',
+    () => unawaited(_delete()),
     danger: true,
   );
-
-  static MenuRow _entry(_Action action, ValueChanged<VoidCallback> choose) =>
-      MenuRow(
-        key: action.key,
-        icon: action.icon,
-        label: action.label,
-        danger: action.danger,
-        disabledReason: action.reason,
-        detail: action.reason,
-        onTap: switch (action.onTap) {
-          final onTap? => () => choose(onTap),
-          null => null,
-        },
-      );
 
   Widget _setField(
     VoidCallback close, {
@@ -369,14 +364,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
               const SizedBox(width: WsMetrics.space3),
               QueryAnchor(
                 group: _sheet,
-                anchor: (toggle, open) => _button((
-                  key: const Key('set field'),
-                  icon: LucideIcons.pencil,
-                  label: 'Set field',
-                  onTap: toggle,
-                  reason: null,
-                  danger: false,
-                ), open: open),
+                anchor: (toggle, open) => _button(_setting(toggle), open: open),
                 menu: _setField,
               ),
               for (final button in shown) _button(button),
@@ -389,7 +377,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
                   tooltip: 'More actions',
                   onSelected: (run) => run(),
                   entries: (choose) => [
-                    for (final action in rest) _entry(action, choose),
+                    for (final action in rest) action.entry(choose),
                   ],
                 ),
             ],
@@ -413,12 +401,8 @@ class _RowPicksBarState() extends State<RowPicksBar> {
         focusable: true,
       );
 
-  Widget _count() => Text(
-    _picks.text,
-    maxLines: 1,
-    overflow: .ellipsis,
-    style: compactStyle(context.ws.text, WsMetrics.fwSemibold),
-  );
+  Widget _count() =>
+      OneLine(_picks.text, compactStyle(context.ws.text, WsMetrics.fwSemibold));
 
   Widget _end() => LiquidIconButton(
     key: const Key('end selection'),
@@ -462,7 +446,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
         tall: true,
         entries: [
           for (final action in _rest)
-            _entry(action, (run) {
+            action.entry((run) {
               back();
               run();
             }),
@@ -505,14 +489,7 @@ class _RowPicksBarState() extends State<RowPicksBar> {
           child: Row(
             children: [
               Flexible(
-                child: _button((
-                  key: const Key('set field'),
-                  icon: LucideIcons.pencil,
-                  label: 'Set field',
-                  onTap: () => _show(.field),
-                  reason: null,
-                  danger: false,
-                ), tall: true),
+                child: _button(_setting(() => _show(.field)), tall: true),
               ),
               if (_buttons.firstOrNull case final button?)
                 Flexible(child: _button(button, tall: true)),

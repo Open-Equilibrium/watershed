@@ -54,11 +54,9 @@ class const SourceTable({
           children: [
             _PagePicker(state: state, onPage: onPage),
             Flexible(
-              child: Text(
+              child: OneLine(
                 'Liquid reads this file and never writes it.',
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: caption,
+                caption,
               ),
             ),
           ],

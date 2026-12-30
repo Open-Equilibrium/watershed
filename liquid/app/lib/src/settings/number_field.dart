@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../text.dart' show OwnsText;
 import '../theme/theme.dart';
 import 'host_settings_pane.dart' show SettingRow;
 
@@ -14,20 +15,15 @@ class const NumberField({
   State<NumberField> createState() => _NumberFieldState();
 }
 
-class _NumberFieldState() extends State<NumberField> {
-  late final _text = TextEditingController(text: '${widget.value}');
+class _NumberFieldState() extends State<NumberField> with OwnsText {
+  @override
+  late final input = TextEditingController(text: '${widget.value}');
   String? _problem;
 
   @override
   void didUpdateWidget(NumberField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) _text.text = '${widget.value}';
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
+    if (oldWidget.value != widget.value) input.text = '${widget.value}';
   }
 
   void _commit(String text) {
@@ -50,7 +46,7 @@ class _NumberFieldState() extends State<NumberField> {
         child: SettingRow.named(
           context,
           TextField(
-            controller: _text,
+            controller: input,
             keyboardType: .number,
             textAlign: .end,
             onSubmitted: _commit,

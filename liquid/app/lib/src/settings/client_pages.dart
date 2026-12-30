@@ -11,34 +11,6 @@ import '../notifications/notification_settings.dart';
 import '../session/session_state.dart';
 import 'host_settings_pane.dart';
 
-SettingRow _choice<T>(
-  SettingText text, {
-  required T value,
-  required T defaultValue,
-  required String resetLabel,
-  required List<(T, String)> options,
-  required ValueChanged<T> onChanged,
-  bool inline = false,
-}) {
-  final control = Segments<T>(
-    dense: true,
-    options: options,
-    selected: value,
-    onSelect: onChanged,
-  );
-  return .text(
-    text,
-    reset: value == defaultValue
-        ? null
-        : SettingResetIcon(
-            label: resetLabel,
-            onPressed: () => onChanged(defaultValue),
-          ),
-    control: inline ? control : null,
-    below: inline ? null : control,
-  );
-}
-
 class const ChatPane({
   super.key,
   required final ChatSettingsController settings,
@@ -87,7 +59,6 @@ class const ChatPane({
           switchSetting(
             richTextComposerText,
             value: chat.richTextComposer,
-            resetLabel: 'Reset rich text composer to default',
             defaultValue: true,
             onChanged: (on) =>
                 settings.change(chat.copyWith(richTextComposer: on)),
@@ -95,16 +66,14 @@ class const ChatPane({
           switchSetting(
             resizeImagesText,
             value: chat.resizeImages,
-            resetLabel: 'Reset resize image attachments to default',
             defaultValue: true,
             onChanged: (on) => settings.change(chat.copyWith(resizeImages: on)),
           ),
           const SettingsSectionTitle('Follow-ups'),
-          _choice(
+          choiceSetting(
             followUpBehaviorText,
             value: chat.followUp,
             defaultValue: FollowUp.steer,
-            resetLabel: 'Reset follow-up behavior to default',
             options: const [
               (FollowUp.steer, 'Steer'),
               (FollowUp.queue, 'Queue'),
@@ -117,13 +86,12 @@ class const ChatPane({
           switchSetting(
             openAtLastMessageText,
             value: chat.openAtLastMessage,
-            resetLabel: 'Reset open threads at your last message to default',
             defaultValue: false,
             onChanged: (on) =>
                 settings.change(chat.copyWith(openAtLastMessage: on)),
           ),
           const SettingsSectionTitle('Subagents and side chats'),
-          _choice(
+          choiceSetting(
             sideThreadsText,
             value: chat.sideThreads,
             defaultValue: SideThreadPlace.panel,
@@ -137,11 +105,10 @@ class const ChatPane({
             inline: true,
           ),
           const SettingsSectionTitle('Activity'),
-          _choice(
+          choiceSetting(
             toolCallsInChatText,
             value: chat.toolCalls,
             defaultValue: ToolCallVisibility.showAll,
-            resetLabel: 'Reset tool calls in chat to default',
             options: const [
               (ToolCallVisibility.showAll, 'Show all'),
               (ToolCallVisibility.hideSuccessful, 'Hide successful'),
@@ -156,7 +123,6 @@ class const ChatPane({
             confirmArchiveText,
             key: const Key('confirm-archive'),
             value: chat.confirmArchive,
-            resetLabel: 'Reset archive confirmation to default',
             defaultValue: false,
             onChanged: (on) =>
                 settings.change(chat.copyWith(confirmArchive: on)),
@@ -164,7 +130,6 @@ class const ChatPane({
           switchSetting(
             confirmDeleteText,
             value: chat.confirmDelete,
-            resetLabel: 'Reset delete confirmation to default',
             defaultValue: true,
             onChanged: (on) =>
                 settings.change(chat.copyWith(confirmDelete: on)),
@@ -172,7 +137,6 @@ class const ChatPane({
           switchSetting(
             confirmTerminalCloseText,
             value: chat.confirmTerminalClose,
-            resetLabel: 'Reset terminal close confirmation to default',
             defaultValue: true,
             onChanged: (on) =>
                 settings.change(chat.copyWith(confirmTerminalClose: on)),
@@ -186,7 +150,6 @@ class const ChatPane({
             autoShowFloatingPreviewText,
             key: const Key('auto-show-preview'),
             value: chat.autoShowFloatingPreview,
-            resetLabel: 'Reset auto-show floating preview to default',
             defaultValue: true,
             onChanged: (on) =>
                 settings.change(chat.copyWith(autoShowFloatingPreview: on)),
@@ -227,7 +190,7 @@ class _NotificationsSectionState() extends State<NotificationsSection> {
         crossAxisAlignment: .stretch,
         children: [
           const SettingsSectionTitle('Notifications'),
-          _choice(
+          choiceSetting(
             switch (_refusal) {
               null => threadNotificationsText,
               final refusal => SettingText(
@@ -237,7 +200,6 @@ class _NotificationsSectionState() extends State<NotificationsSection> {
             },
             value: settings.mode,
             defaultValue: NotificationMode.off,
-            resetLabel: 'Reset thread notifications to default',
             options: [
               for (final mode in NotificationMode.values) (mode, mode.label),
             ],
@@ -246,7 +208,6 @@ class _NotificationsSectionState() extends State<NotificationsSection> {
           switchSetting(
             inAppNotificationsText,
             value: settings.inApp,
-            resetLabel: 'Reset in-app notifications to default',
             defaultValue: false,
             onChanged: (on) =>
                 widget.settings.change(settings.copyWith(inApp: on)),
@@ -270,11 +231,10 @@ class const DiffsPane({
         title: 'Diffs',
         children: [
           const SettingsSectionTitle('Diffs'),
-          _choice(
+          choiceSetting(
             diffLayoutText,
             value: diff.layout,
             defaultValue: DiffLayout.stacked,
-            resetLabel: 'Reset diff layout to default',
             options: const [
               (DiffLayout.stacked, 'Stacked'),
               (DiffLayout.split, 'Split'),
@@ -290,11 +250,10 @@ class const DiffsPane({
             onChanged: (on) =>
                 settings.change(diff.copyWith(hideWhitespace: on)),
           ),
-          _choice(
+          choiceSetting(
             defaultDiffFileStateText,
             value: diff.filesCollapsed,
             defaultValue: false,
-            resetLabel: 'Reset default diff file state to default',
             options: const [(false, 'Expanded'), (true, 'Collapsed')],
             onChanged: (collapsed) =>
                 settings.change(diff.copyWith(filesCollapsed: collapsed)),

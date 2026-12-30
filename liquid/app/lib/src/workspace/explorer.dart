@@ -83,11 +83,9 @@ class const SidebarHeading(
       mainAxisSize: .min,
       children: [
         Flexible(
-          child: Text(
+          child: OneLine(
             text,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: TextStyle(
+            TextStyle(
               color: ws.textMuted,
               fontSize: WsMetrics.fsSmall,
               height: WsMetrics.lhSmall / WsMetrics.fsSmall,
@@ -340,11 +338,9 @@ class const _TemplateRow({
       ),
       const SizedBox(width: WsMetrics.space3),
       Expanded(
-        child: Text(
+        child: OneLine(
           title.isEmpty ? untitled : title,
-          maxLines: 1,
-          overflow: .ellipsis,
-          style: _rowText(context, selected: selected),
+          _rowText(context, selected: selected),
         ),
       ),
       ?trailing,
@@ -416,11 +412,9 @@ class const _TableRow({
         ),
         const SizedBox(width: WsMetrics.space3),
         Expanded(
-          child: Text(
+          child: OneLine(
             table.name.isEmpty ? untitled : table.name,
-            maxLines: 1,
-            overflow: .ellipsis,
-            style: _rowText(context, selected: selected),
+            _rowText(context, selected: selected),
           ),
         ),
         _ToReview(
@@ -985,11 +979,9 @@ class const _PageRow({
           SizedBox(width: 18, child: Center(child: PageIcon(page.icon))),
           const SizedBox(width: WsMetrics.space3),
           Expanded(
-            child: Text(
+            child: OneLine(
               page.title.isEmpty ? untitled : page.title,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: _rowText(context, selected: selected),
+              _rowText(context, selected: selected),
             ),
           ),
           _ToReview(

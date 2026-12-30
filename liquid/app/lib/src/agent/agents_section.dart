@@ -67,7 +67,12 @@ class _AgentsSectionState() extends State<AgentsSection> {
             ),
           ),
           if (agents.composing.value || widget.state.thread.newAgent)
-            const _AgentRow.composing(),
+            const _Row(
+              selected: true,
+              leading: AgentIcon(),
+              name: 'New agent',
+              trailing: SizedBox.shrink(),
+            ),
           for (final hosted in agents.list.value)
             _AgentRow(
               state: widget.state,
@@ -81,49 +86,33 @@ class _AgentsSectionState() extends State<AgentsSection> {
   }
 }
 
-class _AgentRow extends StatelessWidget {
-  const _AgentRow({
-    required this.state,
-    required this.hosted,
-    this.onShow,
-    this.onMove,
-  }) : composing = false;
-
-  const _AgentRow.composing()
-    : state = null,
-      hosted = null,
-      onShow = null,
-      onMove = null,
-      composing = true;
-
-  final SessionState? state;
-  final HostAgent? hosted;
-  final VoidCallback? onShow;
-  final void Function(HostThread listed)? onMove;
-  final bool composing;
-
-  (String, Color, {bool next})? _label(
+class const _AgentRow({
+  required final SessionState state,
+  required final HostAgent hosted,
+  required final VoidCallback? onShow,
+  required final void Function(HostThread listed)? onMove,
+}) extends StatelessWidget {
+  Widget _label(
     BuildContext context,
     BridgeThreadSummary? thread,
     bool selected,
   ) {
     final status = selected
-        ? state!.thread.status.value
+        ? state.thread.status.value
         : thread?.running == true
         ? RunStatus.running
         : RunStatus.idle;
     if (status != RunStatus.idle) {
       final (text, color) = statusLabel(context, status);
-      return (text, color, next: false);
+      return Text(text, style: smallStyle(color));
     }
-    if (hosted!.agent.nextRunMs case final next?) {
-      return (
+    if (hosted.agent.nextRunMs case final next?) {
+      return _NextRun(
         'Liquid ${nextRun(next, .now())}',
-        context.ws.textFaint,
-        next: true,
+        smallStyle(context.ws.textFaint),
       );
     }
-    return null;
+    return const SizedBox.shrink();
   }
 
   bool _unread(BridgeThreadSummary? thread) {
@@ -135,16 +124,6 @@ class _AgentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    if (composing) {
-      return _Row(
-        selected: true,
-        leading: const AgentIcon(),
-        name: 'New agent',
-        trailing: const SizedBox.shrink(),
-      );
-    }
-    final state = this.state!;
-    final hosted = this.hosted!;
     final agent = hosted.agent;
     final selected =
         state.agents.isOpen(hosted) && !state.agents.composing.value;
@@ -207,17 +186,7 @@ class _AgentRow extends StatelessWidget {
                           size: 7,
                           key: const Key('agent-unread'),
                         )
-                      : switch (label) {
-                          null => const SizedBox.shrink(),
-                          (final text, final color, next: true) => _NextRun(
-                            text,
-                            smallStyle(color),
-                          ),
-                          (final text, final color, next: _) => Text(
-                            text,
-                            style: smallStyle(color),
-                          ),
-                        },
+                      : label,
                 ),
                 menu,
               ],

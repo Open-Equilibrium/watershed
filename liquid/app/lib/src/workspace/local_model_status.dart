@@ -10,18 +10,23 @@ import 'confirm_danger.dart';
 import 'local_model.dart';
 import 'lookup.dart' show titled;
 
-typedef ModelAct = ({String label, VoidCallback run, bool main, bool goesOn});
+class const ModelAct(
+  final String label,
+  final FutureOr<void> Function() _run, {
+  final bool main = false,
+  final bool goesOn = false,
+}) {
+  void run() => unawaited(Future.value(_run()));
+}
 
-typedef ModelStatus = ({
-  String title,
-  String text,
-  bool warns,
-  double? bar,
-  List<ModelAct> acts,
-  String? line,
-});
-
-extension GoingOn on ModelStatus {
+class const ModelStatus(
+  final String title,
+  final String text,
+  final List<ModelAct> acts, {
+  final bool warns = false,
+  final double? bar,
+  final String? line,
+}) {
   ModelAct? get next => acts.where((act) => act.goesOn).firstOrNull;
 }
 
@@ -42,84 +47,63 @@ ModelStatus modelStatus(
   BridgeLocalModel model, {
   VoidCallback? onRemove,
 }) {
-  ModelAct act(
-    String label,
-    FutureOr<void> Function() run, {
-    bool main = false,
-    bool goesOn = false,
-  }) => (
-    label: label,
-    run: () => unawaited(Future.value(run())),
-    main: main,
-    goesOn: goesOn,
-  );
-  final cancel = act('Cancel', local.remove);
-  final again = act('Try again', local.load, goesOn: true);
-  final remove = [if (onRemove != null) act('Remove…', onRemove)];
-  ModelStatus at(
-    String title,
-    String text,
-    List<ModelAct> acts, {
-    bool warns = false,
-    double? bar,
-    String? line,
-  }) => (
-    title: title,
-    text: text,
-    warns: warns,
-    bar: bar,
-    acts: acts,
-    line: line,
-  );
+  final cancel = ModelAct('Cancel', local.remove);
+  final again = ModelAct('Try again', local.load, goesOn: true);
+  final remove = [if (onRemove != null) ModelAct('Remove…', onRemove)];
   final unfit = 'The local model cannot run on $thisComputer';
   final done = model.total == 0 ? 0.0 : model.loaded / model.total;
   if (local.keepsStopping && model.ready) {
-    return at(
+    return ModelStatus(
       'The model keeps stopping',
       'New rows stay empty until it works again. Nothing you entered is '
           'affected.',
-      [...remove, act('Try again', local.tryAgain, goesOn: true)],
+      [...remove, ModelAct('Try again', local.tryAgain, goesOn: true)],
       warns: true,
       line: 'The local model keeps stopping',
     );
   }
   return switch (model.stage) {
-    .missing => at(capitalized('on $thisComputer'), 'Not downloaded.', [
-      act(
-        'Download ${gigabytes(model.bytes)}',
-        local.load,
-        main: true,
-        goesOn: true,
-      ),
-    ], line: 'The local model is not downloaded'),
-    .loading => at(
+    .missing => ModelStatus(
+      capitalized('on $thisComputer'),
+      'Not downloaded.',
+      [
+        ModelAct(
+          'Download ${gigabytes(model.bytes)}',
+          local.load,
+          main: true,
+          goesOn: true,
+        ),
+      ],
+      line: 'The local model is not downloaded',
+    ),
+    .loading => ModelStatus(
       'Downloading',
       '${loadedOf(model)}${_left(model.secondsLeft)}',
-      [cancel, act('Pause', local.pause, goesOn: true)],
+      [cancel, ModelAct('Pause', local.pause, goesOn: true)],
       bar: done,
       line: 'Local model, ${loadedOf(model)}, then it starts',
     ),
-    .paused => at(
+    .paused => ModelStatus(
       'Paused',
       '${loadedOf(model)} are kept.',
-      [cancel, act('Resume', local.load, goesOn: true)],
+      [cancel, ModelAct('Resume', local.load, goesOn: true)],
       bar: done,
       line: 'Local model paused, ${loadedOf(model)}',
     ),
-    .checking => at(
+    .checking => ModelStatus(
       'Checking',
       'Liquid checks the file and tries the model once on $thisComputer.',
       [cancel],
       line: 'Checking the local model, then it starts',
     ),
-    .interrupted => at(
+    .interrupted => ModelStatus(
       'Download stopped',
       'The connection broke off. ${loadedOf(model)} are kept.',
       [cancel, again],
       warns: true,
       line: 'Download of the local model stopped',
     ),
-    .noSpace => at(
+    .noSpace => ModelStatus(
       'Not enough space',
       'It needs ${gigabytes(model.needs)}, and ${gigabytes(model.has)} are '
           'free on $thisComputer.',
@@ -129,30 +113,30 @@ ModelStatus modelStatus(
           'The local model needs ${gigabytes(model.needs)}, and '
           '${gigabytes(model.has)} are free',
     ),
-    .wrongFile => at(
+    .wrongFile => ModelStatus(
       'The file was not the right one',
       'It differs from the one Liquid expects. Liquid deleted it without '
           'opening it.',
-      [act('Download again', local.load, goesOn: true)],
+      [ModelAct('Download again', local.load, goesOn: true)],
       warns: true,
       line: 'The local model’s file was not the right one',
     ),
-    .removing => at(
+    .removing => ModelStatus(
       'Removing',
       'This frees ${gigabytes(model.bytes)}.',
       [],
       line: 'Removing the local model',
     ),
     .ready => switch (model.update) {
-      final update? => at(
+      final update? => ModelStatus(
         'Ready, update available',
         '${gigabytes(update)}. It may sort differently. Your Automations stay '
             'on.',
-        [...remove, act('Update', local.load)],
+        [...remove, ModelAct('Update', local.load)],
       ),
-      null => at('Ready', _pace(model.millisPerRow), remove),
+      null => ModelStatus('Ready', _pace(model.millisPerRow), remove),
     },
-    .tooLittleMemory => at(
+    .tooLittleMemory => ModelStatus(
       'Not possible on $thisComputer',
       'The local model needs ${memoryOf(model.needs)} of memory. '
           '${capitalized(thisComputer)} has ${memoryOf(model.has)}. '
@@ -160,7 +144,7 @@ ModelStatus modelStatus(
       const [],
       line: unfit,
     ),
-    .noGraphics => at(
+    .noGraphics => ModelStatus(
       'Not possible on $thisComputer',
       'It has no graphics chip the model can use. Each row would take 20 '
           'seconds or more. $_elsewhere',

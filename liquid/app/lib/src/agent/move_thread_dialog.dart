@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -52,8 +53,9 @@ class const _MoveThreadDialog({
   State<_MoveThreadDialog> createState() => _MoveThreadDialogState();
 }
 
-class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
-  final _search = TextEditingController();
+class _MoveThreadDialogState() extends State<_MoveThreadDialog> with OwnsText {
+  @override
+  final input = TextEditingController();
   List<HostProject>? _projects;
   String? _picked;
 
@@ -68,16 +70,10 @@ class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
   }
 
   @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final muted = compactStyle(ws.textMuted);
-    final needle = _search.text.trim().toLowerCase();
+    final needle = input.text.trim().toLowerCase();
     final projects = _projects;
     final shown = [
       for (final project in projects ?? const <HostProject>[])
@@ -148,7 +144,7 @@ class _MoveThreadDialogState() extends State<_MoveThreadDialog> {
         Text(widget.current, style: monoStyle(context)),
         TextField(
           key: const Key('move project search'),
-          controller: _search,
+          controller: input,
           onChanged: (_) => setState(() => _picked = null),
           decoration: const InputDecoration(
             hintText: 'Search projects',

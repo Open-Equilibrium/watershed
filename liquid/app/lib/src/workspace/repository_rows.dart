@@ -640,9 +640,11 @@ class RepositoryCache() {
       _lists.putIfAbsent(key, () => RepositoryList()..addListener(_restuck));
 
   Iterable<RepositoryRow> rowsOf(String source) => [
-    for (final entry in _lists.entries)
-      if (entry.key.startsWith('$source/')) ...entry.value.rows,
+    for (final entry in _under(source)) ...entry.value.rows,
   ];
+
+  Iterable<MapEntry<String, RepositoryList>> _under(String source) =>
+      _lists.entries.where((entry) => entry.key.startsWith('$source/'));
 
   bool stuck(String source) => _stuck.value.contains(source);
 
@@ -656,27 +658,19 @@ class RepositoryCache() {
   }
 
   Future<void> refresh(String source) => Future.wait([
-    for (final MapEntry(:key, value: list) in _lists.entries)
-      if (key.startsWith('$source/') && !list._watching) list.reread(),
+    for (final MapEntry(value: list) in _under(source))
+      if (!list._watching) list.reread(),
   ]);
 
   void forget(String source) {
-    final lists = [
-      for (final entry in _lists.entries)
-        if (entry.key.startsWith('$source/')) entry.value,
-    ];
-    for (final list in lists) {
-      list.forget();
+    for (final entry in _under(source).toList()) {
+      entry.value.forget();
     }
   }
 
   void drop(String source) {
-    final keys = [
-      for (final key in _lists.keys)
-        if (key.startsWith('$source/')) key,
-    ];
-    for (final key in keys) {
-      _lists.remove(key)?.dispose();
+    for (final entry in _under(source).toList()) {
+      _lists.remove(entry.key)?.dispose();
     }
     _restuck();
   }

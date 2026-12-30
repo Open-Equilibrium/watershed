@@ -51,7 +51,8 @@ Future<String?> _after(PageViews views) async {
   return focused != null && views.indexOf(focused) != null ? focused : last?.id;
 }
 
-class const _Item({
+class const CommandItem({
+  final String? id,
   required final String group,
   required final Object icon,
   required final String label,
@@ -60,15 +61,8 @@ class const _Item({
   final String? keys,
   required final Future<void> Function() run,
   final String? disabled,
-});
-
-typedef CommandAction = ({
-  Object icon,
-  String label,
-  String? keys,
-  String? disabled,
-  bool searched,
-  Future<void> Function() run,
+  final bool searched = false,
+  final bool always = false,
 });
 
 typedef CommandThread = ({
@@ -80,28 +74,9 @@ typedef CommandThread = ({
 
 List<CommandThread> _noThreads() => const [];
 
-List<CommandAction> _noActions() => const [];
+List<CommandItem> _noItems() => const [];
 
-typedef CommandOpen = ({
-  String? id,
-  Object icon,
-  String label,
-  String? detail,
-  bool always,
-  Future<void> Function() run,
-});
-
-List<CommandOpen> _noOpens() => const [];
-
-typedef CommandFind = ({
-  String group,
-  Object icon,
-  String label,
-  String? detail,
-  Future<void> Function() run,
-});
-
-List<CommandFind> _noFinds(String _) => const [];
+List<CommandItem> _noFinds(String _) => const [];
 
 typedef AskAgent = ({
   String name,
@@ -120,9 +95,9 @@ class const CommandCenter({
   required final VoidCallback onAutomations,
   final List<AskAgent> agents = const [],
   final List<CommandThread> Function() threads = _noThreads,
-  final List<CommandAction> Function() actions = _noActions,
-  final List<CommandOpen> Function() opens = _noOpens,
-  final List<CommandFind> Function(String typed) finds = _noFinds,
+  final List<CommandItem> Function() actions = _noItems,
+  final List<CommandItem> Function() opens = _noItems,
+  final List<CommandItem> Function(String typed) finds = _noFinds,
   final RepositoryReads? reads,
 }) extends StatefulWidget {
   @override
@@ -318,27 +293,19 @@ class _CommandCenterState() extends State<CommandCenter> {
     _ => null,
   };
 
-  List<_Item> _actions(String filter) {
+  List<CommandItem> _actions(String filter) {
     final views = _storedPage;
     return [
       for (final action in widget.actions())
-        if (!action.searched || filter.isNotEmpty)
-          _Item(
-            group: 'Do',
-            icon: action.icon,
-            label: action.label,
-            keys: action.keys,
-            run: action.run,
-            disabled: action.disabled,
-          ),
+        if (!action.searched || filter.isNotEmpty) action,
       if (views != null)
-        _Item(
+        CommandItem(
           group: 'This Page',
           icon: LucideIcons.layoutGrid,
           label: 'Arrange',
           run: () async => views.startArranging(),
         ),
-      _Item(
+      CommandItem(
         group: 'Workspace',
         icon: LucideIcons.filePlus,
         label: 'New Page',
@@ -347,7 +314,7 @@ class _CommandCenterState() extends State<CommandCenter> {
         run: () async => widget.onNewPage(),
       ),
       if (views != null && _state.rowPages[views.page] == null)
-        _Item(
+        CommandItem(
           group: 'This Page',
           icon: LucideIcons.copy,
           label: 'Duplicate Page',
@@ -355,7 +322,7 @@ class _CommandCenterState() extends State<CommandCenter> {
         ),
       if (views != null &&
           _state.templates.holdingPage(views.page) != views.page)
-        _Item(
+        CommandItem(
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
@@ -363,7 +330,7 @@ class _CommandCenterState() extends State<CommandCenter> {
         ),
       if (_sourceArea case final area?)
         for (final template in _state.templates.listed)
-          _Item(
+          CommandItem(
             group: 'Workspace',
             icon: LucideIcons.layoutGrid,
             label: 'New Page from “${titled(template.title)}”',
@@ -371,14 +338,14 @@ class _CommandCenterState() extends State<CommandCenter> {
             run: () => _state.templates.make(area, template),
           ),
       if (views != null)
-        _Item(
+        CommandItem(
           group: 'This Page',
           icon: LucideIcons.fileText,
           label: 'Export as Markdown…',
           run: () => exportMarkdown(context, _state, views.page),
         ),
       if (_sourceArea case final area?) ...[
-        _Item(
+        CommandItem(
           group: 'Workspace',
           icon: LucideIcons.folderOpen,
           label: 'Add Source…',
@@ -386,7 +353,7 @@ class _CommandCenterState() extends State<CommandCenter> {
           run: () => _state.pickSource(area),
         ),
         if (widget.sessions case final sessions?)
-          _Item(
+          CommandItem(
             group: 'Workspace',
             icon: LucideIcons.folderGit,
             label: 'Add GitHub repository…',
@@ -398,7 +365,7 @@ class _CommandCenterState() extends State<CommandCenter> {
               area: area,
             ),
           ),
-        _Item(
+        CommandItem(
           group: 'Workspace',
           icon: LucideIcons.upload,
           label: 'Import…',
@@ -407,27 +374,27 @@ class _CommandCenterState() extends State<CommandCenter> {
               pickImport(Navigator.of(context).context, _state, area: area),
         ),
       ],
-      _Item(
+      CommandItem(
         group: 'Workspace',
         icon: LucideIcons.clock,
         label: 'History',
         run: () async =>
             _state.history.value = (block: null, name: '', page: null),
       ),
-      _Item(
+      CommandItem(
         group: 'Workspace',
         icon: LucideIcons.zap,
         label: 'Automations',
         run: () async => widget.onAutomations(),
       ),
       if (views != null)
-        _Item(
+        CommandItem(
           group: 'This Page',
           icon: LucideIcons.clock,
           label: 'Page history',
           run: () async => _state.pageHistory.value = views.page,
         ),
-      _Item(
+      CommandItem(
         group: 'Workspace',
         icon: LucideIcons.settings,
         label: 'Settings',
@@ -437,7 +404,7 @@ class _CommandCenterState() extends State<CommandCenter> {
     ].where((item) => item.label.toLowerCase().contains(filter)).toList();
   }
 
-  List<_Item> _asks(String typed) {
+  List<CommandItem> _asks(String typed) {
     final page = _storedPage?.page;
     final title = page == null
         ? null
@@ -456,14 +423,19 @@ class _CommandCenterState() extends State<CommandCenter> {
         : [for (final agent in widget.agents) _ask(agent, typed, page, title)];
   }
 
-  _Item _ask(AskAgent agent, String question, String? page, String? title) {
+  CommandItem _ask(
+    AskAgent agent,
+    String question,
+    String? page,
+    String? title,
+  ) {
     final link = page == null ? '' : '[$title]($pageLink$page) ';
     final detail = [
       if (agent.slug case final slug? when slug != agent.name) slug,
       if (question.isNotEmpty) '“$question”',
       if (title != null) 'about $title',
     ].join(' · ');
-    return _Item(
+    return CommandItem(
       group: 'Ask',
       icon: agent.icon,
       label: 'Ask ${agent.name}',
@@ -550,10 +522,10 @@ class _CommandCenterState() extends State<CommandCenter> {
     }
   }
 
-  List<_Item> _threads(String needle) => [
+  List<CommandItem> _threads(String needle) => [
     for (final thread in widget.threads())
       if (thread.title.toLowerCase().contains(needle))
-        _Item(
+        CommandItem(
           group: 'Threads',
           icon: LucideIcons.messagesSquare,
           label: thread.title,
@@ -562,7 +534,7 @@ class _CommandCenterState() extends State<CommandCenter> {
         ),
   ];
 
-  List<_Item> _inMessages(String needle) {
+  List<CommandItem> _inMessages(String needle) {
     final threads = {
       for (final thread in widget.threads())
         if (!thread.title.toLowerCase().contains(needle)) thread.listed: thread,
@@ -570,7 +542,7 @@ class _CommandCenterState() extends State<CommandCenter> {
     return [
       for (final found
           in _messages?.among(threads.keys) ?? const <MessageMatch>[])
-        _Item(
+        CommandItem(
           group: 'In messages',
           icon: LucideIcons.messagesSquare,
           label: found.listed.thread.title,
@@ -583,13 +555,13 @@ class _CommandCenterState() extends State<CommandCenter> {
     ];
   }
 
-  List<_Item> _mentions(String needle) => [
+  List<CommandItem> _mentions(String needle) => [
     for (final agent in widget.agents)
       if ([
         agent.name,
         ?agent.slug,
       ].any((name) => name.toLowerCase().contains(needle)))
-        _Item(
+        CommandItem(
           group: 'Agents',
           icon: agent.icon,
           label: agent.name,
@@ -599,21 +571,15 @@ class _CommandCenterState() extends State<CommandCenter> {
     ..._threads(needle),
   ];
 
-  List<_Item> _opens(String? needle) => [
+  List<CommandItem> _opens(String? needle) => [
     for (final open in widget.opens())
       if (needle == null
           ? open.always
           : open.label.toLowerCase().contains(needle))
-        _Item(
-          group: 'Open',
-          icon: open.icon,
-          label: open.label,
-          detail: open.detail,
-          run: open.run,
-        ),
+        open,
   ];
 
-  List<_Item> _items() {
+  List<CommandItem> _items() {
     final typed = _text.text;
     if (typed.startsWith('@')) {
       return _mentions(typed.substring(1).trim().toLowerCase());
@@ -641,7 +607,7 @@ class _CommandCenterState() extends State<CommandCenter> {
           );
       return [
         for (final command in commands)
-          _Item(
+          CommandItem(
             group: 'Add to $title, below the selection',
             icon: command.icon,
             label: command.label,
@@ -656,20 +622,12 @@ class _CommandCenterState() extends State<CommandCenter> {
       final opened = {for (final open in widget.opens()) ?open.id};
       final finds = widget.finds(typed);
       return [
-        for (final find in finds)
-          _Item(
-            group: find.group,
-            icon: find.icon,
-            label: find.label,
-            detail: find.detail,
-            keys: null,
-            run: find.run,
-          ),
+        ...finds,
         if (finds.isNotEmpty) ..._asks(typed.trim()).take(1),
         ..._opens(needle),
         for (final found
             in _found.$1 == typed ? _found.$2 : const <RepositoryFind>[])
-          _Item(
+          CommandItem(
             group: found.source.name,
             icon: found.row is PullRequestRow
                 ? LucideIcons.gitPullRequest
@@ -692,14 +650,14 @@ class _CommandCenterState() extends State<CommandCenter> {
         for (final hit in _hits.$1 == typed ? _hits.$2 : const <BridgeHit>[])
           if (!(hit.found == .page && opened.contains(hit.id)))
             switch (hit.found) {
-              .page => _Item(
+              .page => CommandItem(
                 group: 'Pages',
                 icon: _state.iconOf(hit.id),
                 label: titled(hit.text),
                 detail: _nameOf(_state.areaOfPage(hit.id)),
                 run: () => _openPage(hit.id),
               ),
-              .table => _Item(
+              .table => CommandItem(
                 group: 'Tables',
                 icon: switch (tables[hit.id]?.icon) {
                   final icon? when icon.isNotEmpty => icon,
@@ -711,7 +669,7 @@ class _CommandCenterState() extends State<CommandCenter> {
                   if (tables.containsKey(hit.id)) _state.openTable(hit.id);
                 },
               ),
-              .source => _Item(
+              .source => CommandItem(
                 group: 'Sources',
                 icon: sourceIcon(
                   hit.text,
@@ -729,14 +687,14 @@ class _CommandCenterState() extends State<CommandCenter> {
                   }
                 },
               ),
-              .text when hit.rowPage != null => _Item(
+              .text when hit.rowPage != null => CommandItem(
                 group: 'Text',
                 icon: LucideIcons.fileText,
                 label: titled(hit.rowPage!.title),
                 detail: '${_inTable(hit.rowPage!)} · “${hit.text}”',
                 run: () => _openHit(hit),
               ),
-              .text => _Item(
+              .text => CommandItem(
                 group: 'Text',
                 icon: LucideIcons.text,
                 label: hit.text,
@@ -746,7 +704,7 @@ class _CommandCenterState() extends State<CommandCenter> {
               .row
                   when hit.shownId != null && hit.rowPage != null ||
                       (hit.rowPage?.written ?? false) =>
-                _Item(
+                CommandItem(
                   group: 'Rows',
                   icon: LucideIcons.fileText,
                   lead: hit.shownId,
@@ -754,7 +712,7 @@ class _CommandCenterState() extends State<CommandCenter> {
                   detail: _inTable(hit.rowPage!),
                   run: () async => _state.openRowPage(hit.rowPage!),
                 ),
-              .row => _Item(
+              .row => CommandItem(
                 group: 'Rows',
                 icon: LucideIcons.table,
                 label: hit.text,
@@ -766,7 +724,7 @@ class _CommandCenterState() extends State<CommandCenter> {
                   }
                 },
               ),
-              .comment => _Item(
+              .comment => CommandItem(
                 group: 'Text',
                 icon: LucideIcons.messageCircle,
                 label:
@@ -774,7 +732,7 @@ class _CommandCenterState() extends State<CommandCenter> {
                 detail: '${_authorOf(hit)} · “${hit.text}”',
                 run: () => _openHit(hit),
               ),
-              .media => _Item(
+              .media => CommandItem(
                 group: 'Media',
                 icon: LucideIcons.image,
                 label: hit.text,
@@ -791,7 +749,7 @@ class _CommandCenterState() extends State<CommandCenter> {
           in _state.recent.value
               .where((page) => _state.areaOfPage(page) != null)
               .take(3))
-        _Item(
+        CommandItem(
           group: 'Recent',
           icon: _state.rowPages[page] == null
               ? _state.iconOf(page)
@@ -810,23 +768,25 @@ class _CommandCenterState() extends State<CommandCenter> {
 
   void _close() => widget.onClose();
 
-  Future<void> _run(_Item item) async {
+  Future<void> _run(CommandItem item) async {
     if (item.disabled != null) return;
     _taken = true;
     _close();
     await item.run();
   }
 
-  Picker _picker(List<_Item> items, {Map<int, MenuEntry> before = const {}}) =>
-      Picker(
-        count: items.length,
-        chosen: _chosen,
-        onChoose: (index) => setState(() => _chosen = index),
-        onTake: (index) => unawaited(_run(items[index])),
-        before: before,
-        field: _text,
-        onEscape: _close,
-      );
+  Picker _picker(
+    List<CommandItem> items, {
+    Map<int, MenuEntry> before = const {},
+  }) => Picker(
+    count: items.length,
+    chosen: _chosen,
+    onChoose: (index) => setState(() => _chosen = index),
+    onTake: (index) => unawaited(_run(items[index])),
+    before: before,
+    field: _text,
+    onEscape: _close,
+  );
 
   Widget _icon(Object icon, Color color) => switch (icon) {
     final IconData icon => Icon(icon, size: WsMetrics.iconMd, color: color),

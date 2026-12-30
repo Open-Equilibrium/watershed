@@ -130,18 +130,10 @@ class _SessionCardState() extends State<SessionCard> {
     final repository = git.gitThread;
     final listed = state.thread.listed;
     final host = state.thread.hostName.value;
-    final hasWorkspace =
-        shown.shows(.workspace) &&
-        state.thread.session != null &&
-        host != null &&
-        host.isNotEmpty;
     final hasBranch =
         shown.shows(.branch) &&
         (repository || (problem != null && listed?.thread.branch != null));
     final hasPull = shown.shows(.branch) && repository;
-    final hasGit =
-        shown.shows(.gitActions) && (repository || git.running.value != null);
-    final hasChanges = shown.shows(.changes) && repository;
     final servers = shown.shows(.servers)
         ? state.thread.servers.value
         : const <LocalServer>[];
@@ -157,16 +149,8 @@ class _SessionCardState() extends State<SessionCard> {
         : const <BridgeAutomation>[];
     final agent = state.agents.composing.value ? null : state.agents.open.value;
     final arrived = showAutomations ? state.thread.arrived.value.length : 0;
-    final instructions = state.thread.tools.instructions.isNotEmpty;
+    final instructions = state.thread.tools.instructions;
     final lineage = state.thread.lineage.value;
-    final hasLineage =
-        shown.shows(.lineage) && lineage != null && showsLineage(lineage);
-    final hasSideChats =
-        shown.shows(.sideChats) && lineage != null && showsSideChats(lineage);
-    final hasStatistics = shown.shows(.statistics);
-    final hasOpenIn = shown.shows(.openIn) && state.thread.session != null;
-    final hasMachineLoad =
-        shown.shows(.machineLoad) && state.thread.session != null;
     final limits = shown.shows(.usage) ? state.thread.limits.value : null;
     final model = state.thread.model.value;
     final limitRows = shown.shows(.usage)
@@ -178,72 +162,19 @@ class _SessionCardState() extends State<SessionCard> {
             now: state.clock().millisecondsSinceEpoch,
           )
         : const <CardLimit>[];
-    final hasUsage = limitRows.isNotEmpty || limits?.notice != null;
     final window = shown.shows(.context)
         ? state.thread.contextWindow.value
         : null;
-    final signature = [
-      hasWorkspace,
-      hasBranch,
-      hasPull,
-      hasGit,
-      hasChanges,
-      repositories.length,
-      scripts.length,
-      servers.length,
-      showAutomations,
-      automations.length,
-      arrived,
-      agent != null,
-      agent?.restricted,
-      state.thread.tools.instructions.length,
-      hasLineage,
-      hasSideChats,
-      hasStatistics,
-      hasUsage,
-      hasOpenIn,
-      hasMachineLoad,
-      window != null,
-    ].join(' ');
-    final measured = _measuredFor == signature
-        ? _heights
-        : const <CardDensity, double>{};
-    final density = resolveCardDensity(
-      maxHeight,
-      full: measured[CardDensity.full] ?? 0,
-      compact: measured[CardDensity.compact] ?? 0,
-    );
-    _measure(density, signature);
-    final full = density == .full;
-    final showGit = hasGit && (full || git.running.value != null);
-    final anyRow =
-        hasWorkspace ||
-        hasOpenIn ||
-        hasBranch ||
-        hasPull ||
-        hasGit ||
-        hasChanges ||
-        repositories.isNotEmpty ||
-        scripts.isNotEmpty ||
-        servers.isNotEmpty ||
-        automations.isNotEmpty ||
-        arrived > 0 ||
-        agent != null ||
-        instructions ||
-        hasLineage ||
-        hasSideChats ||
-        hasStatistics ||
-        hasUsage ||
-        hasMachineLoad ||
-        window != null;
-
     final builders = <String, Widget Function(bool divided)>{
-      if (full && host != null && hasWorkspace)
+      if (shown.shows(.workspace) &&
+          state.thread.session != null &&
+          host != null &&
+          host.isNotEmpty)
         'workspace': (divided) => CardSection(
           divided: divided,
           children: [EnvironmentRow(state: state, host: host)],
         ),
-      if (full && hasOpenIn)
+      if (shown.shows(.openIn) && state.thread.session != null)
         'openIn': (divided) => CardSection(
           divided: divided,
           children: [
@@ -254,7 +185,7 @@ class _SessionCardState() extends State<SessionCard> {
             ),
           ],
         ),
-      if (full && scripts.isNotEmpty)
+      if (scripts.isNotEmpty)
         'scripts': (divided) => ProjectScriptsSection(
           scripts: scripts,
           divided: divided,
@@ -269,20 +200,20 @@ class _SessionCardState() extends State<SessionCard> {
               PullRequestRows(state: state, onOpen: widget.onPullRequest),
           ],
         ),
-      if (showGit)
+      if (shown.shows(.gitActions) && (repository || git.running.value != null))
         'gitActions': (divided) => CardSection(
           divided: divided,
           children: [GitActionsControl(state: state)],
         ),
-      if (full && repositories.isNotEmpty)
+      if (repositories.isNotEmpty)
         'repositories': (divided) =>
             RepositoriesSection(repositories: repositories, divided: divided),
-      if (hasChanges)
+      if (shown.shows(.changes) && repository)
         'changes': (divided) => CardSection(
           divided: divided,
           children: [ChangesRow(state: state, onOpen: widget.onChanges)],
         ),
-      if (full && servers.isNotEmpty)
+      if (servers.isNotEmpty)
         'servers': (divided) =>
             ServersSection(state: state, servers: servers, divided: divided),
       if (agent != null)
@@ -293,14 +224,13 @@ class _SessionCardState() extends State<SessionCard> {
           hosted: agent,
           divided: divided,
         )
-      else if (full && instructions)
+      else if (instructions.isNotEmpty)
         'agent': (divided) => InstructionList(
           thread: state.thread,
           divided: divided,
           openerOf: widget.sourceOpener,
         ),
-      if (full &&
-          showAutomations &&
+      if (showAutomations &&
           (automations.isNotEmpty || arrived > 0 || agent != null))
         'automations': (divided) => AutomationsSection(
           state: state,
@@ -311,20 +241,20 @@ class _SessionCardState() extends State<SessionCard> {
               ? null
               : () => unawaited(showAddRoutine(context, state.agents, agent)),
         ),
-      if (full && lineage != null && hasLineage)
+      if (shown.shows(.lineage) && lineage != null && showsLineage(lineage))
         'lineage': (divided) =>
             LineageSection(state: state, lineage: lineage, divided: divided),
-      if (full && lineage != null && hasSideChats)
+      if (shown.shows(.sideChats) && lineage != null && showsSideChats(lineage))
         'sideChats': (divided) =>
             SideChatsSection(state: state, lineage: lineage, divided: divided),
-      if (hasStatistics)
+      if (shown.shows(.statistics))
         'figures': (divided) => CardSection(
           divided: divided,
           children: [
             ThreadStatisticsRow(statistics: state.thread.statistics.value),
           ],
         ),
-      if (hasUsage)
+      if (limitRows.isNotEmpty || limits?.notice != null)
         'usage': (divided) => UsageSection(
           state: state,
           limits: limits,
@@ -336,13 +266,46 @@ class _SessionCardState() extends State<SessionCard> {
           divided: divided,
           children: [ContextRow(window: window)],
         ),
-      if (full && hasMachineLoad)
+      if (shown.shows(.machineLoad) && state.thread.session != null)
         'machineLoad': (divided) =>
             MachineLoadSection(state: state, divided: divided),
     };
+    final signature = [
+      ...builders.keys,
+      hasPull,
+      repositories.length,
+      scripts.length,
+      servers.length,
+      showAutomations,
+      automations.length,
+      arrived,
+      agent != null,
+      agent?.restricted,
+      instructions.length,
+    ].join(' ');
+    final measured = _measuredFor == signature
+        ? _heights
+        : const <CardDensity, double>{};
+    final density = resolveCardDensity(
+      maxHeight,
+      full: measured[CardDensity.full] ?? 0,
+      compact: measured[CardDensity.compact] ?? 0,
+    );
+    _measure(density, signature);
+    final essential = {
+      'branch',
+      if (git.running.value != null) 'gitActions',
+      'changes',
+      if (agent != null) 'agent',
+      'figures',
+      'usage',
+      'context',
+    };
     final visible = [
       for (final id in resolveCardOrder(widget.settings.value.order))
-        if (builders.containsKey(id)) id,
+        if (builders.containsKey(id) &&
+            (density == .full || essential.contains(id)))
+          id,
     ];
     final blocks = <Widget>[
       for (final (index, id) in visible.indexed)
@@ -353,7 +316,7 @@ class _SessionCardState() extends State<SessionCard> {
           onStep: _step,
           child: builders[id]!(index > 0),
         ),
-      if (!anyRow)
+      if (builders.isEmpty)
         CardSection(
           children: [
             MenuButton<bool>(
@@ -426,8 +389,9 @@ class _SessionCardState() extends State<SessionCard> {
     _saveOrder(order);
   }
 
-  void _saveOrder(List<String> order) =>
-      unawaited(widget.settings.change(widget.settings.value.withOrder(order)));
+  void _saveOrder(List<String> order) => unawaited(
+    widget.settings.change(widget.settings.value.copyWith(order: order)),
+  );
 
   Future<void> _openMenu(Offset at) => showContextMenu<bool>(
     context,

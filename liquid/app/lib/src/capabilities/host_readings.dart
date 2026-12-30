@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../agent_hosts/agent_hosts.dart';
+import '../agent_hosts/host_capabilities.dart';
 import 'sync.dart';
 
 typedef _Read<T> = ({DateTime at, DateTime? applied, T? value});
@@ -26,10 +26,11 @@ abstract class HostReadings<T extends Object>(
   bool _disposed = false;
 
   @protected
-  AgentHostLinks get links => sync.hosts.links;
+  HostCapabilities hostAt(String? address) =>
+      sync.hosts.links.host(address, sync.hosts.links.environmentOf(address));
 
   @protected
-  Future<T> read(String? address, String? environment);
+  Future<T> read(HostCapabilities host);
 
   Iterable<T> get held =>
       sync.followers.map((address) => _reads[address]?.value).nonNulls;
@@ -69,7 +70,7 @@ abstract class HostReadings<T extends Object>(
     final applied = sync.appliedOn(address);
     T? value = _reads[address]?.value;
     try {
-      value = await read(address, links.environmentOf(address));
+      value = await read(hostAt(address));
     } on Object catch (error) {
       debugPrint('Liquid could not read the $_what on a host: $error');
     }

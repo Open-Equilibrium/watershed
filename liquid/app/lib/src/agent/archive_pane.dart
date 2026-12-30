@@ -92,16 +92,14 @@ class _ArchivedThreadsPaneState() extends State<ArchivedThreadsPane> {
             crossAxisAlignment: .start,
             children: [
               Text(listed.thread.title, maxLines: 1, overflow: .ellipsis),
-              Text(
+              OneLine(
                 [
                   _state.hostNameOf(listed.address),
                   if (!_state.isNoProject(listed)) projectName(listed.root),
                   if (listed.thread.updatedMs case final updated?)
                     'Updated ${formatAgo(updated, .now())}',
                 ].join(' · '),
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: smallStyle(context.ws.textMuted),
+                smallStyle(context.ws.textMuted),
               ),
             ],
           ),

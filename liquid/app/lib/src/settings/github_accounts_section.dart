@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../choice_rows.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -93,21 +94,21 @@ abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
   Widget _picker(
     GitHubAccountHost host,
     String title,
-    String shown,
-    List<(String?, String, bool)> choices,
-    ValueChanged<String?> onChosen,
-  ) => SettingMenu(
+    String? chosen,
+    ValueChanged<String?> onChosen, {
+    String? standard,
+  }) => SettingMenu(
     title: title,
-    shown: shown,
+    shown: chosen == null ? standard! : _named(host, chosen),
     disabledReason: _blocked(host),
-    entries: (choose) => [
-      for (final (account, name, checked) in choices)
-        MenuRow(
-          label: name,
-          checked: checked,
-          onTap: () => choose(() => onChosen(account)),
-        ),
-    ],
+    entries: (choose) => choiceRows<String?>(
+      [
+        if (standard != null) (null, standard),
+        for (final login in host.logins) (login, _named(host, login)),
+      ],
+      chosen,
+      (account) => choose(() => onChosen(account)),
+    ),
   );
 }
 
@@ -188,15 +189,11 @@ class _GitHubAccountsSectionState()
             _picker(
               host,
               'GitHub account for ${host.host}',
-              stale || chosen == null ? active : _named(host, chosen),
-              [
-                (null, active, stale || chosen == null),
-                for (final login in host.logins)
-                  (login, _named(host, login), !stale && login == chosen),
-              ],
+              stale ? null : chosen,
               (login) => _save(
                 (backend) => backend.setGithubDefaultAccount(host.host, login),
               ),
+              standard: active,
             ),
           ),
         if (stale)
@@ -329,11 +326,7 @@ class _GitHubAccountsSectionState()
         _picker(
           host,
           'GitHub account for $name on ${host.host}',
-          _named(host, account),
-          [
-            for (final login in host.logins)
-              (login, _named(host, login), login == account),
-          ],
+          account,
           (login) => _saveRule(host, kind, name, login),
         ),
         LiquidIconButton(
@@ -423,13 +416,9 @@ class _ProjectAccountsState() extends _AccountsState<ProjectAccounts> {
           _picker(
             host,
             'GitHub account for $repository',
-            chosen == null ? standard : _named(host, chosen),
-            [
-              (null, standard, chosen == null),
-              for (final login in host.logins)
-                (login, _named(host, login), login == chosen),
-            ],
+            chosen,
             (login) => _choose(host, project, login),
+            standard: standard,
           ),
         ],
       ),

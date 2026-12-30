@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'confirm_danger.dart';
-import 'explorer.dart' show untitled;
 import '../agent/bounded_picture.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -402,17 +401,7 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
           const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: _inside.isEmpty
-                ? TextField(
-                    key: const Key('source name'),
-                    controller: name.controller,
-                    focusNode: nameFocus,
-                    onSubmitted: (_) => nameFocus.unfocus(),
-                    style: Theme.of(context).textTheme.displaySmall,
-                    decoration: .collapsed(
-                      hintText: untitled,
-                      hintStyle: TextStyle(color: ws.textFaint),
-                    ),
-                  )
+                ? nameField('source name')
                 : Text(title, style: Theme.of(context).textTheme.displaySmall),
           ),
         ],
@@ -421,106 +410,65 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
       Text(info, key: const Key('source caption'), style: caption),
       const SizedBox(height: WsMetrics.space4),
     ];
-    if (reading) {
-      return _column(children);
-    }
-    if (missing) {
-      children.add(_missing(context, entry));
-      return _column(children);
-    }
+    if (reading) return _column(children);
+    if (missing) return _column([...children, _missing(context, entry)]);
     if (folder != null) {
-      children
-        ..add(
-          Expanded(
-            child: SourceListing(
-              entries: folder.entries,
-              inside: _inside,
-              onOpen: _open,
-            ),
+      children.addAll([
+        Expanded(
+          child: SourceListing(
+            entries: folder.entries,
+            inside: _inside,
+            onOpen: _open,
           ),
-        )
-        ..add(const SizedBox(height: WsMetrics.space3))
-        ..add(
-          Text('Liquid reads this folder and never writes it.', style: caption),
-        );
+        ),
+        const SizedBox(height: WsMetrics.space3),
+        Text('Liquid reads this folder and never writes it.', style: caption),
+      ]);
       return _column(children, fill: true);
     }
     final shown = file!;
     void launch() => unawaited(_launch(shown.path));
-    switch (shown.read) {
-      case .tooLarge:
-        children.add(
-          SourceCard(
-            text: 'Liquid reads at most 50 MiB of a file.',
-            path: shown.path,
-            onOpen: launch,
-          ),
-        );
-        return _column(children);
-      case .unreadable:
-        children.add(
-          SourceCard(
-            text: 'Liquid can’t read this file as text.',
-            path: shown.path,
-            onOpen: launch,
-          ),
-        );
-        return _column(children);
-      case .missing || .read:
-        break;
+    Widget card(String text) =>
+        SourceCard(text: text, path: shown.path, onOpen: launch);
+    final body = switch ((shown.read, shown.shown)) {
+      (.tooLarge, _) => card('Liquid reads at most 50 MiB of a file.'),
+      (.unreadable, _) => card('Liquid can’t read this file as text.'),
+      (_, .table) => null,
+      (_, .text) => Container(
+        key: const Key('source text'),
+        padding: const .all(WsMetrics.space4),
+        decoration: roundedBox(null, border: ws.border),
+        child: kindOf(shown.path) == 'Markdown'
+            ? MarkdownView(text: shown.text ?? '')
+            : SelectableText(shown.text ?? ''),
+      ),
+      (_, .image) => Image(
+        image: BoundedPicture(shown.bytes!),
+        key: const Key('source image'),
+        errorBuilder: unshownPicture,
+      ),
+      (_, .pdf) => Expanded(
+        child: SourcePdf(
+          key: ValueKey((shown.path, _generation)),
+          bytes: shown.bytes!,
+          path: shown.path,
+          onOpen: launch,
+        ),
+      ),
+      (_, .other) => card('Liquid shows no preview for this kind of file.'),
+    };
+    if (body == null) {
+      return SourceTable(
+        state: _state,
+        file: shown,
+        head: children,
+        users: _users,
+        root: _inside.isEmpty,
+        onPage: (page) => unawaited(_useInBlock(page)),
+        onOpenPage: _openPage,
+      );
     }
-    switch (shown.shown) {
-      case .table:
-        return SourceTable(
-          state: _state,
-          file: shown,
-          head: children,
-          users: _users,
-          root: _inside.isEmpty,
-          onPage: (page) => unawaited(_useInBlock(page)),
-          onOpenPage: _openPage,
-        );
-      case .text:
-        children.add(
-          Container(
-            key: const Key('source text'),
-            padding: const .all(WsMetrics.space4),
-            decoration: roundedBox(null, border: ws.border),
-            child: kindOf(shown.path) == 'Markdown'
-                ? MarkdownView(text: shown.text ?? '')
-                : SelectableText(shown.text ?? ''),
-          ),
-        );
-      case .image:
-        children.add(
-          Image(
-            image: BoundedPicture(shown.bytes!),
-            key: const Key('source image'),
-            errorBuilder: unshownPicture,
-          ),
-        );
-      case .pdf:
-        children.add(
-          Expanded(
-            child: SourcePdf(
-              key: ValueKey((shown.path, _generation)),
-              bytes: shown.bytes!,
-              path: shown.path,
-              onOpen: launch,
-            ),
-          ),
-        );
-        return _column(children, fill: true);
-      case .other:
-        children.add(
-          SourceCard(
-            text: 'Liquid shows no preview for this kind of file.',
-            path: shown.path,
-            onOpen: launch,
-          ),
-        );
-    }
-    return _column(children);
+    return _column([...children, body], fill: body is Expanded);
   }
 
   String _counted(List<BridgeFileEntry> entries) {

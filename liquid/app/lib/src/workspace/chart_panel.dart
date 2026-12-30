@@ -6,6 +6,7 @@ import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/api/source.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -80,6 +81,19 @@ class const ChartPanel({
     final table = setup.table != null;
     final file = setup.source != null;
     final along = alongOf(setup, fields);
+    final (icon, kind) = table
+        ? (LucideIcons.table, 'Table')
+        : file
+        ? (LucideIcons.fileSpreadsheet, 'Source')
+        : (LucideIcons.calculator, 'Calculation');
+    Widget use(IconData icon, String name, String detail) => Row(
+      children: [
+        Icon(icon, size: 14, color: ws.textFaint),
+        const SizedBox(width: WsMetrics.space3),
+        Expanded(child: Text(name, overflow: .ellipsis)),
+        Text(detail, style: caption),
+      ],
+    );
     return FloatingPanel(
       key: const Key('chart panel'),
       width: chartPanelWidth,
@@ -196,29 +210,7 @@ class const ChartPanel({
                   height: 32,
                   padding: const .symmetric(horizontal: WsMetrics.space3),
                   decoration: roundedBox(ws.subtle),
-                  child: Row(
-                    children: [
-                      Icon(
-                        table
-                            ? LucideIcons.table
-                            : file
-                            ? LucideIcons.fileSpreadsheet
-                            : LucideIcons.calculator,
-                        size: 14,
-                        color: ws.textFaint,
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Expanded(child: Text(source, overflow: .ellipsis)),
-                      Text(
-                        table
-                            ? 'Table'
-                            : file
-                            ? 'Source'
-                            : 'Calculation',
-                        style: caption,
-                      ),
-                    ],
-                  ),
+                  child: use(icon, source, kind),
                 ),
                 null => Text('No uses yet', style: caption),
               },
@@ -231,17 +223,10 @@ class const ChartPanel({
               for (final user in usedBy)
                 SizedBox(
                   height: 32,
-                  child: Row(
-                    children: [
-                      Icon(
-                        user.table ? LucideIcons.table : LucideIcons.calculator,
-                        size: 14,
-                        color: ws.textFaint,
-                      ),
-                      const SizedBox(width: WsMetrics.space3),
-                      Expanded(child: Text(user.name, overflow: .ellipsis)),
-                      Text(user.detail, style: caption),
-                    ],
+                  child: use(
+                    user.table ? LucideIcons.table : LucideIcons.calculator,
+                    user.name,
+                    user.detail,
                   ),
                 ),
               Text(
@@ -407,20 +392,15 @@ class const _EdgeMenu({
   State<_EdgeMenu> createState() => _EdgeMenuState();
 }
 
-class _EdgeMenuState() extends State<_EdgeMenu> {
-  late final _typed = TextEditingController(
+class _EdgeMenuState() extends State<_EdgeMenu> with OwnsText {
+  @override
+  late final input = TextEditingController(
     text: switch (DateTime.tryParse(widget.edge?.day ?? '')) {
       final day? => shownDays(widget.locale).format(day),
       null => '',
     },
   );
   var _picking = false;
-
-  @override
-  void dispose() {
-    _typed.dispose();
-    super.dispose();
-  }
 
   void _choose(BridgeChartEdge? edge) {
     widget.onClose();
@@ -435,10 +415,10 @@ class _EdgeMenuState() extends State<_EdgeMenu> {
     final edge = widget.edge;
     if (_picking) {
       return DatePicker(
-        text: _typed,
+        text: input,
         locale: widget.locale,
         onDay: _chooseDay,
-        onEnter: () => switch (parseDay(_typed.text, widget.locale)) {
+        onEnter: () => switch (parseDay(input.text, widget.locale)) {
           final day? => _chooseDay(day),
           null => widget.onClose(),
         },

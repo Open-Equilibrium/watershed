@@ -29,8 +29,11 @@ class OwedRead(final Future<bool> Function() _read, {var bool _owed = false}) {
   }
 }
 
-class WatchedValue<T>(super.value, {final VoidCallback? onWatched})
-    extends ValueNotifier<T> {
+class WatchedValue<T>(
+  super.value, {
+  final VoidCallback? onWatched,
+  final VoidCallback? onUnwatched,
+}) extends ValueNotifier<T> {
   bool get watched => hasListeners;
 
   @override
@@ -38,5 +41,11 @@ class WatchedValue<T>(super.value, {final VoidCallback? onWatched})
     final first = !hasListeners;
     super.addListener(listener);
     if (first) onWatched?.call();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!hasListeners) onUnwatched?.call();
   }
 }

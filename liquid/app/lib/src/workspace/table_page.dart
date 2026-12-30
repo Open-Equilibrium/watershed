@@ -8,7 +8,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'confirm_danger.dart';
-import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'import_files.dart';
 import 'lookup.dart';
@@ -238,16 +237,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                 child: Column(
                   crossAxisAlignment: .start,
                   children: [
-                    TextField(
-                      key: const Key('table page name'),
-                      controller: name.controller,
-                      focusNode: nameFocus,
-                      style: Theme.of(context).textTheme.displaySmall,
-                      decoration: .collapsed(
-                        hintText: untitled,
-                        hintStyle: TextStyle(color: ws.textFaint),
-                      ),
-                    ),
+                    nameField('table page name'),
                     ValueListenableBuilder(
                       valueListenable: _nameHint,
                       builder: (context, shown, _) => shown && _shown.isNotEmpty

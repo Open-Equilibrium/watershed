@@ -219,6 +219,20 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     ],
   );
 
+  Widget _button(
+    String label,
+    String told,
+    Future<void> Function() run, {
+    bool known = true,
+    bool enabled = true,
+  }) => SecondaryButton(
+    focusable: true,
+    label: label,
+    semanticsLabel: told,
+    onPressed: _asking || !known || !enabled ? null : () => unawaited(run()),
+    disabledReason: enabled ? _waiting : 'Switch $_name on first',
+  );
+
   List<Widget> _installation(ProviderInstall? install) {
     final phase = switch (install?.phase) {
       null => InstallPhase.idle,
@@ -248,38 +262,27 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
                   '${widget.place} or use another agent host.',
         actions: [
           if (running && operation != null)
-            SecondaryButton(
-              focusable: true,
-              label: 'Cancel installation',
-              semanticsLabel: 'Cancel installation of $_name',
-              onPressed: _asking
-                  ? null
-                  : () => unawaited(
-                      _ask(
-                        'cancel the installation',
-                        () => widget.host.cancelInstall(_instance, operation),
-                      ),
-                    ),
-              disabledReason: _waiting,
+            _button(
+              'Cancel installation',
+              'Cancel installation of $_name',
+              () => _ask(
+                'cancel the installation',
+                () => widget.host.cancelInstall(_instance, operation),
+              ),
             ),
           if (offered && !running && phase != InstallPhase.succeeded)
-            SecondaryButton(
-              focusable: true,
-              label: switch (phase) {
+            _button(
+              switch (phase) {
                 InstallPhase.failed ||
                 InstallPhase.cancelled => 'Retry installation',
                 _ => 'Install $_name',
               },
-              semanticsLabel: 'Install $_name on ${widget.place}',
-              onPressed: _asking || install == null
-                  ? null
-                  : () => unawaited(
-                      _ask(
-                        'install $_name',
-                        () => widget.host.installProvider(_instance),
-                      ),
-                    ),
-              disabledReason: _waiting,
+              'Install $_name on ${widget.place}',
+              () => _ask(
+                'install $_name',
+                () => widget.host.installProvider(_instance),
+              ),
+              known: install != null,
             ),
           if (!offered) ..._docs(),
         ],
@@ -352,54 +355,38 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
               ],
             ),
           if (active && flow != null)
-            SecondaryButton(
-              focusable: true,
-              label: 'Cancel',
-              semanticsLabel: 'Cancel sign-in',
-              onPressed: _asking
-                  ? null
-                  : () => unawaited(
-                      _ask(
-                        'cancel the sign-in',
-                        () => widget.host.cancelSignIn(_instance, flow),
-                      ),
-                    ),
-              disabledReason: _waiting,
+            _button(
+              'Cancel',
+              'Cancel sign-in',
+              () => _ask(
+                'cancel the sign-in',
+                () => widget.host.cancelSignIn(_instance, flow),
+              ),
             ),
           if (!active && _offer.canSignIn)
-            SecondaryButton(
-              focusable: true,
-              label: signedIn
+            _button(
+              signedIn
                   ? 'Change account'
                   : phase == .failed || phase == .cancelled
                   ? 'Retry sign-in'
                   : 'Sign in',
-              semanticsLabel: signedIn
+              signedIn
                   ? 'Change the $_name account on ${widget.place}'
                   : 'Sign in to $_name on ${widget.place}',
-              onPressed: _asking || signIn == null || !widget.status.enabled
-                  ? null
-                  : () => unawaited(
-                      _ask(
-                        'sign in to $_name',
-                        () => widget.host.startSignIn(_instance, method?.id),
-                      ),
-                    ),
-              disabledReason: widget.status.enabled
-                  ? _waiting
-                  : 'Switch $_name on first',
+              () => _ask(
+                'sign in to $_name',
+                () => widget.host.startSignIn(_instance, method?.id),
+              ),
+              known: signIn != null,
+              enabled: widget.status.enabled,
             ),
           if (!active && signedIn && _offer.canSignOut)
-            SecondaryButton(
-              focusable: true,
-              label: 'Sign out',
-              semanticsLabel: 'Sign out of $_name on ${widget.place}',
-              onPressed: _asking || signIn == null || !widget.status.enabled
-                  ? null
-                  : () => unawaited(_signOut()),
-              disabledReason: widget.status.enabled
-                  ? _waiting
-                  : 'Switch $_name on first',
+            _button(
+              'Sign out',
+              'Sign out of $_name on ${widget.place}',
+              _signOut,
+              known: signIn != null,
+              enabled: widget.status.enabled,
             ),
           if (outside) ..._docs(),
         ],

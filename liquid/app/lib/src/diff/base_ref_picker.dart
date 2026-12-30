@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../choice_dialog.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../rust/api/git.dart';
-import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -169,88 +169,64 @@ class _BaseRefDialogState() extends State<_BaseRefDialog> {
     final note =
         _problem ??
         (_choices != null && choices.isEmpty ? 'No matching refs.' : null);
-    return CallbackShortcuts(
-      bindings: {escapeKey: () => Navigator.of(context).pop()},
-      child: Dialog(
-        key: const Key('base ref picker'),
-        backgroundColor: ws.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: .circular(WsMetrics.radius),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360, maxHeight: 420),
-          child: Padding(
-            padding: const .all(WsMetrics.space2),
-            child: Column(
-              mainAxisSize: .min,
-              crossAxisAlignment: .stretch,
-              children: [
-                Flexible(
-                  child: ChoiceList(
-                    count: choices.length + (automatic ? 1 : 0),
-                    headings: const {},
-                    header: Padding(
-                      padding: const .only(bottom: WsMetrics.space2),
-                      child: TextField(
-                        autofocus: true,
-                        onChanged: (text) {
-                          setState(() => _query = text);
-                          unawaited(_read());
-                        },
-                        style: const TextStyle(fontSize: WsMetrics.fsCompact),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          hintText: 'Search refs…',
-                        ),
-                      ),
-                    ),
-                    onChoose: (index) {
-                      final at = automatic ? index - 1 : index;
-                      at < 0 ? _choose(null) : _chooseRow(choices[at]);
-                    },
-                    itemBuilder: (context, index) {
-                      final at = automatic ? index - 1 : index;
-                      final choice = at < 0 ? null : choices[at];
-                      final held = choice == null
-                          ? widget.chosen == null
-                          : widget.chosen != null &&
-                                (choice.local?.name == widget.chosen ||
-                                    choice.remote?.name == widget.chosen);
-                      return Padding(
-                        padding: const .symmetric(
-                          horizontal: WsMetrics.space3,
-                          vertical: WsMetrics.space2,
-                        ),
-                        child: Row(
-                          spacing: WsMetrics.space3,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                choice?.label ?? 'Automatic',
-                                maxLines: 1,
-                                overflow: .ellipsis,
-                                style: compactStyle(
-                                  ws.text,
-                                  held ? WsMetrics.fwSemibold : null,
-                                ),
-                              ),
-                            ),
-                            if (choice != null) ?_side(context, choice),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                if (note != null)
-                  Padding(
-                    padding: const .all(WsMetrics.space3),
-                    child: Text(note, style: smallStyle(ws.textMuted)),
-                  ),
-              ],
+    return choiceDialog(
+      context,
+      dialogKey: const Key('base ref picker'),
+      maxHeight: 420,
+      footer: note == null
+          ? null
+          : Padding(
+              padding: const .all(WsMetrics.space3),
+              child: Text(note, style: smallStyle(ws.textMuted)),
+            ),
+      choices: ChoiceList(
+        count: choices.length + (automatic ? 1 : 0),
+        header: Padding(
+          padding: const .only(bottom: WsMetrics.space2),
+          child: TextField(
+            autofocus: true,
+            onChanged: (text) {
+              setState(() => _query = text);
+              unawaited(_read());
+            },
+            style: const TextStyle(fontSize: WsMetrics.fsCompact),
+            decoration: const InputDecoration(
+              isDense: true,
+              hintText: 'Search refs…',
             ),
           ),
         ),
+        onChoose: (index) {
+          final at = automatic ? index - 1 : index;
+          at < 0 ? _choose(null) : _chooseRow(choices[at]);
+        },
+        itemBuilder: (context, index) {
+          final at = automatic ? index - 1 : index;
+          final choice = at < 0 ? null : choices[at];
+          final held = choice == null
+              ? widget.chosen == null
+              : widget.chosen != null &&
+                    (choice.local?.name == widget.chosen ||
+                        choice.remote?.name == widget.chosen);
+          return Padding(
+            padding: const .symmetric(
+              horizontal: WsMetrics.space3,
+              vertical: WsMetrics.space2,
+            ),
+            child: Row(
+              spacing: WsMetrics.space3,
+              children: [
+                Expanded(
+                  child: OneLine(
+                    choice?.label ?? 'Automatic',
+                    compactStyle(ws.text, held ? WsMetrics.fwSemibold : null),
+                  ),
+                ),
+                if (choice != null) ?_side(context, choice),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
