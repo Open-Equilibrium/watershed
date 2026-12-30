@@ -79,7 +79,6 @@ class RepositoryAddModel({
   String? _cloneEnvironment;
   String query = '';
   GitHubRepositoryLookup? found;
-  bool searching = false;
   final checked = <String>{};
   final cloning = <String>{};
   final failures = <String, String>{};
@@ -91,14 +90,15 @@ class RepositoryAddModel({
   Timer? _timer;
   bool _gone = false;
 
-  RepositoryHost? get readThroughHost =>
+  RepositoryHost? _host(String? environment) =>
       hosts.where((host) => host.environment == environment).firstOrNull;
 
-  RepositoryHost? get cloneHost =>
-      hosts
-          .where((host) => host.environment == _cloneEnvironment)
-          .firstOrNull ??
-      readThroughHost;
+  RepositoryHost? get readThroughHost => _host(environment);
+
+  RepositoryHost? get cloneHost => _host(_cloneEnvironment) ?? readThroughHost;
+
+  RepositoryHost? get _alternative =>
+      hosts.where((host) => host.checkout && host.signedIn).firstOrNull;
 
   List<ProjectRepository> get projects {
     final byKey = <String, ProjectRepository>{};
@@ -149,6 +149,8 @@ class RepositoryAddModel({
   }
 
   BridgeSourceRepository? get typed => repositoryOf(query);
+
+  bool get searching => _lookupToken != null;
 
   bool get lookupShown =>
       typed != null &&
@@ -213,9 +215,7 @@ class RepositoryAddModel({
   List<(RepositoryFix, String)> get fixes {
     final host = readThroughHost;
     if (host == null || host.signedIn) return const [];
-    final other = hosts
-        .where((candidate) => candidate.checkout && candidate.signedIn)
-        .firstOrNull;
+    final other = _alternative;
     return [
       if (other != null) (.readThrough, 'Read through ${other.name}'),
       (.recheck, 'Check ${host.name} again'),
@@ -231,9 +231,7 @@ class RepositoryAddModel({
   }
 
   void chooseHost(String host) {
-    final next = hosts
-        .where((candidate) => candidate.environment == host)
-        .firstOrNull;
+    final next = _host(host);
     if (next == null) return;
     if (!next.checkout) {
       _cloneEnvironment = host;
@@ -322,12 +320,11 @@ class RepositoryAddModel({
   void _search() {
     _timer?.cancel();
     found = null;
-    searching = false;
-    final token = _lookupToken = Object();
+    _lookupToken = null;
     final repository = typed;
     final host = readThroughHost;
     if (repository != null && host != null && !hasProject(keyOf(repository))) {
-      searching = true;
+      final token = _lookupToken = Object();
       _timer = Timer(
         const Duration(milliseconds: 300),
         () => unawaited(_lookup(token, repository, host)),
@@ -351,7 +348,7 @@ class RepositoryAddModel({
     }
     if (_gone || !identical(token, _lookupToken)) return;
     found = result;
-    searching = false;
+    _lookupToken = null;
     _changed();
   }
 
@@ -383,9 +380,7 @@ class RepositoryAddModel({
   }
 
   String? _initialHost(String? readThrough) {
-    if (hosts.any((host) => host.environment == readThrough)) {
-      return readThrough;
-    }
+    if (_host(readThrough) != null) return readThrough;
     final active = sessions.environmentOf(sessions.viewAddress);
     bool checkout(String? environment) =>
         hosts.any((host) => host.environment == environment && host.checkout);
@@ -399,12 +394,7 @@ class RepositoryAddModel({
     if (host.signedIn) return;
     switch (fix) {
       case .readThrough:
-        environment =
-            hosts
-                .where((candidate) => candidate.checkout && candidate.signedIn)
-                .firstOrNull
-                ?.environment ??
-            environment;
+        environment = _alternative?.environment ?? environment;
       case .recheck:
         await _recheck(host);
       case null:
