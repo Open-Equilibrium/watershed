@@ -41,16 +41,14 @@ const sensitiveNames = {
 bool pageProtected(WorkspaceState state, String page) =>
     state.areas.value
         .expand((area) => state.pages(area.id).value)
-        .where((known) => known.id == page)
-        .firstOrNull
+        .byId(page)
         ?.protected ??
     false;
 
 bool sourceProtected(WorkspaceState state, String source) =>
     state.areas.value
         .expand((area) => state.sources(area.id).value)
-        .where((known) => known.id == source)
-        .firstOrNull
+        .byId(source)
         ?.protected ??
     false;
 
@@ -156,7 +154,18 @@ class _RolesPaneState() extends State<RolesPane> {
         : role.setup;
   }
 
-  void _write(BridgeRole role, BridgeRoleSetup setup) {
+  void _write(
+    BridgeRole role,
+    BridgeRoleSetup latest, {
+    String? name,
+    List<BridgeGrant>? grants,
+    List<BridgeSensitive>? sensitive,
+  }) {
+    final setup = BridgeRoleSetup(
+      name: name ?? latest.name,
+      grants: grants ?? latest.grants,
+      sensitive: sensitive ?? latest.sensitive,
+    );
     _unsaved = (role: role.id, setup: setup, base: _state.roles.value);
     _writes++;
     if (mounted) setState(() {});
@@ -179,15 +188,7 @@ class _RolesPaneState() extends State<RolesPane> {
 
   void _rename(BridgeRole role, String name) {
     final latest = _latest(role);
-    if (name == latest.name) return;
-    _write(
-      role,
-      BridgeRoleSetup(
-        name: name,
-        grants: latest.grants,
-        sensitive: latest.sensitive,
-      ),
-    );
+    if (name != latest.name) _write(role, latest, name: name);
   }
 
   Future<void> _create() async {
@@ -327,24 +328,15 @@ class _RolesPaneState() extends State<RolesPane> {
         : _targets(_state);
     String title(BridgeWorkspaceAutomation automation) =>
         titled(automation.setup.name);
-    void setGrants(List<BridgeGrant> grants) => _write(
-      role,
-      BridgeRoleSetup(
-        name: latest.name,
-        grants: grants,
-        sensitive: latest.sensitive,
-      ),
-    );
+    void setGrants(List<BridgeGrant> grants) =>
+        _write(role, latest, grants: grants);
     void setSensitive(BridgeSensitive kind, bool on) => _write(
       role,
-      BridgeRoleSetup(
-        name: latest.name,
-        grants: grants,
-        sensitive: [
-          for (final each in BridgeSensitive.values)
-            if (each == kind ? on : latest.sensitive.contains(each)) each,
-        ],
-      ),
+      latest,
+      sensitive: [
+        for (final each in BridgeSensitive.values)
+          if (each == kind ? on : latest.sensitive.contains(each)) each,
+      ],
     );
     final muted = TextStyle(color: ws.textMuted);
     Widget label(String text) =>
@@ -505,34 +497,22 @@ class _RolesPaneState() extends State<RolesPane> {
 String canEditRole(WorkspaceState state) =>
     state.roles.value.firstWhere((role) => role.template == .canEdit).id;
 
-int? _level(BridgeRole role) => switch (role.setup.grants) {
-  [BridgeGrant(kind: .workspace, :final allows)] =>
-    allows.manage
-        ? 4
-        : allows.apply
-        ? 3
-        : allows.propose
-        ? 2
-        : allows.comment
-        ? 1
-        : 0,
-  _ => null,
-};
-
-int? _levelOf(WorkspaceState state, String id) {
-  final role = state.roles.value.where((role) => role.id == id).firstOrNull;
-  return role == null ? null : _level(role);
+String? roleSays(WorkspaceState state, String role) {
+  final known = state.roles.value.where((known) => known.id == role);
+  return switch (known.firstOrNull?.setup.grants) {
+    [BridgeGrant(kind: .workspace, :final allows)] =>
+      allows.manage
+          ? 'Also permissions and Roles.'
+          : allows.apply
+          ? 'Changes apply at once. You see them as changes to review.'
+          : allows.propose
+          ? 'Every change to text and Tables waits for your Allow.'
+          : allows.comment
+          ? 'Reads and comments, changes nothing else.'
+          : 'Reads, changes nothing.',
+    _ => null,
+  };
 }
-
-String? roleSays(WorkspaceState state, String role) =>
-    switch (_levelOf(state, role)) {
-      4 => 'Also permissions and Roles.',
-      3 => 'Changes apply at once. You see them as changes to review.',
-      2 => 'Every change to text and Tables waits for your Allow.',
-      1 => 'Reads and comments, changes nothing else.',
-      0 => 'Reads, changes nothing.',
-      _ => null,
-    };
 
 class const _AgentRow({
   required final WorkspaceState state,
