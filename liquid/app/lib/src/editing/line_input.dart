@@ -250,6 +250,15 @@ class LineInput({
       final (:first, :at) = meant;
       final _State(part: (value: before, from: _, chosen: _), :over) =
           _known[at];
+      if (_dropsSelection(before, delta)) {
+        final part = _known[at].part;
+        _known[at].part = (
+          value: before.copyWith(selection: delta.selection),
+          from: part.from,
+          chosen: part.chosen,
+        );
+        continue;
+      }
       final edit = _editOf(before, delta);
       if (edit != null && over) {
         return _refuse(deltas.last.composing);
@@ -339,6 +348,20 @@ class LineInput({
       ? text
       : text.replaceRange(edit.start, edit.end, edit.inserted);
 
+  static bool get _plainInsertions =>
+      defaultTargetPlatform == .linux || defaultTargetPlatform == .windows;
+
+  static bool _dropsSelection(
+    TextEditingValue before,
+    TextEditingDelta delta,
+  ) =>
+      _plainInsertions &&
+      delta is TextEditingDeltaNonTextUpdate &&
+      !delta.composing.isValid &&
+      _filled(before.selection) &&
+      delta.selection.isCollapsed &&
+      delta.selection.start == before.selection.start;
+
   static _Edit? _editOf(TextEditingValue before, TextEditingDelta delta) {
     final TextEditingValue(:selection, composing: marked) = before;
     final now = delta.composing;
@@ -364,11 +387,9 @@ class LineInput({
     }
     return switch (delta) {
       TextEditingDeltaInsertion(:final insertionOffset, :final textInserted)
-          when (defaultTargetPlatform == .linux ||
-                  defaultTargetPlatform == .windows) &&
+          when _plainInsertions &&
               !_filled(marked) &&
               _filled(selection) &&
-              now.isValid &&
               insertionOffset == selection.start =>
         (start: selection.start, end: selection.end, inserted: textInserted),
       TextEditingDeltaInsertion(:final insertionOffset, :final textInserted) =>
@@ -401,7 +422,7 @@ class LineInput({
     TextChange? change;
     if (edit != null) {
       final whole =
-          _filled(before.selection) &&
+          before.selection.isValid &&
           edit.start == before.selection.start &&
           edit.end == before.selection.end;
       final cut = whole && chosen.end - chosen.start > edit.end - edit.start;

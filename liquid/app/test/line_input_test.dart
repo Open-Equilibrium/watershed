@@ -579,6 +579,29 @@ void main() {
     expect(kit.text.selection, const TextSelection.collapsed(offset: 5));
   }, variant: TargetPlatformVariant.only(.linux));
 
+  for (final collapses in [false, true]) {
+    testWidgets('a letter composed out of sight replaces the selection on '
+        'Linux (engine collapses it: $collapses)', (tester) async {
+      final kit = LineKit('one two three');
+      kit.text.selection = const TextSelection(baseOffset: 7, extentOffset: 4);
+      final system = MacInput(tester);
+      await kit.show(tester, lineApp(kit.field()));
+      system.hear();
+      if (collapses) {
+        await system.caret(4);
+        await tester.pump();
+        expect(kit.text.selection.textInside(kit.text.text), 'two');
+      }
+      await system.type('é', plainInsertion: true);
+      await tester.pump();
+      expect(kit.text.text, 'one é three');
+      expect(kit.text.selection, const TextSelection.collapsed(offset: 5));
+      system.hear();
+      await system.type('t');
+      expect(kit.text.text, 'one ét three');
+    }, variant: TargetPlatformVariant.only(.linux));
+  }
+
   testWidgets('a composition begun before the system hears Select All erases '
       'nothing', (tester) async {
     final kit = LineKit('one two three');
