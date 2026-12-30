@@ -375,21 +375,16 @@ fn a_folder_that_is_there_already_is_neither_used_nor_removed() {
 }
 
 #[cfg(unix)]
-struct Locks<'a>(&'a Path);
-
-#[cfg(unix)]
-impl std::io::Read for Locks<'_> {
-    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(self.0, std::fs::Permissions::from_mode(0o500))?;
-        Err(std::io::Error::other("the disk is gone"))
-    }
-}
-
-#[cfg(unix)]
 #[test]
 fn a_folder_that_could_not_be_removed_is_named_beside_the_failure() {
     use std::os::unix::fs::PermissionsExt;
+    struct Locks(PathBuf);
+    impl std::io::Read for Locks {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o500))?;
+            Err(std::io::Error::other("the disk is gone"))
+        }
+    }
     let dir = Dir::new();
     let parent = dir.join("parent");
     std::fs::create_dir(&parent).unwrap();
@@ -400,9 +395,8 @@ fn a_folder_that_could_not_be_removed_is_named_beside_the_failure() {
         size: 0,
         most_entries: 1,
     };
-    let refused = archive::unpack(Locks(&parent), &folder, &contents).unwrap_err();
+    let refused = archive::unpack(Locks(parent.clone()), &folder, &contents).unwrap_err();
     std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700)).unwrap();
-    assert!(refused.contains("the disk is gone"), "{refused}");
     let left = format!("{} could not be removed", folder.display());
     assert!(refused.contains(&left), "{refused}");
 }

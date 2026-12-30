@@ -34492,17 +34492,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeUsageSummary dco_decode_bridge_usage_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeUsageSummary(
       readAtMs: dco_decode_CastedPrimitive_i_64(arr[0]),
       buckets: dco_decode_list_usage_bucket(arr[1]),
       sources: dco_decode_list_bridge_usage_source(arr[2]),
       pricingSource: dco_decode_opt_String(arr[3]),
       pricedAtMs: dco_decode_opt_CastedPrimitive_i_64(arr[4]),
-      chatgptSharing: dco_decode_bool(arr[5]),
-      accessRequests: dco_decode_list_bridge_usage_access_request(arr[6]),
-      accessProblem: dco_decode_opt_String(arr[7]),
+      pricesStale: dco_decode_bool(arr[5]),
+      chatgptSharing: dco_decode_bool(arr[6]),
+      accessRequests: dco_decode_list_bridge_usage_access_request(arr[7]),
+      accessProblem: dco_decode_opt_String(arr[8]),
     );
   }
 
@@ -50861,6 +50862,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_sources = sse_decode_list_bridge_usage_source(deserializer);
     var var_pricingSource = sse_decode_opt_String(deserializer);
     var var_pricedAtMs = sse_decode_opt_CastedPrimitive_i_64(deserializer);
+    var var_pricesStale = sse_decode_bool(deserializer);
     var var_chatgptSharing = sse_decode_bool(deserializer);
     var var_accessRequests = sse_decode_list_bridge_usage_access_request(
       deserializer,
@@ -50872,6 +50874,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sources: var_sources,
       pricingSource: var_pricingSource,
       pricedAtMs: var_pricedAtMs,
+      pricesStale: var_pricesStale,
       chatgptSharing: var_chatgptSharing,
       accessRequests: var_accessRequests,
       accessProblem: var_accessProblem,
@@ -68857,6 +68860,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_usage_source(self.sources, serializer);
     sse_encode_opt_String(self.pricingSource, serializer);
     sse_encode_opt_CastedPrimitive_i_64(self.pricedAtMs, serializer);
+    sse_encode_bool(self.pricesStale, serializer);
     sse_encode_bool(self.chatgptSharing, serializer);
     sse_encode_list_bridge_usage_access_request(
       self.accessRequests,

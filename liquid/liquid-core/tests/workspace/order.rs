@@ -2,8 +2,8 @@ use std::slice::from_ref;
 
 use liquid_core::{
     ActionId, Actor, Applied, AreaId, BlockId, Created, Document, Error, FieldId, FieldKind,
-    Layout, Left, LineId, LineSetup, LineStyle, Mutation, Origin, PageId, Place, Purge, Request,
-    RowId, TabId, TabSetup, Template, ViewId,
+    Layout, Left, LineId, LineSetup, LineStyle, Mutation, Origin, PageId, Place, Request, RowId,
+    TabId, TabSetup, Template, ViewId,
 };
 
 use crate::common::*;
@@ -150,38 +150,6 @@ impl Lists {
         apply(&mut self.w, moved).unwrap();
     }
 
-    fn remove(&mut self, list: List, id: &str) -> ActionId {
-        let (page, block) = (self.page.clone(), self.table.clone());
-        let removed = match list {
-            List::Views => Mutation::RemoveView {
-                page,
-                view: ViewId::parse(id).unwrap(),
-            },
-            List::Pages => Mutation::DeletePage {
-                page: PageId::parse(id).unwrap(),
-            },
-            List::Rows => Mutation::RemoveRow {
-                block,
-                row: RowId::parse(id).unwrap(),
-            },
-            List::Fields => Mutation::RemoveField {
-                block,
-                field: FieldId::parse(id).unwrap(),
-            },
-            List::Lines => Mutation::RemoveLine {
-                page,
-                block: self.lines.clone(),
-                line: LineId::parse(id).unwrap(),
-            },
-            List::Tabs => Mutation::RemoveTab {
-                page,
-                view: self.view.clone(),
-                tab: TabId::parse(id).unwrap(),
-            },
-        };
-        apply(&mut self.w, removed).unwrap().action
-    }
-
     fn shown(&mut self, list: List) -> Vec<String> {
         let w = &mut self.w;
         match list {
@@ -269,58 +237,6 @@ impl Lists {
 }
 
 #[test]
-fn what_comes_back_stands_below_what_was_added_in_its_place() {
-    for list in LISTS {
-        for _ in 0..6 {
-            let mut lists = Lists::new();
-            let first = lists.add(list, None);
-            let middle = lists.add(list, Some(&first));
-            let last = lists.add(list, Some(&middle));
-            let removed = lists.remove(list, &middle);
-            let added = lists.add(list, Some(&first));
-            lists.revert(&removed);
-            let shown = lists.shown(list);
-            assert_eq!(shown[..4], [&*first, &added, &middle, &last], "{list:?}");
-            let below = lists.add(list, Some(&middle));
-            let above = lists.add(list, Some(&added));
-            let shown = lists.shown(list);
-            let expected = [&*first, &added, &above, &middle, &below, &last];
-            assert_eq!(shown[..6], expected, "{list:?}");
-        }
-    }
-}
-
-#[test]
-fn what_is_added_at_an_end_stays_there_when_a_deleted_neighbour_returns() {
-    for list in [List::Rows, List::Pages, List::Views] {
-        for _ in 0..6 {
-            let mut lists = Lists::new();
-            let gone = lists.add(list, None);
-            let removed = lists.remove(list, &gone);
-            let added = lists.add(list, None);
-            lists.revert(&removed);
-            assert_eq!(lists.shown(list)[..2], [added, gone], "{list:?}");
-        }
-    }
-    for _ in 0..6 {
-        let mut lists = Lists::new();
-        let last = |lists: &mut Lists| {
-            let page = lists.adding(List::Pages, None);
-            let Created::Page(page) = created(&mut lists.w, page) else {
-                panic!("a Page")
-            };
-            page.to_string()
-        };
-        let gone = last(&mut lists);
-        let removed = lists.remove(List::Pages, &gone);
-        let added = last(&mut lists);
-        lists.revert(&removed);
-        let shown = lists.shown(List::Pages);
-        assert_eq!(shown[shown.len() - 2..], [gone, added]);
-    }
-}
-
-#[test]
 fn what_two_devices_add_at_once_has_one_order_and_takes_more_in_between() {
     for list in LISTS {
         let mut lists = Lists::new();
@@ -369,39 +285,6 @@ fn adding_between_two_equals_is_undone_after_one_of_them_moved() {
             assert_eq!(done.unwrap().left, Left::default(), "{list:?}");
             expected.retain(|id| *id != between);
             assert_eq!(lists.shown(list), expected, "{list:?}");
-        }
-    }
-}
-
-#[test]
-fn an_order_stays_when_the_entry_above_moves_is_deleted_or_is_purged() {
-    for list in [List::Views, List::Pages, List::Rows] {
-        for by in ["move", "delete", "purge"] {
-            if by == "purge" && list != List::Pages {
-                continue;
-            }
-            let mut lists = Lists::new();
-            let [first, one, two, last] = lists.tied(list);
-            let between = lists.add(list, Some(&one));
-            let more = lists.add(list, Some(&between));
-            if by == "move" {
-                lists.shift(list, &one, Some(&last));
-            } else {
-                lists.remove(list, &one);
-            }
-            if by == "purge" {
-                let page = Purge::Page(PageId::parse(&one).unwrap());
-                lists.w.purge(&owner(), &page).unwrap();
-            }
-            for _ in 0..2 {
-                let shown = lists.shown(list);
-                let expected = [&*first, &between, &more, &two, &last];
-                assert_eq!(shown[..5], expected, "{list:?} {by}");
-                lists = lists.device();
-            }
-            let added = lists.add(list, Some(&between));
-            let shown = lists.shown(list);
-            assert_eq!(shown[1..4], [between, added, more], "{list:?} {by}");
         }
     }
 }

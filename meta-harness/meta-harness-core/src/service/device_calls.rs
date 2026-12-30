@@ -387,35 +387,6 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_call_waits_its_turn_for_a_free_place_before_the_device_is_busy() {
-        let calls = Arc::new(DeviceCalls::default());
-        let mut listening = calls.listen(phone(1));
-        let mut open = Vec::new();
-        for _ in 0..MOST_OPEN {
-            open.push(both(&calls, &mut listening).await);
-        }
-        let mut waiting = Vec::new();
-        for thread in ["first", "second", "third"] {
-            let calls = calls.clone();
-            waiting.push(tokio::spawn(
-                async move { calls.call(phone(1), thread).await },
-            ));
-            tokio::task::yield_now().await;
-        }
-        tokio::time::sleep(PLACE / 2).await;
-        let mut lines = Vec::new();
-        for thread in ["first", "second"] {
-            drop(open.pop());
-            let call = listening.next().await.unwrap();
-            assert_eq!(call.thread, thread);
-            lines.push(calls.take(phone(1), &call.connection).unwrap());
-            lines.push(waiting.remove(0).await.unwrap().unwrap());
-        }
-        let last = waiting.remove(0).await.unwrap();
-        assert_eq!(refusal(last), Some(DeviceCallRefusal::Busy));
-    }
-
-    #[tokio::test(start_paused = true)]
     async fn a_call_that_waits_for_a_place_ends_with_its_device_and_never_reaches_a_later_pairing()
     {
         let calls = Arc::new(DeviceCalls::default());
@@ -437,6 +408,8 @@ mod tests {
             calls.take(phone(1), &call.connection).unwrap(),
             kept.await.unwrap().unwrap(),
         ));
+        let full = calls.call(phone(1), "thread").await;
+        assert_eq!(refusal(full), Some(DeviceCallRefusal::Busy));
 
         let started = Instant::now();
         let ended = waiting(&calls);

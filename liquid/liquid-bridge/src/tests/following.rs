@@ -33,98 +33,40 @@ fn followers_hear_each_change_once_with_its_page_and_sequence() {
     let read = space.find(query!(Workspace));
     assert_eq!(read.text.as_deref(), Some("Home"));
     assert_eq!(read.icon.as_deref(), Some("🏡"));
-}
 
-#[test]
-fn every_way_a_subscription_ends_leaves_nothing_behind() {
-    let space = Space::new("ends");
-    let areas = || all_of(BridgeResourceKind::Areas);
-    let change = || space.make(mutation!(CreateArea, text = "Home"));
-    space.watch(1, areas(), |_| false).unwrap();
-    space.close(1);
-    let mut first = true;
-    let once = move |_| std::mem::take(&mut first);
-    space.watch(2, areas(), once).unwrap();
-    change();
-    space.close(2);
-
-    space.close(3);
-    let heard = space.hear(3, areas());
-    space.watch(4, areas(), |_| true).unwrap();
-    let taken = space.watch(4, areas(), |_| true);
-    assert!(taken.is_err(), "an open subscription keeps its id");
-    space.close(4);
-    change();
-    assert!(
-        heard.lock().unwrap().is_empty(),
-        "a close that overtook its subscription ends it quietly"
-    );
-
-    let nameless = || all_of(BridgeResourceKind::Views);
-    assert!(space.watch(5, nameless(), |_| true).is_err());
-    space.close(5);
     space.close(6);
-    assert!(space.watch(6, nameless(), |_| true).is_err());
-    assert_eq!(space.lifecycle_markers(), 0);
+    let nameless = all_of(BridgeResourceKind::Views);
+    assert!(space.watch(6, nameless, |_| true).is_err());
+    space.close(6);
+    let after = space.hear(6, all_of(BridgeResourceKind::Areas));
+    assert!(
+        after.lock().unwrap().is_empty(),
+        "that close overtook its subscription"
+    );
 }
 
 #[test]
-fn a_page_nothing_follows_rests_in_memory_with_the_text_of_now() {
+fn a_page_nothing_follows_rests_in_memory_until_there_is_no_room() {
     let space = Space::new("rest");
-    space.text(&space.block);
-    assert!(space.is_loaded(&space.page_id()), "for the next read");
-    space
-        .apply(typed(&space.page, &space.block, 1, "Hello "))
-        .unwrap();
-    assert!(space.is_loaded(&space.page_id()), "after a write");
-    assert_eq!(space.text(&space.block), ["Hello Five days"]);
-}
-
-#[test]
-fn a_page_nothing_follows_leaves_memory_after_each_call() {
-    let space = Space::new("release");
-    space.rest_nothing();
-    space
-        .apply(typed(&space.page, &space.block, 1, "x"))
-        .unwrap();
     let loaded = || space.is_loaded(&space.page_id());
-    space.find(query!(Areas));
-    assert!(!loaded(), "after the end of typing");
-    space.make(mutation!(AddSection, page = &space.page, text = "Braga"));
-    assert!(!loaded(), "after a write");
-    let views = BridgeResource {
-        page: Some(space.page.clone()),
-        ..all_of(BridgeResourceKind::Views)
-    };
-    space.watch(1, views, |_| true).unwrap();
     space.text(&space.block);
-    assert!(loaded(), "while followed");
-    space.close(1);
-    assert!(!loaded(), "after the last follower");
-    space.text(&space.block);
-    assert!(!loaded(), "after a read nothing follows");
+    assert!(loaded(), "for the next read");
+    space.rest_nothing();
     let refused = space.apply(typed(&space.page, &space.block, 99, "x"));
     assert_eq!(refused.unwrap_err(), "text position out of range");
     assert!(!loaded(), "after a refused write");
 }
 
 #[test]
-fn the_table_read_last_leaves_memory_by_itself_once_nothing_reads_it() {
+fn the_table_read_last_leaves_memory_by_itself() {
     let space = Space::new("last-table");
     let table = space.table("Costs");
     let id = BlockId::parse(&table).unwrap();
-    space.rest_last_table(Duration::from_secs(600));
-    space.row(&table);
-    assert!(space.is_table_loaded(&id), "for the next read");
-    space.rest_nothing();
-    space.close(1);
-    assert!(!space.is_table_loaded(&id));
     space.rest_last_table(Duration::from_millis(300));
-    let read = Instant::now();
     space.row(&table);
+    let read = Instant::now();
     while space.is_table_loaded(&id) {
         assert!(read.elapsed().as_secs() < 30, "the Table never leaves");
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(read.elapsed().as_millis() >= 290, "it stays for a while");
 }

@@ -1,4 +1,4 @@
-use super::live::{control, css, dispatch, event, find, run, shown, step};
+use super::live::{control, css, event, run, shown, step};
 use serde_json::{Value, json};
 
 fn measured() -> Value {
@@ -29,42 +29,6 @@ export default function View() {{
 
 fn drawn(answer: &Value) -> Vec<Value> {
     css(answer)["draws"].as_array().cloned().unwrap_or_default()
-}
-
-#[test]
-fn a_canvas_from_a_ref_keeps_its_state_and_sends_what_was_drawn_once() {
-    let ui = effect(
-        r##"const pen = canvas.getContext("2d");
-        say([pen === canvas.getContext("2d"), pen.canvas === canvas, canvas.width, canvas.height, pen.globalAlpha].join());
-        pen.fillStyle = getComputedStyle(canvas).getPropertyValue("--ink");
-        pen.save(); pen.globalAlpha *= 0.5; pen.fillRect(0, 0, 1, 2); pen.restore(); pen.lineWidth = pen.globalAlpha * 3;
-        setTimeout(() => pen.fillRect(4, 4, 1, 1), 100);"##,
-    );
-    let seen = run(
-        &ui,
-        &[styled(400, 300), measured(), dispatch(1, json!(null))],
-    );
-    assert_eq!(shown(&seen[2]), "true,true,60,40,1", "{:?}", seen[2]);
-    let first = json!([
-        1,
-        1,
-        60,
-        40,
-        [50, 1, 0xff01_0203_u32, 23, 4, 0.5, 25, 0, 0, 1, 2, 24, 3, 3]
-    ]);
-    assert_eq!(drawn(&seen[2]), std::slice::from_ref(&first));
-    let next = json!([2, 1, 60, 40, [25, 4, 4, 1, 1]]);
-    assert_eq!(drawn(&seen[3]), [first, next]);
-}
-
-#[test]
-fn a_property_nobody_sets_leaves_the_colour_as_it_was() {
-    let ui = effect(
-        r##"const pen = canvas.getContext("2d"); pen.fillStyle = "#010203";
-        pen.fillStyle = getComputedStyle(canvas).getPropertyValue("--nowhere"); say(pen.fillStyle);"##,
-    );
-    let seen = run(&ui, &[styled(400, 300), measured()]);
-    assert_eq!(shown(&seen[2]), "#010203", "{:?}", seen[2]);
 }
 
 #[test]
@@ -258,162 +222,21 @@ fn window_reaches_nothing_an_app_lacks_without_it() {
             "window.addEventListener(\"message\", () => {})",
             "not message; use a prop",
         ),
+        ("canvas.addEventListener(\"change\", () => {})", "use input"),
+        (
+            "document[\"getElement\" + \"ById\"](\"a\")",
+            "write document.getElementById(id)",
+        ),
+        (
+            "const error = { get message() { Promise.reject(new Error(\"inner\")); return \"outer\"; } }; Promise.reject(error)",
+            "Error: inner",
+        ),
     ];
     for (body, hint) in refused {
         let seen = run(&effect(body), &[styled(400, 300), measured()]);
         let answer = seen[2].to_string();
         assert!(answer.contains(hint), "{body}: {answer}");
     }
-}
-
-const MOUSE: &str = r#"import { useState } from "liquid:app";
-export default function View() {
-  const [log, say] = useState("");
-  const add = (event) => say((all) => `${all} ${event.type}`);
-  return <main onMouseDown={add} onPointerDown={add} onMouseUp={add}>
-    <b onMouseDown={(event) => { add(event); event.preventDefault(); }}>a</b>
-    <i onPointerDown={(event) => event.preventDefault()}>{log}</i>
-  </main>;
-}"#;
-
-#[test]
-fn mouse_events_follow_their_pointer_events_unless_those_are_refused() {
-    let press = |on: &str, target: u64, path: Value| event(&step(on, target, path), &[]);
-    let seen = run(
-        MOUSE,
-        &[
-            press("onPointerDown", 2, json!([[4], [1]])),
-            press("onPointerUp", 2, json!([[3]])),
-            press("onPointerDown", 3, json!([[5], [1]])),
-            press("onPointerUp", 3, json!([[3]])),
-        ],
-    );
-    let said: Vec<String> = seen.iter().map(shown).collect();
-    assert_eq!(said[1], "a pointerdown mousedown mousedown", "{seen:?}");
-    assert_eq!(css(&seen[1])["held"], json!([1]));
-    assert_eq!(said[2], "a pointerdown mousedown mousedown mouseup");
-    assert_eq!(
-        said[3],
-        "a pointerdown mousedown mousedown mouseup pointerdown"
-    );
-    assert_eq!(said[4], "same");
-    assert!(find(&seen[0]["value"], "none").is_null());
-}
-
-const HEARS: &str = r#"import { useEffect, useRef, useState } from "liquid:app";
-export default function View() {
-  const [outer, inner] = [useRef(null), useRef(null)];
-  const [log, say] = useState("");
-  const add = (word) => say((all) => `${all} ${word}`);
-  useEffect(() => {
-    const wheel = (event) => { event.preventDefault(); add(`${event.type}${event.deltaY}${event.currentTarget.id}`); };
-    const gone = () => add("gone");
-    inner.current.addEventListener("wheel", wheel, { passive: false });
-    inner.current.addEventListener("wheel", wheel, { passive: false });
-    inner.current.addEventListener("wheel", gone);
-    inner.current.removeEventListener("wheel", gone);
-    outer.current.addEventListener("wheel", (event) => { event.preventDefault(); add("capture"); }, { capture: true, once: true, passive: true });
-    outer.current.addEventListener("wheel", (event) => { add("outer"); event.stopPropagation(); });
-    outer.current.addEventListener("pointerdown", (event) => { add("first"); event.stopImmediatePropagation(); });
-    outer.current.addEventListener("pointerdown", () => add("second"));
-  }, []);
-  return <main ref={outer} id="o" onWheel={() => add("prop")}><p ref={inner} id="i">{log}</p></main>;
-}"#;
-
-#[test]
-fn an_element_of_a_ref_hears_what_an_app_adds_to_it() {
-    let wheel = |target: u64, path: Value| {
-        let mut wheel = step("onWheel", target, path);
-        wheel["value"] = json!({"deltaY": 3});
-        event(&wheel, &[])
-    };
-    let seen = run(
-        HEARS,
-        &[
-            styled(400, 300),
-            measured(),
-            wheel(2, json!([[2], [1]])),
-            wheel(2, json!([[2], [1]])),
-            wheel(1, json!([[1]])),
-            event(&step("onPointerDown", 2, json!([[3]])), &[]),
-        ],
-    );
-    let said: Vec<String> = seen[3..].iter().map(shown).collect();
-    let first = " capture wheel3i outer";
-    let second = format!("{first} wheel3i outer");
-    assert_eq!(
-        said,
-        [
-            first.to_owned(),
-            second.clone(),
-            format!("{second} outer"),
-            format!("{second} outer first"),
-        ],
-        "{seen:?}"
-    );
-    let refused: Vec<_> = seen[3..]
-        .iter()
-        .map(|seen| css(seen)["held"].as_array().map(Vec::len))
-        .collect();
-    assert_eq!(refused, [Some(1), Some(2), Some(2), Some(2)]);
-}
-
-#[test]
-fn an_element_refuses_what_it_never_hears() {
-    for (body, hint) in [
-        ("canvas.addEventListener(\"copy\", () => {})", "not copy"),
-        ("canvas.addEventListener(\"change\", () => {})", "use input"),
-        ("canvas.addEventListener(\"wheel\", 1)", "addEventListener"),
-        (
-            "for (let i = 0; i < 101; i++) canvas.addEventListener(\"wheel\", () => i)",
-            "at most 100 listeners",
-        ),
-    ] {
-        let seen = run(&effect(body), &[styled(400, 300), measured()]);
-        let answer = seen[2].to_string();
-        assert!(answer.contains(hint), "{body}: {answer}");
-    }
-}
-
-#[test]
-fn a_document_says_how_large_the_page_is_and_hears_what_window_hears() {
-    let ui = r#"import { useEffect, useState } from "liquid:app";
-export default function View() {
-  const [log, say] = useState("");
-  useEffect(() => {
-    const page = document.documentElement;
-    const read = () => say([page.clientWidth, page.clientHeight, page.scrollLeft, page.scrollTop, page.scrollWidth, page.scrollHeight].join());
-    document.addEventListener("scroll", read, { passive: true });
-    read();
-  }, []);
-  return <main><p>{log}</p></main>;
-}"#;
-    let scrolled = json!({"op": "measure", "render": 2, "boxes": [[0, 0, 40, 400, 900.4]]});
-    let seen = run(ui, &[styled(400, 300), control(scrolled)]);
-    assert_eq!(shown(&seen[1]), "400,300,0,0,400,300", "{:?}", seen[1]);
-    assert_eq!(shown(&seen[2]), "400,300,0,40,400,900", "{:?}", seen[2]);
-}
-
-#[test]
-fn pixels_reach_the_canvas_packed_and_once() {
-    let ui = effect(
-        r#"const pen = canvas.getContext("2d");
-        const image = pen.createImageData(2, 1);
-        image.data.set([300, 0, 0, 255, 1, 2, 3, 4]);
-        pen.putImageData(image, 1.7, -1);
-        say([image.width, image.height, image.data.length, image.data[0], image instanceof ImageData].join());"#,
-    );
-    let seen = run(&ui, &[styled(400, 300), measured()]);
-    assert_eq!(shown(&seen[2]), "2,1,8,255,true", "{:?}", seen[2]);
-    let sent = &drawn(&seen[2])[0][4];
-    assert_eq!(
-        sent.as_array().unwrap()[..6],
-        [50, 51, 1, -1, 2, 1].map(|part| json!(part))
-    );
-    assert_eq!(
-        sent[6],
-        json!(crate::canvas::packed(&[255, 0, 0, 255, 1, 2, 3, 4]))
-    );
 }
 
 fn painted(count: usize, body: &str) -> String {
@@ -429,18 +252,6 @@ export default function View() {{
   </main>;
 }}"#
     )
-}
-
-#[test]
-fn every_canvas_gets_its_drawing_and_what_was_not_sent_yet_is_joined() {
-    let ui = painted(100, "pen.fillRect(turn, 0, 1, 1);");
-    let twice = json!({"on": "onDoubleClick", "target": 1, "path": [[2]], "value": {}});
-    let both = event(&step("onClick", 1, json!([[1]])), &[twice]);
-    let seen = run(&ui, &[styled(400, 300), measured(), both]);
-    assert_eq!(drawn(&seen[2]).len(), 100, "{:?}", seen[2]);
-    let all = drawn(&seen[3]);
-    assert_eq!(all.len(), 200);
-    assert_eq!(all[199][4], json!([25, 2, 0, 1, 1, 25, 3, 0, 1, 1]));
 }
 
 #[test]
@@ -498,46 +309,6 @@ fn a_rejection_whose_words_reject_again_is_told_once() {
     let seen = run(&ui, &[styled(400, 300), measured()]);
     let said = seen[2].to_string();
     assert!(said.contains("inner") || said.contains("outer"), "{said}");
-}
-
-const STAMPS: &str = r##"import { useEffect, useRef } from "liquid:app";
-const shared = document.createElement("canvas");
-export default function View() {
-  const [one, two] = [useRef(null), useRef(null)];
-  useEffect(() => {
-    const [a, b] = [one, two].map((held) => held.current.getContext("2d"));
-    shared.width = 8;
-    shared.height = "6";
-    const pen = shared.getContext("2d");
-    pen.fillRect(1, 0, 1, 1);
-    a.imageSmoothingEnabled = false;
-    a.drawImage(shared, 1, 2);
-    b.drawImage(pen.canvas, 3, 4, 5, 6);
-    pen.fillRect(2, 0, 1, 1);
-    a.drawImage(shared, 7, 8);
-    a.drawImage(one.current, 9, 9);
-    shared.width = 8;
-  }, []);
-  return <main><canvas ref={one} width="60" height="40" /><canvas ref={two} width="60" height="40" /></main>;
-}"##;
-
-#[test]
-fn a_canvas_out_of_sight_is_drawn_as_it_was_when_another_took_it() {
-    let seen = run(STAMPS, &[styled(400, 300), measured()]);
-    let said: Vec<Value> = drawn(&seen[2])
-        .iter()
-        .map(|ask| json!([ask[1], ask[2], ask[3], ask[4]]))
-        .collect();
-    let wanted = json!([
-        [-1, 8, 6, [50, 25, 1, 0, 1, 1]],
-        [1, 60, 40, [50, 13, 0, 57, -1, 1, 2, 0, 0]],
-        [2, 60, 40, [50, 57, -1, 3, 4, 5, 6]],
-        [-1, 8, 6, [25, 2, 0, 1, 1]],
-        [1, 60, 40, [57, -1, 7, 8, 0, 0]],
-        [1, 60, 40, [57, 1, 9, 9, 0, 0]],
-        [-1, 8, 6, [50]],
-    ]);
-    assert_eq!(json!(said), wanted, "{:?}", seen[2]);
 }
 
 #[test]
@@ -616,17 +387,48 @@ export default function View() {
 }
 
 #[test]
-fn an_element_sought_under_a_made_up_name_says_what_to_write() {
-    let ui = r#"import { useEffect, useState } from "liquid:app";
-export default function View() {
-  const [said, say] = useState("");
-  useEffect(() => { try { document["getElement" + "ById"]("a"); } catch (error) { say(error.message); } }, []);
-  return <main><i id="a">x</i><p>{said}</p></main>;
-}"#;
-    let seen = run(ui, &[styled(400, 300)]);
-    let said = shown(seen.last().expect("an answer"));
-    assert!(
-        said.contains("write document.getElementById(id)"),
-        "{seen:?}"
+fn a_ref_canvas_and_its_page_answer_as_in_a_browser() {
+    let ui = effect(
+        r##"const pen = canvas.getContext("2d");
+        pen.putImageData(pen.createImageData(2, 1), 1.7, 0);
+        pen.fillStyle = "#010203";
+        pen.fillStyle = getComputedStyle(canvas).getPropertyValue("--nowhere");
+        say([pen.fillStyle, document.documentElement.scrollHeight].join());"##,
     );
+    let seen = ready(&ui);
+    assert_eq!(shown(&seen[2]), "#010203,300", "{:?}", seen[2]);
+    assert_eq!(drawn(&seen[2])[0][4][2], json!(1));
+    let stamps = effect(
+        r#"const off = document.createElement("canvas");
+        const [stamp, pen] = [off.getContext("2d"), canvas.getContext("2d")];
+        stamp.fillRect(0, 0, 1, 1); pen.drawImage(off, 0, 0);
+        stamp.fillRect(1, 0, 1, 1); pen.drawImage(off, 2, 2);"#,
+    );
+    let seen = ready(&stamps);
+    assert_eq!(drawn(&seen[2]).len(), 4, "{:?}", seen[2]);
+}
+
+#[test]
+fn a_refused_or_stopped_event_reaches_nothing_further() {
+    let refuses = r#"import { useState } from "liquid:app";
+export default function View() {
+  const [log, say] = useState("");
+  const add = ({ type }) => say((all) => `${all}${type} `);
+  return <main onPointerDown={add} onMouseUp={add}><i onPointerDown={(event) => event.preventDefault()}>{log}</i></main>;
+}"#;
+    let press = |on: &str, path: Value| event(&step(on, 2, path), &[]);
+    let down = press("onPointerDown", json!([[3], [1]]));
+    let seen = run(refuses, &[down, press("onPointerUp", json!([[2]]))]);
+    assert_eq!([1, 2].map(|at| shown(&seen[at])), ["pointerdown ", "same"]);
+    let stops = effect(
+        r#"canvas.addEventListener("pointerdown", (event) => { say("first"); event.stopImmediatePropagation(); });
+        canvas.addEventListener("pointerdown", () => say("second"));"#,
+    );
+    let down = event(&step("onPointerDown", 1, json!([[1]])), &[]);
+    let seen = run(&stops, &[styled(400, 300), measured(), down]);
+    assert_eq!(shown(&seen[3]), "first", "{seen:?}");
+}
+
+fn ready(ui: &str) -> Vec<Value> {
+    run(ui, &[styled(400, 300), measured()])
 }

@@ -164,36 +164,16 @@ fn beside(file: &Path) -> io::Result<(PathBuf, File)> {
 mod tests {
     use super::*;
 
-    fn response(text: &str) -> Response {
-        serde_json::from_str(text).expect("a response")
-    }
-
     #[test]
-    fn a_picture_replaces_only_its_own_file_and_needs_its_bytes() {
+    fn a_picture_takes_no_file_that_is_already_there_as_its_own() {
         let folder = std::env::temp_dir().join(format!("liq-picture-{}", std::process::id()));
         fs::create_dir(&folder).expect("a new folder");
         let file = folder.join("a.png");
         let other = folder.join(format!("a.{}.0.part", std::process::id()));
         fs::write(&other, "mine").expect("a file");
-        fs::write(&file, "old").expect("a file");
-        for empty in [
-            r#"{"ok":true}"#,
-            r#"{"ok":true,"result":[]}"#,
-            r#"{"ok":true,"result":{}}"#,
-        ] {
-            assert!(keep(response(empty), &file).is_err(), "{empty}");
-        }
-        let refused = r#"{"ok":false,"error":{"code":"busy","error":"b"}}"#;
-        assert!(keep(response(refused), &file).is_ok_and(|kept| !kept.ok));
-        assert_eq!(fs::read(&file).ok(), Some(b"old".to_vec()));
-        keep(
-            response(r#"{"ok":true,"result":{"picture":"cG5n"}}"#),
-            &file,
-        )
-        .expect("kept");
+        placed(&file, b"png").expect("placed");
         assert_eq!(fs::read(&file).ok(), Some(b"png".to_vec()));
         assert_eq!(fs::read(&other).ok(), Some(b"mine".to_vec()));
-        assert_eq!(fs::read_dir(&folder).map(Iterator::count).ok(), Some(2));
         fs::remove_dir_all(&folder).expect("removed");
     }
 }

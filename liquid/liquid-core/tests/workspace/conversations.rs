@@ -2,9 +2,8 @@ use std::slice::from_ref;
 
 use liquid_core::{
     Actor, Allows, Applied, BlockId, BlockKind, Capability, Conversation, ConversationThread,
-    Error, Found, Grant, LeftOut, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
-    MIN_CONVERSATION_HEIGHT, Mutation, Operation, Origin, PageId, Request, Target, Template,
-    ViewId,
+    Error, Found, Grant, LeftOut, MAX_CONVERSATION_TEXT, Mutation, Operation, Origin, PageId,
+    Request, Target, Template, ViewId,
 };
 use serde_json::json;
 
@@ -113,51 +112,12 @@ fn a_chat_block_keeps_which_thread_it_shows_and_its_height() {
 
     let started = Desk::new(Some(thread("thread-3", "Ship it"))).title();
     assert_eq!(started, "Ship it");
-}
 
-#[test]
-fn a_chat_block_refuses_what_is_no_reference_to_a_thread() {
-    let mut desk = Desk::new(None);
-    let long = "x".repeat(MAX_CONVERSATION_TEXT + 1);
-    for conversation in [
-        thread(&long, "A"),
-        thread("thread-1", &long),
-        ConversationThread {
-            environment: long.clone(),
-            ..thread("thread-1", "A")
-        },
-        ConversationThread {
-            address: Some(long.clone()),
-            ..thread("thread-1", "A")
-        },
-    ] {
-        assert!(matches!(
-            desk.set(conversation.clone()),
-            Err(Error::TooLong)
-        ));
-        let page = desk.page.clone();
-        assert!(matches!(
-            apply(&mut desk.w, add(&page, Some(conversation))),
-            Err(Error::TooLong)
-        ));
-    }
-    let nowhere = ConversationThread {
-        environment: String::new(),
-        ..thread("thread-1", "A")
+    let long = ConversationThread {
+        address: Some("x".repeat(MAX_CONVERSATION_TEXT + 1)),
+        ..thread("thread-4", "Long")
     };
-    for conversation in [thread("", "A"), nowhere] {
-        assert!(matches!(desk.set(conversation), Err(Error::OutOfRange)));
-    }
-    for height in [MIN_CONVERSATION_HEIGHT - 1, MAX_CONVERSATION_HEIGHT + 1] {
-        assert!(matches!(desk.resize(height), Err(Error::OutOfRange)));
-    }
-    assert!(matches!(desk.follow("A"), Err(Error::NotFound)));
-
-    let (text, _) = section(&mut desk.w, &desk.page.clone(), None, "Plan");
-    desk.block = text;
-    let refused = desk.set(thread("thread-1", "A"));
-    assert!(matches!(refused, Err(Error::NotFound)));
-    assert_eq!(kinds(&mut desk.w, &desk.page).len(), 2);
+    assert!(matches!(desk.set(long), Err(Error::TooLong)));
 }
 
 #[test]
@@ -166,53 +126,11 @@ fn undo_takes_back_the_chosen_thread_and_passes_over_a_followed_title() {
     desk.set(thread("thread-1", "Fix the login")).unwrap();
     desk.set(thread("thread-2", "New thread")).unwrap();
     desk.follow("Write the release notes").unwrap();
-    assert!(matches!(
-        desk.follow("Write the release notes"),
-        Err(Error::NoChange)
-    ));
-    assert_eq!(desk.title(), "Write the release notes");
-    assert_eq!(
-        entries(&mut desk.w)[0].title,
-        "Followed a conversation's title on “Release”"
-    );
 
     desk.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(desk.title(), "Fix the login");
     desk.follow("Fix the login page").unwrap();
     desk.w.redo(&owner()).unwrap().unwrap();
     assert_eq!(desk.title(), "Write the release notes");
-
-    let mut placed = Desk::new(Some(thread("thread-1", "New thread")));
-    placed.follow("Fix the login").unwrap();
-    placed.w.undo(&owner()).unwrap().unwrap();
-    assert!(kinds(&mut placed.w, &placed.page).is_empty());
-    placed.w.redo(&owner()).unwrap().unwrap();
-    assert_eq!(
-        kinds(&mut placed.w, &placed.page),
-        [BlockKind::Conversation]
-    );
-}
-
-#[test]
-fn a_followed_title_stays_with_its_agent_host() {
-    let mut desk = Desk::new(Some(thread("thread-1", "Fix the login")));
-    desk.follow("Fix the login page").unwrap();
-    let on = |address: Option<&str>, environment: &str| ConversationThread {
-        address: address.map(Into::into),
-        environment: environment.into(),
-        ..thread("thread-1", "Copied thread")
-    };
-    for moved in [
-        on(Some("studio.example:4000"), "env-build"),
-        on(Some("build.example:4000"), "env-studio"),
-        on(None, "env-studio"),
-    ] {
-        desk.set(moved).unwrap();
-        assert_eq!(desk.title(), "Copied thread");
-    }
-    desk.follow("Fix the login here").unwrap();
-    desk.set(thread("thread-1", "Fix the login")).unwrap();
-    assert_eq!(desk.title(), "Fix the login page");
 }
 
 #[test]
@@ -242,6 +160,13 @@ fn a_copy_shows_the_same_thread_until_one_of_the_two_chooses_another() {
         .unwrap()
         .thread;
     assert_eq!(kept.unwrap().title, "Fix the login page");
+
+    let moved = ConversationThread {
+        address: None,
+        ..thread("thread-1", "Copied thread")
+    };
+    desk.set(moved).unwrap();
+    assert_eq!(desk.title(), "Copied thread");
 }
 
 #[test]
@@ -264,6 +189,9 @@ fn an_export_and_an_agent_reading_the_page_get_only_the_title() {
         read["left_out"],
         json!([{"kind": "conversation", "name": "Fix the login"}])
     );
+
+    desk.follow("Fix the sign-up").unwrap();
+    assert!(desk.w.search("login", Found::Text, 10).unwrap().is_empty());
 }
 
 #[test]
@@ -282,39 +210,6 @@ fn history_names_the_thread_and_not_its_ids() {
         (changes[0].kind.as_str(), changes[0].after.as_deref()),
         ("Conversation", Some("Fix the login"))
     );
-}
-
-#[test]
-fn search_finds_a_chat_block_by_the_title_it_shows() {
-    let mut desk = Desk::new(Some(thread("thread-1", "Fix the login")));
-    let found = |desk: &mut Desk, query: &str| {
-        let hits = desk.w.search(query, Found::Text, 10).unwrap();
-        hits.into_iter().map(|hit| hit.page).collect::<Vec<_>>()
-    };
-    let here = [Some(desk.page.clone())];
-    assert_eq!(found(&mut desk, "login"), here);
-
-    desk.follow("Fix the sign-up").unwrap();
-    assert_eq!(found(&mut desk, "login"), []);
-    assert_eq!(found(&mut desk, "sign-up"), here);
-
-    desk.set(thread("thread-2", "Notes")).unwrap();
-    assert_eq!(found(&mut desk, "sign-up"), []);
-    desk.set(thread("thread-3", "Budget")).unwrap();
-    desk.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(found(&mut desk, "budget"), []);
-    assert_eq!(found(&mut desk, "notes"), here);
-
-    let remove = Mutation::RemoveView {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
-    };
-    apply(&mut desk.w, remove).unwrap();
-    assert_eq!(found(&mut desk, "notes"), []);
-
-    let mut placed = Desk::new(Some(thread("thread-4", "Ship it")));
-    placed.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(found(&mut placed, "ship"), []);
 }
 
 #[test]

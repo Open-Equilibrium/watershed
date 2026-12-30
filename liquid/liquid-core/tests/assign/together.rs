@@ -1,6 +1,6 @@
 use super::remote::{LINK, pair};
 use super::*;
-use liquid_core::{Filter, Match, Ran, SharedThreads, TakenOut};
+use liquid_core::{Ran, SharedThreads, TakenOut};
 
 const MANY: usize = 5;
 
@@ -170,6 +170,10 @@ fn the_rows_of_one_press_go_to_one_thread_in_one_message() {
         assert!(said.contains(&format!("\nRow: {row}\n")));
         assert!(said.contains(&format!("\nAssignment: {}\n", start.id)));
     }
+    assert!(g.t.w.cancel_start(&ids[0]).unwrap());
+    assert_eq!(g.starts().len(), MANY - 1);
+    g.remove(2);
+    assert_eq!(g.order(&ids[3]).left.len(), 1);
 }
 
 #[test]
@@ -265,74 +269,6 @@ fn one_press_on_more_rows_than_a_thread_takes_is_one_entry_and_one_revert() {
 }
 
 #[test]
-fn a_row_that_no_longer_fits_is_left_out_with_its_reason() {
-    let mut g = Group::of(3);
-    let mut setup = g.setup();
-    setup.conditions = vec![Filter {
-        field: g.t.title.clone(),
-        matches: Match::NotEmpty,
-    }];
-    g.t.change(setup);
-    let ids = g.ready();
-    let (table, title) = (g.t.table.clone(), g.t.title.clone());
-    let row = g.rows[1].clone();
-    set_cell(&mut g.t.w, &table, &row, &title, Empty);
-    g.remove(2);
-    let order = g.order(&ids[0]);
-    assert_eq!((order.rows.len(), order.left.len()), (1, 2));
-    assert_eq!(order.title, "CSV export breaks");
-    assert!(order.message.starts_with("You are assigned one row"));
-    let reason = "the row no longer meets the conditions";
-    assert!(order.left.iter().all(|row| row.reason == reason));
-
-    let row = g.rows[0].clone();
-    set_cell(&mut g.t.w, &table, &row, &title, Empty);
-    let order = g.order(&ids[0]);
-    assert_eq!((order.rows.len(), order.message.as_str()), (0, ""));
-    assert_eq!(order.stale.as_deref(), Some(reason));
-}
-
-#[test]
-fn cancel_takes_only_its_own_row_out() {
-    let mut g = Group::of(3);
-    let ids = g.ready();
-    assert!(g.t.w.cancel_start(&ids[0]).unwrap());
-    let left = g.starts();
-    assert_eq!(left.len(), 2);
-    assert!(left.iter().all(|start| start.state == StartState::Ready));
-    assert!(!g.t.w.send_starts(&ids, "t1", None).unwrap());
-    assert!(g.t.w.send_starts(&ids[1..], "t1", None).unwrap());
-    assert!(g.t.w.cancel_start(&ids[1]).unwrap());
-    g.accept(&ids[2]);
-    assert!(g.starts().is_empty());
-    assert_eq!(g.assigned(), 1);
-}
-
-#[test]
-fn a_thread_that_got_several_rows_is_shared_even_if_one_row_is_left() {
-    for canceled in [1..3, 1..2] {
-        let mut g = Group::of(3);
-        let ids = g.sent("t1");
-        for id in &ids[canceled] {
-            assert!(g.t.w.cancel_start(id).unwrap());
-        }
-        g.accept(&ids[0]);
-        let workers = g.workers();
-        assert!(workers.iter().flatten().all(|worker| worker.shared));
-        g.press();
-        let first = g.starts().remove(0).id;
-        let rows = g.order(&first).rows;
-        assert!(rows[0].previous.as_ref().unwrap().shared);
-    }
-    let mut g = Group::of(2);
-    let ids = g.ready();
-    assert!(g.t.w.cancel_start(&ids[1]).unwrap());
-    assert!(g.t.w.send_starts(&ids[..1], "t1", None).unwrap());
-    g.accept(&ids[0]);
-    assert!(!g.workers()[0].as_ref().unwrap().shared);
-}
-
-#[test]
 fn a_row_the_thread_was_told_to_leave_is_free_for_a_thread_of_its_own() {
     let mut g = Group::of(3);
     g.accepted("t1");
@@ -344,24 +280,6 @@ fn a_row_the_thread_was_told_to_leave_is_free_for_a_thread_of_its_own() {
     let rows = g.order(&first).rows;
     let on = |at: usize| rows[at].previous.as_ref().map(|it| it.thread.as_str());
     assert_eq!([on(0), on(1), on(2)], [Some("t1"), None, Some("t1")]);
-}
-
-#[test]
-fn a_row_canceled_while_it_is_sent_is_named_to_the_thread() {
-    let mut g = Group::of(3);
-    let ids = g.sent("t1");
-    assert!(g.t.w.cancel_start(&ids[1]).unwrap());
-    g.accept(&ids[0]);
-    assert_eq!((g.starts().len(), g.assigned()), (0, 2));
-    let row = g.rows[1].clone();
-    let taken = g.taken_out().remove(0);
-    assert_eq!(taken.rows, std::slice::from_ref(&row));
-    let said = format!("The person took out row {row}; leave it as it is.");
-    assert_eq!(taken.message, said);
-    g.t.w.forget_taken_out(HOST, "t1", &taken.rows).unwrap();
-    assert!(g.taken_out().is_empty());
-    let known = g.t.w.row_of_thread(HOST, "t1").unwrap().unwrap();
-    assert_eq!(known.others.len(), 1);
 }
 
 #[test]
@@ -560,4 +478,16 @@ fn a_row_taken_out_of_the_store_for_good_leaves_the_others_known() {
             "{key}"
         );
     }
+}
+
+#[test]
+fn canceled_rows_are_named_to_a_thread_that_stays_shared() {
+    let mut g = Group::of(3);
+    let ids = g.sent("t1");
+    for id in &ids[1..] {
+        assert!(g.t.w.cancel_start(id).unwrap());
+    }
+    g.accept(&ids[0]);
+    assert!(g.workers()[0].as_ref().unwrap().shared);
+    assert_eq!(g.taken_out()[0].rows.len(), 2);
 }

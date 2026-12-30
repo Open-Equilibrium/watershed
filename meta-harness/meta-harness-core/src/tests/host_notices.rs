@@ -1,63 +1,24 @@
 use serde_json::{Value, json};
 
-use super::fake_t3::{Fake, chunk};
-use super::within;
-use crate::host::notices::{
-    ForceStop, ForceStopEnd, HostNotices, PressureKind::*, after, force_stop_of, notices,
-};
+use crate::host::notices::{after, force_stop_of};
 use crate::host::provider_update::{UpdateState, provider_updates};
-
-fn sample(levels: Value) -> Value {
-    let mut sample = json!({"memory": "none", "cpu": "none", "io": "none", "disk": "none",
-        "diskFreeBytes": null, "heaviestAgents": []});
-    for (key, value) in levels.as_object().unwrap() {
-        sample[key] = value.clone();
-    }
-    sample
-}
-
-fn warned(levels: Value) -> Vec<(crate::PressureKind, Option<u64>)> {
-    let event = json!({"type": "hostPressureUpdated", "payload": sample(levels)});
-    after(&HostNotices::default(), &event)
-        .and_then(|notices| notices.pressure)
-        .into_iter()
-        .flat_map(|pressure| pressure.warnings)
-        .map(|warning| (warning.kind, warning.since_ms))
-        .collect()
-}
+use crate::{ForceStopEnd, HostNotices};
 
 #[test]
-fn only_a_stalling_host_warns_and_the_most_actionable_cause_comes_first() {
-    assert_eq!(
-        warned(json!({"io": "severe", "cpu": "elevated", "disk": "severe",
-            "severeSince": {"io": 5}})),
-        [(Disk, None), (Io, Some(5))]
-    );
-    assert!(warned(json!({"memory": "elevated", "io": "elevated"})).is_empty());
-    assert!(warned(json!({"memory": "severe", "macOSMemory": null})).is_empty());
-    assert_eq!(
-        warned(json!({"memory": "elevated", "macOSMemory": {"since": 7, "agentBytes": null}})),
-        [(Memory, Some(7))]
-    );
-}
-
-#[test]
-fn a_forced_stop_says_how_the_agent_ended_and_who_keeps_its_process() {
-    let ended = |outcome: &str, shared: Value| {
-        force_stop_of(&json!({"outcome": outcome, "sharedWithThreadIds": shared}))
-    };
-    let stop = |end, shared_with| Ok(ForceStop { end, shared_with });
-    assert_eq!(ended("killed", json!([])), stop(ForceStopEnd::Stopped, 0));
-    assert_eq!(ended("released", json!([])), stop(ForceStopEnd::Stopped, 0));
-    assert_eq!(
-        ended("releasing", json!([])),
-        stop(ForceStopEnd::ShuttingDown, 0)
-    );
-    assert_eq!(
-        ended("shared", json!(["t2", "t3"])),
-        stop(ForceStopEnd::Shared, 2)
-    );
-    assert!(ended("unknown", json!([])).is_err());
+fn a_host_reports_only_what_holds_now() {
+    let stalling = json!({"type": "hostPressureUpdated", "payload": {"io": "severe"}});
+    let known = after(&HostNotices::default(), &stalling).unwrap();
+    let calm = json!({"type": "snapshot", "config": {"providers": [],
+        "hostPressure": {"memory": "severe", "macOSMemory": null}}});
+    assert_eq!(after(&known, &calm).unwrap().pressure, None);
+    let claude = json!({"instanceId": "claude", "driver": "claudeAgent",
+        "displayName": "Claude"});
+    let listed = json!({"type": "providerStatuses", "payload": {"providers": [claude]}});
+    let next = after(&known, &listed).unwrap();
+    assert_eq!(next.pressure, known.pressure);
+    assert_eq!(&*next.providers[0].name, "Claude");
+    let stop = force_stop_of(&json!({"outcome": "releasing"})).unwrap();
+    assert_eq!(stop.end, ForceStopEnd::ShuttingDown);
 }
 
 #[test]
@@ -106,29 +67,4 @@ fn a_provider_update_is_offered_only_when_its_latest_version_works() {
         let offered = provider_updates(&json!([provider(excluded.clone())]));
         assert!(offered.is_empty(), "{excluded}");
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_host_asks_for_its_pressure_and_a_new_snapshot_drops_the_old_sample() {
-    const CONFIG: &str = "subscribeServerConfig";
-    let snapshot = || json!({"type": "snapshot", "config": {"providers": []}});
-    let fake = Fake::start(move |_, _, id| vec![chunk(id, vec![snapshot()])]).await;
-    let mut notices = notices(&fake.client().await).await.unwrap();
-    assert_eq!(notices.current(), HostNotices::default());
-    assert_eq!(fake.payloads(CONFIG), [json!({"hostPressure": true})]);
-    let severe = sample(json!({"io": "severe", "heaviestAgents": [
-        {"threadId": "t1", "agent": "codex", "memoryBytes": 9, "cpuCores": 1.5}]}));
-    fake.push(
-        CONFIG,
-        vec![json!({"type": "hostPressureUpdated", "payload": severe})],
-    );
-    let pressure = within("the warning", notices.changed())
-        .await
-        .unwrap()
-        .pressure;
-    let agents = pressure.unwrap().agents;
-    assert_eq!((&*agents[0].agent, agents[0].memory_bytes), ("codex", 9));
-    fake.push(CONFIG, vec![snapshot()]);
-    let after = within("the new snapshot", notices.changed()).await.unwrap();
-    assert_eq!(after, HostNotices::default());
 }

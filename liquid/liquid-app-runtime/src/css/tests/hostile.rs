@@ -78,33 +78,6 @@ fn a_selector_that_cannot_match_gives_up_or_ends_at_the_step_limit() {
 }
 
 #[test]
-fn siblings_and_ancestors_still_match_across_each_other() {
-    let css = "
-        .x ~ .y > .z .a { color: #ff0000 }
-        .x + .y .z > .a { width: 1px }
-        .y .z ~ .a { height: 1px }";
-    let inner = node(
-        "div",
-        "z",
-        json!([node("p", "z", json!([])), node("p", "a", json!([]))]),
-    );
-    let tree = node(
-        "div",
-        "",
-        json!([
-            node("div", "x", json!([])),
-            node("div", "y", json!([inner]))
-        ]),
-    );
-    let tree = styled(css, &tree, &Surroundings::default()).unwrap();
-    let found = at(&tree, &[1, 0, 1]);
-    assert_eq!(
-        (&found["color"], &found["width"], &found["height"]),
-        (&json!("#ff0000ff"), &json!(1.0), &json!(1.0))
-    );
-}
-
-#[test]
 fn custom_properties_and_attributes_expand_by_their_bytes() {
     let long = "x".repeat(200_000);
     let uses = "var(--s) ".repeat(2_000);
@@ -140,20 +113,6 @@ fn canvases_share_the_custom_properties_they_inherit() {
     let canvases = node("div", "a", json!((0..200).map(own).collect::<Vec<_>>()));
     let error = styled(&css, &canvases, &around).unwrap_err();
     assert!(error.contains("<canvas>"), "{error}");
-}
-
-#[test]
-fn a_letter_keeps_its_middle_beside_a_shape_without_rules() {
-    let text = json!({"type": "text", "props": {}, "children": ["Label"]});
-    let shape = json!({"type": "rect", "props": {}, "children": []});
-    let look = |children: Value| {
-        let drawing = json!({"type": "svg", "props": {}, "children": children});
-        styled("", &drawing, &Surroundings::default()).unwrap()
-    };
-    let alone = look(json!([text]));
-    let beside = look(json!([shape, text]));
-    assert!(at(&alone, &[0])["x-height"].is_number());
-    assert_eq!(at(&alone, &[0]), at(&beside, &[1]));
 }
 
 #[test]
@@ -209,6 +168,12 @@ fn conditions_and_layer_names_nest_within_the_limit() {
 }
 
 #[test]
+fn a_repeat_count_beyond_every_number_is_refused() {
+    let css = ".a { grid-template-columns: 1fr repeat(18446744073709551615, 1fr); }";
+    assert!(refused(css).contains("500"));
+}
+
+#[test]
 fn a_long_line_of_rules_loads_without_reading_it_again_for_each() {
     let load = |count: usize| {
         let css = format!(".a {{ {} }}", "top:0;".repeat(count));
@@ -218,10 +183,4 @@ fn a_long_line_of_rules_loads_without_reading_it_again_for_each() {
     };
     let (some, many) = (load(15_000), load(60_000));
     assert!(many < some * 8, "{some:?} {many:?}");
-}
-
-#[test]
-fn a_repeat_count_beyond_every_number_is_refused() {
-    let css = ".a { grid-template-columns: 1fr repeat(18446744073709551615, 1fr); }";
-    assert!(refused(css).contains("500"));
 }

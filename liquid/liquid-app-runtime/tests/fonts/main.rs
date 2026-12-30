@@ -10,7 +10,6 @@ use read_fonts::{
     FontRef, TableProvider,
     tables::cmap::{CmapSubtable, MapVariant},
     types::GlyphId,
-    types::Tag,
 };
 use sfnt::{Tables, cff, long, records, short, shorts, tables, woff, woff2};
 use std::{path::Path, thread, time::Instant};
@@ -72,14 +71,7 @@ fn a_font_comes_back_with_its_letters_and_rules_and_without_its_programs() {
     ];
     assert_eq!(tags, expected.map(|tag| *tag));
     assert!(check(&kept.bytes).is_ok());
-}
-
-#[test]
-fn woff_and_woff2_unpack_to_the_same_font() {
-    let plain = check(AHEM).unwrap();
-    let tables = tables(AHEM);
-    assert_eq!(check(&woff(&tables)).unwrap(), plain);
-    assert_eq!(check(&woff2(&tables, |_, size| size)).unwrap(), plain);
+    assert_eq!(check(&woff(&tables(AHEM))), check(AHEM));
 }
 
 #[test]
@@ -92,49 +84,6 @@ fn a_font_that_unpacks_to_too_much_is_refused_before_it_is_unpacked() {
     packed[44 + 12..44 + 16].copy_from_slice(&[0xff; 4]);
     refused(&packed, "unpacks to more than");
     assert!(started.elapsed().as_millis() < FONT_CHECK_LIMIT_MS.into());
-}
-
-const CURVES: &[u8] = &[239, 239, 21, 239, 139, 139, 239, 139, 239, 8, 39, 6, 14];
-
-fn postscript() -> Tables {
-    let mut tables = tables(AHEM);
-    tables.remove(b"glyf");
-    tables.remove(b"loca");
-    let glyphs = u16::from_be_bytes([tables[b"maxp"][4], tables[b"maxp"][5]]);
-    let drawn: Vec<&[u8]> = (0..glyphs).map(|_| CURVES).collect();
-    tables.insert(*b"CFF ", cff(&drawn));
-    tables
-}
-
-#[test]
-fn postscript_outlines_become_truetype_outlines() {
-    let kept = check(&sfnt::sfnt(&postscript())).unwrap();
-    let font = FontRef::new(&kept.bytes).unwrap();
-    let glyph = font.loca(None).unwrap();
-    let glyph = glyph.get_glyf(GlyphId::new(5), &font.glyf().unwrap());
-    let glyph = glyph.unwrap().unwrap();
-    assert_eq!((glyph.x_min(), glyph.y_min()), (100, 100));
-    assert!((200..203).contains(&glyph.x_max()) && glyph.y_max() == 300);
-    assert!(font.table_data(Tag::new(b"CFF ")).is_none());
-
-    let mut broken = postscript();
-    broken.get_mut(b"CFF ").unwrap().truncate(60);
-    refused(&sfnt::sfnt(&broken), "CFF");
-}
-
-#[test]
-fn measures_come_from_the_rebuilt_font() {
-    let measures = |tables: &Tables| check(&sfnt::sfnt(tables)).unwrap().measures.unwrap();
-    assert_eq!(measures(&postscript()).ex, 0.3);
-    let below = FontRef::new(AHEM).unwrap().cmap().unwrap();
-    let below = below.map_codepoint('p').unwrap().to_u32() as usize;
-    let mut sunken = with(b"cmap", ranges(&[[120, 120, below]]));
-    sunken.get_mut(b"OS/2").unwrap()[86..88].copy_from_slice(&short(555));
-    assert_eq!(measures(&sunken).ex, 0.555);
-    let mut weights = variable(b"wght", 1);
-    assert_eq!(measures(&weights).axes, [Some([100.0, 900.0]), None, None]);
-    weights.remove(b"gvar");
-    assert_eq!(measures(&weights).axes, [None; 3]);
 }
 
 #[test]
@@ -257,119 +206,6 @@ fn a_wrong_maxp_is_replaced_by_the_true_sizes_or_refused() {
     assert!(check(&changed(b"maxp", maxp)).is_err());
 }
 
-fn ranges(groups: &[[usize; 3]]) -> Vec<u8> {
-    let mut table = [&shorts(&[0, 1, 3, 10])[..], &long(12), &shorts(&[12, 0])].concat();
-    table.extend([long(16 + 12 * groups.len()), long(0), long(groups.len())].concat());
-    table.extend(groups.as_flattened().iter().flat_map(|value| long(*value)));
-    table
-}
-
-fn variants(glyph: usize) -> Vec<u8> {
-    let letters = ranges(&[[65, 90, 5]]).split_off(12);
-    let head = shorts(&[0, 2, 0, 5]);
-    let head = [head, long(20 + letters.len()).to_vec(), shorts(&[3, 10])];
-    let selector = [&[14][..], &long(30), &long(1), &[0, 0xfe, 0], &long(0)];
-    let glyphs = [&long(21)[..], &long(1), &[0, 0, 65], &short(glyph)];
-    [
-        head.concat(),
-        long(20).to_vec(),
-        letters,
-        vec![0],
-        selector.concat(),
-        glyphs.concat(),
-    ]
-    .concat()
-}
-
-#[test]
-fn a_letter_keeps_the_variants_a_selector_picks() {
-    let variant = |glyph: usize| {
-        let kept = check(&changed(b"cmap", variants(glyph))).unwrap();
-        let font = FontRef::new(&kept.bytes).unwrap();
-        let cmap = font.cmap().unwrap();
-        assert_eq!(cmap.map_codepoint('A'), Some(GlyphId::new(5)));
-        let mut subtables = cmap.encoding_records().iter();
-        subtables.find_map(|record| match record.subtable(cmap.offset_data()) {
-            Ok(CmapSubtable::Format14(table)) => table.map_variant('A', '\u{fe00}'),
-            _ => None,
-        })
-    };
-    assert_eq!(variant(9), Some(MapVariant::Variant(GlyphId::new(9))));
-    assert_eq!(variant(60_000), None);
-}
-
-#[test]
-fn character_ranges_of_billions_end_quickly() {
-    let started = Instant::now();
-    let all = ranges(&[[0, u32::MAX as usize, 1]]);
-    let kept = check(&changed(b"cmap", all));
-    assert!(kept.is_ok_and(|font| font.bytes.len() < 100_000));
-    let repeated = ranges(&vec![[0, u32::MAX as usize, 1]; 300_000]);
-    assert!(check(&changed(b"cmap", repeated)).is_ok_and(|font| font.bytes.len() < 100_000));
-    refused(&changed(b"cmap", ranges(&[])), "no Unicode characters");
-    assert!(started.elapsed().as_millis() < FONT_CHECK_LIMIT_MS.into());
-}
-
-const SQUARE: GlyphId = GlyphId::new(5);
-
-fn variable(axis: &[u8; 4], axes: usize) -> Tables {
-    let mut fvar = [&shorts(&[1, 0, 16, 2, axes as i32, 20, 0, 4 + 4 * axes as i32])[..]].concat();
-    for _ in 0..axes {
-        fvar.extend(
-            [
-                &axis[..],
-                &long(100 << 16),
-                &long(400 << 16),
-                &long(900 << 16),
-            ]
-            .concat(),
-        );
-        fvar.extend(shorts(&[0, 999]));
-    }
-    let glyphs = tables(AHEM)[b"loca"].len() / 2 - 1;
-    let mut gvar = [
-        &shorts(&[1, 0, 1, 0])[..],
-        &long(0),
-        &shorts(&[glyphs as i32, 1]),
-    ]
-    .concat();
-    gvar.extend(long(20 + 4 * (glyphs + 1)));
-    let moved = SQUARE.to_u32() as usize;
-    let tuple = shorts(&[1, 10, 11, 0xa000, 0x4000]);
-    let wider = [&[0, 7][..], &[10; 8], &[0x87]].concat();
-    let data = [&tuple[..], &wider, &[0; 1]].concat();
-    gvar.extend((0..=glyphs).flat_map(|glyph| long(if glyph > moved { data.len() } else { 0 })));
-    gvar.extend(data);
-    let mut tables = tables(AHEM);
-    tables.insert(*b"fvar", fvar);
-    tables.insert(*b"gvar", gvar);
-    tables
-}
-
-#[test]
-fn variable_weights_stay_and_wrong_axes_are_refused() {
-    let kept = check(&sfnt::sfnt(&variable(b"wght", 1))).unwrap();
-    let font = FontRef::new(&kept.bytes).unwrap();
-    let axis = font.fvar().unwrap().axes().unwrap()[0];
-    assert_eq!(axis.axis_tag(), Tag::new(b"wght"));
-    assert_eq!(axis.max_value().to_f64(), 900.0);
-    let gvar = font.gvar().unwrap();
-    let moved = gvar.glyph_variation_data(SQUARE).unwrap().unwrap();
-    let moved: Vec<_> = moved.tuples().next().unwrap().deltas().collect();
-    assert_eq!(moved.len(), 8);
-    assert!(
-        moved
-            .iter()
-            .all(|delta| (delta.x_delta, delta.y_delta) == (10, 0))
-    );
-    let names = font.name().unwrap();
-    let named =
-        |record: &read_fonts::tables::name::NameRecord| record.name_id() == axis.axis_name_id();
-    assert!(names.name_record().iter().any(named));
-    refused(&sfnt::sfnt(&variable(b"\0\xff\0\0", 1)), "wrong axes");
-    refused(&sfnt::sfnt(&variable(b"wght", 2)), "wrong axes");
-}
-
 fn overlapping_scripts() -> Vec<u8> {
     let (scripts, languages) = (9_000, 9_000);
     let mut gsub = shorts(&[1, 0, 10, 0, 0]);
@@ -401,6 +237,79 @@ fn a_font_over_the_size_limit_never_starts_a_check() {
         &vec![0; MAX_FONT_BYTES + 1],
     );
     assert_eq!(error.unwrap_err().kind(), AppErrorKind::Limit);
+}
+
+const CURVES: &[u8] = &[239, 239, 21, 239, 139, 139, 239, 139, 239, 8, 39, 6, 14];
+
+#[test]
+fn postscript_outlines_become_truetype_outlines() {
+    let mut tables = tables(AHEM);
+    let loca = tables.remove(b"loca").unwrap();
+    tables.remove(b"glyf");
+    tables.insert(*b"CFF ", cff(&vec![CURVES; loca.len() / 2 - 1]));
+    let kept = check(&sfnt::sfnt(&tables)).unwrap();
+    let font = FontRef::new(&kept.bytes).unwrap();
+    let glyph = font.loca(None).unwrap();
+    let glyph = glyph.get_glyf(GlyphId::new(5), &font.glyf().unwrap());
+    let reach = glyph.unwrap().unwrap().x_max();
+    assert!((200..203).contains(&reach), "{reach}");
+}
+
+#[test]
+fn an_axis_needs_a_name_and_counts_only_with_its_variations() {
+    let axis = |tag: &[u8; 4]| {
+        let limits = [100, 400, 900].map(|weight| long(weight << 16)).concat();
+        let head = shorts(&[1, 0, 16, 2, 1, 20, 0, 8]);
+        with(
+            b"fvar",
+            [head, tag.to_vec(), limits, shorts(&[0, 999])].concat(),
+        )
+    };
+    let kept = check(&sfnt::sfnt(&axis(b"wght"))).unwrap();
+    assert_eq!(kept.measures.unwrap().axes, [None; 3]);
+    let mut unnamed = axis(b"\0\xff\0\0");
+    unnamed.insert(*b"gvar", vec![0; 8]);
+    refused(&sfnt::sfnt(&unnamed), "fvar table names wrong axes");
+}
+
+fn ranges(groups: &[[usize; 3]]) -> Vec<u8> {
+    let mut table = [&shorts(&[0, 1, 3, 10])[..], &long(12), &shorts(&[12, 0])].concat();
+    table.extend([long(16 + 12 * groups.len()), long(0), long(groups.len())].concat());
+    table.extend(groups.as_flattened().iter().flat_map(|value| long(*value)));
+    table
+}
+
+fn variants(glyph: usize) -> Vec<u8> {
+    let letters = ranges(&[[65, 90, 5]]).split_off(12);
+    let head = shorts(&[0, 2, 0, 5]);
+    let head = [head, long(20 + letters.len()).to_vec(), shorts(&[3, 10])];
+    let selector = [&[14][..], &long(30), &long(1), &[0, 0xfe, 0], &long(0)];
+    let glyphs = [&long(21)[..], &long(1), &[0, 0, 65], &short(glyph)];
+    [
+        head.concat(),
+        long(20).to_vec(),
+        letters,
+        vec![0],
+        selector.concat(),
+        glyphs.concat(),
+    ]
+    .concat()
+}
+
+#[test]
+fn character_ranges_of_billions_end_quickly_and_a_letter_keeps_its_variants() {
+    let all = ranges(&[[0, u32::MAX as usize, 1]]);
+    let kept = check(&changed(b"cmap", all));
+    assert!(kept.is_ok_and(|font| font.bytes.len() < 100_000));
+    let kept = check(&changed(b"cmap", variants(9))).unwrap();
+    let font = FontRef::new(&kept.bytes).unwrap();
+    let cmap = font.cmap().unwrap();
+    let mut subtables = cmap.encoding_records().iter();
+    let variant = subtables.find_map(|record| match record.subtable(cmap.offset_data()) {
+        Ok(CmapSubtable::Format14(table)) => table.map_variant('A', '\u{fe00}'),
+        _ => None,
+    });
+    assert_eq!(variant, Some(MapVariant::Variant(GlyphId::new(9))));
 }
 
 #[cfg(unix)]

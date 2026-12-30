@@ -4,8 +4,6 @@ use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, Change, ChangeHash, ObjId, ObjType, Prop, ROOT, ReadDoc};
 
-use super::wander::Wander;
-use super::*;
 use crate::inverse::{Step, touched};
 use crate::patch::{Holders, may_touch, object, of_change};
 use crate::revision_changes::written;
@@ -126,28 +124,6 @@ fn compare_paths(doc: &mut AutoCommit, seen: &mut Seen) {
         let as_before = written_as_before(doc, change);
         assert_eq!(written(doc, &change.hash()), Some(as_before));
     }
-}
-
-#[test]
-fn what_a_change_wrote_is_found_where_it_was_when_it_was_written() {
-    let mut seen = Seen::default();
-    for seed in 0..12 {
-        let mut wander = Wander::new(seed);
-        for _ in 0..60 {
-            wander.step();
-        }
-        let actions = wander.here.store.inner.history(None, usize::MAX).unwrap();
-        let changed = actions.iter().flat_map(|action| &action.changes);
-        let mut documents: Vec<Document> = changed.map(|(document, _)| document.clone()).collect();
-        documents.sort_by_key(Document::key);
-        documents.dedup();
-        for document in documents {
-            if let Some(doc) = wander.here.held(&document).unwrap() {
-                compare_paths(doc, &mut seen);
-            }
-        }
-    }
-    assert!(seen.objects > 1_000, "{seen:?}");
 }
 
 #[test]

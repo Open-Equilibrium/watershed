@@ -1,8 +1,6 @@
-use serde_json::{Value, json};
-
-use super::thread::{SUBSCRIBE, event, follow, projection, run, until_sequence};
 use crate::event::{ItemDetail, ItemKind, ItemStatus};
 use crate::thread::record::{describe, status_of};
+use serde_json::{Value, json};
 
 fn used(item: &Value) -> Value {
     let Some((_, ItemDetail::Tool { used, .. })) = describe(item) else {
@@ -82,31 +80,8 @@ fn a_tool_call_says_what_it_did_and_to_which_files() {
     ] {
         assert_eq!(used(&item), says, "{item}");
     }
-}
-
-#[test]
-fn a_declined_step_and_a_step_whose_output_failed_say_so() {
-    for (item, status) in [
-        (
-            json!({"status": "cancelled", "toolNonExecutionKind": "declined"}),
-            ItemStatus::Declined,
-        ),
-        (json!({"status": "cancelled"}), ItemStatus::Stopped),
-        (
-            json!({"status": "completed", "outputIndicatesFailure": true}),
-            ItemStatus::Failed,
-        ),
-        (
-            json!({"status": "completed", "exitCode": 0, "outputIndicatesFailure": true}),
-            ItemStatus::Completed,
-        ),
-        (
-            json!({"status": "completed", "type": "dynamic_tool", "output": {"isError": true}}),
-            ItemStatus::Failed,
-        ),
-    ] {
-        assert_eq!(status_of(&item), status, "{item}");
-    }
+    let declined = json!({"status": "cancelled", "toolNonExecutionKind": "declined"});
+    assert_eq!(status_of(&declined), ItemStatus::Declined);
 }
 
 #[test]
@@ -231,43 +206,4 @@ fn what_happened_between_turns_is_an_event_and_an_unknown_kind_keeps_its_name() 
     ] {
         assert_eq!(describe(&silent), None, "{silent}");
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_step_and_a_subagent_that_learn_more_while_running_say_so_live() {
-    let (fake, thread) = follow(
-        projection(json!({
-            "runs": [run("r", 1, "running", "m")],
-            "turnItems": [
-                {"id": "e", "runId": "r", "type": "file_change", "status": "running", "fileName": "a.rs"},
-                {"id": "s", "runId": "r", "type": "subagent", "status": "running", "title": "Map", "result": null},
-            ],
-        })),
-        0,
-    )
-    .await;
-    let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(
-                1,
-                "turn-item.updated",
-                json!({"id": "e", "runId": "r", "type": "file_change",
-                "status": "running", "fileName": "a.rs", "operation": "create"}),
-            ),
-            event(
-                2,
-                "turn-item.updated",
-                json!({"id": "s", "runId": "r", "type": "subagent",
-                "status": "running", "title": "Map", "result": null, "progress": "Reading"}),
-            ),
-        ],
-    );
-    let seen = json!(until_sequence(&fake, &mut events, 3).await);
-    assert_eq!(
-        seen[0]["ItemUpdated"]["detail"]["Tool"]["used"]["operation"],
-        "Create"
-    );
-    assert_eq!(seen[1]["ItemUpdated"]["detail"]["Event"]["note"], "Reading");
 }

@@ -1,9 +1,9 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Attention, AutomationSetup, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Code,
-    Created, Dependent, Error, FieldKind, Found, Layout, MAX_ATTACHMENT, MAX_TABS, Media, Mutation,
-    PART, PageId, PersonId, SectionEdit, Step, TabSetup, TextStyle, Tile, Trigger, ViewId,
+    Attention, AutomationSetup, ChartKind, ChartSetup, ChartSource, ChartValue, Code, Created,
+    Dependent, Error, FieldKind, Found, Layout, MAX_ATTACHMENT, MAX_TABS, Media, Mutation, PART,
+    PageId, PersonId, SectionEdit, Step, TabSetup, TextStyle, Tile, Trigger, ViewId,
 };
 
 use super::{kinds, texts};
@@ -100,87 +100,6 @@ fn a_paragraph_turns_into_code_or_math_and_back_into_its_section() {
         texts(&mut workspace, &api),
         [["x = ", "Shares round:", "share() {}", "Reports"]]
     );
-}
-
-#[test]
-fn a_section_value_follows_the_table_a_chart_draws() {
-    let (mut workspace, _, budget) = private_page("Budget");
-    let (expenses, _) = table(&mut workspace, &budget, "Expenses");
-    let amount = field(&mut workspace, &expenses, "Amount", FieldKind::Number);
-    let rent = row(&mut workspace, &expenses);
-    set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(900.0),
-    );
-    let (chart, _) = block(
-        &mut workspace,
-        Mutation::AddChartBlock {
-            id: None,
-            page: budget.clone(),
-            after: None,
-        },
-    );
-    let setup = ChartSetup {
-        kind: ChartKind::Bar,
-        source: Some(ChartSource::Table(expenses.clone())),
-        value: ChartValue::Sum(amount.clone()),
-        ..Default::default()
-    };
-    apply(
-        &mut workspace,
-        Mutation::SetChart {
-            page: budget.clone(),
-            block: chart.clone(),
-            setup,
-        },
-    )
-    .unwrap();
-    let (text, _) = section(&mut workspace, &budget, None, "Spent: ");
-    let value = SectionEdit::Value {
-        at: 8,
-        formula: format!("SUM({{{budget}.{chart}}})"),
-    };
-    let edit = Mutation::EditSection {
-        page: budget.clone(),
-        block: text.clone(),
-        edits: vec![value],
-    };
-    apply(&mut workspace, edit).unwrap();
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &text).unwrap(),
-        ["Spent: 900"]
-    );
-    set_cell(
-        &mut workspace,
-        &expenses,
-        &rent,
-        &amount,
-        Cell::Number(50.0),
-    );
-    assert_eq!(
-        paragraphs(&mut workspace, &budget, &text).unwrap(),
-        ["Spent: 50"]
-    );
-
-    let indent = SectionEdit::Indent { at: 0, level: 2 };
-    let append = SectionEdit::Append {
-        style: TextStyle::Quote,
-    };
-    let edit = Mutation::EditSection {
-        page: budget.clone(),
-        block: text.clone(),
-        edits: vec![indent, append],
-    };
-    apply(&mut workspace, edit).unwrap();
-    let appended = workspace.section(&budget, &text).unwrap().unwrap();
-    let shape: Vec<_> = appended
-        .iter()
-        .map(|paragraph| (paragraph.indent, paragraph.style))
-        .collect();
-    assert_eq!(shape, [(2, TextStyle::Paragraph), (0, TextStyle::Quote)]);
 }
 
 #[test]

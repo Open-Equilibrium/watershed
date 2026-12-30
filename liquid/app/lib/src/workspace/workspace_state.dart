@@ -1377,8 +1377,9 @@ class WorkspaceState(
       _leave(.table(place.table));
     }
     final title = place.title.isEmpty ? 'Untitled' : place.title;
+    final BridgeApplied deleted;
     try {
-      await apply(
+      deleted = await apply(
         mutation(.removeRow, block: place.table, row: place.row),
         shouldReport: unreported,
       );
@@ -1389,7 +1390,7 @@ class WorkspaceState(
     _notify(
       .info,
       place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
-      undo: () => unawaited(undo()),
+      undo: undoFor(deleted),
     );
   }
 
@@ -1817,6 +1818,10 @@ class WorkspaceState(
     }
     return rowPages[page]?.title ?? '';
   }
+
+  VoidCallback? undoFor(BridgeApplied? applied) => applied == null
+      ? null
+      : () => unawaited(revertChanges([applied.action], undoes: true));
 
   void inform(
     String text, {

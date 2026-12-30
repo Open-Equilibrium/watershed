@@ -117,10 +117,13 @@ class _UsageOverviewState() extends State<UsageOverview> {
         ),
         if (widget.pricing case final pricing?)
           Text(
-            pricing.pricedAtMs == null
-                ? 'Prices from ${pricing.pricingSource}'
-                : 'Prices from ${pricing.pricingSource} · '
-                      '${formatDayShort(DateTime.fromMillisecondsSinceEpoch(pricing.pricedAtMs!).toIso8601String())}',
+            [
+              '${pricing.pricesStale ? 'Cached prices' : 'Prices'} from ${pricing.pricingSource}',
+              if (pricing.pricedAtMs case final date?)
+                formatDayShort(
+                  DateTime.fromMillisecondsSinceEpoch(date).toIso8601String(),
+                ),
+            ].join(' · '),
             style: muted,
           ),
         if (widget.chatgptSharing)

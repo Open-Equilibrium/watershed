@@ -65,7 +65,7 @@ class const TableWriter(final PageViews views, final String block) {
   Future<BridgeApplied> ask(BridgeMutation change) =>
       views.write(change, const [], shouldReport: unreported);
 
-  Future<void> setCell(String row, String field, BridgeCell cell) =>
+  Future<BridgeApplied> setCell(String row, String field, BridgeCell cell) =>
       write(change(.setCell, row: row, field: field, cell: cell));
 
   Future<void> changeValues(
@@ -185,15 +185,18 @@ class TableData(
   List<Regrouping>? ownChanges(BridgeRow row, List<Regrouping> changes) =>
       changes;
 
-  Future<void> regroup(BridgeRow row, List<Regrouping> changes) async {
+  Future<BridgeApplied?> regroup(
+    BridgeRow row,
+    List<Regrouping> changes,
+  ) async {
     final own = ownChanges(row, changes);
-    if (own == null || own.isEmpty) return;
+    if (own == null || own.isEmpty) return null;
     final table = of(row);
     if (own case [final only] when !only.field.several) {
       return table.setCell(row.id, only.field.id, only.value);
     }
     final several = own.where((change) => change.field.several).toList();
-    await table.write(
+    return table.write(
       table.change(
         .changeValues,
         row: row.id,
@@ -215,12 +218,10 @@ class TableData(
     List<Regrouping> changes,
     String onto,
   ) async {
-    if (changes.isEmpty) return;
-    await regroup(row, changes);
-    views.state.inform(
-      'Moved to $onto',
-      undo: () => views.state.undo().ignore(),
-    );
+    final moved = await regroup(row, changes);
+    if (moved != null) {
+      views.state.inform('Moved to $onto', undo: views.state.undoFor(moved));
+    }
   }
 
   Future<void> move(

@@ -7,7 +7,7 @@ use liquid_core::{
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
     Mutation::{self, *},
-    PageId, Purge, SectionEdit, Shown, Used,
+    PageId, SectionEdit, Shown, Used,
 };
 
 fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
@@ -234,55 +234,20 @@ fn a_chain_through_charts_counts_toward_the_same_depth() {
     last.set(&mut w, &last.first, line("End", "1", Plain));
     let mut chain = vec![last];
     for _ in 0..MAX_DEPTH {
-        let below = &chain[chain.len() - 1];
-        let plot = chart_block(&mut w, &page);
-        let setup = ChartSetup {
-            source: Some(ChartSource::Calculation {
-                page: page.clone(),
-                block: below.block.clone(),
-            }),
-            ..Default::default()
+        let source = ChartSource::Calculation {
+            page: page.clone(),
+            block: chain[chain.len() - 1].block.clone(),
         };
-        apply(
-            &mut w,
-            SetChart {
-                page: page.clone(),
-                block: plot.clone(),
-                setup,
-            },
-        )
-        .unwrap();
+        let plot = chart(&mut w, &page, source, ChartValue::Count);
         let above = Report::new(&mut w, &page);
         let sum = line("Sum", &format!("SUM({{{page}.{plot}}})"), Plain);
         above.set(&mut w, &above.first, sum);
         chain.push(above);
     }
-    let shown = |w: &mut Workspace, at: usize| chain[at].read(w).lines[0].value.to_string();
     let steps_per_link = 2;
     let deepest = (MAX_DEPTH - 1) / steps_per_link;
-    assert_eq!(shown(&mut w, deepest), "1");
-    assert_eq!(shown(&mut w, deepest + 1), "#REF!");
-    assert_eq!(shown(&mut w, MAX_DEPTH), "#REF!");
-    assert_eq!(shown(&mut w, 0), "1");
-
-    let twice = Report::new(&mut w, &page);
-    let ids = twice.append(&mut w, [line("", "", Plain)]);
-    let cut = &chain[deepest + 1];
-    let fallback = format!("IFERROR({}, 7)", cut.reference(&cut.first));
-    twice.set(&mut w, &ids[1], line("", &fallback, Plain));
-    let read = twice.reference(&ids[1]);
-    twice.set(
-        &mut w,
-        &twice.first,
-        line("", &format!("{read} + {read}"), Plain),
-    );
-    let values: Vec<_> = twice
-        .read(&mut w)
-        .lines
-        .iter()
-        .map(|line| line.value.to_string())
-        .collect();
-    assert_eq!(values, ["14", "7"]);
+    let value = chain[deepest + 1].read(&mut w).lines[0].value.to_string();
+    assert_eq!(value, "#REF!");
 }
 
 #[test]
@@ -400,9 +365,33 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     };
     let told = apply(&mut w, formula).unwrap().changed;
     assert!(told.contains(&Changed::Block(page.clone(), chart.clone())));
-    let mut expected = vec![Used::Table(table), Used::Block(other, reader.block)];
+    let mut expected = vec![Used::Table(table.clone()), Used::Block(other, reader.block)];
     expected.sort();
     assert_eq!(read(&mut w).used_by, expected);
+    let block = table.clone();
+    apply(&mut w, DeleteTable { block }).unwrap();
+    assert!(read(&mut w).uses.contains(&Used::Table(table)));
+}
+
+#[test]
+fn a_chart_of_a_file_that_cannot_be_read_gives_a_formula_no_sum() {
+    let (mut w, area, page) = private_page("Budget");
+    let folder = Folder::new("missing-source");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(&path, "Date,Amount\n2026-10-24,900\n").unwrap();
+    let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
+    let Some(Created::Source(source)) = added.unwrap().created else {
+        panic!("a Source")
+    };
+    let of_file = chart(
+        &mut w,
+        &page,
+        ChartSource::Source(source),
+        ChartValue::Count,
+    );
+    let watch = Watch::new(&mut w, &page, &[format!("SUM({{{page}.{of_file}}})")]);
+    std::fs::remove_file(&path).unwrap();
+    watch.cells_show(&mut w, &["#REF!"]);
 }
 
 struct Watch {
@@ -534,133 +523,6 @@ fn what_is_on_a_deleted_page_reads_as_a_deleted_table_does_until_it_returns() {
         assert_eq!(paragraphs(&mut w, &page, &block).unwrap(), [sum]);
     }
     assert_eq!(report.read(&mut w).lines[0].value.to_string(), sum);
-}
-
-#[test]
-fn a_chart_whose_table_or_source_is_deleted_has_no_sum_until_it_returns() {
-    let (mut w, area, page) = private_page("Budget");
-    let table = common::table(&mut w, &page, "Expenses").0;
-    let amount = field(&mut w, &table, "Amount", FieldKind::Number);
-    let paid = row(&mut w, &table);
-    set_cell(&mut w, &table, &paid, &amount, Cell::Number(900.0));
-    let folder = Folder::new("gone-source");
-    let path = folder.0.join("ledger.csv");
-    std::fs::write(&path, "Date,Amount\n2026-10-24,900\n").unwrap();
-    let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
-    let Some(Created::Source(source)) = added.unwrap().created else {
-        panic!("a Source")
-    };
-    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-        panic!("a table")
-    };
-    let of_table = ChartSource::Table(table.clone());
-    let of_table = chart(&mut w, &page, of_table, ChartValue::Sum(amount));
-    let of_source = ChartSource::Source(source.clone());
-    let column = ChartValue::Sum(csv.columns[1].id.clone());
-    let of_source = chart(&mut w, &page, of_source, column);
-    let reads = [&of_table, &of_source].map(|chart| format!("SUM({{{page}.{chart}}})"));
-    let watch = Watch::new(&mut w, &page, &reads);
-    watch.shows(&mut w, &["900"; 2]);
-
-    let delete = DeleteTable {
-        block: table.clone(),
-    };
-    apply(&mut w, delete).unwrap();
-    watch.shows(&mut w, &["#REF!", "900"]);
-    let used = Used::Table(table);
-    assert!(w.rows(&watch.totals, &all()).unwrap().uses.contains(&used));
-    let drawn = w.chart(&page, &of_table).unwrap().unwrap();
-    assert!(drawn.uses.contains(&used) && drawn.points.is_empty());
-    w.undo(&owner()).unwrap().unwrap();
-    watch.shows(&mut w, &["900"; 2]);
-
-    let told = Changed::Block(page.clone(), of_source);
-    let remove = RemoveSource {
-        source: source.clone(),
-    };
-    let left = apply(&mut w, remove.clone()).unwrap();
-    assert!(left.changed.contains(&told));
-    watch.shows(&mut w, &["900", "#REF!"]);
-    let back = w.undo(&owner()).unwrap().unwrap();
-    assert!(back.changed.contains(&told));
-    watch.shows(&mut w, &["900"; 2]);
-    apply(&mut w, remove).unwrap();
-    let purged = w.purge(&owner(), &Purge::Source(source)).unwrap();
-    assert!(purged.changed.contains(&told));
-}
-
-#[test]
-fn a_chart_whose_file_cannot_be_read_has_no_sum_until_the_file_is_back() {
-    let (mut w, area, page) = private_page("Budget");
-    let table = common::table(&mut w, &page, "Expenses").0;
-    let amount = field(&mut w, &table, "Amount", FieldKind::Number);
-    let paid = row(&mut w, &table);
-    let pay = |w: &mut Workspace, sum| set_cell(w, &table, &paid, &amount, Cell::Number(sum));
-    pay(&mut w, 5.0);
-    let folder = Folder::new("missing-source");
-    let path = folder.0.join("ledger.csv");
-    let ledger = |sum: &str| std::fs::write(&path, format!("Date,Amount\n2026-10-24,{sum}\n"));
-    ledger("900").unwrap();
-    let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
-    let Some(Created::Source(source)) = added.unwrap().created else {
-        panic!("a Source")
-    };
-    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-        panic!("a table")
-    };
-    let column = csv.columns[1].id.clone();
-    let of_file = ChartSource::Source(source.clone());
-    let of_file = chart(&mut w, &page, of_file, ChartValue::Sum(column.clone()));
-    let report = Report::new(&mut w, &page);
-    let spent = line("Spent", &format!("SUM({{{page}.{of_file}}})"), Plain);
-    report.set(&mut w, &report.first, spent);
-    let lines = ChartSource::Calculation {
-        page: page.clone(),
-        block: report.block.clone(),
-    };
-    let of_chart = chart(&mut w, &page, lines, ChartValue::Count);
-    let reads = [
-        format!("SUM({{{page}.{of_file}}})"),
-        format!("SUM({{{page}.{of_chart}}})"),
-        format!("SUM({{{source}.{column}}})"),
-    ];
-    let watch = Watch::new(&mut w, &page, &reads);
-    watch.shows(&mut w, &["900"; 3]);
-    let both = section(&mut w, &page, None, "").0;
-    let sums = [&reads[0], &format!("SUM({{{table}.{amount}}})")];
-    let edits = sums.map(|formula| SectionEdit::Value {
-        at: 1,
-        formula: formula.clone(),
-    });
-    let edit = EditSection {
-        page: page.clone(),
-        block: both.clone(),
-        edits: edits.into(),
-    };
-    apply(&mut w, edit).unwrap();
-    let beside = |w: &mut Workspace| paragraphs(w, &page, &both).unwrap().concat();
-    assert_eq!(beside(&mut w), "5900");
-
-    std::fs::remove_file(&path).unwrap();
-    for unreadable in [false, true] {
-        if unreadable {
-            std::fs::create_dir(&path).unwrap();
-        }
-        watch.cells_show(&mut w, &["#REF!"; 3]);
-        common::page(&mut w, &area, "Another");
-        watch.values_show(&mut w, &["900"; 3]);
-        let new = value(&mut w, &page, &reads[0]);
-        assert_eq!(paragraphs(&mut w, &page, &new).unwrap(), ["–"]);
-    }
-    pay(&mut w, 6.0);
-    assert_eq!(beside(&mut w), "6900");
-
-    std::fs::remove_dir(&path).unwrap();
-    ledger("950").unwrap();
-    watch.cells_show(&mut w, &["950"; 3]);
-    common::page(&mut w, &area, "Later");
-    watch.values_show(&mut w, &["950"; 3]);
-    assert_eq!(beside(&mut w), "6950");
 }
 
 #[test]

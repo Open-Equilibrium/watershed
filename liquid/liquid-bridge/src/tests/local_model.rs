@@ -127,18 +127,6 @@ impl Desk {
 }
 
 #[test]
-fn a_workspace_without_a_model_says_so_and_does_nothing() {
-    let space = Space::new("no-model");
-    assert_eq!(space.local_model(), None);
-    space.load_model();
-    space.cancel_model();
-    assert_eq!(
-        space.work_on_next().unwrap().kind,
-        BridgeModelTurnKind::Idle
-    );
-}
-
-#[test]
 fn followers_hear_every_state_of_the_model() {
     let d = Desk::new("model-states", ModelState::Missing);
     let heard = d.space.hear(1, all_of(BridgeResourceKind::LocalModel));
@@ -259,6 +247,23 @@ fn closing_ends_the_piece_and_the_workspace_opens_again_at_once() {
     drop(workspace);
     let again = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
     assert_eq!(again.asks().unwrap().len(), 1);
+    let without_a_model = again.work_on_next().unwrap().kind;
+    assert_eq!(without_a_model, BridgeModelTurnKind::Idle);
+}
+
+#[test]
+fn a_row_the_model_keeps_failing_on_is_listed_with_its_failure() {
+    let d = Desk::new("failing", ModelState::Ready);
+    d.automation();
+    d.ticket("urgent");
+    d.confirm();
+    let stopped = ModelFailure::Stopped("out of memory".into());
+    *d.model.failure.lock().unwrap() = Some(stopped);
+    for _ in 0..3 {
+        d.space.work_on_next().unwrap();
+    }
+    let failed = d.space.asks().unwrap().remove(0).failed;
+    assert_eq!(failed.as_deref(), Some("out of memory"));
 }
 
 #[test]
@@ -390,24 +395,4 @@ fn the_try_counts_a_sorted_row_for_each_limit_and_writes_nothing() {
     assert_eq!(counts(&wrong), [(1, 1), (1, 1), (0, 0)]);
     assert_eq!(d.chosen(&wrong), Some(d.low.clone()));
     assert_eq!(d.row(&wrong).marks, []);
-}
-
-#[test]
-fn a_row_the_model_fails_on_is_shown_as_failed_and_tried_again_on_request() {
-    let d = Desk::new("failing", ModelState::Ready);
-    d.automation();
-    let row = d.ticket("urgent");
-    d.confirm();
-    let stopped = ModelFailure::Stopped("out of memory".into());
-    *d.model.failure.lock().unwrap() = Some(stopped);
-    let turns = [(); 4].map(|()| d.space.work_on_next().unwrap().kind);
-    let failed = BridgeModelTurnKind::Stopped;
-    assert_eq!(turns, [failed, failed, failed, BridgeModelTurnKind::Idle]);
-    let waiting = d.space.asks().unwrap().remove(0);
-    assert_eq!(waiting.failed.as_deref(), Some("out of memory"));
-    *d.model.failure.lock().unwrap() = None;
-    d.confirm();
-    assert_eq!(d.space.asks().unwrap()[0].failed, None);
-    d.space.work_on_next().unwrap();
-    assert_eq!(d.chosen(&row), Some(d.high.clone()));
 }

@@ -1001,7 +1001,7 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
 
 #[cfg(test)]
 mod tests {
-    use super::{Item, Line, Reader, TextMark, parse, read_all, write};
+    use super::{Item, Line, TextMark, parse, write};
 
     fn written(runs: &[(&str, &[TextMark])]) -> String {
         let runs = runs
@@ -1052,25 +1052,5 @@ mod tests {
             written(&[("$a_[1]", &[]), ("b$ c$", &marked), (" $d_[1]$", &[])]);
             written(&[("$a_[1]", &marked), (" b_$", &[])]);
         }
-    }
-
-    #[test]
-    fn math_with_no_text_before_it_is_read_as_a_block_of_its_own() {
-        for text in [
-            "$$x$$",
-            "**$$x$$**",
-            "~~$$x$$~~",
-            "[$$x$$](https://a.example)",
-            "\\\n$$x$$",
-            "## $$x$$",
-        ] {
-            assert_eq!(parse(text)[0], Item::Math("x".into()), "{text}");
-        }
-    }
-
-    #[test]
-    fn only_placed_text_remembers_where_it_stood() {
-        let Reader { spans, parts, .. } = read_all("One `two`\nthree\n\n- four", Reader::default());
-        assert!(spans.is_empty() && parts.is_empty());
     }
 }

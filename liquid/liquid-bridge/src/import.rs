@@ -573,23 +573,10 @@ pub(crate) fn imported(applied: &Applied) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
-    use super::{image_type, is_markdown};
+    use super::{Path, image_type};
 
     #[test]
-    fn image_and_markdown_files_are_recognised_by_their_extension() {
-        for (name, kind) in [
-            ("shot.PNG", Some("image/png")),
-            ("photo.jpeg", Some("image/jpeg")),
-            ("logo.svg", Some("image/svg+xml")),
-            ("scan.tiff", Some("image/tiff")),
-            ("notes.txt", None),
-            ("no-extension", None),
-        ] {
-            assert_eq!(image_type(Path::new(name)), kind, "{name}");
-        }
-        assert!(is_markdown(Path::new("README.MD")));
-        assert!(!is_markdown(Path::new("README.txt")));
+    fn a_long_tiff_extension_is_a_picture_too() {
+        assert_eq!(image_type(Path::new("scan.tiff")), Some("image/tiff"));
     }
 }

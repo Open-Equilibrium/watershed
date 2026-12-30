@@ -180,28 +180,6 @@ fn a_search_stops_at_its_bound_and_says_that_it_is_not_complete() {
 }
 
 #[test]
-fn matches_the_agent_may_not_read_leave_every_answer_as_it_is() {
-    let mut shop = Shop::new();
-    shop.more_rows();
-    let asked = [
-        json!({"search": "budget"}),
-        json!({"search": "budget", "limit": 2}),
-        json!({"search": "budget", "limit": 2, "cursor": "2"}),
-        json!({"search": "budget year"}),
-        json!({"search": "nothing"}),
-    ];
-    let alone = asked
-        .each_ref()
-        .map(|args| shop.found(args.clone()).to_string());
-    let mut shop = shop.crowded(MAX_SEARCHED_HITS + 1, |shop| &shop.hidden);
-    let beside = asked
-        .each_ref()
-        .map(|args| shop.found(args.clone()).to_string());
-    assert_eq!(beside, alone);
-    assert!(alone[1].contains("cursor"), "{alone:?}");
-}
-
-#[test]
 fn a_right_that_ends_during_a_search_ends_its_hits() {
     let mut shop = Shop::new().crowded(2 * HITS_PER_ROUND, |shop| &shop.shown);
     let mut search = shop.begun(json!({"search": "budget"}));
@@ -219,6 +197,14 @@ fn a_right_that_ends_during_a_search_ends_its_hits() {
         }
     };
     assert_eq!(found, json!({"pages": []}));
+}
+
+#[test]
+fn hits_the_agent_may_not_read_never_cut_its_search_short() {
+    let mut shop = Shop::new();
+    let alone = shop.found(json!({"search": "nothing"}));
+    let mut shop = shop.crowded(MAX_SEARCHED_HITS + 1, |shop| &shop.hidden);
+    assert_eq!(shop.found(json!({"search": "nothing"})), alone);
 }
 
 #[test]

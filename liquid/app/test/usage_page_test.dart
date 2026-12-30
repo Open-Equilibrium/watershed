@@ -530,6 +530,19 @@ void main() {
     expectNone(find.text('Ready'));
   });
 
+  testWidgets('Cost dates old prices when a refresh fails', (tester) async {
+    final host = await pumpPage(tester, summary: _twoProviders());
+    await tap(tester, find.text('Cost'));
+    host.usageSummary = summaryOf(
+      buckets: _twoProviders().buckets,
+      pricing: 'LiteLLM',
+      pricedAt: DateTime(2026, 12, 7).millisecondsSinceEpoch,
+      pricesStale: true,
+    );
+    await tap(tester, find.byTooltip('Refresh usage'));
+    expectOne(find.text('Cached prices from LiteLLM · Dec 7'));
+  });
+
   testWidgets('Cost ranks each provider, draws the daily chart, totals and the '
       'model breakdown, and asks again per window', (tester) async {
     final host = await pumpPage(tester, summary: _twoProviders());

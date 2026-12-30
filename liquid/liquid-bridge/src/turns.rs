@@ -81,9 +81,4 @@ impl Turns {
             drop(waited.unwrap_or_else(PoisonError::into_inner));
         }
     }
-
-    #[cfg(test)]
-    pub(crate) fn waiting(&self) -> usize {
-        locked(&self.queue).waiting.len()
-    }
 }
