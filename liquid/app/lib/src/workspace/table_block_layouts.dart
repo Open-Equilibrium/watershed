@@ -27,17 +27,13 @@ extension _TableBlockLayouts on _TableBlockState {
   Widget _monthControls(String locale) {
     final ws = context.ws;
     final week = _tab.week;
-    Widget arrow(Key key, IconData icon, String label, int by) => Semantics(
-      button: true,
+    Widget arrow(Key key, IconData icon, String label, int by) => TapButton(
+      key: key,
       label: label,
-      child: GestureDetector(
-        key: key,
-        behavior: .opaque,
-        onTap: () => _shiftMonth(by),
-        child: Padding(
-          padding: const .all(WsMetrics.space1),
-          child: Icon(icon, size: 14, color: ws.textMuted),
-        ),
+      onTap: () => _shiftMonth(by),
+      child: Padding(
+        padding: const .all(WsMetrics.space1),
+        child: Icon(icon, size: 14, color: ws.textMuted),
       ),
     );
     return Row(
@@ -56,9 +52,8 @@ extension _TableBlockLayouts on _TableBlockState {
           week ? 'Previous week' : 'Previous month',
           -1,
         ),
-        GestureDetector(
+        TapButton(
           key: const Key('this month'),
-          behavior: .opaque,
           onTap: () => _update(() => _month = week ? _today() : _thisMonth()),
           child: Padding(
             padding: const .symmetric(horizontal: WsMetrics.space1),
@@ -75,9 +70,8 @@ extension _TableBlockLayouts on _TableBlockState {
     );
   }
 
-  Widget _spanControl() => GestureDetector(
+  Widget _spanControl() => TapButton(
     key: const Key('calendar span'),
-    behavior: .opaque,
     onTap: () => _setWeek(!_tab.week),
     child: Text(
       _tab.week ? 'Month' : 'Week',

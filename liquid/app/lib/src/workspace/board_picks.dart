@@ -134,6 +134,7 @@ extension _BoardPicks on _BoardLayoutState {
               Positioned.fill(
                 child: GestureDetector(
                   behavior: .opaque,
+                  excludeFromSemantics: true,
                   onTap: () => _tick(row, cell, card),
                 ),
               ),

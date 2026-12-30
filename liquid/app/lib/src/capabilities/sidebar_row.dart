@@ -174,6 +174,7 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
+        excludeFromSemantics: true,
         onSecondaryTapUp: menu == null
             ? null
             : (details) => _context(details.globalPosition, menu),
@@ -184,7 +185,7 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
             focusNode: node,
             onKeyEvent: (node, event) =>
                 node.hasPrimaryFocus ? widget.onKey(event) : .ignored,
-            child: InkWell(
+            child: InkButton(
               onTap: () {
                 node.requestFocus();
                 widget.onOpen();

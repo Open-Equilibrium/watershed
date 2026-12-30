@@ -495,9 +495,8 @@ class const _Anchored({
             height: null,
             group: group,
             menu: menu,
-            anchor: (toggle, _) => GestureDetector(
+            anchor: (toggle, _) => TapButton(
               key: Key('chart $label'),
-              behavior: .opaque,
               onTap: toggle,
               child: Container(
                 height: 28,

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -272,23 +273,20 @@ class _HeadButtonState() extends State<_HeadButton> {
   bool _focused = false;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
+  Widget build(BuildContext context) => InkButton(
+    key: const Key('board column menu'),
     label: 'Column menu',
-    child: InkWell(
-      key: const Key('board column menu'),
-      borderRadius: .circular(WsMetrics.radius),
-      onFocusChange: (focused) => setState(() => _focused = focused),
-      onTap: widget.onTap,
-      child: SizedBox.square(
-        dimension: 24,
-        child: Icon(
-          LucideIcons.ellipsis,
-          size: 14,
-          color: widget.shown || _focused
-              ? context.ws.textMuted
-              : const Color(0x00000000),
-        ),
+    borderRadius: .circular(WsMetrics.radius),
+    onFocusChange: (focused) => setState(() => _focused = focused),
+    onTap: widget.onTap,
+    child: SizedBox.square(
+      dimension: 24,
+      child: Icon(
+        LucideIcons.ellipsis,
+        size: 14,
+        color: widget.shown || _focused
+            ? context.ws.textMuted
+            : const Color(0x00000000),
       ),
     ),
   );

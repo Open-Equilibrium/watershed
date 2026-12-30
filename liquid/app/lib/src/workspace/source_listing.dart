@@ -18,16 +18,17 @@ class const SourceListing({
     final ws = context.ws;
     final faint = compactStyle(ws.textFaint);
     final day = DateFormat.MMMd('en_US');
-    Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) => InkWell(
-      key: key,
-      onTap: onTap,
-      child: Container(
-        height: WsMetrics.rowTable,
-        padding: const .symmetric(horizontal: WsMetrics.space3),
-        decoration: ruledBox(ws),
-        child: Row(children: cells),
-      ),
-    );
+    Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) =>
+        InkButton(
+          key: key,
+          onTap: onTap,
+          child: Container(
+            height: WsMetrics.rowTable,
+            padding: const .symmetric(horizontal: WsMetrics.space3),
+            decoration: ruledBox(ws),
+            child: Row(children: cells),
+          ),
+        );
     return Container(
       key: const Key('source listing'),
       clipBehavior: .antiAlias,

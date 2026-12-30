@@ -32,21 +32,24 @@ class const DialogField({
     children: [
       DialogLabel(label),
       WithoutKeys(
-        builder: (keys) => TextField(
-          key: Key('$label field'),
-          controller: controller,
-          autofocus: autofocus,
-          onSubmitted: (_) => onSubmitted?.call(),
-          minLines: lines,
-          maxLines: lines,
-          style: code ? codeStyle(context) : null,
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: placeholder,
-            prefixText: prefix,
+        builder: (keys) => Semantics(
+          label: label,
+          child: TextField(
+            key: Key('$label field'),
+            controller: controller,
+            autofocus: autofocus,
+            onSubmitted: (_) => onSubmitted?.call(),
+            minLines: lines,
+            maxLines: lines,
+            style: code ? codeStyle(context) : null,
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: placeholder,
+              prefixText: prefix,
+            ),
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
           ),
-          inputFormatters: [keys],
-          contextMenuBuilder: keys.menu,
         ),
       ),
       if (hint case final hint?)

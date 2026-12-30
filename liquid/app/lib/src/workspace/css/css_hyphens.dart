@@ -106,7 +106,8 @@ final class _AppleHyphens() implements Hyphens {
 
   List<int> _found(String word, String language) {
     if (_locales.length >= _languages && !_locales.containsKey(language)) {
-      return const [];
+      final oldest = _locales.remove(_locales.keys.first)!;
+      if (oldest != nullptr) _free(oldest);
     }
     final locale = _locales[language] ??= _localeOf(language);
     if (locale == nullptr) return const [];

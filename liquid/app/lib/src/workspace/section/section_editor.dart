@@ -848,6 +848,7 @@ class SectionEditorState() extends State<SectionEditor> {
               onTag: _tapped,
               onDrag: widget.onDragOut,
               onMenu: (at) => unawaited(_menu(at)),
+              label: 'Text',
               semanticHint: _text.text.isEmpty ? widget.placeholder : null,
             ),
           ),

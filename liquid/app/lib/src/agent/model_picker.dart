@@ -663,6 +663,7 @@ class ModelMenuState() extends State<ModelMenu> {
   Widget build(BuildContext context) => AnchoredMenu(
     above: widget.docked,
     end: widget.docked,
+    opener: true,
     controller: _menu,
     group: modelPickerGroup,
     height: _bodyHeight + _footerHeight,
@@ -671,7 +672,7 @@ class ModelMenuState() extends State<ModelMenu> {
     menu: _panel,
     child: Tooltip(
       message: widget.several == null ? 'Model' : _names.join(', '),
-      child: InkWell(
+      child: InkButton(
         borderRadius: .circular(
           widget.docked ? WsMetrics.radiusRound : WsMetrics.radius,
         ),

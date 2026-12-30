@@ -90,12 +90,15 @@ class _JoinedColumnMenuState() extends State<JoinedColumnMenu> {
                 border: ws.focus,
                 width: WsMetrics.focusWidth,
               ),
-              child: TextField(
-                controller: widget.name,
-                focusNode: _focus,
-                selectAllOnFocus: false,
-                style: uiStyle(ws.text),
-                decoration: const .collapsed(hintText: null),
+              child: Semantics(
+                label: 'Name',
+                child: TextField(
+                  controller: widget.name,
+                  focusNode: _focus,
+                  selectAllOnFocus: false,
+                  style: uiStyle(ws.text),
+                  decoration: const .collapsed(hintText: null),
+                ),
               ),
             ),
           ),

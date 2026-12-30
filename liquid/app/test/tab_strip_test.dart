@@ -9,6 +9,7 @@ import 'package:liquid/src/agent/draft_rows.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell_menus.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
+import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
@@ -56,7 +57,7 @@ void main() {
       find.descendant(of: find.byType(TabStrip), matching: find.text(title));
 
   Finder row(String title) => find
-      .descendant(of: find.byType(InkWell), matching: find.text(title))
+      .descendant(of: find.byType(InkButton), matching: find.text(title))
       .first;
 
   List<String> bar(WidgetTester tester) => [

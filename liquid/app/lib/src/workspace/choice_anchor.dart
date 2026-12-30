@@ -24,6 +24,7 @@ class _QueryAnchorState() extends State<QueryAnchor> {
 
   @override
   Widget build(BuildContext context) => AnchoredMenu(
+    opener: true,
     controller: _menu,
     group: widget.group,
     height: widget.height,

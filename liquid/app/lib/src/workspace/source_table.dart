@@ -68,7 +68,7 @@ class const SourceTable({
         const SizedBox(height: WsMetrics.space1),
         if (users.isEmpty) Text('No Pages yet', style: caption),
         for (final (page, _, title) in users)
-          InkWell(
+          InkButton(
             key: ValueKey('source user $page'),
             onTap: () => onOpenPage(page),
             child: SizedBox(

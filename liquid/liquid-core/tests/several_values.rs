@@ -1807,3 +1807,15 @@ fn a_view_over_several_tables_counts_a_link_cell_whose_rows_are_all_gone_as_empt
         b.t.w.revert(&owner(), &[gone]).unwrap();
     }
 }
+
+#[test]
+fn row_history_includes_only_conversions_that_change_the_row() {
+    let mut t = tickets(&[&[0, 1], &[]]);
+    t.several(false, Some("More")).unwrap();
+    let change = entries(&mut t.w)[0].actions[0].clone();
+    for (index, row) in t.rows.iter().enumerate() {
+        let page = t.w.row_page(&t.table, row).unwrap();
+        let versions = t.w.versions(&page).unwrap();
+        assert_eq!(versions.iter().any(|v| v.after == change), index == 0);
+    }
+}

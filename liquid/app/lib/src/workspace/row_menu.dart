@@ -27,20 +27,26 @@ class const RowHandle({
     final ws = context.ws;
     Widget button(
       Key key,
+      String label,
       IconData icon,
       VoidCallback onTap, {
       double width = 14,
-      bool on = false,
-    }) => GestureDetector(
+      bool? on,
+    }) => TapButton(
       key: key,
-      behavior: .opaque,
+      label: label,
+      expanded: on,
       onTap: onTap,
       child: Container(
         width: width,
         height: 24,
         alignment: .center,
-        decoration: roundedBox(on ? ws.hover : null),
-        child: Icon(icon, size: 14, color: on ? ws.textMuted : ws.textFaint),
+        decoration: roundedBox(on ?? false ? ws.hover : null),
+        child: Icon(
+          icon,
+          size: 14,
+          color: on ?? false ? ws.textMuted : ws.textFaint,
+        ),
       ),
     );
     return Container(
@@ -55,6 +61,7 @@ class const RowHandle({
         children: [
           button(
             const Key('insert row'),
+            'Insert below',
             LucideIcons.plus,
             () => onInsert(HardwareKeyboard.instance.isAltPressed),
           ),
@@ -78,6 +85,7 @@ class const RowHandle({
               ),
               child: button(
                 const Key('row menu button'),
+                'Row menu',
                 LucideIcons.gripVertical,
                 onMenu,
                 width: 12,

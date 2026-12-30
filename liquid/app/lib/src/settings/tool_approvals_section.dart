@@ -61,6 +61,7 @@ class _ToolApprovalsSectionState() extends HostPaneState<ToolApprovalsSection> {
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
+              internalAddSemanticForOnTap: true,
               title: Row(
                 children: [
                   Expanded(

@@ -37,10 +37,26 @@ void main() {
         await tester.pump(const Duration(minutes: 1));
       }, within: Sidebar);
       expect(hidden, 0);
+      final warnings = await buildsOf(() async {
+        session.hostNotices.providers.value = {null: []};
+        session.hostNotices.pressures.value = {};
+        session.hostNotices.updates.value = {};
+        await session.gitHosts.mark('build', true);
+        session.hostProblems.value = {null: 'Unavailable'};
+        await tester.pumpAndSettle();
+      }, within: Sidebar);
+      expect(warnings, 0);
 
       kit.workspace.open.value = null;
       await tester.pumpAndSettle();
+      expectOne(_side('Unavailable').hitTestable());
       expectOne(_side('After').hitTestable());
+      final library = await buildsOf(() async {
+        kit.workspace.folded.value = {page.area};
+        kit.workspace.areas.value = [...kit.workspace.areas.value];
+        await tester.pumpAndSettle();
+      }, within: Sidebar);
+      expect(library, 0);
       kit.workspace.open.value = page;
       await tester.pumpAndSettle();
     });

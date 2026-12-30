@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../highlight.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
@@ -140,13 +141,10 @@ class const UnifiedLineRow({
 
 Widget _commentTarget(DiffLine line, Widget numbers, VoidCallback? onComment) {
   if (onComment == null) return numbers;
-  return Semantics(
-    button: true,
+  return InkButton(
     label: 'Comment on line ${lineNumberOf(line)}',
-    child: InkWell(
-      onTap: onComment,
-      child: ExcludeSemantics(child: numbers),
-    ),
+    onTap: onComment,
+    child: ExcludeSemantics(child: numbers),
   );
 }
 

@@ -1393,7 +1393,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       child: MouseRegion(
         onEnter: (_) => _hover.value = row.target,
         onExit: (_) => _hover.value = null,
-        child: InkWell(
+        child: InkButton(
           key: ValueKey(row.target),
           onTap: () => _tap(row),
           onSecondaryTap: () => _showMenu(row),

@@ -400,7 +400,7 @@ class const _Link({
   required final VoidCallback onTap,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => InkButton(
     onTap: onTap,
     borderRadius: .circular(WsMetrics.radius),
     child: Text(label, style: compactStyle(context.ws.accent)),
@@ -494,42 +494,39 @@ class const _TableField({
               ],
             );
           },
-          anchor: (toggle, open) => Semantics(
-            button: true,
+          anchor: (toggle, open) => InkButton(
+            key: Key('field of ${table.id}'),
             label:
                 '${titled(table.name)}: '
                 '${native == null ? 'Nothing' : titled(native.name)}',
-            child: InkWell(
-              key: Key('field of ${table.id}'),
-              onTap: toggle,
-              child: ExcludeSemantics(
-                child: Container(
-                  height: 26,
-                  constraints: const BoxConstraints(maxWidth: 260),
-                  padding: const .symmetric(horizontal: WsMetrics.space3),
-                  decoration: roundedBox(
-                    null,
-                    border: open ? ws.focus : ws.borderStrong,
-                  ),
-                  child: Row(
-                    mainAxisSize: .min,
-                    spacing: WsMetrics.space2,
-                    children: [
-                      if (native != null)
-                        Icon(native.shown.icon, size: 14, color: ws.textFaint),
-                      Flexible(
-                        child: cellText(
-                          native == null ? 'Nothing' : titled(native.name),
-                          style: compactStyle(ws.text),
-                        ),
+            onTap: toggle,
+            child: ExcludeSemantics(
+              child: Container(
+                height: 26,
+                constraints: const BoxConstraints(maxWidth: 260),
+                padding: const .symmetric(horizontal: WsMetrics.space3),
+                decoration: roundedBox(
+                  null,
+                  border: open ? ws.focus : ws.borderStrong,
+                ),
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: WsMetrics.space2,
+                  children: [
+                    if (native != null)
+                      Icon(native.shown.icon, size: 14, color: ws.textFaint),
+                    Flexible(
+                      child: cellText(
+                        native == null ? 'Nothing' : titled(native.name),
+                        style: compactStyle(ws.text),
                       ),
-                      Icon(
-                        LucideIcons.chevronDown,
-                        size: 14,
-                        color: ws.textFaint,
-                      ),
-                    ],
-                  ),
+                    ),
+                    Icon(
+                      LucideIcons.chevronDown,
+                      size: 14,
+                      color: ws.textFaint,
+                    ),
+                  ],
                 ),
               ),
             ),

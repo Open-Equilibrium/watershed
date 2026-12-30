@@ -199,27 +199,25 @@ class _SettingsPageState() extends State<SettingsPage> {
 
   Widget _navItem(SettingsSection section) {
     final ws = context.ws;
-    return Semantics(
-      selected: widget.section == section,
-      child: Shortcuts(
-        shortcuts: activateKeys,
-        child: InkWell(
-          key: Key('settings ${section.name}'),
-          onTap: () => _open(section),
-          borderRadius: .circular(WsMetrics.radius),
-          child: Ink(
-            height: WsMetrics.rowNav,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: widget.section == section ? ws.selected : null,
-              borderRadius: .circular(WsMetrics.radius),
-            ),
-            child: Align(
-              alignment: .centerLeft,
-              child: Text(
-                section.label,
-                style: const TextStyle(fontWeight: WsMetrics.fwMedium),
-              ),
+    return Shortcuts(
+      shortcuts: activateKeys,
+      child: InkButton(
+        selected: widget.section == section,
+        key: Key('settings ${section.name}'),
+        onTap: () => _open(section),
+        borderRadius: .circular(WsMetrics.radius),
+        child: Ink(
+          height: WsMetrics.rowNav,
+          padding: const .symmetric(horizontal: WsMetrics.space3),
+          decoration: BoxDecoration(
+            color: widget.section == section ? ws.selected : null,
+            borderRadius: .circular(WsMetrics.radius),
+          ),
+          child: Align(
+            alignment: .centerLeft,
+            child: Text(
+              section.label,
+              style: const TextStyle(fontWeight: WsMetrics.fwMedium),
             ),
           ),
         ),
@@ -264,7 +262,7 @@ class _SettingsPageState() extends State<SettingsPage> {
       crossAxisAlignment: .stretch,
       children: [
         for (final (title, section, setting) in found)
-          InkWell(
+          InkButton(
             onTap: () => _open(section, setting),
             child: Padding(
               padding: const .symmetric(vertical: WsMetrics.space2),

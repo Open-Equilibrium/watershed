@@ -588,30 +588,27 @@ class const _Choice({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final color = on ? ws.accent : ws.textMuted;
-    return Semantics(
-      button: true,
+    return InkButton(
       selected: on,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: .circular(WsMetrics.radius),
-        child: Container(
-          padding: const .symmetric(
-            horizontal: WsMetrics.space3,
-            vertical: WsMetrics.space2,
-          ),
-          decoration: roundedBox(on ? ws.accentSubtle : null),
-          child: Column(
-            mainAxisSize: .min,
-            children: [
-              Icon(icon, size: WsMetrics.iconMd, color: color),
-              const SizedBox(height: WsMetrics.space1),
-              Text(
-                label,
-                style: TextStyle(fontSize: WsMetrics.fsCaption, color: color),
-              ),
-            ],
-          ),
+      onTap: onTap,
+      borderRadius: .circular(WsMetrics.radius),
+      child: Container(
+        padding: const .symmetric(
+          horizontal: WsMetrics.space3,
+          vertical: WsMetrics.space2,
+        ),
+        decoration: roundedBox(on ? ws.accentSubtle : null),
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            Icon(icon, size: WsMetrics.iconMd, color: color),
+            const SizedBox(height: WsMetrics.space1),
+            Text(
+              label,
+              style: TextStyle(fontSize: WsMetrics.fsCaption, color: color),
+            ),
+          ],
         ),
       ),
     );
@@ -738,34 +735,31 @@ class const _Swatch({
         border: .all(color: ws.border),
       ),
     );
-    return Semantics(
-      button: true,
+    return InkButton(
       selected: on,
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: WsMetrics.sizeButton,
-          height: WsMetrics.sizeButton,
-          child: Center(
-            child: on
-                ? Container(
+      onTap: onTap,
+      customBorder: const CircleBorder(),
+      child: SizedBox(
+        width: WsMetrics.sizeButton,
+        height: WsMetrics.sizeButton,
+        child: Center(
+          child: on
+              ? Container(
+                  decoration: BoxDecoration(
+                    shape: .circle,
+                    border: .all(color: ws.text, width: WsMetrics.focusWidth),
+                  ),
+                  child: Container(
+                    padding: const .all(WsMetrics.focusWidth),
                     decoration: BoxDecoration(
                       shape: .circle,
-                      border: .all(color: ws.text, width: WsMetrics.focusWidth),
+                      color: ws.surface,
                     ),
-                    child: Container(
-                      padding: const .all(WsMetrics.focusWidth),
-                      decoration: BoxDecoration(
-                        shape: .circle,
-                        color: ws.surface,
-                      ),
-                      child: dot,
-                    ),
-                  )
-                : dot,
-          ),
+                    child: dot,
+                  ),
+                )
+              : dot,
         ),
       ),
     );

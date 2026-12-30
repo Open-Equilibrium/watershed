@@ -30,8 +30,7 @@ class const QueryChip({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return GestureDetector(
-      behavior: .opaque,
+    return TapButton(
       onTap: onTap,
       child: Container(
         height: 24,
@@ -206,9 +205,9 @@ MenuRow queryChoice(
 );
 
 Widget _remove(BuildContext context, String key, VoidCallback onTap) =>
-    GestureDetector(
+    TapButton(
       key: Key(key),
-      behavior: .opaque,
+      label: 'Remove',
       onTap: onTap,
       child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
     );
@@ -669,9 +668,9 @@ class _FilterEditorState() extends State<FilterEditor> {
 
   Widget _dropdown(Key key, String label, _Choosing choosing) {
     final ws = context.ws;
-    return GestureDetector(
+    return TapButton(
       key: key,
-      behavior: .opaque,
+      expanded: _choosing == choosing,
       onTap: () {
         setState(
           () => _choosing = _choosing == choosing ? _Choosing.value : choosing,

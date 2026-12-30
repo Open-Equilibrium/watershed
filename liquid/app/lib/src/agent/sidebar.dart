@@ -6,6 +6,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import '../workspace/workspace_switcher.dart';
 import '../workspace/workspaces.dart';
 import '../workspace/explorer.dart';
@@ -106,9 +107,9 @@ class const Sidebar({
             crossAxisAlignment: .stretch,
             children: [
               if (workspaceProblem case final problem?) _warning(problem),
-              ListenableBuilder(
+              WhileShown(
                 listenable: .merge([workspace.problem, workspace.open]),
-                builder: (context, _) =>
+                builder: (context) =>
                     switch ((workspace.problem.value, workspace.open.value)) {
                       (final problem?, null) => _warning(problem, danger: true),
                       _ => const SizedBox.shrink(),
@@ -174,9 +175,9 @@ class const Sidebar({
             crossAxisAlignment: .stretch,
             children: [
               if (agentProblem case final problem?) _warning(problem),
-              ListenableBuilder(
+              WhileShown(
                 listenable: state.hostProblems,
-                builder: (context, _) => Column(
+                builder: (context) => Column(
                   crossAxisAlignment: .stretch,
                   children: [
                     for (final problem in state.hostProblems.value.values)
@@ -206,9 +207,9 @@ class const Sidebar({
         ),
       ],
       [
-        ValueListenableBuilder(
-          valueListenable: state.gitHosts,
-          builder: (context, _, _) => Column(
+        WhileShown(
+          listenable: state.gitHosts,
+          builder: (context) => Column(
             crossAxisAlignment: .stretch,
             children: [
               if (state.gitHosts.any) ...[
@@ -224,8 +225,10 @@ class const Sidebar({
         ),
         page(LucideIcons.barChart3, 'Usage', .usage),
         page(LucideIcons.gitBranch, 'Workflows', .workflows),
-        HostPressureRow(state: state, onShow: onShowSession, onMove: onMove),
-        ProviderUpdatePill(state: state, onUpdates: onUpdates),
+        if (section == .messages) ...[
+          HostPressureRow(state: state, onShow: onShowSession, onMove: onMove),
+          ProviderUpdatePill(state: state, onUpdates: onUpdates),
+        ],
       ],
     );
     return FolderDrop(state: state, onShow: onShowSession, child: list);

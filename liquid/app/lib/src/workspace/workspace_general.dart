@@ -109,11 +109,14 @@ class _RenameNameState() extends State<_RenameName> {
       PrimaryButton(label: 'Rename', shortcut: '⏎', onPressed: _rename),
     ],
     children: [
-      TextField(
-        key: const Key('rename name'),
-        controller: _name,
-        focusNode: _focus,
-        onSubmitted: (_) => _rename(),
+      Semantics(
+        label: 'Name',
+        child: TextField(
+          key: const Key('rename name'),
+          controller: _name,
+          focusNode: _focus,
+          onSubmitted: (_) => _rename(),
+        ),
       ),
     ],
   );
@@ -196,11 +199,14 @@ class _WorkspaceGeneralPaneState()
             SizedBox(width: 160, child: Text('Workspace name', style: label)),
             SizedBox(
               width: 320,
-              child: TextField(
-                key: const Key('settings workspace name'),
-                controller: name.controller,
-                focusNode: nameFocus,
-                onSubmitted: (_) => name.write(),
+              child: Semantics(
+                label: 'Workspace name',
+                child: TextField(
+                  key: const Key('settings workspace name'),
+                  controller: name.controller,
+                  focusNode: nameFocus,
+                  onSubmitted: (_) => name.write(),
+                ),
               ),
             ),
           ],

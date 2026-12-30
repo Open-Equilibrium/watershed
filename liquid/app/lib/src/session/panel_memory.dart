@@ -16,8 +16,8 @@ class PanelMemory() extends ChangeNotifier {
 
   bool get isEmpty => _panels.isEmpty;
 
-  SavedPanel? of(ThreadKey thread) {
-    _unread.remove(thread);
+  SavedPanel? of(ThreadKey thread, {bool unreadOnly = false}) {
+    if (!_unread.remove(thread) && unreadOnly) return null;
     return _panels[thread];
   }
 
@@ -94,7 +94,7 @@ class PanelMemory() extends ChangeNotifier {
         if (entry case {'address': final String address}) {
           _addresses.putIfAbsent(environment, () => address);
         }
-        if (_panels.containsKey(key) || forgot(environment)) continue;
+        if (forgot(environment)) continue;
         final kept = _withoutOwnBrowser(panel);
         if (!identical(kept, panel)) dropped = true;
         if (kept == null) continue;

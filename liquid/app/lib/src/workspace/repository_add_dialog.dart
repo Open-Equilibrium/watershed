@@ -471,7 +471,7 @@ class const _RepositoryOption({
         builder: (context, _) => Focus(
           focusNode: focus,
           onKeyEvent: (_, event) => onKey(event),
-          child: InkWell(
+          child: InkButton(
             onTap: onTap,
             child: Container(
               padding: const .symmetric(

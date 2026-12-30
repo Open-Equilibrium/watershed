@@ -1288,6 +1288,7 @@ impl<S: Store> Workspace<S> {
                     mutation,
                     Mutation::SetFieldKind { .. }
                         | Mutation::SetFieldAddress { .. }
+                        | Mutation::SetFieldSeveral { .. }
                         | Mutation::RemoveOption { .. }
                         | Mutation::ChangeTables { .. }
                         | Mutation::ImportTables { .. }

@@ -175,12 +175,15 @@ class _SelectPickerState() extends State<SelectPicker> {
             padding: const .symmetric(horizontal: WsMetrics.space3),
             alignment: .centerLeft,
             decoration: ruledBox(ws, ws.subtle),
-            child: TextField(
-              controller: _text,
-              focusNode: _focus,
-              selectAllOnFocus: false,
-              style: uiStyle(ws.text),
-              decoration: const .collapsed(hintText: null),
+            child: Semantics(
+              label: 'Option',
+              child: TextField(
+                controller: _text,
+                focusNode: _focus,
+                selectAllOnFocus: false,
+                style: uiStyle(ws.text),
+                decoration: const .collapsed(hintText: null),
+              ),
             ),
           ),
           Flexible(
@@ -342,9 +345,9 @@ class _DatePickerState() extends State<DatePicker> {
     final lead = (_month.weekday % 7 - first + 7) % 7;
     final length = DateTime(_month.year, _month.month + 1, 0).day;
     final weeks = ((lead + length) / 7).ceil();
-    Widget step(Key key, IconData icon, int by) => GestureDetector(
+    Widget step(Key key, IconData icon, int by) => TapButton(
       key: key,
-      behavior: .opaque,
+      label: by < 0 ? 'Previous month' : 'Next month',
       onTap: () =>
           setState(() => _month = DateTime(_month.year, _month.month + by)),
       child: Padding(
@@ -358,6 +361,7 @@ class _DatePickerState() extends State<DatePicker> {
         key: ValueKey('day ${storedDays.format(day)}'),
         onTap: () => widget.onDay(day),
         color: on ? ws.accent : null,
+        selected: on,
         child: Text(
           '${day.day}',
           style: smallStyle(
@@ -388,12 +392,15 @@ class _DatePickerState() extends State<DatePicker> {
                 padding: const .symmetric(horizontal: WsMetrics.space2),
                 alignment: .centerLeft,
                 decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
-                child: TextField(
-                  controller: _text,
-                  focusNode: _focus,
-                  selectAllOnFocus: false,
-                  style: uiStyle(ws.text),
-                  decoration: const .collapsed(hintText: null),
+                child: Semantics(
+                  label: 'Date',
+                  child: TextField(
+                    controller: _text,
+                    focusNode: _focus,
+                    selectAllOnFocus: false,
+                    style: uiStyle(ws.text),
+                    decoration: const .collapsed(hintText: null),
+                  ),
                 ),
               ),
               SizedBox(
@@ -506,6 +513,7 @@ class const _Hovered({
   final Color? color,
   final AlignmentGeometry alignment = .center,
   final double? height,
+  final bool? selected,
 }) extends StatefulWidget {
   @override
   State<_Hovered> createState() => _HoveredState();
@@ -518,8 +526,8 @@ class _HoveredState() extends State<_Hovered> {
   Widget build(BuildContext context) => MouseRegion(
     onEnter: (_) => setState(() => _hovered = true),
     onExit: (_) => setState(() => _hovered = false),
-    child: GestureDetector(
-      behavior: .opaque,
+    child: TapButton(
+      selected: widget.selected,
       onTap: widget.onTap,
       child: Container(
         height: widget.height,

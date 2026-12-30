@@ -54,6 +54,7 @@ class const WorkspaceIcon({
       decoration: roundedBox(ws.raised, border: ws.border),
       child: Text(
         icon.isNotEmpty ? icon : _shown(name).characters.first.toUpperCase(),
+        semanticsLabel: '',
         style: TextStyle(
           color: ws.text,
           fontSize: WsMetrics.fsSmall,
@@ -121,8 +122,9 @@ class const WorkspaceSwitcher({
                     else if (shown.any((item) => item.$1 == index))
                       Tooltip(
                         message: _shown(entry.name),
-                        child: InkWell(
+                        child: InkButton(
                           key: Key('workspace $index'),
+                          label: _shown(entry.name),
                           borderRadius: .circular(WsMetrics.radius),
                           onTap: () => unawaited(workspaces?.switchTo(index)),
                           child: SizedBox(
@@ -234,6 +236,7 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
     final ws = context.ws;
     final named = widget.named;
     return AnchoredMenu(
+      opener: true,
       controller: _menu,
       height: 220,
       onTapOutside: (_) => _close(),
@@ -277,7 +280,7 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
           ],
         ),
       ),
-      child: InkWell(
+      child: InkButton(
         key: const Key('current workspace'),
         customBorder: sideRowShape,
         onTap: widget.state == null
@@ -367,8 +370,9 @@ class _MoreState() extends State<_More> {
       controller: _menu,
       end: true,
       width: 200,
-      trigger: (open) => InkWell(
+      trigger: (open) => InkButton(
         key: const Key('more workspaces'),
+        label: 'More Workspaces',
         borderRadius: .circular(WsMetrics.radius),
         onTap: open,
         child: SizedBox(
@@ -408,7 +412,8 @@ class const WorkspaceIconPicker({
           physics: const NeverScrollableScrollPhysics(),
           children: [
             for (final choice in workspaceIcons)
-              InkWell(
+              InkButton(
+                selected: choice == icon,
                 borderRadius: .circular(WsMetrics.radius),
                 onTap: () => onPick(choice),
                 child: Container(
@@ -422,23 +427,25 @@ class const WorkspaceIconPicker({
               ),
           ],
         ),
-        InkWell(
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: () => onPick(''),
-          child: Container(
-            height: 28,
-            padding: const .symmetric(horizontal: WsMetrics.space1),
-            child: Row(
-              spacing: WsMetrics.space2,
-              children: [
-                WorkspaceIcon(dir: dir, name: name, icon: ''),
-                Flexible(
-                  child: OneLine(
-                    'Use the first letter',
-                    compactStyle(ws.textMuted),
+        MergeSemantics(
+          child: InkButton(
+            borderRadius: .circular(WsMetrics.radius),
+            onTap: () => onPick(''),
+            child: Container(
+              height: 28,
+              padding: const .symmetric(horizontal: WsMetrics.space1),
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  WorkspaceIcon(dir: dir, name: name, icon: ''),
+                  Flexible(
+                    child: OneLine(
+                      'Use the first letter',
+                      compactStyle(ws.textMuted),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

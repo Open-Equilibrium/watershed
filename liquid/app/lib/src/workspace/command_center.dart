@@ -918,16 +918,19 @@ class _CommandCenterState() extends State<CommandCenter> {
                             ),
                           ),
                           child: WithoutKeys(
-                            builder: (keys) => TextField(
-                              controller: _text,
-                              focusNode: _focus,
-                              style: _query.copyWith(color: ws.text),
-                              decoration: .collapsed(
-                                hintText: null,
-                                hint: _placeholder(context),
+                            builder: (keys) => Semantics(
+                              label: 'Search, run or ask',
+                              child: TextField(
+                                controller: _text,
+                                focusNode: _focus,
+                                style: _query.copyWith(color: ws.text),
+                                decoration: .collapsed(
+                                  hintText: null,
+                                  hint: _placeholder(context),
+                                ),
+                                inputFormatters: [keys],
+                                contextMenuBuilder: keys.menu,
                               ),
-                              inputFormatters: [keys],
-                              contextMenuBuilder: keys.menu,
                             ),
                           ),
                         ),

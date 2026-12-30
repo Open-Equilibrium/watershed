@@ -40,6 +40,7 @@ class const OpensRow({
         SingleActivator(.enter, meta: _onMac, control: !_onMac): beside,
       },
       child: GestureDetector(
+        excludeFromSemantics: true,
         onTertiaryTapUp: (_) => beside(),
         child: builder(context, () {
           final keyboard = HardwareKeyboard.instance;

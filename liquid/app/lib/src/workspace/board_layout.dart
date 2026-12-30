@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../rust/api/database.dart';
 import '../rust/api/several_rows.dart';
 import '../rust/api/workspace.dart';
@@ -397,9 +398,8 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       lifted: lifted,
       corner: lifted ? null : _corner(row, cell, card),
     );
-    Widget shown = GestureDetector(
+    Widget shown = TapButton(
       key: const Key('board card'),
-      behavior: .opaque,
       onTap: () => _tapTicks ? _tick(row, cell, card) : showRow(card),
       onSecondaryTapUp: (details) =>
           unawaited(_cardMenu(row, cell, card, details.globalPosition)),
@@ -506,7 +506,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     );
   }
 
-  Widget _newButton(VoidCallback? onTap, Widget label) => InkWell(
+  Widget _newButton(VoidCallback? onTap, Widget label) => InkButton(
     borderRadius: .circular(WsMetrics.radius),
     onTap: onTap,
     child: SizedBox(height: 28, child: label),
@@ -674,41 +674,38 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   Widget _laneHead(BridgeField field, BridgeGroup sub) {
     final ws = context.ws;
     final shut = folds(widget.tab.subFolded, sub.value);
-    return Semantics(
-      button: true,
+    return InkButton(
+      key: const Key('lane header'),
       expanded: !shut,
-      child: InkWell(
-        key: const Key('lane header'),
-        borderRadius: .circular(WsMetrics.radius),
-        onTap: () => widget.onFold(sub.value),
-        child: SizedBox(
-          height: 32,
-          child: Row(
-            mainAxisSize: .min,
-            children: [
-              Icon(
-                shut ? LucideIcons.chevronRight : LucideIcons.chevronDown,
-                size: 14,
-                color: ws.textFaint,
+      borderRadius: .circular(WsMetrics.radius),
+      onTap: () => widget.onFold(sub.value),
+      child: SizedBox(
+        height: 32,
+        child: Row(
+          mainAxisSize: .min,
+          children: [
+            Icon(
+              shut ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+              size: 14,
+              color: ws.textFaint,
+            ),
+            const SizedBox(width: WsMetrics.space3),
+            Flexible(
+              child: GroupLabel(
+                field: field,
+                value: sub.value,
+                days: widget.data.dayFormat,
+                numbers: widget.data.numbers,
+                unit: groupUnitOf(widget.tab),
+                weight: WsMetrics.fwMedium,
               ),
-              const SizedBox(width: WsMetrics.space3),
-              Flexible(
-                child: GroupLabel(
-                  field: field,
-                  value: sub.value,
-                  days: widget.data.dayFormat,
-                  numbers: widget.data.numbers,
-                  unit: groupUnitOf(widget.tab),
-                  weight: WsMetrics.fwMedium,
-                ),
-              ),
-              const SizedBox(width: WsMetrics.space3),
-              Text(
-                widget.data.numbers.format(sub.count),
-                style: compactStyle(ws.textFaint),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: WsMetrics.space3),
+            Text(
+              widget.data.numbers.format(sub.count),
+              style: compactStyle(ws.textFaint),
+            ),
+          ],
         ),
       ),
     );

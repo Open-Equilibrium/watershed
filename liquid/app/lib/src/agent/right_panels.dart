@@ -156,10 +156,13 @@ class RightPanels({
   });
 
   void _restore(ThreadKey key, _ThreadPanel panel) {
-    final saved = state.panelMemory.of(key);
-    if (saved == null || panel.tabs.all.isNotEmpty) return;
+    final live = panel.tabs.all.isNotEmpty;
+    final saved = state.panelMemory.of(key, unreadOnly: live);
+    if (saved == null) return;
     restorePanel(panel.tabs, saved);
-    if (panel.tabs.active case FilePanelTab(:final path)) {
+    if (live) {
+      state.panelMemory.keep(key, savedPanel(panel.tabs));
+    } else if (panel.tabs.active case FilePanelTab(:final path)) {
       panel.files.open(path);
     }
     panel.keptTerminals.addAll([

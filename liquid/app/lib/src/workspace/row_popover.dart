@@ -94,26 +94,22 @@ class _RowPopoverState() extends State<RowPopover> {
   Widget _pageLine() {
     final ws = context.ws;
     final written = widget.row.page;
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        key: const Key('row page line'),
-        behavior: .opaque,
-        onTap: () => _open(write: !written),
-        child: SizedBox(
-          height: 30,
-          child: Row(
-            children: [
-              Icon(LucideIcons.fileText, size: 14, color: ws.textFaint),
-              const SizedBox(width: WsMetrics.space2),
-              Expanded(
-                child: OneLine(
-                  written ? _excerpt ?? '' : 'Type to write.',
-                  compactStyle(written ? ws.textMuted : ws.textFaint),
-                ),
+    return TapButton(
+      key: const Key('row page line'),
+      onTap: () => _open(write: !written),
+      child: SizedBox(
+        height: 30,
+        child: Row(
+          children: [
+            Icon(LucideIcons.fileText, size: 14, color: ws.textFaint),
+            const SizedBox(width: WsMetrics.space2),
+            Expanded(
+              child: OneLine(
+                written ? _excerpt ?? '' : 'Type to write.',
+                compactStyle(written ? ws.textMuted : ws.textFaint),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

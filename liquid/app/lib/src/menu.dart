@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
+import 'after_build.dart';
 import 'app_locale.dart';
 import 'controls.dart';
 import 'kept_looks.dart';
@@ -876,17 +877,14 @@ class MenuButtonState<T>() extends State<MenuButton<T>> {
         focusNode: _trigger,
       );
     } else {
-      final tap = GestureDetector(
-        behavior: .opaque,
-        onTap: onTap,
-        child: widget.child,
-      );
+      final tap = TapButton(onTap: onTap, child: widget.child);
       trigger = switch (widget.tooltip) {
         final tooltip? => Tooltip(message: tooltip, child: tap),
         null => tap,
       };
     }
     return AnchoredMenu(
+      opener: true,
       controller: _menu,
       within: widget.group,
       above: widget.above,
@@ -942,17 +940,51 @@ class const AnchoredMenu({
   final Object? group,
   final Object? within,
   final bool above = false,
+  final bool opener = false,
 }) extends StatefulWidget {
   @override
   State<AnchoredMenu> createState() => _AnchoredMenuState();
 }
 
+class const _Opened({
+  required final ValueChanged<bool> tell,
+  required final Widget child,
+}) extends StatefulWidget {
+  @override
+  State<_Opened> createState() => _OpenedState();
+}
+
+class _OpenedState() extends State<_Opened> {
+  @override
+  void initState() {
+    super.initState();
+    widget.tell(true);
+  }
+
+  @override
+  void dispose() {
+    widget.tell(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 class _AnchoredMenuState() extends State<AnchoredMenu> {
   late final _menu = widget.controller ?? (OverlayPortalController()..show());
+  var _open = false;
+
+  void _tell(bool open) => afterBuild(() {
+    if (open != _open) setState(() => _open = open);
+  });
 
   @override
   Widget build(BuildContext context) {
-    final AnchoredMenu(:height, :gap, :menu, :child) = widget;
+    final AnchoredMenu(:height, :gap, :menu) = widget;
+    final child = widget.opener
+        ? MenuOpen(open: _open, child: widget.child)
+        : widget.child;
     final tapped = widget.onTapOutside;
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _menu,
@@ -967,7 +999,11 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
           type: .transparency,
           child: CallbackShortcuts(
             bindings: {const Keys(.escape).activator: _menu.hide},
-            child: TextFieldTapRegion(child: menu(context)),
+            child: TextFieldTapRegion(
+              child: widget.opener
+                  ? _Opened(tell: _tell, child: menu(context))
+                  : menu(context),
+            ),
           ),
         );
         if (tapped != null) {

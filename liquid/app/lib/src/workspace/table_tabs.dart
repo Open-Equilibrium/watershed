@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -171,21 +172,17 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
           ids: () => [for (final tab in widget.tabs) tab.id],
           onMove: widget.onMove,
           shown: shown,
-          child: Semantics(
-            button: true,
+          child: TapButton(
+            key: Key('tab ${tab.id}'),
             selected: on,
             label: '${tab.name} tab',
-            child: GestureDetector(
-              key: Key('tab ${tab.id}'),
-              behavior: .opaque,
-              onTap: () =>
-                  press(tab.id, on, () => widget.onSelect(tab.id), toggle),
-              onSecondaryTap: () {
-                if (!on) widget.onSelect(tab.id);
-                toggle();
-              },
-              child: shown,
-            ),
+            onTap: () =>
+                press(tab.id, on, () => widget.onSelect(tab.id), toggle),
+            onSecondaryTap: () {
+              if (!on) widget.onSelect(tab.id);
+              toggle();
+            },
+            child: shown,
           ),
         );
       },
@@ -207,23 +204,15 @@ class _TabStripState() extends State<TabStrip> with TabName<TabStrip> {
           children: [
             for (final tab in widget.tabs) _tab(tab),
             QueryAnchor(
-              anchor: (toggle, open) => Semantics(
-                button: true,
+              anchor: (toggle, open) => TapButton(
+                key: const Key('add tab'),
                 label: 'New tab',
-                child: GestureDetector(
-                  key: const Key('add tab'),
-                  behavior: .opaque,
-                  onTap: toggle,
-                  child: Container(
-                    height: 32,
-                    padding: const .symmetric(horizontal: WsMetrics.space2),
-                    color: open ? ws.hover : null,
-                    child: Icon(
-                      LucideIcons.plus,
-                      size: 14,
-                      color: ws.textFaint,
-                    ),
-                  ),
+                onTap: toggle,
+                child: Container(
+                  height: 32,
+                  padding: const .symmetric(horizontal: WsMetrics.space2),
+                  color: open ? ws.hover : null,
+                  child: Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
                 ),
               ),
               menu: (close) => queryMenu([
