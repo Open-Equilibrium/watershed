@@ -40,13 +40,8 @@ class const AssistantCitation({
   String get label {
     final note = comment?.trim() ?? '';
     final preview = (note.isEmpty ? text : note).replaceAll(_whitespace, ' ');
-    if (preview.length <= _labelLength) return preview;
-    var stop = _labelLength;
-    if (_isHighSurrogate(preview.codeUnitAt(stop - 1)) &&
-        _isLowSurrogate(preview.codeUnitAt(stop))) {
-      stop -= 1;
-    }
-    return '${preview.substring(0, stop)}…';
+    final shown = _start(preview, _labelLength);
+    return shown == preview ? preview : '$shown…';
   }
 }
 
@@ -79,14 +74,11 @@ AssistantCitation? citationOf({
   );
 }
 
-String quotedStart(String text) {
-  if (text.length <= assistantCitationMaxLength) return text;
-  return text.substring(
-    0,
-    assistantCitationMaxLength -
-        (_splitsPair(text, assistantCitationMaxLength) ? 1 : 0),
-  );
-}
+String quotedStart(String text) => _start(text, assistantCitationMaxLength);
+
+String _start(String text, int most) => text.length <= most
+    ? text
+    : text.substring(0, most - (_splitsPair(text, most) ? 1 : 0));
 
 String assistantCitationLink(AssistantCitation citation) =>
     '[Assistant quote](${_href(citation)})';
