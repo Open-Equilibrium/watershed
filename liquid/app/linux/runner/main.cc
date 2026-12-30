@@ -1,6 +1,9 @@
 #include <flutter_linux/flutter_linux.h>
 #include <glib/gstdio.h>
 #include <gtk/gtk.h>
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -46,6 +49,26 @@ static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer da
   }
 }
 
+static void choose_input_method(GDBusConnection* bus) {
+  if (g_getenv("GTK_IM_MODULE")) return;
+  for (const gchar* name : {"org.freedesktop.IBus", "org.fcitx.Fcitx5"}) {
+    if (!bus) break;
+    g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+        bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+        "NameHasOwner", g_variant_new("(s)", name), G_VARIANT_TYPE("(b)"),
+        G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
+    gboolean runs = TRUE;
+    if (reply) g_variant_get(reply, "(b)", &runs);
+    if (runs) return;
+  }
+  gboolean wayland = FALSE;
+#ifdef GDK_WINDOWING_WAYLAND
+  wayland = GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default());
+#endif
+  g_object_set(gtk_settings_get_default(), "gtk-im-module",
+               wayland ? "wayland:gtk-im-context-simple" : "gtk-im-context-simple", nullptr);
+}
+
 static void show_first_frame(FlView*, gpointer window) {
   gtk_widget_show(GTK_WIDGET(window));
 }
@@ -54,6 +77,7 @@ static void open_window(GApplication* application, gpointer) {
   if (GtkWindow* shown = gtk_application_get_active_window(GTK_APPLICATION(application))) {
     return gtk_window_present(shown);
   }
+  choose_input_method(g_application_get_dbus_connection(application));
   GtkWidget* window = gtk_application_window_new(GTK_APPLICATION(application));
   gtk_window_set_title(GTK_WINDOW(window), "Liquid");
   gtk_window_set_icon_name(GTK_WINDOW(window), APPLICATION_ID);
