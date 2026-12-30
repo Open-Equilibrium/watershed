@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use automerge::iter::MapRangeItem;
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ReadDoc, ScalarValue, ScalarValueRef, Value, ValueRef};
+use automerge::{AutoCommit, ObjId, ReadDoc, ScalarValue, ScalarValueRef, ValueRef};
 
 use crate::{Cell, Error, Field, FieldKind, OptionId, RowId};
 
@@ -152,16 +152,6 @@ pub(crate) struct Held {
     ids: Vec<(i64, String)>,
 }
 
-fn text(value: &Value<'_>) -> Option<String> {
-    match value {
-        Value::Scalar(value) => match value.as_ref() {
-            ScalarValue::Str(text) => Some(text.to_string()),
-            _ => None,
-        },
-        Value::Object(_) => None,
-    }
-}
-
 fn rank_of(value: &ScalarValueRef<'_>) -> i64 {
     match value {
         ScalarValueRef::Int(rank) => *rank,
@@ -186,21 +176,11 @@ fn held_of<'a>(held: &'a mut Vec<Held>, field: &str) -> &'a mut Vec<(i64, String
     &mut held[at].ids
 }
 
-pub(crate) fn hold(doc: &AutoCommit, cells: &ObjId, item: &MapRangeItem<'_>, held: &mut Vec<Held>) {
-    if let Some((field, id)) = item.key.split_once('/') {
-        if let ValueRef::Scalar(rank) = &item.value {
-            held_of(held, field).push((rank_of(rank), id.to_owned()));
-        }
-        return;
-    }
-    let found = held_of(held, &item.key);
-    match &item.value {
-        _ if item.conflict => {
-            let all = doc.get_all(cells, &*item.key).unwrap_or_default();
-            found.extend(all.iter().filter_map(|(value, _)| Some((0, text(value)?))));
-        }
-        ValueRef::Scalar(ScalarValueRef::Str(id)) => found.push((0, id.to_string())),
-        _ => {}
+pub(crate) fn hold(item: &MapRangeItem<'_>, held: &mut Vec<Held>) {
+    if let Some((field, id)) = item.key.split_once('/')
+        && let ValueRef::Scalar(rank) = &item.value
+    {
+        held_of(held, field).push((rank_of(rank), id.to_owned()));
     }
 }
 
@@ -215,17 +195,19 @@ impl Held {
     }
 }
 
-fn keyed(doc: &AutoCommit, cells: &ObjId, field: &str) -> Vec<(i64, String)> {
+pub(crate) fn stored(doc: &AutoCommit, cells: &ObjId, field: &str) -> Vec<(i64, String)> {
     let keys = doc.map_range(cells, format!("{field}/")..format!("{field}0"));
-    keys.filter_map(|item| {
+    let found = keys.filter_map(|item| {
         let id = item.key.split_once('/')?.1.to_owned();
         let rank = match &item.value {
             ValueRef::Scalar(rank) => rank_of(rank),
             ValueRef::Object(_) => 0,
         };
         Some((rank, id))
-    })
-    .collect()
+    });
+    let mut found: Vec<(i64, String)> = found.collect();
+    found.sort();
+    found
 }
 
 pub(crate) fn found(doc: &AutoCommit, cells: &ObjId, field: &str) -> (bool, bool) {
@@ -239,22 +221,8 @@ pub(crate) fn found(doc: &AutoCommit, cells: &ObjId, field: &str) -> (bool, bool
     (keyed, several)
 }
 
-pub(crate) fn stored(
-    doc: &AutoCommit,
-    cells: &ObjId,
-    field: &str,
-) -> Result<Vec<(i64, String)>, Error> {
-    let mut found = keyed(doc, cells, field);
-    let all = doc.get_all(cells, field)?;
-    found.extend(all.iter().filter_map(|(value, _)| Some((0, text(value)?))));
-    found.sort();
-    let mut seen = HashSet::new();
-    found.retain(|(_, id)| seen.insert(id.clone()));
-    Ok(found)
-}
-
 pub(crate) fn clear(doc: &mut AutoCommit, cells: &ObjId, field: &str) -> Result<(), Error> {
-    for (_, id) in keyed(doc, cells, field) {
+    for (_, id) in stored(doc, cells, field) {
         doc.delete(cells, format!("{field}/{id}"))?;
     }
     Ok(())
@@ -266,7 +234,7 @@ pub(crate) fn put_again(
     field: &str,
     added: &Cell,
 ) -> Result<(), Error> {
-    let stored = stored(doc, cells, field)?;
+    let stored = stored(doc, cells, field);
     let linked = matches!(added, Cell::Links(_));
     for id in ids(added) {
         let known = stored.iter().find(|(_, known)| known == id);
@@ -283,24 +251,19 @@ pub(crate) fn put_again(
     Ok(())
 }
 
-fn take_out(
+pub(crate) fn take_out(
     doc: &mut AutoCommit,
     cells: &ObjId,
     field: &str,
     stays: impl Fn(&str) -> bool,
 ) -> Result<(), Error> {
-    for (_, id) in keyed(doc, cells, field) {
+    for (_, id) in stored(doc, cells, field) {
         if !stays(&id) {
             doc.delete(cells, format!("{field}/{id}"))?;
         }
     }
-    let all = doc.get_all(cells, field)?;
-    let old: Vec<Option<String>> = all.iter().map(|(value, _)| text(value)).collect();
-    if !old.iter().all(|id| id.as_deref().is_some_and(&stays)) {
+    if doc.get(cells, field)?.is_some() {
         doc.delete(cells, field)?;
-        for id in old.iter().flatten().filter(|id| stays(id)) {
-            doc.put(cells, format!("{field}/{id}"), true)?;
-        }
     }
     Ok(())
 }
@@ -316,7 +279,7 @@ pub(crate) fn put(
     let hidden = |id: &str| unseen.iter().any(|known| known == id);
     take_out(doc, cells, field, |id| wanted.contains(&id) || hidden(id))?;
     let linked = matches!(value, Cell::Links(_));
-    let left = stored(doc, cells, field)?;
+    let left = stored(doc, cells, field);
     let (mut kept, others): (Vec<&str>, Vec<&str>) = left
         .iter()
         .map(|(_, id)| id.as_str())
@@ -324,9 +287,6 @@ pub(crate) fn put(
     let mut next = left.last().map_or(0, |(rank, _)| rank + 1);
     let mut order = wanted;
     if linked && !order.starts_with(&kept) {
-        if doc.get(cells, field)?.is_some() {
-            doc.delete(cells, field)?;
-        }
         order.extend(others);
         (kept, next) = (Vec::new(), 0);
     }

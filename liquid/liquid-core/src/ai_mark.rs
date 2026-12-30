@@ -82,14 +82,17 @@ impl AiMark {
     }
 }
 
+pub(crate) fn filled(stored: &str) -> Option<Choice> {
+    match serde_json::from_str::<AiMark>(stored).ok()?.state {
+        MarkState::Filled(choice) => Some(choice),
+        _ => None,
+    }
+}
+
 pub(crate) fn beside_cell(key: &str) -> Option<&str> {
     BESIDE_CELLS
         .iter()
         .find_map(|beside| key.strip_prefix(beside))
-}
-
-pub(crate) fn keys_beside(cell: &str) -> [String; 2] {
-    BESIDE_CELLS.map(|beside| format!("{beside}{cell}"))
 }
 
 pub(crate) fn mark_key(field: &FieldId) -> String {

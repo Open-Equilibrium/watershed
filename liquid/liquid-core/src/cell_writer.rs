@@ -123,7 +123,7 @@ impl CellWriter {
         let place = (&row.entry, &row.cells, row.row, field);
         let written = (
             by_person,
-            row.keyed.contains(key),
+            column.kind == FieldKind::Select || row.keyed.contains(key),
             row.several.contains(key),
         );
         database::write_one(doc, index, place, &stored, written)?;

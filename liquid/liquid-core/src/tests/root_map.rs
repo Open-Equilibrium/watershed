@@ -238,7 +238,7 @@ fn neither_undo_nor_a_restore_removes_a_map() {
         &mut undone,
         (&page, &Gone::new()),
         (&[first], &[]),
-        (&Others::default(), &Copies::none()),
+        (&Others::default(), &Copies::none(), &Default::default()),
         false,
     )
     .unwrap();

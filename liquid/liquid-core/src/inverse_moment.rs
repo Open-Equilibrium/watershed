@@ -69,16 +69,6 @@ impl<'a> Moment<'a> {
         found
     }
 
-    pub(crate) fn keys(&self, map: &ObjId) -> Vec<String> {
-        let mut known = self.known.borrow_mut();
-        let known = known.entry(map.clone()).or_default();
-        if !known.whole {
-            self.learn(map, known, usize::MAX);
-        }
-        let held = known.fields.iter().filter(|(_, stood)| !stood.is_empty());
-        held.map(|(key, _)| key.clone()).collect()
-    }
-
     fn learn(&self, map: &ObjId, known: &mut Known, most: usize) {
         let first = first_fields(self.doc, map, self.heads, most);
         known.whole = first.len() < most;

@@ -464,7 +464,15 @@ pub fn new_row(block: &BlockId, cells: Vec<(FieldId, Cell)>) -> Mutation {
 }
 
 pub fn row(workspace: &mut Workspace, table: &BlockId) -> RowId {
-    self::id_of!(Row, created(workspace, new_row(table, Vec::new())))
+    row_with(workspace, table, Vec::new())
+}
+
+pub fn row_with(w: &mut Workspace, table: &BlockId, cells: Vec<(FieldId, Cell)>) -> RowId {
+    self::id_of!(Row, created(w, new_row(table, cells)))
+}
+
+pub fn first_field(w: &mut Workspace, table: &BlockId) -> FieldId {
+    w.database(table).unwrap().unwrap().fields[0].id.clone()
 }
 
 #[track_caller]

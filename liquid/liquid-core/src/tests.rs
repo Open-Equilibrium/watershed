@@ -645,7 +645,7 @@ fn what_lives_again_is_no_longer_marked_as_waiting() {
     let others = crate::inverse_staying::Others::default();
     let copies = crate::copies::Copies::none();
     let changes: (&[_], &[_]) = (&[deletion], &[]);
-    let taken = (&others, &copies);
+    let taken = (&others, &copies, &Default::default());
     let taken = crate::inverse::take_back(&mut here, (&page, &gone), changes, taken, false);
     assert!(taken.unwrap().is_ok());
     model::mark_deleted(&mut here, &shown).unwrap();

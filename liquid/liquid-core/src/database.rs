@@ -12,7 +12,8 @@ use automerge::{
 use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::{
-    AiMark, MARK, MarkState, NOT_SORTED, beside_cell, choices, mark_key, not_sorted_key,
+    AiMark, Choice, MARK, MarkState, NOT_SORTED, beside_cell, choices, filled, mark_key,
+    not_sorted_key,
 };
 use crate::distinct::Distinct;
 use crate::loss::Altered;
@@ -817,8 +818,8 @@ impl<'a> Walk<'a> {
                 let part = walk.part(&obj);
                 within = Some((obj, part));
             }
-            if let (Some((obj, Some(part))), DocItem::Map(item)) = (&within, item) {
-                walk.entry(obj, part, &item);
+            if let (Some((_, Some(part))), DocItem::Map(item)) = (&within, item) {
+                walk.entry(part, &item);
             }
         }
         let mut gone = Vec::new();
@@ -849,7 +850,7 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn entry(&mut self, obj: &ObjId, part: &Part, item: &MapRangeItem<'a>) {
+    fn entry(&mut self, part: &Part, item: &MapRangeItem<'a>) {
         match part {
             Part::Rows if matches!(item.value, ValueRef::Object(ObjType::Map)) => {
                 self.parts.insert(item.id(), Part::Row(self.rows.len()));
@@ -863,7 +864,7 @@ impl<'a> Walk<'a> {
             }
             Part::Row(row) => self.rows[*row].0.take(&item.key, &item.value),
             Part::Cells(row) => {
-                self.rows[*row].1.take(self.doc, obj, self.shapes, item);
+                self.rows[*row].1.take(self.doc, self.shapes, item);
             }
             _ => {}
         }
@@ -877,19 +878,13 @@ struct Cells {
 }
 
 impl Cells {
-    fn take(
-        &mut self,
-        doc: &AutoCommit,
-        cells: &ObjId,
-        shapes: &HashMap<String, Shape>,
-        item: &MapRangeItem<'_>,
-    ) {
+    fn take(&mut self, doc: &AutoCommit, shapes: &HashMap<String, Shape>, item: &MapRangeItem<'_>) {
         let field = values::field_of(&item.key);
         let Some(shape) = shapes.get(field) else {
             return;
         };
         if shape.holds_values() {
-            values::hold(doc, cells, item, &mut self.held);
+            values::hold(item, &mut self.held);
         } else if field == item.key
             && let Some(cell) = cell(doc, shape.kind, item)
         {
@@ -1160,6 +1155,11 @@ fn holds_several(doc: &AutoCommit, entry: &ObjId, kind: FieldKind) -> bool {
         FieldKind::Select => stored.unwrap_or(false),
         _ => false,
     }
+}
+
+pub(crate) fn is_single(doc: &AutoCommit, entry: &ObjId) -> bool {
+    let kind = kind(model::string(doc, entry, KIND).as_deref());
+    kind.is_none_or(|kind| !holds_several(doc, entry, kind))
 }
 
 pub(crate) fn holds(
@@ -1567,12 +1567,14 @@ pub(crate) fn set_kind(
         let noted = row.noted(field_id);
         let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
         let cells = map(doc, &entry, CELLS)?;
-        let Some(cell) = row.cells.get(key) else {
-            put_cell(doc, &cells, key, &Cell::Empty)?;
-            continue;
-        };
-        let text = display(cell, &names);
-        let converted = if several {
+        let cell = row.cells.get(key).cloned().unwrap_or(Cell::Empty);
+        if from == FieldKind::Select {
+            values::clear(doc, &cells, key)?;
+        }
+        let hidden = values::stored(doc, &cells, key).into_iter();
+        let hidden: Vec<String> = hidden.map(|(_, id)| id).collect();
+        let text = display(&cell, &names);
+        let mut converted = if several {
             let chosen = values::split_names(&text).into_iter();
             shape.cell(
                 chosen
@@ -1580,14 +1582,25 @@ pub(crate) fn set_kind(
                     .collect(),
             )
         } else {
-            converted(cell, &text, to, &by_name)
+            converted(&cell, &text, to, &by_name)
         };
-        put_cell(doc, &cells, key, &converted)?;
-        drop_key(doc, &entry, &mark_key(field_id))?;
-        if noted {
-            row.note(doc, &entry, field_id, (&[], &choices(&converted)))?;
+        if to == FieldKind::Select {
+            values::put(doc, &cells, key, &converted, &hidden)?;
+        } else {
+            put_plain(doc, &cells, key, &converted)?;
         }
-        row.set(field_id, converted);
+        if noted {
+            let hidden: Vec<&str> = hidden.iter().map(String::as_str).collect();
+            row.note(doc, &entry, field_id, (&hidden, &choices(&converted)))?;
+        }
+        if to == FieldKind::Select && !hidden.is_empty() {
+            let stored = values::stored(doc, &cells, key).into_iter();
+            converted = shape.cell(stored.map(|(_, id)| id).collect());
+        }
+        if cell != Cell::Empty || converted != Cell::Empty {
+            drop_key(doc, &entry, &mark_key(field_id))?;
+            row.set(field_id, converted);
+        }
     }
     index.values = index.rows.iter().map(Indexed::values).sum();
     Ok(())
@@ -1988,17 +2001,29 @@ pub(crate) fn remove_option(
 ) -> Result<(), Error> {
     let options = select_options(doc, block, field_id)?;
     let option_entry = model::live_in(doc, &options, option.as_str()).ok_or(Error::NotFound)?;
-    let holders: Vec<(RowId, Cell)> = index
-        .entries()
-        .filter_map(|(row, cells)| Some((row.clone(), cells.get(field_id.as_str())?.clone())))
-        .filter(|(_, cell)| values::ids(cell).contains(&option.as_str()))
-        .collect();
-    let holds = holds(doc, block, field_id)?;
-    let gone = Cell::Select(option.clone());
-    for (row, held) in holders {
-        let left = values::changed(holds, Some(&held), &Cell::Empty, &gone);
-        set_cell(doc, index, block, &row, field_id, &left, (false, &[]))?;
+    let rows = map(doc, &entry(doc, block)?, ROWS)?;
+    let mut held = Vec::new();
+    for (row, _) in index.entries() {
+        let entry = model::child(doc, &rows, row.as_str()).ok_or(Error::NotFound)?;
+        let cells = map(doc, &entry, CELLS)?;
+        let key = field_id.as_str();
+        let options = values::stored(doc, &cells, key);
+        if options.iter().any(|(_, id)| id == option.as_str()) {
+            values::take_out(doc, &cells, key, |id| id != option.as_str())?;
+            drop_key(
+                doc,
+                &entry,
+                &not_sorted_key(field_id.as_str(), option.as_str()),
+            )?;
+            let key = mark_key(field_id);
+            let mark = model::string(doc, &entry, &key);
+            if mark.and_then(|mark| filled(&mark)) == Some(Choice::Option(option.clone())) {
+                drop_key(doc, &entry, &key)?;
+            }
+            held.push(row.clone());
+        }
     }
+    index.reread(doc, block, &held)?;
     model::mark_deleted(doc, &option_entry)
 }
 
@@ -2488,7 +2513,7 @@ fn write_cell(
     if !holds_several(doc, &field_entry, kind) {
         let place = (&entry, &cells, row_id, field_id);
         let (parts, several) = values::found(doc, &cells, key);
-        let keyed = parts || matches!(stored, Cell::Options(_) | Cell::Links(_));
+        let keyed = parts || values::holds_values(kind);
         return write_one(doc, index, place, &stored, (by_person, keyed, several));
     }
     let was = index.cell(row_id, field_id);
@@ -2523,6 +2548,11 @@ pub(crate) fn write_one(
     if confirms || settles {
         drop_key(doc, cells, key)?;
     }
+    if let Cell::Select(option) = stored
+        && (!same || confirms || values::stored(doc, cells, key).len() > 1)
+    {
+        drop_key(doc, cells, &format!("{key}/{option}"))?;
+    }
     if keyed {
         put_cell(doc, cells, key, stored)?;
     } else {
@@ -2553,12 +2583,12 @@ fn put_values(
 ) -> Result<Cell, Error> {
     if kind == FieldKind::Link {
         values::put(doc, cells, key, &stored, gone)?;
-        let held = values::stored(doc, cells, key)?;
+        let held = values::stored(doc, cells, key);
         let held: Vec<&String> = held.iter().map(|(_, id)| id).collect();
         return Ok(values::holding(kind, true, &held));
     }
     let options = map(doc, field, OPTIONS)?;
-    let held = values::stored(doc, cells, key)?.into_iter();
+    let held = values::stored(doc, cells, key).into_iter();
     let gone: Vec<String> = held
         .map(|(_, id)| id)
         .filter(|id| model::live_in(doc, &options, id).is_none())
@@ -2732,21 +2762,16 @@ pub(crate) fn add_again(
 }
 
 fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {
-    if matches!(value, Cell::Options(_) | Cell::Links(_)) {
+    if matches!(value, Cell::Select(_) | Cell::Options(_) | Cell::Links(_)) {
         return values::put(doc, cells, field, value, &[]);
     }
     values::clear(doc, cells, field)?;
     put_plain(doc, cells, field, value)
 }
 
-pub(crate) fn put_plain(
-    doc: &mut AutoCommit,
-    cells: &ObjId,
-    field: &str,
-    value: &Cell,
-) -> Result<(), Error> {
+fn put_plain(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {
     let scalar = match value {
-        Cell::Options(_) | Cell::Links(_) => return Ok(()),
+        Cell::Select(_) | Cell::Options(_) | Cell::Links(_) => return Ok(()),
         Cell::Empty => {
             if doc.get(cells, field)?.is_some() {
                 doc.delete(cells, field)?;
@@ -2765,7 +2790,6 @@ pub(crate) fn put_plain(
         Cell::Text(text) | Cell::Date(text) => ScalarValue::Str(text.as_str().into()),
         Cell::Number(number) => ScalarValue::F64(*number),
         Cell::Checkbox(ticked) => ScalarValue::Boolean(*ticked),
-        Cell::Select(option) => ScalarValue::Str(option.as_str().into()),
         Cell::Agent(worker) => {
             let stored = serde_json::to_string(worker).map_err(|_| Error::WrongKind)?;
             ScalarValue::Str(stored.into())
@@ -3169,8 +3193,13 @@ fn chosen_beside(
     shape: &Shape,
     filled: &Cell,
 ) -> Option<Cell> {
-    let entry = model::child(doc, rows, row)?;
-    let values = doc.get_all(model::child(doc, &entry, CELLS)?, field).ok()?;
+    let cells = model::child(doc, &model::child(doc, rows, row)?, CELLS)?;
+    if let Cell::Select(filled) = filled {
+        let held = values::stored(doc, &cells, field).into_iter();
+        let others = held.map(|(_, id)| id).filter(|id| id != filled.as_str());
+        return Some(shape.cell(others.collect())).filter(|cell| *cell != Cell::Empty);
+    }
+    let values = doc.get_all(cells, field).ok()?;
     if values.len() < 2 {
         return None;
     }
@@ -3179,20 +3208,7 @@ fn chosen_beside(
         Value::Scalar(value) => scalar_cell(shape.kind, &value.into_owned().into()),
         Value::Object(_) => None,
     });
-    let cell = match shape.kind {
-        FieldKind::Select => {
-            let options = others.filter(|cell| cell != filled);
-            let ids = options.flat_map(|cell| {
-                values::ids(&cell)
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>()
-            });
-            shape.cell(ids.collect())
-        }
-        _ => others.find(|cell| cell != filled)?,
-    };
-    (cell != Cell::Empty).then_some(cell)
+    others.find(|cell| cell != filled)
 }
 
 fn scalar_cell(kind: FieldKind, value: &ScalarValueRef<'_>) -> Option<Cell> {
@@ -3203,7 +3219,6 @@ fn scalar_cell(kind: FieldKind, value: &ScalarValueRef<'_>) -> Option<Cell> {
             Cell::Date(date.to_string())
         }
         (FieldKind::Checkbox, ScalarValueRef::Boolean(ticked)) => Cell::Checkbox(*ticked),
-        (FieldKind::Select, ScalarValueRef::Str(option)) => Cell::Select(OptionId::stored(option)),
         (FieldKind::Agent, ScalarValueRef::Str(stored)) => {
             Cell::Agent(serde_json::from_str(stored).ok()?)
         }
@@ -3228,7 +3243,7 @@ fn cells(
     };
     let mut found = Cells::default();
     for item in doc.map_range(&cells, ..) {
-        found.take(doc, &cells, shapes, &item);
+        found.take(doc, shapes, &item);
     }
     found.read(shapes)
 }

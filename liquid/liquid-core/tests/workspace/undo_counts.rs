@@ -4,10 +4,6 @@ use liquid_core::{BlockId, Cell, FieldId, FieldKind, Left, Mutation, RowId, Sect
 use crate::common::*;
 use crate::workspace::undo_steps::{Guest, NOTHING};
 
-fn first_field(w: &mut Workspace, table: &BlockId) -> FieldId {
-    w.database(table).unwrap().unwrap().fields[0].id.clone()
-}
-
 fn fills(g: &mut Guest, table: &BlockId, row: &RowId, field: &FieldId, value: Cell) {
     g.adds(cell_change(table, row, field, value));
 }

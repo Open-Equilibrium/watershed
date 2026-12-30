@@ -41,6 +41,7 @@ mod reverted_work;
 mod routine_requests;
 #[cfg(feature = "test-clock")]
 mod scheduled;
+mod select_history;
 mod several_rows;
 mod several_values;
 mod sources;

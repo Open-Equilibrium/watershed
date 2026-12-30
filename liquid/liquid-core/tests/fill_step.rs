@@ -1386,8 +1386,19 @@ fn a_step_that_only_moved_a_waiting_mark_changed_no_value() {
     let ended = d.newest();
     d.set(&d.priority.clone(), Empty);
     let reverted = d.w.revert(&owner(), &[cleared, ended]).unwrap();
-    assert_eq!(d.choice(), Select(d.high.clone()));
-    assert_eq!(reverted.left.cells, 0);
+    assert_eq!((d.choice(), reverted.left.cells), (Empty, 1));
+}
+
+#[test]
+fn a_run_goes_on_waiting_when_steps_before_it_are_reverted() {
+    let mut d = Desk::new();
+    let chosen = d.choose(&d.high.clone()).action;
+    d.set(&d.priority.clone(), Empty);
+    let cleared = d.newest();
+    let fills = d.button(vec![d.fill(&[&d.priority]).into()]);
+    d.press(&fills);
+    d.w.revert(&owner(), &[chosen, cleared]).unwrap();
+    assert!(d.waits());
 }
 
 #[test]

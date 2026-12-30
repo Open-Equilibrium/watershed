@@ -206,6 +206,23 @@ fn undo_of_two_moves_refuses_for_what_changed_between_them() {
 }
 
 #[test]
+fn undo_of_a_move_names_the_field_whose_choice_changed_since() {
+    let mut s = support();
+    let status = field(&mut s.w, &s.requests, "Status", FieldKind::Select);
+    let done = option(&mut s.w, &s.requests, &status, "Done");
+    let ticket = named(&mut s.w, &s.tickets, "CSV export breaks");
+    let there = move_rows(&mut s.w, &s.tickets, &[ticket], &s.requests, Vec::new());
+    let moved = last_action(&mut s.w);
+    let done = Cell::Select(done);
+    set_cell(&mut s.w, &s.requests, &there[0], &status, done);
+
+    let since = refused(&mut s.w, &[moved]);
+
+    let field = "Status".to_owned();
+    assert_eq!(since.since, Since::Changed { field });
+}
+
+#[test]
 fn the_way_back_is_suggested_only_where_the_rows_went_the_same_way() {
     let mut s = support();
     let [low, high] =

@@ -431,12 +431,27 @@ impl<S: Store> Workspace<S> {
         index: Vec<IndexWrite>,
         changed: &mut Vec<Changed>,
     ) -> Result<(), Error> {
+        self.record_noted(action, touched, (new, Vec::new()), index, changed)
+    }
+
+    pub(crate) fn record_noted(
+        &mut self,
+        action: Action,
+        touched: &[Document],
+        (new, noted): (Vec<(Document, AutoCommit)>, Vec<Document>),
+        index: Vec<IndexWrite>,
+        changed: &mut Vec<Changed>,
+    ) -> Result<(), Error> {
         let settled = self
             .settle_ids(touched, None)
             .inspect_err(|_| self.rollback())?;
         let mut touched = touched.to_vec();
         touched.extend(settled.into_iter().take(1));
-        self.record_with(action, &touched, new, index, Recorded::default(), changed)
+        let recorded = Recorded {
+            noted,
+            ..Recorded::default()
+        };
+        self.record_with(action, &touched, new, index, recorded, changed)
     }
 
     pub(crate) fn record_with(
@@ -509,7 +524,9 @@ impl<S: Store> Workspace<S> {
                 };
             let hash = match loaded.doc.commit_with(options()) {
                 Some(hash) => hash,
-                None if is_new => loaded.doc.empty_change(options()),
+                None if is_new || recorded.noted.contains(document) => {
+                    loaded.doc.empty_change(options())
+                }
                 None => continue,
             };
             #[cfg(debug_assertions)]
