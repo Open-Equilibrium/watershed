@@ -29,48 +29,48 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
 <body class="theme-light chrome">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="chats" viewBox="0 0 24 24"><path class="bd" d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path d="M12 4.2c4.6 0 8 2.9 8 6.8s-3.4 6.8-8 6.8c-.8 0-1.6-.1-2.4-.3l-3.4 1.9c-.6.3-1.2-.2-1-.8l.7-2.6C4.8 14.8 4 13 4 11c0-3.9 3.4-6.8 8-6.8Z"/><path class="kn" d="M8.8 11h.01M12 11h.01M15.2 11h.01" stroke-width="2.3"/></symbol><symbol id="pr" viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2.1"/><circle cx="6.5" cy="18" r="2.1"/><circle cx="17.5" cy="18" r="2.1"/><path d="M6.5 8.1v7.8M17.5 15.9V10c0-2-1-3.4-3.2-3.4H11"/><path d="M13 4.4c-.9.9-1.9 1.6-1.9 2.2s1 1.3 1.9 2.2"/></symbol><symbol id="issue" viewBox="0 0 24 24"><circle class="bd" cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="7.5"/><circle class="kf" cx="12" cy="12" r="1.7"/></symbol></svg>
 <div class="page">
-  <div class="toolbar">
-    <div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div>
-    <div>Size <span class="seg" id="size"><button data-v="fit" class="on">Fit</button><button data-v="full">100 %</button></span></div>
-  </div>
+<div class="toolbar">
+<div>Theme <span class="seg" id="theme"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system" class="on">System</button></span></div>
+<div>Size <span class="seg" id="size"><button data-v="fit" class="on">Fit</button><button data-v="full">100 %</button></span></div>
+</div>
 
-  <section>
-    <h1>Liquid: Git where it applies</h1>
-    <p class="sub"><b>Approved by the maintainer 2026-12-16.</b> Liquid gets no Git place of its own: review requests and issues assigned to the person arrive in the Inbox. This mockup keeps only the unbuilt Inbox part; the built Git rules live in the <a href="../guidelines.md#patterns">design guidelines</a>. Liquid reads no Git itself (ADR-0011, ADR-0282): whether a folder is a repository, its branch, pull requests and issues all come from T3 through Meta-Harness.</p>
-  </section>
+<section>
+<h1>Liquid: Git where it applies</h1>
+<p class="sub"><b>Approved by the maintainer 2026-12-16.</b> Liquid gets no Git place of its own: review requests and issues assigned to the person arrive in the Inbox. This mockup keeps only the unbuilt Inbox part; the built Git rules live in the <a href="../guidelines.md#patterns">design guidelines</a>. Liquid reads no Git itself (ADR-0011, ADR-0282): whether a folder is a repository, its branch, pull requests and issues all come from T3 through Meta-Harness.</p>
+</section>
 
-  <section>
-    <h3 class="sec">The rule, element by element</h3>
-    <p class="sub">“Git thread” and “Git project” are defined in the <a href="../../../GLOSSARY.md">glossary</a>.</p>
-    <div class="wrapx"><table class="maps">
-      <tr><th>Element</th><th>Where</th><th>Shown when</th></tr>
-      <tr><td>Review requested, Assigned to you</td><td>Inbox</td><td>A Git project's remote names the person</td></tr>
-    </table></div>
-  </section>
+<section>
+<h3 class="sec">The rule, element by element</h3>
+<p class="sub">“Git thread” and “Git project” are defined in the <a href="../../../GLOSSARY.md">glossary</a>.</p>
+<div class="wrapx"><table class="maps">
+<tr><th>Element</th><th>Where</th><th>Shown when</th></tr>
+<tr><td>Review requested, Assigned to you</td><td>Inbox</td><td>A Git project's remote names the person</td></tr>
+</table></div>
+</section>
 
-  <section>
-    <h2>1 · Inbox: a review request and an assigned issue</h2>
-    <p class="sub">Both arrive beside approvals and mentions in the Inbox's Waiting view (<a href="liquid-app-concept.html">app concept</a>, ADR-0241). They have no due date, so they sort under No date.</p>
-    <div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Inbox › Waiting <span>· Snooze and Settle, as on every Inbox item, are left out for width</span></div><div id="f-inbox"></div></div></div></div>
-    <div class="wrapx" style="margin-top:12px"><table class="maps">
-      <tr><th>Click</th><th>Review requested</th><th>Assigned to you</th></tr>
-      <tr><td>The item</td><td colspan="2">Same as Open</td></tr>
-      <tr><td>Open</td><td>The pull request in its repository Source's peek, else on the Pull requests page</td><td>The issue in its repository Source's peek, else on the Issues page</td></tr>
-      <tr><td>Second button</td><td><b>Checkout…</b>: T3's checkout dialog; the pull request's branch opens in a new thread</td><td><b>Start thread</b>: the start page of the issue's project with From issue set to it (see the <a href="../guidelines.md#patterns">design guidelines</a>)</td></tr>
-      <tr><td>A thread exists</td><td colspan="2">The second button reads <b>Open thread</b> when a thread is already on the pull request's branch or linked to the issue</td></tr>
-      <tr><td>Settles itself</td><td>Once you reviewed, the request was withdrawn, or the pull request closed</td><td>Once the issue is closed or no longer assigned to you</td></tr>
-    </table></div>
-  </section>
+<section>
+<h2>1 · Inbox: a review request and an assigned issue</h2>
+<p class="sub">Both arrive beside approvals and mentions in the Inbox's Waiting view (<a href="liquid-app-concept.html">app concept</a>, ADR-0241). They have no due date, so they sort under No date.</p>
+<div class="stage"><div class="scaler"><div data-w="640"><div class="lb2">Inbox › Waiting <span>· Snooze and Settle, as on every Inbox item, are left out for width</span></div><div id="f-inbox"></div></div></div></div>
+<div class="wrapx" style="margin-top:12px"><table class="maps">
+<tr><th>Click</th><th>Review requested</th><th>Assigned to you</th></tr>
+<tr><td>The item</td><td colspan="2">Same as Open</td></tr>
+<tr><td>Open</td><td>The pull request in its repository Source's peek, else on the Pull requests page</td><td>The issue in its repository Source's peek, else on the Issues page</td></tr>
+<tr><td>Second button</td><td><b>Checkout…</b>: T3's checkout dialog; the pull request's branch opens in a new thread</td><td><b>Start thread</b>: the start page of the issue's project with From issue set to it (see the <a href="../guidelines.md#patterns">design guidelines</a>)</td></tr>
+<tr><td>A thread exists</td><td colspan="2">The second button reads <b>Open thread</b> when a thread is already on the pull request's branch or linked to the issue</td></tr>
+<tr><td>Settles itself</td><td>Once you reviewed, the request was withdrawn, or the pull request closed</td><td>Once the issue is closed or no longer assigned to you</td></tr>
+</table></div>
+</section>
 
 
-  <section>
-    <h3 class="sec">Details decided in this mockup</h3>
-    <ol class="qs decided">
-      <li><b>Inbox wording:</b> “Review requested: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; asked you”, and “Assigned to you: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; assigned you”; both under No date.</li>
-      <li><b>Inbox clicks:</b> the item and Open show the pull request or issue as the table above says; Checkout… (T3's dialog) and Start thread start work; Open thread replaces them when a thread exists; items settle themselves as in the Inbox table above.</li>
-      <li><b>Inbox source:</b> review requests and assigned issues are T3's lists with Involvement “Reviewing” and “Assigned to me”, deduplicated when two hosts hold the same repository; Meta-Harness must pass them.</li>
-    </ol>
-  </section>
+<section>
+<h3 class="sec">Details decided in this mockup</h3>
+<ol class="qs decided">
+<li><b>Inbox wording:</b> “Review requested: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; asked you”, and “Assigned to you: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; assigned you”; both under No date.</li>
+<li><b>Inbox clicks:</b> the item and Open show the pull request or issue as the table above says; Checkout… (T3's dialog) and Start thread start work; Open thread replaces them when a thread exists; items settle themselves as in the Inbox table above.</li>
+<li><b>Inbox source:</b> review requests and assigned issues are T3's lists with Involvement “Reviewing” and “Assigned to me”, deduplicated when two hosts hold the same repository; Meta-Harness must pass them.</li>
+</ol>
+</section>
 </div>
 <script>
 const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true"><use href="#${n}"/></svg>`;
