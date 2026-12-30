@@ -1257,8 +1257,7 @@ class WorkspaceState(
         : areas.value.firstOrNull?.id;
   }
 
-  String areaName(String area) =>
-      areas.value.where((known) => known.id == area).firstOrNull?.name ?? '';
+  String areaName(String area) => areas.value.byId(area)?.name ?? '';
 
   Set<String> branchOf(String area, String page) {
     final tree = pages(area).value;
@@ -1738,14 +1737,11 @@ class WorkspaceState(
   Future<void> setTableIcon(String table, String icon) =>
       apply(mutation(.setTableIcon, block: table, text: icon));
 
-  String titleOf(String page) {
-    for (final tree in _trees.values) {
-      for (final known in tree.value) {
-        if (known.id == page) return known.title;
-      }
-    }
-    return rowPages[page]?.title ?? '';
-  }
+  BridgePage? _listed(String page) =>
+      _trees.values.expand((tree) => tree.value).byId(page);
+
+  String titleOf(String page) =>
+      _listed(page)?.title ?? rowPages[page]?.title ?? '';
 
   VoidCallback? undoFor(BridgeApplied? applied) => applied == null
       ? null
@@ -1778,14 +1774,7 @@ class WorkspaceState(
     );
   }
 
-  String iconOf(String page) {
-    for (final tree in _trees.values) {
-      for (final known in tree.value) {
-        if (known.id == page) return known.icon;
-      }
-    }
-    return '';
-  }
+  String iconOf(String page) => _listed(page)?.icon ?? '';
 
   Future<void> readPages(String area) {
     _treeStale.add(area);

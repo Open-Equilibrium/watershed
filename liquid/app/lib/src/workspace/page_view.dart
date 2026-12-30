@@ -1189,14 +1189,7 @@ class const _Breadcrumb({
             state.rowPages,
           ]),
           builder: (context, _) {
-            final area = state.areas.value
-                .where((area) => area.id == open.area)
-                .firstOrNull;
-            final shown = state
-                .pages(open.area)
-                .value
-                .where((page) => page.id == open.page)
-                .firstOrNull;
+            final shown = state.pages(open.area).value.byId(open.page);
             final title = shown?.title ?? state.rowPages[open.page]?.title;
             final table = state.tables.value.byId(open.rowOf);
             final ofRow = open.rowOf != null;
@@ -1213,7 +1206,7 @@ class const _Breadcrumb({
                       constraints: BoxConstraints(maxWidth: share),
                       child: OneLine(
                         state.templates.holding(open.area, open.page) == null
-                            ? area?.name ?? ''
+                            ? state.areaName(open.area)
                             : 'Templates',
                         TextStyle(color: ws.textMuted),
                       ),
@@ -1237,11 +1230,7 @@ class const _Breadcrumb({
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
                       child: OneLine(
-                        unsaved
-                            ? 'New Page'
-                            : title == null || title.isEmpty
-                            ? untitled
-                            : title,
+                        unsaved ? 'New Page' : titled(title),
                         TextStyle(
                           color: ws.text,
                           fontWeight: WsMetrics.fwMedium,
