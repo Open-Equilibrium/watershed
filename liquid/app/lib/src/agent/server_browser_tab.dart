@@ -307,7 +307,6 @@ class const ServerFloatingView({
   required final ValueChanged<String> onInfo,
   required final ValueChanged<String> onPopup,
   required final PageOpener opener,
-  final FrameDecoder decode = decodeFrame,
 }) extends StatefulWidget {
   @override
   State<ServerFloatingView> createState() => _ServerFloatingViewState();
@@ -317,7 +316,6 @@ class _ServerFloatingViewState() extends State<ServerFloatingView> {
   late final _view = ServerView(
     widget.session,
     widget.tab.tab,
-    decode: widget.decode,
     onPopup: (tab) => widget.onPopup(tab),
   )..fillsBox = false;
 

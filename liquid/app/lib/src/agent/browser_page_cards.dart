@@ -12,7 +12,6 @@ class const PageCard({
   super.key,
   required final String label,
   required final String text,
-  final Widget? title,
   final List<Widget> body = const [],
   final List<Widget> actions = const [],
 }) extends StatelessWidget {
@@ -29,7 +28,6 @@ class const PageCard({
           mainAxisSize: .min,
           spacing: WsMetrics.space2,
           children: [
-            ?title,
             if (text.isNotEmpty)
               Flexible(
                 child: SingleChildScrollView(
