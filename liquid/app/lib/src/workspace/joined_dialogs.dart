@@ -23,6 +23,7 @@ import 'joined_menus.dart' show addable;
 import 'lookup.dart';
 import 'page_icon.dart';
 import '../menu.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'table_cells.dart';
 import 'workspace_state.dart';
 

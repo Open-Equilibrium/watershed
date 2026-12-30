@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../owned_subtree.dart';
-import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -24,7 +24,7 @@ typedef UsageAccessPrompt = ({
 UsageAccessPrompt usageAccessPrompt(
   SessionState state,
   String? host,
-  BridgeUsageAccessRequest request,
+  UsageAccessRequest request,
 ) => (
   host: host,
   environment: state.environmentOf(host),

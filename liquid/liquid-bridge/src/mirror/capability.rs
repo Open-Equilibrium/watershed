@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    CapabilityEdit, CapabilityFolder, CapabilityKind, CapabilityRef, CapabilitySet, CliEntry,
-    CodeReview, FolderKind, InstructionEntry, McpServerEntry, SkillEntry, SkillFile,
+    CapabilityEdit, CapabilityKind, CapabilityRef, CapabilitySet, CliEntry, CodeReview,
+    InstructionEntry, McpServerEntry, SkillEntry, SkillFile,
 };
 use meta_harness_core::{
     ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current, Diagnostic,
@@ -19,14 +19,11 @@ use crate::api::capabilities_area::{
     BridgeCapabilityEdit, BridgeCapabilityEntry, BridgeCapabilityKind, BridgeCodeReview,
     BridgeSkillEntry,
 };
-use crate::api::capability_sets::{
-    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeFolderKind,
-};
+use crate::api::capability_sets::{BridgeCapabilitySet, BridgeCliEntry};
 use crate::api::handoff::BridgeConfigKind;
 
 same_kinds! {
     BridgeConfigKind = BlockKind { Instruction, Skill, McpServer }
-    BridgeFolderKind = FolderKind { Skill, McpServer, Cli }
     BridgeConfigKind = CapabilityKind { Instruction, Skill, McpServer }
 }
 
@@ -68,7 +65,6 @@ mirrors! {
     (cli: CliEntry) -> BridgeCliEntry {
         id, name, command, description, folder, edited,
     }
-    (folder: CapabilityFolder) -> BridgeCapabilityFolder { id, kind, name }
 }
 
 impl Mirror<(String, ValueKeys)> for BridgeValueKeys {

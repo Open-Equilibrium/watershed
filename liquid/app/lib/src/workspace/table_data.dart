@@ -4,6 +4,7 @@ import '../rust/api/cells.dart';
 import '../rust/api/database.dart';
 import '../rust/api/joined.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'cell_values.dart';
 import 'field_panel.dart' show ShownKind;
 import 'lookup.dart';
@@ -29,7 +30,7 @@ class const TableWriter(final PageViews views, final String block) {
     String? after,
     bool last = false,
     int color = 0,
-    BridgeFieldKind? fieldKind,
+    FieldKind? fieldKind,
     BridgeNumberFormat? format,
     String? option,
     String? link,
@@ -277,7 +278,7 @@ class TableData(
 
   Future<BridgeConversion> conversion(
     String field,
-    BridgeFieldKind kind, {
+    FieldKind kind, {
     bool several = false,
   }) => views.state.workspace.conversion(
     table: block,

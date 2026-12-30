@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core/thread_placement.dart';
 import '../session/session_state.dart';
 import '../settings/snooze_options.dart';
 import '../controls.dart';
@@ -53,7 +54,7 @@ class const ThreadMenu({
 }) {
   BridgeThreadSummary get thread => listed.thread;
 
-  BridgeThreadPlacement get placement => thread.placement;
+  Placement get placement => thread.placement;
 
   bool get _snoozed => isSnoozed(placement, now);
 

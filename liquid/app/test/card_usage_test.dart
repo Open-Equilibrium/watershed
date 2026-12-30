@@ -3,16 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/format.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'usage_kit.dart';
 
-BridgeUsageWindow windowOf(String label, int remaining) =>
-    BridgeUsageWindow(label: label, remainingPercent: remaining);
+UsageWindow windowOf(String label, int remaining) => UsageWindow(
+  id: '',
+  kind: '',
+  usedPercent: 0,
+  label: label,
+  remainingPercent: remaining,
+);
 
 const usageShown = SessionCardSettings(shown: {.usage});
 
@@ -21,7 +26,7 @@ void main() {
     await pumpCard(
       tester,
       session: FakeSession()
-        ..limits = BridgeUsageLimits(
+        ..limits = UsageLimits(
           needsAccess: false,
           windows: [windowOf('5-hour', 42)],
         ),
@@ -31,7 +36,7 @@ void main() {
     await pumpCard(
       tester,
       session: FakeSession()
-        ..limits = BridgeUsageLimits(
+        ..limits = UsageLimits(
           needsAccess: false,
           windows: [windowOf('weekly', 15), windowOf('daily', 5)],
         ),
@@ -42,7 +47,7 @@ void main() {
     await pumpCard(
       tester,
       session: FakeSession()
-        ..limits = const BridgeUsageLimits(
+        ..limits = const UsageLimits(
           needsAccess: false,
           notice: 'This account has no subscription limits.',
           windows: [],
@@ -75,7 +80,7 @@ void main() {
     await pumpCard(
       tester,
       session: FakeSession()
-        ..limits = BridgeUsageLimits(
+        ..limits = UsageLimits(
           needsAccess: false,
           windows: [windowOf('5-hour', 42)],
         ),
@@ -89,7 +94,7 @@ void main() {
       'question answers nothing', (tester) async {
     final session = FakeSession()
       ..chosen = choiceOf('claude-opus-5-5')
-      ..limits = const BridgeUsageLimits(
+      ..limits = const UsageLimits(
         notice: "Allow usage access to show this agent's limits.",
         needsAccess: true,
         windows: [],
@@ -113,7 +118,7 @@ void main() {
     expectNone(find.text('Show agent usage?'));
     expect(answers(), isEmpty);
     await tap(tester, find.text('Set up'));
-    session.limits = BridgeUsageLimits(
+    session.limits = UsageLimits(
       needsAccess: false,
       windows: [windowOf('5-hour', 42)],
     );
@@ -129,7 +134,7 @@ void main() {
       instance: email,
       email: email,
       windows: [
-        BridgeUsageWindow(
+        UsageWindow(
           id: 'five_hour',
           kind: 'session',
           label: 'Session',
@@ -143,7 +148,7 @@ void main() {
       tester,
       session: FakeSession()
         ..chosen = choiceOf('claude-opus-5-5')
-        ..limits = const BridgeUsageLimits(
+        ..limits = const UsageLimits(
           needsAccess: false,
           notice: 'No login.',
           windows: [],

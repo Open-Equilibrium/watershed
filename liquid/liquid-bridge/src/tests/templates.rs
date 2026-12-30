@@ -1,6 +1,7 @@
+use liquid_core::MissingPart;
+
 use super::space::{Space, all_of, mutation, query, written};
 use crate::api::database::BridgeCellKind;
-use crate::api::templates::BridgeMissing;
 use crate::api::workspace::BridgeResourceKind;
 
 #[test]
@@ -11,7 +12,7 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
     let board = listed.iter().find(|entry| entry.title == "Ticket board");
     let board = board.unwrap();
     assert_eq!((board.area.as_ref(), board.removed), (None, false));
-    let shown = space.template_preview(board.id.clone()).unwrap();
+    let shown = space.template_preview(board.id.to_string()).unwrap();
     let tables: Vec<_> = shown
         .tables
         .iter()
@@ -20,7 +21,11 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
     assert_eq!(tables, [("Tickets", 7), ("Epics", 4)]);
     assert_eq!(shown.automations, ["Assign a ticket"]);
 
-    let from = mutation!(CreatePageFrom, area = &space.area, template = &board.id);
+    let from = mutation!(
+        CreatePageFrom,
+        area = &space.area,
+        template = board.id.as_str()
+    );
     let page = space.make(from).page.unwrap();
     let automations = || space.find(query!(Automations)).automations;
     let brought = automations().pop().unwrap();
@@ -28,10 +33,7 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
         (brought.came_with.as_ref(), brought.on),
         (Some(&page), false)
     );
-    assert_eq!(
-        brought.missing,
-        [BridgeMissing::Project, BridgeMissing::Access]
-    );
+    assert_eq!(brought.missing, [MissingPart::Project, MissingPart::Access]);
     space.make(mutation!(LeaveAutomationsOff, page = &page));
     let left = automations().pop().unwrap();
     assert_eq!(
@@ -42,7 +44,7 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
     let heard = changes.lock().unwrap().len();
     space.make(mutation!(
         SetTemplateRemoved,
-        template = &board.id,
+        template = board.id.as_str(),
         on = true
     ));
     assert!(space.templates().unwrap().iter().any(|entry| entry.removed));

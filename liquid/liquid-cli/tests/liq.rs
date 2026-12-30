@@ -7,7 +7,7 @@ use liquid_channel::{
     MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path, socket_path_in, topic_reference,
 };
 use liquid_core::{
-    AgentProfileId, Created, FieldKind, Mutation, Place, Repository, SourceKind, Template,
+    AgentProfileId, Created, FieldKind, Mutation, Place, SourceKind, SourceRepository, Template,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -602,7 +602,7 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     host.apply(Mutation::AddRepositories {
         area: area.clone(),
         parent: None,
-        repositories: vec![Repository {
+        repositories: vec![SourceRepository {
             owner: "Open-Equilibrium".into(),
             name: "watershed".into(),
         }],

@@ -6,6 +6,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'agents_state.dart';
 import 'arrived_routines.dart';
 import 'backend.dart';
@@ -14,7 +15,7 @@ import 'session_state.dart';
 
 class HostTasks(final String? address, final HostBackend host) {
   List<BridgeScheduledTask>? tasks;
-  List<BridgeMissingRoutines> mayMiss = const [];
+  List<MissingRoutines> mayMiss = const [];
   String? problem;
   StreamSubscription<Object?>? _heard;
 
@@ -97,7 +98,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
           ?.accessTo(routine) ??
       .unknown;
 
-  BridgeMissingRoutines? missingOf(HostAgent hosted) => _followed
+  MissingRoutines? missingOf(HostAgent hosted) => _followed
       .where((known) => identical(known.host, hosted.host))
       .expand((known) => known.mayMiss)
       .where((missing) => missing.agent == hosted.agent.id)
@@ -188,7 +189,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
   Future<void> setDelivery(
     HostTasks on,
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => change(
     on.host,
     task,

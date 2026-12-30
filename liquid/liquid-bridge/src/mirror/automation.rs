@@ -1,21 +1,19 @@
 use liquid_core::{
-    Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
-    CellChange, CellInput, ChangeRows, ChosenPairing, FieldId, Fill, LastRun, LeftRow, ModelPick,
-    NamedAgent, NewThread, Order, OrderRow, OtherRow, PlannedRow, PlannedStep, Ran, SharedThreads,
-    Start, StartFor, StartState, Step, TakenOut, TestPlan, ThreadPermissions, Trigger, Unsure,
-    Worker,
+    Access, Assign, Assignee, Attention, Automation, AutomationSetup, AutomationStep, CellChange,
+    CellInput, ChangeRows, FieldId, Fill, LastRun, LeftRow, ModelPick, NamedAgent, NewThread,
+    Order, OrderRow, PlannedRow, PlannedStep, Ran, SharedThreads, Start, StartFor, StartState,
+    Step, TestPlan, ThreadPermissions, Trigger, Worker,
 };
 
 use super::database::filters;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
-    BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
-    BridgeCellChange, BridgeChosenPairing, BridgeFill, BridgeLastRun, BridgeLeftRow,
-    BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgeOrderRow, BridgeOtherRow,
-    BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeSharedThreads, BridgeStart,
-    BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
-    BridgeStepKind, BridgeTakenOut, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeUnsure,
-    BridgeWorker, BridgeWorkspaceAutomation,
+    BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
+    BridgeFill, BridgeLastRun, BridgeLeftRow, BridgeNamedAgent, BridgeNewThread, BridgeOrder,
+    BridgeOrderRow, BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeSharedThreads,
+    BridgeStart, BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
+    BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeWorker,
+    BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, each_given, given, needed};
@@ -53,10 +51,7 @@ mirrors! {
     }
     (row: OrderRow) -> BridgeOrderRow { start: row.id, title, previous }
     (row: LeftRow) -> BridgeLeftRow { start: row.id, title, reason }
-    (row: AssignedRow) -> BridgeAssignedRow { table, row, automation, at, title, others }
-    (other: OtherRow) -> BridgeOtherRow { table, row, title }
     (shared: SharedThreads) -> BridgeSharedThreads { tables, taken_out }
-    (taken: TakenOut) -> BridgeTakenOut { host, thread, rows, message }
     (start: Start) -> BridgeStart {
         id,
         row: match &start.what {
@@ -104,9 +99,7 @@ same_fields! {
 }
 
 same_kinds! {
-    BridgeUnsure = Unsure { FillAll, Below60, Below90 }
     BridgePermissions = ThreadPermissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
-    BridgeChosenPairing = ChosenPairing { Same, Other, Missing }
 }
 
 impl Mirror<BridgeWorker> for Box<Worker> {

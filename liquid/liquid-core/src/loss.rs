@@ -18,7 +18,7 @@ const SHOWN: usize = 5;
 const UNNAMED: &str = "Untitled";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Lost {
+pub struct LostValue {
     pub title: String,
     pub from: String,
     pub to: String,
@@ -32,7 +32,7 @@ pub struct FieldLoss {
     pub links: bool,
     pub formula: bool,
     pub rows: usize,
-    pub shown: Vec<Lost>,
+    pub shown: Vec<LostValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -381,7 +381,7 @@ impl<S: Store> Workspace<S> {
             links: false,
             formula: true,
             rows: 1,
-            shown: vec![Lost {
+            shown: vec![LostValue {
                 title: String::new(),
                 from: told(was),
                 to: told(now),
@@ -493,7 +493,7 @@ impl<S: Store> Workspace<S> {
             let mut shown = Vec::new();
             for Altered { row, from, to, .. } in altered.into_iter().take(SHOWN) {
                 let title = self.row_title(&table, &row)?;
-                shown.push(Lost { title, from, to });
+                shown.push(LostValue { title, from, to });
             }
             let database = self.database(&table)?.ok_or(Error::NotFound)?;
             told.fields.push(FieldLoss {

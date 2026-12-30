@@ -24,8 +24,7 @@ class UsageData(final SessionState state) extends ChangeNotifier {
   final _errors = <(String?, int), String>{};
   final _loading = <(String?, int)>{};
   final _asked = <(String?, int), int>{};
-  final _access =
-      <String?, (String? environment, List<BridgeUsageAccessRequest>)>{};
+  final _access = <String?, (String? environment, List<UsageAccessRequest>)>{};
 
   final _accessProblems = <String?, String>{};
 

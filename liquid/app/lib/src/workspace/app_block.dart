@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -33,7 +34,7 @@ class _AppBlockState() extends State<AppBlock> {
   late final StreamSubscription<BridgeChange> _changes;
   BridgeApp? _summary;
 
-  BridgeAppEntry get _entry => BridgeAppEntry(
+  AppEntry get _entry => AppEntry(
     id: widget.view.block,
     page: widget.views.page,
     name: widget.view.title,
@@ -84,7 +85,7 @@ class _AppBlockState() extends State<AppBlock> {
         showAppConnections(
           context,
           widget.views.state,
-          BridgeAppEntry(
+          AppEntry(
             id: widget.view.block,
             page: widget.views.page,
             name: widget.view.title,

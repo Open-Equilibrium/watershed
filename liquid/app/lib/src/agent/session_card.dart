@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../menu.dart';
 import '../session/turn_scope.dart';
 import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -39,7 +40,7 @@ class const SessionCard({
   required final SessionState state,
   required final SessionCardSettingsController settings,
   required final ValueChanged<DiffScope> onChanges,
-  required final ValueChanged<BridgeProjectScript> onRunScript,
+  required final ValueChanged<ProjectScript> onRunScript,
   required final VoidCallback onPullRequest,
   required final bool beside,
   required final VoidCallback onOutsidePress,
@@ -143,13 +144,13 @@ class _SessionCardState() extends State<SessionCard> {
     final hasChanges = shown.shows(.changes) && repository;
     final servers = shown.shows(.servers)
         ? state.thread.servers.value
-        : const <BridgeLocalServer>[];
+        : const <LocalServer>[];
     final repositories = shown.shows(.gitActions) && repository
         ? state.thread.repositories.value
-        : const <BridgeRepository>[];
+        : const <Repository>[];
     final scripts = shown.shows(.scripts)
         ? state.thread.projectScripts.value
-        : const <BridgeProjectScript>[];
+        : const <ProjectScript>[];
     final showAutomations = shown.shows(.automations);
     final automations = showAutomations
         ? state.thread.automations.value

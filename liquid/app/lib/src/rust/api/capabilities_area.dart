@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'capabilities.dart';
 import 'capability_sets.dart';
 import 'history.dart';
@@ -93,7 +94,7 @@ class BridgeCapabilityTree {
   final List<BridgeCapabilitySet> sets;
   final String? defaultSet;
   final List<BridgeCliEntry> clis;
-  final List<BridgeCapabilityFolder> folders;
+  final List<CapabilityFolder> folders;
   final List<String> githubLinks;
   final bool started;
 

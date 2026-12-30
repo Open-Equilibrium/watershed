@@ -6,6 +6,7 @@ import '../notifications/notification_gate.dart';
 import '../notifications/notification_settings.dart';
 import '../notifications/system_notifications.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core/thread_state.dart';
 import '../session/session_state.dart';
 import 'thread_list.dart';
 
@@ -131,7 +132,7 @@ class ThreadNotifications(
     );
   }
 
-  static BridgeThreadState? _need(BridgeThreadSummary thread) =>
+  static ThreadState? _need(BridgeThreadSummary thread) =>
       switch (thread.state) {
         .pendingApproval ||
         .awaitingInput ||

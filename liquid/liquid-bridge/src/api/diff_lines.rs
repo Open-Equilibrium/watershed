@@ -1,8 +1,9 @@
+use meta_harness_core::FileChange;
 use std::cmp::Reverse;
 
 use liquid_core::DiffLine;
 
-use crate::api::events::{BridgeChangeStatus, BridgeFileChange};
+use crate::api::events::BridgeFileChange;
 
 const SHOWN_UNITS: usize = 1000;
 
@@ -78,12 +79,12 @@ fn widest(widths: &[(usize, usize)], width: impl Fn(&(usize, usize)) -> usize) -
     lines.into_iter().map(number).collect()
 }
 
-pub(crate) fn status_of(patch: &str) -> BridgeChangeStatus {
+pub(crate) fn status_of(patch: &str) -> FileChange {
     let says = |header: &str| patch.contains(header);
     match (says("\nnew file mode"), says("\ndeleted file mode")) {
-        (true, false) => BridgeChangeStatus::Added,
-        (false, true) => BridgeChangeStatus::Deleted,
-        _ if says("\nrename from ") => BridgeChangeStatus::Renamed,
-        _ => BridgeChangeStatus::Modified,
+        (true, false) => FileChange::Added,
+        (false, true) => FileChange::Deleted,
+        _ if says("\nrename from ") => FileChange::Renamed,
+        _ => FileChange::Modified,
     }
 }

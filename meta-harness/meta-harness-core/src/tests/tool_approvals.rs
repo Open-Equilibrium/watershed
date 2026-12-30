@@ -19,7 +19,7 @@ fn a_tool_approval_names_its_project_and_provider_and_revoking_sends_only_its_ke
     let found = tool_approvals(&config, &projects).unwrap();
     let shown: Vec<_> = found
         .iter()
-        .map(|approval| (approval.project.as_str(), approval.provider.as_str()))
+        .map(|approval| (&*approval.project, &*approval.provider))
         .collect();
     assert_eq!(
         shown,

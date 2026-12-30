@@ -1,38 +1,10 @@
-use meta_harness_core::{
-    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount,
-    GitHubAccountHost, HostNotices, HostPressure, PressureAgent, ToolApproval,
-};
+use meta_harness_core::{HostNotices, HostPressure, PressureAgent};
 
 use super::visible::Visible;
-use super::{fitting, mirrors, same_kinds};
-use crate::api::github_accounts::{
-    BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountProject, BridgeAccountRuleKind,
-    BridgeBrokenAccount, BridgeGitHubAccountHost,
-};
+use super::{fitting, mirrors};
 use crate::api::host_notices::{BridgeHostNotices, BridgeHostPressure, BridgePressureAgent};
-use crate::api::tool_approvals::BridgeToolApproval;
-
-same_kinds! {
-    BridgeAccountRuleKind = AccountRuleKind { Owner, Repository }
-}
 
 mirrors! {
-    (approval: ToolApproval) -> BridgeToolApproval {
-        project_id, instance, server, tool,
-        project: approval.project.name(),
-        provider: approval.provider.name(),
-    }
-    (approval: BridgeToolApproval) -> ToolApproval {
-        project_id, instance, server, tool, project, provider,
-    }
-    (rule: AccountOverride) -> BridgeAccountOverride { kind, name, account, signed_in }
-    (candidate: AccountCandidate) -> BridgeAccountCandidate { kind, name, account }
-    (project: AccountProject) -> BridgeAccountProject { root, repository, inherited }
-    (broken: BrokenAccount) -> BridgeBrokenAccount { account, error: broken.error.text() }
-    (host: GitHubAccountHost) -> BridgeGitHubAccountHost {
-        host, active, default_account, logins, broken, environment_variable, overrides, candidates,
-        projects, off,
-    }
     (agent: PressureAgent) -> BridgePressureAgent {
         thread_id: agent.thread, agent: agent.agent.name(), memory_bytes, cpu_cores,
     }

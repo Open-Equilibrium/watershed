@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 import 'attachments.dart';
 import 'diff_lines.dart';
 import 'handoff.dart';
@@ -14,7 +15,7 @@ import 'thread.dart';
 import 'thread_tools.dart';
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApproval {
   final String kind;
@@ -74,8 +75,6 @@ class BridgeApprovalOption {
           warning == other.warning &&
           forProject == other.forProject;
 }
-
-enum BridgeChangeStatus { added, modified, deleted, renamed }
 
 class BridgeDiffFiles {
   final List<BridgeFileChange> files;
@@ -161,7 +160,7 @@ class BridgeEvent {
   final int? place;
   final BridgeItem? item;
   final String? text;
-  final BridgeUsage? usage;
+  final TokenUsage? usage;
   final BridgeRequest? request;
   final String? requestId;
   final BridgeThreadActivity? activity;
@@ -245,7 +244,7 @@ class BridgeFileChange {
   final String path;
   final String? previousPath;
   final String shown;
-  final BridgeChangeStatus status;
+  final FileChange status;
   final int added;
   final int removed;
 
@@ -331,7 +330,7 @@ class BridgeHtmlRender {
 
 class BridgeItem {
   final int id;
-  final BridgeItemKind kind;
+  final ItemKind kind;
   final String? tool;
   final String? target;
   final bool ended;
@@ -345,7 +344,7 @@ class BridgeItem {
   final BridgeToolUse? used;
   final BridgeChatEvent? event;
   final List<BridgeAttachment> files;
-  final List<BridgeMediaSize> sizes;
+  final List<MediaSize> sizes;
   final bool freshSession;
   final List<BridgeTaskStep> steps;
   final String? routine;
@@ -354,7 +353,7 @@ class BridgeItem {
   final String? sent;
   final BridgeSteer? steer;
   final bool warning;
-  final BridgeMcpSignIn? mcpSignIn;
+  final McpSignIn? mcpSignIn;
 
   const BridgeItem({
     required this.id,
@@ -442,45 +441,6 @@ class BridgeItem {
           steer == other.steer &&
           warning == other.warning &&
           mcpSignIn == other.mcpSignIn;
-}
-
-enum BridgeItemKind {
-  userMessage,
-  assistantMessage,
-  reasoning,
-  commandExecution,
-  fileChange,
-  dynamicToolCall,
-  error,
-  taskList,
-  proposedPlan,
-  approvalRequest,
-  systemNotice,
-  event,
-}
-
-class BridgeMcpSignIn {
-  final String server;
-  final bool requested;
-  final int? atMs;
-
-  const BridgeMcpSignIn({
-    required this.server,
-    required this.requested,
-    this.atMs,
-  });
-
-  @override
-  int get hashCode => server.hashCode ^ requested.hashCode ^ atMs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeMcpSignIn &&
-          runtimeType == other.runtimeType &&
-          server == other.server &&
-          requested == other.requested &&
-          atMs == other.atMs;
 }
 
 enum BridgeOpening { none, start, handoff }
@@ -705,42 +665,4 @@ class BridgeTurnDiff {
           runtimeType == other.runtimeType &&
           sections == other.sections &&
           incomplete == other.incomplete;
-}
-
-class BridgeUsage {
-  final int input;
-  final int output;
-  final int cacheRead;
-  final int cacheWrite;
-  final int reasoning;
-
-  const BridgeUsage({
-    required this.input,
-    required this.output,
-    required this.cacheRead,
-    required this.cacheWrite,
-    required this.reasoning,
-  });
-
-  static Future<BridgeUsage> default_() =>
-      RustLib.instance.api.crateApiEventsBridgeUsageDefault();
-
-  @override
-  int get hashCode =>
-      input.hashCode ^
-      output.hashCode ^
-      cacheRead.hashCode ^
-      cacheWrite.hashCode ^
-      reasoning.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeUsage &&
-          runtimeType == other.runtimeType &&
-          input == other.input &&
-          output == other.output &&
-          cacheRead == other.cacheRead &&
-          cacheWrite == other.cacheWrite &&
-          reasoning == other.reasoning;
 }

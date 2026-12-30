@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/messages_place.dart';
@@ -21,7 +21,7 @@ void main() {
   tearDown(() => pullRequestViews.saveTo = null);
 
   (SessionState, FakeAgentHost, FakeGit) opened({
-    BridgeHostProject project = acmeGitProject,
+    HostProject project = acmeGitProject,
   }) {
     final git = FakeGit(status: gitStatusOf(provider: 'github'))
       ..listed = [summaryOf(number: 7, title: 'Add a feature')];
@@ -62,7 +62,7 @@ void main() {
       ..environment = 'env-studio'
       ..hostName = 'Studio'
       ..gitProjectList = [
-        const BridgeHostProject(
+        const HostProject(
           root: '/srv/api',
           title: 'api',
           remoteUrl: 'https://github.com/acme/api',
@@ -110,8 +110,8 @@ void main() {
     final (state, _, _) = opened();
     final there = FakeGit(status: gitStatusOf(provider: 'github'))
       ..listed = [summaryOf(number: 8, title: 'Read there')];
-    BridgeHostProject at(String remote) =>
-        BridgeHostProject(root: '/srv/api', title: 'api', remoteUrl: remote);
+    HostProject at(String remote) =>
+        HostProject(root: '/srv/api', title: 'api', remoteUrl: remote);
     const same = 'https://github.com/acme/api';
     const other = 'https://github.com/other/api';
     final studio = FakeAgentHost()
@@ -192,7 +192,7 @@ void main() {
     addTearDown(workspace.dispose);
     await workspace.start(show: false);
     final (state, _, git) = opened(
-      project: const BridgeHostProject(
+      project: const HostProject(
         root: acmeRoot,
         title: 'acme-api',
         remoteUrl: 'git@github.com:open-equilibrium/watershed.git',

@@ -11,13 +11,13 @@ const BETWEEN: Duration = Duration::from_millis(20);
 
 pub(crate) type Waker = Sender<()>;
 
-pub(crate) struct Pace {
+pub(crate) struct TidyPace {
     pub(crate) quiet: Duration,
     pub(crate) busy: Duration,
     pub(crate) longest: Duration,
 }
 
-const PACE: Pace = Pace {
+const PACE: TidyPace = TidyPace {
     quiet: Duration::from_secs(3),
     busy: Duration::from_secs(60),
     longest: Duration::from_secs(600),
@@ -36,7 +36,7 @@ pub(crate) fn start(shared: &Arc<Mutex<Inner>>) -> std::io::Result<()> {
 
 pub(crate) fn start_with(
     shared: &Arc<Mutex<Inner>>,
-    pace: Pace,
+    pace: TidyPace,
     between: impl Fn() + Send + 'static,
 ) -> std::io::Result<()> {
     let (waker, woken) = channel();
@@ -58,7 +58,7 @@ pub(crate) fn start_with(
 
 pub(crate) fn run(
     woken: &Receiver<()>,
-    pace: &Pace,
+    pace: &TidyPace,
     mut tidy: impl FnMut() -> Result<(), Stop>,
     mut tell: impl FnMut(Error),
 ) {

@@ -1,10 +1,10 @@
-use meta_harness_core::{Change, McpServer, ValueKind};
+use meta_harness_core::{Change, ChangeDirection, McpServer, ValueKind};
 
 use crate::api::capabilities::{
     BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeFollows,
     BridgeSkill,
 };
-use crate::api::handoff::{BridgeConfigKind, BridgeDirection};
+use crate::api::handoff::BridgeConfigKind;
 use crate::api::session::{AgentHost, run};
 
 use super::t3::{Home, assert_refused, start, stop};
@@ -75,15 +75,15 @@ fn a_configuration_is_brought_to_another_host_only_as_it_was_shown() {
             change(
                 BridgeConfigKind::Instruction,
                 "rules",
-                BridgeDirection::Replace
+                ChangeDirection::Replace
             ),
             change(
                 BridgeConfigKind::Instruction,
                 "tone",
-                BridgeDirection::Remove
+                ChangeDirection::Remove
             ),
-            change(BridgeConfigKind::Skill, "review", BridgeDirection::Add),
-            change(BridgeConfigKind::McpServer, "github", BridgeDirection::Add),
+            change(BridgeConfigKind::Skill, "review", ChangeDirection::Add),
+            change(BridgeConfigKind::McpServer, "github", ChangeDirection::Add),
         ]
     );
     edit(&from, "rules", "Run all tests.");

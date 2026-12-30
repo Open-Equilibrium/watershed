@@ -4,29 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'database.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
-
-class BridgeColumnMember {
-  final String table;
-  final String field;
-
-  const BridgeColumnMember({required this.table, required this.field});
-
-  @override
-  int get hashCode => table.hashCode ^ field.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeColumnMember &&
-          runtimeType == other.runtimeType &&
-          table == other.table &&
-          field == other.field;
-}
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeConversion {
   final int values;
@@ -54,8 +37,8 @@ class BridgeConversion {
 
 class BridgeJoinedColumn {
   final BridgeField field;
-  final List<BridgeColumnMember> members;
-  final List<BridgeValueMember> values;
+  final List<ColumnMember> members;
+  final List<ValueMember> values;
   final bool shown;
   final bool named;
   final bool check;
@@ -137,28 +120,4 @@ class BridgeJoinedTables {
           tables == other.tables &&
           columns == other.columns &&
           incomplete == other.incomplete;
-}
-
-class BridgeValueMember {
-  final String value;
-  final String table;
-  final String option;
-
-  const BridgeValueMember({
-    required this.value,
-    required this.table,
-    required this.option,
-  });
-
-  @override
-  int get hashCode => value.hashCode ^ table.hashCode ^ option.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeValueMember &&
-          runtimeType == other.runtimeType &&
-          value == other.value &&
-          table == other.table &&
-          option == other.option;
 }

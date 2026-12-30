@@ -6,7 +6,7 @@ use super::Thread;
 use crate::git::{FileEntry, text};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct Listing {
+pub struct FileListing {
     pub entries: Vec<FileEntry>,
     pub truncated: bool,
 }
@@ -77,7 +77,7 @@ pub struct ContentQuery {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Span {
+pub struct MatchSpan {
     pub start: u64,
     pub end: u64,
 }
@@ -91,7 +91,7 @@ pub struct ContentMatch {
     #[serde(alias = "lineContent")]
     pub text: String,
     #[serde(alias = "matchRanges")]
-    pub spans: Vec<Span>,
+    pub spans: Vec<MatchSpan>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
@@ -104,13 +104,13 @@ pub struct ContentSearch {
 }
 
 impl Thread {
-    pub(crate) async fn list_files(&self, directory: Option<&str>) -> Result<Listing, String> {
+    pub(crate) async fn list_files(&self, directory: Option<&str>) -> Result<FileListing, String> {
         let mut payload = json!({"cwd": self.folder()});
         if let Some(directory) = directory {
             payload["directoryPath"] = json!(directory);
         }
         let result = self.client.call("projects.listEntries", payload).await?;
-        Ok(Listing {
+        Ok(FileListing {
             entries: result["entries"]
                 .as_array()
                 .into_iter()

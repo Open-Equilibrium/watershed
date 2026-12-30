@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/tool_approvals.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
@@ -15,7 +15,7 @@ class const ToolApprovalsSection({super.key, required super.host})
 }
 
 class _ToolApprovalsSectionState() extends HostPaneState<ToolApprovalsSection> {
-  List<BridgeToolApproval> _approvals = const [];
+  List<ToolApproval> _approvals = const [];
   String? _problem;
   var _revoking = false;
 
@@ -34,7 +34,7 @@ class _ToolApprovalsSectionState() extends HostPaneState<ToolApprovalsSection> {
     }
   }
 
-  Future<void> _revoke(List<BridgeToolApproval> approvals) async {
+  Future<void> _revoke(List<ToolApproval> approvals) async {
     setState(() {
       _revoking = true;
       _problem = null;
@@ -102,7 +102,7 @@ class _ToolApprovalsSectionState() extends HostPaneState<ToolApprovalsSection> {
     );
   }
 
-  Widget _row(BridgeToolApproval approval) {
+  Widget _row(ToolApproval approval) {
     final detail = '${approval.project} · ${approval.provider}';
     return SettingRow(
       title: approval.tool,

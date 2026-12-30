@@ -1,17 +1,4 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeLineStyle {
-    Plain,
-    Heading,
-    Subtotal,
-    Total,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeLineSetup {
-    pub label: String,
-    pub formula: String,
-    pub style: BridgeLineStyle,
-}
+use liquid_core::LineStyle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeValueKind {
@@ -27,7 +14,7 @@ pub struct BridgeLine {
     pub id: String,
     pub label: String,
     pub formula: String,
-    pub style: BridgeLineStyle,
+    pub style: LineStyle,
     pub value: String,
     pub kind: BridgeValueKind,
     pub references: Vec<Option<String>>,

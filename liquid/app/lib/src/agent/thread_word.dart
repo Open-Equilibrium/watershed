@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core/thread_placement.dart';
 import '../session/session_state.dart';
 import '../settings/snooze_options.dart';
 import '../theme/theme.dart';
@@ -123,7 +124,7 @@ ThreadWord _threadWord(SessionState state, HostThread listed) {
   };
 }
 
-String _working(SessionState state, BridgeThreadPlacement placement) {
+String _working(SessionState state, Placement placement) {
   final since = placement.workingSinceMs;
   return since == null
       ? 'Working'

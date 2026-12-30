@@ -2,18 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../format.dart';
 import '../rust/api/templates.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
 
-String _missing(BridgeMissing missing) => switch (missing) {
+String _missing(MissingPart missing) => switch (missing) {
   .agent => 'an agent',
   .project => 'a project',
   .access => 'an access',
 };
 
-String missingText(Iterable<BridgeMissing> missing) =>
+String missingText(Iterable<MissingPart> missing) =>
     joinedWithAnd([for (final part in missing) _missing(part)]);
 
 String _tables(List<BridgePreviewTable> tables) => [

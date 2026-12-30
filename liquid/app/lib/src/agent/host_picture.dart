@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/files.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -33,7 +33,7 @@ String? hostPath(String source) {
   return path.isEmpty || path.startsWith(_network) ? null : path;
 }
 
-typedef ReadPicture = Future<BridgeFileAsset> Function(SessionBackend session);
+typedef ReadPicture = Future<FileAsset> Function(SessionBackend session);
 
 @immutable
 class const HostPicture(

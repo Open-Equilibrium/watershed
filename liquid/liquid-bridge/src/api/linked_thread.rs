@@ -1,5 +1,5 @@
 use meta_harness_core::remote::Stream;
-use meta_harness_core::{ItemId, LinkedThreadFrame, json_size};
+use meta_harness_core::{EarlierTurns, ItemId, LinkedThreadFrame, LinkedThreadProblem, json_size};
 
 use crate::api::command_output::{BridgeCommandOutput, Output};
 use crate::api::events::BridgeEvent;
@@ -7,35 +7,12 @@ use crate::api::session::{AgentSession, RUNTIME, run};
 use crate::api::thread::{BridgeSnapshot, BridgeTurn};
 use crate::convert;
 use crate::frb_generated::StreamSink;
-use crate::mirror::Mirror;
 use crate::state::locked;
 use crate::stream::{Acknowledged, Items, Unread, attach_results, follow_items};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeEarlierTurns {
-    None,
-    More,
-    Loading,
-    Failed,
-    Full,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeLinkedThreadProblem {
-    Disabled,
-    UnknownLink,
-    Expired,
-    Rejected,
-    Unreachable,
-    ThreadNotFound,
-    Incompatible,
-    TooLarge,
-    Unknown,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLinkedThreadFailure {
-    pub problem: BridgeLinkedThreadProblem,
+    pub problem: LinkedThreadProblem,
     pub label: Option<String>,
     pub message: String,
 }
@@ -44,7 +21,7 @@ pub struct BridgeLinkedThreadFailure {
 pub struct BridgeLinkedThreadView {
     pub title: String,
     pub snapshot: BridgeSnapshot,
-    pub earlier: BridgeEarlierTurns,
+    pub earlier: EarlierTurns,
     pub oldest: Option<String>,
 }
 
@@ -54,7 +31,7 @@ pub struct BridgeLinkedThreadFrame {
     pub title: Option<String>,
     pub turns: Option<Vec<BridgeTurn>>,
     pub event: Option<BridgeEvent>,
-    pub earlier: Option<BridgeEarlierTurns>,
+    pub earlier: Option<EarlierTurns>,
     pub failure: Option<BridgeLinkedThreadFailure>,
 }
 
@@ -65,7 +42,7 @@ pub(crate) fn linked_frame(frame: LinkedThreadFrame) -> BridgeLinkedThreadFrame 
             view: Some(BridgeLinkedThreadView {
                 title: convert::thread_title(view.title),
                 snapshot: convert::snapshot(view.snapshot),
-                earlier: view.earlier.mirror(),
+                earlier: view.earlier,
                 oldest: view.oldest,
             }),
             ..nothing
@@ -83,12 +60,12 @@ pub(crate) fn linked_frame(frame: LinkedThreadFrame) -> BridgeLinkedThreadFrame 
             ..nothing
         },
         LinkedThreadFrame::Earlier(earlier) => BridgeLinkedThreadFrame {
-            earlier: Some(earlier.mirror()),
+            earlier: Some(earlier),
             ..nothing
         },
         LinkedThreadFrame::Failure(failure) => BridgeLinkedThreadFrame {
             failure: failure.map(|failure| BridgeLinkedThreadFailure {
-                problem: failure.problem.mirror(),
+                problem: failure.problem,
                 label: failure
                     .label
                     .as_deref()

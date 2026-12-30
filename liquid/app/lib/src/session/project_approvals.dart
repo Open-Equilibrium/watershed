@@ -17,5 +17,5 @@ bool offersProjectApproval(SessionState state) {
             (row) =>
                 row.relation == .parentAgent || row.relation == .parentThread,
           )
-          .every((row) => state.listedThread(row.threadId, host)?.root == root);
+          .every((row) => state.listedThread(row.thread, host)?.root == root);
 }

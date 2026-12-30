@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{Host, each, text};
+use crate::ShownName;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ToolApproval {
@@ -9,8 +10,8 @@ pub struct ToolApproval {
     pub instance: String,
     pub server: String,
     pub tool: String,
-    pub project: String,
-    pub provider: String,
+    pub project: ShownName,
+    pub provider: ShownName,
 }
 
 impl Host {
@@ -38,8 +39,8 @@ pub(crate) fn tool_approvals(
             instance: text(&approval["instanceId"]),
             server: text(&approval["server"]),
             tool: text(&approval["tool"]),
-            project: project_label(projects, &approval["projectId"]),
-            provider: provider_label(&config["providers"], &approval["instanceId"]),
+            project: project_label(projects, &approval["projectId"]).into(),
+            provider: provider_label(&config["providers"], &approval["instanceId"]).into(),
         })
         .collect())
 }

@@ -2,15 +2,14 @@ use std::path::PathBuf;
 
 use meta_harness_core::shared_types::*;
 use meta_harness_core::{
-    FileChange, FileViewed, GitHubStatus, GitProgress, IssueCandidates, IssueDetail, IssueListing,
-    IssueQuery, LabelCandidate, LineComment, PullRequestDiff, PullRequestFile, PullRequestListing,
+    FileViewed, GitHubStatus, GitProgress, IssueCandidates, IssueDetail, IssueListing, IssueQuery,
+    LabelCandidate, LineComment, PullRequestDiff, PullRequestFile, PullRequestListing,
     PullRequestQuery, Ref, Refs, RemoteBranch, RemoteBranches, ReviewPosition, ReviewerCandidate,
     StackHeads,
 };
 
 use super::visible::Visible;
-use super::{Mirror, fitting, mirrors, same_kinds};
-use crate::api::events::BridgeChangeStatus;
+use super::{Mirror, fitting, mirrors};
 use crate::api::git::{
     BridgeCheckedOut, BridgeFileViewed, BridgeGitProgress, BridgeGitProgressKind,
     BridgeIssueCandidates, BridgeIssueChoice, BridgeIssueCommentPage, BridgeIssueCursor,
@@ -23,10 +22,6 @@ use crate::api::git::{
 };
 use crate::api::github::{BridgeGitHubState, BridgeGitHubStatus};
 use crate::convert;
-
-same_kinds! {
-    BridgeChangeStatus = FileChange { Added, Modified, Deleted, Renamed }
-}
 
 struct Choice(String);
 

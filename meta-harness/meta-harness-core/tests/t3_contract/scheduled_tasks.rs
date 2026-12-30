@@ -1,8 +1,8 @@
 use super::*;
 
 use meta_harness_core::{
-    FilterTest, SignatureEdit, TaskDestination, TaskSetup, TaskWorkspace, WebhookDelivery,
-    WebhookFilter, WebhookSignature,
+    FilterTest, ShownName, SignatureEdit, TaskDestination, TaskSetup, TaskWorkspace,
+    WebhookDelivery, WebhookFilter, WebhookSignature,
 };
 
 const SIGNING: &str = "fake-signing-secret";
@@ -76,9 +76,9 @@ fn check(secret: Option<&str>) -> TaskEdit {
     TaskEdit {
         signature: Some(SignatureEdit::Check {
             signature: WebhookSignature {
-                header: "x-signature".to_owned(),
+                header: "x-signature".into(),
                 encoding: "hex".to_owned(),
-                prefix: String::new(),
+                prefix: ShownName::default(),
             },
             secret: secret.map(|secret| Secret::from(secret.to_owned())),
         }),

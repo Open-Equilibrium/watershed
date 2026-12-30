@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -9,7 +9,7 @@ import 'session_card_rows.dart';
 
 class const RepositoriesSection({
   super.key,
-  required final List<BridgeRepository> repositories,
+  required final List<Repository> repositories,
   required final bool divided,
 }) extends StatelessWidget {
   @override
@@ -29,7 +29,7 @@ class const RepositoriesSection({
   );
 }
 
-class const _RepositoryRow({required final BridgeRepository repository})
+class const _RepositoryRow({required final Repository repository})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

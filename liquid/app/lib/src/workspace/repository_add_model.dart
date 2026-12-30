@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/github.dart';
-import '../rust/api/handoff.dart';
 import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -37,7 +36,7 @@ class const RepositoryHost({
   required final HostBackend backend,
   required final String environment,
   required final String name,
-  required final List<BridgeHostProject> projects,
+  required final List<HostProject> projects,
   final BridgeGitHubStatus? status,
   final String? problem,
 }) {
@@ -362,7 +361,7 @@ class RepositoryAddModel({
     if (host == null || environment == null) return null;
     BridgeGitHubStatus? status;
     String? problem;
-    var projects = const <BridgeHostProject>[];
+    var projects = const <HostProject>[];
     try {
       status = await host.githubStatus();
     } on Object catch (error) {

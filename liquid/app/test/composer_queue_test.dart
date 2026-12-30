@@ -7,9 +7,9 @@ import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/settings_page.dart';
 
 import 'chat_kit.dart';
@@ -17,7 +17,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'scheduled_tasks_kit.dart';
 
-final _png = BridgeFileAsset(
+final _png = FileAsset(
   mimeType: 'image/png',
   bytes: base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -296,7 +296,7 @@ void main() {
       ],
       prepare: (host) => host.session.media.addAll({
         'host-a.png': _png,
-        'host-notes.txt': BridgeFileAsset(
+        'host-notes.txt': FileAsset(
           mimeType: 'text/plain',
           bytes: .fromList([1, 2]),
         ),

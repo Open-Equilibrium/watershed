@@ -1,11 +1,11 @@
 use meta_harness_core::remote::Thread;
-use meta_harness_core::{IssueRef, UsageRead};
+use meta_harness_core::{Delivery, IssueRef, ScheduleKind, TurnStatus, UsageRead};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::t3::{Home, assert_refused, new_session, scripted, start, stop, until};
 use crate::api::browser::{BridgeBrowserUpload, BridgeBrowserViewport, BridgeBrowserViewportKind};
-use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind};
+use crate::api::details::BridgeSchedule;
 use crate::api::git::{
     BridgeIssueQuery, BridgePullRequestFilter, BridgeReviewer, BridgeViewedChange,
 };
@@ -13,7 +13,7 @@ use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgePermissions, BridgeQuestionAnswer,
     BridgeSecretValue,
 };
-use crate::api::thread::{BridgeTurn, BridgeTurnStatus};
+use crate::api::thread::BridgeTurn;
 use crate::api::thread_tools::BridgeSetChoice;
 
 const THREAD: &str = "thread-0000000000000000000000a1";
@@ -53,7 +53,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     assert_eq!(host.agent_apply(name(), 1), Err(missing));
     let add = |weekday| {
         let schedule = BridgeSchedule {
-            kind: BridgeScheduleKind::FixedTime,
+            kind: ScheduleKind::FixedTime,
             every_ms: None,
             time_of_day: Some("09:30".into()),
             weekdays: vec![weekday],
@@ -65,7 +65,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
             "Nightly".into(),
             "check".into(),
             schedule,
-            BridgeDelivery::Queue,
+            Delivery::Queue,
         )
     };
     assert_eq!(add(-1).unwrap_err(), "A weekday is 0 to 6.");
@@ -83,7 +83,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
             .turns()
             .unwrap()
             .last()
-            .is_some_and(|turn| turn.status == BridgeTurnStatus::Completed)
+            .is_some_and(|turn| turn.status == TurnStatus::Completed)
     });
     let operator_change = |mode| {
         crate::api::session::run(current.thread.set_permissions(mode)).unwrap();
@@ -132,7 +132,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
             "not stopped at a usage limit",
         );
     }
-    blocked(host.set_scheduled_task_delivery(task(), made(), BridgeDelivery::SteerOrStart));
+    blocked(host.set_scheduled_task_delivery(task(), made(), Delivery::SteerOrStart));
     blocked(host.run_scheduled_task(task(), made()));
     blocked(add(2).map(|_| ()));
     assert_eq!(
@@ -148,8 +148,8 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         BridgePermissions::Supervised
     );
     blocked(current.recover_from_limit(Some(true), None));
-    blocked(host.set_scheduled_task_delivery(task(), made(), BridgeDelivery::SteerOrStart));
-    blocked(current.set_automation_delivery(task(), made(), BridgeDelivery::SteerOrStart));
+    blocked(host.set_scheduled_task_delivery(task(), made(), Delivery::SteerOrStart));
+    blocked(current.set_automation_delivery(task(), made(), Delivery::SteerOrStart));
     current
         .set_automation_enabled(task(), made(), false)
         .unwrap();
@@ -163,16 +163,16 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     };
     let paused = routine();
     assert!(!paused.enabled);
-    assert_eq!(paused.delivery, Some(BridgeDelivery::Queue));
+    assert_eq!(paused.delivery, Some(Delivery::Queue));
     profile(meta_harness_core::Permissions::FullAccess);
     current
         .set_automation_enabled(task(), made(), true)
         .unwrap();
-    host.set_scheduled_task_delivery(task(), made(), BridgeDelivery::SteerOrStart)
+    host.set_scheduled_task_delivery(task(), made(), Delivery::SteerOrStart)
         .unwrap();
     let resumed = routine();
     assert!(resumed.enabled);
-    assert_eq!(resumed.delivery, Some(BridgeDelivery::SteerOrStart));
+    assert_eq!(resumed.delivery, Some(Delivery::SteerOrStart));
     host.agent_mention(name(), root, agent.thread.clone(), "hi".into())
         .unwrap();
     let mentions = host.agent_mentions(agent.thread.clone()).unwrap();
@@ -443,7 +443,7 @@ fn started(home: &Home, host: &AgentHost) -> (AgentProject, AgentSession) {
     let project = host.project(home.0.to_string_lossy().into_owned()).unwrap();
     let session = project.start(new_session(THREAD, "hello"));
     let session = session.unwrap();
-    let ended = |turn: &BridgeTurn| turn.status == BridgeTurnStatus::Completed;
+    let ended = |turn: &BridgeTurn| turn.status == TurnStatus::Completed;
     let deadline = Instant::now() + Duration::from_secs(60);
     while !session.turns().unwrap().iter().any(ended) {
         assert!(Instant::now() < deadline, "the first turn never ended");
@@ -513,7 +513,7 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     for refused in [
         session.run_automation_now("none".into(), String::new()),
         session.set_automation_enabled("none".into(), String::new(), true),
-        session.set_automation_delivery("none".into(), String::new(), BridgeDelivery::SteerOrStart),
+        session.set_automation_delivery("none".into(), String::new(), Delivery::SteerOrStart),
     ] {
         assert!(crate::api::session::task_changed(refused.unwrap_err()));
     }
@@ -611,13 +611,13 @@ fn a_restricted_task_setup_needs_fresh_settings() {
         title: "Reminder".into(),
         prompt: "Read.".into(),
         schedule: BridgeSchedule {
-            kind: BridgeScheduleKind::Interval,
+            kind: ScheduleKind::Interval,
             every_ms: Some(3600000),
             time_of_day: None,
             weekdays: Vec::new(),
             run_at: None,
         },
-        delivery: BridgeDelivery::Queue,
+        delivery: Delivery::Queue,
         filters: Vec::new(),
         signature: None,
         setup: BridgeTaskSetup {
@@ -648,7 +648,7 @@ fn a_restricted_task_setup_needs_fresh_settings() {
     let gone = host.delete_scheduled_task(added.id, made);
     assert!(task_changed(gone.unwrap_err()));
     task.id = "hook".into();
-    task.schedule.kind = BridgeScheduleKind::Webhook;
+    task.schedule.kind = ScheduleKind::Webhook;
     task.schedule.every_ms = None;
     let hook = host.add_scheduled_task(task).unwrap();
     check_webhook_access(&home, &host, hook.id);

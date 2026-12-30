@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/handoff.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'backend.dart';
 
 class HandoffModel({
@@ -11,25 +11,25 @@ class HandoffModel({
   required final String threadId,
   required final String sourceName,
   required final Future<HostBackend> Function(String environment) targetHost,
-  final BridgeHandoffRequest? request,
+  final HandoffRequest? request,
   final Future<void> Function()? ready,
 }) extends ChangeNotifier {
-  List<BridgeHandoffOption> _options = const [];
+  List<HandoffOption> _options = const [];
   String? _problem;
   bool _loaded = false;
-  BridgeHandoffOption? _selected;
-  BridgeProjectChoice? _project;
+  HandoffOption? _selected;
+  HandoffProject? _project;
   ConfigurationChanges? _configuration;
   String? _configurationProblem;
   bool _bringConfiguration = false;
   bool _starting = false;
   int _selection = 0;
 
-  List<BridgeHandoffOption> get options => _options;
+  List<HandoffOption> get options => _options;
   String? get problem => _problem;
   bool get loaded => _loaded;
-  BridgeHandoffOption? get selected => _selected;
-  BridgeProjectChoice? get project => _project;
+  HandoffOption? get selected => _selected;
+  HandoffProject? get project => _project;
   String? get configurationProblem => _configurationProblem;
   bool get starting => _starting;
 
@@ -42,7 +42,7 @@ class HandoffModel({
     notifyListeners();
   }
 
-  static bool disabled(BridgeHandoffOption option) =>
+  static bool disabled(HandoffOption option) =>
       option.reason != null && !option.projectSelectionRequired;
 
   bool get needsProject => _selected?.projectSelectionRequired ?? false;
@@ -76,7 +76,7 @@ class HandoffModel({
     notifyListeners();
   }
 
-  Future<void> select(BridgeHandoffOption option) async {
+  Future<void> select(HandoffOption option) async {
     if (disabled(option) || identical(option, _selected)) return;
     _selected = option;
     _project = _suggestedProject();
@@ -87,7 +87,7 @@ class HandoffModel({
     notifyListeners();
   }
 
-  BridgeProjectChoice? _suggestedProject() {
+  HandoffProject? _suggestedProject() {
     final option = _selected;
     return option?.environmentId == request?.environment
         ? option?.projectChoices
@@ -96,12 +96,12 @@ class HandoffModel({
         : null;
   }
 
-  void pickProject(BridgeProjectChoice? project) {
+  void pickProject(HandoffProject? project) {
     _project = project;
     notifyListeners();
   }
 
-  Future<void> _configure(BridgeHandoffOption option) async {
+  Future<void> _configure(HandoffOption option) async {
     final turn = ++_selection;
     try {
       final target = await targetHost(option.environmentId);

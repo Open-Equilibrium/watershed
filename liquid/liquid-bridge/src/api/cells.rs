@@ -1,9 +1,7 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{Applied, Error, Origin};
+use liquid_core::{AddressKind, Applied, Error, FieldKind, Origin};
 
-use super::database::{
-    BridgeAddressKind, BridgeCell, BridgeFieldCell, BridgeFieldKind, BridgeNumberFormat,
-};
+use super::database::{BridgeCell, BridgeFieldCell, BridgeNumberFormat};
 use super::joined::BridgeConversion;
 use super::replica::LiquidWorkspace;
 use super::workspace::{BridgeApplied, BridgeDependent, BridgeQuery};
@@ -201,8 +199,8 @@ pub struct BridgeTypedCell {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTyped {
     pub applied: Option<BridgeApplied>,
-    pub turned: Option<BridgeFieldKind>,
-    pub address: Option<BridgeAddressKind>,
+    pub turned: Option<FieldKind>,
+    pub address: Option<AddressKind>,
     pub first: bool,
 }
 
@@ -358,14 +356,14 @@ impl LiquidWorkspace {
         &self,
         table: String,
         field: String,
-        kind: BridgeFieldKind,
-        address: Option<BridgeAddressKind>,
+        kind: FieldKind,
+        address: Option<AddressKind>,
         region: BridgeRegion,
     ) -> Result<BridgeApplied, String> {
         let (table, field) = (given(&table, "table")?, given(&field, "field")?);
         let region = region.mirror();
         self.change(|workspace, owner| {
-            let (actor, kind) = (owner.clone(), (kind.mirror(), address.mirror()));
+            let (actor, kind) = (owner.clone(), (kind, address));
             workspace.choose_found_kind(actor, Origin::Ui, &table, &field, kind, &region)
         })
         .map(Mirror::mirror)
@@ -376,13 +374,13 @@ impl LiquidWorkspace {
         &self,
         table: String,
         field: String,
-        kind: BridgeFieldKind,
+        kind: FieldKind,
         several: bool,
-        address: Option<BridgeAddressKind>,
+        address: Option<AddressKind>,
         region: BridgeRegion,
     ) -> Result<BridgeApplied, String> {
         let (table, field) = (given(&table, "table")?, given(&field, "field")?);
-        let to = ((kind.mirror(), several), address.mirror());
+        let to = ((kind, several), address);
         let region = region.mirror();
         self.change(|workspace, owner| {
             workspace.convert_field(owner.clone(), Origin::Ui, &table, &field, to, &region)
@@ -395,12 +393,12 @@ impl LiquidWorkspace {
         &self,
         table: String,
         field: String,
-        kind: BridgeFieldKind,
+        kind: FieldKind,
         several: bool,
         region: BridgeRegion,
     ) -> Result<BridgeConversion, String> {
         let (table, field) = (given(&table, "table")?, given(&field, "field")?);
-        let (to, region) = ((kind.mirror(), several), region.mirror());
+        let (to, region) = ((kind, several), region.mirror());
         self.ask(|workspace| workspace.conversion(&table, &field, to, &region))
             .map(Mirror::mirror)
     }
@@ -424,9 +422,8 @@ impl LiquidWorkspace {
                 address: made
                     .turned
                     .as_ref()
-                    .and_then(|(_, format)| format.address())
-                    .mirror(),
-                turned: made.turned.map(|(kind, _)| kind.mirror()),
+                    .and_then(|(_, format)| format.address()),
+                turned: made.turned.map(|(kind, _)| kind),
                 first: made.first,
             };
             Ok((made.applied, shown))

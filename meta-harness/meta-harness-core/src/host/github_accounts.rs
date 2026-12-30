@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::{Host, each, text};
+use crate::ShownText;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -37,7 +38,7 @@ pub struct AccountProject {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct BrokenAccount {
     pub account: String,
-    pub error: Option<String>,
+    pub error: Option<ShownText>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -193,7 +194,7 @@ fn account_host(
             .filter(|entry| entry["authenticated"] != true)
             .map(|entry| BrokenAccount {
                 account: text(&entry["account"]),
-                error: entry["error"].as_str().map(str::to_owned),
+                error: entry["error"].as_str().map(ShownText::from),
             })
             .collect(),
         environment_variable: entries

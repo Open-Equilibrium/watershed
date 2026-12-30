@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -14,7 +15,7 @@ import 'workspace_state.dart';
 Future<void> showAppConnections(
   BuildContext context,
   WorkspaceState state,
-  BridgeAppEntry app,
+  AppEntry app,
 ) => showDialog<void>(
   context: context,
   builder: (_) => _AppConnectionsDialog(state: state, app: app),
@@ -22,7 +23,7 @@ Future<void> showAppConnections(
 
 class const _AppConnectionsDialog({
   required final WorkspaceState state,
-  required final BridgeAppEntry app,
+  required final AppEntry app,
 }) extends StatefulWidget {
   @override
   State<_AppConnectionsDialog> createState() => _AppConnectionsDialogState();
@@ -112,7 +113,7 @@ class _AppConnectionsDialogState() extends State<_AppConnectionsDialog> {
 }
 
 class const _ConnectionRow({
-  required final BridgeAppConnection connection,
+  required final AppConnection connection,
   required final List<BridgeTable> tables,
   required final ValueChanged<String> onBind,
   required final VoidCallback onUnbind,

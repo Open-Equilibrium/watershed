@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -9,7 +10,7 @@ import 'file_clipboard.dart';
 import 'focus_kit.dart';
 
 BridgeItem _asked({
-  BridgeChatEventState state = .waiting,
+  ChatEventState state = .waiting,
   String source = 'pending',
   String? to,
   String? note,
@@ -84,7 +85,7 @@ void main() {
     'an answered request is one line, and a copy of the thread cannot '
     'answer',
     (tester) async {
-      const stopped = BridgeChatEventState.stopped;
+      const stopped = ChatEventState.stopped;
       for (final (asked, line) in [
         (_asked(), 'Waiting in the original thread'),
         (_asked(state: stopped, source: 'declined'), 'Declined'),

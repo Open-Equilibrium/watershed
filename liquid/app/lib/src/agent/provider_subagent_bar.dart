@@ -65,7 +65,7 @@ class const ProviderSubagentBar({super.key, required final SessionState state})
             if (parent != null)
               GhostButton(
                 label: 'Open parent',
-                onPressed: () => unawaited(thread.openRelated(parent.threadId)),
+                onPressed: () => unawaited(thread.openRelated(parent.thread)),
               ),
           ],
         );

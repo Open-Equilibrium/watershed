@@ -1,22 +1,8 @@
+use liquid_core::TemplateEntry;
+
 use super::replica::LiquidWorkspace;
 use crate::given::given;
 use crate::mirror::Mirror;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeTemplateEntry {
-    pub id: String,
-    pub title: String,
-    pub icon: String,
-    pub area: Option<String>,
-    pub removed: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeMissing {
-    Agent,
-    Project,
-    Access,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePreviewTable {
@@ -37,7 +23,7 @@ pub struct BridgeTemplatePreview {
 }
 
 impl LiquidWorkspace {
-    pub fn templates(&self) -> Result<Vec<BridgeTemplateEntry>, String> {
+    pub fn templates(&self) -> Result<Vec<TemplateEntry>, String> {
         self.ask(|workspace| workspace.templates())
             .map(Mirror::mirror)
     }

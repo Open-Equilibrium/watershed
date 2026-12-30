@@ -1,4 +1,7 @@
-use meta_harness_core::{Change, Difference, Handoff, diff_blocks};
+use meta_harness_core::{
+    Change, ChangeDirection, Difference, Handoff, HandoffOption, HostProject, UnfinishedMove,
+    diff_blocks,
+};
 
 use super::session::{AgentHost, AgentSession, run};
 use super::skills::LiqPaths;
@@ -24,42 +27,6 @@ pub struct BridgeHandoff {
     pub last_error: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeProjectChoice {
-    pub id: String,
-    pub title: String,
-    pub workspace_root: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeHandoffOption {
-    pub environment_id: String,
-    pub label: String,
-    pub project_id: Option<String>,
-    pub reason: Option<String>,
-    pub project_selection_required: bool,
-    pub project_choices: Vec<BridgeProjectChoice>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeUnfinishedMove {
-    pub thread: String,
-    pub environment: String,
-    pub label: String,
-    pub arrived_as: String,
-    pub agent: Option<String>,
-    pub limited: bool,
-    pub reason: String,
-    pub trying: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeHostProject {
-    pub root: String,
-    pub title: String,
-    pub remote_url: Option<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeConfigKind {
     Instruction,
@@ -67,18 +34,11 @@ pub enum BridgeConfigKind {
     McpServer,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeDirection {
-    Add,
-    Replace,
-    Remove,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeConfigChange {
     pub kind: BridgeConfigKind,
     pub name: String,
-    pub direction: BridgeDirection,
+    pub direction: ChangeDirection,
 }
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -93,8 +53,8 @@ impl BridgeConfigChanges {
 }
 
 impl AgentSession {
-    pub fn handoff_options(&self) -> Result<Vec<BridgeHandoffOption>, String> {
-        run(self.thread.handoff_options()).map(Mirror::mirror)
+    pub fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
+        run(self.thread.handoff_options())
     }
 
     pub fn handoff_start(
@@ -123,32 +83,32 @@ impl AgentSession {
 }
 
 impl AgentHost {
-    pub fn unfinished_moves(&self) -> Result<Vec<BridgeUnfinishedMove>, String> {
-        run(self.host.unfinished_moves()).map(Mirror::mirror)
+    pub fn unfinished_moves(&self) -> Result<Vec<UnfinishedMove>, String> {
+        run(self.host.unfinished_moves())
     }
 
     pub fn finish_move(&self, thread: String) -> Result<(), String> {
         run(self.host.finish_move(&thread))
     }
 
-    pub fn host_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
-        run(self.host.projects()).map(Mirror::mirror)
+    pub fn host_projects(&self) -> Result<Vec<HostProject>, String> {
+        run(self.host.projects())
     }
 
-    pub fn git_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
-        run(self.host.git_projects()).map(Mirror::mirror)
+    pub fn git_projects(&self) -> Result<Vec<HostProject>, String> {
+        run(self.host.git_projects())
     }
 
-    pub fn add_host_project(&self, root: String) -> Result<BridgeHostProject, String> {
-        run(self.host.add_project(&root)).map(Mirror::mirror)
+    pub fn add_host_project(&self, root: String) -> Result<HostProject, String> {
+        run(self.host.add_project(&root))
     }
 
     pub fn clone_host_project(
         &self,
         remote_url: String,
         path: String,
-    ) -> Result<BridgeHostProject, String> {
-        run(self.host.clone_project(&remote_url, &path)).map(Mirror::mirror)
+    ) -> Result<HostProject, String> {
+        run(self.host.clone_project(&remote_url, &path))
     }
 
     pub fn configuration_changes(&self, from: &AgentHost) -> Result<BridgeConfigChanges, String> {

@@ -1,22 +1,17 @@
 use meta_harness_core::{
-    CapabilitySet, HostSets, InstructionOrigin, InstructionSource, ServerTool, ServerTools,
-    ServerVersion, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges, Versions,
+    CapabilitySet, HostSets, InstructionSource, ServerTool, ServerTools, ServerVersion, SetChoice,
+    Sets, ThreadSet, ThreadTools, ToolChanges, Versions,
 };
 
-use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
+use super::{Mirror, fitting, mirrors, same_fields};
 use crate::api::capability_sets::{BridgeToolChoice, BridgeToolMode};
 use crate::api::skills::names;
 use crate::api::thread_tools::{
-    BridgeFollowedSets, BridgeHostSet, BridgeHostSets, BridgeInstructionOrigin,
-    BridgeInstructionSource, BridgeServerTool, BridgeServerTools, BridgeServerVersion,
-    BridgeSetChoice, BridgeSetChoiceKind, BridgeSetEntry, BridgeThreadSetKind, BridgeThreadTools,
-    BridgeToolChanges, BridgeToolSwitch, BridgeVersions,
+    BridgeFollowedSets, BridgeHostSet, BridgeHostSets, BridgeInstructionSource, BridgeServerTool,
+    BridgeServerTools, BridgeServerVersion, BridgeSetChoice, BridgeSetChoiceKind, BridgeSetEntry,
+    BridgeThreadSetKind, BridgeThreadTools, BridgeToolChanges, BridgeToolSwitch, BridgeVersions,
 };
 use crate::given::given;
-
-same_kinds! {
-    BridgeInstructionOrigin = InstructionOrigin { EveryAgent, Project, Agent }
-}
 
 same_fields! {
     BridgeToolChanges = ToolChanges { skills, servers }

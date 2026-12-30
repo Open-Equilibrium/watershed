@@ -8,6 +8,7 @@ import '../text.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';

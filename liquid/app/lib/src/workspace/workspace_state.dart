@@ -8,9 +8,7 @@ import 'package:flutter/services.dart';
 import '../format.dart' show counted;
 import '../random_hex.dart';
 import '../rust/api/automation.dart';
-import '../rust/api/calculation.dart';
 import '../rust/api/chart.dart';
-import '../rust/api/conversation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
@@ -21,6 +19,7 @@ import '../rust/api/drawing.dart';
 import '../rust/api/history.dart';
 import '../rust/api/moving.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import '../theme/seam_lights.dart';
 import 'agent_work.dart';
@@ -94,23 +93,23 @@ BridgeMutation mutation(
   String? row,
   String? option,
   BridgeNumberFormat? format,
-  BridgeAddressKind? address,
-  BridgeFieldKind? fieldKind,
+  AddressKind? address,
+  FieldKind? fieldKind,
   String? link,
   int color = 0,
   BridgeCell? cell,
   BridgeCell? from,
   String? tab,
-  BridgeTile? tile,
+  Tile? tile,
   String? lastView,
   BridgeLayout layout = .table,
   List<BridgeTab> tabs = const [],
   String? mediaType,
   String? attachment,
-  BridgeDrawingStyle? drawingStyle,
+  DrawingStyle? drawingStyle,
   BridgeDrawingEdit? drawing,
   String? line,
-  BridgeLineSetup? lineSetup,
+  LineSetup? lineSetup,
   BridgeChartSetup? chart,
   String? automation,
   BridgeAutomationSetup? automationSetup,
@@ -126,7 +125,7 @@ BridgeMutation mutation(
   String? source,
   String? table,
   String? prefix,
-  BridgeConversationThread? conversation,
+  ConversationThread? conversation,
   int? height,
   List<String> tables = const [],
   String? column,
@@ -515,7 +514,7 @@ class WorkspaceState(
 
   final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
 
-  final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
+  final apps = ValueNotifier<List<AppEntry>>(const []);
   bool appsRead = false;
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
@@ -1738,7 +1737,7 @@ class WorkspaceState(
     await agentWork.watchApps(answer.apps);
   }
 
-  Future<BridgeApp> appSummary(BridgeAppEntry app, {bool fresh = false}) {
+  Future<BridgeApp> appSummary(AppEntry app, {bool fresh = false}) {
     if (fresh) _summaries.remove(app.id);
     return _summaries.putIfAbsent(app.id, () async {
       try {
@@ -1751,7 +1750,7 @@ class WorkspaceState(
     });
   }
 
-  Future<BridgeApp?> agentDraft(BridgeAppEntry app) async {
+  Future<BridgeApp?> agentDraft(AppEntry app) async {
     unawaited(_summaries.remove(app.id));
     final asked = query(.appDraft, page: app.page, block: app.id);
     return (await read(asked)).app;

@@ -4,12 +4,13 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use super::Thread;
+use super::{SubagentRow, Thread};
 use crate::git::optional;
+use crate::shown::ShownName;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Relation {
+pub enum LineageRelation {
     ContextTransfer,
     Subagent,
     ParentAgent,
@@ -19,7 +20,7 @@ pub enum Relation {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Group {
+pub enum LineageGroup {
     Related,
     Active,
     Previous,
@@ -29,11 +30,11 @@ pub enum Group {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct LineageRow {
     pub thread: String,
-    pub relation: Relation,
-    pub group: Group,
-    pub title: String,
-    pub status: Option<String>,
-    pub status_label: String,
+    pub relation: LineageRelation,
+    pub group: LineageGroup,
+    pub title: ShownName,
+    pub status: Option<ShownName>,
+    pub status_label: ShownName,
     pub failed: bool,
     pub started_ms: Option<u64>,
     pub ended_ms: Option<u64>,
@@ -44,13 +45,13 @@ pub struct LineageRow {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Lineage {
     pub rows: Vec<LineageRow>,
-    pub running: usize,
-    pub side_chats_running: usize,
+    pub running: u64,
+    pub side_chats_running: u64,
     pub can_disconnect: bool,
-    pub merge_target_title: Option<String>,
+    pub merge_target_title: Option<ShownName>,
     pub merge_ready: bool,
     pub can_merge: bool,
-    pub subagents: Vec<super::SubagentRow>,
+    pub subagents: Vec<SubagentRow>,
 }
 
 #[derive(Debug)]
@@ -82,7 +83,7 @@ struct Family<'a> {
     nodes: HashMap<&'a str, &'a Value>,
     edges: HashMap<&'a str, Edge<'a>>,
     agents: HashMap<&'a str, &'a Value>,
-    running: usize,
+    running: u64,
 }
 
 fn family<'a>(projection: &'a Projection, shells: &'a [Value]) -> Family<'a> {
@@ -216,33 +217,33 @@ pub(crate) fn derive(
         };
         let (relation, group) = match (edge.kind, parent) {
             (_, false) if shell.is_some_and(|s| s["lineage"]["sideChat"] == true) => {
-                (Relation::SideChat, Group::SideChats)
+                (LineageRelation::SideChat, LineageGroup::SideChats)
             }
-            (Kind::Transfer, _) => (Relation::ContextTransfer, Group::Related),
-            (Kind::Subagent, true) => (Relation::ParentAgent, Group::Related),
+            (Kind::Transfer, _) => (LineageRelation::ContextTransfer, LineageGroup::Related),
+            (Kind::Subagent, true) => (LineageRelation::ParentAgent, LineageGroup::Related),
             (Kind::Subagent, false) => (
-                Relation::Subagent,
+                LineageRelation::Subagent,
                 if finished(edge.status) {
-                    Group::Previous
+                    LineageGroup::Previous
                 } else {
-                    Group::Active
+                    LineageGroup::Active
                 },
             ),
-            (Kind::Fork, true) => (Relation::ParentThread, Group::Related),
-            (Kind::Fork, false) => (Relation::Fork, Group::Related),
+            (Kind::Fork, true) => (LineageRelation::ParentThread, LineageGroup::Related),
+            (Kind::Fork, false) => (LineageRelation::Fork, LineageGroup::Related),
         };
         if edge.status == Some("running") {
-            running += usize::from(group == Group::Active);
-            side_chats_running += usize::from(group == Group::SideChats);
+            running += u64::from(group == LineageGroup::Active);
+            side_chats_running += u64::from(group == LineageGroup::SideChats);
         }
         let (started_ms, ended_ms, stop_subagent) = span(agent_record, shell);
         let row = LineageRow {
             thread: id.to_owned(),
             relation,
             group,
-            title,
-            status: row_status.map(str::to_owned),
-            status_label: status_label(row_status).to_owned(),
+            title: title.into(),
+            status: row_status.map(ShownName::from),
+            status_label: status_label(row_status).into(),
             failed: matches!(row_status, Some("failed" | "error")),
             started_ms,
             ended_ms,
@@ -261,8 +262,9 @@ pub(crate) fn derive(
         merge_target_title: merge_target.and_then(|target| {
             titles
                 .get(target)
-                .cloned()
-                .or_else(|| nodes.get(target)?["title"].as_str().map(str::to_owned))
+                .map(String::as_str)
+                .or_else(|| nodes.get(target)?["title"].as_str())
+                .map(ShownName::from)
         }),
         merge_ready: merge_run.is_some(),
         can_merge: merge_target.is_some() && merge_run.is_some(),

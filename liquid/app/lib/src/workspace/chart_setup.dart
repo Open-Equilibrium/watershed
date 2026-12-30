@@ -1,12 +1,13 @@
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'lookup.dart';
 
 typedef ChartEdit = BridgeChartSetup Function(BridgeChartSetup now);
 
 typedef ChartAlong = ({String? field, BridgeGroupUnit unit});
 
-String chartKindName(BridgeChartKind kind) => switch (kind) {
+String chartKindName(ChartKind kind) => switch (kind) {
   .bar => 'Bar',
   .line => 'Line',
   .pie => 'Pie',
@@ -18,8 +19,8 @@ String unitName(BridgeGroupUnit unit) => switch (unit) {
   .month => 'month',
 };
 
-List<BridgeChartKind> chartKinds(BridgeChartSetup setup) => [
-  for (final kind in BridgeChartKind.values)
+List<ChartKind> chartKinds(BridgeChartSetup setup) => [
+  for (final kind in ChartKind.values)
     if (kind != .pie || !setup.overTime) kind,
 ];
 
@@ -42,7 +43,7 @@ bool sameSource(BridgeChartSetup a, BridgeChartSetup b) =>
 
 BridgeChartSetup copiedChart(
   BridgeChartSetup now, {
-  BridgeChartKind? kind,
+  ChartKind? kind,
   (String?,)? group,
   (BridgeChartValue, String?)? value,
   List<BridgeFilter>? filters,

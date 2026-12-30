@@ -18,12 +18,12 @@ extension ThreadPanels on ThreadSession {
 
   bool get folderIsRepository => git.value.status.value?.repository ?? true;
 
-  List<BridgeRepository> get diffRepositories => [
+  List<Repository> get diffRepositories => [
     for (final repository in repositories.value)
       if (repository.isRepository) repository,
   ];
 
-  BridgeRepository? get diffRepository =>
+  Repository? get diffRepository =>
       diff.repository.value ??
       (folderIsRepository ? null : diffRepositories.firstOrNull);
 
@@ -105,7 +105,7 @@ extension ThreadPanels on ThreadSession {
     return session.repositoryGit(repository.repositoryPath);
   }
 
-  Future<void> selectRepository(BridgeRepository? repository) {
+  Future<void> selectRepository(Repository? repository) {
     if (repository?.repositoryPath == diffRepository?.repositoryPath) {
       return Future.value();
     }
@@ -120,7 +120,7 @@ extension ThreadPanels on ThreadSession {
       (await _diffGit.refs(query)).refs;
 
   Future<BridgeSourceRepository?> _projectRemote() async {
-    final projects = await host?.gitProjects() ?? const <BridgeHostProject>[];
+    final projects = await host?.gitProjects() ?? const <HostProject>[];
     final own = projects.where((project) => project.root == root).firstOrNull;
     return githubRemoteOf(own?.remoteUrl);
   }

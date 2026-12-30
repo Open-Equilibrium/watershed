@@ -13,6 +13,7 @@ import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -130,7 +131,7 @@ void main() {
     final now = DateTime(2026, 12, 21, 12);
     int at(int day, int hour) =>
         DateTime(2026, 12, day, hour).millisecondsSinceEpoch;
-    BridgeTranscriptItem said(int id, BridgeItemKind kind, int atMs) =>
+    BridgeTranscriptItem said(int id, ItemKind kind, int atMs) =>
         chatItem(item(id, kind, ended: true, atMs: atMs), 1, 'Said $id');
     await showChat(
       tester,
@@ -195,8 +196,8 @@ void main() {
   testWidgets('a finished turn folds its work into its time, and the fold '
       'opens to the work; a stopped turn says so', (tester) async {
     for (final (status, label) in [
-      (BridgeTurnStatus.completed, 'Worked for 12s'),
-      (BridgeTurnStatus.aborted, 'You stopped after 12s'),
+      (TurnStatus.completed, 'Worked for 12s'),
+      (TurnStatus.aborted, 'You stopped after 12s'),
     ]) {
       await showChat(
         tester,

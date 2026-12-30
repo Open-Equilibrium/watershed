@@ -14,7 +14,7 @@ use super::homes::{
 use crate::database::{self, Database};
 use crate::store::{self, Store};
 use crate::util::lock;
-use crate::visible_name;
+use crate::{ShownName, visible_name};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE instance_home (
@@ -76,7 +76,7 @@ pub(crate) struct InstanceHome {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct UnusedHome {
-    pub folder: String,
+    pub folder: ShownName,
     pub holds: Vec<String>,
 }
 
@@ -221,7 +221,7 @@ impl Homes {
             .map(str::to_owned)
             .collect();
         (!holds.is_empty()).then(|| UnusedHome {
-            folder: home.home.to_string_lossy().into_owned(),
+            folder: home.home.to_string_lossy().into_owned().into(),
             holds,
         })
     }

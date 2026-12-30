@@ -1,18 +1,18 @@
 use meta_harness_core::{
-    Automation, BrowserViewItem, BrowserViewport, Change, Delivery, Difference, Direction,
+    Automation, BrowserViewItem, BrowserViewport, Change, ChangeDirection, Delivery, Difference,
     GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff, HostNotices, HostPressure,
     HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail, IssueLinkedPullRequest,
     IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory, PressureAgent, PressureKind,
     PressureWarning, ProviderLabel, PullRequestStack, Reaction, Retention, ReviewComment,
     ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset,
-    StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice, WorkflowFile,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
+    StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits, UsageWindow, WorkflowChoice,
+    WorkflowFile, WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
 };
 
 use crate::api::browser::{
     BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
 };
-use crate::api::details::{BridgeDelivery, BridgeRunStatus, BridgeScheduleKind};
+use crate::api::details::BridgeRunStatus;
 use crate::api::git::{
     BridgeIssueCandidates, BridgeIssueDetail, BridgeLabelCandidates, BridgeReviewerCandidates,
     BridgeStackHead, BridgeStackHeads,
@@ -182,17 +182,23 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         false,
         Some("gone<U+202E>".to_owned())
     );
-    let server = convert::local_servers(vec![LocalServer {
+    let server = LocalServer {
         host: "local\u{202e}host".into(),
         port: 5173,
         url: "http://localhost:5173/".into(),
         process: Some("vi\u{200b}te".into()),
         pid: Some(4242),
         terminal: true,
-    }]);
-    let shown = (&*server[0].host, server[0].process.as_deref());
-    assert_eq!(shown, ("local<U+202E>host", Some("vi<U+200B>te")));
-    assert_eq!((server[0].port, server[0].pid), (5173, Some(4242)));
+    };
+    assert_wire!(
+        server,
+        "local<U+202E>host".to_owned(),
+        5173_u16,
+        "http://localhost:5173/".to_owned(),
+        Some("vi<U+200B>te".to_owned()),
+        Some(4242_u32),
+        true
+    );
     let routine = convert::automations(vec![Automation {
         id: "task-1".into(),
         created_at: "2026-01-01T00:00:00.000Z".into(),
@@ -212,7 +218,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         delivery: Some(Delivery::SteerOrStart),
     }]);
     let routine = &routine[0];
-    assert_eq!(routine.delivery, Some(BridgeDelivery::SteerOrStart));
+    assert_eq!(routine.delivery, Some(Delivery::SteerOrStart));
     let blocked = routine.blocked_by_policy.as_deref();
     assert_eq!(routine.next_run_ms, Some(1_000));
     assert_eq!(routine.created_at, "2026-01-01T00:00:00.000Z");
@@ -221,7 +227,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         routine.schedule.kind,
         routine.schedule.time_of_day.as_deref(),
     );
-    assert_eq!(kept, (BridgeScheduleKind::FixedTime, Some("09:30")));
+    assert_eq!(kept, (ScheduleKind::FixedTime, Some("09:30")));
     let shown = (&*routine.title, blocked);
     assert_eq!(
         shown,
@@ -229,14 +235,16 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     );
     assert_eq!(routine.schedule.weekdays, [1, 3]);
     for needs_access in [false, true] {
-        let limits = convert::usage_limits(UsageLimits {
+        let limits = UsageLimits {
             notice: Some("Token\u{202e} expired".into()),
             needs_access,
             windows: Vec::new(),
-        });
-        assert_eq!(
-            (limits.notice.as_deref(), limits.needs_access),
-            (Some("Token<U+202E> expired"), needs_access)
+        };
+        assert_wire!(
+            limits,
+            Some("Token<U+202E> expired".to_owned()),
+            needs_access,
+            Vec::<UsageWindow>::new()
         );
     }
 }
@@ -405,7 +413,10 @@ fn a_change_that_turned_its_direction_is_not_the_one_that_was_shown() {
             text: None,
         },
     };
-    let (shown, now) = (change(Direction::Add), change(Direction::Replace));
+    let (shown, now) = (
+        change(ChangeDirection::Add),
+        change(ChangeDirection::Replace),
+    );
     assert!(unchanged(&[shown], &[now]).is_err());
 }
 

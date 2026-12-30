@@ -4,15 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'automation.dart';
 import 'cells.dart';
-import 'database.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'workspace.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<BridgeTableImport> readTableFiles({required List<String> paths}) =>
     RustLib.instance.api.crateApiTableFilesReadTableFiles(paths: paths);
@@ -31,7 +31,7 @@ class BridgeColumnCheck {
   final bool cut;
   final BridgeColumnTo to;
   final String field;
-  final BridgeFieldKind kind;
+  final FieldKind kind;
   final bool unsure;
   final List<String> options;
   final bool dayFirst;
@@ -105,7 +105,7 @@ class BridgeColumnMisfit {
   final int count;
   final List<String> examples;
   final String? asText;
-  final BridgeImportMisfit answer;
+  final ImportMisfit answer;
 
   const BridgeColumnMisfit({
     required this.problem,
@@ -139,8 +139,6 @@ class BridgeColumnMisfit {
 }
 
 enum BridgeColumnTo { leaveOut, new_, field }
-
-enum BridgeImportMisfit { asText, empty, addRows }
 
 class BridgeImportPlace {
   final String? area;

@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'automation.dart';
 import 'database.dart';
 import 'media.dart';
@@ -559,8 +560,8 @@ class BridgeRowId {
 
 class BridgeTyped {
   final BridgeApplied? applied;
-  final BridgeFieldKind? turned;
-  final BridgeAddressKind? address;
+  final FieldKind? turned;
+  final AddressKind? address;
   final bool first;
 
   const BridgeTyped({

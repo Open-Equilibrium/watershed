@@ -89,9 +89,7 @@ fn main() {
         let mut text: usize = snapshot
             .transcript
             .iter()
-            .filter(|item| {
-                item.item.kind == liquid_bridge::api::events::BridgeItemKind::AssistantMessage
-            })
+            .filter(|item| item.item.kind == meta_harness_core::ItemKind::AssistantMessage)
             .map(|item| item.text.len())
             .sum();
         let (mut events, mut deltas, mut largest) = (0, 0, 0);

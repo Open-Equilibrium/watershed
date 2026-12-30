@@ -1,6 +1,7 @@
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'sync_report.dart';
 
 const liquidPrefix = 'liquid:';
@@ -98,8 +99,8 @@ extension Catalog on BridgeCapabilityTree {
       if (set.holds(entry)) set,
   ];
 
-  List<(BridgeCapabilityFolder?, List<T>)> grouped<T>(
-    BridgeFolderKind kind,
+  List<(CapabilityFolder?, List<T>)> grouped<T>(
+    FolderKind kind,
     List<T> entries,
     String? Function(T entry) folderOf,
   ) => [
@@ -127,7 +128,7 @@ extension Catalog on BridgeCapabilityTree {
       if (server.id == id) server.folder,
   ].firstOrNull;
 
-  List<BridgeCapabilityFolder> foldersOf(BridgeFolderKind kind) => [
+  List<CapabilityFolder> foldersOf(FolderKind kind) => [
     for (final folder in folders)
       if (folder.kind == kind) folder,
   ];

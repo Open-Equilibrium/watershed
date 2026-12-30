@@ -1464,7 +1464,7 @@ pub(crate) fn spoken(opening: &str) -> Option<&str> {
     opening.split_once(PERSON_WRITES).map(|(_, said)| said)
 }
 
-pub(crate) fn full(context: Option<crate::Context>) -> bool {
+pub(crate) fn full(context: Option<crate::ContextWindow>) -> bool {
     context.is_some_and(|context| {
         context.window > 0
             && context

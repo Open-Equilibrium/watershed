@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/session.dart' show BridgeThreadSummary;
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
@@ -35,7 +36,7 @@ class _Chat(
 BridgeField _field(
   String id,
   String name,
-  BridgeFieldKind kind, {
+  FieldKind kind, {
   List<BridgeOption> options = const [],
   String? link,
 }) => BridgeField(
@@ -664,17 +665,17 @@ void main() {
         },
       });
       await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
-      BridgeFieldKind kind() => chat.core
+      FieldKind kind() => chat.core
           .database(people)
           .fields
           .firstWhere((field) => field.id == id('phone'))
           .kind;
-      expect(kind(), BridgeFieldKind.text);
+      expect(kind(), FieldKind.text);
       expectOne(asked(since));
       expectOne(asked('removed: 0660999 → added: 660999'));
 
       await tap(tester, find.widgetWithText(DangerButton, 'Allow'));
-      expect(kind(), BridgeFieldKind.number);
+      expect(kind(), FieldKind.number);
       expectNone(find.byType(DangerDialog));
       expectOne(find.textContaining('Allowed · '));
     },

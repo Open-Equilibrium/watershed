@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/light_seam.dart';
 import '../theme/theme.dart';
@@ -41,7 +42,7 @@ class const AppEmbed({
 class const _LiveApp({
   super.key,
   required final WorkspaceState state,
-  required final BridgeAppEntry app,
+  required final AppEntry app,
 }) extends StatefulWidget {
   @override
   State<_LiveApp> createState() => _LiveAppState();

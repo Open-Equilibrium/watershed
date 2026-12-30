@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/board_painter.dart';
@@ -29,7 +30,7 @@ BridgeElement stroke(
   List<Offset> points, {
   Rect? frame,
   String color = InkName.data3,
-  BridgePen pen = .ball,
+  Pen pen = .ball,
 }) {
   final ink = [for (final at in points) InkPoint(at.dx, at.dy)];
   return newElement(
@@ -143,7 +144,7 @@ void main() {
     await tapKey(tester, 'tool pen');
     await draw(tester, across(145));
     final pen = lastEdit().add.single;
-    expect((pen.pen, pen.width, pen.color), (BridgePen.brush, 2, '#1971c2'));
+    expect((pen.pen, pen.width, pen.color), (Pen.brush, 2, '#1971c2'));
     await tapKey(tester, 'tool eraser');
     await draw(tester, [const Offset(180, 130), const Offset(180, 155)]);
     expect(stored(), isEmpty);
@@ -178,7 +179,7 @@ void main() {
       await tapKey(tester, 'color ${InkName.data3}');
       expect(stored().map((e) => e.color), everyElement(InkName.data3));
       await tap(tester, find.text('Clean'));
-      expect(drawing().style, BridgeDrawingStyle.clean);
+      expect(drawing().style, DrawingStyle.clean);
       await tapKey(tester, 'whiteboard delete');
       expect(stored(), isEmpty);
     },

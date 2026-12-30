@@ -6,6 +6,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 
@@ -319,15 +320,14 @@ void main() {
   testWidgets('an added row links to the row that started it, while its field '
       'points at that Table', (tester) async {
     final kit = CoreKit(statusBar: true);
-    BridgeField field(String id, String name, BridgeFieldKind kind) =>
-        BridgeField(
-          id: id,
-          name: name,
-          kind: kind,
-          options: const [],
-          formula: '',
-          several: kind == .link,
-        );
+    BridgeField field(String id, String name, FieldKind kind) => BridgeField(
+      id: id,
+      name: name,
+      kind: kind,
+      options: const [],
+      formula: '',
+      several: kind == .link,
+    );
     await kit.show(tester, [
       const TablePart([], fields: buttonFields),
       TablePart(
@@ -546,7 +546,7 @@ void main() {
   Future<CoreKit> showSentence(WidgetTester tester, {bool gone = false}) async {
     final kit = CoreKit(statusBar: true);
     final table = await showBudget(tester, kit);
-    BridgeApplied added(String name, BridgeFieldKind kind) => kit.change(
+    BridgeApplied added(String name, FieldKind kind) => kit.change(
       mutation(
         .addField,
         block: table,

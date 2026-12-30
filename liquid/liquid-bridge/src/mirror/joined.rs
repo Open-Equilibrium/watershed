@@ -1,13 +1,9 @@
-use liquid_core::{ColumnMember, Conversion, JoinedColumn, ValueMember};
+use liquid_core::{Conversion, JoinedColumn};
 
 use super::mirrors;
-use crate::api::joined::{
-    BridgeColumnMember, BridgeConversion, BridgeJoinedColumn, BridgeValueMember,
-};
+use crate::api::joined::{BridgeConversion, BridgeJoinedColumn};
 
 mirrors! {
-    (member: ColumnMember) -> BridgeColumnMember { table, field }
-    (member: ValueMember) -> BridgeValueMember { value, table, option }
     (told: Conversion) -> BridgeConversion { values, fitting, kept }
     (column: JoinedColumn) -> BridgeJoinedColumn { field, members, values, shown, named, check }
 }

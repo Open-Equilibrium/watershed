@@ -6,6 +6,7 @@ import 'package:liquid/src/notifications/notification_gate.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/notifications/system_notifications.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/text.dart' show noNotificationsOnLinux;
@@ -112,10 +113,10 @@ void main() {
     expect(system.log, ['show one: Thread completed / Fix login', 'badge 1']);
     system.log.clear();
     for (final (index, (state, title)) in [
-      (BridgeThreadState.pendingApproval, 'Approval needed'),
-      (BridgeThreadState.awaitingInput, 'Input needed'),
-      (BridgeThreadState.failed, 'Thread failed'),
-      (BridgeThreadState.limited, 'Usage limit reached'),
+      (ThreadState.pendingApproval, 'Approval needed'),
+      (ThreadState.awaitingInput, 'Input needed'),
+      (ThreadState.failed, 'Thread failed'),
+      (ThreadState.limited, 'Usage limit reached'),
     ].indexed) {
       await change(tester, bench, [
         done('one', 'Fix login'),
@@ -304,11 +305,7 @@ void main() {
     final bench = await show(tester, alerts);
     away(tester);
     final signals = signalsOf(run: 'run-1', failedRun: true);
-    for (final state in [
-      BridgeThreadState.limited,
-      BridgeThreadState.waiting,
-      null,
-    ]) {
+    for (final state in [ThreadState.limited, ThreadState.waiting, null]) {
       await change(tester, bench, [
         threadOf('one', title: 'Fix login', state: state, signals: signals),
       ]);

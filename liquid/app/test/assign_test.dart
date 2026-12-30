@@ -6,9 +6,10 @@ import 'package:liquid/src/agent/row_message.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart' show touchTarget;
@@ -115,8 +116,8 @@ Future<_Desk> _desk(
     ..threadList = threads
     ..agentList = agents
     ..projectList = [
-      const BridgeHostProject(root: '/work/acme-api', title: 'acme-api'),
-      const BridgeHostProject(root: '/work/site', title: 'site'),
+      const HostProject(root: '/work/acme-api', title: 'acme-api'),
+      const HostProject(root: '/work/site', title: 'site'),
     ];
   final state = SessionState(host);
   if (linked != null) {
@@ -921,7 +922,7 @@ void main() {
       second
         ..rows.addAll(before.rows)
         ..rowOf('q3');
-      String fieldOf(BridgeFieldKind kind) => kit.core
+      String fieldOf(FieldKind kind) => kit.core
           .database(second.table)
           .fields
           .firstWhere((field) => field.kind == kind)

@@ -7,7 +7,6 @@ import '../controls.dart';
 import '../copied.dart';
 import '../menu.dart';
 import '../rust/api/provider_setup.dart';
-import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../sign_in_page.dart';
@@ -18,7 +17,7 @@ import 'setting_menu.dart';
 class const ProviderSetupLines({
   super.key,
   required final HostBackend host,
-  required final BridgeProviderStatus status,
+  required final ProviderStatus status,
   required final SetupOffer offer,
   required final String place,
   required final Future<void> Function() onFinished,
@@ -177,7 +176,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     if (mounted) setState(() => _problem = problem);
   }
 
-  Future<void> _finish(String flow, String step, BridgePastedBack asked) async {
+  Future<void> _finish(String flow, String step, PastedBack asked) async {
     final pasted = _pasted.text.trim();
     if (_asking || pasted.isEmpty) return;
     _pasted.clear();
@@ -311,7 +310,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     final signedIn =
         _offer.signedIn || (phase == .succeeded && _offer.missing != .signIn);
     final outside = !active && !signedIn && !_offer.canSignIn;
-    final methods = signIn?.methods ?? const <BridgeSignInMethod>[];
+    final methods = signIn?.methods ?? const <SignInMethod>[];
     final method = methods.where((known) => known.id == _method).firstOrNull;
     return [
       _SetupLine(
@@ -450,7 +449,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     ];
   }
 
-  Widget _pasteBack(String flow, String step, BridgePastedBack paste) => Row(
+  Widget _pasteBack(String flow, String step, PastedBack paste) => Row(
     crossAxisAlignment: .start,
     spacing: WsMetrics.space3,
     children: [
@@ -497,7 +496,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
 
 const _waiting = 'Wait until the agent host answers';
 
-(String?, String?, BridgePastedBack?) _pasteOf(BridgeProviderSetup? setup) {
+(String?, String?, PastedBack?) _pasteOf(BridgeProviderSetup? setup) {
   final signIn = setup?.signIn;
   return (signIn?.flow, signIn?.step?.id, signIn?.step?.paste);
 }

@@ -9,6 +9,7 @@ import '../agent/usage_providers.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/host_notices.dart';
 import '../theme/icons.dart';
@@ -40,7 +41,7 @@ class const ProvidersPane({
 }
 
 class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
-  List<BridgeProviderStatus>? _statuses;
+  List<ProviderStatus>? _statuses;
   final _access = <String, bool>{};
   final _refused = <String, String>{};
   final _unchecked = <String, Object>{};
@@ -136,7 +137,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     ];
   }
 
-  Future<void> _switchOff(BridgeProviderStatus status) {
+  Future<void> _switchOff(ProviderStatus status) {
     final instance = status.instance;
     return _change(status, (host) async {
       final using = await _using(host, instance);
@@ -146,7 +147,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   }
 
   Future<Object?> _change(
-    BridgeProviderStatus status,
+    ProviderStatus status,
     Future<void> Function(HostBackend host) write, {
     bool probe = false,
   }) async {
@@ -176,7 +177,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     return using;
   }
 
-  Future<void> _remove(BridgeProviderStatus status) async {
+  Future<void> _remove(ProviderStatus status) async {
     final using = _usedNow(status.instance)..ignore();
     final confirmed = await showDialog<bool>(
       context: context,
@@ -209,13 +210,13 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     );
     if (error == null || !mounted) return;
     await _changed();
-    final statuses = _statuses ?? const <BridgeProviderStatus>[];
+    final statuses = _statuses ?? const <ProviderStatus>[];
     if (!mounted || statuses.any((s) => s.instance == status.instance)) return;
     _refused.remove(status.instance);
     setState(() => _problem = '$error');
   }
 
-  void _add(List<BridgeProviderStatus> statuses) => unawaited(
+  void _add(List<ProviderStatus> statuses) => unawaited(
     showDialog<void>(
       context: context,
       builder: (_) => AddProviderDialog(
@@ -257,7 +258,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
     spacing: WsMetrics.space5,
     children: [
       ?widget.top,
-      for (final status in _statuses ?? const <BridgeProviderStatus>[])
+      for (final status in _statuses ?? const <ProviderStatus>[])
         _ProviderStatusRow(
           key: status.instance == widget.reveal
               ? _revealed
@@ -385,7 +386,7 @@ class const _ProviderStatusRow({
   required final HostNotices notices,
   required final String? address,
   required final HostBackend host,
-  required final BridgeProviderStatus status,
+  required final ProviderStatus status,
   required final bool access,
   required final ValueChanged<bool> onAccess,
   required final Future<void> Function() onUpdated,

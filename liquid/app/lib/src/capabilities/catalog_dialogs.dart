@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart' show plural;
 import '../rust/api/capability_sets.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'area_state.dart';
 import 'catalog_changes.dart';
@@ -169,7 +170,7 @@ Future<void> deleteCliAsked(
 
 String? Function(String) _folderTaken(
   CapabilitiesState caps,
-  BridgeFolderKind kind, [
+  FolderKind kind, [
   String? except,
 ]) =>
     (typed) => takenName(typed, [
@@ -182,7 +183,7 @@ String? Function(String) _folderTaken(
 Future<void> newFolderAsked(
   BuildContext context,
   CapabilitiesState caps,
-  BridgeFolderKind kind, {
+  FolderKind kind, {
   String? holding,
 }) async {
   final name = await nameAsked(
@@ -201,7 +202,7 @@ Future<void> newFolderAsked(
 Future<void> renameFolderAsked(
   BuildContext context,
   CapabilitiesState caps,
-  BridgeCapabilityFolder folder,
+  CapabilityFolder folder,
 ) async {
   final name = await nameAsked(
     context,
@@ -216,7 +217,7 @@ Future<void> renameFolderAsked(
 Future<void> deleteFolderAsked(
   BuildContext context,
   CapabilitiesState caps,
-  BridgeCapabilityFolder folder,
+  CapabilityFolder folder,
 ) async {
   final confirmed = await deletionConfirmed(
     context,

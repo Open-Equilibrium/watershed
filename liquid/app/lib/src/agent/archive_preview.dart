@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/files.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -112,9 +112,7 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
 
   Future<void> _open() async {
     try {
-      final BridgeFileAsset(:bytes) = await widget.session.readAsset(
-        widget.path,
-      );
+      final FileAsset(:bytes) = await widget.session.readAsset(widget.path);
       _size = bytes.length;
       await begin(
         sealedEngineDocument(

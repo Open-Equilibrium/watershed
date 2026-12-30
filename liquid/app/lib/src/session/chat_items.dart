@@ -4,10 +4,11 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 
 class ItemView({
   required final int id,
-  required final BridgeItemKind kind,
+  required final ItemKind kind,
   required final int turn,
   final int? place,
   final BridgeTurn? turnEnd,
@@ -18,7 +19,7 @@ class ItemView({
   final BridgeOpening opening = .none,
   final bool freshSession = false,
 }) {
-  BridgeMcpSignIn? mcpSignIn;
+  McpSignIn? mcpSignIn;
   var readAt = 0;
   final ValueNotifier<String> text = ValueNotifier('');
 
@@ -95,7 +96,7 @@ typedef ItemFacts = ({
   BridgeChatEvent? event,
   int? atMs,
   List<BridgeAttachment> files,
-  List<BridgeMediaSize> sizes,
+  List<MediaSize> sizes,
 });
 
 const ItemFacts noFacts = (
@@ -112,7 +113,7 @@ const idleActivity = BridgeThreadActivity(background: []);
 
 @immutable
 class const SessionTotals({final int input = 0, final int output = 0}) {
-  SessionTotals add(BridgeUsage usage) => SessionTotals(
+  SessionTotals add(TokenUsage usage) => SessionTotals(
     input: input + usage.input + usage.cacheRead + usage.cacheWrite,
     output: output + usage.output,
   );

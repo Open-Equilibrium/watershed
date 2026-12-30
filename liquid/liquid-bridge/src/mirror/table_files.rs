@@ -1,20 +1,16 @@
 use liquid_core::{
-    CellRange, ColumnCheck, ColumnMisfit, ColumnTo, ImportMisfit, ImportPlace, Imported,
-    ImportedTable, SheetCheck, TableExport,
+    CellRange, ColumnCheck, ColumnMisfit, ColumnTo, ImportPlace, Imported, ImportedTable,
+    SheetCheck, TableExport,
 };
 
 use super::cells::misfit;
-use super::{Mirror, mirrors, same_kinds};
+use super::{Mirror, mirrors};
 use crate::api::cells::{BridgeCellRange, BridgeRangeRow, BridgeRangeTable};
 use crate::api::table_files::{
-    BridgeColumnCheck, BridgeColumnMisfit, BridgeColumnTo, BridgeImportMisfit, BridgeImportPlace,
-    BridgeImported, BridgeImportedTable, BridgeSheetCheck, BridgeTableExport,
+    BridgeColumnCheck, BridgeColumnMisfit, BridgeColumnTo, BridgeImportPlace, BridgeImported,
+    BridgeImportedTable, BridgeSheetCheck, BridgeTableExport,
 };
 use crate::given::given;
-
-same_kinds! {
-    BridgeImportMisfit = ImportMisfit { AsText, Empty, AddRows }
-}
 
 mirrors! {
     (imported: Imported) -> BridgeImported {
@@ -36,7 +32,7 @@ mirrors! {
             ColumnTo::New => BridgeColumnTo::New,
             ColumnTo::Field(_) => BridgeColumnTo::Field,
         },
-        kind: column.kind.kind.mirror(),
+        kind: column.kind.kind,
         unsure: column.kind.unsure,
         decimal: column.decimal.into(),
         fills_itself: column.fills_itself.is_some(),
@@ -58,7 +54,7 @@ impl Mirror<BridgeColumnMisfit> for ColumnMisfit {
             count: self.count.mirror(),
             examples: self.examples,
             as_text: self.as_text,
-            answer: self.answer.mirror(),
+            answer: self.answer,
         }
     }
 }

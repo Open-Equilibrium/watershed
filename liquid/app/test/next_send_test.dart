@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/next_send.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -122,7 +123,7 @@ void main() {
     final now = DateTime.fromMillisecondsSinceEpoch(1000000);
     const cold = BridgeThreadActivity(
       background: [],
-      compactFirst: BridgeCompactFirst(tokens: 184000, fromMs: 1000000),
+      compactFirst: CompactFirst(tokens: 184000, fromMs: 1000000),
     );
     final compacts = find.byTooltip(
       'Next send compacts 184 k tokens first. Click to keep full history',
@@ -209,7 +210,7 @@ void main() {
   group('a suggested prompt', () {
     BridgeThreadActivity suggests(String run) => BridgeThreadActivity(
       background: const [],
-      suggestion: BridgePromptSuggestion(run: run, text: 'Run the tests'),
+      suggestion: PromptSuggestion(run: run, text: 'Run the tests'),
     );
     final hint = find.byType(SuggestionHint);
 

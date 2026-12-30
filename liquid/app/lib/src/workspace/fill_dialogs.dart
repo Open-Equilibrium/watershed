@@ -6,6 +6,7 @@ import '../owned_subtree.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/local_model.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'assign_dialogs.dart' show assignedTo;
@@ -17,9 +18,9 @@ import 'local_model.dart';
 import 'workspace_state.dart';
 
 const unsureChoices = [
-  (BridgeUnsure.fillAll, 'Fill in every row'),
-  (BridgeUnsure.below60, 'Leave open below 60 %'),
-  (BridgeUnsure.below90, 'Leave open below 90 %'),
+  (FillLimit.fillAll, 'Fill in every row'),
+  (FillLimit.below60, 'Leave open below 60 %'),
+  (FillLimit.below90, 'Leave open below 90 %'),
 ];
 
 bool fillableField(BridgeField field) =>
@@ -266,7 +267,7 @@ class const _FillSetupDialog(
 class _FillSetupDialogState() extends State<_FillSetupDialog> {
   late var _fill = widget.offered.fill;
   late var _read = firstSources(widget.offered.database, _fill);
-  var _unsure = BridgeUnsure.below60;
+  var _unsure = FillLimit.below60;
   var _emptyNow = true;
   var _everyNew = true;
   int? _count;
@@ -417,8 +418,8 @@ class const _Row(final String label, final Widget child)
 class const UnsureToken({
   super.key,
   required final String name,
-  required final BridgeUnsure unsure,
-  required final ValueChanged<BridgeUnsure> onChanged,
+  required final FillLimit unsure,
+  required final ValueChanged<FillLimit> onChanged,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Align(

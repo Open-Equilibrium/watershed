@@ -5,10 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_picture.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/thread.dart';
-import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -16,7 +15,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-final _png = BridgeFileAsset(
+final _png = FileAsset(
   mimeType: 'image/png',
   bytes: base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -26,7 +25,7 @@ final _png = BridgeFileAsset(
 BridgeAttachment _file(
   String id,
   String name, {
-  BridgeAttachmentKind kind = .file,
+  AttachmentKind kind = .file,
   String mimeType = 'text/plain',
 }) => BridgeAttachment(
   kind: kind,
@@ -66,7 +65,7 @@ void main() {
       transcript: [
         _sent('', [_file('log', 'run.log')]),
       ],
-      prepare: (host) => host.session.media['log'] = BridgeFileAsset(
+      prepare: (host) => host.session.media['log'] = FileAsset(
         mimeType: 'text/plain',
         bytes: utf8.encode('First line\n${'é' * (3 * 1024 * 1024)}'),
       ),
@@ -121,7 +120,7 @@ void main() {
             .assistantMessage,
             ended: true,
             sizes: const [
-              BridgeMediaSize(source: 'out/plan.png', width: 960, height: 480),
+              MediaSize(source: 'out/plan.png', width: 960, height: 480),
             ],
           ),
           1,

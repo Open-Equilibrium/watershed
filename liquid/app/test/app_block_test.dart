@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 
 import 'focus_kit.dart';
 import 'core_kit.dart';
@@ -16,7 +16,7 @@ void main() {
       const TablePart([]),
       const AppPart(
         'Fitness overview',
-        connections: [BridgeAppConnection(alias: 'workouts', table: null)],
+        connections: [AppConnection(alias: 'workouts', table: null)],
       ),
     ]);
     final table = kit.core.tables.single.id;

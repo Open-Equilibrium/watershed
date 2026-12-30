@@ -5,7 +5,7 @@ use super::{Flaky, add_text, apply, created, new_page, new_table, row_query, sta
 use crate::{
     Actor, AgentProfileId, Allows, AreaId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
     Created, Document, Error, FieldKind, Grant, Mutation, PageId, PersonId, Place, Purge,
-    Repository, RoleSetup, SectionEdit, SourceKind, Store, Target, Template, Workspace,
+    RoleSetup, SectionEdit, SourceKind, SourceRepository, Store, Target, Template, Workspace,
 };
 
 fn owner() -> Actor {
@@ -61,7 +61,7 @@ fn repository(area: &AreaId) -> Mutation {
     Mutation::AddRepositories {
         area: area.clone(),
         parent: None,
-        repositories: vec![Repository {
+        repositories: vec![SourceRepository {
             owner: "liquid".into(),
             name: "tides".into(),
         }],

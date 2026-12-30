@@ -10,11 +10,11 @@ use tokio::time::Instant;
 
 use super::provider_instances::provider_of;
 use super::{Host, each, text};
-use crate::git::trimmed;
+use crate::git::{shown, trimmed};
 use crate::t3::{Client, Failure, Subscription, Watch};
 use crate::util::lock;
 use crate::visible_name;
-use crate::{Secret, ShownLines};
+use crate::{Secret, ShownLines, ShownName};
 
 const INSTALL: &str = "provider.install.subscribe";
 const AUTH: &str = "provider.auth.subscribe";
@@ -74,8 +74,8 @@ impl SignInPhase {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct SignInMethod {
     pub id: String,
-    pub name: String,
-    pub description: Option<String>,
+    pub name: ShownName,
+    pub description: Option<ShownLines>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -647,7 +647,7 @@ fn sign_in_of(state: &Value) -> ProviderSignIn {
             .filter(|method| method["type"] == "agent")
             .map(|method| SignInMethod {
                 id: text(&method["id"]),
-                name: text(&method["name"]),
+                name: shown(&method["name"]),
                 description: trimmed(&method["description"]),
             })
             .collect(),

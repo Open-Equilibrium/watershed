@@ -355,7 +355,7 @@ mutations! {
         }
         AddRepositories {
             parent: Option<PageId>,
-            repositories: Vec<crate::Repository>,
+            repositories: Vec<crate::SourceRepository>,
         }
         ImportMarkdown {
             parent: Option<PageId>,
@@ -386,10 +386,10 @@ mutations! {
             place: Place<crate::SourceId>,
         }
         ChangeRepository {
-            repository: crate::Repository,
+            repository: crate::SourceRepository,
         }
         FollowRepositoryRename {
-            repository: crate::Repository,
+            repository: crate::SourceRepository,
         }
         AddSourceTab {
             after: Option<crate::SourceTabId>,

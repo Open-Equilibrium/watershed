@@ -19,8 +19,8 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -205,7 +205,7 @@ void main() {
     final local = FakeSession(id: 'thread-2')
       ..files['README.md'] = '# Notes\n'
       ..editorList = const ['vscode']
-      ..fileShellValue = const BridgeFileShell(
+      ..fileShellValue = const FileShell(
         folder: '/work/other',
         reveal: 'finder',
         remoteTargets: [],
@@ -609,7 +609,7 @@ void main() {
       () async {},
     );
     final session = FakeSession()
-      ..assets['Rental.pdf'] = BridgeFileAsset(
+      ..assets['Rental.pdf'] = FileAsset(
         mimeType: 'application/pdf',
         bytes: .fromList('%PDF-1.4'.codeUnits),
       );
@@ -858,7 +858,7 @@ void main() {
       Uint8List? bytes,
     ]) async {
       final session = FakeSession()
-        ..assets[path] = BridgeFileAsset(
+        ..assets[path] = FileAsset(
           mimeType: 'application/octet-stream',
           bytes: bytes ?? utf8.encode('tone'),
         );

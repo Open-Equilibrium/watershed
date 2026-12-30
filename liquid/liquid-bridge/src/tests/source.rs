@@ -1,6 +1,8 @@
+use liquid_core::ChartKind;
+
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::typed;
-use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
+use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::section::BridgeSectionEditKind;
 use crate::api::source::{
@@ -105,7 +107,7 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
     let chart = space.make(mutation!(AddChartBlock, page = page));
     let chart = chart.block.unwrap();
     let setup = BridgeChartSetup {
-        kind: BridgeChartKind::Line,
+        kind: ChartKind::Line,
         table: None,
         page: None,
         block: None,
@@ -129,7 +131,8 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
     let points: Vec<_> = points.map(|point| (&*point.label, point.value)).collect();
     assert_eq!(points, [("2026-10-24", 3200.0), ("2026-11-01", -84.2)]);
     let users = space.source_users(file.clone()).unwrap();
-    assert_eq!((&users[0].page, &users[0].block), (page, &chart));
+    let user = (users[0].page.as_str(), users[0].block.as_str());
+    assert_eq!(user, (page.as_str(), chart.as_str()));
 
     let found = space.folder.0.join("files/moved.csv");
     std::fs::rename(&csv, &found).unwrap();

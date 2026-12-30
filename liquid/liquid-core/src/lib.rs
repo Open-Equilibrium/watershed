@@ -193,9 +193,9 @@ mod workspace;
 mod workspace_commit;
 pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
-pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
+pub use agent_link::{ChosenPairing, HeldLink, LinkedAgentHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
-pub use template_automation::Missing;
+pub use template_automation::MissingPart;
 pub use template_preview::{PreviewTable, TemplatePreview};
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
@@ -276,7 +276,7 @@ pub use drawing::{
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
-pub use fill::{Fill, Filled, MAX_LIKE, Unsure};
+pub use fill::{Fill, FillLimit, Filled, MAX_LIKE};
 pub use fill_queue::{Decided, Task, Work};
 pub use fill_run::{Asking, MAX_FAILURES, MAX_FILLED_AT_ONCE};
 pub use fill_trial::{MAX_TRIED, MIN_TRIED, Trial, TrialCount};
@@ -301,7 +301,7 @@ pub use joined_query::{JoinedRow, JoinedRows};
 pub use local_model::{
     Answer, Ask, Example, LocalModel, ModelFailure, ModelInfo, ModelState, Progress, Question,
 };
-pub use loss::{FieldLoss, Loss, Lost};
+pub use loss::{FieldLoss, Loss, LostValue};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
     copy as markdown_of, images as markdown_images, parse as parse_markdown,
@@ -360,9 +360,10 @@ pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
-    Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,
+    Column, MAX_SOURCE_FILE, Shown, SourceFile, SourceFileEntry, SourceTable, list_source,
+    read_source,
 };
-pub use source_repository::Repository;
+pub use source_repository::SourceRepository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use start::{AssignedRow, Order, Start, StartFor, StartState};
 pub use step_condition::{AutomationStep, PlannedStep, TestPlan};
@@ -399,6 +400,16 @@ pub use workspace_markdown::{
     resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
+
+pub mod shared_types {
+    pub use crate::{
+        AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
+        ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
+        DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle,
+        LinkedAgentHost, LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow,
+        OutsideState, Pen, RowTurn, SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
+    };
+}
 
 #[cfg(test)]
 mod tests;

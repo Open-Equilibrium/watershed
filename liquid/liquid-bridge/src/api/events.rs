@@ -3,7 +3,8 @@ use flutter_rust_bridge::frb;
 use crate::api::attachments::BridgeAttachment;
 use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::thread::{BridgeSnapshot, BridgeTurn};
-use crate::api::timeline::{BridgeChatEvent, BridgeMediaSize, BridgeThreadActivity, BridgeToolUse};
+use crate::api::timeline::{BridgeChatEvent, BridgeThreadActivity, BridgeToolUse};
+use meta_harness_core::{FileChange, ItemKind, McpSignIn, MediaSize, TokenUsage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeEventKind {
@@ -34,7 +35,7 @@ pub struct BridgeEvent {
     pub place: Option<i64>,
     pub item: Option<BridgeItem>,
     pub text: Option<String>,
-    pub usage: Option<BridgeUsage>,
+    pub usage: Option<TokenUsage>,
     pub request: Option<BridgeRequest>,
     pub request_id: Option<String>,
     pub activity: Option<BridgeThreadActivity>,
@@ -43,27 +44,11 @@ pub struct BridgeEvent {
     pub snapshot: Option<BridgeSnapshot>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeItemKind {
-    UserMessage,
-    AssistantMessage,
-    Reasoning,
-    CommandExecution,
-    FileChange,
-    DynamicToolCall,
-    Error,
-    TaskList,
-    ProposedPlan,
-    ApprovalRequest,
-    SystemNotice,
-    Event,
-}
-
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeItem {
     pub id: i64,
-    pub kind: BridgeItemKind,
+    pub kind: ItemKind,
     pub tool: Option<String>,
     pub target: Option<String>,
     pub ended: bool,
@@ -77,7 +62,7 @@ pub struct BridgeItem {
     pub used: Option<BridgeToolUse>,
     pub event: Option<BridgeChatEvent>,
     pub files: Vec<BridgeAttachment>,
-    pub sizes: Vec<BridgeMediaSize>,
+    pub sizes: Vec<MediaSize>,
     #[frb(default = false)]
     pub fresh_session: bool,
     pub steps: Vec<BridgeTaskStep>,
@@ -87,14 +72,7 @@ pub struct BridgeItem {
     pub sent: Option<String>,
     pub steer: Option<BridgeSteer>,
     pub warning: bool,
-    pub mcp_sign_in: Option<BridgeMcpSignIn>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMcpSignIn {
-    pub server: String,
-    pub requested: bool,
-    pub at_ms: Option<i64>,
+    pub mcp_sign_in: Option<McpSignIn>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,15 +113,6 @@ pub enum BridgeStepStatus {
     Pending,
     Running,
     Completed,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct BridgeUsage {
-    pub input: i64,
-    pub output: i64,
-    pub cache_read: i64,
-    pub cache_write: i64,
-    pub reasoning: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,14 +171,6 @@ pub struct BridgeQuestion {
     pub custom: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChangeStatus {
-    Added,
-    Modified,
-    Deleted,
-    Renamed,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeDiffSection {
     pub repository_path: Option<String>,
@@ -223,7 +184,7 @@ pub struct BridgeFileChange {
     pub path: String,
     pub previous_path: Option<String>,
     pub shown: String,
-    pub status: BridgeChangeStatus,
+    pub status: FileChange,
     pub added: i64,
     pub removed: i64,
 }

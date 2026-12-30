@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/hosts.dart';
 import '../rust/api/routine_requests.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'follow.dart';
 import 'workspace_state.dart';
 
@@ -33,7 +34,7 @@ class AgentWork(final WorkspaceState _state) {
     ]);
   }
 
-  Future<void> watchApps(List<BridgeAppEntry> apps) {
+  Future<void> watchApps(List<AppEntry> apps) {
     final wanted = {for (final app in apps) app.id};
     for (final gone
         in _appWatch.keys.where((id) => !wanted.contains(id)).toList()) {
@@ -103,7 +104,7 @@ class AgentWork(final WorkspaceState _state) {
     }
   }
 
-  Future<void> _readDraft(BridgeAppEntry app) async {
+  Future<void> _readDraft(AppEntry app) async {
     final BridgeApp? drafted;
     try {
       drafted = await _state.agentDraft(app);

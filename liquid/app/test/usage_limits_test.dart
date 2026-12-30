@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/usage_limits.dart';
 import 'package:liquid/src/agent/usage_quotas.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
@@ -10,14 +9,14 @@ import 'usage_kit.dart';
 final _now = DateTime.utc(2026, 12, 8, 12).millisecondsSinceEpoch;
 const _hour = 3600000;
 
-BridgeUsageWindow window(
+UsageWindow window(
   String id, {
   String kind = 'session',
   double used = 0,
   int? resetsIn,
   int? minutes,
   String? label,
-}) => BridgeUsageWindow(
+}) => UsageWindow(
   id: id,
   kind: kind,
   usedPercent: used,

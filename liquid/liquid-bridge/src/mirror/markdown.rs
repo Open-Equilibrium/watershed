@@ -1,16 +1,13 @@
-use liquid_core::{Export, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine, TextMark};
+use liquid_core::{Export, LeftOut, MarkdownItem, MarkdownLine, TextMark};
 
 use super::{Mirror, mirrors};
-use crate::api::markdown::{
-    BridgeExport, BridgeLeftOut, BridgeMarkdownFile, BridgePasted, BridgePastedKind,
-};
+use crate::api::markdown::{BridgeExport, BridgeLeftOut, BridgePasted, BridgePastedKind};
 use crate::api::section::{BridgeMark, BridgeParagraph, BridgeRun};
 use crate::api::workspace::BridgeTextStyle;
 use crate::given::each;
 
 mirrors! {
     (export: Export) -> BridgeExport { files, left_out }
-    (file: MarkdownFile) -> BridgeMarkdownFile { path, text }
     (left: LeftOut) -> BridgeLeftOut { kind, name }
     (line: MarkdownLine) -> BridgeParagraph { id: String::new(), style, indent, runs }
     (run: (String, Vec<TextMark>)) -> BridgeRun { text: run.0, marks: run.1.mirror() }

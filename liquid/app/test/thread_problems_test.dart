@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -12,18 +11,18 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgeProviderStatus _status(BridgeProviderProblem? problem) =>
-    BridgeProviderStatus(
-      instance: choiceOf('claude-opus-5-5').instance,
-      driver: 'claudeAgent',
-      name: 'Claude',
-      enabled: true,
-      status: problem == null ? .ready : .error,
-      headline: '',
-      problem: problem,
-    );
+ProviderStatus _status(ProviderProblem? problem) => ProviderStatus(
+  removable: false,
+  instance: choiceOf('claude-opus-5-5').instance,
+  driver: 'claudeAgent',
+  name: 'Claude',
+  enabled: true,
+  status: problem == null ? .ready : .error,
+  headline: '',
+  problem: problem,
+);
 
-const _signedOut = BridgeProviderProblem(
+const _signedOut = ProviderProblem(
   title: 'Claude is unauthenticated',
   message: 'Sign in via the CLI to authenticate again.',
   warning: false,
@@ -32,7 +31,7 @@ const _signedOut = BridgeProviderProblem(
 BridgeThreadActivity _failed(String source, {String? detail}) =>
     BridgeThreadActivity(
       background: const [],
-      failure: BridgeThreadFailure(
+      failure: ThreadFailure(
         message: 'The model is overloaded.',
         detail: detail,
         source: source,
@@ -109,7 +108,7 @@ void main() {
 
     chat.host.providerStatusList = [
       _status(
-        const BridgeProviderProblem(
+        const ProviderProblem(
           title: 'Claude provider status',
           message: 'Claude provider is unavailable.',
           warning: false,

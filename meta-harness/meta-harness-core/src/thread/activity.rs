@@ -9,6 +9,7 @@ use super::setup::WorktreeSetup;
 use super::tool_use::unwrapped;
 use crate::event::ItemId;
 use crate::git::trimmed;
+use crate::shown::ShownName;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -40,8 +41,8 @@ pub enum BackgroundKind {
 pub struct BackgroundTask {
     pub id: String,
     pub kind: BackgroundKind,
-    pub label: Option<String>,
-    pub progress: Option<String>,
+    pub label: Option<ShownName>,
+    pub progress: Option<ShownName>,
     pub thread: Option<String>,
     pub awaited: bool,
     pub needs_you: bool,
@@ -376,13 +377,13 @@ fn awaited(kind: BackgroundKind) -> bool {
     matches!(kind, BackgroundKind::Subagent | BackgroundKind::Task)
 }
 
-fn shown(kind: BackgroundKind, label: &str) -> Option<String> {
+fn shown(kind: BackgroundKind, label: &str) -> Option<ShownName> {
     let label = match kind {
         BackgroundKind::Subagent => super::timeline_event::subagent_title(label),
         BackgroundKind::Command | BackgroundKind::Monitor => unwrapped(label).to_owned(),
         BackgroundKind::Task => label.to_owned(),
     };
-    (!label.trim().is_empty()).then_some(label)
+    (!label.trim().is_empty()).then(|| label.into())
 }
 
 fn watched_pull_requests(thread: &Value) -> Vec<BackgroundTask> {
@@ -400,7 +401,7 @@ fn watched_pull_requests(thread: &Value) -> Vec<BackgroundTask> {
                 link["number"]
             ),
             kind: BackgroundKind::Monitor,
-            label: Some(format!("Watching pull request #{}", link["number"])),
+            label: Some(format!("Watching pull request #{}", link["number"]).into()),
             progress: None,
             thread: None,
             awaited: link["watch"]["checksPending"] != false

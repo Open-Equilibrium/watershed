@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
 
@@ -650,7 +651,7 @@ void main() {
     final bench = await agentsBench(tester);
     final said = <String>[];
     bench.agents.announce = said.add;
-    Future<void> goes(BridgeThreadState state, int updatedMs) async {
+    Future<void> goes(ThreadState state, int updatedMs) async {
       bench.host.threadList = [
         threadOf(
           'earlier',
@@ -766,7 +767,7 @@ void main() {
       workers[row],
       'Ticket $row',
     );
-    Future<void> goes(BridgeThreadState state) async {
+    Future<void> goes(ThreadState state) async {
       bench.host.threadList = [
         threadOf('sent', state: state, running: state == .working),
         threadOf('old', state: .completed),

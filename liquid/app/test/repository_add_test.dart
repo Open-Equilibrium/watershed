@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/github.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -15,7 +14,7 @@ import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const siteProject = BridgeHostProject(
+const siteProject = HostProject(
   root: '/work/site',
   title: 'site',
   remoteUrl: 'https://github.com/acme/site.git',

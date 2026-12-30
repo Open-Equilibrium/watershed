@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/system_open.dart';
 
@@ -41,7 +41,7 @@ void main() {
             .systemNotice,
             ended: true,
             warning: !requested,
-            mcpSignIn: BridgeMcpSignIn(
+            mcpSignIn: McpSignIn(
               server: 'linear',
               requested: requested,
               atMs: 1000,

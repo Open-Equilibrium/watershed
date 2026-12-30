@@ -169,7 +169,7 @@ pub(crate) fn apply(blocks: &mut Blocks, change: Change) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
+pub enum ChangeDirection {
     Add,
     Replace,
     Remove,
@@ -177,7 +177,7 @@ pub enum Direction {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Difference {
-    pub direction: Direction,
+    pub direction: ChangeDirection,
     pub change: Change,
 }
 
@@ -206,8 +206,8 @@ fn diff_map<T: Clone + PartialEq>(
     for (name, value) in from {
         let direction = match to.get(name) {
             Some(existing) if existing == value => continue,
-            Some(_) => Direction::Replace,
-            None => Direction::Add,
+            Some(_) => ChangeDirection::Replace,
+            None => ChangeDirection::Add,
         };
         differences.push(Difference {
             direction,
@@ -216,7 +216,7 @@ fn diff_map<T: Clone + PartialEq>(
     }
     for name in to.keys().filter(|name| !from.contains_key(*name)) {
         differences.push(Difference {
-            direction: Direction::Remove,
+            direction: ChangeDirection::Remove,
             change: change(name.clone(), None),
         });
     }

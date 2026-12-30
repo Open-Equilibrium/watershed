@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../format.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import 'fill_bar.dart';
@@ -22,7 +22,7 @@ class const MachineLoadSection({
 }
 
 class _MachineLoadSectionState() extends State<MachineLoadSection> {
-  BridgeHostResources? _load;
+  HostResources? _load;
   Timer? _timer;
   bool _reading = false;
   bool _failing = false;

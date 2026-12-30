@@ -1,4 +1,4 @@
-use liquid_core::{CapabilityExport, ExportedSet, MAX_TOOLS, ToolChoice};
+use liquid_core::{CapabilityExport, ExportedSet, FolderKind, MAX_TOOLS, ToolChoice};
 
 use super::space::{Space, all_of};
 use super::t3::{Home, assert_refused, new_session, scripted, start, stop, until};
@@ -6,9 +6,7 @@ use crate::api::agents::BridgeAgent;
 use crate::api::capabilities::{
     BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
 };
-use crate::api::capability_sets::{
-    BridgeFolderKind, BridgeSetLeft, BridgeToolChoice, BridgeToolMode,
-};
+use crate::api::capability_sets::{BridgeSetLeft, BridgeToolChoice, BridgeToolMode};
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeNewSession, BridgePermissions,
 };
@@ -593,12 +591,12 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
             .capabilities_move_to_folder(item.clone(), kind, Some(folder.clone()))
             .unwrap();
     };
-    let skills = folder(BridgeFolderKind::Skill).unwrap();
-    let mail = folder(BridgeFolderKind::McpServer).unwrap();
-    let tools = folder(BridgeFolderKind::Cli).unwrap();
-    move_to(&skill, BridgeFolderKind::Skill, &skills);
-    move_to(&server, BridgeFolderKind::McpServer, &mail);
-    move_to(&cli, BridgeFolderKind::Cli, &tools);
+    let skills = folder(FolderKind::Skill).unwrap();
+    let mail = folder(FolderKind::McpServer).unwrap();
+    let tools = folder(FolderKind::Cli).unwrap();
+    move_to(&skill, FolderKind::Skill, &skills);
+    move_to(&server, FolderKind::McpServer, &mail);
+    move_to(&cli, FolderKind::Cli, &tools);
     space
         .capabilities_rename_folder(skills.clone(), "Reviews".into())
         .unwrap();
@@ -628,7 +626,7 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
     );
     assert_eq!(tree.clis[0].command, "gh pr");
     assert_eq!(tree.clis[0].folder.as_ref(), Some(&tools));
-    let named = |folder: &String| tree.folders.iter().find(|held| held.id == *folder);
+    let named = |folder: &String| tree.folders.iter().find(|held| held.id.as_str() == folder);
     assert_eq!(named(&skills).unwrap().name, "Reviews");
 
     space.capabilities_delete_folder(tools).unwrap();

@@ -7,7 +7,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -22,13 +22,13 @@ import 'usage_quotas.dart';
 const _headlineWidth = 176.0;
 const _segmentHeight = 32.0;
 
-String paceTip(BridgePace pace) => switch (pace) {
+String paceTip(Pace pace) => switch (pace) {
   .ahead => 'Ahead of pace: spending faster than the window elapses',
   .on_ => 'On pace with the window',
   .under => 'Under pace: headroom left for the rest of the window',
 };
 
-IconData paceIcon(BridgePace pace) => switch (pace) {
+IconData paceIcon(Pace pace) => switch (pace) {
   .ahead => LucideIcons.trendingUp,
   .on_ => LucideIcons.gauge,
   .under => LucideIcons.trendingDown,
@@ -621,7 +621,7 @@ class _SegmentPainter({
 
 class const _SegmentDetails({
   required final LimitAccount account,
-  required final BridgeUsageWindow window,
+  required final UsageWindow window,
   required final int restores,
   required final int now,
   required final CreditHold? hold,

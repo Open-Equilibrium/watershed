@@ -1,30 +1,21 @@
 use meta_harness_core::{
-    AddedRoutine, Agent, AgentChange, AgentChangeKind, ArrivedRoutine, Attachment, AttachmentKind,
-    Change, ContentMatch, ContentSearch, Delivery, Difference, Direction, Elsewhere, FileContents,
-    HandoffOption, HostProject, HostSettings, HostSettingsPatch, Listing, Mention, MissingRoutines,
-    ModelFallback, Permissions, ProjectChoice, ProjectFile, ProjectSettings, ProjectSettingsPatch,
-    ProviderLimits, Retention, Schedule, ScheduleKind, ScheduledTask, ScheduledTasks, Secret,
-    SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace, UnfinishedMove,
-    UsageAccessRequest, UsageLimits, UsageSource, UsageSummary, WebhookRequest, WebhookSettings,
-    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
+    AddedRoutine, Agent, AgentChange, ArrivedRoutine, Attachment, Change, Difference, Elsewhere,
+    HostSettings, HostSettingsPatch, Mention, ModelFallback, Permissions, ProjectFile,
+    ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduledTask,
+    ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, TaskSetup, TaskWorkspace,
+    UsageSource, UsageSummary, WebhookRequest, WorkflowChoice, WorkflowDefinitions, WorkflowFile,
+    WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, from_mirror, mirrors, same_kinds};
 use crate::api::agents::{
-    BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind,
-    BridgeArrivedRoutine, BridgeElsewhere, BridgeMention,
+    BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeArrivedRoutine, BridgeElsewhere,
+    BridgeMention,
 };
-use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
-use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
-use crate::api::files::{
-    BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
-};
-use crate::api::handoff::{
-    BridgeConfigChange, BridgeConfigKind, BridgeDirection, BridgeHandoffOption, BridgeHostProject,
-    BridgeProjectChoice, BridgeUnfinishedMove,
-};
+use crate::api::attachments::BridgeAttachment;
+use crate::api::details::BridgeSchedule;
+use crate::api::handoff::{BridgeConfigChange, BridgeConfigKind};
 use crate::api::host_settings::{
     BridgeHostSettings, BridgeHostSettingsPatch, BridgeRetention, BridgeSnoozeKind,
     BridgeSnoozePreset,
@@ -33,14 +24,11 @@ use crate::api::project_settings::{
     BridgeProjectFile, BridgeProjectSettings, BridgeProjectSettingsPatch,
 };
 use crate::api::scheduled_tasks::{
-    BridgeMissingRoutines, BridgeScheduledTask, BridgeScheduledTasks, BridgeTaskSetup,
-    BridgeTaskWorkspace, BridgeWebhookHeader, BridgeWebhookRequest, BridgeWebhookSettings,
-    BridgeWebhookSignature,
+    BridgeScheduledTask, BridgeScheduledTasks, BridgeTaskSetup, BridgeTaskWorkspace,
+    BridgeWebhookHeader, BridgeWebhookRequest,
 };
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
-use crate::api::usage::{
-    BridgeProviderLimits, BridgeUsageAccessRequest, BridgeUsageSource, BridgeUsageSummary,
-};
+use crate::api::usage::{BridgeProviderLimits, BridgeUsageSource, BridgeUsageSummary};
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
     BridgeWorkflowInbox, BridgeWorkflowQuestion,
@@ -50,24 +38,13 @@ use crate::given::each;
 
 same_kinds! {
     BridgePermissions = Permissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
-    BridgeAgentChangeKind = AgentChangeKind {
-        Name, Instructions, RoutineAdded, RoutineRemoved, RoutineChanged,
-    }
-    BridgeAttachmentKind = AttachmentKind { Image, File }
-    BridgeDirection = Direction { Add, Replace, Remove }
-    BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
-    BridgeDelivery = Delivery { Queue, SteerOrStart }
 }
 
 from_mirror! {
-    BridgeAttachmentKind => AttachmentKind,
     BridgeAttachment => Attachment,
     Attachment => BridgeAttachment,
     HostSettings => BridgeHostSettings,
     BridgeHostSettingsPatch => HostSettingsPatch,
-    Listing => BridgeFileListing,
-    FileContents => BridgeFileContents,
-    ContentSearch => BridgeContentSearch,
 }
 
 mirrors! {
@@ -107,11 +84,6 @@ mirrors! {
         created_ms,
     }
     (list: ScheduledTasks) -> BridgeScheduledTasks { tasks, may_miss }
-    (missing: MissingRoutines) -> BridgeMissingRoutines {
-        agent,
-        title: missing.title.name(),
-        unfinished,
-    }
     (task: ScheduledTask) -> BridgeScheduledTask {
         automation: convert::automation(task.automation),
         prompt: task.prompt.text(),
@@ -126,12 +98,6 @@ mirrors! {
         workspace,
         model: convert::model_choice(&setup.model),
         permissions,
-    }
-    (settings: WebhookSettings) -> BridgeWebhookSettings { signature, filters }
-    (signature: WebhookSignature) -> BridgeWebhookSignature {
-        header: signature.header.name(),
-        encoding,
-        prefix: signature.prefix.name(),
     }
     (request: WebhookRequest) -> BridgeWebhookRequest {
         delivery,
@@ -174,21 +140,6 @@ mirrors! {
     (attachment: BridgeAttachment) -> Attachment {
         kind, id, name, mime_type,
         size_bytes: u64::try_from(attachment.size_bytes).unwrap_or_default(),
-    }
-    (listing: Listing) -> BridgeFileListing { entries, truncated }
-    (file: FileContents) -> BridgeFileContents { path, text, truncated, read_only }
-    (search: ContentSearch) -> BridgeContentSearch { matches, truncated, regex_error }
-    (found: ContentMatch) -> BridgeContentMatch { path, line, text, spans }
-    (span: Span) -> BridgeTextSpan { start, end }
-    (project: HostProject) -> BridgeHostProject { root, title, remote_url }
-    (choice: ProjectChoice) -> BridgeProjectChoice { id, title, workspace_root }
-    (option: HandoffOption) -> BridgeHandoffOption {
-        environment_id, label, project_id, reason, project_selection_required, project_choices,
-    }
-    (moved: UnfinishedMove) -> BridgeUnfinishedMove {
-        thread, environment, label, arrived_as, limited, trying,
-        agent: moved.agent.name(),
-        reason: moved.reason.text(),
     }
     (settings: ProjectSettings) -> BridgeProjectSettings {
         actions: settings.scripts, auto_pull, file,
@@ -248,9 +199,6 @@ mirrors! {
         read_at_ms, buckets, sources, pricing_source: summary.pricing_source.name(), priced_at_ms,
         prices_stale, chatgpt_sharing, access_requests, access_problem: summary.access_problem.text(),
     }
-    (request: UsageAccessRequest) -> BridgeUsageAccessRequest {
-        instance, driver: request.driver.name(), name: request.name.name(),
-    }
     (source: UsageSource) -> BridgeUsageSource {
         host_id, provider: source.provider.name(), shown_path: source.home_path.clone().name(),
         home_path, volume_id, physical_source_id, status, malformed_records, distinct_sessions,
@@ -299,12 +247,6 @@ impl Mirror<BridgeTaskWorkspace> for TaskWorkspace {
             from_origin,
             path,
         }
-    }
-}
-
-impl Mirror<BridgeUsageLimits> for UsageLimits {
-    fn mirror(self) -> BridgeUsageLimits {
-        convert::usage_limits(self)
     }
 }
 
@@ -372,7 +314,7 @@ impl Mirror<BridgeConfigChange> for &Difference {
         BridgeConfigChange {
             kind,
             name: name.clone(),
-            direction: self.direction.mirror(),
+            direction: self.direction,
         }
     }
 }
@@ -381,7 +323,7 @@ impl BridgeSchedule {
     pub(crate) fn to_core(&self) -> Result<Schedule, String> {
         let every = self.every_ms.map(u64::try_from).transpose();
         Ok(Schedule {
-            kind: self.kind.mirror(),
+            kind: self.kind,
             every_ms: every.map_err(|_| "A routine's numbers are never negative.")?,
             time_of_day: self.time_of_day.clone(),
             weekdays: each(&self.weekdays, |day| {

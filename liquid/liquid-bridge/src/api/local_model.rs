@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use liquid_core::{Changed, Decided, LocalModel, ModelFailure, ModelState, Trial, Work};
+use liquid_core::{
+    Changed, Decided, LocalModel, Misfit, ModelFailure, ModelState, OpenRow, Trial, Work,
+};
 
 use super::automation::{BridgeFill, BridgeRan};
 use super::database::BridgeFieldCell;
@@ -73,14 +75,6 @@ pub struct BridgeWaiting {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeOpenRow {
-    pub automation: String,
-    pub table: String,
-    pub row: String,
-    pub needs: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRowsWaiting {
     pub computer: String,
     pub rows: i64,
@@ -111,14 +105,7 @@ pub struct BridgeHeldRow {
     pub readable: bool,
     pub cells: Vec<BridgeFieldCell>,
     #[frb(default = "const []")]
-    pub left_out: Vec<BridgeMisfit>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMisfit {
-    pub field: String,
-    pub name: String,
-    pub text: String,
+    pub left_out: Vec<Misfit>,
 }
 
 pub(crate) fn built_in_model() -> Option<Arc<dyn LocalModel>> {
@@ -215,7 +202,7 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.asks()).map(Mirror::mirror)
     }
 
-    pub fn open_rows(&self) -> Result<Vec<BridgeOpenRow>, String> {
+    pub fn open_rows(&self) -> Result<Vec<OpenRow>, String> {
         self.ask(|workspace| workspace.open_rows())
             .map(Mirror::mirror)
     }

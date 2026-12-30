@@ -1,6 +1,6 @@
 use super::*;
 use liquid_core::{CellInput, Step};
-use liquid_core::{MemoryStore, Missing, Store, TemplateEntry};
+use liquid_core::{MemoryStore, MissingPart, Store, TemplateEntry};
 
 impl Board {
     fn shipped(&mut self, title: &str) -> TemplateEntry {
@@ -162,7 +162,7 @@ fn a_crm_and_a_content_calendar_come_from_liquid_as_data() {
     let (tables, views, missing) = of("Content calendar");
     assert_eq!(tables, named(&[("Posts", "Campaigns"), ("Campaigns", "")]));
     assert_eq!(views[..3], ["Calendar", "Board", "Table"]);
-    assert_eq!(missing[0], [Missing::Project, Missing::Access]);
+    assert_eq!(missing[0], [MissingPart::Project, MissingPart::Access]);
 }
 
 #[test]

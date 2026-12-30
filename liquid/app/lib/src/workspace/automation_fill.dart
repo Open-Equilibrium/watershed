@@ -136,7 +136,7 @@ extension _FillEditing on _AutomationEditorState {
       List<String>? into,
       String? instruction,
       int? like,
-      BridgeUnsure? unsure,
+      FillLimit? unsure,
     }) => _editStep(index)((now) {
       final fill = now!.fill!;
       return fillStep(
@@ -267,7 +267,7 @@ extension _FillEditing on _AutomationEditorState {
   Widget _unsure(
     int index,
     BridgeFill fill,
-    ValueChanged<BridgeUnsure> onChanged,
+    ValueChanged<FillLimit> onChanged,
   ) {
     final counts = _table == null ? null : _trial.countsOf(_table!, fill);
     if (counts == null) {
@@ -367,8 +367,8 @@ extension _FillEditing on _AutomationEditorState {
 class const _TrialCounts({
   required final List<({int filled, int wrong})> counts,
   required final int of,
-  required final BridgeUnsure unsure,
-  required final ValueChanged<BridgeUnsure> onChanged,
+  required final FillLimit unsure,
+  required final ValueChanged<FillLimit> onChanged,
 }) extends StatelessWidget {
   static const _number = 76.0;
 
@@ -394,7 +394,7 @@ class const _TrialCounts({
       constraints: const BoxConstraints(maxWidth: 560),
       padding: const .all(WsMetrics.space4),
       decoration: roundedBox(ws.subtle, border: ws.border),
-      child: RadioGroup<BridgeUnsure>(
+      child: RadioGroup<FillLimit>(
         groupValue: unsure,
         onChanged: (chosen) => onChanged(chosen!),
         child: Column(
@@ -408,7 +408,7 @@ class const _TrialCounts({
                   child: row(
                     Row(
                       children: [
-                        Radio<BridgeUnsure>(value: choice),
+                        Radio<FillLimit>(value: choice),
                         Flexible(child: Text(label)),
                       ],
                     ),

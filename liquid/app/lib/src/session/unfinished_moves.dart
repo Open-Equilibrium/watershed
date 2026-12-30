@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/handoff.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'backend.dart';
 import 'reads.dart';
 
-typedef UnfinishedMove = ({
+typedef HostUnfinishedMove = ({
   String? address,
   HostBackend host,
-  BridgeUnfinishedMove move,
+  UnfinishedMove move,
   bool arrived,
 });
 
@@ -15,14 +15,14 @@ typedef _Host = ({HostBackend backend, String environment, OwedRead read});
 
 class UnfinishedMoves() extends ChangeNotifier {
   final _hosts = <String?, _Host>{};
-  final _moves = <String?, List<BridgeUnfinishedMove>>{};
+  final _moves = <String?, List<UnfinishedMove>>{};
 
-  UnfinishedMove? of(({String? environment, String thread}) key) {
+  HostUnfinishedMove? of(({String? environment, String thread}) key) {
     final (:environment, :thread) = key;
-    UnfinishedMove? came;
+    HostUnfinishedMove? came;
     for (final MapEntry(key: address, value: host) in _hosts.entries) {
-      for (final move in _moves[address] ?? const <BridgeUnfinishedMove>[]) {
-        UnfinishedMove told({required bool arrived}) => (
+      for (final move in _moves[address] ?? const <UnfinishedMove>[]) {
+        HostUnfinishedMove told({required bool arrived}) => (
           address: address,
           host: host.backend,
           move: move,
@@ -42,7 +42,7 @@ class UnfinishedMoves() extends ChangeNotifier {
   Future<void> put(String? address, HostBackend host, String environment) {
     remove(address);
     final read = OwedRead(() async {
-      final List<BridgeUnfinishedMove> moves;
+      final List<UnfinishedMove> moves;
       try {
         moves = await host.unfinishedMoves();
       } on Object catch (_) {
@@ -62,7 +62,7 @@ class UnfinishedMoves() extends ChangeNotifier {
     _show(address, const []);
   }
 
-  void _show(String? address, List<BridgeUnfinishedMove> moves) {
+  void _show(String? address, List<UnfinishedMove> moves) {
     if (listEquals(_moves[address] ?? const [], moves)) return;
     _moves[address] = moves;
     notifyListeners();

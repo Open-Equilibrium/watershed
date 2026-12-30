@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 import 'attachments.dart';
 import 'events.dart';
 import 'handoff.dart';
@@ -13,27 +14,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'thread_tools.dart';
 import 'timeline.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
-
-class BridgeContext {
-  final int? tokens;
-  final int window;
-  final int? compactsAt;
-
-  const BridgeContext({this.tokens, required this.window, this.compactsAt});
-
-  @override
-  int get hashCode => tokens.hashCode ^ window.hashCode ^ compactsAt.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeContext &&
-          runtimeType == other.runtimeType &&
-          tokens == other.tokens &&
-          window == other.window &&
-          compactsAt == other.compactsAt;
-}
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeEarlierItems {
   final List<BridgeTranscriptItem> transcript;
@@ -110,8 +91,6 @@ class BridgeQueuedMessage {
 }
 
 enum BridgeQueuedSource { user, routine, agent, host, completion }
-
-enum BridgeRevertible { no, chat, sharedFolder, files }
 
 class BridgeSnapshot {
   final int sequence;
@@ -233,7 +212,7 @@ class BridgeTranscriptItem {
 
 class BridgeTurn {
   final int number;
-  final BridgeTurnStatus status;
+  final TurnStatus status;
   final String prompt;
   final int? startedMs;
   final int? endedMs;
@@ -241,7 +220,7 @@ class BridgeTurn {
   final int added;
   final int removed;
   final bool checkpoint;
-  final BridgeRevertible? revertible;
+  final Revertible? revertible;
   final bool repositoriesChanged;
   final bool retryable;
   final BridgeQueuedMessage? queued;
@@ -297,5 +276,3 @@ class BridgeTurn {
           retryable == other.retryable &&
           queued == other.queued;
 }
-
-enum BridgeTurnStatus { queued, running, completed, aborted }

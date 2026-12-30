@@ -1,7 +1,7 @@
 use super::space::{Space, links_to, mutation, number, query};
-use crate::api::database::BridgeFieldKind;
 use crate::api::moving::{BridgeMoveHow, BridgeSince};
 use crate::api::workspace::BridgeMutation;
+use liquid_core::FieldKind;
 
 struct Desk {
     space: Space,
@@ -14,8 +14,8 @@ struct Desk {
 fn desk(name: &str) -> Desk {
     let space = Space::new(name);
     let (tickets, requests) = (space.table("Tickets"), space.table("Requests"));
-    let points = space.field(&tickets, "Points", BridgeFieldKind::Number);
-    let weight = space.field(&requests, "points", BridgeFieldKind::Number);
+    let points = space.field(&tickets, "Points", FieldKind::Number);
+    let weight = space.field(&requests, "points", FieldKind::Number);
     let row = space.row(&tickets);
     space.fill(&tickets, &row, &points, number(5.0));
     Desk {

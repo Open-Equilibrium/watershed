@@ -2,14 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 BridgeChatEvent _event(
-  BridgeChatEventKind kind, {
-  BridgeChatEventState state = .completed,
+  ChatEventKind kind, {
+  ChatEventState state = .completed,
   String? title,
   String? note,
   String? thread,
@@ -37,7 +38,7 @@ void main() {
 
   testWidgets('a subagent row follows its state, and a finished turn folds '
       'the done ones but keeps a failed one and a fork', (tester) async {
-    BridgeItem agent(int id, String title, BridgeChatEventState state) => item(
+    BridgeItem agent(int id, String title, ChatEventState state) => item(
       id,
       .event,
       event: _event(.subagent, title: title, state: state),
@@ -74,7 +75,7 @@ void main() {
       ],
       turns: [runningTurn(1)],
     );
-    const running = BridgeChatEventState.running;
+    const running = ChatEventState.running;
     await show(_event(.subagent, state: running));
     expectOne(find.text('Waiting on a subagent'));
     await show(_event(.compaction, state: running));

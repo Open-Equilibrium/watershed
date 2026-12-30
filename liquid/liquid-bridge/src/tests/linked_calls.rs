@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use liquid_app_runtime::Confinement;
 use liquid_channel::{Failure, Response};
-use liquid_core::{AppRuntime, HeldLink};
+use liquid_core::{AppRuntime, FieldKind, HeldLink};
 use meta_harness_core::DeviceCall;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
@@ -18,7 +18,6 @@ use super::space::{Space, mutation, query};
 use super::t3::until;
 use super::workspace::Folder;
 use crate::api::automation::{BridgeAssign, BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::database::BridgeFieldKind;
 use crate::api::hosts::{BridgeHostAccess, Reported};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::session::RUNTIME;
@@ -233,7 +232,7 @@ impl Desk {
         let space = Space::filled(folder, workspace);
         let table = space.table("Tickets");
         let made = IDS.map(|id| {
-            let button = space.field(&table, id, BridgeFieldKind::Button);
+            let button = space.field(&table, id, FieldKind::Button);
             let assign = BridgeAssign {
                 host: id.into(),
                 ..new_thread(&space)

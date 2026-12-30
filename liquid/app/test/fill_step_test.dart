@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/local_model.dart';
 import 'package:liquid/src/workspace/model_offer.dart';
 
@@ -87,14 +88,14 @@ void main() {
     expect(_kept(kit).on_, false);
     expect(_names(kit, _fill(kit)!.fill), ['category']);
     expect(_names(kit, _fill(kit)!.read), ['name']);
-    expect(_fill(kit)!.unsure, BridgeUnsure.below60);
+    expect(_fill(kit)!.unsure, FillLimit.below60);
 
     await choose(tester, 'add fill 1', 'Paid');
     expect(_names(kit, _fill(kit)!.fill), ['category', 'paid']);
     await choose(tester, 'add read 1', 'Amount');
     expect(_names(kit, _fill(kit)!.read), ['name', 'amount']);
     await choose(tester, 'unsure 1', 'Leave open below 90 %');
-    expect(_fill(kit)!.unsure, BridgeUnsure.below90);
+    expect(_fill(kit)!.unsure, FillLimit.below90);
     await choose(tester, 'like 1', 'no rows');
     expect(_fill(kit)!.like, 0);
 
@@ -194,7 +195,7 @@ void main() {
       findsOneWidget,
     );
     await tap(tester, find.text('Leave open below 90 %'));
-    expect(_fill(kit)!.unsure, BridgeUnsure.below90);
+    expect(_fill(kit)!.unsure, FillLimit.below90);
     expect(find.text('10 of 10'), findsNWidgets(2));
   });
 

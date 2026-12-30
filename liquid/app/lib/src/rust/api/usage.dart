@@ -5,11 +5,10 @@
 
 import '../frb_generated.dart';
 import '../third_party/meta_harness_core.dart';
-import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 List<BridgeUsageProvider> providersWithUsage() =>
     RustLib.instance.api.crateApiUsageProvidersWithUsage();
@@ -53,7 +52,7 @@ class BridgeNamedWindow {
 
 class BridgeProviderLimits {
   final String provider;
-  final BridgeUsageLimits limits;
+  final UsageLimits limits;
   final LimitsAccount? account;
   final LimitSource? source;
 
@@ -77,30 +76,6 @@ class BridgeProviderLimits {
           limits == other.limits &&
           account == other.account &&
           source == other.source;
-}
-
-class BridgeUsageAccessRequest {
-  final String instance;
-  final String driver;
-  final String? name;
-
-  const BridgeUsageAccessRequest({
-    required this.instance,
-    required this.driver,
-    this.name,
-  });
-
-  @override
-  int get hashCode => instance.hashCode ^ driver.hashCode ^ name.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeUsageAccessRequest &&
-          runtimeType == other.runtimeType &&
-          instance == other.instance &&
-          driver == other.driver &&
-          name == other.name;
 }
 
 class BridgeUsageProvider {
@@ -194,7 +169,7 @@ class BridgeUsageSummary {
   final int? pricedAtMs;
   final bool pricesStale;
   final bool chatgptSharing;
-  final List<BridgeUsageAccessRequest> accessRequests;
+  final List<UsageAccessRequest> accessRequests;
   final String? accessProblem;
 
   const BridgeUsageSummary({

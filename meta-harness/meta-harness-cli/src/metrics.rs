@@ -66,7 +66,7 @@ fn unread(usage: &UsageSummary) -> Vec<String> {
         Some(format!("{}: {message}", source.provider))
     });
     let access = usage.access_requests.iter().map(|asked| {
-        let name = asked.name.as_ref().unwrap_or(&asked.instance);
+        let name = asked.name.as_deref().unwrap_or(&asked.instance);
         format!("{name}: Liquid asks whether its usage may be read")
     });
     let problem = usage.access_problem.iter().cloned();
@@ -205,7 +205,7 @@ mod tests {
             provider: "Codex".to_owned(),
             limits: UsageLimits {
                 windows: vec![UsageWindow {
-                    label: "Weekly".to_owned(),
+                    label: "Weekly".into(),
                     used_percent: 60.0,
                     remaining_percent: 40,
                     resets_at_ms: Some(60_000),

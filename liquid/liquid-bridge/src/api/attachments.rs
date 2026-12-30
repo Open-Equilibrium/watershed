@@ -1,12 +1,7 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeAttachmentKind {
-    Image,
-    File,
-}
-
+use meta_harness_core::AttachmentKind;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAttachment {
-    pub kind: BridgeAttachmentKind,
+    pub kind: AttachmentKind,
     pub id: String,
     pub name: String,
     pub shown: String,

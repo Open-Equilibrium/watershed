@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'dialog_field.dart';
 import 'secret_box.dart';
 
-class WebhookSignatureDraft(final BridgeWebhookSignature? _saved)
+class WebhookSignatureDraft(final WebhookSignature? _saved)
     extends ChangeNotifier {
   late var _on = _saved != null;
   late var _encoding = _saved?.encoding ?? 'hex';
@@ -18,7 +19,7 @@ class WebhookSignatureDraft(final BridgeWebhookSignature? _saved)
   late final _prefix = TextEditingController(text: _saved?.prefix ?? 'sha256=');
   final _secret = SecretInput();
 
-  BridgeWebhookSignature get _check => BridgeWebhookSignature(
+  WebhookSignature get _check => WebhookSignature(
     header: _header.text.trim(),
     encoding: _encoding,
     prefix: _prefix.text,

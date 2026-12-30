@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/thread.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -109,7 +109,7 @@ class const WorkingRow({
   super.key,
   final int? startedMs,
   final String? awaiting,
-  final BridgeRunPhase? phase,
+  final RunPhase? phase,
   final int? agents,
   final bool open = true,
   final VoidCallback? onToggle,

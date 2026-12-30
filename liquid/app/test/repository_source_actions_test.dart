@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -92,7 +91,7 @@ void main() {
         ..environment = 'env-build'
         ..hostName = 'Build box'
         ..gitProjectList = const [
-          BridgeHostProject(
+          HostProject(
             root: '/work/brand',
             title: 'brand',
             remoteUrl: 'git@github.com:studio-north/brand.git',

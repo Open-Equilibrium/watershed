@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
@@ -13,7 +14,7 @@ import 'focus_kit.dart';
 BridgeField _field(
   String id,
   String name,
-  BridgeFieldKind kind, {
+  FieldKind kind, {
   bool several = false,
 }) => BridgeField(
   id: id,

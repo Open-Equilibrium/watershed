@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import '../rust/api/files.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../system_open.dart';
@@ -62,7 +62,7 @@ String _encodedPath(String path) =>
 
 String remoteEditorUrl(
   String editor,
-  BridgeRemoteOpenTarget target,
+  RemoteOpenTarget target,
   String path, {
   required bool file,
 }) {
@@ -85,7 +85,7 @@ String remoteEditorUrl(
       '${file ? ':1:1' : '?windowId=_blank'}';
 }
 
-typedef _Route = ({BridgeRemoteOpenTarget target, String folder, String place});
+typedef _Route = ({RemoteOpenTarget target, String folder, String place});
 
 Future<EditorLinks?> threadEditors(SessionState state) async {
   final session = state.thread.session;

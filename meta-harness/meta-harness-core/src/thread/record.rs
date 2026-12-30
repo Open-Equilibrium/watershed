@@ -8,7 +8,7 @@ use super::tool_use::{tool_use, unwrapped};
 use super::{Revertible, Turn, TurnFile, TurnStatus};
 use crate::event::{
     Attached, ItemDetail, ItemKind, ItemStatus, McpSignIn, MediaSize, RequestId, StepStatus,
-    TaskStep, TurnId, Usage,
+    TaskStep, TokenUsage, TurnId,
 };
 use crate::git::count;
 use crate::t3::{Projection, millis, prompt_of};
@@ -290,7 +290,7 @@ pub(super) fn text_of(item: &Value) -> Cow<'_, str> {
         } else {
             "for the agent to use it"
         };
-        return Cow::Owned(format!("Sign in to {} {why}.", sign_in.server));
+        return Cow::Owned(format!("Sign in to {} {why}.", &*sign_in.server));
     }
     let text = ["text", "markdown", "output", "aggregatedOutput", "message"]
         .iter()
@@ -310,7 +310,7 @@ pub(super) fn mcp_sign_in(item: &Value) -> Option<McpSignIn> {
         return None;
     }
     Some(McpSignIn {
-        server: sign_in["server"].as_str()?.to_owned(),
+        server: sign_in["server"].as_str()?.into(),
         requested: sign_in["requested"] == true,
         at_ms: millis(&item["updatedAt"]),
     })
@@ -627,14 +627,14 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
     })
 }
 
-pub(crate) fn usage_of(turn: &Value) -> Option<Usage> {
+pub(crate) fn usage_of(turn: &Value) -> Option<TokenUsage> {
     let u = &turn["turnTokenUsage"];
     if u["usageStatus"] != "complete" {
         return None;
     }
     let cache_read = u["cachedInputTokens"].as_u64().unwrap_or_default();
     let cache_write = u["cacheCreationTokens"].as_u64().unwrap_or_default();
-    Some(Usage {
+    Some(TokenUsage {
         input: u["inputTokens"]
             .as_u64()?
             .saturating_sub(cache_read + cache_write),

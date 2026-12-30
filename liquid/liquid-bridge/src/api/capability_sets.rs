@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    CapabilityExport, CapabilityKind, CapabilityName, CapabilityRef, CliId, FolderItem, Mutation,
-    SentCapabilities, SetId,
+    CapabilityExport, CapabilityKind, CapabilityName, CapabilityRef, CliId, FolderItem, FolderKind,
+    Mutation, SentCapabilities, SetId,
 };
 
 use super::capabilities::{BridgeBlock, BridgeSent, BridgeSentBlock};
@@ -45,20 +45,6 @@ pub struct BridgeCliEntry {
     pub description: String,
     pub folder: Option<String>,
     pub edited: Option<BridgeCapabilityEdit>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeFolderKind {
-    Skill,
-    McpServer,
-    Cli,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeCapabilityFolder {
-    pub id: String,
-    pub kind: BridgeFolderKind,
-    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,7 +231,7 @@ impl LiquidWorkspace {
 
     pub fn capabilities_new_folder(
         &self,
-        kind: BridgeFolderKind,
+        kind: FolderKind,
         name: String,
     ) -> Result<String, String> {
         created(self.done(Mutation::NewFolder {
@@ -267,13 +253,13 @@ impl LiquidWorkspace {
     pub fn capabilities_move_to_folder(
         &self,
         item: String,
-        kind: BridgeFolderKind,
+        kind: FolderKind,
         folder: Option<String>,
     ) -> Result<(), String> {
         let item = match kind {
-            BridgeFolderKind::Skill => FolderItem::Skill(given(&item, "skill")?),
-            BridgeFolderKind::McpServer => FolderItem::Server(given(&item, "MCP server")?),
-            BridgeFolderKind::Cli => FolderItem::Cli(given(&item, "CLI")?),
+            FolderKind::Skill => FolderItem::Skill(given(&item, "skill")?),
+            FolderKind::McpServer => FolderItem::Server(given(&item, "MCP server")?),
+            FolderKind::Cli => FolderItem::Cli(given(&item, "CLI")?),
         };
         let folder = given(&folder, "folder")?;
         self.ensure(Mutation::MoveToFolder { item, folder })

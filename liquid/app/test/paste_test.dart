@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
@@ -151,8 +151,8 @@ void main() {
     ]);
     final table = kit.views[1].block;
     expect(kit.core.database(table).fields.map((it) => (it.name, it.kind)), [
-      ('Name', BridgeFieldKind.text),
-      ('Amount', BridgeFieldKind.number),
+      ('Name', FieldKind.text),
+      ('Amount', FieldKind.number),
     ]);
     expect(kit.core.rowsOf(table), hasLength(2));
 

@@ -51,7 +51,7 @@ async fn a_threads_files_and_terminals_are_those_of_its_checkout() {
     assert_eq!(found.text, "edited in Liquid");
     assert_eq!(
         found.spans,
-        [meta_harness_core::Span { start: 10, end: 16 }]
+        [meta_harness_core::MatchSpan { start: 10, end: 16 }]
     );
     let shell = thread.file_shell().await.unwrap();
     assert!(

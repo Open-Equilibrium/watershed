@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/drawing.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';

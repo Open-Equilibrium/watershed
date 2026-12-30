@@ -2,8 +2,9 @@ use liquid_core::{RoutineRequest, RoutineTimes};
 
 use super::Mirror;
 use super::visible::Visible;
-use crate::api::details::{BridgeSchedule, BridgeScheduleKind};
+use crate::api::details::BridgeSchedule;
 use crate::api::routine_requests::BridgeRoutineRequest;
+use meta_harness_core::ScheduleKind;
 
 impl Mirror<BridgeSchedule> for RoutineTimes {
     fn mirror(self) -> BridgeSchedule {
@@ -17,16 +18,16 @@ impl Mirror<BridgeSchedule> for RoutineTimes {
         match self {
             Self::Every { minutes } => BridgeSchedule {
                 every_ms: Some(i64::from(minutes) * 60_000),
-                ..of(BridgeScheduleKind::Interval)
+                ..of(ScheduleKind::Interval)
             },
             Self::Daily { at, weekdays } => BridgeSchedule {
                 time_of_day: Some(at),
                 weekdays: weekdays.mirror(),
-                ..of(BridgeScheduleKind::FixedTime)
+                ..of(ScheduleKind::FixedTime)
             },
             Self::Once { at } => BridgeSchedule {
                 run_at: Some(at),
-                ..of(BridgeScheduleKind::Once)
+                ..of(ScheduleKind::Once)
             },
         }
     }

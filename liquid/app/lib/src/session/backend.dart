@@ -13,10 +13,8 @@ import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/file_database.dart';
-import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
-import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/host_notices.dart';
 import '../rust/api/hosts.dart';
@@ -29,10 +27,10 @@ import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
-import '../rust/api/tool_approvals.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../rust/third_party/meta_harness_core/thread_placement.dart';
 import 'live.dart';
 import 'project_handles.dart';
 
@@ -104,13 +102,11 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String id,
   ) => workspace.leaveRequestedRoutine(host: _host, id: id);
 
-  Future<List<handoff.BridgeHandoffOption>> handoffOptions(
-    String root,
-    String id,
-  ) => _projects.use(
-    root,
-    (project) async => (await project.open(id: id)).handoffOptions(),
-  );
+  Future<List<HandoffOption>> handoffOptions(String root, String id) =>
+      _projects.use(
+        root,
+        (project) async => (await project.open(id: id)).handoffOptions(),
+      );
 
   Future<handoff.BridgeHandoff> handoffStart(
     String root,
@@ -146,20 +142,16 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     (project) async => (await project.open(id: id)).handoffCancel(),
   );
 
-  Future<List<handoff.BridgeUnfinishedMove>> unfinishedMoves() =>
-      _host.unfinishedMoves();
+  Future<List<UnfinishedMove>> unfinishedMoves() => _host.unfinishedMoves();
 
   Future<void> finishMove(String thread) => _host.finishMove(thread: thread);
 
-  Future<List<handoff.BridgeHostProject>> hostProjects() =>
-      _host.hostProjects();
-  Future<List<handoff.BridgeHostProject>> gitProjects() => _host.gitProjects();
-  Future<handoff.BridgeHostProject> addProject(String root) =>
+  Future<List<HostProject>> hostProjects() => _host.hostProjects();
+  Future<List<HostProject>> gitProjects() => _host.gitProjects();
+  Future<HostProject> addProject(String root) =>
       _host.addHostProject(root: root);
-  Future<handoff.BridgeHostProject> cloneProject(
-    String remoteUrl,
-    String path,
-  ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
+  Future<HostProject> cloneProject(String remoteUrl, String path) =>
+      _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
   @override
   Future<BridgeGitHubStatus> githubStatus() => _host.githubStatus();
   Future<GitHubRepositoryLookup> lookupGithubRepository(String repository) =>
@@ -312,7 +304,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String title,
     String prompt,
     BridgeSchedule schedule,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
     id: id,
@@ -369,7 +361,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   Future<void> setScheduledTaskDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _host.setScheduledTaskDelivery(
     id: task.id,
     createdAt: task.createdAt,
@@ -452,13 +444,12 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   Future<ForceStop> forceStop(String thread) => _host.forceStop(thread: thread);
 
-  Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
+  Future<List<ToolApproval>> toolApprovals() => _host.toolApprovals();
 
-  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
+  Future<void> revokeToolApprovals(List<ToolApproval> approvals) =>
       _host.revokeToolApprovals(approvals: approvals);
 
-  Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
-      _host.githubAccounts();
+  Future<List<GitHubAccountHost>> githubAccounts() => _host.githubAccounts();
 
   Future<void> setGithubHost(String host, {required bool enabled}) =>
       _host.setGithubHost(host: host, enabled: enabled);
@@ -468,7 +459,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   Future<void> setGithubAccountOverride(
     String host,
-    BridgeAccountRuleKind kind,
+    AccountRuleKind kind,
     String name,
     String? account,
   ) => _host.setGithubAccountOverride(
@@ -529,7 +520,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   }
 
   Future<BridgeAttachment> uploadAttachment(
-    BridgeAttachmentKind kind,
+    AttachmentKind kind,
     String name,
     String mimeType,
     Uint8List bytes,
@@ -631,7 +622,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String root,
     String id,
     BridgeThreadUndo action,
-    BridgeThreadPlacement before,
+    Placement before,
   ) => _projects.use(
     root,
     (project) => project.undoThread(id: id, action: action, before: before),
@@ -651,8 +642,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     within: _live,
   );
   Future<List<BridgeProvider>> providers() => _host.providers();
-  Future<List<BridgeProviderStatus>> providerStatuses() =>
-      _host.providerStatuses();
+  Future<List<ProviderStatus>> providerStatuses() => _host.providerStatuses();
   Future<void> refreshProvider(String instance) =>
       _host.refreshProvider(instance: instance);
   UsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
@@ -859,7 +849,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     address: address,
   );
   Future<BridgeStatistics> statistics() => _session.statistics();
-  Future<BridgeContext?> context() => _session.context();
+  Future<ContextWindow?> context() => _session.context();
   Future<BridgeModelChoice?> model() => _session.model();
   Future<BridgePermissions?> permissions() => _session.permissions();
   Future<void> setModel(BridgeModelChoice model) =>
@@ -886,11 +876,10 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.setBranch(branch: branch, worktree: worktree);
   Future<String> exportRecord({required String host, required String day}) =>
       _session.exportRecord(host: host, day: day);
-  Future<List<BridgeRepository>> repositories() => _session.repositories();
-  Future<List<BridgeProjectScript>> projectScripts() =>
-      _session.projectScripts();
-  Future<List<BridgeLocalServer>> servers() => _session.serversSubscribe();
-  Stream<List<BridgeLocalServer>> serverChanges() => _sessionStream(
+  Future<List<Repository>> repositories() => _session.repositories();
+  Future<List<ProjectScript>> projectScripts() => _session.projectScripts();
+  Future<List<LocalServer>> servers() => _session.serversSubscribe();
+  Stream<List<LocalServer>> serverChanges() => _sessionStream(
     (session) => session.serversEvents(),
     (session) => session.serversStop(),
   );
@@ -973,7 +962,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   );
   Future<void> setAutomationDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _session.setAutomationDelivery(
     id: task.id,
     createdAt: task.createdAt,
@@ -982,8 +971,8 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> runAutomationNow(BridgeAutomation task) =>
       _session.runAutomationNow(id: task.id, createdAt: task.createdAt);
   Future<void> visit() => _session.visit();
-  Future<BridgeLineage> lineage() => _session.lineageSubscribe();
-  Stream<BridgeLineage> lineageChanges() => _sessionStream(
+  Future<Lineage> lineage() => _session.lineageSubscribe();
+  Stream<Lineage> lineageChanges() => _sessionStream(
     (session) => session.lineageEvents(),
     (session) => session.lineageStop(),
   );
@@ -991,12 +980,12 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> disconnect() => _session.disconnect();
   Future<void> restartSession() => _session.restartSession();
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
-  Future<BridgeUsageLimits?> usageLimits() => _session.usageLimits();
+  Future<UsageLimits?> usageLimits() => _session.usageLimits();
   Future<List<BridgeProviderLimits>> sourceLimits() => _session.sourceLimits();
   Future<List<String>> editors() => _session.editors();
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
-  Future<BridgeHostResources> hostResources() => _session.hostResources();
+  Future<HostResources> hostResources() => _session.hostResources();
 
   Future<List<String>> terminals() => _session.terminals();
 
@@ -1067,20 +1056,18 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> terminalClose(String terminal) =>
       _session.terminalClose(terminal: terminal);
 
-  Future<BridgeFileListing> listFiles(String? directory) =>
+  Future<FileListing> listFiles(String? directory) =>
       _session.filesList(directory: directory);
-  Future<BridgeFileContents?> readFile(String path) =>
-      _session.filesRead(path: path);
-  Future<BridgeFileAsset> readAsset(String path) =>
-      _session.filesAsset(path: path);
+  Future<FileContents?> readFile(String path) => _session.filesRead(path: path);
+  Future<FileAsset> readAsset(String path) => _session.filesAsset(path: path);
   Future<FileDatabase> openDatabase(String path) =>
       _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents, {String? expected}) =>
       _session.filesWrite(path: path, contents: contents, expected: expected);
-  Future<BridgeFileShell> fileShell() => _session.fileShell();
+  Future<FileShell> fileShell() => _session.fileShell();
   Future<void> openPath(String path, String editor, {required bool reveal}) =>
       _session.openPath(path: path, editor: editor, reveal: reveal);
-  Future<BridgeContentSearch> searchContents(
+  Future<ContentSearch> searchContents(
     String query, {
     required bool caseSensitive,
     required bool wholeWord,
@@ -1095,12 +1082,11 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<String> saveFile(String path) => _session.filesSave(path: path);
   Future<String> htmlRenderPage(String attachment, String title) =>
       _session.htmlRenderPage(attachment: attachment, title: title);
-  Future<BridgeFileAsset> attachmentMedia(BridgeAttachment file) => _session
+  Future<FileAsset> attachmentMedia(BridgeAttachment file) => _session
       .attachmentMedia(id: file.id, name: file.name, mimeType: file.mimeType);
   Future<String> saveAttachment(BridgeAttachment file) => _session
       .attachmentSave(id: file.id, name: file.name, mimeType: file.mimeType);
-  Future<BridgeFileAsset> fileMedia(String path) =>
-      _session.fileMedia(path: path);
+  Future<FileAsset> fileMedia(String path) => _session.fileMedia(path: path);
   Future<String> saveMedia(String path) => _session.fileMediaSave(path: path);
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>
       _session.recoverFromLimit(resume: resume, snooze: snooze);

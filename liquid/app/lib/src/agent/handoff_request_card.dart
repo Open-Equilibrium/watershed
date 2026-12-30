@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import 'handoff_dialog.dart';
@@ -13,7 +14,7 @@ class const HandoffRequestCard({
   super.key,
   required final SessionState state,
   required final BridgeChatEvent event,
-  required final BridgeHandoffRequest request,
+  required final HandoffRequest request,
 }) extends StatefulWidget {
   @override
   State<HandoffRequestCard> createState() => _HandoffRequestCardState();

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../menu.dart';
 import '../rust/api/database.dart';
-import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'section/section_editor.dart' show codeShortcut, shortcuts;
@@ -124,7 +124,7 @@ const drawCommand = SlashCommand(
 
 List<SlashCommand> slashCommandsFor(
   String query, {
-  List<BridgeTemplateEntry> templates = const [],
+  List<TemplateEntry> templates = const [],
   bool blank = false,
 }) {
   final typed = query.toLowerCase();

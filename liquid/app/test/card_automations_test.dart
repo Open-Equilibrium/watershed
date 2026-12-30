@@ -3,12 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/card_automations.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
 
 BridgeSchedule scheduleOf(
-  BridgeScheduleKind kind, {
+  ScheduleKind kind, {
   String? timeOfDay,
   int? everyMs,
   String? runAt,
@@ -30,7 +31,7 @@ BridgeAutomation taskOf({
   BridgeRunStatus lastRun = .never,
   int? nextRunMs,
   BridgeSchedule? schedule,
-  BridgeDelivery? delivery,
+  Delivery? delivery,
 }) => BridgeAutomation(
   id: id,
   createdAt: '$id was made',

@@ -4,6 +4,7 @@ import 'package:liquid/src/agent/composer.dart';
 import 'package:liquid/src/agent/handoff_dialog.dart';
 import 'package:liquid/src/agent/handoff_notice.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/handoff_model.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/unfinished_moves.dart';
@@ -21,7 +22,7 @@ const _departed = BridgeHandoff(
   threadId: 'thread-9',
 );
 
-BridgeUnfinishedMove _left({
+UnfinishedMove _left({
   String thread = 'thread-1',
   String environment = 'env-studio',
   String arrivedAs = 'thread-9',
@@ -30,7 +31,7 @@ BridgeUnfinishedMove _left({
   bool trying = false,
   String label = 'Studio',
   String reason = 'Studio did not answer.',
-}) => BridgeUnfinishedMove(
+}) => UnfinishedMove(
   thread: thread,
   environment: environment,
   label: label,
@@ -41,13 +42,13 @@ BridgeUnfinishedMove _left({
   trying: trying,
 );
 
-BridgeHandoffOption option(
+HandoffOption option(
   String environment,
   String label, {
   String? reason,
   bool needsProject = false,
-  List<BridgeProjectChoice> choices = const [],
-}) => BridgeHandoffOption(
+  List<HandoffProject> choices = const [],
+}) => HandoffOption(
   environmentId: environment,
   label: label,
   projectId: null,
@@ -69,7 +70,7 @@ void main() {
             reason: 'Several projects there have this repository; pick one.',
             needsProject: true,
             choices: const [
-              BridgeProjectChoice(
+              HandoffProject(
                 id: 'project-acme',
                 title: 'Acme',
                 workspaceRoot: '/work/acme',

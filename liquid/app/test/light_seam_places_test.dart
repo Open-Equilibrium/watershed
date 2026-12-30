@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/theme/light_seam.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -65,7 +66,7 @@ void _markTitleAndAgent(TicketKit kit) {
   kit.core.answers['review_marks'] = BridgeReviewMarks(
     created: null,
     marks: [
-      for (final kind in [BridgeFieldKind.text, BridgeFieldKind.agent])
+      for (final kind in [FieldKind.text, FieldKind.agent])
         BridgeReviewMark(
           kind: .cell,
           action: pending.action,

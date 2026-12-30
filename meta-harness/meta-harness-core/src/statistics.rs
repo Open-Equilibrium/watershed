@@ -4,12 +4,12 @@ use serde_json::Value;
 
 use crate::t3::{Projection, millis, prompt_of};
 use crate::thread::{describe, duration, failed, usage_of};
-use crate::{Context, ItemDetail, Usage};
+use crate::{ContextWindow, ItemDetail, TokenUsage};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModelUsage {
     pub model: String,
-    pub usage: Usage,
+    pub usage: TokenUsage,
     pub responses: u32,
 }
 
@@ -190,7 +190,7 @@ fn sort_models(models: &mut [ModelUsage]) {
     models.sort_by_key(|m| std::cmp::Reverse(total(m)));
 }
 
-pub(crate) fn context(projection: &Projection) -> Option<Context> {
+pub(crate) fn context(projection: &Projection) -> Option<ContextWindow> {
     let turns = projection
         .provider_turns
         .iter()
@@ -202,16 +202,16 @@ pub(crate) fn context(projection: &Projection) -> Option<Context> {
     reported(turns).or_else(|| reported(threads))
 }
 
-fn reported<'a>(usages: impl DoubleEndedIterator<Item = &'a Value>) -> Option<Context> {
+fn reported<'a>(usages: impl DoubleEndedIterator<Item = &'a Value>) -> Option<ContextWindow> {
     let usage = usages.rev().find(|usage| usage["maxTokens"].is_u64())?;
-    Some(Context {
+    Some(ContextWindow {
         tokens: usage["usedTokens"].as_u64(),
         window: usage["maxTokens"].as_u64()?,
         compacts_at: usage["autoCompactThreshold"].as_u64(),
     })
 }
 
-fn add(models: &mut Vec<ModelUsage>, model: &str, usage: Usage) {
+fn add(models: &mut Vec<ModelUsage>, model: &str, usage: TokenUsage) {
     let entry = match models.iter().position(|m| m.model == model) {
         Some(index) => &mut models[index],
         None => {

@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'session.dart';
 
 // These functions are ignored because they are not marked as `pub`: `agent_start_in`, `bridge_permissions`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAddedRoutine {
   final String id;
@@ -107,7 +107,7 @@ class BridgeAgentChange {
   final int id;
   final String thread;
   final int? turn;
-  final BridgeAgentChangeKind kind;
+  final AgentChangeKind kind;
   final String? before;
   final String? after;
   final BridgeAutomation? routine;
@@ -172,14 +172,6 @@ class BridgeAgentChange {
           shownIn == other.shownIn &&
           applies == other.applies &&
           createdMs == other.createdMs;
-}
-
-enum BridgeAgentChangeKind {
-  name,
-  instructions,
-  routineAdded,
-  routineRemoved,
-  routineChanged,
 }
 
 class BridgeArrivedRoutine {

@@ -79,10 +79,8 @@ extension _TableBlockData on _TableBlockState {
     );
   }
 
-  Future<BridgeApplied> _addFieldWrite(String text, BridgeFieldKind kind) =>
-      _table.write(
-        _table.change(.addField, text: text, fieldKind: kind, last: true),
-      );
+  Future<BridgeApplied> _addFieldWrite(String text, FieldKind kind) => _table
+      .write(_table.change(.addField, text: text, fieldKind: kind, last: true));
 
   Future<void> _setCell(
     BridgeRow row,

@@ -7,7 +7,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../found_text.dart';
 import '../menu.dart' show touchTarget;
-import '../rust/api/automation.dart' show BridgeAssignedRow;
+import '../rust/third_party/liquid_core.dart' show AssignedRow;
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -289,15 +289,14 @@ class const ThreadRow({
   required final WorkspaceState workspace,
   required final String? host,
   required final String thread,
-  required final Widget Function(BuildContext context, BridgeAssignedRow row)
-  builder,
+  required final Widget Function(BuildContext context, AssignedRow row) builder,
 }) extends StatefulWidget {
   @override
   State<ThreadRow> createState() => _ThreadRowState();
 }
 
 class _ThreadRowState() extends State<ThreadRow> {
-  BridgeAssignedRow? _row;
+  AssignedRow? _row;
 
   @override
   void initState() {
@@ -328,7 +327,7 @@ class _ThreadRowState() extends State<ThreadRow> {
   Future<void> _read() async {
     final (host, thread) = (widget.host, widget.thread);
     if (host == null) return;
-    BridgeAssignedRow? row;
+    AssignedRow? row;
     try {
       row = await widget.workspace.workspace.rowOfThread(
         host: host,
@@ -346,7 +345,7 @@ class _ThreadRowState() extends State<ThreadRow> {
   };
 }
 
-Iterable<(String, String)> _places(BridgeAssignedRow row) => [
+Iterable<(String, String)> _places(AssignedRow row) => [
   (row.table, row.row),
   for (final other in row.others) (other.table, other.row),
 ];

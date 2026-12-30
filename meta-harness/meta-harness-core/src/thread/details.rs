@@ -3,15 +3,16 @@ use serde_json::{Value, json};
 use super::Thread;
 use crate::host::usage::{ProviderLimits, host_limits};
 use crate::host::{limit_sources, scheduled_tasks};
+use crate::shown::{ShownName, ShownText};
 use crate::store::now_ms;
 use crate::t3::{Client, Watch, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct LocalServer {
-    pub host: String,
+    pub host: ShownName,
     pub port: u16,
     pub url: String,
-    pub process: Option<String>,
+    pub process: Option<ShownName>,
     pub pid: Option<u32>,
     pub terminal: bool,
 }
@@ -137,7 +138,7 @@ pub struct UsageWindow {
     pub used_percent: f64,
     pub duration_mins: Option<u64>,
     pub window_end_ms: Option<u64>,
-    pub label: String,
+    pub label: ShownName,
     pub remaining_percent: i64,
     pub resets_at_ms: Option<u64>,
     pub pace: Option<Pace>,
@@ -146,7 +147,7 @@ pub struct UsageWindow {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq)]
 pub struct UsageLimits {
-    pub notice: Option<String>,
+    pub notice: Option<ShownText>,
     pub needs_access: bool,
     pub windows: Vec<UsageWindow>,
 }
@@ -159,10 +160,10 @@ pub(crate) fn local_servers(list: &Value, thread: &str) -> Vec<LocalServer> {
         .filter(|s| s["terminal"]["threadId"] == thread || s["agent"]["threadId"] == thread)
         .filter_map(|s| {
             Some(LocalServer {
-                host: s["host"].as_str()?.to_owned(),
+                host: s["host"].as_str()?.into(),
                 port: u16::try_from(s["port"].as_u64()?).ok()?,
                 url: s["url"].as_str()?.to_owned(),
-                process: s["processName"].as_str().map(str::to_owned),
+                process: s["processName"].as_str().map(ShownName::from),
                 pid: s["pid"].as_u64().and_then(|pid| u32::try_from(pid).ok()),
                 terminal: !s["terminal"].is_null(),
             })
@@ -268,9 +269,9 @@ pub(crate) fn limits_of(limits: &Value, now_ms: u64) -> UsageLimits {
     }
 }
 
-fn notice(limits: &Value) -> Option<String> {
+fn notice(limits: &Value) -> Option<ShownText> {
     if limits["needsUsageAccess"] == true {
-        return Some("Allow usage access to show this agent's limits.".to_owned());
+        return Some("Allow usage access to show this agent's limits.".into());
     }
     let unavailable = &limits["unavailable"];
     let message = unavailable["message"].as_str();
@@ -278,13 +279,13 @@ fn notice(limits: &Value) -> Option<String> {
         Some("unsupported") => Some(
             message
                 .unwrap_or("This account has no subscription limits.")
-                .to_owned(),
+                .into(),
         ),
-        Some("probeFailed") => Some(message.unwrap_or("Could not read limits.").to_owned()),
+        Some("probeFailed") => Some(message.unwrap_or("Could not read limits.").into()),
         _ => limits["windows"]
             .as_array()
             .is_none_or(Vec::is_empty)
-            .then(|| "No limits reported.".to_owned()),
+            .then(|| "No limits reported.".into()),
     }
 }
 
@@ -304,7 +305,7 @@ fn usage_window(window: &Value, now_ms: u64) -> Option<UsageWindow> {
         used_percent: used,
         duration_mins: window["windowDurationMins"].as_u64(),
         window_end_ms: resets_at,
-        label: window["label"].as_str()?.to_owned(),
+        label: window["label"].as_str()?.into(),
         remaining_percent: (100.0 - used).round() as i64,
         resets_at_ms: resets_at.filter(|at| *at > now_ms),
         pace: left.map(|left| pace(used - (1.0 - left) * 100.0)),

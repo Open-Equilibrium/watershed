@@ -294,9 +294,9 @@ pub(super) fn unfinished(shared: &Shared) -> Result<Vec<UnfinishedMove>, String>
             environment,
             label,
             arrived_as,
-            agent: agent.map(|agent| agent.title),
+            agent: agent.map(|agent| agent.title.into()),
             limited,
-            reason: left.reason,
+            reason: left.reason.into(),
             trying: left.state == State::Waits || retries,
         });
     }

@@ -8,7 +8,7 @@ import '../third_party/meta_harness_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `provider_setup_with`
 
 class BridgeNewProvider {
@@ -46,8 +46,6 @@ class BridgeNewProvider {
           shadowHome == other.shadowHome;
 }
 
-enum BridgePastedBack { code, address }
-
 class BridgeProviderSetup {
   final ProviderInstall? install;
   final BridgeProviderSignIn? signIn;
@@ -67,10 +65,10 @@ class BridgeProviderSetup {
 }
 
 class BridgeProviderSignIn {
-  final BridgeSignInPhase phase;
+  final SignInPhase phase;
   final String? flow;
   final String? message;
-  final List<BridgeSignInMethod> methods;
+  final List<SignInMethod> methods;
   final BridgeSignInStep? step;
 
   const BridgeProviderSignIn({
@@ -104,7 +102,7 @@ class BridgeProviderSignIn {
 class BridgeSignInCode {
   final String flow;
   final String step;
-  final BridgePastedBack asked;
+  final PastedBack asked;
   final String pasted;
 
   const BridgeSignInCode({
@@ -129,47 +127,13 @@ class BridgeSignInCode {
           pasted == other.pasted;
 }
 
-class BridgeSignInMethod {
-  final String id;
-  final String name;
-  final String? description;
-
-  const BridgeSignInMethod({
-    required this.id,
-    required this.name,
-    this.description,
-  });
-
-  @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ description.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSignInMethod &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          name == other.name &&
-          description == other.description;
-}
-
-enum BridgeSignInPhase {
-  idle,
-  starting,
-  waiting,
-  verifying,
-  succeeded,
-  failed,
-  cancelled,
-}
-
 class BridgeSignInStep {
   final BridgeSignInStepKind kind;
   final String? id;
   final String? url;
   final String? code;
   final bool consent;
-  final BridgePastedBack? paste;
+  final PastedBack? paste;
 
   const BridgeSignInStep({
     required this.kind,

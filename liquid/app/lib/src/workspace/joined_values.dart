@@ -5,7 +5,7 @@ const _valueHeight = 42.0;
 BridgeOption? _optionOf(
   JoinedData data,
   BridgeJoinedColumn column,
-  BridgeValueMember member,
+  ValueMember member,
 ) => data
     .nativeOf(member.table, column.field.id)
     ?.options
@@ -43,11 +43,7 @@ class const _ValuesList({
     );
   }
 
-  Widget _chip(
-    BuildContext context,
-    BridgeOption value,
-    BridgeValueMember member,
-  ) {
+  Widget _chip(BuildContext context, BridgeOption value, ValueMember member) {
     final ws = context.ws;
     final option = _optionOf(data, column, member);
     if (option == null) return const SizedBox.shrink();

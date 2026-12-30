@@ -37,7 +37,7 @@ class ThreadSession._(
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
-  final earlier = ValueNotifier(BridgeEarlierTurns.none);
+  final earlier = ValueNotifier(EarlierTurns.none);
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
   final secretRequest = ValueNotifier<BridgeRequest?>(null);
@@ -53,13 +53,13 @@ class ThreadSession._(
       unawaited(_statisticsRead.again());
     },
   );
-  final contextWindow = ValueNotifier<BridgeContext?>(null);
-  final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
-  final repositories = ValueNotifier<List<BridgeRepository>>(const []);
-  final projectScripts = ValueNotifier<List<BridgeProjectScript>>(const []);
+  final contextWindow = ValueNotifier<ContextWindow?>(null);
+  final servers = ValueNotifier<List<LocalServer>>(const []);
+  final repositories = ValueNotifier<List<Repository>>(const []);
+  final projectScripts = ValueNotifier<List<ProjectScript>>(const []);
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
-  final lineage = ValueNotifier<BridgeLineage?>(null);
-  final limits = ValueNotifier<BridgeUsageLimits?>(null);
+  final lineage = ValueNotifier<Lineage?>(null);
+  final limits = ValueNotifier<UsageLimits?>(null);
   final sourceLimits = ValueNotifier<List<BridgeProviderLimits>?>(null);
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());

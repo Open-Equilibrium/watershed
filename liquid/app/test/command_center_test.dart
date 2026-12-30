@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -56,7 +55,7 @@ Future<void> open(WidgetTester tester) async {
 void _actions() {
   Future<(SessionState, FakeAgentHost)> show(
     WidgetTester tester, {
-    List<BridgeHostProject> gitProjects = const [acmeGitProject],
+    List<HostProject> gitProjects = const [acmeGitProject],
     BridgeGitStatus? status,
   }) async {
     final kit = CoreKit();
@@ -83,7 +82,7 @@ void _actions() {
     const pages = ['Pull requests', 'Issues'];
     const checkout = ['Pull request of this thread', 'Checkout pull request…'];
     for (final (projects, repository, typed, listed, left) in [
-      (const <BridgeHostProject>[], true, '', 'Do', pages),
+      (const <HostProject>[], true, '', 'Do', pages),
       (const [acmeGitProject], false, 'pull request', null, checkout),
       (const [acmeGitProject], true, 'git', null, const ['Initialize Git']),
     ]) {

@@ -2,11 +2,10 @@ use std::fmt;
 
 use meta_harness_core::{
     LimitSource, LimitSourceKind, LimitsAccount, NAMED_WINDOWS, NewLimitSource, PROVIDERS,
-    ResetCreditUse, SavedLimitSource, Secret, UsageAnswer, UsageBucket, UsagePeriod, UsageRead,
-    current_period,
+    ResetCreditUse, SavedLimitSource, Secret, UsageAccessRequest, UsageAnswer, UsageBucket,
+    UsageLimits, UsagePeriod, UsageRead, current_period,
 };
 
-use crate::api::details::BridgeUsageLimits;
 use crate::api::session::{AgentHost, run};
 use crate::mirror::Mirror;
 
@@ -67,23 +66,8 @@ pub struct BridgeUsageSummary {
     pub priced_at_ms: Option<i64>,
     pub prices_stale: bool,
     pub chatgpt_sharing: bool,
-    pub access_requests: Vec<BridgeUsageAccessRequest>,
+    pub access_requests: Vec<UsageAccessRequest>,
     pub access_problem: Option<String>,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct BridgeUsageAccessRequest {
-    pub instance: String,
-    pub driver: String,
-    pub name: Option<String>,
-}
-
-impl fmt::Debug for BridgeUsageAccessRequest {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        out.debug_struct("BridgeUsageAccessRequest")
-            .field("driver", &self.driver)
-            .finish_non_exhaustive()
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +88,7 @@ pub struct BridgeUsageSource {
 #[derive(Clone, PartialEq)]
 pub struct BridgeProviderLimits {
     pub provider: String,
-    pub limits: BridgeUsageLimits,
+    pub limits: UsageLimits,
     pub account: Option<LimitsAccount>,
     pub source: Option<LimitSource>,
 }

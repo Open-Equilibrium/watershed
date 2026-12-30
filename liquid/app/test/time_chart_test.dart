@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/time_chart.dart';
 
 BridgeChart _chart(
@@ -12,7 +13,7 @@ BridgeChart _chart(
   setup: BridgeChartSetup(kind: .line, value: .count, overTime: overTime),
   points: [
     for (final MapEntry(:key, :value) in points.entries)
-      BridgeChartPoint(label: key, value: value),
+      ChartPoint(label: key, value: value),
   ],
   axis: axis,
   columns: const [],

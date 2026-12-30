@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -414,7 +414,7 @@ class const UsageLimitsBanner({
   Widget _window(
     BuildContext context,
     LimitAccount account,
-    BridgeUsageWindow window,
+    UsageWindow window,
     int now,
   ) {
     final ws = context.ws;

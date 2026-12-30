@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import 'usage_providers.dart';
@@ -34,7 +33,7 @@ class LimitAccount({
   required final Set<Redeem> redeems,
   required final String identity,
   required final String? workspace,
-  required final List<BridgeUsageWindow> windows,
+  required final List<UsageWindow> windows,
   required final int checkedAt,
   required final ResetCredits? credits,
   required final bool zeroSpendCap,
@@ -252,10 +251,9 @@ List<LimitAccount> collectLimitAccounts(
   ];
 }
 
-int? resetOf(BridgeUsageWindow window) =>
-    window.windowEndMs ?? window.resetsAtMs;
+int? resetOf(UsageWindow window) => window.windowEndMs ?? window.resetsAtMs;
 
-double? _elapsed(BridgeUsageWindow window, int now) {
+double? _elapsed(UsageWindow window, int now) {
   final at = resetOf(window);
   final minutes = window.durationMins;
   if (at == null || minutes == null || minutes <= 0) return null;
@@ -263,25 +261,24 @@ double? _elapsed(BridgeUsageWindow window, int now) {
   return ((length - (at - now)) / length).clamp(0.0, 1.0);
 }
 
-BridgePace _pace(double used, double elapsed) {
+Pace _pace(double used, double elapsed) {
   final gap = used - elapsed * 100;
   if (gap > 5) return .ahead;
   if (gap < -5) return .under;
   return .on_;
 }
 
-int? timeLeftPercent(BridgeUsageWindow window, int now) =>
+int? timeLeftPercent(UsageWindow window, int now) =>
     switch (_elapsed(window, now)) {
       final elapsed? => ((1 - elapsed) * 100).round(),
       null => null,
     };
 
-double _used(BridgeUsageWindow window) =>
-    window.usedPercent.clamp(0, 100).toDouble();
+double _used(UsageWindow window) => window.usedPercent.clamp(0, 100).toDouble();
 
-int remainingOf(BridgeUsageWindow window) => (100 - _used(window)).round();
+int remainingOf(UsageWindow window) => (100 - _used(window)).round();
 
-BridgePace? paceOfWindow(BridgeUsageWindow window, int now) =>
+Pace? paceOfWindow(UsageWindow window, int now) =>
     switch (_elapsed(window, now)) {
       final elapsed? => _pace(_used(window), elapsed),
       null => null,
@@ -289,7 +286,7 @@ BridgePace? paceOfWindow(BridgeUsageWindow window, int now) =>
 
 class PoolMember(
   final LimitAccount account,
-  final BridgeUsageWindow window,
+  final UsageWindow window,
   final double refill,
 );
 
@@ -303,7 +300,7 @@ class PoolWindow({
   required final List<(LimitAccount, PoolMember?)> columns,
   required final int usedPercent,
   required final int remainingPercent,
-  required final BridgePace? pace,
+  required final Pace? pace,
   required final List<PoolReset> resets,
 });
 
@@ -454,12 +451,12 @@ int? _capacity(LimitAccount account, String kind) => switch (account.plan) {
   null => null,
 };
 
-String _poolKey(String driver, BridgeUsageWindow window) =>
+String _poolKey(String driver, UsageWindow window) =>
     driver == 'codex' && window.id != 'individual'
     ? window.kind
     : '${window.kind}:${window.id}';
 
-PoolMember _member(LimitAccount account, BridgeUsageWindow reported, int now) {
+PoolMember _member(LimitAccount account, UsageWindow reported, int now) {
   final spent = reported.kind != 'session'
       ? null
       : account.windows
@@ -493,7 +490,7 @@ PoolMember _member(LimitAccount account, BridgeUsageWindow reported, int now) {
   }
   return PoolMember(
     account,
-    BridgeUsageWindow(
+    UsageWindow(
       id: reported.id,
       kind: reported.kind,
       usedPercent: 100,

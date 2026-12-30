@@ -1,11 +1,14 @@
+use liquid_core::{
+    ChartKind, Conversation, ConversationThread, DrawingStyle, LineSetup, LineStyle, Pen,
+};
+
 use super::space::{Space, mutation, query};
-use crate::api::calculation::{BridgeLineSetup, BridgeLineStyle, BridgeValueKind};
-use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
-use crate::api::conversation::{BridgeConversation, BridgeConversationThread};
+use crate::api::calculation::BridgeValueKind;
+use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::drawing::{
-    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle,
-    BridgeElement, BridgeElementChange, BridgeElementKind, BridgePen, BridgeShape,
+    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeElement,
+    BridgeElementChange, BridgeElementKind, BridgeShape,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeApplied, BridgeResourceKind};
@@ -22,7 +25,7 @@ fn element(kind: BridgeElementKind) -> BridgeElement {
         color: "data-1".into(),
         width: 1,
         doc_page: 0,
-        pen: BridgePen::Ball,
+        pen: Pen::Ball,
         points: Vec::new(),
         shape: BridgeShape::Rectangle,
         seed: 0,
@@ -86,7 +89,7 @@ fn a_whiteboard_s_elements_come_back_as_drawn_and_changed() {
     };
     let mut drawn = vec![
         BridgeElement {
-            pen: BridgePen::Brush,
+            pen: Pen::Brush,
             points: ink.iter().flat_map(|value| value.to_le_bytes()).collect(),
             ..element(BridgeElementKind::Stroke)
         },
@@ -124,7 +127,7 @@ fn a_whiteboard_s_elements_come_back_as_drawn_and_changed() {
     }
     drawn[5].media = Some(media(14));
     let read = board.read();
-    assert_eq!(read.style, BridgeDrawingStyle::HandDrawn);
+    assert_eq!(read.style, DrawingStyle::HandDrawn);
     assert_eq!(read.elements, drawn);
 
     let anchor = BridgeAnchor {
@@ -163,7 +166,7 @@ fn a_whiteboard_s_elements_come_back_as_drawn_and_changed() {
         ..Default::default()
     };
     board.edit(edit).unwrap();
-    let clean = BridgeDrawingStyle::Clean;
+    let clean = DrawingStyle::Clean;
     board.space.make(mutation!(
         SetDrawingStyle,
         page = &board.space.page,
@@ -197,12 +200,12 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
         let asked = query!(Calculation, page = page, block = &block);
         space.find(asked).lines
     };
-    let setup = |label: &str, formula: &str, style| BridgeLineSetup {
+    let setup = |label: &str, formula: &str, style| LineSetup {
         label: label.into(),
         formula: formula.into(),
         style,
     };
-    let plain = BridgeLineStyle::Plain;
+    let plain = LineStyle::Plain;
     let on = |write| crate::api::workspace::BridgeMutation {
         page: Some(page.clone()),
         block: Some(block.clone()),
@@ -212,7 +215,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
     let flights = setup("Flights", "420", plain);
     space.make(on(mutation!(SetLine, line = &first, line_setup = flights)));
     let half = format!("{{{page}.{block}.{first}}} / 2");
-    let total = setup("Per person", &half, BridgeLineStyle::Total);
+    let total = setup("Per person", &half, LineStyle::Total);
     let total = space.make(on(mutation!(AddLine, after = &first, line_setup = total)));
     let total = total.line.unwrap();
     let note = setup("Note", "\"to pay\"", plain);
@@ -237,7 +240,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
                 "Per person",
                 "210",
                 BridgeValueKind::Number,
-                BridgeLineStyle::Total
+                LineStyle::Total
             ),
             ("Note", "to pay", BridgeValueKind::Text, plain),
         ]
@@ -248,7 +251,7 @@ fn a_calculation_s_lines_come_back_computed_and_feed_a_chart() {
     let chart = space.make(mutation!(AddChartBlock, page = page));
     let chart = chart.block.unwrap();
     let drawn = BridgeChartSetup {
-        kind: BridgeChartKind::Pie,
+        kind: ChartKind::Pie,
         table: None,
         page: Some(page.clone()),
         block: Some(block.clone()),
@@ -385,13 +388,13 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
             .find(query!(Conversation, page = page, block = &block))
             .conversation
     };
-    let empty = BridgeConversation {
+    let empty = Conversation {
         thread: None,
         height: None,
     };
     assert_eq!(read(), Some(empty));
 
-    let chosen = BridgeConversationThread {
+    let chosen = ConversationThread {
         address: Some("studio.example:4000".into()),
         environment: "env-studio".into(),
         thread: "thread-1".into(),
@@ -420,8 +423,8 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
     for change in changes {
         space.apply(change).unwrap();
     }
-    let shown = BridgeConversation {
-        thread: Some(BridgeConversationThread {
+    let shown = Conversation {
+        thread: Some(ConversationThread {
             title: "Fix the login".into(),
             ..chosen
         }),

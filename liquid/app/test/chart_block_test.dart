@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
 import 'package:liquid/src/workspace/time_chart.dart';
 
@@ -35,7 +35,7 @@ void main() {
   Future<void> lineChartOf(WidgetTester tester, String title) async {
     await kit.show(tester, [
       CalculationPart(const [
-        BridgeLineSetup(label: 'Rent', formula: '900', style: .plain),
+        LineSetup(label: 'Rent', formula: '900', style: .plain),
       ], title: title),
       const ChartPart(barCount),
     ]);
@@ -158,7 +158,7 @@ void main() {
     await chooseKind(tester, 'Bar');
     kit.core.resumeReads();
     await tester.pumpAndSettle();
-    expect(lastSet().kind, BridgeChartKind.bar);
+    expect(lastSet().kind, ChartKind.bar);
     expectOne(inChart(find.text('Bar')));
   });
 
@@ -173,7 +173,7 @@ void main() {
     await kit.show(tester, [
       TablePart(expenses),
       CalculationPart(const [
-        BridgeLineSetup(label: 'Rent', formula: '900', style: .plain),
+        LineSetup(label: 'Rent', formula: '900', style: .plain),
       ], title: 'Budget'),
       const ChartPart(barCount),
     ]);
@@ -206,7 +206,7 @@ void main() {
         page: kit.page,
         block: views[1].block,
         line: kit.id('line 0'),
-        lineSetup: BridgeLineSetup(
+        lineSetup: LineSetup(
           label: 'Rent',
           formula: 'SUM($chart)',
           style: .plain,
@@ -270,7 +270,7 @@ void main() {
     kit.core.refuseQueries = null;
     expect(
       (lastSet().kind, kit.nameOf(lastSet().group)),
-      (BridgeChartKind.bar, 'category'),
+      (ChartKind.bar, 'category'),
     );
   });
 
@@ -425,7 +425,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       (lastSet().kind, kit.nameOf(lastSet().group)),
-      (BridgeChartKind.pie, 'category'),
+      (ChartKind.pie, 'category'),
     );
   });
 
