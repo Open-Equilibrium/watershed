@@ -967,11 +967,16 @@ fn a_changed_condition_ends_the_consent_to_start_agents() {
     assert!(!d.w.automations().unwrap()[0].on);
 
     let is_low = d.is(&d.low);
-    let setup = d.setup(vec![only_if(d.assign(), &d.priority, is_low)]);
+    let mut setup = d.w.automations().unwrap().remove(0).setup;
+    setup.steps[0].only_if.push(Filter {
+        field: d.priority.clone(),
+        matches: is_low,
+    });
     let request = Request {
         actor: scribe.clone(),
         origin: Origin::Cli,
-        mutation: CreateAutomation {
+        mutation: SetAutomation {
+            automation: d.automation.clone().unwrap(),
             setup: Box::new(setup),
         },
     };
@@ -984,7 +989,10 @@ fn a_changed_condition_ends_the_consent_to_start_agents() {
     let narrow = role(&mut d.w, Vec::new(), Vec::new());
     allow_role(&mut d.w, narrow);
     let told = told_in_proposals(&mut d.w, &scribe);
-    assert!(told.ends_with(", only under a condition"), "{told}");
+    assert!(
+        told.ends_with(". It uses something deleted or hidden"),
+        "{told}"
+    );
 }
 
 #[test]

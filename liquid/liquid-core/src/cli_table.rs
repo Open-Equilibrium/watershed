@@ -627,6 +627,9 @@ impl<S: Store> Workspace<S> {
                             .map(|option| option.name.clone())
                             .collect::<Vec<_>>()
                     );
+                    let ids = field.options.iter();
+                    let ids = ids.map(|option| (option.id.to_string(), json!(option.name)));
+                    value["option_ids"] = Value::Object(ids.collect());
                 }
                 if !field.prefix.is_empty() {
                     value["prefix"] = json!(field.prefix);

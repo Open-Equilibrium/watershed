@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::automation::check_condition;
 use crate::database_query::trimmed;
-use crate::step_condition::{known, quoted, reads};
+use crate::step_condition::{SHORT, field_name, known, reads};
 use crate::store::Store;
 use crate::values::count;
 use crate::{Automation, BlockId, Error, Field, FieldId, Filter, Permission, Step, Workspace};
@@ -33,10 +33,7 @@ pub struct Broken {
 
 impl Broken {
     pub(crate) fn text(&self, fields: &[Field]) -> String {
-        let named = |field: &FieldId| match known(fields, field) {
-            Some(field) => quoted(&field.name),
-            None => "a deleted field".into(),
-        };
+        let named = |field: &FieldId| field_name(fields, field, SHORT);
         let part = match self.part {
             Part::Condition => "its condition".to_owned(),
             Part::StepCondition(step) => format!("the condition of step {step}"),

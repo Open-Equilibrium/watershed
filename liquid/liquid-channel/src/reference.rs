@@ -88,6 +88,8 @@ commands! {
         ["view"], ["tab", "name", "layout", "group", "date", "where", "sort", "clear"], [];
     "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
         ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
+    "automation list" => "", [], [], [];
+    "automation set" => " [--id <automation>]", [], ["id"], [];
     "row add" => " <table> [--set field=value]... [--file <file>]", ["table"], ["set", "file"], [];
     "row set" => " <table> <row>... [--set field=value]... [--add field=value]... [--remove field=value]... | <table> --file <file>",
         ["table"] + "rows", ["set", "add", "remove", "file"], [];
@@ -166,6 +168,12 @@ table new makes a Table at the end of a Page. Its fields come as JSON on stdin: 
 field add adds one field: --kind text (the default), number, select, date, checkbox, link (with --to), formula (with --formula) or id (with --prefix). A formula names fields as {Price} * {Count} and those of linked rows as a list: SUM({Customer}.{Rate}).
 field set changes one thing at a time. A change that would lose or alter values now, and every field rm and option rm, waits for the person.
 A View shows a Table as a table, a board (needs --group) or a calendar (needs --date). view new adds one to the end of a Page, view tab adds a tab to a View, view set changes a tab; what you leave out stays. --where and --sort replace those the tab has. table read shows each tab's layout, group, date and sort.
+automation list gives the Automations you may see: id, on, needs_attention (something it used was removed) and setup. automation set takes a setup as JSON on stdin and proposes a new Automation; with --id it proposes a new whole setup for that one, so start from what automation list gave. Tables, fields, options, areas, Pages and rows go by id: tables, table read (fields and option_ids), areas, templates and table rows give them.
+{\"name\": \"Paid orders\", \"trigger\": {\"FieldChanged\": [\"<Orders>\", \"<State>\"]}, \"conditions\": [{\"field\": \"<State>\", \"matches\": {\"Is\": {\"Select\": \"<Paid>\"}}}], \"steps\": [{\"AddRow\": {\"table\": \"<Log>\", \"cells\": [[\"<Name>\", {\"Trigger\": \"<Customer>\"}], [\"<Sum>\", {\"Value\": {\"Number\": 5}}], [\"<Order>\", \"TriggerRow\"]]}}, {\"Notify\": {\"message\": \"{<Customer>} paid\"}, \"only_if\": [{\"field\": \"<Total>\", \"matches\": \"NotEmpty\"}]}]}
+Each <...> stands for an id; {id} in a text gives the value of that field in the row that started the run.
+trigger: {\"RowAdded\": table}, {\"FieldChanged\": [table, field]} or {\"Clicked\": [table, button]}. conditions and only_if are all met or nothing happens; matches is \"Empty\", \"NotEmpty\", Is, IsNot, Above or Below with a value, AnyOf, AllOf or NoneOf with several, {\"Contains\": text}, {\"Between\": [date, date]} or {\"Moving\": \"ThisWeek\"}. A value is \"Empty\" or one of Text, Number, Select, Options, Date, Checkbox and Links (row ids).
+Other steps: {\"Set\": {field, value}}; {\"Change\": {field, add, remove}} for a field with several options; {\"ChangeRows\": {table, filters, cells}} changes every row that meets the filters (\"ThisRow\" for a link to the row that started the run), each cell as [field, {\"Set\": what AddRow takes}], or Add and Remove; {\"CreatePage\": {template, area, parent, title, row}}, title a text field, \"row\": true for the row's own Page; {\"Fill\": {read, fill, instruction}} lets the local model fill in fields; {\"Assign\": task} gives the row to an agent.
+The person sees what it does and allows it; then it is on, but one with Assign or Fill waits until the person has chosen its agent and switches it on. Only a person's change or click starts a run, never yours.
 ";
 
 const WORKFLOW: &str = "\
@@ -207,7 +215,9 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "field" | "option" | "row" | "view" | "chart") => "tables",
+        Some("table" | "tables" | "field" | "option" | "row" | "view" | "chart" | "automation") => {
+            "tables"
+        }
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }

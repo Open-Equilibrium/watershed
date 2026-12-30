@@ -906,7 +906,7 @@ fn only_a_person_on_this_device_switches_it_on() {
     allow_role(&mut t.w, narrow);
     let told = told_in_proposals(&mut t.w, &scribe);
     assert!(
-        told.ends_with("Workspace access as a Role in an Area"),
+        told.ends_with(". It uses something deleted or hidden"),
         "{told}"
     );
     let all = liquid_core::Permission::Owner;

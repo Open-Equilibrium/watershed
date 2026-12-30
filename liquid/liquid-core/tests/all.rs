@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+mod agent_automations;
 mod agent_grants;
 mod agent_paste;
 mod agent_review;
