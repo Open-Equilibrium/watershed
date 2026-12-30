@@ -1864,21 +1864,6 @@ impl AgentSession {
         run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
     }
 
-    pub fn files_asset_part(
-        &self,
-        path: String,
-        offset: i64,
-        length: u32,
-    ) -> Result<crate::api::files::BridgeFilePart, String> {
-        let offset = u64::try_from(offset).map_err(|error| error.to_string())?;
-        run(self.thread.read_asset_part(&path, offset, length)).map(|part| {
-            crate::api::files::BridgeFilePart {
-                size: part.size.try_into().unwrap_or(i64::MAX),
-                bytes: part.bytes,
-            }
-        })
-    }
-
     pub fn file_database(&self, path: String) -> Result<FileDatabase, String> {
         if !cfg!(target_os = "macos") {
             return Err("Database previews need macOS for now.".into());

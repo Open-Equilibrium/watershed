@@ -903,11 +903,8 @@ fn a_change_of_kind_starts_no_automation_nor_does_taking_it_back() {
     };
     let setup = Box::new(setup);
     apply(&mut s.w, Mutation::CreateAutomation { setup }).unwrap();
-    let set = |s: &Sheet, text: &str| Mutation::SetCell {
-        block: s.table.clone(),
-        row: s.rows[0].clone(),
-        field: s.field.clone(),
-        value: Cell::Text(text.into()),
+    let set = |s: &Sheet, text: &str| {
+        cell_change(&s.table, &s.rows[0], &s.field, Cell::Text(text.into()))
     };
     let one = set(&s, "7");
     assert_eq!(apply(&mut s.w, one).unwrap().ran.len(), 1);

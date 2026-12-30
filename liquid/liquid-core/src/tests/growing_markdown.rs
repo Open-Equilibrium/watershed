@@ -1,20 +1,9 @@
 use pulldown_cmark::Parser;
 
+use super::wander::Dice;
 use crate::markdown::Item;
 use crate::markdown_growing::coarse;
 use crate::{GrowingMarkdown, MarkdownPatch, chat_blocks};
-
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
-        (self.0 >> 33) as usize % sides
-    }
-}
 
 const PIECES: [&str; 87] = [
     "Plain text",
@@ -108,13 +97,13 @@ const PIECES: [&str; 87] = [
 
 fn text(dice: &mut Dice) -> String {
     let mut text = String::new();
-    if dice.roll(8) == 0 {
+    if dice.below(8) == 0 {
         text.push_str("---\n");
     }
-    for _ in 0..2 + dice.roll(28) {
-        text.push_str(PIECES[dice.roll(PIECES.len())]);
-        if dice.roll(3) == 0 {
-            text.push_str(["\n", "\n\n", "\r\n\r\n"][dice.roll(3)]);
+    for _ in 0..2 + dice.below(28) {
+        text.push_str(PIECES[dice.below(PIECES.len())]);
+        if dice.below(3) == 0 {
+            text.push_str(["\n", "\n\n", "\r\n\r\n"][dice.below(3)]);
         }
     }
     text
@@ -131,12 +120,12 @@ fn a_growing_reply_shows_after_every_piece_what_a_whole_read_shows() {
     for seed in 0..4_000 {
         let mut dice = Dice(seed);
         let text = text(&mut dice);
-        let most = 1 + dice.roll(40);
+        let most = 1 + dice.below(40);
         let mut growing = GrowingMarkdown::default();
         let mut shown = Vec::new();
         let mut from = 0;
         while from < text.len() {
-            let mut to = (from + 1 + dice.roll(most)).min(text.len());
+            let mut to = (from + 1 + dice.below(most)).min(text.len());
             while !text.is_char_boundary(to) {
                 to += 1;
             }

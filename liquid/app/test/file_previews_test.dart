@@ -12,22 +12,15 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'preview_kit.dart';
 
-EngineMessage _entry(
-  String path, {
-  int size = 0,
-  String? modified,
-  String? link,
-}) => {
+EngineMessage _entry(String path, {int size = 0, String? modified}) => {
   'path': path.endsWith('/') ? path.substring(0, path.length - 1) : path,
   'size': size,
   'directory': path.endsWith('/'),
   'modified': modified,
-  'link': link,
 };
 
-EngineMessage _opened(List<EngineMessage> entries, {String? volume}) => {
+EngineMessage _opened(List<EngineMessage> entries) => {
   'type': 'opened',
-  'volume': volume,
   'entries': entries,
 };
 
@@ -114,6 +107,30 @@ void main() {
     expectOne(find.text('Could not preview this file.'));
   });
 
+  testWidgets('a disk image and an RTF file have no preview and are only '
+      'saved', (tester) async {
+    final pages = fakePages();
+    final session = FakeSession();
+    for (final path in ['app.DMG', 'notes.rtf']) {
+      session
+        ..assets[path] = assetFile('x' * 600)
+        ..files[path] = 'source';
+      session.calls.clear();
+      await openFile(tester, session, path);
+      expectOne(find.text('No preview for this file'));
+      expectOne(
+        find.text(
+          'This kind of file cannot be previewed. Save it or open it in '
+          'another app.',
+        ),
+      );
+      expect(session.calls.where((call) => call.contains(path)), isEmpty);
+      await tap(tester, find.byTooltip('Save file'));
+      expect(session.calls, contains('save file $path'));
+    }
+    expect(pages, isEmpty);
+  });
+
   group('an archive', () {
     Future<FakePage> opened(
       WidgetTester tester,
@@ -133,20 +150,18 @@ void main() {
         _entry('b9.txt', size: 5),
         _entry('src/deep/c.dart', size: 1024),
         _entry('src/'),
-        _entry('now', link: 'b9.txt'),
       ]);
       expect(page.document, contains("default-src 'none'"));
       expect(page.document, contains(base64Encode(utf8.encode('<zip>'))));
       expect(page.document, isNot(contains('src/deep')));
       expectOne(find.text('Archive contents'));
-      expectOne(find.text('5 entries · 5 B'));
+      expectOne(find.text('4 entries · 5 B'));
       final names = ['src', 'b9.txt', 'b10.txt'];
       final tops = [
         for (final name in names) tester.getTopLeft(find.text(name)).dy,
       ];
       expect(tops, [...tops]..sort());
       expectOne(find.text('1.00 KB'));
-      expectOne(find.text('now → b9.txt', findRichText: true));
 
       await tap(tester, find.text('src'));
       await tap(tester, find.text('deep'));
@@ -254,59 +269,13 @@ void main() {
 
     testWidgets('the person has left is not ended by an entry that still '
         'loads', (tester) async {
-      final pages = fakePages();
-      final session = FakeSession()..assets['app.dmg'] = assetFile('x' * 600);
-      await openFile(tester, session, 'app.dmg');
-      final page = pages.single;
-      await say(tester, page, _opened([_entry('slow.txt', size: 4)]));
+      final page = await opened(tester, [_entry('slow.txt', size: 4)]);
       await tap(tester, find.text('slow.txt'));
       await tap(tester, find.byTooltip('Back to archive'));
-      page.tell({'type': 'fetch', 'id': 0, 'offset': 0, 'length': 4});
-      await tester.pump();
-      expect(page.calls.last, startsWith('fetched [0,'));
       await say(tester, page, _read(0, utf8.encode('late')));
       await tester.pump(const Duration(seconds: 60));
       expect(page.closed, isFalse);
       expectOne(find.text('slow.txt'));
-    });
-
-    testWidgets('that is a disk image is read in parts, or whole from a host '
-        'that knows no parts', (tester) async {
-      final pages = fakePages();
-      final session = FakeSession()
-        ..assets['app.dmg'] = assetFile('x' * 600)
-        ..assets['old.dmg'] = assetFile('whole image' * 60);
-      final files = await openFile(tester, session, 'app.dmg');
-      final page = pages.single;
-      expect(session.calls, contains('read part app.dmg 0+512'));
-      expect(session.calls, isNot(contains('read asset app.dmg')));
-      expect(page.document, contains('"size":600'));
-      page.tell({'type': 'fetch', 'id': 0, 'offset': 88, 'length': 512});
-      await tester.pump();
-      expect(page.calls, [
-        'fetched [0,"${base64Encode(utf8.encode('x' * 512))}"]',
-      ]);
-      session.refusesParts = true;
-      page.tell({'type': 'fetch', 'id': 1, 'offset': 88, 'length': 9});
-      await tester.pump();
-      expect(page.calls.last, 'fetched [1,null]');
-      await say(tester, page, _opened([_entry('Read me')], volume: 'Demo'));
-      expectOne(find.text('Demo'));
-
-      files.open('old.dmg');
-      await tester.pumpAndSettle();
-      expect(page.closed, isTrue);
-      expect(
-        pages.last.document,
-        contains(base64Encode(utf8.encode('whole image' * 60))),
-      );
-      await say(tester, pages.last, {
-        'type': 'opened',
-        'failed': 'disk-image-apfs',
-      });
-      expectOne(
-        find.text('This disk image uses APFS, which cannot be previewed yet.'),
-      );
     });
   });
 

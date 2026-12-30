@@ -170,15 +170,6 @@ impl Pass<'_, '_, '_> {
         self.compute_child_layout(id, inputs)
     }
 
-    fn edges(&self, id: NodeId, parent: Option<f32>) -> (Rect<f32>, Rect<f32>) {
-        let style = &self.node(id).style;
-        let calc = |handle, basis| self.tree.resolve(handle, basis);
-        (
-            style.border.resolve_or_zero(parent, calc),
-            style.padding.resolve_or_zero(parent, calc),
-        )
-    }
-
     fn outer(&self, id: NodeId, length: Dimension, basis: Option<f32>, edges: f32) -> Option<f32> {
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let px = length.maybe_resolve(basis, calc)?;

@@ -17,7 +17,7 @@ fn repeats(template: &Template) -> Option<usize> {
     })
 }
 
-fn fixed(template: &Template) -> usize {
+pub(crate) fn fixed(template: &[GridTemplateComponent<String>]) -> usize {
     let tracks = |part: &GridTemplateComponent<String>| match part {
         GridTemplateComponent::Repeat(held) => match held.count {
             RepetitionCount::Count(count) => usize::from(count) * held.tracks.len(),
