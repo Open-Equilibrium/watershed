@@ -115,24 +115,18 @@ class const LinkPicker({
   State<LinkPicker> createState() => _LinkPickerState();
 }
 
-class _LinkPickerState() extends State<LinkPicker> {
+class _LinkPickerState() extends State<LinkPicker> with FocusOnOpen {
   final _search = TextEditingController();
-  late final _focus = FocusNode(
+  @override
+  late final initialFocus = FocusNode(
     debugLabel: 'Link choices',
     onKeyEvent: (_, event) => _picker.key(event),
   );
   var _at = 0;
 
   @override
-  void initState() {
-    super.initState();
-    afterBuild(_focus.requestFocus);
-  }
-
-  @override
   void dispose() {
     _search.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
@@ -198,7 +192,7 @@ class _LinkPickerState() extends State<LinkPicker> {
               child: TextField(
                 key: const Key('link search'),
                 controller: _search,
-                focusNode: _focus,
+                focusNode: initialFocus,
                 style: uiStyle(ws.text),
                 onChanged: (text) {
                   setState(() => _at = 0);
@@ -215,7 +209,7 @@ class _LinkPickerState() extends State<LinkPicker> {
       ],
     );
     return widget.onSearch == null
-        ? Focus(focusNode: _focus, child: menu)
+        ? Focus(focusNode: initialFocus, child: menu)
         : menu;
   }
 }

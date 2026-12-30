@@ -54,21 +54,12 @@ class const _Chooser<T extends Object>({
   State<_Chooser<T>> createState() => _ChooserState<T>();
 }
 
-class _ChooserState<T extends Object>() extends State<_Chooser<T>> {
-  final _search = FocusNode(debugLabel: 'Chooser search');
+class _ChooserState<T extends Object>()
+    extends State<_Chooser<T>>
+    with FocusOnOpen {
+  @override
+  final initialFocus = FocusNode(debugLabel: 'Chooser search');
   var _query = '';
-
-  @override
-  void initState() {
-    super.initState();
-    afterBuild(_search.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +99,7 @@ class _ChooserState<T extends Object>() extends State<_Chooser<T>> {
                       padding: const .only(bottom: WsMetrics.space2),
                       child: TextField(
                         key: widget.searchKey,
-                        focusNode: _search,
+                        focusNode: initialFocus,
                         onChanged: (text) => setState(() => _query = text),
                         style: const TextStyle(fontSize: WsMetrics.fsCompact),
                         decoration: InputDecoration(

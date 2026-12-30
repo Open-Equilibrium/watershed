@@ -202,20 +202,9 @@ class const _ScopeSearch({required final TextEditingController controller})
   State<_ScopeSearch> createState() => _ScopeSearchState();
 }
 
-class _ScopeSearchState() extends State<_ScopeSearch> {
-  final _focus = FocusNode();
-
+class _ScopeSearchState() extends State<_ScopeSearch> with FocusOnOpen {
   @override
-  void initState() {
-    super.initState();
-    afterBuild(_focus.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
+  final initialFocus = FocusNode();
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -226,7 +215,7 @@ class _ScopeSearchState() extends State<_ScopeSearch> {
     child: TextField(
       key: const Key('thread-scope-search'),
       controller: widget.controller,
-      focusNode: _focus,
+      focusNode: initialFocus,
       style: const TextStyle(fontSize: WsMetrics.fsCompact),
       decoration: const .collapsed(hintText: 'Search projects...'),
     ),

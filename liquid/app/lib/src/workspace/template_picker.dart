@@ -36,26 +36,15 @@ class const TemplatePicker({
   State<TemplatePicker> createState() => _TemplatePickerState();
 }
 
-class _TemplatePickerState() extends State<TemplatePicker> {
-  final _search = FocusNode(debugLabel: 'Template search');
+class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
+  @override
+  final initialFocus = FocusNode(debugLabel: 'Template search');
   late String _area = widget.area;
   String? _chosen;
   var _query = '';
   var _removedShown = false;
 
   WorkspaceState get _state => widget.state;
-
-  @override
-  void initState() {
-    super.initState();
-    afterBuild(_search.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
 
   List<(String, List<TemplateEntry>)> get _groups {
     final typed = _query.trim().toLowerCase();
@@ -156,7 +145,7 @@ class _TemplatePickerState() extends State<TemplatePicker> {
       },
       child: TextField(
         key: const Key('template search'),
-        focusNode: _search,
+        focusNode: initialFocus,
         onChanged: (text) => setState(() => _query = text),
         onSubmitted: (_) => chosen == null ? null : _use(chosen),
         style: uiStyle(ws.text),

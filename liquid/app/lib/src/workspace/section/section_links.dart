@@ -178,25 +178,19 @@ class const _LinkDialog({
   State<_LinkDialog> createState() => _LinkDialogState();
 }
 
-class _LinkDialogState() extends State<_LinkDialog> {
+class _LinkDialogState() extends State<_LinkDialog> with FocusOnOpen {
   late final _title = TextEditingController(text: widget.title);
   late final _address = TextEditingController(text: widget.url);
-  final _addressFocus = FocusNode(debugLabel: 'Link address');
+  @override
+  final initialFocus = FocusNode(debugLabel: 'Link address');
   String? _error;
 
   bool get _adding => widget.url.isEmpty;
 
   @override
-  void initState() {
-    super.initState();
-    afterBuild(_addressFocus.requestFocus);
-  }
-
-  @override
   void dispose() {
     _title.dispose();
     _address.dispose();
-    _addressFocus.dispose();
     super.dispose();
   }
 
@@ -239,7 +233,7 @@ class _LinkDialogState() extends State<_LinkDialog> {
       TextField(
         key: const Key('link address'),
         controller: _address,
-        focusNode: _addressFocus,
+        focusNode: initialFocus,
         decoration: InputDecoration(
           labelText: 'Address',
           hintText: 'https://',

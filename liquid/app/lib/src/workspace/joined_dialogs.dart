@@ -77,9 +77,13 @@ class const _TablesDialog({
 
 typedef _Offer = ({BridgeTable table, String? area});
 
-class _TablesDialogState() extends State<_TablesDialog> {
+class _TablesDialogState() extends State<_TablesDialog> with FocusOnOpen {
   final _search = TextEditingController();
-  late final _focus = FocusNode(debugLabel: 'Search Tables', onKeyEvent: _key);
+  @override
+  late final initialFocus = FocusNode(
+    debugLabel: 'Search Tables',
+    onKeyEvent: _key,
+  );
   late final _chosen = [
     for (final table in widget.now)
       if (_state.tables.value.byId(table) != null) table,
@@ -94,7 +98,6 @@ class _TablesDialogState() extends State<_TablesDialog> {
   @override
   void initState() {
     super.initState();
-    afterBuild(_focus.requestFocus);
     for (final table in _chosen) {
       unawaited(_count(table));
     }
@@ -104,7 +107,6 @@ class _TablesDialogState() extends State<_TablesDialog> {
   @override
   void dispose() {
     _search.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
@@ -171,7 +173,7 @@ class _TablesDialogState() extends State<_TablesDialog> {
     });
     unawaited(_count(table));
     unawaited(_tell());
-    _focus.requestFocus();
+    initialFocus.requestFocus();
   }
 
   VoidCallback? get _confirm => _chosen.isEmpty
@@ -323,7 +325,7 @@ class _TablesDialogState() extends State<_TablesDialog> {
                     child: TextField(
                       key: const Key('search view tables'),
                       controller: _search,
-                      focusNode: _focus,
+                      focusNode: initialFocus,
                       onChanged: (_) => setState(() => _pointed = null),
                       style: compactStyle(ws.text),
                       decoration: .collapsed(

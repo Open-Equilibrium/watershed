@@ -110,14 +110,15 @@ class const _MoveDialog({
   State<_MoveDialog> createState() => _MoveDialogState();
 }
 
-class _MoveDialogState() extends State<_MoveDialog> {
+class _MoveDialogState() extends State<_MoveDialog> with FocusOnOpen {
   late String _to = widget.first;
   _Loaded? _loaded;
   String? _problem;
   final _chosen = <String, BridgeFieldMove>{};
   var _along = true;
   int _reads = 0;
-  final _root = FocusNode(debugLabel: 'Move rows');
+  @override
+  final initialFocus = FocusNode(debugLabel: 'Move rows');
 
   WorkspaceState get _state => widget.state;
 
@@ -128,14 +129,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
   @override
   void initState() {
     super.initState();
-    afterBuild(_root.requestFocus);
     unawaited(_read());
-  }
-
-  @override
-  void dispose() {
-    _root.dispose();
-    super.dispose();
   }
 
   Future<void> _read() async {
@@ -173,7 +167,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
       _to = chosen;
       _loaded = null;
     });
-    _root.requestFocus();
+    initialFocus.requestFocus();
     await _read();
   }
 
@@ -226,7 +220,7 @@ class _MoveDialogState() extends State<_MoveDialog> {
         );
         final move = _move(loaded, work != null);
         return Focus(
-          focusNode: _root,
+          focusNode: initialFocus,
           onKeyEvent: (node, event) {
             if (move == null ||
                 !node.hasPrimaryFocus ||

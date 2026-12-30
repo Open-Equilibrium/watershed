@@ -654,20 +654,9 @@ class const _FollowDialog({
   State<_FollowDialog> createState() => _FollowDialogState();
 }
 
-class _FollowDialogState() extends State<_FollowDialog> {
-  final _main = FocusNode(debugLabel: 'Follow');
-
+class _FollowDialogState() extends State<_FollowDialog> with FocusOnOpen {
   @override
-  void initState() {
-    super.initState();
-    afterBuild(_main.requestFocus);
-  }
-
-  @override
-  void dispose() {
-    _main.dispose();
-    super.dispose();
-  }
+  final initialFocus = FocusNode(debugLabel: 'Follow');
 
   @override
   Widget build(BuildContext context) {
@@ -681,7 +670,7 @@ class _FollowDialogState() extends State<_FollowDialog> {
       actions: [
         PrimaryButton(
           label: 'Follow $to',
-          focusNode: _main,
+          focusNode: initialFocus,
           onPressed: () => Navigator.of(context).pop(true),
         ),
       ],
