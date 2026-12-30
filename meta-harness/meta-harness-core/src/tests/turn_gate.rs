@@ -18,19 +18,10 @@ use crate::requests::Begins;
 use crate::service::sets::ThreadSets;
 use crate::store::Store;
 use crate::thread_sets;
-use crate::{RequestId, Sets, ToolChanges, ToolChoice};
+use crate::{RequestId, Sets, ToolChanges};
 
 fn everyday(skills: &[&str], servers: &[&str]) -> Sets {
     sets(None, &[("everyday", skills, servers)])
-}
-
-fn selected(tools: &[&str]) -> ToolChoice {
-    ToolChoice::Selected(
-        tools
-            .iter()
-            .map(|tool| ((*tool).to_owned(), true))
-            .collect(),
-    )
 }
 
 fn bind(store: &Store, thread: &str) {
@@ -70,16 +61,24 @@ impl Following {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
-    let mut limit = everyday(&["notes"], &["mail"]);
-    limit.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
     let own = json!({"mcpServers": {"mail": true}, "skills": {"notes": true}});
-    let reading = json!({"mail": true, "mail#read-only": true});
+    let off = |store: &Store| {
+        let mut own = to("everyday");
+        own.changes = changes(&[], &[("mail", false)]);
+        thread_sets::set(&store.db(), "moved", Some(&own)).unwrap();
+    };
     let bound = |store: &Store| bind(store, "moved");
     let arrived = |store: &Store| bring(store, &north().workspace, None, &["mail"]);
     let notes = json!({"notes": true});
     type Case<'a> = (&'a str, &'a dyn Fn(&Store), Sets, Value, Value);
     let cases: [Case; 4] = [
-        ("a limit", &bound, limit, reading, notes.clone()),
+        (
+            "a thread switch-off",
+            &off,
+            everyday(&["notes"], &["mail"]),
+            json!({}),
+            notes.clone(),
+        ),
         (
             "a removed server",
             &bound,
@@ -95,7 +94,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
             json!({}),
         ),
         (
-            "a move that brings a limit",
+            "a move that brings a switch-off",
             &arrived,
             everyday(&["notes"], &["mail"]),
             json!({}),
@@ -147,31 +146,13 @@ async fn the_first_capability_set_of_a_host_counts_as_a_loss_in_a_thread_from_be
 
 #[test]
 fn only_access_that_goes_beyond_the_new_tools_holds_a_turn_back() {
-    let mark = |choice: &ToolChoice| format!("mail#{}", choice.mark().unwrap());
-    let on = |names: &[&str]| -> ToolChanges {
-        let names: Vec<_> = names.iter().map(|name| (*name, true)).collect();
-        changes(&[], &names)
-    };
-    let one = mark(&selected(&["send"]));
-    let two = mark(&selected(&["send", "find"]));
-    let (whole, reading) = (on(&["mail"]), on(&["mail", "mail#read-only"]));
-    let (one, two) = (on(&["mail", &one]), on(&["mail", &two]));
-    let direct = on(&["m1", "mail#direct:m1"]);
+    let whole = changes(&[], &[("mail", true)]);
     let off = changes(&[], &[("mail", false), ("wiki", false)]);
     let lifted = changes(&[], &[("mail", true), ("wiki", false)]);
     let skill = |on| changes(&[("draw", on)], &[("mail", true)]);
     let nothing = ToolChanges::default();
     for (what, now, next, sets, loses) in [
         ("nothing changes", &nothing, &nothing, true, false),
-        ("read-only becomes all", &reading, &whole, true, false),
-        ("one more tool", &one, &two, true, false),
-        ("the relay refuses the tool", &two, &one, true, false),
-        ("the relay refuses it all", &one, &reading, true, false),
-        ("another entry, same access", &whole, &direct, true, false),
-        ("back to the first entry", &direct, &whole, true, false),
-        ("a limit", &whole, &reading, true, true),
-        ("a limit on the other entry", &direct, &reading, true, true),
-        ("a limited server goes", &reading, &nothing, true, true),
         ("a server goes", &whole, &nothing, true, true),
         ("the sets go", &whole, &nothing, false, false),
         ("the first set comes", &nothing, &whole, true, true),

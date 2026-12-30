@@ -2,34 +2,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::store::Store;
 use crate::t3::{Client, Failure};
-use crate::thread_sets::{self, Binding};
-pub(super) const PARENTS: usize = 16;
 
-pub(crate) async fn inherited(
-    client: &Client,
-    store: &Store,
-    thread: &str,
-    answer: Duration,
-) -> Result<Option<Binding>, String> {
-    let mut from = thread.to_owned();
-    for _ in 0..PARENTS {
-        let Maker::Thread(parent) = made_by(client, &from, answer).await? else {
-            return Ok(None);
-        };
-        let db = store.db();
-        if let Some(bound) = thread_sets::bound(&db, &parent)? {
-            return thread_sets::inherit(&db, thread, &bound);
-        }
-        if let Some(limits) = thread_sets::earlier(&db, &parent)? {
-            let new = thread_sets::copy_limits(&db, &parent, thread)?;
-            return Ok(new.then_some(limits));
-        }
-        from = parent;
-    }
-    Ok(None)
-}
+pub(super) const PARENTS: usize = 16;
 
 #[derive(Debug, PartialEq)]
 pub(crate) enum Maker {

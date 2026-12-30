@@ -898,7 +898,6 @@ impl<S: Store> Workspace<S> {
             Mutation::SwitchSetEntry { set, entry, on } => {
                 self.write_switch_set_entry(set, entry, *on)
             }
-            Mutation::SetTools { .. } => Err(Error::WrongKind),
             Mutation::SetDefaultSet { set } => self.write_default_set(set.as_ref()),
             Mutation::NewCli {
                 name,

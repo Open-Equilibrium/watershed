@@ -381,7 +381,6 @@ pub(crate) fn set_of(id: &str, servers: &[&str]) -> CapabilitySet {
         name: id.to_owned(),
         skills: Default::default(),
         servers: servers.iter().map(|name| (*name).to_owned()).collect(),
-        switched_off: Default::default(),
     }
 }
 

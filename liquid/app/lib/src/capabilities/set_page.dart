@@ -45,7 +45,7 @@ class const SetPage({
       _bar(context),
       ..._instructions(context.ws),
       ..._skills(context.ws),
-      ..._servers(context.ws),
+      ..._servers(),
       const SizedBox(height: WsMetrics.space3),
       Text(
         'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
@@ -156,7 +156,7 @@ class const SetPage({
     ];
   }
 
-  List<Widget> _servers(WsPalette ws) {
+  List<Widget> _servers() {
     final servers = caps.tree.value!.mcpServers;
     return [
       if (servers.isNotEmpty) const _Heading('MCP servers'),
@@ -164,29 +164,11 @@ class const SetPage({
         server,
         indented,
       ) {
-        final name = serverName(server.name);
-        final row = _switch(server.id, name, LucideIcons.plug, indented);
-        if (!set.switchedOff.contains(server.id)) return row;
-        return Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            row,
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '$name was switched off because individual tool limits are no longer available. Turning it on gives access to all its tools.',
-                    style: captionStyle(ws.textMuted),
-                  ),
-                ),
-                GhostButton(
-                  label: 'Dismiss',
-                  onPressed: () =>
-                      unawaited(caps.switchInSet(set, server.id, false)),
-                ),
-              ],
-            ),
-          ],
+        return _switch(
+          server.id,
+          serverName(server.name),
+          LucideIcons.plug,
+          indented,
         );
       }),
     ];

@@ -20,13 +20,11 @@ mirrors! {
         id, name,
         skills: set.skills.into_iter().collect(),
         servers: set.servers.into_iter().collect(),
-        switched_off: set.switched_off.into_iter().collect(),
     }
     (set: BridgeHostSet) -> CapabilitySet {
         id, name,
         skills: set.skills.into_iter().collect(),
         servers: set.servers.into_iter().collect(),
-        switched_off: set.switched_off.into_iter().collect(),
     }
     (sets: Sets) -> BridgeHostSets {
         default_set: sets.default, sets,

@@ -91,16 +91,9 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
     }
 }
 
-const MARK: char = '#';
 const NOTHING: &str = "#none";
 
 impl ToolChanges {
-    pub(crate) fn legacy(&self) -> bool {
-        self.servers
-            .keys()
-            .any(|name| name != NOTHING && name.contains(MARK))
-    }
-
     pub(crate) fn may_lose(&self, next: &Self, sets: bool) -> bool {
         if self == next {
             return false;
@@ -115,10 +108,10 @@ impl ToolChanges {
         if sets && from_before_sets || switches.iter().any(turned_off) {
             return true;
         }
-        sets && switches.iter().any(|(now, next)| {
-            now.iter()
-                .any(|(name, on)| *on && name != NOTHING && !next.contains_key(name))
-        })
+        let mut skills = self.skills.iter().filter(|(_, on)| **on);
+        let mut servers = self.servers.iter().filter(|(_, on)| **on);
+        sets && (skills.any(|(name, _)| !next.skills.contains_key(name))
+            || servers.any(|(name, _)| name != NOTHING && !next.servers.contains_key(name)))
     }
 }
 
@@ -140,41 +133,12 @@ fn set_of<'a>(sets: Option<&'a Sets>, bound: &Binding) -> Option<&'a CapabilityS
     sets?.sets.iter().find(|set| set.id == *id)
 }
 
-fn seen(bound: &Binding, sets: Option<&Sets>, servers: &Servers) -> Ceilings {
+fn seen(bound: &Binding, servers: &Servers) -> Ceilings {
     let mut ceilings = bound.ceilings.clone();
     let off = bound.changes.servers.iter().filter(|(_, on)| !**on);
     off.for_each(|(name, _)| ceilings.record(&servers.identity(name)));
-    if let Some(set) = set_of(sets, bound) {
-        for name in &set.switched_off {
-            if bound.changes.servers.get(name) != Some(&true) {
-                ceilings.record(&servers.identity(name));
-            }
-        }
-    }
     ceilings.spread(servers);
     ceilings
-}
-
-pub(crate) fn upgrade(db: &Connection, sets: &Sets) -> Result<(), String> {
-    for name in sets.sets.iter().flat_map(|set| &set.switched_off) {
-        db.run(
-            "INSERT OR IGNORE INTO managed_tool VALUES ('relayed', ?1)",
-            [name],
-        )?;
-    }
-    let copies = all_recorded(db, true)?;
-    for (thread, mut was) in all(db)?.into_iter().chain(copies) {
-        if let Some(set) = set_of(Some(sets), &was) {
-            was.changes
-                .servers
-                .retain(|name, on| !*on || !set.switched_off.contains(name));
-            db.run(
-                "UPDATE thread_set SET changes = ?2 WHERE thread = ?1",
-                params![thread, text_of(&was.changes)],
-            )?;
-        }
-    }
-    Ok(())
 }
 
 impl Offered {
@@ -232,7 +196,7 @@ impl Offered {
             let own = |switches: &BTreeMap<_, _>| switches.get(name) == Some(&false);
             *on || own(turned) || own(&earlier.changes.servers) || !self.refuses(earlier, name)
         });
-        let mut ceilings = seen(earlier, self.sets.as_ref(), &self.servers);
+        let mut ceilings = self.seen(earlier);
         for (name, _) in turned.iter().filter(|(_, on)| **on) {
             ceilings.lift(&self.servers.identity(name));
         }
@@ -250,17 +214,7 @@ impl Offered {
     }
 
     pub(crate) fn seen(&self, bound: &Binding) -> Ceilings {
-        let mut ceilings = seen(bound, self.sets.as_ref(), &self.servers);
-        if let Some(set) = self.set(bound) {
-            let off: Vec<_> = set
-                .switched_off
-                .iter()
-                .filter(|name| bound.changes.servers.get(*name) != Some(&true))
-                .map(|name| self.servers.identity(name))
-                .collect();
-            ceilings.hold(Some(&off));
-        }
-        ceilings
+        seen(bound, &self.servers)
     }
 
     pub(crate) fn set(&self, bound: &Binding) -> Option<&CapabilitySet> {
@@ -304,11 +258,9 @@ impl Offered {
         }
         let mut servers = BTreeMap::new();
         for (name, _) in on(set.map(|set| &set.servers), &bound.changes.servers) {
-            let entry = self.managed.entry(&name);
-            if !self.managed.servers.contains(&entry) || self.refuses(bound, &name) {
-                continue;
+            if self.managed.servers.contains(&name) && !self.refuses(bound, &name) {
+                servers.insert(name, true);
             }
-            servers.insert(entry, true);
         }
         for name in self.managed.servers.iter().filter(|_| confined) {
             servers.entry(name.clone()).or_insert(false);
@@ -323,54 +275,18 @@ impl Offered {
         tools
     }
 
-    fn original(&self, name: &str) -> String {
-        self.managed
-            .retired
-            .iter()
-            .find(|old| self.managed.entry(old) == name)
-            .cloned()
-            .unwrap_or_else(|| name.to_owned())
-    }
-
-    fn own_names(&self, actual: &ToolChanges) -> BTreeMap<String, bool> {
-        let mut servers = BTreeMap::new();
-        for (name, on) in &actual.servers {
-            if name.contains(MARK) || self.managed.retired.contains(name) {
-                continue;
-            }
-            servers.insert(self.original(name), *on);
-        }
-        for (mark, on) in &actual.servers {
-            if let Some((name, suffix)) = mark.split_once(MARK) {
-                servers.remove(name);
-                if let Some(direct) = suffix.strip_prefix("direct:") {
-                    servers.remove(direct);
-                    if *on && actual.servers.get(direct) == Some(&true) {
-                        servers.insert(name.to_owned(), true);
-                    }
-                }
-            }
-        }
-        servers
-    }
-
     pub(crate) fn unknown(&self, actual: &ToolChanges) -> ToolChanges {
-        let mut servers = BTreeMap::new();
-        for (name, on) in self.own_names(actual) {
-            if !on || !self.ceilings.blocks(&self.servers.identity(&name), true) {
-                servers.insert(self.managed.entry(&name), on);
-            }
-        }
-        self.told(ToolChanges {
-            servers,
-            skills: actual.skills.clone(),
-        })
+        let mut tools = actual.clone();
+        tools.servers.retain(|name, on| {
+            name != NOTHING && (!*on || !self.ceilings.blocks(&self.servers.identity(name), true))
+        });
+        self.told(tools)
     }
 
     pub(crate) fn within(&self, limits: &Ceilings, mut tools: ToolChanges) -> ToolChanges {
-        tools.servers.retain(|name, on| {
-            !*on || !limits.blocks(&self.servers.identity(&self.original(name)), false)
-        });
+        tools
+            .servers
+            .retain(|name, on| !*on || !limits.blocks(&self.servers.identity(name), false));
         self.told(tools)
     }
 
@@ -382,7 +298,7 @@ impl Offered {
         self.sets.as_ref()?;
         if bound.is_none() && *actual != self.told(ToolChanges::default()) && !actual.is_empty() {
             let mut changes = actual.clone();
-            changes.servers = self.own_names(actual);
+            changes.servers.remove(NOTHING);
             for (folder, name) in &self.named {
                 if changes.skills.contains_key(folder) {
                     changes.skills.remove(name);
@@ -534,27 +450,11 @@ pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> R
     }
 }
 
-pub(crate) fn inherit(
-    db: &Connection,
-    thread: &str,
-    made: &Binding,
-) -> Result<Option<Binding>, String> {
-    db.run(
-        "INSERT OR IGNORE INTO thread_set (thread, set_id, changes, ceilings, confined)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![
-            thread,
-            made.set,
-            text_of(&made.changes),
-            text_of(&made.ceilings),
-            made.confined
-        ],
-    )?;
-    bound(db, thread)
-}
-
 pub(crate) fn assume(db: &Connection, thread: &str) -> Result<(), String> {
-    inherit(db, thread, &Binding::default())?;
+    db.run(
+        "INSERT OR IGNORE INTO thread_set (thread, changes) VALUES (?1, '{}')",
+        [thread],
+    )?;
     mark_assumed(db, thread)
 }
 
@@ -668,30 +568,17 @@ pub(crate) fn follow(
         ceilings.hold((!moved).then_some(&replaced[..]));
     };
     let mut host = host_ceilings(db)?;
-    before
-        .sets
-        .iter()
-        .flat_map(|set| &set.switched_off)
-        .for_each(|name| host.record(&known[0].identity(name)));
     host.spread(&known[0]);
     let copies = all_recorded(db, true)?;
     for (thread, was) in all(db)?.into_iter().chain(copies) {
-        let mut ceilings = seen(&was, Some(before), &known[0]);
+        let mut ceilings = seen(&was, &known[0]);
         settle(&mut ceilings);
         host.extend(ceilings.clone().held());
-        let mut switches = servers.follow(&was.changes.servers);
-        if let Some(next) = set_of(Some(after), &was) {
-            let previous = set_of(Some(before), &was);
-            switches.retain(|name, on| {
-                !*on || !next.switched_off.contains(name)
-                    || previous.is_some_and(|set| set.switched_off.contains(name))
-            });
-        }
         let now = Binding {
             set: was.set.clone(),
             changes: ToolChanges {
                 skills: skills.follow(&was.changes.skills),
-                servers: switches,
+                servers: servers.follow(&was.changes.servers),
             },
             ceilings,
             confined: was.confined,

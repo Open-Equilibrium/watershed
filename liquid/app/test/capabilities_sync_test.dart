@@ -16,7 +16,6 @@ BridgeHostSets _sets({
   String? defaultSet,
   List<String> servers = const ['github'],
   List<BridgeHostSet> more = const [],
-  List<String> switchedOff = const [],
   List<BridgeSetEntry> catalog = const [
     BridgeSetEntry(name: 'github', id: 'm1'),
     BridgeSetEntry(name: 'linear', id: 'm2'),
@@ -24,13 +23,7 @@ BridgeHostSets _sets({
 }) => BridgeHostSets(
   defaultSet: defaultSet,
   sets: [
-    BridgeHostSet(
-      id: 's1',
-      name: name,
-      skills: [],
-      servers: servers,
-      switchedOff: switchedOff,
-    ),
+    BridgeHostSet(id: 's1', name: name, skills: [], servers: servers),
     ...more,
   ],
   skills: [],
@@ -43,18 +36,11 @@ const _review = BridgeHostSet(
   name: 'Review',
   skills: [],
   servers: [],
-  switchedOff: [],
 );
 
 final _theirs = BridgeHostSets(
   sets: const [
-    BridgeHostSet(
-      id: 't1',
-      name: 'Hiring',
-      skills: [],
-      servers: ['github'],
-      switchedOff: [],
-    ),
+    BridgeHostSet(id: 't1', name: 'Hiring', skills: [], servers: ['github']),
   ],
   skills: const [],
   servers: const [],
@@ -257,7 +243,7 @@ void main() {
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
 
-    await change(_sets(servers: [], switchedOff: ['github']));
+    await change(_sets(servers: []));
     expect(result(), 'Changes wait');
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
@@ -271,7 +257,6 @@ void main() {
       name: 'Release',
       skills: [],
       servers: [],
-      switchedOff: [],
     );
     await change(_sets(servers: [], more: [release], defaultSet: 's2'));
     expect(result(), 'Changes wait');

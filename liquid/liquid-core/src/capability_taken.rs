@@ -24,8 +24,6 @@ pub struct TakenSet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
-    #[serde(default, alias = "tools", deserialize_with = "previously_limited")]
-    pub switched_off: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,24 +32,6 @@ pub struct TakenSets {
     pub sets: Vec<TakenSet>,
     pub skill_ids: BTreeMap<String, PageId>,
     pub server_ids: BTreeMap<String, BlockId>,
-}
-
-fn previously_limited<'de, D: serde::Deserializer<'de>>(
-    input: D,
-) -> Result<BTreeSet<String>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Names {
-        Now(BTreeSet<String>),
-        Earlier(BTreeMap<String, serde_json::Value>),
-    }
-    Ok(match Names::deserialize(input)? {
-        Names::Now(names) => names,
-        Names::Earlier(names) => names
-            .into_iter()
-            .filter_map(|(name, choice)| (choice != "all").then_some(name))
-            .collect(),
-    })
 }
 
 impl TakenSet {
@@ -69,7 +49,6 @@ impl TakenSets {
         let named = |set: TakenSet| TakenSet {
             skills: BTreeSet::new(),
             servers: BTreeSet::new(),
-            switched_off: BTreeSet::new(),
             ..set
         };
         Self {
@@ -234,10 +213,8 @@ impl<S: Store> Workspace<S> {
             sets.sets.iter().any(|set| entries(set).contains(name))
         };
         skills.retain(|name, _| lacks(Kind::Skill, name) && uses(|set| &set.skills, name));
-        mcp_servers.retain(|name, _| {
-            lacks(Kind::McpServer, name)
-                && (uses(|set| &set.servers, name) || uses(|set| &set.switched_off, name))
-        });
+        mcp_servers
+            .retain(|name, _| lacks(Kind::McpServer, name) && uses(|set| &set.servers, name));
         Ok(Mutation::TakeOver {
             host,
             instructions: Items::new(),
@@ -289,8 +266,7 @@ impl<S: Store> Workspace<S> {
             let Some(held) = take_set(doc, set, host)? else {
                 continue;
             };
-            let servers = &set.servers | &set.switched_off;
-            let entries = [(Kind::Skill, &set.skills), (Kind::McpServer, &servers)];
+            let entries = [(Kind::Skill, &set.skills), (Kind::McpServer, &set.servers)];
             for (kind, names) in entries {
                 for name in names {
                     let Some(entry) = content.named(kind, name) else {
@@ -301,10 +277,6 @@ impl<S: Store> Workspace<S> {
                         continue;
                     }
                     switch(doc, &held, key, entry, true)?;
-                    if kind == Kind::McpServer && set.switched_off.contains(name) {
-                        let map = model::child(doc, &held, key).ok_or(Error::NotFound)?;
-                        doc.put(&map, format!("{entry}/"), "off")?;
-                    }
                 }
             }
             any = true;

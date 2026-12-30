@@ -141,11 +141,6 @@ impl<S: Store> Workspace<S> {
                     format!("Removed {entry} from {set}")
                 }
             }
-            Mutation::SetTools { set, server, .. } => {
-                let server = self.item_name(&CapabilityRef::Code(server.clone()));
-                let set = self.name_in(&SETS, set.as_str());
-                format!("Changed the tools of {server} in {set}")
-            }
             Mutation::SetDefaultSet { set: Some(set) } => {
                 let set = self.name_in(&SETS, set.as_str());
                 format!("Made {set} the Default set")

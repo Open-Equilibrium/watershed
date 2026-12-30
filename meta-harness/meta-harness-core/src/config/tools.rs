@@ -21,21 +21,6 @@ pub(super) const T3_NAME: usize = 48;
 pub(crate) struct Managed {
     pub servers: BTreeSet<String>,
     pub skills: BTreeSet<String>,
-    pub retired: BTreeSet<String>,
-}
-
-impl Managed {
-    pub fn entry(&self, name: &str) -> String {
-        if self.retired.contains(name) {
-            format!(
-                "{}-{}",
-                crate::util::prefix(name, T3_NAME - 17),
-                digest(name)
-            )
-        } else {
-            name.to_owned()
-        }
-    }
 }
 
 pub(crate) fn digest(text: &str) -> String {
@@ -63,7 +48,6 @@ impl Catalog {
             managed: Managed::default(),
             refused: BTreeMap::new(),
         };
-        placement.managed.retired.clone_from(&self.managed.retired);
         self.place_servers(settings, &mut placement);
         self.place_skills(&settings["disabledSkills"], &mut placement);
         placement
@@ -73,7 +57,6 @@ impl Catalog {
         Managed {
             servers: &self.managed.servers | &placed.servers,
             skills: &self.managed.skills | &placed.skills,
-            retired: self.managed.retired.clone(),
         }
     }
 
@@ -87,19 +70,10 @@ impl Catalog {
         };
         let mut patch = Map::new();
         for (name, server) in &self.blocks.mcp_servers {
-            let entry = self.managed.entry(name);
             let refusal = refusal(name, server).or_else(|| {
-                (foreign(name)
-                    || foreign(&entry)
-                    || entry != *name
-                        && (self.blocks.mcp_servers.contains_key(&entry)
-                            || self.managed.retired.contains(&entry))
-                    || self
-                        .managed
-                        .retired
-                        .iter()
-                        .any(|old| self.managed.entry(old) == *name))
-                .then(|| format!("T3 already has its own MCP server {name}; rename or remove one."))
+                foreign(name).then(|| {
+                    format!("T3 already has its own MCP server {name}; rename or remove one.")
+                })
             });
             if let Some(reason) = refusal {
                 placement.refused.insert(name.clone(), reason);
@@ -107,10 +81,10 @@ impl Catalog {
             }
             let transport = transport(name, server, &self.values);
             patch.insert(
-                entry.clone(),
+                name.clone(),
                 json!({"enabled": !self.sets, "transport": transport}),
             );
-            placement.managed.servers.insert(entry);
+            placement.managed.servers.insert(name.clone());
         }
         for name in self.managed.servers.difference(&placement.managed.servers) {
             if held.get(name).is_some() {
@@ -251,17 +225,12 @@ pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
     Ok(Managed {
         servers: names("mcp_server")?,
         skills: names("skill")?,
-        retired: names("relayed")?,
     })
 }
 
 pub(crate) fn save(db: &Connection, managed: &Managed) -> Result<(), String> {
     db.run("DELETE FROM managed_tool", [])?;
-    for (kind, names) in [
-        ("mcp_server", &managed.servers),
-        ("skill", &managed.skills),
-        ("relayed", &managed.retired),
-    ] {
+    for (kind, names) in [("mcp_server", &managed.servers), ("skill", &managed.skills)] {
         for name in names {
             db.run(
                 "INSERT INTO managed_tool (kind, name) VALUES (?1, ?2)",

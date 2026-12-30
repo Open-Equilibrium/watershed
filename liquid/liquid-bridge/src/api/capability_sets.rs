@@ -18,7 +18,6 @@ pub struct BridgeCapabilitySet {
     pub name: String,
     pub skill_ids: Vec<String>,
     pub server_ids: Vec<String>,
-    pub switched_off: Vec<String>,
     pub edited: Option<BridgeCapabilityEdit>,
 }
 

@@ -164,7 +164,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn old_limits_require_an_upgrade_before_a_link_can_transfer_sets() {
+    fn a_link_to_the_previous_api_requires_an_upgrade_before_it_can_transfer_sets() {
         let mut request = Request::new(());
         request.headers_mut().insert(api::API_HEADER, 57_u32.into());
         assert_eq!(

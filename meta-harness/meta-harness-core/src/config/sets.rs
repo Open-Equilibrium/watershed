@@ -66,51 +66,11 @@ pub struct HostSets {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-#[serde(from = "StoredSet")]
 pub struct CapabilitySet {
     pub id: String,
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
-    pub switched_off: BTreeSet<String>,
-}
-
-#[derive(Deserialize)]
-struct StoredSet {
-    id: String,
-    name: String,
-    skills: BTreeSet<String>,
-    servers: BTreeSet<String>,
-    #[serde(default)]
-    tools: BTreeMap<String, serde_json::Value>,
-    #[serde(default)]
-    switched_off: BTreeSet<String>,
-}
-
-impl From<StoredSet> for CapabilitySet {
-    fn from(old: StoredSet) -> Self {
-        let StoredSet {
-            id,
-            name,
-            skills,
-            mut servers,
-            tools,
-            mut switched_off,
-        } = old;
-        for (name, choice) in tools {
-            if choice != "all" && servers.contains(&name) {
-                switched_off.insert(name);
-            }
-        }
-        servers.retain(|name| !switched_off.contains(name));
-        Self {
-            id,
-            name,
-            skills,
-            servers,
-            switched_off,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -138,7 +98,7 @@ impl ToolChanges {
 
 pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
     let full = |set: &CapabilitySet| {
-        let entries = [set.skills.len(), set.servers.len() + set.switched_off.len()];
+        let entries = [set.skills.len(), set.servers.len()];
         entries.into_iter().any(|entries| entries > MAX_ENTRIES)
     };
     if sets.sets.len() > MAX_SETS || sets.sets.iter().any(full) {
@@ -154,7 +114,6 @@ pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
         set.skills
             .iter()
             .chain(&set.servers)
-            .chain(&set.switched_off)
             .try_for_each(|name| check_name(name))?;
         if !ids.insert(&set.id) || !names.insert(set.name.to_lowercase()) {
             return Err(format!(

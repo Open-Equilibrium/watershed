@@ -98,7 +98,6 @@ fn shown(session: &AgentSession) -> (BridgeThreadSetKind, Option<String>, Vec<(S
 struct Shared {
     space: Space,
     home: Home,
-    server: String,
     set: String,
 }
 
@@ -114,7 +113,7 @@ impl Shared {
             .unwrap();
         let set = space.capabilities_new_set("Hiring".into()).unwrap();
         space
-            .capabilities_switch_in_set(set.clone(), server.clone(), true)
+            .capabilities_switch_in_set(set.clone(), server, true)
             .unwrap();
         space
             .capabilities_set_default_set(Some(set.clone()))
@@ -122,7 +121,6 @@ impl Shared {
         Self {
             space,
             home: Home::new(name),
-            server,
             set,
         }
     }
@@ -408,7 +406,6 @@ fn an_import_says_what_it_left_out_of_the_sets() {
         name: "Odd".into(),
         skills: Vec::new(),
         servers: vec!["mail".into()],
-        switched_off: Vec::new(),
     });
     let bare = Space::new("set-left-bare");
     let only_sets = BridgeCapabilities {

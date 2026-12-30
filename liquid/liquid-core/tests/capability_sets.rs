@@ -126,7 +126,6 @@ fn taken(id: &SetId, name: &str, skills: &[&str], servers: &[&str]) -> TakenSet 
         name: name.into(),
         skills: names(skills),
         servers: names(servers),
-        switched_off: BTreeSet::new(),
     }
 }
 
@@ -526,11 +525,7 @@ fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_ta
     let sets = TakenSets {
         default: Some(review.clone()),
         sets: vec![
-            serde_json::from_value(serde_json::json!({
-                "id":hiring,"name":"Hiring","skills":["review"],"servers":["github","gone"],
-                "tools":{"github":"read_only","gone":{"selected":{"get":true}}}
-            }))
-            .unwrap(),
+            taken(&hiring, "Hiring", &["review"], &["github", "gone"]),
             taken(&review, "Review", &[], &[]),
         ],
         skill_ids: [("review".into(), skill.clone())].into(),
@@ -548,14 +543,13 @@ fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_ta
             set.name.clone(),
             set.skills.clone(),
             set.servers.clone(),
-            set.switched_off.clone(),
         )
     };
     assert_eq!(
         held.sets.iter().map(shown).collect::<Vec<_>>(),
         [
-            (hiring, "Hiring".into(), vec![skill], vec![], vec![server]),
-            (review, "Review".into(), vec![], vec![], vec![]),
+            (hiring, "Hiring".into(), vec![skill], vec![server]),
+            (review, "Review".into(), vec![], vec![]),
         ]
     );
     let exported = w.export_capabilities().unwrap();
@@ -639,14 +633,10 @@ fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back()
     let before = w.export_capabilities().unwrap();
     let (hiring, again) = (SetId::new().unwrap(), SetId::new().unwrap());
     let (review, linear) = (PageId::new().unwrap(), BlockId::new().unwrap());
-    let disabled = TakenSet {
-        switched_off: names(["github", "linear"]),
-        ..taken(&hiring, "hiring", &["review"], &[])
-    };
     let sets = TakenSets {
         default: Some(hiring.clone()),
         sets: vec![
-            disabled,
+            taken(&hiring, "hiring", &["review"], &["github", "linear"]),
             taken(&again, "Hiring", &[], &[]),
             taken(&own, "Renamed", &[], &["unused"]),
             taken(&SetId::new().unwrap(), "two\nlines", &[], &["unused"]),
@@ -679,11 +669,9 @@ fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back()
     assert_eq!(named, ["Hiring", "hiring (Laptop)", "Hiring (Laptop) 2"]);
     assert_eq!(held.default_set, Some(own), "the own Default stays");
     assert_eq!(held.sets[0].servers, std::slice::from_ref(&github));
-    assert!(held.sets[0].switched_off.is_empty());
     assert_eq!(held.sets[1].id, hiring);
     assert_eq!(held.sets[1].skills, [review]);
-    assert!(held.sets[1].servers.is_empty());
-    assert_eq!(held.sets[1].switched_off, [github, linear]);
+    assert_eq!(held.sets[1].servers, [github, linear]);
     let export = w.export_capabilities().unwrap();
     assert_eq!(export.mcp_servers["github"], before.mcp_servers["github"]);
     assert!(!export.mcp_servers.contains_key("unused") && !export.skills.contains_key("spare"));

@@ -38,10 +38,6 @@ class const UnopenedWorkspace({
                 .newer =>
                   'It was last saved by a newer Liquid. Update Liquid to open '
                       'it.',
-                .older =>
-                  'It comes from an older version of Liquid, which this one '
-                      'cannot open. Start a new, empty Workspace; this one '
-                      'stays as it is.',
                 .held =>
                   'It is open in another Liquid. Close it there, then try '
                       'again.',
@@ -53,7 +49,7 @@ class const UnopenedWorkspace({
                 .wrongKey =>
                   'Its file is damaged, or its key in the $keyStoreName is '
                       'wrong. Liquid cannot tell which. The file is here:',
-                .other => unopened.text,
+                .older || .other => unopened.text,
               }, style: compactStyle(ws.text)),
               if (missing || damaged)
                 SelectableText(

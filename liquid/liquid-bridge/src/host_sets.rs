@@ -28,7 +28,6 @@ pub(crate) fn host_sets(export: &CapabilityExport) -> BridgeHostSets {
         name,
         skills,
         servers,
-        switched_off,
     } in export.sets.clone()
     {
         let taken = |name: &str| sets.iter().any(|set| set.name.to_lowercase() == name);
@@ -38,7 +37,6 @@ pub(crate) fn host_sets(export: &CapabilityExport) -> BridgeHostSets {
             name,
             skills: skills.into_iter().collect(),
             servers: servers.into_iter().collect(),
-            switched_off: switched_off.into_iter().collect(),
         });
     }
     BridgeHostSets {
@@ -62,7 +60,6 @@ pub(crate) fn taken_sets(held: &BridgeHostSets) -> TakenSets {
             name: set.name.clone(),
             skills: set.skills.iter().cloned().collect(),
             servers: set.servers.iter().cloned().collect(),
-            switched_off: set.switched_off.iter().cloned().collect(),
         })
     };
     TakenSets {
@@ -89,11 +86,7 @@ pub(crate) fn left_out<S, M>(
         }
         let skills =
             (set.skills.into_iter()).filter(|entry| !is_ours(entry) && !skills.contains_key(entry));
-        let servers = set
-            .servers
-            .into_iter()
-            .chain(set.switched_off)
-            .filter(|entry| !servers.contains_key(entry));
+        let servers = (set.servers.into_iter()).filter(|entry| !servers.contains_key(entry));
         left.extend(skills.chain(servers).map(|entry| BridgeSetLeft {
             name: name.clone(),
             entry: Some(entry),

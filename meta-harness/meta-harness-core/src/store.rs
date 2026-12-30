@@ -77,22 +77,6 @@ impl Store {
         } else if !has_this_form(&db).map_err(failed)? {
             return Err(refused(path, path.parent().unwrap_or(path)));
         }
-        if db
-            .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
-            .map_err(failed)?
-            == 3
-        {
-            let tx = db.transaction().map_err(failed)?;
-            if let Some(sets) = sets::load(&tx)? {
-                thread_sets::upgrade(&tx, &sets)?;
-                sets::save(&tx, &sets)?;
-            }
-            tx.execute_batch("DROP TABLE server_tools")
-                .map_err(failed)?;
-            tx.pragma_update(None, "user_version", VERSION)
-                .map_err(failed)?;
-            tx.commit().map_err(failed)?;
-        }
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),

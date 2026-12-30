@@ -287,7 +287,6 @@ String setsText(BridgeHostSets? sets) => [
     (set.id, set.name),
     set.skills,
     set.servers,
-    set.switchedOff,
   ],
 ].toString();
 

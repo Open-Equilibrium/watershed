@@ -64,7 +64,6 @@ void main() {
       name: 'Night shift',
       skills: [],
       servers: [],
-      switchedOff: [],
     );
     final state = await showThread(tester, SetsHost(), open: null);
     await state.addHost(
@@ -266,7 +265,6 @@ void main() {
           name: 'Recruiting',
           skills: [],
           servers: [],
-          switchedOff: [],
         ),
       ],
     );

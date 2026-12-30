@@ -413,7 +413,6 @@ fn set(id: &str, name: &str, skills: &[&str], servers: &[&str]) -> CapabilitySet
         name: name.to_owned(),
         skills: keys(skills),
         servers: keys(servers),
-        switched_off: Default::default(),
     }
 }
 

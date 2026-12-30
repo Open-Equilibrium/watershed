@@ -28,7 +28,6 @@ pub struct CapabilitySet {
     pub name: String,
     pub skills: Vec<PageId>,
     pub servers: Vec<BlockId>,
-    pub switched_off: Vec<BlockId>,
     pub edited: Option<CapabilityEdit>,
 }
 
@@ -38,7 +37,6 @@ pub struct ExportedSet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
-    pub switched_off: BTreeSet<String>,
 }
 
 pub(crate) fn members(kind: Kind) -> Result<&'static str, Error> {
@@ -60,21 +58,10 @@ pub(crate) fn switch(
     id: &str,
     on: bool,
 ) -> Result<(), Error> {
-    let members = model::child(doc, set, key).ok_or(Error::NotFound)?;
-    if key == SERVERS {
-        let start = format!("{id}/");
-        let range = start.clone()..=format!("{start}{}", char::MAX);
-        let old: Vec<_> = doc
-            .map_range(&members, range)
-            .map(|item| item.key.to_string())
-            .collect();
-        for key in old {
-            doc.delete(&members, key)?;
-        }
-    }
     if holds(doc, set, key, id) == on {
         return Ok(());
     }
+    let members = model::child(doc, set, key).ok_or(Error::NotFound)?;
     if on {
         doc.put(&members, id, true)?;
     } else {
@@ -134,17 +121,15 @@ pub(crate) fn sets(doc: &AutoCommit, content: &Content) -> Vec<CapabilitySet> {
             held.retain(|held| holds(doc, &set, key, held.id.as_str()));
             held.into_iter()
         };
-        let (switched_off, servers) = on(Kind::McpServer, SERVERS)
-            .filter_map(|held| held.id.code().ok().cloned())
-            .partition(|server| holds(doc, &set, SERVERS, &format!("{server}/")));
         found.push(CapabilitySet {
             id: SetId::stored(&entry.id),
             name: entry.get(NAME).unwrap_or_default().to_owned(),
             skills: on(Kind::Skill, SKILLS)
                 .filter_map(|held| held.id.page().ok().cloned())
                 .collect(),
-            switched_off,
-            servers,
+            servers: on(Kind::McpServer, SERVERS)
+                .filter_map(|held| held.id.code().ok().cloned())
+                .collect(),
             edited: None,
         });
     }
@@ -173,9 +158,6 @@ pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<Exported
             .filter_map(|page| named(&CapabilityRef::Page(page)))
             .collect(),
         servers: (set.servers.into_iter())
-            .filter_map(|code| named(&CapabilityRef::Code(code)))
-            .collect(),
-        switched_off: (set.switched_off.into_iter())
             .filter_map(|code| named(&CapabilityRef::Code(code)))
             .collect(),
     })

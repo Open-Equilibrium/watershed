@@ -86,42 +86,19 @@ impl Servers {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-struct Limit {
-    most: Option<serde_json::Value>,
-    held: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum Stored {
-    Off(bool),
-    Earlier(Vec<Limit>),
-}
-
-type Listed = Vec<(Identity, Stored)>;
+type Listed = Vec<(Identity, bool)>;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-#[serde(from = "Listed", into = "Vec<(Identity, bool)>")]
+#[serde(from = "Listed", into = "Listed")]
 pub struct Ceilings(BTreeMap<Identity, bool>);
 
 impl From<Listed> for Ceilings {
     fn from(listed: Listed) -> Self {
-        let mut ceilings = Self::default();
-        for (server, limits) in listed {
-            let held = match limits {
-                Stored::Off(held) => held,
-                Stored::Earlier(old) => old
-                    .into_iter()
-                    .any(|limit| limit.held || limit.most.is_some()),
-            };
-            ceilings.add(&server, held);
-        }
-        ceilings
+        Self(listed.into_iter().collect())
     }
 }
 
-impl From<Ceilings> for Vec<(Identity, bool)> {
+impl From<Ceilings> for Listed {
     fn from(ceilings: Ceilings) -> Self {
         ceilings.0.into_iter().collect()
     }

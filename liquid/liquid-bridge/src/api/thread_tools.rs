@@ -12,7 +12,6 @@ pub struct BridgeHostSet {
     pub name: String,
     pub skills: Vec<String>,
     pub servers: Vec<String>,
-    pub switched_off: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
