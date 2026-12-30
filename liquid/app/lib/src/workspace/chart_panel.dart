@@ -6,6 +6,7 @@ import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/api/source.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -407,20 +408,15 @@ class const _EdgeMenu({
   State<_EdgeMenu> createState() => _EdgeMenuState();
 }
 
-class _EdgeMenuState() extends State<_EdgeMenu> {
-  late final _typed = TextEditingController(
+class _EdgeMenuState() extends State<_EdgeMenu> with OwnsText {
+  @override
+  late final input = TextEditingController(
     text: switch (DateTime.tryParse(widget.edge?.day ?? '')) {
       final day? => shownDays(widget.locale).format(day),
       null => '',
     },
   );
   var _picking = false;
-
-  @override
-  void dispose() {
-    _typed.dispose();
-    super.dispose();
-  }
 
   void _choose(BridgeChartEdge? edge) {
     widget.onClose();
@@ -435,10 +431,10 @@ class _EdgeMenuState() extends State<_EdgeMenu> {
     final edge = widget.edge;
     if (_picking) {
       return DatePicker(
-        text: _typed,
+        text: input,
         locale: widget.locale,
         onDay: _chooseDay,
-        onEnter: () => switch (parseDay(_typed.text, widget.locale)) {
+        onEnter: () => switch (parseDay(input.text, widget.locale)) {
           final day? => _chooseDay(day),
           null => widget.onClose(),
         },

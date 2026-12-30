@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../rust/api/drawing.dart';
 import '../rust/third_party/liquid_core.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -624,15 +625,10 @@ class const _InkPicker({
   State<_InkPicker> createState() => _InkPickerState();
 }
 
-class _InkPickerState() extends State<_InkPicker> {
-  final _hex = TextEditingController();
-  String? _error;
-
+class _InkPickerState() extends State<_InkPicker> with OwnsText {
   @override
-  void dispose() {
-    _hex.dispose();
-    super.dispose();
-  }
+  final input = TextEditingController();
+  String? _error;
 
   void _submit(String text) {
     final typed = text.trim().toLowerCase();
@@ -679,7 +675,7 @@ class _InkPickerState() extends State<_InkPicker> {
             width: WsMetrics.sizeButton * 6,
             child: TextField(
               key: const Key('custom hex'),
-              controller: _hex,
+              controller: input,
               style: TextStyle(fontSize: WsMetrics.fsCompact),
               decoration: InputDecoration(
                 isDense: true,

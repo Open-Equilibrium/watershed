@@ -10,6 +10,7 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -235,8 +236,9 @@ class const _BranchPicker({
   State<_BranchPicker> createState() => _BranchPickerState();
 }
 
-class _BranchPickerState() extends State<_BranchPicker> {
-  final _query = TextEditingController();
+class _BranchPickerState() extends State<_BranchPicker> with OwnsText {
+  @override
+  final input = TextEditingController();
   BridgeRefs? _refs;
   String? _refsQuery;
 
@@ -245,21 +247,15 @@ class _BranchPickerState() extends State<_BranchPicker> {
   @override
   void initState() {
     super.initState();
-    _query.addListener(() => unawaited(_read()));
+    input.addListener(() => unawaited(_read()));
     unawaited(_read());
   }
 
-  @override
-  void dispose() {
-    _query.dispose();
-    super.dispose();
-  }
-
-  BridgeRefs? get _current => _refsQuery == _query.text.trim() ? _refs : null;
+  BridgeRefs? get _current => _refsQuery == input.text.trim() ? _refs : null;
 
   Future<void> _read() async {
     final attempt = ++_attempt;
-    final query = _query.text.trim();
+    final query = input.text.trim();
     try {
       final refs = await widget.git.refs(query);
       if (mounted && attempt == _attempt) {
@@ -276,7 +272,7 @@ class _BranchPickerState() extends State<_BranchPicker> {
   }
 
   String? _newName() {
-    final name = _query.text.trim().replaceAll(RegExp(r'[ \t\n\r\f\v]+'), '-');
+    final name = input.text.trim().replaceAll(RegExp(r'[ \t\n\r\f\v]+'), '-');
     final refs = _current;
     if (name.isEmpty ||
         refs == null ||
@@ -288,7 +284,7 @@ class _BranchPickerState() extends State<_BranchPicker> {
 
   void _submit() {
     if (widget.thread.status.value != RunStatus.idle) return;
-    final checkout = pullRequestReference(_query.text);
+    final checkout = pullRequestReference(input.text);
     final first = _current?.refs.firstOrNull;
     final create = _newName();
     if (checkout != null) {
@@ -304,7 +300,7 @@ class _BranchPickerState() extends State<_BranchPicker> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final refs = _refs;
-    final checkout = pullRequestReference(_query.text);
+    final checkout = pullRequestReference(input.text);
     final create = _newName();
     final terms = terminologyFor(widget.status);
     return Stack(
@@ -331,7 +327,7 @@ class _BranchPickerState() extends State<_BranchPicker> {
                           children: [
                             TextField(
                               key: const Key('branch-search'),
-                              controller: _query,
+                              controller: input,
                               autofocus: true,
                               style: compactStyle(ws.text),
                               decoration: InputDecoration(

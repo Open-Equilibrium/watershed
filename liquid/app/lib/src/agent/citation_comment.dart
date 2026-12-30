@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../session/assistant_citation.dart';
+import '../text.dart' show OwnsText;
 
 void askCitationComment(
   BuildContext context,
@@ -28,19 +29,16 @@ class const _CitationCommentDialog({
   State<_CitationCommentDialog> createState() => _CitationCommentDialogState();
 }
 
-class _CitationCommentDialogState() extends State<_CitationCommentDialog> {
-  late final _text = TextEditingController(text: widget.initial);
-
+class _CitationCommentDialogState()
+    extends State<_CitationCommentDialog>
+    with OwnsText {
   @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
+  late final input = TextEditingController(text: widget.initial);
 
   @override
   Widget build(BuildContext context) =>
       ValueListenableBuilder<TextEditingValue>(
-        valueListenable: _text,
+        valueListenable: input,
         builder: (context, value, _) {
           final tooLong =
               value.text.trim().length > assistantCitationMaxCommentLength;
@@ -57,7 +55,7 @@ class _CitationCommentDialogState() extends State<_CitationCommentDialog> {
                 onPressed: tooLong
                     ? null
                     : () {
-                        widget.onSave(_text.text);
+                        widget.onSave(input.text);
                         Navigator.of(context).pop();
                       },
               ),
@@ -66,7 +64,7 @@ class _CitationCommentDialogState() extends State<_CitationCommentDialog> {
               WithoutKeys(
                 builder: (keys) => TextField(
                   key: const Key('citation-comment'),
-                  controller: _text,
+                  controller: input,
                   autofocus: true,
                   minLines: 2,
                   maxLines: 6,

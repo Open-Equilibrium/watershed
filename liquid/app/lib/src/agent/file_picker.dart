@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
+import '../text.dart' show OwnsText;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -22,8 +23,9 @@ class const FilePicker({
   State<FilePicker> createState() => _FilePickerState();
 }
 
-class _FilePickerState() extends State<FilePicker> {
-  final _text = TextEditingController();
+class _FilePickerState() extends State<FilePicker> with OwnsText {
+  @override
+  final input = TextEditingController();
   List<FileEntry> _found = const [];
   bool _searching = true;
   int _chosen = 0;
@@ -33,12 +35,6 @@ class _FilePickerState() extends State<FilePicker> {
   void initState() {
     super.initState();
     unawaited(_search(''));
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
   }
 
   Future<void> _search(String query) async {
@@ -72,13 +68,13 @@ class _FilePickerState() extends State<FilePicker> {
     chosen: _chosen,
     onChoose: (index) => setState(() => _chosen = index),
     onTake: (index) => widget.onOpen(_found[index].path),
-    field: _text,
+    field: input,
     onEscape: widget.onClose,
   );
 
   String _message() {
     if (_searching) return 'Searching workspace files…';
-    return _text.text.trim().isEmpty ? 'No files found.' : 'No matching files.';
+    return input.text.trim().isEmpty ? 'No files found.' : 'No matching files.';
   }
 
   @override
@@ -116,7 +112,7 @@ class _FilePickerState() extends State<FilePicker> {
                         Expanded(
                           child: TextField(
                             key: const Key('file picker'),
-                            controller: _text,
+                            controller: input,
                             autofocus: true,
                             onChanged: _search,
                             style: TextStyle(

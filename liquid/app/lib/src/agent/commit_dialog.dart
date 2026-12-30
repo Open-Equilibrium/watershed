@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../owned_subtree.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
+import '../text.dart' show OwnsText;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -21,16 +22,11 @@ class const _CommitDialog({required final GitState git})
   State<_CommitDialog> createState() => _CommitDialogState();
 }
 
-class _CommitDialogState() extends State<_CommitDialog> {
-  final _message = TextEditingController();
+class _CommitDialogState() extends State<_CommitDialog> with OwnsText {
+  @override
+  final input = TextEditingController();
   final _excluded = <String>{};
   bool _editing = false;
-
-  @override
-  void dispose() {
-    _message.dispose();
-    super.dispose();
-  }
 
   void _commit({bool onNewBranch = false}) {
     final files = widget.git.status.value?.changes ?? const [];
@@ -38,7 +34,7 @@ class _CommitDialogState() extends State<_CommitDialog> {
       for (final file in files)
         if (!_excluded.contains(file.path)) file.path,
     ];
-    final text = _message.text.trim();
+    final text = input.text.trim();
     Navigator.of(context).pop();
     unawaited(
       widget.git.run(
@@ -161,7 +157,7 @@ class _CommitDialogState() extends State<_CommitDialog> {
             style: compactStyle(ws.text, WsMetrics.fwMedium),
           ),
           TextField(
-            controller: _message,
+            controller: input,
             minLines: 1,
             maxLines: 4,
             decoration: const InputDecoration(
