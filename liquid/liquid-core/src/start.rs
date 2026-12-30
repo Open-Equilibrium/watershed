@@ -375,7 +375,11 @@ impl<S: Store> Workspace<S> {
         Ok(kept.goes_apart(foreign))
     }
 
-    fn advance(&mut self, id: &str, change: impl Fn(&mut Kept) -> bool) -> Result<bool, Error> {
+    fn advance(
+        &mut self,
+        id: &str,
+        next: impl Fn(&Kept) -> Option<StartState>,
+    ) -> Result<bool, Error> {
         let known = self.kept_starts()?;
         let Some(kept) = known.iter().find(|kept| kept.id == id) else {
             return Ok(false);
@@ -383,9 +387,10 @@ impl<S: Store> Workspace<S> {
         let mut writes = Vec::new();
         for mut kept in known.iter().filter(|other| kept.goes_with(other)).cloned() {
             let manual = kept.state == StartState::Asked && kept.outside();
-            if !change(&mut kept) {
+            let Some(state) = next(&kept) else {
                 return Ok(false);
-            }
+            };
+            kept.state = state;
             if kept.state == StartState::Ready {
                 told(self.leaves_group(&mut kept))?;
                 if manual && kept.state == StartState::Asked {
@@ -634,11 +639,7 @@ impl<S: Store> Workspace<S> {
     pub fn start_outside(&mut self, actor: &Actor, id: &str) -> Result<bool, Error> {
         self.permit(actor)?;
         self.advance(id, |kept| {
-            let waits = kept.outside() && kept.state == StartState::Asked;
-            if waits {
-                kept.state = StartState::Ready;
-            }
-            waits
+            (kept.outside() && kept.state == StartState::Asked).then_some(StartState::Ready)
         })
     }
 
@@ -920,30 +921,20 @@ impl<S: Store> Workspace<S> {
     pub fn unsend_start(&mut self, id: &str, thread: &str) -> Result<bool, Error> {
         self.advance(id, |kept| {
             let sent = kept.state == StartState::Sending && kept.thread.as_deref() == Some(thread);
-            if sent {
-                kept.state = StartState::Ready;
-            }
-            sent
+            sent.then_some(StartState::Ready)
         })
     }
 
     pub fn refuse_start(&mut self, id: &str, reason: &str) -> Result<bool, Error> {
         self.advance(id, |kept| {
-            let open = matches!(kept.state, StartState::Ready | StartState::Sending);
-            if open {
-                kept.state = StartState::Refused(reason.chars().take(MAX_REASON).collect());
-            }
-            open
+            matches!(kept.state, StartState::Ready | StartState::Sending)
+                .then(|| StartState::Refused(reason.chars().take(MAX_REASON).collect()))
         })
     }
 
     pub fn retry_start(&mut self, id: &str) -> Result<bool, Error> {
         self.advance(id, |kept| {
-            let refused = matches!(kept.state, StartState::Refused(_));
-            if refused {
-                kept.state = StartState::Ready;
-            }
-            refused
+            matches!(kept.state, StartState::Refused(_)).then_some(StartState::Ready)
         })
     }
 
