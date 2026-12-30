@@ -1,9 +1,6 @@
 #include <flutter_linux/flutter_linux.h>
 #include <glib/gstdio.h>
 #include <gtk/gtk.h>
-#ifdef GDK_WINDOWING_WAYLAND
-#include <gdk/gdkwayland.h>
-#endif
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -49,25 +46,21 @@ static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer da
   }
 }
 
-static void choose_input_method(GDBusConnection* bus) {
-  if (g_getenv("GTK_IM_MODULE")) return;
-  constexpr const gchar* kDaemons[] = {"org.freedesktop.IBus", "org.fcitx.Fcitx5"};
-  for (const gchar* name : kDaemons) {
-    if (!bus) break;
-    g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
-        bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-        "NameHasOwner", g_variant_new("(s)", name), G_VARIANT_TYPE("(b)"),
-        G_DBUS_CALL_FLAGS_NONE, 1000, nullptr, nullptr);
-    gboolean runs = TRUE;
-    if (reply) g_variant_get(reply, "(b)", &runs);
-    if (runs) return;
-  }
-  gboolean wayland = FALSE;
-#ifdef GDK_WINDOWING_WAYLAND
-  wayland = GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default());
-#endif
-  g_object_set(gtk_settings_get_default(), "gtk-im-module",
-               wayland ? "wayland:gtk-im-context-simple" : "gtk-im-context-simple", nullptr);
+static gboolean before_preedit(GSignalInvocationHint* hint, guint, const GValue* values, gpointer) {
+  static GQuark kShows = g_quark_from_static_string("liquid-shows-preedit");
+  static GQuark kHeld = g_quark_from_static_string("liquid-holds-preedit");
+  GObject* input = G_OBJECT(g_value_get_object(values));
+  if (!GTK_IS_IM_MULTICONTEXT(input)) return TRUE;
+  g_autofree gchar* text = nullptr;
+  gtk_im_context_get_preedit_string(GTK_IM_CONTEXT(input), &text, nullptr, nullptr);
+  const gboolean shows = text && *text;
+  const gboolean holds = !shows && !g_object_get_qdata(input, kShows);
+  g_object_set_qdata(input, kShows, GINT_TO_POINTER(shows));
+  if (holds == (g_object_get_qdata(input, kHeld) != nullptr)) return TRUE;
+  g_object_set_qdata(input, kHeld, GINT_TO_POINTER(holds));
+  (holds ? g_signal_handlers_block_matched : g_signal_handlers_unblock_matched)(
+      input, G_SIGNAL_MATCH_ID, hint->signal_id, 0, nullptr, nullptr, nullptr);
+  return TRUE;
 }
 
 static void show_first_frame(FlView*, gpointer window) {
@@ -78,7 +71,6 @@ static void open_window(GApplication* application, gpointer) {
   if (GtkWindow* shown = gtk_application_get_active_window(GTK_APPLICATION(application))) {
     return gtk_window_present(shown);
   }
-  choose_input_method(g_application_get_dbus_connection(application));
   GtkWidget* window = gtk_application_window_new(GTK_APPLICATION(application));
   gtk_window_set_title(GTK_WINDOW(window), "Liquid");
   gtk_window_set_icon_name(GTK_WINDOW(window), APPLICATION_ID);
@@ -111,6 +103,9 @@ int main(int argc, char** argv) {
   }
   g_autoptr(GtkApplication) application =
       gtk_application_new(APPLICATION_ID, static_cast<GApplicationFlags>(0));
+  g_type_class_ref(GTK_TYPE_IM_CONTEXT);
+  g_signal_add_emission_hook(g_signal_lookup("preedit-changed", GTK_TYPE_IM_CONTEXT), 0,
+                             before_preedit, nullptr, nullptr);
   g_signal_connect(application, "activate", G_CALLBACK(open_window), nullptr);
   return g_application_run(G_APPLICATION(application), argc, argv);
 }
