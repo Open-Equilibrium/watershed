@@ -44,11 +44,11 @@ class const Explorer({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OncePerActivation(
-    child: ValueListenableBuilder(
-      valueListenable: state.areas,
-      builder: (context, areas, _) => SliverMainAxisGroup(
+    child: WhileShown(
+      listenable: state.areas,
+      builder: (context) => SliverMainAxisGroup(
         slivers: [
-          for (final (index, area) in areas.indexed)
+          for (final (index, area) in state.areas.value.indexed)
             _Area(
               key: ValueKey(area.id),
               state: state,
@@ -56,7 +56,10 @@ class const Explorer({
               area: area,
               underRow: underRow && index == 0,
             ),
-          _Tables(state: state, underRow: underRow && areas.isEmpty),
+          _Tables(
+            state: state,
+            underRow: underRow && state.areas.value.isEmpty,
+          ),
           _Templates(state: state),
         ],
       ),
@@ -745,9 +748,10 @@ class _AreaState() extends State<_Area> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: widget.state.folded,
-    builder: (_, folded, _) => _build(folded: folded.contains(widget.area.id)),
+  Widget build(BuildContext context) => WhileShown(
+    listenable: widget.state.folded,
+    builder: (_) =>
+        _build(folded: widget.state.folded.value.contains(widget.area.id)),
   );
 
   Widget _build({required bool folded}) {
