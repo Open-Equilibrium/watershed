@@ -73,6 +73,29 @@ pub struct RoutineRequest {
 }
 
 impl RoutineRequest {
+    fn read(id: &str, stored: &str) -> Option<Self> {
+        let request: Self = serde_json::from_str(stored).ok()?;
+        (request.id == id
+            && !request.host.is_empty()
+            && !request.thread.is_empty()
+            && !request.title.trim().is_empty()
+            && !request.prompt.trim().is_empty()
+            && request.times.valid())
+        .then_some(request)
+    }
+
+    pub fn still_waiting(id: &str, stored: &str) -> bool {
+        #[derive(Deserialize)]
+        struct Status {
+            id: String,
+            state: RoutineState,
+            declined: bool,
+        }
+        serde_json::from_str::<Status>(stored).is_ok_and(|status| {
+            status.id == id && status.state == RoutineState::Waiting && !status.declined
+        })
+    }
+
     fn asked_by(&self, host: &str, thread: &str) -> bool {
         self.host == host && self.thread == thread
     }
@@ -165,6 +188,18 @@ fn times(call: &Call) -> Result<RoutineTimes, Failure> {
     }
 }
 
+impl RoutineTimes {
+    pub fn valid(&self) -> bool {
+        match self {
+            Self::Every { minutes } => (1..=MOST_MINUTES).contains(minutes),
+            Self::Daily { at, weekdays } => {
+                time_of_day(at).is_ok() && weekdays.iter().all(|day| *day < 7)
+            }
+            Self::Once { at } => at.parse::<Timestamp>().is_ok(),
+        }
+    }
+}
+
 fn later(at: &str) -> bool {
     at.parse::<Timestamp>()
         .is_ok_and(|at| at.as_millisecond() > now_ms())
@@ -213,9 +248,20 @@ fn written<'a>(call: &Call<'a>, key: &str, most: usize) -> Result<&'a str, Failu
 
 impl<S: Store> Workspace<S> {
     fn routine_requests(&mut self) -> Result<Vec<RoutineRequest>, Error> {
-        let kept = self.store.kept_under(KeptKind::Routine, "")?;
-        let read = |(_, kept): &(String, String)| serde_json::from_str(kept).ok();
-        let mut requests: Vec<RoutineRequest> = kept.iter().filter_map(read).collect();
+        self.read_routines(|_, _| {})
+    }
+
+    fn read_routines(
+        &mut self,
+        mut damaged: impl FnMut(String, &str),
+    ) -> Result<Vec<RoutineRequest>, Error> {
+        let mut requests = Vec::new();
+        for (id, kept) in self.store.kept_under(KeptKind::Routine, "")? {
+            match RoutineRequest::read(&id, &kept) {
+                Some(request) => requests.push(request),
+                None => damaged(id, &kept),
+            }
+        }
         requests.sort_by_key(|request| request.asked);
         Ok(requests)
     }
@@ -314,8 +360,24 @@ impl<S: Store> Workspace<S> {
         Ok(json!({"routines": told.collect::<Value>()}))
     }
 
-    pub fn waiting_routines(&mut self) -> Result<Vec<RoutineRequest>, Error> {
-        let mut waiting = self.routine_requests()?;
+    pub fn dismiss_damaged_routine(&mut self, id: String) -> Result<(), Error> {
+        let kind = KeptKind::Routine;
+        let kept = self.store.kept(kind, &id)?.ok_or(Error::NotFound)?;
+        if RoutineRequest::read(&id, &kept).is_some() {
+            return Err(Error::Changed);
+        }
+        self.store.migrate(&[Write::Keep {
+            kind,
+            id,
+            value: None,
+        }])
+    }
+
+    pub fn waiting_with_damage(
+        &mut self,
+        damaged: impl FnMut(String, &str),
+    ) -> Result<Vec<RoutineRequest>, Error> {
+        let mut waiting = self.read_routines(damaged)?;
         waiting.retain(|request| request.state.open());
         Ok(waiting)
     }
@@ -330,7 +392,7 @@ impl<S: Store> Workspace<S> {
 
     pub fn open_routine(&mut self, id: &str) -> Result<RoutineRequest, Error> {
         let kept = self.store.kept(KeptKind::Routine, id)?;
-        kept.and_then(|kept| serde_json::from_str::<RoutineRequest>(&kept).ok())
+        kept.and_then(|kept| RoutineRequest::read(id, &kept))
             .filter(|request| request.state.open())
             .ok_or(Error::NotFound)
     }

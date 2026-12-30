@@ -8,6 +8,11 @@ use liquid_core::{
 };
 use serde_json::{Value, json};
 
+fn pending(w: &mut Workspace) -> Vec<RoutineRequest> {
+    w.waiting_with_damage(|_, _| panic!("unexpected damage"))
+        .unwrap()
+}
+
 fn agent() -> Workspace {
     let mut w = workspace();
     allow_grant(&mut w, "t", Template::CanView, None, None);
@@ -49,7 +54,7 @@ fn refused(w: &mut Workspace, key: &str, value: Value) -> Failure {
 fn every_request_waits_with_the_thread_and_host_it_came_from() {
     let mut w = agent();
     let id = asked(&mut w, news());
-    let waiting = w.waiting_routines().unwrap();
+    let waiting = pending(&mut w);
     assert!(matches!(
         &waiting[..],
         [RoutineRequest { id: known, host, thread, title, prompt, times, .. }]
@@ -59,7 +64,7 @@ fn every_request_waits_with_the_thread_and_host_it_came_from() {
     ));
     assert_eq!(states(&mut w), ["waiting"]);
     assert_eq!(asked(&mut w, news()), id, "the same request waits once");
-    assert_eq!(w.waiting_routines().unwrap().len(), 1);
+    assert_eq!(pending(&mut w).len(), 1);
 }
 
 #[test]
@@ -73,11 +78,11 @@ fn a_request_needs_a_live_grant_when_made_and_again_when_added() {
     let request = w.open_routine(&id).unwrap();
     assert_eq!(w.routine_bar(&request), Ok(None));
     apply(&mut w, Mutation::RevokeAgentGrant { host, thread }).unwrap();
-    assert_eq!(w.waiting_routines().unwrap().len(), 1, "it can be declined");
+    assert_eq!(pending(&mut w).len(), 1, "it can be declined");
     assert_eq!(w.routine_bar(&request), Ok(Some(RoutineBar::AccessEnded)));
     assert_eq!(w.begin_routine(&id), Err(Error::NoGrant));
     w.decline_routine(&id).unwrap();
-    assert_eq!(w.waiting_routines().unwrap(), []);
+    assert_eq!(pending(&mut w), []);
 }
 
 #[test]
@@ -121,7 +126,7 @@ fn only_set_times_are_accepted() {
         let told = call(&mut w, "t", "routine add", args).unwrap_err();
         assert_eq!(told.code, "usage", "{once}");
     }
-    assert_eq!(w.waiting_routines().unwrap(), []);
+    assert_eq!(pending(&mut w), []);
     asked(
         &mut w,
         json!({"title": "Often", "text": "Read.", "every": "60"}),
@@ -130,12 +135,7 @@ fn only_set_times_are_accepted() {
         &mut w,
         json!({"title": "Once", "text": "Read.", "once": "2999-01-01T07:30:00+01:00"}),
     );
-    let times: Vec<_> = w
-        .waiting_routines()
-        .unwrap()
-        .into_iter()
-        .map(|r| r.times)
-        .collect();
+    let times: Vec<_> = pending(&mut w).into_iter().map(|r| r.times).collect();
     let once = RoutineTimes::Once {
         at: "2999-01-01T07:30:00+01:00".into(),
     };
@@ -174,23 +174,20 @@ fn a_declined_request_is_not_asked_again() {
     assert_eq!(w.begin_routine(&id), Err(Error::NotFound));
     let again = call(&mut w, "t", "routine add", news()).unwrap_err();
     assert_eq!(again.code, "denied");
-    assert_eq!(w.waiting_routines().unwrap(), []);
+    assert_eq!(pending(&mut w), []);
 }
 
 #[test]
 fn a_begun_request_ends_only_with_the_answer_of_its_host() {
     let mut w = agent();
     let id = asked(&mut w, news());
-    assert_eq!(
-        w.waiting_routines().unwrap()[0].state,
-        RoutineState::Waiting
-    );
+    assert_eq!(pending(&mut w)[0].state, RoutineState::Waiting);
     assert_eq!(w.begin_routine(&id).unwrap().id, id);
-    assert_eq!(w.waiting_routines().unwrap()[0].state, RoutineState::Begun);
+    assert_eq!(pending(&mut w)[0].state, RoutineState::Begun);
     assert_eq!(w.begin_routine(&id).unwrap().id, id);
     w.routine_added(&id).unwrap();
     assert_eq!(states(&mut w), ["added"]);
-    assert_eq!(w.waiting_routines().unwrap(), []);
+    assert_eq!(pending(&mut w), []);
     assert_eq!(w.begin_routine(&id), Err(Error::NotFound));
 
     let id = asked(
@@ -200,13 +197,9 @@ fn a_begun_request_ends_only_with_the_answer_of_its_host() {
     w.begin_routine(&id).unwrap();
     let (host, thread) = ("desk".into(), "t".into());
     apply(&mut w, Mutation::RevokeAgentGrant { host, thread }).unwrap();
-    assert_eq!(
-        w.waiting_routines().unwrap().len(),
-        1,
-        "it may exist on the host"
-    );
+    assert_eq!(pending(&mut w).len(), 1, "it may exist on the host");
     w.routine_not_added(&id).unwrap();
-    assert_eq!(w.waiting_routines().unwrap(), []);
+    assert_eq!(pending(&mut w), []);
 }
 
 #[test]
@@ -220,13 +213,13 @@ fn a_request_left_as_it_is_ends_only_after_an_add_was_tried() {
     assert_eq!(w.begin_routine(&id).unwrap().state, RoutineState::Sent);
     w.decline_routine(&id).unwrap();
     assert_eq!(states(&mut w), ["declined"]);
-    assert_eq!(w.waiting_routines().unwrap().len(), 1, "it may exist");
+    assert_eq!(pending(&mut w).len(), 1, "it may exist");
     assert!(w.begin_routine(&id).is_err());
     let again = call(&mut w, "t", "routine add", news()).unwrap_err();
     assert_eq!(again.code, "denied");
     w.leave_routine(&id).unwrap();
     assert_eq!(states(&mut w), ["declined"]);
-    assert_eq!(w.waiting_routines().unwrap(), []);
+    assert_eq!(pending(&mut w), []);
     assert_eq!(w.begin_routine(&id), Err(Error::NotFound));
     let again = call(&mut w, "t", "routine add", news()).unwrap_err();
     assert_eq!(
@@ -261,11 +254,11 @@ fn a_thread_has_a_limit_of_waiting_requests_that_decided_ones_do_not_fill() {
         (&*full.code, full.limit),
         ("limit", Some(MAX_ROUTINE_REQUESTS as u64))
     );
-    let first = w.waiting_routines().unwrap().remove(0);
+    let first = pending(&mut w).remove(0);
     assert_eq!(first.title, "News 0");
     w.decline_routine(&first.id).unwrap();
     ask(&mut w, MAX_ROUTINE_REQUESTS).unwrap();
-    for request in w.waiting_routines().unwrap() {
+    for request in pending(&mut w) {
         w.decline_routine(&request.id).unwrap();
     }
     ask(&mut w, 1_000).unwrap();
@@ -305,7 +298,7 @@ fn a_thread_switch_expires_only_its_waiting_requests_without_an_add_attempt() {
         states(&mut w),
         ["expired", "waiting", "waiting", "declined"]
     );
-    let left = w.waiting_routines().unwrap();
+    let left = pending(&mut w);
     let left: Vec<_> = left.iter().map(|left| (&*left.title, left.state)).collect();
     assert_eq!(
         left,
@@ -333,7 +326,7 @@ fn a_one_time_request_whose_time_passed_can_only_be_declined() {
     liquid_core::passed::set(3_600_001);
     assert_eq!(w.routine_bar(&request), Ok(Some(RoutineBar::TimePassed)));
     assert!(w.begin_routine(&id).is_err());
-    assert_eq!(w.waiting_routines().unwrap(), [request]);
+    assert_eq!(pending(&mut w), [request]);
     w.decline_routine(&id).unwrap();
 }
 
@@ -376,7 +369,7 @@ fn a_full_store_drops_only_the_oldest_settled_request_and_still_refuses_a_declin
             .map(|told| told["title"].as_str().unwrap().to_owned())
             .collect()
     };
-    let open = w.waiting_routines().unwrap();
+    let open = pending(&mut w);
     assert_eq!(open.len(), 200);
     assert_eq!(titles(&mut w, "t0").len(), MAX_ROUTINE_REQUESTS);
     for more in 0..3 {
@@ -394,7 +387,7 @@ fn a_full_store_drops_only_the_oldest_settled_request_and_still_refuses_a_declin
         "the three oldest settled ones are gone"
     );
     assert_eq!(titles(&mut w, "t1").len(), MAX_ROUTINE_REQUESTS);
-    assert_eq!(w.waiting_routines().unwrap()[..200], open);
+    assert_eq!(pending(&mut w)[..200], open);
     for declined in ["3", "4", "5"] {
         let again = call(&mut w, "t0", "routine add", titled(declined)).unwrap_err();
         assert_eq!(again.code, "denied", "{declined}");
@@ -413,12 +406,12 @@ fn a_store_full_of_open_requests_refuses_another_and_drops_none() {
             w.begin_routine(id).unwrap();
         }
     });
-    let open = w.waiting_routines().unwrap();
+    let open = pending(&mut w);
     assert_eq!(open.len(), 1_000);
     allow_grant(&mut w, "late", Template::CanView, None, None);
     let full = call(&mut w, "late", "routine add", news()).unwrap_err();
     assert_eq!((&*full.code, full.limit), ("limit", Some(1_000)));
-    assert_eq!(w.waiting_routines().unwrap(), open);
+    assert_eq!(pending(&mut w), open);
     w.decline_routine(&open[1].id).unwrap();
     call(&mut w, "late", "routine add", news()).unwrap();
 }
@@ -437,7 +430,7 @@ fn a_request_is_checked_again_directly_before_it_is_sent() {
     let (host, thread) = ("desk".into(), "t".into());
     apply(&mut w, Mutation::RevokeAgentGrant { host, thread }).unwrap();
     assert_eq!(w.routine_prepared(&revoked), Err(Error::NoGrant));
-    let states: Vec<_> = w.waiting_routines().unwrap();
+    let states: Vec<_> = pending(&mut w);
     assert!(states.iter().all(|it| it.state == RoutineState::Begun));
 }
 
@@ -450,5 +443,5 @@ fn a_decline_during_an_add_is_never_settled_as_added() {
     assert!(w.decline_routine(&id).unwrap().declined);
     assert_eq!(w.routine_added(&id).unwrap().state, RoutineState::Sent);
     assert_eq!(states(&mut w), ["declined"]);
-    assert_eq!(w.waiting_routines().unwrap().len(), 1);
+    assert_eq!(pending(&mut w).len(), 1);
 }

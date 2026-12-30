@@ -48,7 +48,7 @@ void main() {
                   text: _file(lines),
                   line: null,
                   opens: 0,
-                  write: (text, baseline) async => (written: true, disk: null),
+                  write: (text, baseline) async => .saved,
                   unsaved: unsaved,
                   register: (editor) => open = editor,
                   unregister: (_) {},

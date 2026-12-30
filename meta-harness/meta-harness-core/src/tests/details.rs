@@ -316,6 +316,15 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
             {"kind":"mdns","host":"box.local","username":null}
         ])
     );
+    let revision = crate::FileContents::revision("a🌍");
+    assert_eq!(
+        revision,
+        "3:585549d2a325ec34d81d5dc03e15e024c36b033756430ba582adf1407e30d258"
+    );
+    thread
+        .write_file_if("notes.md", "draft", &revision)
+        .await
+        .unwrap();
     thread.write_file("notes.md", "# Notes\n").await.unwrap();
     thread
         .open_path("src/main.rs", "vscode", false)
@@ -334,7 +343,10 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
         .into_owned();
     assert_eq!(
         fake.payloads("projects.writeFile"),
-        [json!({"cwd":thread.folder(),"relativePath":"notes.md","contents":"# Notes\n"})]
+        [
+            json!({"cwd":thread.folder(),"relativePath":"notes.md","contents":"draft","ifRevisions":[revision]}),
+            json!({"cwd":thread.folder(),"relativePath":"notes.md","contents":"# Notes\n"})
+        ]
     );
     assert_eq!(
         fake.payloads("shell.openInEditor"),

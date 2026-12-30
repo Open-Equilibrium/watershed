@@ -261,8 +261,9 @@ fn a_requested_routine_exists_only_after_a_person_adds_it() {
     assert_eq!(waiting.host, desk.here);
     let shown = "Read<U+202E> the<U+2800><U+003C>U+2800> news.";
     assert_eq!(waiting.prompt, shown);
-    assert_eq!(waiting.schedule.kind, BridgeScheduleKind::FixedTime);
-    assert_eq!(waiting.schedule.weekdays, [1]);
+    let schedule = waiting.schedule.unwrap();
+    assert_eq!(schedule.kind, BridgeScheduleKind::FixedTime);
+    assert_eq!(schedule.weekdays, [1]);
     assert!(desk.on_host().is_empty());
 
     assert_eq!(desk.add(&id), Ok(Outcome::Added));
@@ -771,4 +772,58 @@ fn a_tried_decline_is_not_told_as_finished_when_the_store_cannot_be_read_again()
     *fails.lock().unwrap() = Fails::Nothing;
     let open = workspace.routine_requests().unwrap();
     assert!(open.len() == 1 && open[0].declined && open[0].unsettled);
+}
+
+#[test]
+fn damaged_requests_keep_readable_details_and_cannot_be_sent() {
+    use liquid_core::{KeptKind, Store, Write};
+    let home = Home::new("damaged-request");
+    let keys = Memory::default();
+    let workspace = opened(&home, &keys);
+    allow(&workspace, "desk", "t");
+    let id = ask(&workspace, "desk", "t", "News");
+    let good = ask(&workspace, "desk", "t", "Keep");
+    drop(workspace);
+    let mut store =
+        liquid_storage::Sqlite::open(&home.0.join("replica/replica.db"), &keys.only().unwrap())
+            .unwrap();
+    let kind = KeptKind::Routine;
+    let mut request: Value =
+        serde_json::from_str(&store.kept(kind, &id).unwrap().unwrap()).unwrap();
+    request["prompt"] = Value::Null;
+    let keep = |id, value| Write::Keep {
+        kind,
+        id,
+        value: Some(value),
+    };
+    store
+        .migrate(&[
+            keep(id.clone(), request.to_string()),
+            keep("lost".into(), "{".into()),
+            keep(
+                "unclear".into(),
+                r#"{"id":"unclear","state":"Sent","state":"Waiting","declined":false}"#.into(),
+            ),
+        ])
+        .unwrap();
+    drop(store);
+    let workspace = opened(&home, &keys);
+    let requests = workspace.routine_requests().unwrap();
+    assert_eq!(requests.len(), 4);
+    let partial = requests.iter().find(|r| r.id == id).unwrap();
+    assert_eq!((&*partial.title, &*partial.thread), ("News", "t"));
+    assert!(workspace.ask(|core| core.begin_routine(&id)).is_err());
+    assert!(partial.damaged && !partial.unsettled);
+    assert!(
+        requests
+            .iter()
+            .any(|r| r.id == "lost" && r.damaged && r.unsettled)
+    );
+    assert!(requests.iter().any(|r| r.id == "unclear" && r.unsettled));
+    workspace.dismiss_damaged_routine("unclear".into()).unwrap();
+    assert!(workspace.dismiss_damaged_routine(good.clone()).is_err());
+    workspace.dismiss_damaged_routine(id.clone()).unwrap();
+    workspace.dismiss_damaged_routine("lost".into()).unwrap();
+    assert_eq!(open_ids(&workspace), [good]);
+    assert_ne!(ask(&workspace, "desk", "t", "News"), id);
 }

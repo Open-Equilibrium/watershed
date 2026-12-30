@@ -89,6 +89,7 @@ requests! {
             => browser_upload -> ();
         [Nothing] ListFiles(directory: Option<String>) => list_files -> Listing;
         [Nothing] ReadFile(path: String) => read_file -> FileContents;
+        [Nothing] WriteFileIf { path: String, contents: String, revision: String } => write_file_if -> ();
         [Nothing] WriteFile { path: String, contents: String } => write_file -> ();
         [Nothing] FileShell => file_shell -> FileShell;
         [Nothing] HtmlRenderPage { attachment: String, title: String }

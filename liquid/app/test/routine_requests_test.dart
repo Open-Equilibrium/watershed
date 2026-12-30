@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/routine_request_card.dart';
 import 'package:liquid/src/agent/routine_requests.dart';
+import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/routine_requests.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -76,6 +77,7 @@ BridgeRoutineRequest _tried(
   askedMs: request.askedMs,
   declined: declined,
   unsettled: true,
+  damaged: false,
 );
 
 extension on CoreWorkspace {
@@ -186,6 +188,45 @@ void main() {
   setUp(() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
+
+  testWidgets(
+    'damage shows readable facts in Chat and unknown delivery under Scheduled tasks',
+    (tester) async {
+      final chat = await _chat(tester);
+      final request = chat.request;
+      BridgeRoutineRequest damaged(bool lost) => BridgeRoutineRequest(
+        id: lost ? 'lost' : request.id,
+        host: lost ? '' : request.host,
+        thread: lost ? '' : request.thread,
+        title: lost ? '' : request.title,
+        prompt: '',
+        schedule: lost ? null : request.schedule,
+        askedMs: lost ? 0 : request.askedMs,
+        declined: false,
+        unsettled: lost,
+        damaged: true,
+      );
+      chat.workspace.agentWork.routines.value = [damaged(false), damaged(true)];
+      await tester.pumpAndSettle();
+      expectOne(find.text('Routine request “Morning news” is damaged'));
+      expectOne(find.text('Weekdays at 07:30'));
+      expectOne(find.textContaining('Nothing was sent.'));
+      expectNone(_button('Add'));
+      expectOne(_button('Dismiss'));
+      chat.state.notices.value.last.open!();
+      await tester.pumpAndSettle();
+      Finder scheduled(Finder what) =>
+          find.descendant(of: find.byType(ScheduledTasksPane), matching: what);
+      expectOne(scheduled(find.text('A routine request is damaged')));
+      expectOne(
+        scheduled(find.textContaining('may exist and run as scheduled')),
+      );
+      expectNone(scheduled(find.textContaining('Nothing was sent.')));
+      expectNone(scheduled(_button('Decline')));
+      expectOne(scheduled(_button('Dismiss')));
+      expect(chat.called('add'), 0);
+    },
+  );
 
   testWidgets('a waiting request shows who asks, the whole prompt with hidden '
       'characters spelled out, its times, host and permissions', (

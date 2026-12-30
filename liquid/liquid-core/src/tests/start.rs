@@ -249,6 +249,20 @@ fn an_unreadable_store_never_reads_as_a_deleted_or_changed_automation() {
         );
     }
     shop.w.docs.clear();
+    shop.w.store.damaged = true;
+    shop.w.store.unreadable_once = Some(Document::Workspace);
+    assert!(matches!(
+        shop.w.start_order(&start, None),
+        Err(Error::Unopened(crate::Unopened::Damaged))
+    ));
+    shop.w.store.failing_once = true;
+    assert!(matches!(
+        shop.w.accept_start(&start, None, None),
+        Err(Error::Unopened(crate::Unopened::Damaged))
+    ));
+    assert!(shop.waits());
+    shop.w.docs.clear();
+    shop.w.store.damaged = false;
     shop.w.store.unreadable_once = Some(Document::Table(shop.table.clone()));
     assert!(shop.w.accept_start(&start, None, None).is_err());
     assert!(shop.w.accept_start(&start, None, None).unwrap().is_some());

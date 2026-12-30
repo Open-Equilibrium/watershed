@@ -536,7 +536,7 @@ impl<S: Store> Workspace<S> {
         );
         match ran {
             Ok(()) => Ok(told.loss()),
-            Err(error @ (Error::Storage(_) | Error::Document(_) | Error::Random)) => Err(error),
+            Err(error) if crate::start::interrupted(&error) => Err(error),
             Err(_) => Ok(None),
         }
     }

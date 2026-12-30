@@ -1733,12 +1733,25 @@ impl AgentSession {
         run(self.thread.list_files(directory.as_deref())).map(BridgeFileListing::from)
     }
 
-    pub fn files_read(&self, path: String) -> Result<BridgeFileContents, String> {
-        run(self.thread.read_file(&path)).map(BridgeFileContents::from)
+    pub fn files_read(&self, path: String) -> Result<Option<BridgeFileContents>, String> {
+        let file = run(self.thread.read_file(&path))?;
+        Ok((file.exists != Some(false)).then(|| file.into()))
     }
 
-    pub fn files_write(&self, path: String, contents: String) -> Result<(), String> {
-        run(self.thread.write_file(&path, &contents))
+    pub fn files_write(
+        &self,
+        path: String,
+        contents: String,
+        expected: Option<String>,
+    ) -> Result<(), String> {
+        match expected {
+            Some(text) => run(self.thread.write_file_if(
+                &path,
+                &contents,
+                &meta_harness_core::FileContents::revision(&text),
+            )),
+            None => run(self.thread.write_file(&path, &contents)),
+        }
     }
 
     pub fn html_render_page(&self, attachment: String, title: String) -> Result<String, String> {
@@ -1826,7 +1839,9 @@ impl AgentSession {
     }
 
     pub fn files_save(&self, path: String) -> Result<String, String> {
-        let file = BridgeFileContents::from(run(self.thread.read_file(&path))?);
+        let file = self
+            .files_read(path.clone())?
+            .ok_or("The file was deleted.")?;
         let downloads = download_dir().ok_or("No Downloads folder was found.")?;
         let name = path.rsplit('/').next().unwrap_or(&path);
         crate::api::files::save_contents(&downloads, name, &file)

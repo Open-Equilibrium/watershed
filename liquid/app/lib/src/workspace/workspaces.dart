@@ -107,7 +107,9 @@ class Workspaces._(
     await _openAt(index);
   });
 
-  Future<void> create() => _queued(() async {
+  Future<void>? _creating;
+
+  Future<void> create() => _creating ??= _queued(() async {
     final dir = 'Workspace-${newId()}';
     _entries = [..._entries, (dir: dir, name: newWorkspaceName, icon: '')];
     _fresh = true;
@@ -119,7 +121,7 @@ class Workspaces._(
         await state.renameWorkspace(newWorkspaceName);
       } on Object catch (_) {}
     }
-  });
+  }).whenComplete(() => _creating = null);
 
   Future<void> _queued(Future<void> Function() step) {
     final next = _work.then((_) => step());

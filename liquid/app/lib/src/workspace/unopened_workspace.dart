@@ -19,6 +19,7 @@ class const UnopenedWorkspace({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final missing = unopened.why == .missing;
+    final damaged = unopened.why == .wrongKey;
     final body = compactStyle(ws.textMuted);
     return Center(
       child: SingleChildScrollView(
@@ -50,22 +51,21 @@ class const UnopenedWorkspace({
                       'from an older version of Liquid cannot be opened; '
                       'choose New Workspace in the sidebar to start a new one.',
                 .wrongKey =>
-                  'The key in the $keyStoreName does not open its file, or the '
-                      'file is damaged. The file is here:',
+                  'Its file is damaged, or its key in the $keyStoreName is '
+                      'wrong. Liquid cannot tell which. The file is here:',
                 .other => unopened.text,
               }, style: compactStyle(ws.text)),
-              if (missing || unopened.why == .wrongKey)
+              if (missing || damaged)
                 SelectableText(
                   unopened.text,
                   style: monoStyle(context, color: ws.textMuted),
                 ),
-              if (unopened.why == .wrongKey)
+              if (damaged)
                 Text(
-                  'If the key is wrong, put the right one back, then try '
-                  'again. If the file is damaged, move it to another folder, '
-                  'together with the files beside it that begin with the same '
-                  'name, and keep them all. Then try again and choose a good '
-                  'copy.',
+                  'A new, empty Workspace gets its own folder. This one stays '
+                  'where it is and in the sidebar.\n\n'
+                  'If you have a good copy, move this file and those beside it '
+                  'that begin with the same name to another folder, then try again.',
                   style: body,
                 ),
               if (missing)
@@ -86,15 +86,21 @@ class const UnopenedWorkspace({
                 Padding(
                   padding: const .only(top: WsMetrics.space2),
                   child: Wrap(
+                    alignment: damaged ? .end : .start,
                     spacing: WsMetrics.space2,
                     runSpacing: WsMetrics.space2,
                     children: [
+                      if (damaged)
+                        SecondaryButton(
+                          label: 'Try again',
+                          onPressed: onTryAgain,
+                        ),
                       if (missing)
                         PrimaryButton(
                           label: 'Choose the file…',
                           onPressed: onChoose,
                         )
-                      else if (unopened.why == .older)
+                      else if (unopened.why == .older || damaged)
                         PrimaryButton(
                           label: 'Start a new, empty Workspace',
                           onPressed: onStartNew,

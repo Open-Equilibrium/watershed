@@ -12,6 +12,7 @@ import 'package:liquid/src/agent/panel_tabs.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -263,7 +264,72 @@ void main() {
     expect(session.files['a.dart'], 'mine\n');
   });
 
-  testWidgets('each edit lost to a change on disk keeps Liquid open once', (
+  testWidgets('only a completed edit names the agent in a conflict', (
+    tester,
+  ) async {
+    const edit = BridgeToolUse(
+      action: .edit,
+      files: ['a.dart'],
+      operation: .edit,
+      integration: false,
+    );
+    for (final (failed, declined) in [
+      (false, true),
+      (true, false),
+      (false, false),
+    ]) {
+      final step = item(
+        4,
+        .fileChange,
+        used: edit,
+        ended: true,
+        failed: failed,
+        declined: declined,
+      );
+      final chat = await showChat(
+        tester,
+        transcript: [chatItem(step, 1, '')],
+        prepare: (host) =>
+            host.agentList = [agentOf('scribe', thread: 'thread-1')],
+      );
+      chat.session.files['a.dart'] = 'first';
+      await chat.openPanel('Files');
+      await tap(tester, find.text('a.dart'));
+      chat.session.files['a.dart'] = 'other';
+      await enterCode(tester, find.byKey(const Key('file editor')), 'mine');
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expectOne(
+        find.text(
+          failed || declined
+              ? 'This file changed on disk'
+              : 'scribe changed this file',
+        ),
+      );
+    }
+  });
+
+  testWidgets('Open brings back the closed tab and its unsaved text', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    final session = chat.session..files['a.dart'] = 'a';
+    await chat.openPanel('Files');
+    await tap(tester, find.text('a.dart'));
+    final editor = find.byKey(const Key('file editor'));
+    session.files['a.dart'] = 'outside';
+    await enterCode(tester, editor, 'mine');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    await menuOf(tester, chat.tab('a.dart'), 'Close');
+    expectNone(editor);
+    expectOne(find.textContaining('a.dart changed on disk'));
+    await tap(tester, find.text('Open'));
+    expect(codeIn(tester, editor).text, 'mine');
+    expectOne(find.text('Compare'));
+  });
+
+  testWidgets('each unsaved draft keeps Liquid open once across disk changes', (
     tester,
   ) async {
     final chat = await showChat(tester);
@@ -279,11 +345,12 @@ void main() {
     }
 
     for (final theirs in ['one\n', 'two\n']) {
-      await enterCode(tester, editor, 'mine\n');
+      await enterCode(tester, editor, 'mine $theirs');
       session.files['a.dart'] = theirs;
       expect(await quit(), AppExitResponse.cancel);
       expectOne(find.textContaining('a.dart is not saved'));
-      expect(codeIn(tester, editor).text, theirs);
+      expect(codeIn(tester, editor).text, 'mine $theirs');
+      expect(session.files['a.dart'], theirs);
     }
     expect(await quit(), AppExitResponse.exit);
   });

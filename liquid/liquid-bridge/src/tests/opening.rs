@@ -368,3 +368,22 @@ fn the_keychain_keeps_a_replica_key() {
     let key_name = std::fs::read_to_string(folder.0.join(KEY_NAME_FILE)).unwrap();
     keychain.delete(&key_name).unwrap();
 }
+
+#[test]
+fn damage_while_loading_shows_the_path_without_promising_nothing_changed() {
+    let (folder, keys) = seeded("damaged-core");
+    let file = folder.0.join("replica.db");
+    Sqlite::open(&file, &keys.only().unwrap())
+        .unwrap()
+        .migrate(&[Write::Replace {
+            document: Document::Workspace,
+            snapshot: vec![1, 2, 3],
+        }])
+        .unwrap();
+    let refused = reopen(&folder, &keys).unwrap_err();
+    assert_eq!(
+        (refused.why, refused.untouched),
+        (BridgeUnopenedWhy::WrongKey, false)
+    );
+    assert_eq!(refused.text, file.display().to_string());
+}

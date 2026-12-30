@@ -39,6 +39,7 @@ import 'session_menus.dart';
 import 'side_chat.dart';
 import 'subagents_panel.dart';
 import 'terminal_panel.dart';
+import 'work_wording.dart' show relativePath;
 import 'tabs/sliding_tabs.dart';
 
 class _SessionTool<T>(
@@ -600,6 +601,21 @@ class RightPanels({
     takeFocus();
   }
 
+  void _unsaved(ThreadKey key, String path) {
+    final files = _threads[key]?.files;
+    if (files == null || !files.changed(path)) return;
+    state.notify(
+      .warning,
+      '$path changed on disk. Your text is not saved.',
+      open: () async {
+        if (state.thread.key != key && key.environment != null) {
+          await state.openSource(key.thread, environment: key.environment!);
+        }
+        if (!_disposed && state.thread.key == key) openFile(path);
+      },
+    );
+  }
+
   void release(Iterable<PanelTab> closed) {
     for (final tab in closed) {
       switch (tab) {
@@ -614,7 +630,9 @@ class RightPanels({
           _closeSide(thread);
         case LinkedThreadPanelTab(:final id):
           _dropRead([id]);
-        case SinglePanelTab() || FilePanelTab():
+        case FilePanelTab(:final path):
+          _unsaved(state.thread.key, path);
+        case SinglePanelTab():
       }
     }
   }
@@ -911,6 +929,24 @@ class const ThreadRightPanel({
         if (session == null) return nothing;
         final address = thread.address;
         return FilesPanel(
+          key: ObjectKey(panels.files),
+          changedBy: (path) {
+            final agent = state.agents.hostedOf(thread);
+            if (agent == null) return null;
+            for (final item in thread.items.value.reversed) {
+              final used = item.facts.value.used;
+              if (used != null &&
+                  item.state == .completed &&
+                  used.action == .edit &&
+                  used.files.any(
+                    (file) => relativePath(file, thread.root) == path,
+                  )) {
+                return agent.name;
+              }
+            }
+            return null;
+          },
+          onConflict: (path) => panels._unsaved(thread.key, path),
           session: session,
           files: panels.files,
           onSaved: (where) => panels._inform('Saved to $where'),

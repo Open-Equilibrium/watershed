@@ -2417,11 +2417,11 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeFileContents> readFile(String path) async {
+  Future<BridgeFileContents?> readFile(String path) async {
     calls.add('read file $path');
     await hook('read');
     final text = files[path];
-    if (text == null) throw Exception('$path is not in the checkout');
+    if (text == null) return null;
     return BridgeFileContents(
       path: path,
       text: text,
@@ -2545,10 +2545,17 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<void> writeFile(String path, String contents) async {
+  Future<void> writeFile(
+    String path,
+    String contents, {
+    String? expected,
+  }) async {
     calls.add('write file $path');
     await hook('write');
     if (writeError case final error?) throw error;
+    if (expected != null && ![expected, contents].contains(files[path])) {
+      throw StateError('changed on disk');
+    }
     files[path] = contents;
   }
 

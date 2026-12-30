@@ -178,7 +178,11 @@ class AgentCards({
     for (final request in workspace.agentWork.routines.value)
       'routine ${request.id}': (
         request.key,
-        '${nameOf(request.key)} wants to add a routine',
+        request.damaged
+            ? _listed(request.key) == null
+                  ? 'A routine request is damaged'
+                  : 'A routine request of ${nameOf(request.key)} is damaged'
+            : '${nameOf(request.key)} wants to add a routine',
       ),
     for (final MapEntry(key: id, value: summary)
         in workspace.agentWork.drafts.value.entries)
@@ -216,7 +220,9 @@ class AgentCards({
       showsThread();
 
   HostThread? _listed(ThreadKey key) =>
-      state.listedThread(key.thread, state.hostIn(key.environment!)?.host);
+      key.environment == '' || key.thread.isEmpty
+      ? null
+      : state.listedThread(key.thread, state.hostIn(key.environment!)?.host);
 
   void _notify(ThreadKey thread, String text, {required bool request}) {
     final hosted = _hostedOf(thread);
