@@ -516,11 +516,16 @@ impl<S: Store> Workspace<S> {
             let Some((table, row)) = self.row_of(&page)? else {
                 continue;
             };
-            let area = self.live_table_area(&table)?;
             let holds = self.holds_content(&page)?
-                || !self
-                    .under_pages(&area, &HashSet::from([page.clone()]))?
-                    .is_empty();
+                || match self
+                    .live_table_area(&table)
+                    .and_then(|area| self.under_pages(&area, &HashSet::from([page.clone()])))
+                {
+                    Ok(placed) => !placed.is_empty(),
+                    Err(Error::NotFound) => false,
+                    Err(Error::Document(_) | Error::Storage(_)) => continue,
+                    Err(error) => return Err(error),
+                };
             let (doc, index) = match self.database_index(&table) {
                 Ok(found) => found,
                 Err(Error::NotFound) => continue,
