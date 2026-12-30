@@ -1145,7 +1145,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     _pickSection(.capabilities);
   }
 
-  List<CommandFind> _skillFinds(String typed) => switch (widget.capabilities) {
+  List<CommandItem> _skillFinds(String typed) => switch (widget.capabilities) {
     final caps? => skillFinds(
       caps,
       typed,

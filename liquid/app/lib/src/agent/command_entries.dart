@@ -16,27 +16,27 @@ import 'git_actions.dart';
 import 'project_picker.dart' show ProjectChoice;
 import 'side_pages.dart';
 
-List<CommandOpen> capabilityOpens(
+List<CommandItem> capabilityOpens(
   CapabilitiesState? caps, {
   required VoidCallback onArea,
   required ValueChanged<String> onEntry,
 }) {
   if (caps == null) return const [];
   final tree = caps.tree.value;
-  CommandOpen open(Object icon, String label, String detail, String id) => (
-    id: id,
-    icon: icon,
-    label: label,
-    detail: detail,
-    always: false,
-    run: () async => onEntry(id),
-  );
+  CommandItem open(Object icon, String label, String detail, String id) =>
+      CommandItem(
+        id: id,
+        group: 'Open',
+        icon: icon,
+        label: label,
+        detail: detail,
+        run: () async => onEntry(id),
+      );
   return [
-    (
-      id: null,
+    CommandItem(
+      group: 'Open',
       icon: TumbledGlyph.capabilities,
       label: 'Capabilities',
-      detail: null,
       always: true,
       run: () async => onArea(),
     ),
@@ -51,19 +51,20 @@ List<CommandOpen> capabilityOpens(
   ];
 }
 
-List<CommandAction> shellActions(
+List<CommandItem> shellActions(
   ShortcutSettings keys,
   Map<Command, VoidCallback> actions, {
   required VoidCallback onTheme,
 }) {
-  CommandAction action(IconData icon, String label, Command command) => (
-    icon: icon,
-    label: label,
-    keys: keys.label(command),
-    disabled: null,
-    searched: command != .filePicker,
-    run: () async => actions[command]!(),
-  );
+  CommandItem action(IconData icon, String label, Command command) =>
+      CommandItem(
+        group: 'Do',
+        icon: icon,
+        label: label,
+        keys: keys.label(command),
+        searched: command != .filePicker,
+        run: () async => actions[command]!(),
+      );
   return [
     if (actions.containsKey(Command.filePicker))
       action(LucideIcons.file, 'Go to file', .filePicker),
@@ -71,18 +72,16 @@ List<CommandAction> shellActions(
     action(LucideIcons.arrowRight, 'Go forward', .goForward),
     action(LucideIcons.arrowRight, 'Focus next area', .nextArea),
     action(LucideIcons.arrowLeft, 'Focus previous area', .previousArea),
-    (
+    CommandItem(
+      group: 'Do',
       icon: LucideIcons.palette,
       label: 'Change theme',
-      keys: null,
-      disabled: null,
-      searched: false,
       run: () async => onTheme(),
     ),
   ];
 }
 
-List<CommandAction> threadActions(
+List<CommandItem> threadActions(
   BuildContext context,
   SessionState? state, {
   required CopyReference? copies,
@@ -99,39 +98,37 @@ List<CommandAction> threadActions(
   final status = git.status.value;
   final gitThread = git.gitThread;
   final initialize = gitInitOffer(state, git);
-  CommandAction action(
+  CommandItem action(
     IconData icon,
     String label,
     Future<void> Function() run, [
     String? disabled,
-  ]) => (
+  ]) => CommandItem(
+    group: 'Do',
     icon: icon,
     label: label,
-    keys: null,
     disabled: disabled,
-    searched: false,
     run: run,
   );
   final address = state.startAddress;
   final environment = state.environmentOf(address);
-  CommandAction start(String place, String? root) => (
+  CommandItem start(String place, String? root) => CommandItem(
+    group: 'Do',
     icon: root == null ? LucideIcons.messageSquarePlus : LucideIcons.squarePen,
     label: 'New thread $place',
-    keys: null,
-    disabled: null,
     searched: true,
     run: () async =>
         onNewThread((address: address, environment: environment, root: root)),
   );
-  CommandAction copy(CopyReference reference, String? keys) => (
+  CommandItem copy(CopyReference reference, String? keys) => CommandItem(
+    group: 'Do',
     icon: LucideIcons.link,
     label: 'Copy ${reference.name}',
     keys: keys,
-    disabled: null,
     searched: true,
     run: () => copyAndTell(state, reference),
   );
-  CommandAction page(IconData icon, String label, AgentPage page) =>
+  CommandItem page(IconData icon, String label, AgentPage page) =>
       action(icon, label, () async => onPage(page));
   return [
     for (final root in state.projects.roots.value)
