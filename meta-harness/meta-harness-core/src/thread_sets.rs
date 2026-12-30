@@ -572,13 +572,25 @@ pub(crate) fn follow(
     let copies = all_recorded(db, true)?;
     for (thread, was) in all(db)?.into_iter().chain(copies) {
         let mut ceilings = seen(&was, &known[0]);
+        let mut switches = servers.follow(&was.changes.servers);
+        if !moved {
+            for (name, on) in &was.changes.servers {
+                if !*on
+                    && let Some(id) = before.server_ids.get(name)
+                    && !servers.names[1].contains_key(id)
+                {
+                    ceilings.remember_removed(id);
+                }
+            }
+            ceilings.restore(&known[1], &mut switches);
+        }
         settle(&mut ceilings);
         host.extend(ceilings.clone().held());
         let now = Binding {
             set: was.set.clone(),
             changes: ToolChanges {
                 skills: skills.follow(&was.changes.skills),
-                servers: servers.follow(&was.changes.servers),
+                servers: switches,
             },
             ceilings,
             confined: was.confined,
@@ -611,20 +623,15 @@ fn save_host_ceilings(db: &Connection, ceilings: &Ceilings) -> Result<(), String
 
 pub(crate) fn copy(db: &Connection, from: &str, to: &str) -> Result<(), String> {
     set(db, to, bound(db, from)?.as_ref())?;
-    copy_limits(db, from, to).map(|_| ())
-}
-
-pub(crate) fn copy_limits(db: &Connection, from: &str, to: &str) -> Result<bool, String> {
     let limits = brought(db, from)?;
     if limits.is_empty() {
-        return Ok(false);
+        return Ok(());
     }
-    db.changed(
+    db.run(
         "INSERT OR IGNORE INTO thread_set (thread, changes, ceilings, copied)
          VALUES (?1, '{}', ?2, 1)",
         [to, &text_of(&limits)],
     )
-    .map(|stored| stored > 0)
 }
 
 pub(crate) fn arrive(
@@ -654,7 +661,9 @@ pub(crate) fn arrive(
     };
     let knows = binding.set.is_none() || offered.set(&binding).is_some();
     let stays = known.is_none() && here && knows;
-    if !stays {
+    if stays {
+        ceilings.restore(&offered.servers, &mut binding.changes.servers);
+    } else {
         ceilings.hold(None);
         let mut host = host_ceilings(db)?;
         host.extend(ceilings.clone());

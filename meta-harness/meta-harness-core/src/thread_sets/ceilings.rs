@@ -153,6 +153,39 @@ impl Ceilings {
         }
     }
 
+    pub(super) fn remember_removed(&mut self, id: &str) {
+        self.record(&Identity {
+            id: Some(id.to_owned()),
+            ..Identity::default()
+        });
+    }
+
+    pub(super) fn restore(&mut self, here: &Servers, switches: &mut BTreeMap<String, bool>) {
+        self.0.retain(|known, held| {
+            if !*held
+                && known.name.is_none()
+                && known.definition.is_none()
+                && let Some(names) = known.id.as_ref().and_then(|id| here.with_id.get(id))
+            {
+                switches.extend(names.iter().map(|name| (name.clone(), false)));
+                return false;
+            }
+            true
+        });
+    }
+
+    pub(crate) fn hold_missed(&mut self, switches: &BTreeMap<String, bool>, here: &Servers) {
+        for (known, held) in &mut self.0 {
+            let name = known.name.as_ref();
+            *held |= name
+                .filter(|name| switches.get(*name) == Some(&false))
+                .is_some_and(|name| {
+                    let server = here.identity(name);
+                    server.definition.is_none() || server.id != known.id
+                });
+        }
+    }
+
     pub(crate) fn lift(&mut self, server: &Identity) {
         for (mut known, held) in std::mem::take(&mut self.0) {
             if known.is_surely(server) {

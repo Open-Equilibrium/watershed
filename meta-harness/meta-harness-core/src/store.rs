@@ -60,10 +60,10 @@ fn parts(db: &Connection) -> rusqlite::Result<BTreeSet<String>> {
 
 pub(crate) fn refused(path: &Path, home: &Path) -> String {
     format!(
-        "Meta-Harness cannot open {} with T3 {} and changed nothing: move the folder {} aside to \
-         start anew, or go on with the version that wrote it.",
+        "This version of Meta-Harness cannot open {} and changed nothing: move the folder {} aside \
+         to start anew, after `meta service uninstall` has stopped Meta-Harness, or go on with the \
+         version that wrote it.",
         path.display(),
-        crate::t3_version(),
         home.display()
     )
 }
@@ -219,10 +219,11 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
         let (blocks, follows) = (current(&tx)?.blocks, desired::follows(&tx)?);
+        let offered = offered(&tx)?;
         let ToolChanges { skills, servers } = &mut carried.changes;
+        carried.ceilings.hold_missed(servers, &offered.servers);
         skills.retain(|name, _| blocks.skills.contains_key(name));
         servers.retain(|name, _| blocks.mcp_servers.contains_key(name));
-        let offered = offered(&tx)?;
         let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
         if !carried.assumed {
             thread_sets::drop_assumed(&tx, thread)?;

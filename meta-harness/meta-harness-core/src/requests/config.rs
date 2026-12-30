@@ -33,6 +33,5 @@ requests! {
         [Nothing] SetVersionCheck(on: bool) => set_version_check -> ();
         [Nothing] FixVersion(server: McpServer) => fix_version -> McpServer;
         [Nothing] SetThreads => set_threads -> BTreeMap<String, u64>;
-
     }
 }

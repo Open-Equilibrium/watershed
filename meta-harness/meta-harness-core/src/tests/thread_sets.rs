@@ -1814,3 +1814,63 @@ fn applied(sets: &Sets) -> (Dir, Store) {
 fn told(fake: &Fake) -> Vec<String> {
     pushed(fake).into_iter().map(|(thread, _)| thread).collect()
 }
+
+#[test]
+fn a_switch_off_holds_on_a_host_whose_workspace_is_not_up_to_date() {
+    let studio = |servers: &[(&'static str, &str, &str)]| {
+        let names: Vec<_> = servers.iter().map(|(name, ..)| *name).collect();
+        Studio::of("north", servers).set("s1", &names)
+    };
+    let mail = ("mail", "m1", "gh");
+    let post = ("post", "m1", "gh");
+    let other = ("mail", "m2", "new");
+    let wiki = ("wiki", "w1", "wiki");
+    for (behind, now, off) in [
+        (studio(&[mail, wiki]), studio(&[post, wiki]), "post"),
+        (studio(&[wiki]), studio(&[mail, wiki]), "mail"),
+        (studio(&[mail, wiki]), studio(&[post, other, wiki]), "mail"),
+    ] {
+        let (_dir, here) = now.chosen();
+        turn(&here, off, false);
+        let bound = chosen(&here);
+        let carried = CarriedTools {
+            assumed: false,
+            workspace: "north".to_owned(),
+            given: false,
+            set: bound.set.clone(),
+            ceilings: here.offered().unwrap().seen(&bound),
+            changes: bound.changes,
+        };
+        let (_dir, there) = opened();
+        behind.apply(&there, &[]);
+        there.arrive(THREAD, 1, carried, false).unwrap();
+        assert_eq!(given(&there, "mail"), None);
+        assert_eq!(given(&there, "wiki"), Some(true));
+        now.apply(&there, &[]);
+        assert_eq!(given(&there, off), None);
+        turn(&there, off, true);
+        assert_eq!(given(&there, off), Some(true));
+    }
+}
+
+#[test]
+fn a_switch_off_returns_with_the_same_server_after_undo_but_not_with_a_new_one() {
+    let named = |id| Studio::of("north", &[("mail", id, "gh")]).set("s1", &["mail"]);
+    let north = named("m1");
+    let (_dir, store) = north.chosen();
+    turn(&store, "mail", false);
+    let empty = Studio::of("north", &[]).set("s1", &[]);
+    empty.apply(&store, &[]);
+    north.apply(&store, &[]);
+    assert_eq!(given(&store, "mail"), None, "deleted, then undone");
+    empty.apply(&store, &[]);
+    named("m2").apply(&store, &[]);
+    assert_eq!(given(&store, "mail"), Some(true), "new server");
+    empty.apply(&store, &[]);
+    north.apply(&store, &[]);
+    assert_eq!(given(&store, "mail"), None, "the original id returns");
+    turn(&store, "mail", true);
+    empty.apply(&store, &[]);
+    north.apply(&store, &[]);
+    assert_eq!(given(&store, "mail"), Some(true));
+}

@@ -15,7 +15,7 @@ pub(crate) const LIQUID_SKILLS: [&str; 3] = ["liquid-apps", "liquid-tables", "li
 
 const T3_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
 
-pub(super) const T3_NAME: usize = 48;
+const T3_NAME: usize = 48;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Managed {
