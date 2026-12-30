@@ -112,6 +112,8 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 - Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
 - Before Linux, Windows or Android builds, name the serif face that draws Chinese in slides and sheets there; macOS uses its own Songti.
+- Remove `overlay_semantics.dart` once the pinned Flutter keeps every open overlay in the screen reader's tree ([flutter#197102](https://github.com/flutter/flutter/issues/197102)); its test then passes without it.
+- On macOS a screen reader hears no text field's name, in Liquid and in its Apps, until the pinned Flutter passes it on ([flutter#197101](https://github.com/flutter/flutter/issues/197101)).
 - Before Linux or Windows Liquid clients ship, handle compositions started over a selection: their Flutter engines report a plain insertion, so the selected text would stay.
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Calls and meetings follow core functionality.
 - Consider `MallocLargeCache=0` for the Mac app: macOS keeps large freed blocks, so opening and packing big Tables can leave over 1 GB in use. It is not in Apple's manual. Check drawing first, and that it holds at a start by link, as login item and after an update, but does not reach child processes.
