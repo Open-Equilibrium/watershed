@@ -149,13 +149,7 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
         onChanged: (text) => setState(() => _query = text),
         onSubmitted: (_) => chosen == null ? null : _use(chosen),
         style: uiStyle(ws.text),
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: 'Find a template',
-          prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
-          prefixIconConstraints: const BoxConstraints(minWidth: 28),
-          border: OutlineInputBorder(borderRadius: .circular(WsMetrics.radius)),
-        ),
+        decoration: searchDecoration(ws, 'Find a template'),
       ),
     ),
   );

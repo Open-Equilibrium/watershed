@@ -154,14 +154,9 @@ class _RepositoryAddDialogState() extends State<RepositoryAddDialog> {
               focusNode: _search,
               onChanged: _model.setQuery,
               style: const TextStyle(fontSize: WsMetrics.fsCompact),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'Search your projects’ repositories',
-                prefixIcon: SmallIcon(LucideIcons.search, ws.textFaint),
-                prefixIconConstraints: const BoxConstraints(minWidth: 28),
-                border: OutlineInputBorder(
-                  borderRadius: .circular(WsMetrics.radius),
-                ),
+              decoration: searchDecoration(
+                ws,
+                'Search your projects’ repositories',
               ),
             ),
           ),

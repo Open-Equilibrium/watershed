@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'controls.dart';
 import 'menu.dart';
 import 'shortcuts/keymap.dart' show escapeKey;
-import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
@@ -58,18 +58,6 @@ Widget choiceSearch(
     autofocus: focus == null,
     onChanged: onChanged,
     style: const TextStyle(fontSize: WsMetrics.fsCompact),
-    decoration: InputDecoration(
-      isDense: true,
-      hintText: hint,
-      prefixIcon: icon
-          ? Icon(
-              LucideIcons.search,
-              size: WsMetrics.iconSm,
-              color: context.ws.textFaint,
-            )
-          : null,
-      prefixIconConstraints: icon ? const BoxConstraints(minWidth: 28) : null,
-      border: OutlineInputBorder(borderRadius: .circular(WsMetrics.radius)),
-    ),
+    decoration: searchDecoration(context.ws, hint, icon: icon),
   ),
 );

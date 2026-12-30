@@ -403,6 +403,18 @@ class const SmallIcon(final IconData? icon, final Color? color, {super.key})
       Icon(icon, size: WsMetrics.iconSm, color: color);
 }
 
+InputDecoration searchDecoration(
+  WsPalette ws,
+  String hint, {
+  bool icon = true,
+}) => InputDecoration(
+  isDense: true,
+  hintText: hint,
+  prefixIcon: icon ? SmallIcon(LucideIcons.search, ws.textFaint) : null,
+  prefixIconConstraints: icon ? const BoxConstraints(minWidth: 28) : null,
+  border: OutlineInputBorder(borderRadius: .circular(WsMetrics.radius)),
+);
+
 class const ColourDot(
   final Color colour, {
   super.key,
