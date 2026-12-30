@@ -571,15 +571,17 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn tables_listed(&mut self, call: &Call) -> Answer {
-        let tables = self.readable_tables(call)?.into_iter();
-        let listed = tables.map(|table| {
-            json!({
-                "id": table.id.to_string(),
-                "name": table.name,
-                "area": table.area.to_string(),
-            })
-        });
-        Ok(listed.collect())
+        let mut listed = Vec::new();
+        for table in self.readable_tables(call)? {
+            let mut item = json!({"id": table.id, "name": table.name, "area": table.area});
+            if let Some(page) = self.table_parent(&table)?
+                && self.readable_page(call, &page)?
+            {
+                item["under"] = json!(page);
+            }
+            listed.push(item);
+        }
+        Ok(Value::Array(listed))
     }
 
     pub(crate) fn table_id(&mut self, call: &Call) -> Result<BlockId, Failure> {

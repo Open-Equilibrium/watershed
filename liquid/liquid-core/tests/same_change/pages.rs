@@ -75,6 +75,13 @@ pub fn pages(repeated: &mut Repeated) {
                 json!({ "page": page, "language": one_of(at, ["en", "de"]) }),
             )
         }),
+        same("the same Table moved", |at| {
+            let parent = one_of(at, [Some(&page), None]);
+            change(
+                "MoveTable",
+                json!({ "block": table, "parent": parent, "place": "Last" }),
+            )
+        }),
         same("the same Page moved", |at| {
             let parent = one_of(at, [Some(&page), None]);
             change(

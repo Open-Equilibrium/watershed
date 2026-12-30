@@ -445,7 +445,7 @@ mutations! {
         DeletePage {}
         MovePage {
             parent: Option<PageId>,
-            place: Place<PageId>,
+            place: Place<crate::LibraryItem>,
         }
         InsertTemplate {
             after: Option<ViewId>,
@@ -767,6 +767,10 @@ mutations! {
     }
     table {
         DeleteTable {}
+        MoveTable {
+            parent: Option<PageId>,
+            place: Place<crate::LibraryItem>,
+        }
         RenameDatabase {
             name: String,
         }

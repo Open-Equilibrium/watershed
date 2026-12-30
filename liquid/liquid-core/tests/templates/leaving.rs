@@ -193,5 +193,13 @@ fn a_page_leaves_a_template_unless_it_uses_the_tables_of_it() {
     b.move_to(&below, Some(&template)).unwrap();
     b.move_to(&notes, None).unwrap();
     b.w.revert(&owner(), &[view.action]).unwrap();
+    let placed = MoveTable {
+        block: own,
+        parent: Some(below.clone()),
+        place: Place::Last,
+    };
+    apply(&mut b.w, placed).unwrap();
+    assert_eq!(b.move_to(&below, None).unwrap_err(), refused);
+    b.w.undo(&owner()).unwrap().unwrap();
     b.move_to(&below, None).unwrap();
 }

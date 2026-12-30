@@ -121,7 +121,8 @@ fn no_template_that_comes_along_with_a_saved_page_brings_a_row() {
     let (area, tickets) = (b.area.clone(), b.tickets.clone());
     let draft = page(&mut b.w, &area, None, "Report");
     show(&mut b.w, &draft, &tickets);
-    table(&mut b.w, &draft, "Moods");
+    let original = table_in_area(&mut b.w, &area, "Moods");
+    show(&mut b.w, &draft, &original);
     let report = as_template(&mut b.w, &draft);
     b.drops(&draft);
     let count = |b: &mut Board| -> Vec<(bool, usize)> {
@@ -260,9 +261,25 @@ fn a_table_filtered_by_this_row_stays_the_same_so_every_row_can_start_from_the_t
     apply(&mut b.w, sets(&epics, Some(&template))).unwrap();
 }
 
-fn devices(w: Workspace) -> [Workspace; 2] {
-    let store = w.into_store();
-    [store.clone(), store].map(|store| Workspace::open(store).unwrap())
+#[test]
+fn deleting_a_template_takes_a_table_added_on_another_device_to_a_lost_page() {
+    let mut b = Board::new();
+    let template = b.save();
+    let sub = page(&mut b.w, &b.area, Some(&template), "Notes");
+    let [mut a, mut other] = devices(b.w);
+    apply(&mut a, DeletePage { page: sub.clone() }).unwrap();
+    let (late, _) = table(&mut other, &sub, "Late");
+    for doc in [
+        Document::Workspace,
+        Document::Area(b.area),
+        Document::Page(sub),
+        Document::Table(late.clone()),
+    ] {
+        receive(&mut a, &mut other, &doc);
+    }
+    assert!(a.database(&late).unwrap().is_some());
+    apply(&mut a, DeletePage { page: template }).unwrap();
+    assert!(a.database(&late).unwrap().is_none());
 }
 
 #[test]

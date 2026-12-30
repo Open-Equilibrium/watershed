@@ -41,6 +41,12 @@ identities! {
     LineId, OptionId, PageId, ProposalId, RoleId, RowId, SetId, SourceId, SourceTabId, TabId, ViewId,
 }
 
+impl Identity for liquid_core::LibraryItem {
+    fn read(text: &str) -> Option<Self> {
+        PageId::parse(text).map(Self::Page)
+    }
+}
+
 pub(crate) trait Given: Sized {
     fn take(text: Option<&str>, what: &str) -> Result<Self, String>;
 }

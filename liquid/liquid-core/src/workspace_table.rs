@@ -119,7 +119,8 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(page)?;
         let template = self.template_of(page)?;
         let part = self.empty_table(name, None)?;
-        let (table, mut written) = self.write_new_table(&area, part, template.as_ref())?;
+        let (table, mut written) =
+            self.write_new_table(&area, part, template.as_ref(), Some(page))?;
         let (_, doc) = written.new.last_mut().expect("the new Table");
         let mut setup = TabSetup::of(layout);
         match layout {
@@ -160,7 +161,7 @@ impl<S: Store> Workspace<S> {
         let area = self.area_of(page)?;
         let template = self.template_of(page)?;
         let part = self.empty_table(name, Some(table))?;
-        let (table, written) = self.write_new_table(&area, part, template.as_ref())?;
+        let (table, written) = self.write_new_table(&area, part, template.as_ref(), Some(page))?;
         let tab = TabSetup::of(Layout::Table);
         self.show_new_table(written, page, after, &table, title, &[tab], id)
     }
@@ -206,7 +207,7 @@ impl<S: Store> Workspace<S> {
         let template = self.template_of(page)?;
         self.all_stay_in_template(&outside, template.as_ref())?;
         let pages = std::mem::take(&mut part.pages);
-        let (table, written) = self.write_new_table(&area, part, template.as_ref())?;
+        let (table, written) = self.write_new_table(&area, part, template.as_ref(), Some(page))?;
         let mut written = self.show_new_table(written, page, after, &table, name, &tabs, id)?;
         self.hold_new(&mut written);
         let placed = self.place_row_pages(&table, pages, &mut written)?;
@@ -261,7 +262,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&BlockId>,
     ) -> Result<(BlockId, Written), Error> {
         let part = self.empty_table(name, id)?;
-        self.write_new_table(area, part, None)
+        self.write_new_table(area, part, None, None)
     }
 
     pub(crate) fn write_new_table(
@@ -269,8 +270,22 @@ impl<S: Store> Workspace<S> {
         area: &AreaId,
         part: TablePart,
         template: Option<&PageId>,
+        parent: Option<&PageId>,
     ) -> Result<(BlockId, Written), Error> {
-        self.doc(&Document::Area(area.clone()))?;
+        let area_doc = self.doc(&Document::Area(area.clone()))?;
+        let mut written = Written::new(Document::Workspace, Changed::Tables);
+        if part.app.is_none() {
+            let map = model::top(area_doc, model::PLACES)?;
+            model::insert_under(
+                area_doc,
+                &map,
+                part.id.as_str(),
+                parent.map(PageId::as_str),
+                Place::Last,
+                &[],
+            )?;
+            written.absorb(Written::pages(area));
+        }
         let TablePart {
             id: table,
             name,
@@ -301,7 +316,6 @@ impl<S: Store> Workspace<S> {
             numbering::claim_copied(workspace, &table, &mut doc)?;
         }
         let (touched, changed) = self.link_table(&table, &doc)?;
-        let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.touched.push(Document::Table(table.clone()));
         written.touched.extend(touched);
         written.changed.push(Changed::Table(table.clone()));
@@ -340,6 +354,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
+        let area = self.live_table_area(table)?;
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let rows = self.row_keys(table)?;
@@ -372,6 +387,11 @@ impl<S: Store> Workspace<S> {
         let mut written = Written::new(Document::Workspace, Changed::Tables);
         written.changed.push(Changed::Table(table.clone()));
         written.absorb(left);
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        if let Some(entry) = model::live(doc, model::PLACES, table.as_str()) {
+            model::mark_deleted(doc, &entry)?;
+            written.absorb(Written::pages(&area));
+        }
         written.index.push(removed(Found::Table, table.as_str()));
         written
             .index
@@ -379,6 +399,7 @@ impl<S: Store> Workspace<S> {
         for page in &pages {
             written.index.extend(self.uncommented(page)?);
         }
+        self.delete_under(&area, &pages, &mut written)?;
         self.table_deleted(table, &database, &mut written)?;
         self.grants_left(&[Target::Table(table.clone())], &mut written)?;
         let (touched, changed) =
@@ -653,12 +674,19 @@ impl<S: Store> Workspace<S> {
         rows: &[RowId],
     ) -> Result<Written, Error> {
         let mut written = table_changed(block, None);
+        let area = self.live_table_area(block)?;
+        let mut pages = Vec::new();
         for row in rows {
             let page = self.row_page(block, row)?;
+            pages.push(page.clone());
             let (doc, index) = self.table_index(block)?;
             database::remove_row(doc, index, block, row)?;
             self.leave_row_page(&page, &mut written)?;
             written.index.extend(self.uncommented(&page)?);
+        }
+        self.delete_under(&area, &pages, &mut written)?;
+        if self.table_name(block)?.is_none() {
+            return Err(Error::Nested);
         }
         Ok(written)
     }

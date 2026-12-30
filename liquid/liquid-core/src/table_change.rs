@@ -158,7 +158,9 @@ impl<S: Store> Workspace<S> {
         }
         for (change, others) in tables.iter().zip(&kept) {
             self.write_changed_cells(change, others, by_person)?;
-            self.write_removed_rows(change, &mut written)?;
+            if !change.removed.is_empty() {
+                written.absorb(self.write_remove_rows(&change.table, &change.removed)?);
+            }
         }
         Ok(written)
     }
@@ -258,22 +260,6 @@ impl<S: Store> Workspace<S> {
             if let Some(origin) = &row.outside {
                 self.mark_origin((table, &row.row), origin)?;
             }
-        }
-        Ok(())
-    }
-
-    fn write_removed_rows(
-        &mut self,
-        change: &TableChange,
-        written: &mut Written,
-    ) -> Result<(), Error> {
-        let table = &change.table;
-        for row in &change.removed {
-            let page = self.row_page(table, row)?;
-            let (doc, index) = self.table_index(table)?;
-            database::remove_row(doc, index, table, row)?;
-            self.leave_row_page(&page, written)?;
-            written.index.extend(self.uncommented(&page)?);
         }
         Ok(())
     }

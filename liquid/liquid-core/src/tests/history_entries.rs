@@ -6,14 +6,26 @@ use crate::revision::Known;
 use crate::revision::together;
 use crate::{EntryQuery, Operation, ReviewState};
 
-fn renames(action: &Action, page: &PageId, known: &HashMap<ActionId, Action>) -> bool {
+fn renames(w: &mut Workspace<Flaky>, action: &Action, page: &PageId) -> bool {
     match &action.operation {
         Operation::Mutation(Mutation::RenamePage { page: renamed, .. }) => renamed == page,
-        Operation::Revert { reverted, .. } => {
-            let area = |(document, _): &(Document, _)| matches!(document, Document::Area(_));
-            action.changes.iter().any(area)
-                && reverted.iter().any(|id| renames(&known[id], page, known))
-        }
+        Operation::Revert { purged: false, .. } => action.changes.iter().any(|(document, hash)| {
+            if !matches!(document, Document::Area(_)) {
+                return false;
+            }
+            let doc = w.doc(document).unwrap();
+            let Some(change) = doc.get_change_meta_by_hash(hash) else {
+                return false;
+            };
+            let deps = change.deps.to_vec();
+            let title = |at: &[_]| {
+                let then = crate::model::earlier(doc, at).unwrap();
+                crate::model::any_page(&then, page).map(|p| p.title)
+            };
+            title(&deps)
+                .zip(title(&[*hash]))
+                .is_some_and(|(a, b)| a != b)
+        }),
         _ => false,
     }
 }
@@ -64,7 +76,7 @@ fn computed(
         let on_page = documents.as_ref().is_none_or(|documents| {
             let mut changed = action.changes.iter();
             changed.any(|(document, _)| documents.contains(document))
-        }) || page.is_some_and(|page| renames(action, page, &known));
+        }) || page.is_some_and(|page| renames(w, action, page));
         let by_agent = !matches!(action.actor, Actor::Person(_));
         if !on_page || query.agents && !by_agent || query.to_review && !pending.contains(&action.id)
         {

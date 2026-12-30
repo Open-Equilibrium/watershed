@@ -30,6 +30,7 @@ pub(crate) const WORKSPACE: &[&str] = &[
 ];
 pub(crate) const AREA: &[&str] = &[
     PAGES,
+    model::PLACES,
     source::SOURCES,
     capability::CODES,
     capability_set::SETS.map,

@@ -58,6 +58,20 @@ pub(super) fn table_on<S: Store>(w: &mut Workspace<S>, page: &PageId, name: &str
     block
 }
 
+fn placed_in_area(w: &mut Workspace<Flaky>, page: &PageId) -> BlockId {
+    let block = table_on(w, page, "Costs");
+    apply(
+        w,
+        Mutation::MoveTable {
+            block: block.clone(),
+            parent: None,
+            place: Place::Last,
+        },
+    )
+    .unwrap();
+    block
+}
+
 fn reads(
     workspace: &mut Workspace<Flaky>,
     actor: &Actor,
@@ -73,7 +87,7 @@ fn reads(
 #[test]
 fn describing_a_table_reads_only_the_pages_that_show_it() {
     let (mut workspace, area, page) = started::<Flaky>();
-    let table = table_on(&mut workspace, &page, "Costs");
+    let table = placed_in_area(&mut workspace, &page);
     let other = page_in(&mut workspace, &area, "Porto");
     created(&mut workspace, show_table(&other, &table));
     for at in 0..20 {
@@ -294,7 +308,7 @@ fn a_resting_document_counts_the_size_of_its_values() {
 fn a_resting_document_answers_with_the_rights_and_the_content_of_now() {
     let (mut workspace, area, page) = started::<Flaky>();
     add_text(&mut workspace, &page, None, "Five days");
-    let table = table_on(&mut workspace, &page, "Costs");
+    let table = placed_in_area(&mut workspace, &page);
     let scribe = agent(&mut workspace, Template::CanEdit.id());
     let ask = |workspace: &mut Workspace<Flaky>, command: &str, args: Value| {
         let answer = workspace.cli(scribe.clone(), command, args);

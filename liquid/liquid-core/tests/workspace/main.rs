@@ -6,6 +6,7 @@ mod history;
 mod joined;
 mod joined_changes;
 mod joined_copies;
+mod library;
 mod markdown;
 mod mentions;
 mod moved_rows;

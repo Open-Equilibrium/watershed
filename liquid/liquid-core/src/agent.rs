@@ -810,7 +810,11 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn scope_gate(&mut self, permission: &Permission, scope: &Scope) -> Result<Gate, Error> {
+    pub(crate) fn scope_gate(
+        &mut self,
+        permission: &Permission,
+        scope: &Scope,
+    ) -> Result<Gate, Error> {
         let allows = self.permission_allows(permission, scope)?;
         if allows.apply {
             return Ok(Gate::Apply);
@@ -843,6 +847,7 @@ impl<S: Store> Workspace<S> {
                 scopes.push(scope);
             }
         }
+        scopes.extend(self.tables_taken(mutation)?.into_iter().map(Scope::Table));
         Ok(scopes)
     }
 
@@ -851,6 +856,22 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         mutation: &Mutation,
     ) -> Result<(), Error> {
+        if let Mutation::MoveTable { parent, place, .. }
+        | Mutation::MovePage { parent, place, .. } = mutation
+        {
+            let mut named = parent.iter().cloned().map(Scope::Page).collect::<Vec<_>>();
+            if let crate::Place::After(item) = place {
+                named.push(match item {
+                    crate::LibraryItem::Table(table) => Scope::Table(table.clone()),
+                    crate::LibraryItem::Page(page) => Scope::Page(page.clone()),
+                });
+            }
+            for scope in named {
+                if !self.reads_scope(permission, &scope)? {
+                    return Err(unreadable());
+                }
+            }
+        }
         let walk = self.derived_reads(mutation)?;
         match self.withholds(permission, walk, &[])? {
             true => Err(unreadable()),

@@ -100,7 +100,8 @@ impl<S: Store> Workspace<S> {
                 part.name = self.free_name(&part.name)?;
             }
             let pages = std::mem::take(&mut part.pages);
-            let (table, made) = self.write_new_table(&area, part, owner.as_ref())?;
+            let parent = part.template.as_ref().unwrap_or(&placed[0].0).clone();
+            let (table, made) = self.write_new_table(&area, part, owner.as_ref(), Some(&parent))?;
             written.absorb(made);
             self.hold_new(&mut written);
             filled.append(&mut self.place_row_pages(&table, pages, &mut written)?);

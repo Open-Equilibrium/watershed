@@ -1,0 +1,289 @@
+use crate::common::*;
+use liquid_core::{Document, Error, LibraryItem, Mutation, Place, Purge};
+
+#[test]
+fn deleting_a_page_takes_its_tables_and_undo_restores_them() {
+    let (mut w, area, home) = private_page("Home");
+    let (id, view) = table(&mut w, &home, "Costs");
+    let other = page(&mut w, &area, "Elsewhere");
+    let (_, shown) = block(
+        &mut w,
+        Mutation::AddTableView {
+            page: other.clone(),
+            after: None,
+            table: id.clone(),
+            title: String::new(),
+            tabs: Vec::new(),
+        },
+    );
+    let before = w.library(&area).unwrap();
+    apply(&mut w, Mutation::DeletePage { page: home.clone() }).unwrap();
+    assert!(w.database(&id).unwrap().is_none());
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(w.library(&area).unwrap(), before);
+    assert_eq!(w.view(&other, &shown).unwrap().unwrap().block, id);
+    assert_eq!(w.view(&home, &view).unwrap().unwrap().block, id);
+}
+
+#[test]
+fn the_place_neither_grants_access_nor_identifies_a_hidden_page() {
+    use liquid_core::{Allows, Grant, Origin, Request, Target, Template};
+    use serde_json::json;
+    let (mut w, _, home) = private_page("Home");
+    let (id, _) = table(&mut w, &home, "Costs");
+    let actor = scribe(&mut w, Template::CanEdit);
+    let list = |w: &mut Workspace| w.cli(actor.clone(), "tables", json!({})).unwrap().0;
+    assert_eq!(list(&mut w)[0]["under"], json!(home));
+    let grant = Grant {
+        target: Target::Table(id.clone()),
+        allows: Allows {
+            read: true,
+            ..Default::default()
+        },
+    };
+    let narrow = role(&mut w, vec![grant], vec![]);
+    allow_role(&mut w, narrow);
+    let shown = list(&mut w);
+    assert_eq!(shown[0]["id"], json!(id));
+    assert!(shown[0].get("under").is_none());
+    allow_role(&mut w, Template::CanEdit.id());
+    let delete = Request {
+        actor: actor.clone(),
+        origin: Origin::Cli,
+        mutation: Mutation::DeletePage { page: home.clone() },
+    };
+    apply(
+        &mut w,
+        Mutation::ProtectTable {
+            table: id.clone(),
+            roles: vec![],
+        },
+    )
+    .unwrap();
+    assert!(matches!(w.apply(delete.clone()), Err(Error::Denied { .. })));
+    assert!(w.proposals().unwrap().is_empty());
+    assert!(w.database(&id).unwrap().is_some());
+    apply(&mut w, Mutation::UnprotectTable { table: id }).unwrap();
+    w.apply(delete).unwrap();
+    assert!(told_in_proposals(&mut w, &actor).contains("Costs"));
+    let pending = w.proposals().unwrap().remove(0).id;
+    let (later, _) = table(&mut w, &home, "Later");
+    assert!(matches!(
+        w.approve(&owner(), &liquid_core::Permission::Owner, &pending),
+        Err(Error::Refused(_))
+    ));
+    assert!(w.database(&later).unwrap().is_some());
+}
+
+#[test]
+fn a_row_takes_its_own_tables_with_it() {
+    let (mut w, area, home) = private_page("Home");
+    let (block, _) = table(&mut w, &home, "Trips");
+    let row = row(&mut w, &block);
+    let trip = w.row_page(&block, &row).unwrap();
+    let (costs, _) = table(&mut w, &trip, "Costs");
+    let before = w.library(&area).unwrap();
+    assert!(before.contains(&(liquid_core::LibraryItem::Table(costs.clone()), Some(trip))));
+    let moving = |to: &_| super::moved_rows::moving(&block, std::slice::from_ref(&row), to, vec![]);
+    assert_eq!(apply(&mut w, moving(&costs)).unwrap_err(), Error::Nested);
+    apply(
+        &mut w,
+        Mutation::RemoveRow {
+            block: block.clone(),
+            row: row.clone(),
+        },
+    )
+    .unwrap();
+    assert!(w.database(&costs).unwrap().is_none());
+    w.undo(&owner()).unwrap().unwrap();
+    assert!(w.database(&costs).unwrap().is_some());
+    assert_eq!(w.library(&area).unwrap(), before);
+    apply(&mut w, Mutation::DeletePage { page: home }).unwrap();
+    assert!(w.tables().unwrap().is_empty());
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(w.library(&area).unwrap(), before);
+    let other = crate::common::area(&mut w, "Other");
+    let target = table_in_area(&mut w, &other, "Moved");
+    apply(&mut w, moving(&target)).unwrap();
+    let next = page(&mut w, &area, "Next");
+    let place_next = |place| Mutation::MovePage {
+        page: next.clone(),
+        parent: None,
+        place,
+    };
+    apply(&mut w, place_next(Place::First)).unwrap();
+    let anchor = LibraryItem::Table(costs);
+    apply(&mut w, place_next(Place::After(anchor.clone()))).unwrap();
+    let mut order = w.library(&area).unwrap();
+    order.retain(|(_, parent)| parent.is_none());
+    let at = order.iter().position(|(id, _)| *id == anchor).unwrap();
+    assert_eq!(order[at + 1], (LibraryItem::Page(next), None));
+}
+
+#[test]
+fn pages_and_tables_share_one_order_and_concurrent_moves_converge() {
+    use liquid_core::LibraryItem::{Page, Table};
+    let (mut w, a, first) = private_page("First");
+    let id = table_in_area(&mut w, &a, "Costs");
+    let last = page(&mut w, &a, "Last");
+    let ordered = |w: &mut Workspace| w.library(&a).unwrap();
+    let initial = vec![
+        (Page(first.clone()), None),
+        (Table(id.clone()), None),
+        (Page(last.clone()), None),
+    ];
+    assert_eq!(ordered(&mut w), initial);
+    let moving = |parent, place| Mutation::MoveTable {
+        block: id.clone(),
+        parent,
+        place,
+    };
+    apply(&mut w, moving(None, Place::First)).unwrap();
+    apply(
+        &mut w,
+        Mutation::MovePage {
+            page: last.clone(),
+            parent: None,
+            place: Place::After(Table(id.clone())),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        ordered(&mut w),
+        [initial[1].clone(), initial[2].clone(), initial[0].clone()]
+    );
+    apply(&mut w, moving(None, Place::After(Page(last.clone())))).unwrap();
+    assert_eq!(
+        ordered(&mut w),
+        [initial[2].clone(), initial[1].clone(), initial[0].clone()]
+    );
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(ordered(&mut w)[0], initial[1]);
+    let elsewhere = area(&mut w, "Elsewhere");
+    let outside = page(&mut w, &elsewhere, "Other");
+    assert_eq!(
+        apply(&mut w, moving(Some(outside), Place::Last)).unwrap_err(),
+        Error::NotFound
+    );
+    let [mut w, mut other] = devices(w);
+    apply(&mut w, moving(Some(first.clone()), Place::Last)).unwrap();
+    apply(&mut other, moving(Some(last.clone()), Place::Last)).unwrap();
+    exchange(&mut w, &mut other, [Document::Area(a.clone())]);
+    let items = ordered(&mut w);
+    assert_eq!(items, ordered(&mut other));
+    let homes: Vec<_> = items
+        .into_iter()
+        .filter(|(item, _)| *item == Table(id.clone()))
+        .collect();
+    assert_eq!(homes.len(), 1);
+    assert!([Some(first), Some(last)].contains(&homes[0].1));
+}
+
+#[test]
+fn purging_a_deleted_page_removes_its_tables_and_spares_other_tables() {
+    use liquid_core::Store;
+    let (mut w, _, home) = private_page("Home");
+    let (id, _) = table(&mut w, &home, "Costs");
+    let r = row(&mut w, &id);
+    let trip = w.row_page(&id, &r).unwrap();
+    let (nested, _) = table(&mut w, &trip, "Hotels");
+    let (other, _) = table(&mut w, &home, "Other");
+    move_to_area(&mut w, &other);
+    apply(&mut w, Mutation::DeletePage { page: home.clone() }).unwrap();
+    w.purge(&owner(), &Purge::Page(home)).unwrap();
+    let mut store = w.into_store();
+    for gone in [
+        Document::Table(id),
+        Document::Table(nested),
+        Document::Page(trip),
+    ] {
+        assert!(store.chunks(&gone).unwrap().is_empty(), "{gone:?}");
+    }
+    assert!(!store.chunks(&Document::Table(other)).unwrap().is_empty());
+}
+
+#[test]
+fn a_table_restored_beside_another_devices_deletion_can_move_and_go() {
+    let (mut w, area, home) = private_page("Home");
+    let (id, _) = table(&mut w, &home, "Costs");
+    let [mut a, mut b] = devices(w);
+    for _ in 0..5 {
+        page(&mut b, &area, "More");
+    }
+    let delete = Mutation::DeleteTable { block: id.clone() };
+    apply(&mut b, delete.clone()).unwrap();
+    apply(&mut a, delete).unwrap();
+    a.undo(&owner()).unwrap().unwrap();
+    exchange(
+        &mut a,
+        &mut b,
+        [
+            Document::Workspace,
+            Document::Area(area.clone()),
+            Document::Page(home.clone()),
+            Document::Table(id.clone()),
+        ],
+    );
+    assert_eq!(a.library(&area).unwrap(), b.library(&area).unwrap());
+    apply(
+        &mut a,
+        Mutation::MoveTable {
+            block: id.clone(),
+            parent: Some(home),
+            place: Place::First,
+        },
+    )
+    .unwrap();
+    apply(&mut a, Mutation::DeleteTable { block: id }).unwrap();
+    assert!(a.tables().unwrap().is_empty());
+}
+
+#[test]
+fn a_purged_table_does_not_prevent_deleting_the_restored_page() {
+    use liquid_core::{Origin, Request, Template};
+    let (mut w, _, home) = private_page("Home");
+    let (id, _) = table(&mut w, &home, "Costs");
+    let mutation = Mutation::DeletePage { page: home };
+    apply(&mut w, mutation.clone()).unwrap();
+    w.purge(&owner(), &Purge::Table(id)).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    let actor = scribe(&mut w, Template::CanEdit);
+    w.apply(Request {
+        actor,
+        origin: Origin::Cli,
+        mutation,
+    })
+    .unwrap();
+}
+
+#[test]
+fn row_moves_on_two_devices_cannot_make_deleting_a_row_delete_its_table() {
+    use super::moved_rows::move_rows;
+    let (mut w, _, home) = private_page("Home");
+    let mut branch = |name| {
+        let (outer, _) = table(&mut w, &home, name);
+        let id = row(&mut w, &outer);
+        let page = w.row_page(&outer, &id).unwrap();
+        let (inner, _) = table(&mut w, &page, &format!("Inside {name}"));
+        (outer, id, page, inner)
+    };
+    let (t, x, _, a) = branch("First");
+    let (u, y, q, b) = branch("Second");
+    let [mut w, mut other] = devices(w);
+    let moved = move_rows(&mut w, &t, &[x], &b, Vec::new());
+    move_rows(&mut other, &u, &[y], &a, Vec::new());
+    for doc in [
+        Document::Workspace,
+        Document::Table(u),
+        Document::Table(a),
+        Document::Page(q),
+    ] {
+        receive(&mut w, &mut other, &doc);
+    }
+    let remove = Mutation::RemoveRow {
+        block: b.clone(),
+        row: moved[0].clone(),
+    };
+    assert_eq!(apply(&mut w, remove).unwrap_err(), Error::Nested);
+    assert_eq!(w.rows(&b, &all()).unwrap().count, 1);
+}

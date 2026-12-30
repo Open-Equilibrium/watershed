@@ -734,6 +734,13 @@ impl<S: Store> Workspace<S> {
         if !rows.iter().all(|row| seen.insert(row)) {
             return Err(Error::NotFound);
         }
+        let taken = self.tables_taken(&crate::Mutation::RemoveRows {
+            block: from.clone(),
+            rows: rows.to_vec(),
+        })?;
+        if taken.contains(to) {
+            return Err(Error::Nested);
+        }
         self.stay_in_template(from, to)
     }
 

@@ -542,7 +542,15 @@ impl<S: Store> Workspace<S> {
                 let drags = (mutation.regrouped(), by_person);
                 self.write_move_view_row(page, view, (block, row), place, drags)
             }
-            Mutation::DeleteTable { block } => self.write_delete_table(block),
+            Mutation::DeleteTable { block } => {
+                self.independent_table(block)?;
+                self.write_delete_table(block)
+            }
+            Mutation::MoveTable {
+                block,
+                parent,
+                place,
+            } => self.write_move_table(block, parent.as_ref(), place.as_ref()),
             Mutation::RenameDatabase { block, name } => self.write_table_field(block, NAME, name),
             Mutation::SetTableIcon { block, icon } => {
                 self.write_table_field(block, ICON, checked_icon(icon)?)

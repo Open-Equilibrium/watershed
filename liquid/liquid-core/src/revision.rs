@@ -1021,6 +1021,7 @@ impl<S: Store> Workspace<S> {
                 Mutation::SetViewTables { page: on, .. } => {
                     format!("Changed the Tables of a View on {}", page(on))
                 }
+                Mutation::MoveTable { block, .. } => format!("Moved the Table {}", table(block)),
                 Mutation::DeleteTable { block } => {
                     format!("Deleted the Table {}", table(block))
                 }

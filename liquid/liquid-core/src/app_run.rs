@@ -760,7 +760,14 @@ impl<'a, S: Store> Access<'a, S> {
             Some(Scope::Table(table)) if self.owned.iter().any(|(known, _)| *known == table)
         );
         if owned_table {
-            return self.workspace.holds_back(self.permission, mutation);
+            let mut held = self.workspace.holds_back(self.permission, mutation)?;
+            for table in self.workspace.tables_taken(mutation)? {
+                held |= self
+                    .workspace
+                    .scope_gate(self.permission, &Scope::Table(table))?
+                    == Gate::Propose;
+            }
+            return Ok(held);
         }
         Ok(self.workspace.gate(self.permission, mutation)? == Gate::Propose)
     }

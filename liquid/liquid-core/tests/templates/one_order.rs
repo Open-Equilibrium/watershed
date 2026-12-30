@@ -148,7 +148,7 @@ impl Sheet {
             let to = MovePage {
                 page: gap,
                 parent: Some(self.page.clone()),
-                place: Place::After(below),
+                place: Place::After(liquid_core::LibraryItem::Page(below)),
             };
             apply(w, to).unwrap();
         }

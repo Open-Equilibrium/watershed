@@ -64,7 +64,7 @@ impl<S: Store> Workspace<S> {
             }
             let mut part = self.empty_table(&known.name, None)?;
             part.app = Some(app.clone());
-            let (table, mut created) = self.write_new_table(area, part, template)?;
+            let (table, mut created) = self.write_new_table(area, part, template, None)?;
             let (_, doc) = created.new.pop().ok_or(Error::NotFound)?;
             written.absorb(created);
             ids.insert(known.name.clone(), table.clone());

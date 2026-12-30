@@ -1315,3 +1315,155 @@ fn restoring_a_version_that_binds_nothing_disconnects_the_app() {
     apply(&mut w, restore).unwrap();
     assert!(w.app(&page, &app).unwrap().connections.is_empty());
 }
+
+#[test]
+fn an_apps_tables_follow_its_page_and_never_move_or_leave_alone() {
+    use liquid_core::{LibraryItem, Place};
+    let (mut w, area, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, HABITS);
+    let id = table_id(&mut w, "Habits");
+    let other = page(&mut w, &area, "Other");
+    let under = |w: &mut Workspace| {
+        w.library(&area)
+            .unwrap()
+            .into_iter()
+            .find(|(item, _)| *item == LibraryItem::Table(id.clone()))
+            .unwrap()
+            .1
+    };
+    assert_eq!(under(&mut w), Some(home.clone()));
+    for change in [
+        Mutation::MoveTable {
+            block: id.clone(),
+            parent: None,
+            place: Place::First,
+        },
+        Mutation::DeleteTable { block: id.clone() },
+    ] {
+        assert_eq!(apply(&mut w, change).unwrap_err(), Error::NotAllowed);
+    }
+    apply(
+        &mut w,
+        Mutation::AddAppView {
+            page: other.clone(),
+            after: None,
+            app,
+            title: String::new(),
+        },
+    )
+    .unwrap();
+    apply(&mut w, Mutation::RemoveView { page: home, view }).unwrap();
+    assert_eq!(under(&mut w), Some(other));
+}
+
+#[test]
+fn an_apps_last_view_checks_and_names_tables_on_its_rows() {
+    use liquid_core::{Origin, Request};
+    let (mut w, area, page) = app_workspace();
+    let (app, view) = create_app(&mut w, &page, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let r = row(&mut w, &habits);
+    let day = w.row_page(&habits, &r).unwrap();
+    let (inner, _) = table(&mut w, &day, "Salaries");
+    let actor = scribe(&mut w, Template::CanEdit);
+    let remove = |mutation| Request {
+        actor: actor.clone(),
+        origin: Origin::Cli,
+        mutation,
+    };
+    let one = Mutation::RemoveView {
+        page: page.clone(),
+        view: view.clone(),
+    };
+    let several = Mutation::RemoveViews {
+        page: page.clone(),
+        first: view.clone(),
+        last: view,
+    };
+    apply(
+        &mut w,
+        Mutation::ProtectTable {
+            table: inner.clone(),
+            roles: vec![],
+        },
+    )
+    .unwrap();
+    for change in [one.clone(), several] {
+        assert!(matches!(w.apply(remove(change)), Err(Error::Denied { .. })));
+    }
+    assert!(w.database(&inner).unwrap().is_some());
+    let [mut w, mut direct] = devices(w);
+    apply(&mut direct, Mutation::UnprotectTable { table: inner }).unwrap();
+    direct.apply(remove(one)).unwrap();
+    assert!(told_in_proposals(&mut direct, &actor).contains("Salaries"));
+    let last = crate::common::page(&mut w, &area, "Other");
+    apply(
+        &mut w,
+        Mutation::AddAppView {
+            page: last.clone(),
+            after: None,
+            app: app.clone(),
+            title: String::new(),
+        },
+    )
+    .unwrap();
+    let [mut w, mut other] = devices(w);
+    apply(&mut other, Mutation::DeletePage { page }).unwrap();
+    for doc in [Document::Area(area.clone()), Document::App(app)] {
+        receive(&mut w, &mut other, &doc);
+    }
+    assert!(
+        w.library(&area)
+            .unwrap()
+            .contains(&(liquid_core::LibraryItem::Table(habits), Some(last.clone())))
+    );
+    let gone = Mutation::DeletePage { page: last };
+    assert!(matches!(w.apply(remove(gone)), Err(Error::Denied { .. })));
+}
+
+#[test]
+fn when_two_devices_delete_both_app_pages_the_table_stays_in_the_area() {
+    let (mut w, area, first) = app_workspace();
+    let (app, _) = create_app(&mut w, &first, HABITS);
+    let id = table_id(&mut w, "Habits");
+    let last = page(&mut w, &area, "Other");
+    apply(
+        &mut w,
+        Mutation::AddAppView {
+            page: last.clone(),
+            after: None,
+            app: app.clone(),
+            title: String::new(),
+        },
+    )
+    .unwrap();
+    let [mut a, mut b] = devices(w);
+    apply(
+        &mut a,
+        Mutation::DeletePage {
+            page: first.clone(),
+        },
+    )
+    .unwrap();
+    apply(&mut b, Mutation::DeletePage { page: last.clone() }).unwrap();
+    exchange(
+        &mut a,
+        &mut b,
+        [
+            Document::Workspace,
+            Document::Area(area.clone()),
+            Document::Page(first),
+            Document::Page(last),
+            Document::Table(id.clone()),
+            Document::App(app),
+        ],
+    );
+    for w in [&mut a, &mut b] {
+        assert_eq!(
+            w.library(&area).unwrap(),
+            [(liquid_core::LibraryItem::Table(id.clone()), None)]
+        );
+        move_to_area(w, &id);
+        apply(w, Mutation::DeleteTable { block: id.clone() }).unwrap();
+    }
+}

@@ -90,6 +90,7 @@ mod inverse_shown;
 mod inverse_staying;
 mod joined;
 mod joined_query;
+mod library;
 mod link_index;
 mod linked_from;
 pub use linked_from::{LinkKind, LinkSource, LinkedFrom};
@@ -307,6 +308,7 @@ pub use joined::{
     ViewRow,
 };
 pub use joined_query::{JoinedRow, JoinedRows};
+pub use library::LibraryItem;
 pub use local_model::{
     Answer, Ask, Example, LocalModel, ModelFailure, ModelInfo, ModelState, Progress, Question,
 };
