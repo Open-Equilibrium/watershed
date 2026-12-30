@@ -114,6 +114,18 @@ void main() {
     expect(_state(tester).inkOf(lines.elementAt(1).id).caret, 1);
     await tester.binding.delayed(const Duration(seconds: 1));
     expect(painting(), [false, false, false]);
+    for (final wake in [
+      () => tester.sendKeyEvent(.shiftLeft),
+      () => tester.tapAt(const Offset(700, 500)),
+    ]) {
+      await wake();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.binding.delayed(const Duration(milliseconds: 500));
+      expect(painting(), contains(true));
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump();
+      expect(painting(), [false, false, false]);
+    }
   });
 
   testWidgets('keys move, select and delete as in a text field', (
