@@ -13,6 +13,7 @@ class const ChatCodeScope({
   required final bool wrap,
   final ValueChanged<String>? onRun,
   required final ValueChanged<String> onError,
+  final bool Function(String url)? tookLink,
   required super.child,
 }) extends InheritedWidget {
   static ChatCodeScope? of(BuildContext context) =>

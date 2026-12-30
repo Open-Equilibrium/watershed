@@ -15,7 +15,7 @@ use crate::references::{attachments, references};
 use crate::revision::Known;
 use crate::role::Scope;
 use crate::store::Store;
-use crate::told_name::{ToldName, names_later, quoted};
+use crate::told_name::{ToldName, quoted};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
@@ -276,19 +276,11 @@ impl<S: Store> Workspace<S> {
             let titles = self.page_titles()?;
             let known = &mut Known::default();
             for proposal in &mut proposals {
-                let description = self.stored_text(proposal);
-                proposal.description = self.names_told(reader, &description, &titles, known);
+                proposal.description =
+                    self.names_told(reader, &proposal.description, &titles, known);
             }
         }
         Ok(proposals)
-    }
-
-    fn stored_text(&mut self, proposal: &Proposal) -> String {
-        if names_later(&proposal.description) {
-            return proposal.description.clone();
-        }
-        self.described(&proposal.steps, proposal.run.as_ref())
-            .unwrap_or_else(|_| missing(&proposal.steps))
     }
 
     pub(crate) fn stored_proposals(&mut self) -> Result<Vec<Proposal>, Error> {
@@ -318,16 +310,6 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub(crate) fn deny_hostless_proposals(&mut self) -> Result<(), Error> {
-        let owner = Actor::Person(self.owner().clone());
-        for proposal in self.stored_proposals()? {
-            if hostless(&proposal.actor) {
-                self.deny_stored(&owner, &Permission::Owner, proposal)?;
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
         self.stored_proposals()?
             .into_iter()
@@ -353,14 +335,8 @@ impl<S: Store> Workspace<S> {
         actor: Actor,
         origin: Origin,
         permission: Permission,
-        mut mutation: Mutation,
+        mutation: Mutation,
     ) -> Result<Applied, Error> {
-        if let Mutation::StartPagesAgain {
-            block, template, ..
-        } = &mut mutation
-        {
-            *template = self.table_shows(block)?;
-        }
         let bytes = match &mutation {
             Mutation::ImportMarkdown { files, .. } => {
                 files.iter().map(|file| file.text.len()).sum()
@@ -653,7 +629,6 @@ impl<S: Store> Workspace<S> {
             self.authorize(approver, by, &step.mutation)
                 .map_err(|error| gone(error, &missing(&stored.steps)))?;
         }
-        let description = self.stored_text(&stored);
         let files = attachments(&stored.steps).into_iter().collect();
         let forgotten = self
             .forgotten(files, &HashSet::new(), Some(&stored.id))
@@ -667,7 +642,7 @@ impl<S: Store> Workspace<S> {
             permission: by.clone(),
             operation: Operation::Denied {
                 proposal: stored.id,
-                description,
+                description: stored.description,
                 targets: targets(&stored.steps),
             },
             changes: Vec::new(),

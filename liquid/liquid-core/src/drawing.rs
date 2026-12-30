@@ -186,12 +186,9 @@ pub struct Element {
     pub frame: Frame,
     pub color: InkColor,
     pub width: u8,
-    #[serde(default)]
     pub doc_page: u32,
     pub content: Content,
-    #[serde(default)]
     pub binding: Binding,
-    #[serde(default)]
     pub replaces: Option<ElementId>,
 }
 
@@ -203,7 +200,6 @@ pub struct ElementChange {
     pub width: u8,
     pub text: Option<String>,
     pub arrowhead: Option<bool>,
-    #[serde(default)]
     pub binding: Binding,
 }
 
@@ -315,12 +311,11 @@ pub(crate) fn create(doc: &mut AutoCommit, block: &BlockId) -> Result<(), Error>
     Ok(())
 }
 
-pub(crate) fn begin(doc: &mut AutoCommit, entry: &ObjId) -> Result<bool, Error> {
-    let lacks = model::child(doc, entry, ELEMENTS).is_none();
-    if lacks {
+pub(crate) fn begin(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
+    if model::child(doc, entry, ELEMENTS).is_none() {
         doc.put_object(entry, ELEMENTS, ObjType::Map)?;
     }
-    Ok(lacks)
+    Ok(())
 }
 
 fn holder(doc: &AutoCommit, block: &BlockId) -> Result<(ObjId, bool), Error> {

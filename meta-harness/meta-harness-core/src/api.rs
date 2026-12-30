@@ -12,13 +12,11 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 54;
+pub const API_VERSION: u32 = 56;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
-pub(crate) const PREVIEW_CHUNK: usize = 16 * 1024;
-pub(crate) const PREVIEW_WRITE: usize = 4 * PREVIEW_CHUNK;
-pub(crate) const PREVIEW_QUEUE: usize = 16;
+pub(crate) const STREAM_QUEUE: usize = 16;
 pub(crate) const DEVICE_WRITE: usize = 64 * 1024;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -106,6 +104,10 @@ pub(crate) fn socket_config() -> tokio_tungstenite::tungstenite::protocol::WebSo
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Checkout {
     Project(String),
+    Listed {
+        root: String,
+        remote: String,
+    },
     Thread {
         root: String,
         id: String,
@@ -175,12 +177,6 @@ pub(crate) enum Stream {
         environment: String,
         thread: String,
         through: Option<String>,
-    },
-    Preview {
-        root: String,
-        id: String,
-        connection: String,
-        port: u16,
     },
     BrowserTabs {
         root: String,

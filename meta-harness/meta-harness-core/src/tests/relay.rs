@@ -474,7 +474,8 @@ async fn a_url_server_gets_its_header_and_a_lost_session_begins_again() {
     let log = logged(&web.log);
     let begun = |line: &&String| *line == "initialize";
     assert_eq!(log.iter().filter(begun).count(), 2, "{log:?}");
-    assert_eq!(log.last().unwrap(), "DELETE s2");
+    let sent = log.iter().rfind(|line| !line.starts_with("GET"));
+    assert_eq!(sent.unwrap(), "DELETE s2");
     assert!(!log.contains(&"tools/call write_thing".to_owned()));
 }
 

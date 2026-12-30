@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{self, AREAS, KIND, NAME, PURGED};
 use crate::root_map;
-use crate::store::{Store, Write};
+use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
     Actor, Applied, AreaId, BlockId, Changed, ChartSource, Created, Document, Error, IndexEntry,
@@ -136,52 +136,6 @@ impl<S: Store> Workspace<S> {
             _ => SourceKind::File,
         };
         Ok((name, kind))
-    }
-
-    pub(crate) fn migrate_sources(&mut self) -> Result<(), Error> {
-        let device = self.device.clone();
-        let mut writes = Vec::new();
-        for area in self.areas()? {
-            let document = Document::Area(area.id);
-            let doc = self.doc(&document)?;
-            let Some(map) = model::child(doc, &ROOT, SOURCES) else {
-                continue;
-            };
-            let before = writes.len();
-            for id in doc.keys(&map).collect::<Vec<_>>() {
-                let Some(entry) = model::child(doc, &map, &id) else {
-                    continue;
-                };
-                if model::string(doc, &entry, NAME).is_none() {
-                    continue;
-                }
-                let mut content = root_map::document(root_map::SOURCE, &device);
-                content.put(ROOT, KIND, FILE)?;
-                for key in doc.keys(&entry).collect::<Vec<_>>() {
-                    if (key == NAME || key == KIND || key.starts_with(USED))
-                        && let Some(value) = model::string(doc, &entry, &key)
-                    {
-                        content.put(ROOT, key.as_str(), value)?;
-                        doc.delete(&entry, key)?;
-                    }
-                }
-                writes.push(Write::Replace {
-                    document: Document::Source(SourceId::stored(&id)),
-                    snapshot: content.save(),
-                });
-            }
-            if writes.len() > before {
-                writes.push(Write::Replace {
-                    snapshot: doc.save(),
-                    document: document.clone(),
-                });
-                self.docs.remove(&document);
-            }
-        }
-        if writes.is_empty() {
-            return Ok(());
-        }
-        self.store.migrate(&writes)
     }
 
     pub(crate) fn source_index(&mut self, source: &SourceId) -> IndexWrite {

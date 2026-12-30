@@ -1,14 +1,11 @@
 use crate::common;
 
-use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use common::*;
 use liquid_core::{
-    Actor, Allows, AppAsset, AppFiles, BlockId, ChangeKind, DiffLine, Document, Error, Grant,
-    Mutation, Origin, PART, PageId, Permission, Purge, Request, Sensitive, Store, Target, Template,
-    ViewId, Write,
+    Actor, Allows, AppAsset, AppFiles, BlockId, ChangeKind, DiffLine, Error, Grant, Mutation,
+    Origin, PART, PageId, Permission, Purge, Request, Sensitive, Target, Template, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -70,21 +67,6 @@ impl Shop {
     fn stored(&mut self, asset: &AppAsset) -> bool {
         let size = self.w.attachment_size(&asset.attachment).unwrap();
         size.is_some_and(|size| self.w.asset_bytes(asset).unwrap().len() as u64 == size)
-    }
-
-    fn with_old_text(self, path: &str) -> Self {
-        let document = Document::App(self.app.clone());
-        let mut store = self.w.into_store();
-        let mut doc = AutoCommit::load(&store.chunks(&document).unwrap().concat()).unwrap();
-        let (_, files) = doc.get(ROOT, "files").unwrap().unwrap();
-        let file = doc.put_object(&files, path, ObjType::Text).unwrap();
-        doc.splice_text(&file, 0, 0, "iVBORw0KGgo=").unwrap();
-        let snapshot = doc.save();
-        let old = Write::Replace { document, snapshot };
-        store.migrate(&[old]).unwrap();
-        let mut w = Workspace::open(store).unwrap();
-        run_apps(&mut w);
-        Self { w, ..self }
     }
 
     fn remove(&mut self, path: &str) -> Result<liquid_core::Applied, Error> {
@@ -271,27 +253,6 @@ fn versions_undo_and_the_comparison_name_the_picture_of_their_time() {
     })
     .unwrap();
     assert_eq!(shop.held("logo.png"), Some(first));
-}
-
-#[test]
-fn a_picture_left_as_text_can_be_removed_or_replaced_without_a_draft() {
-    let path = "logo.png";
-    let mut shop = Shop::new().with_old_text(path);
-    assert_eq!(shop.remove("gone.png").unwrap_err(), Error::NoChange);
-    let agent = scribe(&mut shop.w, Template::CanManage);
-    let args = json!({"app": shop.app.to_string(), "path": path});
-    shop.w.cli(agent, "app draft rm", args).unwrap();
-    shop.applied(2);
-    assert!(!shop.files().texts.contains_key(path));
-
-    let mut shop = Shop::new().with_old_text(path);
-    let agent = scribe(&mut shop.w, Template::CanManage);
-    let app = shop.app.to_string();
-    sent(&mut shop, &agent, &app, &png(4, 3, b"logo")).unwrap();
-    shop.applied(2);
-    let files = shop.files();
-    assert!(!files.texts.contains_key(path));
-    assert_eq!(files.assets[path].dots(), Some((4, 3)));
 }
 
 #[test]

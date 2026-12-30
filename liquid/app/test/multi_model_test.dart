@@ -10,7 +10,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show detailOf, issueOf;
+import 'messages_issues_test.dart' show detailOf, issueOf;
 import 'sets_kit.dart' show hostSetsOf;
 
 const _opus = Key('model claudeAgent claude-opus-5-5');
@@ -23,16 +23,6 @@ const _gpt = BridgeModelChoice(
   optionIds: [],
   values: [],
 );
-const _annotation = BridgePreviewAnnotation(
-  pageUrl: 'http://localhost:3000/',
-  comment: 'Larger',
-  elements: [],
-  regionCount: 0,
-  strokeCount: 0,
-  screenshot: 'shot.png',
-  styleChanges: [],
-);
-
 const _reference = BridgeThreadReference(
   environment: 'local',
   thread: 'thread-2',
@@ -436,15 +426,9 @@ void main() {
     final chat = await show(tester);
     await choose(tester, [_sonnet]);
     await attach(tester, chat);
-    void annotate() => chat.state.thread.annotate(
-      _annotation,
-      send: false,
-      screenshot: Uint8List(3),
-    );
-    annotate();
     host.failures['start'] = 'the host is busy';
     await chat.submit('Fix login');
-    expect(starts().every((call) => call.contains('att-1,att-2')), isTrue);
+    expect(starts().every((call) => call.contains('att-1')), isTrue);
     expect(host.discarded, isEmpty);
     final files = chat.state.composerDrafts.attachments;
     await files.remove(files.items.single.key);
@@ -456,17 +440,12 @@ void main() {
     final chat = await show(tester);
     await choose(tester, [_sonnet]);
     await attach(tester, chat);
-    chat.state.thread.annotate(
-      _annotation,
-      send: false,
-      screenshot: Uint8List(3),
-    );
     host.openError = 'the host is busy';
     await chat.submit('Fix login');
-    expect(host.discarded, ['att-2']);
+    expect(host.discarded, isEmpty);
     final files = chat.state.composerDrafts.attachments;
     await files.remove(files.items.single.key);
-    expect(host.discarded, ['att-2', 'att-1']);
+    expect(host.discarded, ['att-1']);
   });
 
   testWidgets('what the stash gave back reaches each model once, and the one '
@@ -484,14 +463,12 @@ void main() {
     void expectContext(int count) {
       expect(state.composerDrafts.attachments.items, hasLength(count));
       expect(thread.diff.comments.value, hasLength(count));
-      expect(state.annotations.value, hasLength(count));
       expect(thread.intent.threads.value, hasLength(count));
     }
 
     void expectStarted(int times) {
       expect(starts(), hasLength(times));
       expect(host.startReviewComments, hasLength(times));
-      expect(host.startPreviewAnnotations, hasLength(times));
       expect(host.startReferences, List.filled(times, _reference));
     }
 
@@ -499,7 +476,6 @@ void main() {
     await attach(tester, chat);
     thread.diff.comments.value = [_comment];
     thread.intent.threads.value = [_reference];
-    thread.annotate(_annotation, send: false, screenshot: Uint8List(3));
     await chat.type('Fix login');
     await stash();
     expectContext(0);

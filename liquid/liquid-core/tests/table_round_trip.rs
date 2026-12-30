@@ -85,19 +85,6 @@ const NAMES: [&str; 8] = [
     "Column 3",
 ];
 
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, sides: usize) -> usize {
-        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005) + 1;
-        (self.0 >> 33) as usize % sides
-    }
-
-    fn of<T: Copy>(&mut self, all: &[T]) -> T {
-        all[self.below(all.len())]
-    }
-}
-
 fn regions() -> [Region; 4] {
     let region = |decimal, group, day_first, language: &str, currency: &str| Region {
         decimal,
@@ -117,7 +104,7 @@ fn regions() -> [Region; 4] {
 
 struct Model {
     w: Workspace,
-    dice: Dice,
+    dice: Random,
     table: BlockId,
     people: BlockId,
     known: Vec<RowId>,
@@ -131,7 +118,7 @@ impl Model {
         let table = table_in_area(&mut w, &area, "Things");
         let mut model = Self {
             w,
-            dice: Dice(seed),
+            dice: Random::of(seed),
             table,
             people,
             known: Vec::new(),
@@ -140,7 +127,7 @@ impl Model {
         let title = model.title(&people);
         for _ in 0..6 {
             let row = row(&mut model.w, &people);
-            let name = Cell::Text(model.dice.of(&TEXTS).into());
+            let name = Cell::Text((*model.dice.one(&TEXTS)).into());
             set_cell(&mut model.w, &people, &row, &title, name);
             model.known.push(row);
         }
@@ -153,7 +140,7 @@ impl Model {
     }
 
     fn field(&mut self, kind: FieldKind) -> (FieldId, FieldKind, bool) {
-        let name = self.dice.of(&NAMES);
+        let name = *self.dice.one(&NAMES);
         let id = field(&mut self.w, &self.table, name, kind);
         let block = self.table.clone();
         let mut several = false;
@@ -165,7 +152,7 @@ impl Model {
                         1 => NumberStyle::Percent,
                         _ => NumberStyle::Currency("EUR".into()),
                     },
-                    decimals: self.dice.of(&[None, Some(0), Some(3)]),
+                    decimals: *self.dice.one(&[None, Some(0), Some(3)]),
                     thousands: self.dice.below(2) == 0,
                 };
                 let field = id.clone();
@@ -207,9 +194,9 @@ impl Model {
     fn cell(&mut self, (field, kind, several): &(FieldId, FieldKind, bool)) -> Cell {
         let count = if *several { 1 + self.dice.below(3) } else { 1 };
         match kind {
-            FieldKind::Text => Cell::Text(self.dice.of(&TEXTS).into()),
-            FieldKind::Number => Cell::Number(self.dice.of(&NUMBERS)),
-            FieldKind::Date => Cell::Date(self.dice.of(&DAYS).into()),
+            FieldKind::Text => Cell::Text((*self.dice.one(&TEXTS)).into()),
+            FieldKind::Number => Cell::Number(*self.dice.one(&NUMBERS)),
+            FieldKind::Date => Cell::Date((*self.dice.one(&DAYS)).into()),
             FieldKind::Checkbox => Cell::Checkbox(self.dice.below(2) == 0),
             FieldKind::Link => {
                 let from = self.dice.below(self.known.len());
@@ -222,7 +209,7 @@ impl Model {
                 let known = fields.find(|it| it.id == *field).unwrap().options;
                 let mut chosen = Vec::new();
                 for _ in 0..count {
-                    let name = self.dice.of(&TEXTS);
+                    let name = *self.dice.one(&TEXTS);
                     let known = known.iter().find(|it| it.name == name.trim());
                     chosen.push(match known {
                         Some(known) => known.id.clone(),
@@ -244,7 +231,7 @@ impl Model {
         let title = self.title(&self.table.clone());
         let fields = 1 + self.dice.below(6);
         let fields = (0..fields).map(|_| {
-            let kind = self.dice.of(&KINDS);
+            let kind = *self.dice.one(&KINDS);
             self.field(kind)
         });
         let fields: Vec<_> = fields.collect();
@@ -259,7 +246,7 @@ impl Model {
                 }
             }
             let name = match numbered {
-                true => self.dice.of(&TEXTS).to_owned(),
+                true => (*self.dice.one(&TEXTS)).to_owned(),
                 false => TEXTS[(first + at) % TEXTS.len()].to_owned(),
             };
             if name != "#N/A" || numbered {

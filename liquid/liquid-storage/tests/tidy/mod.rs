@@ -170,28 +170,6 @@ fn a_tidied_workspace_takes_less_space() {
 }
 
 #[test]
-fn a_workspace_of_an_older_liquid_opens_and_is_given_back_its_space() {
-    let (page, block) = typed(1_100);
-    let before = told(store(), &page, &block);
-    keyed()
-        .execute_batch(
-            "DROP TABLE packs; DROP TABLE packed_actions; DROP TABLE documents;
-             DROP TABLE packed_documents; PRAGMA user_version = 6;
-             PRAGMA auto_vacuum = NONE; VACUUM;",
-        )
-        .unwrap();
-    assert_eq!(count("PRAGMA auto_vacuum"), 0);
-    let large = fs::metadata(path()).unwrap().len();
-    let mut db = reopen();
-    while step(&mut db).unwrap() {}
-    drop(db);
-    drop(reopen());
-    assert_eq!(count("PRAGMA auto_vacuum"), 2);
-    assert!(fs::metadata(path()).unwrap().len() * 3 < large * 2);
-    assert_eq!(told(store(), &page, &block), before);
-}
-
-#[test]
 fn purge_leaves_no_text_in_packed_history() {
     let mut db = create(&path());
     let page = page(&mut db);

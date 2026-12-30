@@ -1,10 +1,8 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/section/section_editor.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -43,47 +41,49 @@ void main() {
     await tap(tester, find.byKey(Key('page template $choice')));
   }
 
-  testWidgets('the menu of a Table sets its Page template, and a row nobody '
-      'has written on shows it without a write until somebody types', (
-    tester,
-  ) async {
+  testWidgets('the Page template of a Table comes first under “Start from”, '
+      'and the Page stays empty until it is taken', (tester) async {
     await begin(tester);
+    for (final title in ['A call', 'Bug', 'Contract']) {
+      await made(
+        mutation(.createPageFrom, area: area, template: template, text: title),
+      ).then((page) async {
+        final own = await made(mutation(.duplicatePage, page: page, on: true));
+        kit.change(mutation(.renamePage, page: own, text: title));
+      });
+    }
+    await tester.pumpAndSettle();
     await menu(tester);
     expectOne(find.text('None'));
-    await tap(tester, find.text('Page template'));
-    await tap(tester, find.byKey(Key('page template $template')));
+    await key(tester, .escape);
+    await choose(tester, template);
     await tap(tester, find.byKey(const Key('table actions')));
     expectOne(inside(find.byType(Menu), find.text('Report')));
     await key(tester, .escape);
 
     final written = kit.core.applied.length;
     await kit.openRow(tester, kit.tickets, 't2');
-    expectOne(sectionText('Steps to repeat'));
-    expect(kit.core.applied.length, written);
-    expect(kit.placeOf('t2').written, isFalse);
-
-    kit.change(mutation(.addSection, page: template, text: 'Seen on'));
-    await tester.pumpAndSettle();
-    expectOne(sectionText('Seen on'));
-
-    await place(tester, 0, (para: 0, offset: 0));
-    await typeIn(tester, 'A');
-    expect(kit.placeOf('t2').written, isTrue);
-    expect(kit.placeOf('t1').written, isFalse);
-    kit.change(mutation(.addSection, page: template, text: 'Later'));
-    await tester.pumpAndSettle();
-    expectNone(sectionText('Later'));
-
-    await choose(tester, 'none');
-    await kit.openRow(tester, kit.tickets, 't1');
     expectNone(sectionText('Steps to repeat'));
-    await kit.openRow(tester, kit.tickets, 't2');
-    expectOne(sectionText('ASeen on'));
+    expect(kit.core.viewsOf(kit.pageOf('t2')), isEmpty);
+    expect(kit.core.applied.length, written);
+    final first = find.byKey(ValueKey('start from $template'));
+    final offered = tester
+        .widgetList<SecondaryButton>(find.byType(SecondaryButton))
+        .map((button) => button.label);
+    expect(offered, ['Report', 'A call', 'Bug']);
+
+    await tap(tester, first);
     expectOne(sectionText('Steps to repeat'));
+    expect(kit.placeOf('t2').written, isTrue);
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expectNone(sectionText('Steps to repeat'));
+    expect(kit.placeOf('t2').written, isFalse);
+    expectOne(first);
   });
 
-  testWidgets('the menu says where a template of another Area lies, and that a '
-      'deleted one leaves the Pages empty', (tester) async {
+  testWidgets('the menu says where a template of another Area lies, and that '
+      'it was deleted', (tester) async {
     await begin(tester);
     await choose(tester, template);
     final other = (await kit.workspace.apply(
@@ -102,147 +102,7 @@ void main() {
     kit.change(mutation(.deletePage, page: away));
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
-    expectOne(find.textContaining('Deleted. The Pages of rows'));
-  });
-
-  testWidgets('the menu says that a template has outgrown the limit, and the '
-      'Pages go on showing it', (tester) async {
-    await begin(tester);
-    await choose(tester, template);
-    for (var more = 0; more < 199; more++) {
-      kit.change(mutation(.addSection, page: template, text: 'More $more'));
-    }
-    await menu(tester);
-    expectNone(find.textContaining('more than 200 Blocks'));
-    await key(tester, .escape);
-
-    kit.change(mutation(.addSection, page: template, text: 'One too many'));
-    await menu(tester);
-    expectOne(find.textContaining('Report. It has more than 200 Blocks now.'));
-    await key(tester, .escape);
-    await kit.openRow(tester, kit.tickets, 't2');
-    expectOne(sectionText('One too many'));
-  });
-
-  testWidgets('the first keystroke on a Page that shows its template moves '
-      'neither the caret nor the page', (tester) async {
-    await begin(tester);
-    await choose(tester, template);
-    for (var more = 60; more > 0; more--) {
-      kit.change(mutation(.addSection, page: template, text: 'Step $more'));
-    }
-    await kit.openRow(tester, kit.tickets, 't2');
-    final page = tester.widget<CustomScrollView>(
-      find.byWidgetPredicate(
-        (widget) => widget is CustomScrollView && widget.controller != null,
-      ),
-    );
-    final scroll = page.controller!.position;
-    scroll.jumpTo(600);
-    await tester.pumpAndSettle();
-    final middle = tester.getCenter(find.byWidget(page)).dy;
-    final editor = tester
-        .stateList<SectionEditorState>(find.byType(SectionEditor))
-        .firstWhere(
-          (editor) =>
-              tester.getTopLeft(find.byWidget(editor.widget)).dy > middle,
-        );
-    final block = find.byKey(editor.widget.key!);
-    final line = editor.model.field.text;
-    editor.place((para: 0, offset: 4));
-    editor.focus.requestFocus();
-    await tester.pumpAndSettle();
-    expect(kit.placeOf('t2').written, isFalse);
-    final (at, top) = (scroll.pixels, tester.getTopLeft(block));
-    final caret = editor.caretRect()!;
-
-    void stays() {
-      expect(scroll.pixels, at);
-      expect(tester.state<SectionEditorState>(block), same(editor));
-      expect(tester.getTopLeft(block), top);
-      expect(editor.focus.hasFocus, isTrue);
-      final now = editor.caretRect()!;
-      expect((now.top, now.height), (caret.top, caret.height));
-      expect(now.left, greaterThan(caret.left));
-    }
-
-    strike(tester, 's');
-    for (var frame = 0; frame < 10; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      stays();
-    }
-    await tester.pumpAndSettle();
-    stays();
-    expect(kit.placeOf('t2').written, isTrue);
-    await typeIn(tester, '!');
-    stays();
-    expectOne(sectionText(line.replaceFirst('Step', 'Steps!')));
-  });
-
-  testWidgets('a written Page and several selected rows start again from the '
-      'template, and one Undo brings the text back', (tester) async {
-    await begin(tester);
-    Future<void> open(String row) => kit.openRow(tester, kit.tickets, row);
-    Future<void> write(String row, String text) async {
-      kit.change(mutation(.addSection, page: kit.pageOf(row), text: text));
-      await tester.pumpAndSettle();
-    }
-
-    await write('t1', 'Called on Monday');
-    await open('t1');
-    await tap(tester, find.byKey(const Key('page menu')));
-    expectNone(find.byKey(const Key('start page again')));
-    await key(tester, .escape);
-    await choose(tester, template);
-    await open('t2');
-    await tap(tester, find.byKey(const Key('page menu')));
-    expectNone(find.byKey(const Key('start page again')));
-    await key(tester, .escape);
-
-    await open('t1');
-    expectNone(sectionText('Steps to repeat'));
-    await tap(tester, find.byKey(const Key('page menu')));
-    await tap(tester, find.byKey(const Key('start page again')));
-    expectOne(sectionText('Steps to repeat'));
-    expectNone(sectionText('Called on Monday'));
-    await kit.workspace.undo();
-    await tester.pumpAndSettle();
-    expectNone(sectionText('Steps to repeat'));
-    expectOne(sectionText('Called on Monday'));
-
-    await write('t2', 'Answered');
-    kit.workspace.openTable(kit.tickets);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('CSV export breaks'));
-    await tester.pumpAndSettle();
-    await chord(tester, .shiftLeft, .arrowDown);
-    await tester.tapAt(
-      tester.getCenter(find.text('Quotes are lost')),
-      kind: .mouse,
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Start 2 Pages again from the template'));
-    for (final row in ['t1', 't2']) {
-      await open(row);
-      expectOne(sectionText('Steps to repeat'));
-      expectNone(sectionText('Called on Monday'));
-      expectNone(sectionText('Answered'));
-    }
-  });
-
-  testWidgets('deleting a template names the Tables that show it', (
-    tester,
-  ) async {
-    await begin(tester);
-    await choose(tester, template);
-    kit.workspace.open.value = OpenPage(area, template);
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('page menu')));
-    await tap(tester, find.byKey(const Key('delete page')));
-    expectOne(find.textContaining('It is the Page template of Tickets.'));
-    await tap(tester, find.text('Cancel'));
-    expect(kit.core.pagesOf(area).map((page) => page.id), contains(template));
+    expectOne(inside(find.byType(Menu), find.text('Deleted')));
   });
 
   testWidgets('a View of the Table has the same choice, and a View over '

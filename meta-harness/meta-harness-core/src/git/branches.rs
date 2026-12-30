@@ -79,7 +79,7 @@ impl Git {
         limit: u64,
     ) -> Result<RemoteBranches, String> {
         let shell = crate::host::shell_snapshot(&self.client).await?;
-        let project = self.project_in(&shell).unwrap_or(&Value::Null);
+        let project = self.project_in(&shell)?.unwrap_or(&Value::Null);
         let wanted = project["repositoryIdentity"]["locator"]["remoteName"].as_str();
         let remote = json!({"refKind": "remote", "includeMatchingRemoteRefs": true});
         let page = self.list_refs(query, cursor, limit, remote).await?;

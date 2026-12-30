@@ -4,13 +4,12 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use meta_harness_core::remote::{Host, Preview, Project, Stream, Thread};
+use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
-    PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
-    ProviderUpdate, Reach, Resumed, ReviewComment, SetupOffer, StartThread, StreamPoint,
-    ThreadChange, ThreadEvent, ThreadReference, ThreadSummary, TurnStatus, Workspace, default_home,
-    from_visible, visible, visible_lines, visible_name,
+    ProviderStatusKey, ProviderUpdate, Reach, Resumed, ReviewComment, SetupOffer, StartThread,
+    StreamPoint, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary, TurnStatus, Workspace,
+    default_home, from_visible, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -82,98 +81,6 @@ pub struct BridgeThreadReference {
     pub environment: String,
     pub thread: String,
     pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct BridgePreviewAnnotation {
-    pub page_url: String,
-    pub page_title: Option<String>,
-    pub comment: String,
-    pub elements: Vec<BridgePreviewElement>,
-    pub region_count: u32,
-    pub stroke_count: u32,
-    pub screenshot: Option<String>,
-    pub style_changes: Vec<BridgeStyleChange>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct BridgeStyleChange {
-    pub target_id: String,
-    pub selector: Option<String>,
-    pub property: String,
-    pub previous_value: String,
-    pub value: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct BridgePreviewElement {
-    pub id: String,
-    pub selector: Option<String>,
-    pub tag_name: String,
-    pub html_preview: String,
-    pub styles: String,
-    pub rect: BridgePreviewRect,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct BridgePreviewRect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
-
-impl From<BridgePreviewAnnotation> for PreviewAnnotation {
-    fn from(annotation: BridgePreviewAnnotation) -> Self {
-        Self {
-            page_url: annotation.page_url,
-            page_title: annotation.page_title,
-            comment: annotation.comment,
-            elements: annotation
-                .elements
-                .into_iter()
-                .map(PreviewElement::from)
-                .collect(),
-            region_count: annotation.region_count,
-            stroke_count: annotation.stroke_count,
-            screenshot: annotation.screenshot,
-            style_changes: annotation
-                .style_changes
-                .into_iter()
-                .map(|change| PreviewStyleChange {
-                    target_id: change.target_id,
-                    selector: change.selector,
-                    property: change.property,
-                    previous_value: change.previous_value,
-                    value: change.value,
-                })
-                .collect(),
-        }
-    }
-}
-
-impl From<BridgePreviewElement> for PreviewElement {
-    fn from(element: BridgePreviewElement) -> Self {
-        Self {
-            id: element.id,
-            selector: element.selector,
-            tag_name: element.tag_name,
-            html_preview: element.html_preview,
-            styles: element.styles,
-            rect: PreviewRect::from(element.rect),
-        }
-    }
-}
-
-impl From<BridgePreviewRect> for PreviewRect {
-    fn from(rect: BridgePreviewRect) -> Self {
-        Self {
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
-        }
-    }
 }
 
 pub(crate) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
@@ -841,6 +748,10 @@ impl AgentHost {
         Ok(GitCheckout::new(self.host.git(Path::new(&root))?))
     }
 
+    pub fn listed_git(&self, root: String, remote: String) -> GitCheckout {
+        GitCheckout::new(self.host.listed_git(root, remote))
+    }
+
     pub fn project(&self, root: String) -> Result<AgentProject, String> {
         let project = run(self.host.project(Path::new(&root)))?;
         Ok(AgentProject {
@@ -860,7 +771,6 @@ pub struct AgentProject {
 pub struct BridgeOutgoing {
     pub attachments: Vec<BridgeAttachment>,
     pub review_comments: Vec<BridgeReviewComment>,
-    pub preview_annotations: Vec<BridgePreviewAnnotation>,
     pub threads: Vec<BridgeThreadReference>,
 }
 
@@ -876,11 +786,6 @@ impl From<BridgeOutgoing> for Outgoing {
                 .review_comments
                 .into_iter()
                 .map(ReviewComment::from)
-                .collect(),
-            preview_annotations: outgoing
-                .preview_annotations
-                .into_iter()
-                .map(PreviewAnnotation::from)
                 .collect(),
             threads: outgoing
                 .threads
@@ -1190,7 +1095,6 @@ pub struct AgentSession {
     lineage: Mutex<Option<LineageChanges>>,
     events_generation: stream::Generation,
     lineage_generation: stream::Generation,
-    preview: Mutex<Option<(u16, Preview)>>,
     pub(crate) browser: super::browser::BrowserState,
 }
 
@@ -1222,30 +1126,7 @@ impl AgentSession {
             lineage: Mutex::default(),
             events_generation: stream::Generation::default(),
             lineage_generation: stream::Generation::default(),
-            preview: Mutex::default(),
             browser: super::browser::BrowserState::default(),
-        }
-    }
-
-    pub fn preview_open(&self, port: i64) -> Result<(), String> {
-        let port = u16::try_from(port).map_err(|_| format!("{port} is not a port."))?;
-        let mut current = locked(&self.preview);
-        if let Some((named, _)) = current.as_ref()
-            && *named == port
-        {
-            return run(self.thread.preview_open(port));
-        }
-        current.take();
-        let preview = run(self.thread.preview(port, port))?;
-        *current = Some((port, preview));
-        Ok(())
-    }
-
-    pub fn preview_close(&self) -> Result<(), String> {
-        let current = locked(&self.preview).take();
-        match current {
-            Some((_, preview)) => run(preview.close()),
-            None => Ok(()),
         }
     }
 
@@ -1858,21 +1739,6 @@ impl AgentSession {
 
     pub fn files_asset(&self, path: String) -> Result<BridgeFileAsset, String> {
         run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
-    }
-
-    pub fn files_asset_part(
-        &self,
-        path: String,
-        offset: i64,
-        length: u32,
-    ) -> Result<crate::api::files::BridgeFilePart, String> {
-        let offset = u64::try_from(offset).map_err(|error| error.to_string())?;
-        run(self.thread.read_asset_part(&path, offset, length)).map(|part| {
-            crate::api::files::BridgeFilePart {
-                size: part.size.try_into().unwrap_or(i64::MAX),
-                bytes: part.bytes,
-            }
-        })
     }
 
     pub fn file_database(&self, path: String) -> Result<FileDatabase, String> {

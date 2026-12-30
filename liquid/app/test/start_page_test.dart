@@ -23,7 +23,7 @@ import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show detailOf, issueOf;
+import 'messages_issues_test.dart' show detailOf, issueOf;
 
 BridgeIssueListing tracked(
   List<IssueSummary> issues, {

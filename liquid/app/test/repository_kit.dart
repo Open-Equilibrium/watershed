@@ -13,6 +13,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/source_place.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -51,12 +52,24 @@ BridgeSourceTab sourceTabOf(
   ),
 );
 
+Finder rowOf(int number) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    InkWell(key: ValueKey<RowTarget>(:final value)) => value.item == '$number',
+    _ => false,
+  },
+);
+
+Finder rowMenuOf(int number) =>
+    find.descendant(of: rowOf(number), matching: find.byTooltip('More'));
+
 PullRequestSummary prOf(
   int number,
   String title, {
   String repository = 'Open-Equilibrium/watershed',
   String checksState = 'passing',
+  String? project,
 }) => PullRequestSummary(
+  project: project,
   authored: false,
   conflicting: false,
   created: '',
@@ -64,7 +77,7 @@ PullRequestSummary prOf(
   reviewRequested: false,
   number: number,
   title: title,
-  url: 'https://github.com/Open-Equilibrium/watershed/pull/$number',
+  url: 'https://github.com/$repository/pull/$number',
   state: 'open',
   draft: false,
   base: 'main',
@@ -141,12 +154,15 @@ Future<void> mountRepositoryList(
       theme: liquidTheme(.light),
       home: Scaffold(
         body: RepositoryListPage(
-          state: workspace,
           open: open,
-          session: session,
-          reads: reads,
-          onChangeRepository: onChangeRepository ?? () {},
-          onRemoveSource: onRemoveSource ?? () {},
+          place: () => SourcePlace(
+            state: workspace,
+            open: open,
+            session: session,
+            reads: reads,
+            onChangeRepository: onChangeRepository ?? () {},
+            onRemoveSource: onRemoveSource ?? () {},
+          ),
         ),
       ),
     ),
@@ -156,6 +172,7 @@ Future<void> mountRepositoryList(
 
 class FakeReads(final FakeGit git, {var bool hasCheckout = true})
     implements RepositoryReads {
+  var root = '/work/watershed';
   final checkedAt = <String?>[];
   final checkedNames = <String>[];
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
@@ -205,7 +222,7 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
             git: git,
             address: addressOf(environment),
             environment: environment,
-            root: '/work/watershed',
+            root: root,
           )
         : null;
   }

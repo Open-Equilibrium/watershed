@@ -4,12 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
-import 'browser_engine.dart' show BrowserAppearance;
+import 'browser_defaults.dart' show BrowserAppearance;
 import 'browser_viewport.dart';
 
-const serverMoveFailed = 'Unable to move the browser tab';
 const _popupWait = Duration(seconds: 5);
-const serverCloseFailed = 'Unable to close the browser tab';
 
 String serverTabTitle(BridgeServerBrowserTab tab) {
   if (tab.title case final title? when title.isNotEmpty) return title;
@@ -152,7 +150,7 @@ class ServerTabs(
     }
   }
 
-  Future<void> close(String tab, {String failure = serverCloseFailed}) async {
+  Future<void> close(String tab) async {
     _suppressed.add(tab);
     _changed();
     try {
@@ -161,7 +159,7 @@ class ServerTabs(
       if (_disposed) return;
       _suppressed.remove(tab);
       _changed();
-      onError('$failure: $error');
+      onError('Unable to close the browser tab: $error');
     }
   }
 

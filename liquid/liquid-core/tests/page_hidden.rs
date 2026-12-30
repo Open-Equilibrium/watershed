@@ -7,17 +7,6 @@ use liquid_core::{
 };
 use serde_json::{Value, json};
 
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = (self.0)
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
-        (self.0 >> 33) as usize % sides
-    }
-}
-
 enum Hidden {
     Page(PageId),
     Row(BlockId, RowId),
@@ -37,7 +26,7 @@ struct Desk {
 }
 
 impl Desk {
-    fn new(dice: &mut Dice) -> Self {
+    fn new(dice: &mut Random) -> Self {
         let (mut w, area_here, _) = private_page("Secret start");
         let there = area(&mut w, "Secret Area");
         let table = table_in_area(&mut w, &area_here, "Tasks");
@@ -57,16 +46,16 @@ impl Desk {
         let to_pay = field(&mut w, &table, "To pay", FieldKind::Link);
         set_field_link(&mut w, &table, &to_pay, &pay);
         let mut hidden = Vec::new();
-        for at in 0..2 + dice.roll(4) {
+        for at in 0..2 + dice.below(4) {
             let title = format!("Secret {at}");
-            if dice.roll(3) == 0 {
+            if dice.below(3) == 0 {
                 let paid = row(&mut w, &pay);
                 set_cell(&mut w, &pay, &paid, &name, Cell::Text(title));
                 set_cell(&mut w, &pay, &paid, &amount, Cell::Number(4711.));
                 let page = w.row_page(&pay, &paid).unwrap();
                 hidden.push((page, Hidden::Row(pay.clone(), paid)));
             } else {
-                let area = [&area_here, &there][dice.roll(2)];
+                let area = [&area_here, &there][dice.below(2)];
                 let page = page(&mut w, area, &title);
                 hidden.push((page.clone(), Hidden::Page(page)));
             }
@@ -96,21 +85,21 @@ impl Desk {
         }
     }
 
-    fn fill(&mut self, dice: &mut Dice) {
+    fn fill(&mut self, dice: &mut Random) {
         let mut after: Option<ViewId> = None;
-        for at in 0..3 + dice.roll(5) {
+        for at in 0..3 + dice.below(5) {
             let label = format!("Line {at}");
             let (block, view) = section(&mut self.w, &self.page, after.as_ref(), &label);
-            let edit = match dice.roll(4) {
+            let edit = match dice.below(4) {
                 0 => {
                     let (table, amount) = &self.pay;
                     let formula = format!("SUM({{{table}.{amount}}}) + 0.5");
                     SectionEdit::Value { at: 1, formula }
                 }
                 _ => {
-                    let (target, _) = &self.hidden[dice.roll(self.hidden.len())];
+                    let (target, _) = &self.hidden[dice.below(self.hidden.len())];
                     let mut url = format!("liquid://page/{target}");
-                    if dice.roll(3) == 0 {
+                    if dice.below(3) == 0 {
                         url = format!("{url}/{block}");
                     }
                     self.lines.push((block.clone(), url.clone()));
@@ -138,7 +127,7 @@ impl Desk {
         if !rows.is_empty() {
             set_cell(&mut self.w, table, row, field, Cell::Links(rows));
         }
-        if dice.roll(2) == 0 {
+        if dice.below(2) == 0 {
             let shows = Mutation::AddTableView {
                 page: self.page.clone(),
                 after,
@@ -201,7 +190,7 @@ impl Desk {
 fn page_read_names_nothing_the_role_cannot_read_and_tells_hidden_from_deleted_in_no_way() {
     let (mut links, mut values) = (0, 0);
     for seed in 0..60 {
-        let dice = &mut Dice(seed);
+        let dice = &mut Random::of(seed);
         let mut desk = Desk::new(dice);
         desk.fill(dice);
         let read = desk.read();

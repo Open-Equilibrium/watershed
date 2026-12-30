@@ -22,6 +22,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/repository_menus.dart';
@@ -29,7 +30,7 @@ import 'package:liquid/src/workspace/repository_rows.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'issues_page_test.dart' show detailOf, issueOf;
+import 'messages_issues_test.dart' show detailOf, issueOf;
 import 'core_kit.dart';
 import 'repository_kit.dart';
 
@@ -148,9 +149,11 @@ void main() {
   ) async {
     RepositoryActions(
           state: session,
-          reads: FakeReads(git),
-          repository: watershedRepository,
-          environment: 'env-mac',
+          scope: RepositoryScope(
+            FakeReads(git),
+            watershedRepository,
+            'env-mac',
+          ),
         )
         .entries(tester.element(find.byType(TabStrip)), row, (run) => run())
         .whereType<MenuRow>()
@@ -599,12 +602,15 @@ void main() {
   }, variant: TargetPlatformVariant.only(.macOS));
 
   for (final (label, repositoryRow) in [
-    ('Start thread from this issue', IssueRow(_issue)),
-    ('Start thread on this branch', const RemoteBranchRow(_branch)),
-    ('Checkout…', PullRequestRow(_pull)),
-    ('Fix findings', PullRequestRow(_pull)),
-    ('Ask a question', PullRequestRow(_pull)),
-    ('Explain this PR', PullRequestRow(_pull)),
+    ('Start thread from this issue', IssueRow(_issue, environment: 'env-mac')),
+    (
+      'Start thread on this branch',
+      RemoteBranchRow(_branch, environment: 'env-mac'),
+    ),
+    ('Checkout…', PullRequestRow(_pull, environment: 'env-mac')),
+    ('Fix findings', PullRequestRow(_pull, environment: 'env-mac')),
+    ('Ask a question', PullRequestRow(_pull, environment: 'env-mac')),
+    ('Explain this PR', PullRequestRow(_pull, environment: 'env-mac')),
   ]) {
     testWidgets('$label in a repository Source shows the new thread in a tab '
         'beside the Source', (tester) async {
@@ -627,7 +633,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(bar(tester), ['[Fix login]']);
       final source = await openSource(tester);
-      await choose(tester, git, PullRequestRow(_pull), label);
+      await choose(
+        tester,
+        git,
+        PullRequestRow(_pull, environment: 'env-mac'),
+        label,
+      );
       expect(bar(tester), [source, '[Fix login]']);
       expect(library(tester), isFalse);
       expectOne(find.byType(ChatView));

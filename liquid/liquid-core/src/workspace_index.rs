@@ -147,7 +147,7 @@ impl<S: Store> Workspace<S> {
         if self.store.index_version()? >= INDEX_VERSION {
             return Ok(());
         }
-        let mut complete = self.migrate_content()?;
+        let mut complete = true;
         for area in self.all_areas()? {
             let sources: Vec<IndexWrite> = self
                 .sources(&area.id)?
@@ -207,14 +207,6 @@ impl<S: Store> Workspace<S> {
         indexed
     }
 
-    pub(crate) fn migrate_content(&mut self) -> Result<bool, Error> {
-        self.migrate_sources()?;
-        let mut complete = self.migrate_values()?;
-        complete &= self.migrate_links()?;
-        complete &= self.migrate_sets().is_ok();
-        Ok(complete)
-    }
-
     fn stale_text(&mut self) -> Result<Vec<IndexWrite>, Error> {
         let mut pages: HashMap<PageId, Option<HashSet<String>>> = HashMap::new();
         let mut stale = Vec::new();
@@ -250,9 +242,6 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn text_blocks(&mut self, page: &PageId) -> Result<Vec<BlockId>, Error> {
-        if self.only_shown(page)? {
-            return Ok(Vec::new());
-        }
         Ok(self
             .views(page, 0, usize::MAX)?
             .into_iter()
@@ -281,9 +270,6 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn view_entry(&mut self, page: &PageId) -> Result<IndexWrite, Error> {
-        if self.only_shown(page)? {
-            return Ok(removed(Found::View, page.as_str()));
-        }
         let mut tables: Vec<&str> = self
             .page(page)?
             .1
@@ -396,7 +382,7 @@ impl<S: Store> Workspace<S> {
         }
         let mut writes = Vec::new();
         for (page, blocks) in pages {
-            if self.page_lives(&page)? && !self.only_shown(&page)? {
+            if self.page_lives(&page)? {
                 writes.extend(self.entries_on(&page, &blocks, false)?);
             }
         }
@@ -913,12 +899,6 @@ impl<S: Store> Workspace<S> {
         pages.dedup();
         for page in pages {
             writes.extend(self.view_writes(&page)?);
-        }
-        for document in &written.touched {
-            if let Document::Page(page) = document {
-                let begun = self.begun_blocks(page)?.into_iter();
-                blocks.extend(begun.map(|block| (page.clone(), block)));
-            }
         }
         blocks.sort();
         blocks.dedup();

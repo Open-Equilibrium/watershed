@@ -54,6 +54,7 @@ pub struct PullRequestDetail {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PullRequestAbilities {
     pub actions: Vec<String>,
+    pub denied: Vec<String>,
     pub edit_comment: bool,
     pub update_methods: Vec<String>,
     pub behind_by: Option<u32>,
@@ -176,11 +177,14 @@ impl PullRequestAbilities {
             .find_map(|read| optional_count(&read["workflowApprovalsRequired"]))
             .unwrap_or_default();
         let mut actions = granted("actions");
+        let mut denied = strings(&offered["actions"]);
+        denied.retain(|action| !actions.contains(action));
         if offered["deleteBranch"] != true {
             actions.retain(|action| action != "delete-branch");
         }
         Self {
             actions,
+            denied,
             edit_comment: offered["edit"]["comment"] == true,
             update_methods: match behind {
                 true => granted("updateMethods"),

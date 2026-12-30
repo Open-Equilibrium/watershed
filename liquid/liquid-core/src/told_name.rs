@@ -79,10 +79,6 @@ fn turns(letter: char) -> bool {
     )
 }
 
-pub(crate) fn names_later(text: &str) -> bool {
-    text.contains(OPEN)
-}
-
 impl<S: Store> Workspace<S> {
     pub(crate) fn names_told(
         &mut self,

@@ -77,6 +77,9 @@ bool _isMarkdown(String path) {
   return lower.endsWith('.md') || lower.endsWith('.markdown');
 }
 
+bool _isUnpreviewed(String path) =>
+    ['.dmg', '.rtf'].any(path.toLowerCase().endsWith);
+
 const _imageExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp'];
 
 bool _isImage(String path) {
@@ -288,6 +291,9 @@ class _FilesPanelState() extends State<FilesPanel> {
   }
 
   Widget? _ownPreview(String path) {
+    if (_isUnpreviewed(path)) {
+      return const UnpreviewedFile('This kind of file cannot be previewed.');
+    }
     final session = widget.session;
     final key = ValueKey((session, path, widget.files.opens));
     if (isDatabase(path)) {

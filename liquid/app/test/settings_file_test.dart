@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/browser/browser_history.dart';
 import 'package:liquid/src/settings_file.dart';
 
 void main() {
@@ -49,6 +48,24 @@ void main() {
     expect(told, isEmpty);
   });
 
+  test('settings no longer used leave with every copy of them', () async {
+    for (final name in [
+      'browser_history.json',
+      'browser_history.json.unread',
+      'browser_history.json.7.0.pending',
+      'projects.json',
+    ]) {
+      await File('${dir.path}/$name').writeAsString('{}');
+    }
+    final pictures = Directory('${dir.path}/browser-artifacts');
+    await pictures.create();
+    await deleteSettings(dir.path, 'browser_history');
+    expect(await pictures.exists(), isTrue);
+    await pictures.delete();
+    expect(names(), ['projects.json']);
+    await deleteSettings('${dir.path}/none', 'browser_history');
+  });
+
   test('the first start tells nothing and keeps nothing aside', () async {
     final first = settings();
     expect(await first.load(), isNull);
@@ -58,19 +75,13 @@ void main() {
   });
 
   test('what was saved is read again, and too much is not saved', () async {
-    final histories = BrowserHistories();
-    for (var project = 0; project < browserHistoryProjects; project++) {
-      final history = histories.of('/work/project-$project');
-      for (var page = 0; page < browserHistoryMax; page++) {
-        history.visit(
-          Uri.parse('https://docs.example/project-$project/guide/$page'),
-          'Guide $page',
-          DateTime(2026),
-          profile: 'standard',
-        );
-      }
-    }
-    final many = histories.toJson();
+    final many = <String, Object?>{
+      for (var project = 0; project < 20; project++)
+        '/work/project-$project': [
+          for (var page = 0; page < 50; page++)
+            {'url': 'https://docs.example/guide/$page', 'title': 'Guide $page'},
+        ],
+    };
     await settings().save(many);
     expect(await settings().load(), many);
 

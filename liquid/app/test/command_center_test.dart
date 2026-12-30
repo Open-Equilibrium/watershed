@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/agent/pull_requests_page.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/workflows_page.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -11,6 +10,7 @@ import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -73,7 +73,6 @@ void _actions() {
     const checkout = ['Pull request of this thread', 'Checkout pull request…'];
     for (final (projects, repository, typed, listed, left) in [
       (const <BridgeHostProject>[], true, '', 'Do', pages),
-      (const [acmeGitProject], true, '', 'Workflows', pages),
       (const [acmeGitProject], false, 'pull request', null, checkout),
       (const [acmeGitProject], true, 'git', null, const ['Initialize Git']),
     ]) {
@@ -98,12 +97,13 @@ void _actions() {
     expectOne(find.byType(WorkflowsPage));
   });
 
-  testWidgets('with a Git project outside GitHub Do opens the Pull requests '
-      'page', (tester) async {
-    await show(tester, gitProjects: const [acmeGitLabProject]);
+  testWidgets('with a Git project Do opens its Pull requests list', (
+    tester,
+  ) async {
+    await show(tester, gitProjects: const [acmeGitProject]);
     await actions(tester, 'pull');
     await tap(tester, inBar('Pull requests'));
-    expectOne(find.byType(PullRequestsPage));
+    expectOne(find.byType(RepositoryListPage));
   });
 
   testWidgets('a Git thread with a pull request, even a merged one, offers it '

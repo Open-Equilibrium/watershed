@@ -5,12 +5,12 @@ use serde_json::Value;
 
 use crate::requests::Begins::{self, *};
 use crate::{
-    AssetPart, BrowserAdjust, BrowserFile, BrowserLook, BrowserViewport, CommandOutputFrame,
-    ContentQuery, ContentSearch, Context, Delivery, EarlierItems, FileAsset, FileContents,
-    FilePatch, FileShell, Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing,
-    McpSignInPage, Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript,
-    ProviderLimits, Reach, Repository, RequestId, Secret, ServerBrowserTab, SetChoice, Snapshot,
-    Statistics, ToolChanges, Turn, TurnDiff, TurnFile, UsageLimits,
+    BrowserAdjust, BrowserFile, BrowserLook, BrowserViewport, CommandOutputFrame, ContentQuery,
+    ContentSearch, Context, Delivery, EarlierItems, FileAsset, FileContents, FilePatch, FileShell,
+    Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing, McpSignInPage, Media,
+    ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits, Reach,
+    Repository, RequestId, Secret, ServerBrowserTab, SetChoice, Snapshot, Statistics, ToolChanges,
+    Turn, TurnDiff, TurnFile, UsageLimits,
 };
 
 requests! {
@@ -72,9 +72,6 @@ requests! {
             => terminal_resize -> (), forwarded;
         [Nothing] TerminalClear(terminal: String) => terminal_clear -> (), forwarded;
         [Nothing] TerminalClose(terminal: String) => terminal_close -> (), forwarded;
-        [Nothing] PreviewOpen(port: u16) => preview_open -> (), by_service;
-        [Nothing] PreviewWrite { connection: String, data: String };
-        [Nothing] PreviewClose => preview_close -> (), by_service;
         [Nothing] BrowserOpen {
             url: Option<String>,
             viewport: Option<BrowserViewport>,
@@ -98,8 +95,6 @@ requests! {
             => html_render_page -> String;
         [Nothing] OpenPath { path: String, editor: String, reveal: bool } => open_path -> ();
         [Nothing] ReadAsset(path: String) => read_asset -> FileAsset;
-        [Nothing] ReadAssetPart { path: String, offset: u64, length: u32 }
-            => read_asset_part -> AssetPart;
         [Nothing] ReadMedia(media: Media) => read_media -> FileAsset;
         [if *resume == Some(true) { Turn(thread.id()) } else { Nothing }]
         RecoverFromLimit { resume: Option<bool>, snooze: Option<bool> } => recover_from_limit -> ();

@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use base64::Engine as _;
 use serde::de::DeserializeOwned;
 
 use super::{Host, Stream};
@@ -34,6 +33,10 @@ impl Host {
 
     pub fn git(&self, root: &Path) -> Result<Git, String> {
         Ok(Git::new(self.clone(), Checkout::Project(text_path(root)?)))
+    }
+
+    pub fn listed_git(&self, root: String, remote: String) -> Git {
+        Git::new(self.clone(), Checkout::Listed { root, remote })
     }
 }
 
@@ -150,8 +153,6 @@ impl Thread {
         automations() -> Watch<Vec<Automation>> => watch Automations {};
         lineage_changes() -> LineageChanges => changes LineageChanges {};
         browser_tabs() -> Watch<Vec<ServerBrowserTab>> => watch BrowserTabs {};
-        preview_stream(connection: &str, port: u16) -> Stream<String> =>
-            items Preview { connection: connection.to_owned(), port };
         browser_view(connection: &str, tab: &str, width: u16, height: u16) -> Stream<BrowserViewItem> =>
             items BrowserView { connection: connection.to_owned(), tab: tab.to_owned(), width, height };
         terminal_events(terminal: &str, cols: u16, rows: u16) -> Stream<TerminalEvent> =>
@@ -179,14 +180,6 @@ impl Thread {
         let requested = thread.clone();
         let id: String = self.call(ThreadCall::SideChat(thread)).await?;
         started_as(requested.as_deref(), id)
-    }
-
-    pub async fn preview_write(&self, connection: &str, data: &[u8]) -> Result<(), String> {
-        self.call(ThreadCall::PreviewWrite {
-            connection: connection.to_owned(),
-            data: base64::engine::general_purpose::STANDARD.encode(data),
-        })
-        .await
     }
 }
 

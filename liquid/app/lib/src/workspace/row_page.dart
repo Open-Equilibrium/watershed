@@ -181,9 +181,14 @@ class _RowPageState() extends State<RowPage> {
     return ListenableBuilder(
       listenable: _state.templates.changed,
       builder: (context, _) {
-        final templates = _state.templates
-            .usableIn(_state.tables.value.byId(_table)?.template)
-            .take(_offeredTemplates);
+        final named = _database?.pageTemplate;
+        final usable = _state.templates.usableIn(
+          _state.tables.value.byId(_table)?.template,
+        );
+        final templates = [
+          ...usable.where((template) => template.id == named),
+          ...usable.where((template) => template.id != named),
+        ].take(_offeredTemplates);
         if (templates.isEmpty) return const SizedBox.shrink();
         return Padding(
           padding: const .only(top: WsMetrics.space2),

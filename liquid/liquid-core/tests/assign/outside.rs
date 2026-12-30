@@ -662,22 +662,10 @@ fn text_shown_by_a_row_held_back_elsewhere_is_copied_with_its_mark() {
     assert_eq!(d.marked(&table), [(true, true), (true, true)]);
 }
 
-struct Dice(u64);
-
-impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut mixed = self.0;
-        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        ((mixed ^ (mixed >> 31)) % sides as u64) as usize
-    }
-}
-
 struct Model {
     d: Desk,
     about: FieldId,
-    dice: Dice,
+    dice: Random,
     allowed: bool,
     before: usize,
     written: usize,
@@ -706,7 +694,7 @@ impl Model {
             before: d.w.history(None, 1_000).unwrap().len(),
             written: 0,
             d,
-            dice: Dice(seed),
+            dice: Random::of(seed),
             allowed,
             own: 3,
             threads: 0,
@@ -724,9 +712,9 @@ impl Model {
 
     fn some(&mut self, most: usize) -> Vec<RowId> {
         let mut rows = self.rows();
-        let wanted = 1 + self.dice.roll(most);
+        let wanted = 1 + self.dice.below(most);
         while rows.len() > wanted {
-            rows.remove(self.dice.roll(rows.len()));
+            rows.remove(self.dice.below(rows.len()));
         }
         rows
     }
@@ -752,7 +740,7 @@ impl Model {
         let mut starts = self.d.w.starts().unwrap();
         starts.retain(|start| state(&start.state));
         (!starts.is_empty()).then(|| {
-            let at = self.dice.roll(starts.len());
+            let at = self.dice.below(starts.len());
             starts.swap_remove(at)
         })
     }
@@ -770,7 +758,7 @@ impl Model {
             return self.told("left the group while its message was built");
         };
         self.allowed_message(&order);
-        if self.dice.roll(3) == 0 {
+        if self.dice.below(3) == 0 {
             let from = self.some(1).remove(0);
             self.d.spread(&from);
         }
@@ -810,7 +798,7 @@ impl Model {
     fn paste(&mut self) {
         let from = self.some(2);
         let clipboard = self.d.copy(&from.iter().collect::<Vec<_>>());
-        let onto = match self.dice.roll(3) {
+        let onto = match self.dice.below(3) {
             0 => Vec::new(),
             _ => self.some(1),
         };
@@ -826,8 +814,8 @@ impl Model {
         if since == 0 {
             return;
         }
-        let id = history[self.dice.roll(since)].id.clone();
-        let taken = match self.dice.roll(4) {
+        let id = history[self.dice.below(since)].id.clone();
+        let taken = match self.dice.below(4) {
             0 if self.written == 0 => return,
             0 => {
                 self.written -= 1;
@@ -842,7 +830,7 @@ impl Model {
     }
 
     fn turn(&mut self) {
-        match self.dice.roll(15) {
+        match self.dice.below(15) {
             0 => {
                 self.own += 1;
                 let title = format!("Guest {}", self.own);
@@ -856,7 +844,7 @@ impl Model {
             }
             3 | 4 => {
                 let row = self.some(1).remove(0);
-                let notes = match self.dice.roll(3) {
+                let notes = match self.dice.below(3) {
                     0 => String::new(),
                     _ => format!("{} +", self.notes(&row)),
                 };
@@ -877,7 +865,7 @@ impl Model {
             5 => self.paste(),
             6 => {
                 let (from, onto) = (self.some(1), self.some(2));
-                let added = self.dice.roll(2);
+                let added = self.dice.below(2);
                 self.d
                     .fill(&from[0], &onto.iter().collect::<Vec<_>>(), added);
                 self.told("fill");
@@ -894,7 +882,7 @@ impl Model {
             10 | 11 => self.send(),
             12 => {
                 if let Some(start) = self.any_start(|state| *state == StartState::Sending) {
-                    match self.dice.roll(3) {
+                    match self.dice.below(3) {
                         0 => {
                             self.d.w.refuse_start(&start.id, "no such project").unwrap();
                         }
@@ -914,7 +902,7 @@ impl Model {
                     block: self.d.table.clone(),
                     row,
                     field: self.about.clone(),
-                    value: Links(match self.dice.roll(3) {
+                    value: Links(match self.dice.below(3) {
                         0 => self.some(1),
                         _ => Vec::new(),
                     }),
@@ -994,7 +982,7 @@ impl Desk {
         }
     }
 
-    fn step(&mut self, rows: &[RowId], dice: &mut Dice) -> String {
+    fn step(&mut self, rows: &[RowId], dice: &mut Random) -> String {
         let table = self.table.clone();
         let held = self.w.rows(&table, &all()).unwrap().rows;
         let mut rows = rows.to_vec();
@@ -1002,23 +990,23 @@ impl Desk {
         if rows.len() < 2 {
             return format!("undo {}", self.w.undo(&owner()).is_ok());
         }
-        let at = dice.roll(rows.len());
+        let at = dice.below(rows.len());
         let row = rows[at].clone();
         let history = self.w.history(None, 1_000).unwrap();
-        let recent = dice.roll(history.len().min(10));
+        let recent = dice.below(history.len().min(10));
         let id = history[recent].id.clone();
-        match dice.roll(9) {
+        match dice.below(9) {
             0 | 1 => {
                 self.spread(&row);
                 format!("spread {at}")
             }
             2 => {
-                let onto = (at + 1 + dice.roll(rows.len() - 1)) % rows.len();
+                let onto = (at + 1 + dice.below(rows.len() - 1)) % rows.len();
                 self.fill(&row, &[&rows[onto].clone()], 0);
                 format!("fill {at} into {onto}")
             }
             3 | 4 => {
-                let notes = format!("own {}", dice.roll(usize::MAX));
+                let notes = format!("own {}", dice.below(usize::MAX));
                 self.write(&row, &notes);
                 format!("write {at}")
             }
@@ -1037,12 +1025,12 @@ impl Desk {
 #[test]
 fn text_from_outside_that_returns_to_a_row_has_its_mark() {
     for seed in 0..60 {
-        let mut dice = Dice(seed);
+        let mut dice = Random::of(seed);
         let mut desk = Desk::new(true, false);
         let mut rows: Vec<RowId> = (0..2).map(|at| desk.own(&format!("own {at}"))).collect();
         rows.push(desk.stranger("Guest"));
         let mut said = Vec::new();
-        for _ in 0..dice.roll(4) {
+        for _ in 0..dice.below(4) {
             said.push(desk.step(&rows, &mut dice));
         }
         let mut desks = match seed % 3 {
@@ -1050,8 +1038,8 @@ fn text_from_outside_that_returns_to_a_row_has_its_mark() {
             _ => vec![desk.other_device(), desk],
         };
         for _ in 0..14 {
-            let at = dice.roll(desks.len());
-            if let ([one, other], 0) = (&mut desks[..], dice.roll(5)) {
+            let at = dice.below(desks.len());
+            if let ([one, other], 0) = (&mut desks[..], dice.below(5)) {
                 let document = Document::Table(one.table.clone());
                 receive(&mut one.w, &mut other.w, &document);
                 receive(&mut other.w, &mut one.w, &document);

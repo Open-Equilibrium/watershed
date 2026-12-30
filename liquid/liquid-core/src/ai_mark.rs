@@ -34,7 +34,6 @@ pub enum MarkState {
     Unsure,
     Waits {
         computer: String,
-        #[serde(default)]
         replica: String,
         #[serde(skip)]
         here: bool,

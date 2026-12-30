@@ -5,8 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/browser_tab.dart'
-    show FocusBrowserAddressIntent;
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/browser/browser_files.dart';
 import 'package:liquid/src/rust/api/browser.dart';
@@ -43,7 +41,6 @@ List<BridgeBrowserViewItem> frameFor(String controller) => [
 
 void main() {
   late FakeSession session;
-  late int movedHere;
   late List<String> errors;
   late List<String> told;
   late List<String> popups;
@@ -58,7 +55,6 @@ void main() {
 
   Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
     session = FakeSession();
-    movedHere = 0;
     errors = [];
     told = [];
     popups = [];
@@ -70,7 +66,7 @@ void main() {
         body: ServerBrowserTab(
           session: session,
           tab: tab,
-          onMoveHere: () => movedHere++,
+          servers: ValueNotifier(const []),
           onError: errors.add,
           onInfo: told.add,
           onPopup: popups.add,
@@ -227,9 +223,7 @@ void main() {
     ]);
   });
 
-  testWidgets('the … menu changes T3\'s tab and opens it on this computer', (
-    tester,
-  ) async {
+  testWidgets('the … menu changes T3\'s tab', (tester) async {
     await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
     Future<void> pick(String label) async {
       await tap(tester, find.byKey(const Key('server browser menu')));
@@ -239,14 +233,11 @@ void main() {
     await pick('Hard reload');
     await pick('Clear cookies');
     await pick('Show device toolbar');
-    await pick(openOnThisComputer);
-    expect(movedHere, 1);
     expect(session.calls.where((call) => !call.startsWith('browser view')), [
       'browser adjust t1 hard reload',
       'browser adjust t1 clear cookies',
       startsWith('browser resize t1 freeform '),
     ]);
-    expectNone(find.text('Find on page'));
   });
 
   BridgeServerBrowserTab failed({BridgeBrowserDownload? download}) =>

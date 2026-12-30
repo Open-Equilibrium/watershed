@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../browser/browser_address.dart';
-import '../browser/browser_engine.dart';
+import '../browser/browser_defaults.dart';
 import '../choice_rows.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -9,14 +9,13 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'browser_address_text.dart';
-import 'browser_device_frame.dart';
 
+const browserToolbarHeight = 38.0;
 const openPageFirst = 'Open a page first.';
 
 class const _Address({
   required final TextEditingController controller,
   required final FocusNode focus,
-  required final String? note,
   required final Widget field,
 }) extends StatelessWidget {
   @override
@@ -27,7 +26,7 @@ class const _Address({
       final text = controller.text;
       final still = !focus.hasFocus && text.isNotEmpty;
       final style = Theme.of(context).textTheme.bodyLarge!
-          .copyWith(color: note == null ? ws.text : ws.textMuted);
+          .copyWith(color: ws.text);
       return Stack(
         alignment: .centerStart,
         children: [
@@ -38,17 +37,8 @@ class const _Address({
           ),
           if (still)
             IgnorePointer(
-              child: Row(
-                spacing: WsMetrics.space2,
-                children: [
-                  if (note case final note?)
-                    Text(note, style: smallStyle(ws.textFaint)),
-                  Expanded(
-                    child: ExcludeSemantics(
-                      child: BrowserAddressText(text, style: style),
-                    ),
-                  ),
-                ],
+              child: ExcludeSemantics(
+                child: BrowserAddressText(text, style: style),
               ),
             ),
         ],
@@ -66,15 +56,13 @@ Widget browserToolbar(
   required VoidCallback? refresh,
   required TextEditingController address,
   required FocusNode focus,
-  required void Function(Uri url, {required bool guessed}) navigate,
+  required ValueChanged<Uri> navigate,
   required String search,
   required ValueChanged<String> onError,
   required List<MenuEntry> Function(ValueChanged<VoidCallback>) entries,
   String? locked,
-  String? note,
   FocusOnKeyEventCallback? onKeyEvent,
   List<Widget> actions = const [],
-  Listenable? listenable,
 }) {
   final ws = context.ws;
   void submit(String text) {
@@ -88,7 +76,7 @@ Widget browserToolbar(
     }
     if (url == null) return;
     focus.unfocus();
-    navigate(url, guessed: browserGuessedScheme(text, url));
+    navigate(url);
   }
 
   final field = TextField(
@@ -133,7 +121,6 @@ Widget browserToolbar(
           child: _Address(
             controller: address,
             focus: focus,
-            note: note,
             field: onKeyEvent == null
                 ? field
                 : Focus(onKeyEvent: onKeyEvent, child: field),
@@ -147,7 +134,6 @@ Widget browserToolbar(
           icon: LucideIcons.ellipsisVertical,
           end: true,
           width: 220,
-          listenable: listenable,
           onSelected: (run) => run(),
           entries: entries,
         ),
@@ -163,20 +149,15 @@ List<MenuEntry> browserDisplayMenu(
   required BrowserAppearance appearance,
   required ValueChanged<BrowserAppearance> onAppearance,
   required Widget zoom,
-  String? profile,
-  ({String host, VoidCallback run})? askAgain,
   required VoidCallback clearCookies,
   required VoidCallback clearCache,
-  bool enabled = true,
 }) => [
   MenuRow(
     label: showDevice ? 'Hide device toolbar' : 'Show device toolbar',
-    disabledReason: enabled ? null : openPageFirst,
-    onTap: enabled ? () => choose(toggleDevice) : null,
+    onTap: () => choose(toggleDevice),
   ),
   MenuRow.submenu(
     label: 'Appearance',
-    disabledReason: enabled ? null : openPageFirst,
     submenu: choiceRows(
       [for (final choice in BrowserAppearance.values) (choice, choice.label)],
       appearance,
@@ -186,9 +167,6 @@ List<MenuEntry> browserDisplayMenu(
   const MenuDivider(),
   MenuWidget(zoom),
   const MenuDivider(),
-  if (profile != null) MenuHeading('Profile: $profile'),
-  if (askAgain case (:final host, :final run))
-    MenuRow(label: 'Ask again for $host', onTap: () => choose(run)),
   MenuRow(label: 'Clear cookies', onTap: () => choose(clearCookies)),
   MenuRow(label: 'Clear cache', onTap: () => choose(clearCache)),
 ];

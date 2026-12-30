@@ -421,15 +421,6 @@ fn reader_key(reader: &Used) -> String {
     format!("{READERS}{}", calculation::used_key(reader))
 }
 
-fn noted_key(chart: &BlockId, reader: &Used) -> String {
-    format!("{READERS}{chart}:{}", calculation::used_key(reader))
-}
-
-fn noted_of(key: &str, chart: &BlockId) -> Option<Used> {
-    let (noted, reader) = key.strip_prefix(READERS)?.split_once(':')?;
-    calculation::used_of(reader).filter(|_| noted == chart.as_str())
-}
-
 pub(crate) fn reader_of(key: &str) -> Option<Used> {
     calculation::used_of(key.strip_prefix(READERS)?)
 }
@@ -505,19 +496,13 @@ pub(crate) fn link_reader<S: Store>(
     let Some(entry) = entry else {
         return Ok(None);
     };
-    let noted = noted_key(chart, reader);
     let holds = doc.get(&entry, key.as_str())?.is_some();
-    let notes = doc.get(ROOT, noted.as_str())?.is_some();
-    if (holds || notes) == on {
+    if holds == on {
         return Ok(Some(false));
     }
-    if holds {
-        doc.delete(&entry, key.as_str())?;
-    }
-    if notes || on && workspace.only_shown(page)? {
-        workspace.note_reader(page, noted, on);
-    } else if on {
-        workspace.page_doc(page)?.put(&entry, key.as_str(), "")?;
+    match on {
+        true => doc.put(&entry, key.as_str(), "")?,
+        false => doc.delete(&entry, key.as_str())?,
     }
     Ok(Some(true))
 }
@@ -531,13 +516,9 @@ pub(crate) fn users<S: Store>(
     let Some(entry) = model::of_kind(doc, block.as_str(), BlockKind::Chart) else {
         return Ok(Vec::new());
     };
-    let beside = doc.map_range(ROOT, ..);
-    let noted = beside.filter_map(|item| noted_of(&item.key, block));
-    let noted: Vec<Used> = noted.collect();
     let indexed: Vec<Used> = doc
         .map_range(&entry, ..)
         .filter_map(|item| reader_of(&item.key))
-        .chain(noted)
         .collect();
     let mut users = Vec::new();
     for reader in indexed {

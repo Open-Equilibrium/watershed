@@ -19,3 +19,27 @@ BridgeSourceRepository? repositoryOf(String text) =>
 
 String keyOf(BridgeSourceRepository repository) =>
     '${repository.owner}/${repository.name}'.toLowerCase();
+
+final _url = RegExp(
+  r'^([a-z][a-z0-9+.-]*)://(?:[^@/\s]+@)?([^:/\s]+)(?::(\d+))?/+(.+?)(?:\.git)?/?$',
+  caseSensitive: false,
+);
+final _scp = RegExp(r'^(?:[^@/\s]+@)?([^:/\s]+):/*(.+?)(?:\.git)?/?$');
+const _usualPorts = {'https': '443', 'http': '80', 'ssh': '22'};
+
+String githubKeyOf(BridgeSourceRepository repository) =>
+    'github.com/${keyOf(repository)}';
+
+String? remoteKeyOf(String? remote) {
+  if (githubRemoteOf(remote) case final repository?) {
+    return githubKeyOf(repository);
+  }
+  final written = remote?.trim() ?? '';
+  if (_url.firstMatch(written) case final url?) {
+    final port = url[3];
+    final usual = port == null || port == _usualPorts[url[1]!.toLowerCase()];
+    return '${url[2]!.toLowerCase()}${usual ? '' : ':$port'}/${url[4]}';
+  }
+  final scp = _scp.firstMatch(written);
+  return scp == null ? null : '${scp[1]!.toLowerCase()}/${scp[2]}';
+}

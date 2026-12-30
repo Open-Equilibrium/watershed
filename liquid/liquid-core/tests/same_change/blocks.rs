@@ -1,9 +1,9 @@
 use super::*;
 use liquid_core::{
-    Binding, ChartSetup, ChartSource, ChartValue, Content, ConversationThread, Created,
-    DrawingStyle, Element, ElementChange, Frame, InkColor, LineSetup, LineStyle, Mutation as M,
-    SectionEdit, TextStyle,
+    Binding, ChartSetup, ChartSource, ChartValue, Content, DrawingStyle, Element, ElementChange,
+    Frame, InkColor, LineStyle, TextStyle,
 };
+use serde_json::{Value, json};
 
 pub fn blocks(repeated: &mut Repeated) {
     let Things {
@@ -23,38 +23,24 @@ pub fn blocks(repeated: &mut Repeated) {
         style: TextStyle::Paragraph,
     };
     apply(&mut w, edit(page, &section, split)).unwrap();
-    let turn = M::TurnIntoCode {
-        page: page.clone(),
-        view: typed,
-        at: 0,
-        id: None,
+    let on_page = |kind: &str, more: Value| change_of(kind, json!({ "page": page }), more);
+    let on = |kind: &str, block: &BlockId, more: Value| {
+        change_of(kind, json!({ "page": page, "block": block }), more)
     };
+    let turn = on_page("TurnIntoCode", json!({ "view": typed, "at": 0 }));
     let (code, _) = block(&mut w, turn);
     let (sum, line) = calculation(&mut w, page);
     let chart = chart_block(&mut w, page);
-    let whiteboard = M::AddWhiteboardBlock {
-        page: page.clone(),
-        after: None,
-        id: None,
+    let (board, _) = block(&mut w, on_page("AddWhiteboardBlock", json!({})));
+    let thread = |at: usize| {
+        let thread = format!("t{}", at % 2);
+        json!({ "environment": "desk", "thread": thread, "title": "Plan" })
     };
-    let (board, _) = block(&mut w, whiteboard);
-    let thread = |at: usize| ConversationThread {
-        address: None,
-        environment: "desk".into(),
-        thread: format!("t{}", at % 2),
-        title: "Plan".into(),
-    };
-    let conversation = M::AddConversationBlock {
-        page: page.clone(),
-        after: None,
-        id: None,
-        conversation: Some(thread(0)),
-    };
+    let conversation = on_page("AddConversationBlock", json!({ "conversation": thread(0) }));
     let (chat, _) = block(&mut w, conversation);
-    let setup = |at: usize| LineSetup {
-        label: format!("Line {at}"),
-        formula: "1 + 1".into(),
-        style: LineStyle::default(),
+    let setup = |at: usize| {
+        let style = LineStyle::default();
+        json!({ "label": format!("Line {at}"), "formula": "1 + 1", "style": style })
     };
     let shape = |at: usize| Element {
         frame: Frame {
@@ -73,152 +59,101 @@ pub fn blocks(repeated: &mut Repeated) {
         binding: Binding::default(),
         replaces: None,
     };
-    let draw = |add, change, remove| M::EditDrawing {
-        page: page.clone(),
-        block: board.clone(),
-        add,
-        change,
-        remove,
+    let draw = |add: Vec<Element>, change: Vec<ElementChange>| {
+        on(
+            "EditDrawing",
+            &board,
+            json!({ "add": add, "change": change, "remove": [] }),
+        )
     };
-    let Created::Elements(drawn) = created(&mut w, draw(vec![shape(0)], vec![], vec![])) else {
+    let Created::Elements(drawn) = created(&mut w, draw(vec![shape(0)], vec![])) else {
         panic!("an element")
     };
-    let turns: Vec<(&str, Turn)> = vec![
-        ("the same code typed and removed", {
-            Box::new(|at, _| M::EditText {
-                page: page.clone(),
-                block: code.clone(),
-                at: 0,
-                delete: at % 2,
-                insert: one_of(at, ["x", ""]).into(),
-            })
+    let turns = vec![
+        same("the same code typed and removed", |at| {
+            let insert = one_of(at, ["x", ""]);
+            on(
+                "EditText",
+                &code,
+                json!({ "at": 0, "delete": at % 2, "insert": insert }),
+            )
         }),
-        ("the same language of code", {
-            Box::new(|at, _| M::SetCodeLanguage {
-                page: page.clone(),
-                block: code.clone(),
-                language: one_of(at, ["rust", "dart"]).into(),
-            })
+        same("the same language of code", |at| {
+            on(
+                "SetCodeLanguage",
+                &code,
+                json!({ "language": one_of(at, ["rust", "dart"]) }),
+            )
         }),
-        ("the same line of a Calculation", {
-            Box::new(|at, _| M::SetLine {
-                page: page.clone(),
-                block: sum.clone(),
-                line: line.clone(),
-                setup: setup(at),
-            })
+        same("the same line of a Calculation", |at| {
+            on("SetLine", &sum, json!({ "line": line, "setup": setup(at) }))
         }),
-        ("a line added and removed", {
-            Box::new(|at, made| match (at % 2, made) {
-                (1, Some(Created::Line(line))) => M::RemoveLine {
-                    page: page.clone(),
-                    block: sum.clone(),
-                    line: line.clone(),
-                },
-                _ => M::AddLine {
-                    page: page.clone(),
-                    block: sum.clone(),
-                    after: None,
-                    line: setup(at),
-                },
-            })
+        pair(
+            "a line added and removed",
+            || on("AddLine", &sum, json!({ "line": setup(0) })),
+            |line| on("RemoveLine", &sum, json!({ "line": line })),
+        ),
+        same("the same Chart", |at| {
+            let setup = ChartSetup {
+                source: Some(ChartSource::Table(table.clone())),
+                group: Some(status.clone()),
+                value: one_of(at, [ChartValue::Count, ChartValue::Sum(number.clone())]),
+                ..ChartSetup::default()
+            };
+            on("SetChart", &chart, json!({ "setup": setup }))
         }),
-        ("the same Chart", {
-            Box::new(|at, _| M::SetChart {
-                page: page.clone(),
-                block: chart.clone(),
-                setup: ChartSetup {
-                    source: Some(ChartSource::Table(table.clone())),
-                    group: Some(status.clone()),
-                    value: one_of(at, [ChartValue::Count, ChartValue::Sum(number.clone())]),
-                    ..ChartSetup::default()
-                },
-            })
+        same("the same style of a drawing", |at| {
+            let style = one_of(at, [DrawingStyle::Clean, DrawingStyle::HandDrawn]);
+            on("SetDrawingStyle", &board, json!({ "style": style }))
         }),
-        ("the same style of a drawing", {
-            Box::new(|at, _| M::SetDrawingStyle {
-                page: page.clone(),
-                block: board.clone(),
-                style: one_of(at, [DrawingStyle::Clean, DrawingStyle::HandDrawn]),
-            })
+        same("the same element moved", |at| {
+            let shape = shape(at + 1);
+            let change = ElementChange {
+                id: drawn[0].clone(),
+                frame: shape.frame,
+                color: shape.color,
+                width: shape.width,
+                text: None,
+                arrowhead: None,
+                binding: shape.binding,
+            };
+            draw(vec![], vec![change])
         }),
-        ("the same element moved", {
-            Box::new(|at, _| {
-                let shape = shape(at + 1);
-                let change = ElementChange {
-                    id: drawn[0].clone(),
-                    frame: shape.frame,
-                    color: shape.color,
-                    width: shape.width,
-                    text: None,
-                    arrowhead: None,
-                    binding: shape.binding,
-                };
-                draw(vec![], vec![change], vec![])
-            })
+        same("the same Block with another conversation", |at| {
+            on(
+                "SetConversation",
+                &chat,
+                json!({ "conversation": thread(at + 1) }),
+            )
         }),
-        ("the same Block with another conversation", {
-            Box::new(|at, _| M::SetConversation {
-                page: page.clone(),
-                block: chat.clone(),
-                conversation: thread(at + 1),
-            })
+        same("the same height of a conversation", |at| {
+            on(
+                "SetConversationHeight",
+                &chat,
+                json!({ "height": 400 + at % 9 }),
+            )
         }),
-        ("the same height of a conversation", {
-            Box::new(|at, _| M::SetConversationHeight {
-                page: page.clone(),
-                block: chat.clone(),
-                height: 400 + at as u16 % 9,
-            })
-        }),
-        ("a Block added and removed", {
-            Box::new(|at, made| match (at % 2, made) {
-                (1, Some(Created::Block { view, .. })) => M::RemoveView {
-                    page: page.clone(),
-                    view: view.clone(),
-                },
-                _ => M::AddSection {
-                    page: page.clone(),
-                    after: None,
-                    text: "Later".into(),
-                    id: None,
-                },
-            })
-        }),
-        ("a Chart added and removed", {
-            Box::new(|at, made| match (at % 2, made) {
-                (1, Some(Created::Block { view, .. })) => M::RemoveViews {
-                    page: page.clone(),
-                    first: view.clone(),
-                    last: view.clone(),
-                },
-                _ => M::AddChartBlock {
-                    page: page.clone(),
-                    after: None,
-                    id: None,
-                },
-            })
-        }),
-        ("the same Block split and joined", {
-            Box::new(|at, made| match (at % 2, made) {
-                (1, Some(Created::Block { view, .. })) => M::JoinSection {
-                    page: page.clone(),
-                    view: view.clone(),
-                },
-                _ => M::BreakSection {
-                    page: page.clone(),
-                    view: words.clone(),
-                    at: 5,
-                    id: None,
-                },
-            })
-        }),
-        ("the same conversation with another title", {
-            Box::new(|at, _| M::FollowConversationTitle {
-                page: page.clone(),
-                block: chat.clone(),
-                title: format!("Plan {at}"),
-            })
+        pair(
+            "a Block added and removed",
+            || on_page("AddSection", json!({ "text": "Later" })),
+            |view| on_page("RemoveView", json!({ "view": view })),
+        ),
+        pair(
+            "a Chart added and removed",
+            || on_page("AddChartBlock", json!({})),
+            |view| on_page("RemoveViews", json!({ "first": view, "last": view })),
+        ),
+        pair(
+            "the same Block split and joined",
+            || on_page("BreakSection", json!({ "view": words, "at": 5 })),
+            |view| on_page("JoinSection", json!({ "view": view })),
+        ),
+        same("the same conversation with another title", |at| {
+            on(
+                "FollowConversationTitle",
+                &chat,
+                json!({ "title": format!("Plan {at}") }),
+            )
         }),
     ];
     repeated.all(w, turns);

@@ -3,14 +3,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_dialogs.dart';
-import 'package:liquid/src/agent/browser_annotation_box.dart';
-import 'package:liquid/src/agent/browser_style_panel.dart';
 import 'package:liquid/src/agent/citation_comment.dart';
 import 'package:liquid/src/agent/image_drawing.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/workflow_question.dart';
-import 'package:liquid/src/capabilities/dialog_form.dart';
+import 'package:liquid/src/dialog_form.dart';
 import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/session/agents_state.dart';
@@ -105,16 +103,6 @@ final _leavesKeysOut = <String, _Open>{
   for (final MapEntry(key: name, value: open) in commentFields.entries)
     name: (tester) async => (await open(tester)).field,
   ...issueFields,
-  'browser annotation': _shown(
-    _key('browser annotation comment'),
-    (_) => BrowserAnnotationBox(
-      elements: const [],
-      targets: const (elements: 0, regions: 1, strokes: 0),
-      onAttach: (_) {},
-      onSend: (_) {},
-      onCancel: () {},
-    ),
-  ),
   'citation comment': _asked(
     _key('citation-comment'),
     (context) => askCitationComment(context, null, (_) {}),
@@ -157,16 +145,6 @@ final _leavesKeysOut = <String, _Open>{
       ),
       width: 700,
     ),
-  'style of a page element': _shown(
-    _key('browser style Text color'),
-    (_) => SingleChildScrollView(
-      child: BrowserStylePanel(
-        style: const {'color': ''},
-        size: .zero,
-        onEdit: (_, _) {},
-      ),
-    ),
-  ),
   'command center': (tester) async {
     final kit = CoreKit();
     await kit.show(tester, const []);

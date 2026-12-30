@@ -34,7 +34,7 @@ void main() {
         reads: FakeReads(git),
       );
       opened.stop();
-      expectOne(find.byKey(const Key('row 1')));
+      expectOne(rowOf(1));
 
       git.listed = [prOf(51, 'Pull request 51'), ...git.listed];
       final refreshed = Stopwatch()..start();
@@ -42,7 +42,7 @@ void main() {
       await tap(tester, find.text('1 new pull request'));
       refreshed.stop();
       expectNone(find.text('1 new pull request'));
-      expectOne(find.byKey(const Key('row 1')));
+      expectOne(rowOf(1));
 
       debugPrint(
         jsonEncode({

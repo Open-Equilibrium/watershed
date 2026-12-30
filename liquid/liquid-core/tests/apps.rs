@@ -1,17 +1,14 @@
-use crate::before;
 use crate::common;
 
 use std::collections::BTreeMap;
 use std::slice::from_ref;
 
-use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjType, ROOT};
 use common::*;
 use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
     BlockId, Cell, Changed, ChartSource, ChartValue, Created, Document, Error, FieldKind, Fill,
     Found, Grant, Mutation, NamedAgent, Operation, Origin, PageId, Permission, PersonId, Purge,
-    SectionEdit, Sensitive, Step, Store, Target, Template, Trigger, Unsure, Write,
+    SectionEdit, Sensitive, Step, Store, Target, Template, Trigger, Unsure,
 };
 use serde_json::{Value, json};
 
@@ -824,86 +821,6 @@ fn a_check_comes_back_only_for_the_draft_it_was_made_for() {
     w.undo(&owner()).unwrap().unwrap();
     w.undo(&owner()).unwrap().unwrap();
     assert!(draft_of(&mut w, &page, &app).check.is_some());
-}
-
-fn with_draft_from_before(
-    w: Workspace,
-    app: &BlockId,
-    connections: Option<&[(&str, &BlockId)]>,
-) -> Workspace {
-    let document = Document::App(app.clone());
-    let mut store = w.into_store();
-    let bytes = store.chunks(&document).unwrap().concat();
-    let mut doc = AutoCommit::load(&before::from_before(&bytes, &["drafts"])).unwrap();
-    let draft = doc.put_object(ROOT, "draft", ObjType::Map).unwrap();
-    let files = doc.put_object(&draft, "files", ObjType::Map).unwrap();
-    for (path, text) in [("app.ts", HABITS), ("notes.ts", "old")] {
-        let file = doc.put_object(&files, path, ObjType::Text).unwrap();
-        doc.splice_text(&file, 0, 0, text).unwrap();
-    }
-    if let Some(connections) = connections {
-        let map = doc.put_object(&draft, "connections", ObjType::Map).unwrap();
-        for (alias, table) in connections {
-            doc.put(&map, *alias, table.as_str()).unwrap();
-        }
-    }
-    let snapshot = doc.save();
-    store
-        .migrate(&[Write::Replace { document, snapshot }])
-        .unwrap();
-    let mut w = Workspace::open(store).unwrap();
-    run_apps(&mut w);
-    w
-}
-
-#[test]
-fn a_draft_from_before_moves_over_with_its_first_change_and_undo_brings_it_back() {
-    let (mut w, _, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let mut w = with_draft_from_before(w, &app, None);
-    let files = |w: &mut Workspace| draft_of(w, &page, &app).files.texts;
-    let old = [("app.ts", HABITS), ("notes.ts", "old")];
-    let old = BTreeMap::from(old.map(|(path, text)| (path.to_owned(), text.to_owned())));
-    let mut changed = old.clone();
-    changed.insert("other.ts".into(), "new".into());
-    assert_eq!(files(&mut w), old);
-    draft_file(&mut w, &page, &app, "other.ts", "new");
-    assert_eq!(files(&mut w), changed);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(files(&mut w), old);
-    w.redo(&owner()).unwrap().unwrap();
-    assert_eq!(files(&mut w), changed);
-}
-
-#[test]
-fn a_draft_from_before_keeps_exactly_its_own_connections_when_it_moves() {
-    let (mut w, _, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let tasks = table(&mut w, &page, "Tasks").0;
-    let other = table(&mut w, &page, "Other").0;
-    bind_tasks(&mut w, &page, &app, Some(&tasks));
-
-    let mut w = with_draft_from_before(w, &app, Some(&[]));
-    assert_eq!(draft_binding(&mut w, &page, &app), [None]);
-    draft_file(&mut w, &page, &app, "other.ts", "new");
-    assert_eq!(draft_binding(&mut w, &page, &app), [None]);
-    discard_draft(&mut w, &page, &app);
-
-    let mut w = with_draft_from_before(w, &app, Some(&[("tasks", &tasks)]));
-    bind_tasks(&mut w, &page, &app, None);
-    assert!(draft_binding(&mut w, &page, &app).is_empty());
-    bind_tasks(&mut w, &page, &app, Some(&tasks));
-    discard_draft(&mut w, &page, &app);
-
-    let mut w = with_draft_from_before(w, &app, Some(&[("tasks", &other)]));
-    bind_tasks(&mut w, &page, &app, None);
-    assert_eq!(draft_binding(&mut w, &page, &app), [Some(other)]);
-    discard_draft(&mut w, &page, &app);
-
-    bind_tasks(&mut w, &page, &app, Some(&tasks));
-    let mut w = with_draft_from_before(w, &app, Some(&[]));
-    apply_draft(&mut w, &page, &app, 2, "Reads no Tasks", false).unwrap();
-    assert!(w.app(&page, &app).unwrap().connections.is_empty());
 }
 
 fn apply_draft(

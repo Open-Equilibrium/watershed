@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../rust/api/handoff.dart';
 import '../rust/api/source.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
@@ -43,30 +44,34 @@ Future<void> changeRepositoryOf(
   model.dispose();
 }
 
-typedef CheckoutHost = ({String environment, String name});
+typedef CheckoutHost = ({
+  String? address,
+  String environment,
+  String name,
+  BridgeHostProject project,
+});
 
 Future<List<CheckoutHost>> checkoutHostsOf(
   SessionState sessions,
-  BridgeSourceRepository repository,
+  String? remote,
 ) async {
-  final wanted = keyOf(repository);
+  if (remote == null) return const [];
   Future<CheckoutHost?> holding(String? address) async {
     final environment = sessions.environmentOf(address);
     if (environment == null) return null;
     try {
       final projects = await sessions.gitProjectsOf(address);
-      final holds = projects.any(
-        (project) => switch (githubRemoteOf(project.remoteUrl)) {
-          final remote? => keyOf(remote) == wanted,
-          null => false,
-        },
-      );
-      return holds
-          ? (environment: environment, name: sessions.hostNameOf(address))
-          : null;
-    } on Object {
-      return null;
-    }
+      for (final project in projects) {
+        if (remoteKeyOf(project.remoteUrl) != remote) continue;
+        return (
+          address: address,
+          environment: environment,
+          name: sessions.hostNameOf(address),
+          project: project,
+        );
+      }
+    } on Object catch (_) {}
+    return null;
   }
 
   final found = await Future.wait([

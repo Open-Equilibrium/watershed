@@ -13,11 +13,8 @@ const _failures = {
   'preview-too-large': 'This file has too much content to preview.',
   'image-too-large':
       'Image previews are limited to 32 megapixels and 16,384 pixels per side.',
-  'file-load-failed': 'The file could not be loaded. Close it and try again.',
   'archive-too-many-entries': 'This archive contains more than 2,048 entries.',
   'archive-path-too-long': 'An archive path is too long to preview.',
-  'archive-names-too-long':
-      'The names in this archive are too long together to preview.',
   'picture-unreadable': 'This picture is damaged or too large to preview.',
   'archive-expanded-too-large':
       'The expanded archive exceeds the preview size or compression ratio '
@@ -37,20 +34,6 @@ const _failures = {
   'tar-numeric-format': 'This TAR uses an unsupported numeric format.',
   'tar-header-damaged': 'The TAR header is damaged.',
   'tar-metadata-damaged': 'The TAR metadata is damaged.',
-  'disk-image-damaged': 'This disk image is damaged.',
-  'disk-image-unsupported': 'Previews support disk images with an HFS+ volume.',
-  'disk-image-apfs':
-      'This disk image uses APFS, which cannot be previewed yet.',
-  'disk-image-encrypted': 'This disk image is encrypted.',
-  'disk-image-too-large':
-      'Listing this disk image needs more than 128 MB of data.',
-  'disk-image-too-many-entries':
-      'This disk image contains more than 100,000 entries.',
-  'disk-image-compression-unsupported':
-      'This disk image uses a compression format that cannot be previewed. '
-      'Zlib and ADC images are supported.',
-  'disk-image-entry-compressed':
-      'This file is stored compressed and cannot be previewed.',
   'epub-no-package': 'This EPUB has no readable package.',
   'epub-chapter-count':
       'This EPUB has no chapters or too many chapters to preview.',
@@ -77,15 +60,6 @@ const _failures = {
       'This workbook has no sheets or too many sheets to preview.',
   'ods-cell-too-large': 'A spreadsheet cell is too large to preview.',
   'ods-too-much-text': 'This spreadsheet has too much text to preview.',
-  'rtf-invalid': 'This is not a valid rich text document.',
-  'rtf-too-many-pages': 'Rich text preview limited to 500 pages.',
-  'rtf-too-much-content':
-      'This rich text document has too much content to preview.',
-  'rtf-too-deep': 'This rich text document is nested too deeply.',
-  'rtf-damaged': 'This rich text document is damaged.',
-  'rtf-byte-escape': 'Invalid rich text byte escape.',
-  'rtf-binary-data': 'Invalid rich text binary data.',
-  'rtf-code-page': 'This rich text code page is not supported.',
   'office-engine-stopped': 'The Office engine stopped.',
   'office-engine-unreadable': 'The Office engine sent an unreadable reply.',
   'office-not-open-xml': 'This is not a valid Office Open XML file.',

@@ -12,11 +12,10 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
-use crate::page_template::Follows;
 use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
-use crate::store::{KeptKind, Store, Write};
+use crate::store::{Store, Write};
 use crate::typing::{Held, Typing};
 use crate::workspace_commit::holds_large_change;
 use crate::zone::Moment;
@@ -70,7 +69,6 @@ pub struct Workspace<S: Store> {
     pub(crate) failed_checks: HashMap<(BlockId, RowId), u32>,
     pub(crate) typing: Option<Typing>,
     pub(crate) held: Option<Held>,
-    pub(crate) not_cleaned: Option<Error>,
     pub(crate) ended: Vec<Changed>,
     pub(crate) reviewed: Reviewed,
     resting_bytes: usize,
@@ -87,20 +85,9 @@ pub struct Workspace<S: Store> {
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
     pub(crate) importing: Option<crate::ImportProgress>,
-    pub(crate) noted: Vec<(PageId, String, bool)>,
 }
 
 pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
-
-fn not_cleaned(error: Error) -> Option<Error> {
-    match error {
-        Error::NotAllowed => None,
-        Error::Storage(why) => Some(Error::Storage(format!(
-            "access of agents that names no agent host is still stored, though never used; Liquid removes it at its next start: {why}"
-        ))),
-        other => Some(other),
-    }
-}
 
 pub(crate) struct Loaded {
     pub doc: AutoCommit,
@@ -114,10 +101,7 @@ pub(crate) struct Loaded {
     pub(crate) databases: HashMap<BlockId, database::Index>,
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) nested: Option<(Vec<ChangeHash>, Arc<Nested>)>,
-    pub(crate) added: Vec<&'static str>,
     pub(crate) past: Option<Followed>,
-    pub(crate) follows: Follows,
-    pub(crate) brought: Vec<Change>,
 }
 
 impl Loaded {
@@ -134,15 +118,12 @@ impl Loaded {
             databases: HashMap::new(),
             fields: None,
             nested: None,
-            added: Vec::new(),
             past: None,
-            follows: Follows::default(),
-            brought: Vec::new(),
         }
     }
 
     pub(crate) fn rests(&self) -> bool {
-        self.chunks > 0 && self.brought.is_empty() && self.doc.pending_ops() == 0
+        self.chunks > 0 && self.doc.pending_ops() == 0
     }
 
     pub(crate) fn was_packed(&mut self, bytes: usize) {
@@ -170,19 +151,13 @@ impl Loaded {
     }
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
-        let mut changes = self.follows.take_unstored();
-        changes.append(&mut self.brought);
-        let mut chunk = Vec::new();
         if self.chunks > 0 {
-            chunk = root_map::chunk(&std::mem::take(&mut self.added));
-        } else if changes.is_empty() {
-            changes = self.doc.get_changes(&[]);
-            changes.retain(|change| change.hash() != made);
+            return Vec::new();
         }
-        for change in &changes {
-            chunk.extend(change.raw_bytes());
-        }
-        chunk
+        let mut changes = self.doc.get_changes(&[]);
+        changes.retain(|change| change.hash() != made);
+        let changes: Vec<&[u8]> = changes.iter().map(Change::raw_bytes).collect();
+        changes.concat()
     }
 }
 
@@ -289,11 +264,6 @@ impl<S: Store> Workspace<S> {
             approver: None,
             quiet: false,
         };
-        this.pending.push(Write::Keep {
-            kind: KeptKind::Converted,
-            id: "all".into(),
-            value: Some(String::new()),
-        });
         this.record(
             action,
             &[Document::Workspace],
@@ -333,7 +303,6 @@ impl<S: Store> Workspace<S> {
             typing: None,
             importing: None,
             held: None,
-            not_cleaned: None,
             ended: Vec::new(),
             reviewed: Reviewed::default(),
             resting_bytes: RESTING_BYTES,
@@ -351,7 +320,6 @@ impl<S: Store> Workspace<S> {
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,
-            noted: Vec::new(),
         })
     }
 
@@ -360,7 +328,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn open_unsearched(store: S) -> Result<Self, Error> {
-        Self::opened(store, |w| w.migrate_content().map(drop))
+        Self::opened(store, |_| Ok(()))
     }
 
     fn opened(
@@ -372,9 +340,6 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
         this.resume_typing(prepare);
-        let dropped = this.drop_hostless_agent_grants();
-        let denied = this.deny_hostless_proposals();
-        this.not_cleaned = dropped.and(denied).err().and_then(not_cleaned);
         Ok(this)
     }
 
@@ -620,37 +585,29 @@ impl<S: Store> Workspace<S> {
         Ok(!self.store.chunks(document)?.is_empty())
     }
 
-    pub(crate) fn begun_doc(&mut self, document: &Document) -> Result<Loaded, Error> {
+    fn begun_doc(&mut self, document: &Document) -> Result<Loaded, Error> {
         let chunks = self.store.chunks(document)?;
-        let mut loaded = match document {
+        match document {
             _ if !chunks.is_empty() => {
                 let mut doc = model::load(&chunks.concat(), &self.device)?;
-                Loaded {
+                Ok(Loaded {
                     bytes: chunks.iter().map(Vec::len).sum(),
                     packed: chunks[0].len(),
                     slow: chunks[1..].iter().any(|chunk| holds_large_change(chunk)),
                     uncompressed: doc.save_nocompress().len(),
                     ..Loaded::new(doc, chunks.len())
-                }
+                })
             }
-            Document::Page(page) => self.unwritten_row_page(page)?,
-            Document::Comments(page) => comment::begin(&self.device, page)?,
-            _ => return Err(Error::NotFound),
-        };
-        loaded.added = root_map::complete(&mut loaded.doc, root_map::names(document))?;
-        Ok(loaded)
+            Document::Page(page) => self.unwritten_row_page(page),
+            Document::Comments(page) => comment::begin(&self.device, page),
+            _ => Err(Error::NotFound),
+        }
     }
 
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
-        let new = !self.docs.contains_key(document);
-        if new {
+        if !self.docs.contains_key(document) {
             let loaded = self.begun_doc(document)?;
             self.docs.insert(document.clone(), loaded);
-        }
-        if let Document::Page(page) = document {
-            self.follow(page)?;
-        }
-        if new {
             self.show_draft(document);
         }
         self.uses += 1;

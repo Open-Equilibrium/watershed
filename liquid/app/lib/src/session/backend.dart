@@ -413,7 +413,6 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     bool builtIn = false,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
-    List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeThreadReference> threads = const [],
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
@@ -431,7 +430,6 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       outgoing: BridgeOutgoing(
         attachments: attachments,
         reviewComments: reviewComments,
-        previewAnnotations: previewAnnotations,
         threads: threads,
       ),
       choice: choice,
@@ -565,7 +563,12 @@ class HostBackend(AgentHost host) implements HostCapabilities {
       );
   GitBackend git(String root) =>
       ._(_projects.use(root, (project) => project.git()), within: _live);
-  GitBackend listedGit(String root) => ._(_host.git(root: root), within: _live);
+  GitBackend listedGit(String root, {String? remote}) => ._(
+    remote == null
+        ? _host.git(root: root)
+        : _host.listedGit(root: root, remote: remote),
+    within: _live,
+  );
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
@@ -713,7 +716,6 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     required bool steer,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
-    List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeThreadReference> threads = const [],
     bool fresh = false,
     bool compact = false,
@@ -723,7 +725,6 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     outgoing: BridgeOutgoing(
       attachments: attachments,
       reviewComments: reviewComments,
-      previewAnnotations: previewAnnotations,
       threads: threads,
     ),
     fresh: fresh,
@@ -814,8 +815,6 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   );
   Future<void> stopServer(int pid, int port) =>
       _session.stopServer(pid: pid, port: port);
-  Future<void> previewOpen(int port) => _session.previewOpen(port: port);
-  Future<void> previewClose() => _session.previewClose();
   Future<List<BridgeServerBrowserTab>> browserTabs() =>
       _session.browserTabsSubscribe();
   Stream<List<BridgeServerBrowserTab>> browserTabChanges() => _sessionStream(
@@ -978,8 +977,6 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.filesRead(path: path);
   Future<BridgeFileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
-  Future<BridgeFilePart> readAssetPart(String path, int offset, int length) =>
-      _session.filesAssetPart(path: path, offset: offset, length: length);
   Future<FileDatabase> openDatabase(String path) =>
       _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents) =>

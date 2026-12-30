@@ -6,18 +6,16 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::calculation::{self, Used, used_key, used_of};
-use crate::model;
 use crate::moving_date::Today;
 use crate::order::Order;
 use crate::section::{self, ValueRun};
 use crate::source_read::FileState;
 use crate::store::{KeptKind, Store, Write};
 use crate::value_link;
-use crate::workspace::{Workspace, Written};
-use crate::workspace_index::unindexed;
+use crate::workspace::Workspace;
 use crate::{
-    BlockId, BlockKind, Changed, Document, Error, Found, IndexWrite, PageId, Paragraph, SourceId,
-    TextMark,
+    BlockId, BlockKind, Changed, Document, Error, IndexWrite, PageId, Paragraph, SourceId,
+    TextMark, model,
 };
 
 pub(crate) const REGISTRY: &str = "section-values";
@@ -168,13 +166,6 @@ impl Turned {
         turned
     }
 
-    pub(crate) fn turns(&self, section: &Section, reads: Option<&BTreeSet<Used>>) -> bool {
-        self.structure
-            || self.views.contains(&section.0)
-            || self.own.contains(section)
-            || reads.is_none_or(|reads| self.reaches_any(reads))
-    }
-
     fn reaches_any<'a>(&self, reads: impl IntoIterator<Item = &'a Used>) -> bool {
         reads.into_iter().any(|used| {
             let of_page = |page: &PageId| self.pages.contains(page);
@@ -260,10 +251,7 @@ impl<S: Store> Workspace<S> {
             Ok(_) | Err(Error::NotFound) => return Ok(Vec::new()),
             Err(error) => return Err(error),
         };
-        match self.only_shown(page)? {
-            true => Ok(Vec::new()),
-            false => Ok(runs),
-        }
+        Ok(runs)
     }
 
     pub(crate) fn value_formulas(
@@ -343,8 +331,7 @@ impl<S: Store> Workspace<S> {
         changed: Option<&[Changed]>,
     ) -> Result<Turned, Error> {
         let known = self.known()?;
-        let on_templates = self.changed_for_readers(&known, changed)?;
-        let mut turned = Turned::of(&[changed.unwrap_or_default(), &on_templates].concat());
+        let mut turned = Turned::of(changed.unwrap_or_default());
         let known = known.into_iter().map(|known| known.section);
         let anew: Vec<_> = known
             .filter(|(page, _)| turned.views.contains(page))
@@ -496,30 +483,6 @@ impl<S: Store> Workspace<S> {
         now
     }
 
-    pub(crate) fn show_values(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        section: &mut [Paragraph],
-    ) {
-        let reads = self.at_one_look(|w| {
-            let mut reads = BTreeSet::new();
-            let runs = section.iter_mut().flat_map(|paragraph| &mut paragraph.runs);
-            for mark in runs.flat_map(|run| &mut run.marks) {
-                if let TextMark::Value { formula, shown, .. } = mark {
-                    let now = w.evaluated(formula, Some(page));
-                    *shown = if now.unread { String::new() } else { now.shown };
-                    reads.extend(now.reads);
-                }
-            }
-            reads
-        });
-        let loaded = self.docs.get_mut(&Document::Page(page.clone()));
-        if let Some(held) = loaded.and_then(|loaded| loaded.follows.valued.get_mut(block)) {
-            *held = Some(reads);
-        }
-    }
-
     pub(crate) fn first_shown(&mut self, formula: &str) -> String {
         let now = self.evaluated(formula, None);
         if now.unread { String::new() } else { now.shown }
@@ -536,144 +499,6 @@ impl<S: Store> Workspace<S> {
             formula: formula.to_owned(),
             of,
         }
-    }
-
-    pub(crate) fn register_section(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-    ) -> Result<bool, Error> {
-        let section = (page.clone(), block.clone());
-        let runs = self.page_runs(&section)?;
-        if runs.is_empty() {
-            return self.unregister(&section);
-        }
-        let mut values = Vec::new();
-        for (formula, runs) in by_formula(&runs) {
-            let now = self.evaluated(&runs[0].formula, Some(page));
-            values.push(self.reads_of(&formula, &now, page));
-        }
-        self.register(&section, &values)
-    }
-
-    pub(crate) fn migrate_values(&mut self) -> Result<bool, Error> {
-        let mut pages = Vec::new();
-        for area in self.all_areas()? {
-            for page in self.pages(&area.id)? {
-                pages.push(page.id);
-            }
-        }
-        let tables = self.migrate_each(&pages, Self::migrate_tables);
-        let sections = self.migrate_each(&pages, Self::migrate_sections);
-        let rows = self.pages_beside_the_live(&mut pages)?;
-        let entries = self.migrate_each(&pages, Self::migrate_entries);
-        Ok(tables && sections && rows && entries)
-    }
-
-    fn pages_beside_the_live(&mut self, pages: &mut Vec<PageId>) -> Result<bool, Error> {
-        for area in self.all_areas()? {
-            let doc = self.doc(&Document::Area(area.id))?;
-            for (page, _, deleted) in model::placements(doc, model::PAGES) {
-                let page = PageId::stored(&page);
-                let document = Document::Page(page.clone());
-                if deleted && !self.store.chunks(&document)?.is_empty() {
-                    pages.push(page);
-                }
-            }
-        }
-        let mut complete = true;
-        let doc = self.doc(&Document::Workspace)?;
-        for (table, _, deleted) in model::placements(doc, model::TABLES) {
-            let table = BlockId::stored(&table);
-            let held = self.visiting(Document::Table(table.clone()), |w| {
-                let gone = w.documents_of_gone_rows(&table)?.into_iter();
-                let mut held: Vec<PageId> = gone
-                    .filter_map(|document| match document {
-                        Document::Page(page) => Some(page),
-                        _ => None,
-                    })
-                    .collect();
-                if !deleted {
-                    held.extend(w.written_row_pages(&table)?);
-                }
-                Ok(held)
-            });
-            match held {
-                Ok(held) => pages.extend(held),
-                Err(Error::NotFound) if deleted => {}
-                Err(_) => complete = false,
-            }
-        }
-        Ok(complete)
-    }
-
-    fn migrate_each(
-        &mut self,
-        pages: &[PageId],
-        pass: fn(&mut Self, &PageId) -> Result<(), Error>,
-    ) -> bool {
-        let mut complete = true;
-        for page in pages {
-            if self.page_doc(page).is_err() {
-                complete = false;
-                continue;
-            }
-            if pass(self, page).is_err() {
-                self.docs.clear();
-                complete = false;
-            }
-            self.close_page(page);
-        }
-        complete
-    }
-
-    fn migrate_tables(&mut self, page: &PageId) -> Result<(), Error> {
-        let written = self.migrate_database_blocks(page)?;
-        if written.new.is_empty() {
-            return Ok(());
-        }
-        self.write_migrated(written.also(vec![Document::Page(page.clone()), Document::Workspace]))
-    }
-
-    fn migrate_sections(&mut self, page: &PageId) -> Result<(), Error> {
-        let absorbed = section::absorbed_blocks(self.page_doc(page)?);
-        let migrated = section::migrate_page(self.page_doc(page)?)?;
-        if migrated.is_empty() {
-            return Ok(());
-        }
-        for block in &migrated {
-            self.register_section(page, block)?;
-        }
-        self.write_migrated(
-            Written::default().also(vec![Document::Page(page.clone()), Document::Workspace]),
-        )?;
-        let mut removed = Vec::new();
-        for block in &absorbed {
-            removed.extend(unindexed(&mut self.store, Found::Text, block.as_str())?);
-        }
-        self.store.index(&removed, None)
-    }
-
-    fn migrate_entries(&mut self, page: &PageId) -> Result<(), Error> {
-        if !crate::entry_map::complete(self.page_doc(page)?)? {
-            return Ok(());
-        }
-        self.write_migrated(Written::default().also(vec![Document::Page(page.clone())]))
-    }
-
-    fn write_migrated(&mut self, written: Written) -> Result<(), Error> {
-        let mut writes = Vec::new();
-        for (document, mut doc) in written.new {
-            writes.push(Write::Replace {
-                document,
-                snapshot: doc.save(),
-            });
-        }
-        for document in written.touched {
-            let snapshot = self.doc(&document)?.save();
-            writes.push(Write::Replace { document, snapshot });
-        }
-        self.store.migrate(&writes)
     }
 
     pub(crate) fn results_on(&mut self, documents: &[Document]) -> Result<Results, Error> {
@@ -972,13 +797,9 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
     ) -> Result<Vec<SourceId>, Error> {
         let section = (page.clone(), block.clone());
-        let values = match self.only_shown(page)? {
-            true => None,
-            false => self.known_of(&section)?,
-        };
+        let values = self.known_of(&section)?;
         let known = Known { section, values };
-        let shown = self.read_on_shown(page, block)?;
-        let sources = known.reads().chain(&shown).filter_map(|used| match used {
+        let sources = known.reads().filter_map(|used| match used {
             Used::Source(source) => Some(source.clone()),
             _ => None,
         });
@@ -999,16 +820,6 @@ impl<S: Store> Workspace<S> {
             w.write_unrecorded(&touched, &index)?;
             Ok(changed)
         })
-    }
-
-    fn read_on_shown(&mut self, page: &PageId, block: &BlockId) -> Result<BTreeSet<Used>, Error> {
-        if !self.shows_values(page, block) {
-            return Ok(BTreeSet::new());
-        }
-        self.section(page, block)?;
-        let loaded = self.docs.get(&Document::Page(page.clone()));
-        let reads = loaded.and_then(|loaded| loaded.follows.valued.get(block)?.clone());
-        Ok(reads.unwrap_or_default())
     }
 
     fn lacks_a_result(&mut self, (page, block): &Section) -> bool {

@@ -78,12 +78,11 @@ pub(crate) fn create(
     conversation.map_or(Ok(()), |conversation| put(doc, &entry, conversation))
 }
 
-pub(crate) fn begin(doc: &mut AutoCommit, entry: &ObjId) -> Result<bool, Error> {
-    let lacks = model::child(doc, entry, SEEN).is_none();
-    if lacks {
+pub(crate) fn begin(doc: &mut AutoCommit, entry: &ObjId) -> Result<(), Error> {
+    if model::child(doc, entry, SEEN).is_none() {
         doc.put_object(entry, SEEN, ObjType::Map)?;
     }
-    Ok(lacks)
+    Ok(())
 }
 
 fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {

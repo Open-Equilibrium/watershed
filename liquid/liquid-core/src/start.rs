@@ -109,19 +109,12 @@ pub(crate) struct ForRow {
     pub(crate) press: Option<ActionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) together: Option<String>,
-    #[serde(default)]
     pub(crate) run: Option<ActionId>,
-    #[serde(default)]
     pub(crate) from: usize,
-    #[serde(default)]
     waited: Option<String>,
-    #[serde(default)]
     question: u64,
-    #[serde(default)]
     pub(crate) open: Vec<FieldId>,
-    #[serde(default)]
     filled: Vec<FieldId>,
-    #[serde(default)]
     outside: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shows: Option<FieldId>,
@@ -168,7 +161,6 @@ pub(crate) struct Kept {
     pub(crate) thread: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) link: Option<String>,
-    #[serde(default)]
     pub(crate) calls: bool,
     pub(crate) state: StartState,
     #[serde(flatten)]

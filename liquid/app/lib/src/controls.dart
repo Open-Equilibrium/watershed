@@ -756,11 +756,11 @@ class const LiquidIconButton({
   required final VoidCallback? onPressed,
   final String? semanticsLabel,
   final String? caption,
-  final IconData? mark,
   final bool on = false,
   final bool spinning = false,
   final String? disabledReason,
   final FocusNode? focusNode,
+  final double size = WsMetrics.sizeButton,
 }) extends StatelessWidget {
   this
     : assert(
@@ -793,21 +793,11 @@ class const LiquidIconButton({
         shape: const CircleBorder(),
         fill: on && enabled ? ws.accentSubtle : null,
         child: SizedBox.square(
-          dimension: WsMetrics.sizeButton,
+          dimension: size,
           child: Stack(
             alignment: .center,
             children: [
               spinning ? _Spin(child: glyph) : glyph,
-              if (mark case final mark?)
-                Positioned(
-                  right: 0,
-                  top: 0,
-                  child: Icon(
-                    mark,
-                    size: WsMetrics.fsCaption,
-                    color: ws.warning,
-                  ),
-                ),
               if (caption case final caption?)
                 Positioned(
                   right: 0,
