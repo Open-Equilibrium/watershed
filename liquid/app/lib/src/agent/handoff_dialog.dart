@@ -185,36 +185,40 @@ class const _MachineRow({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return InkWell(
-      onTap: disabled ? null : onTap,
-      child: Padding(
-        padding: const .symmetric(vertical: WsMetrics.space2),
-        child: Row(
-          crossAxisAlignment: .start,
-          children: [
-            Icon(
-              selected ? LucideIcons.circleDot : LucideIcons.circle,
-              size: 16,
-              color: disabled ? ws.textFaint : ws.accent,
-            ),
-            const SizedBox(width: WsMetrics.space3),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: .start,
-                children: [
-                  Text(
-                    label,
-                    style: compactStyle(
-                      disabled ? ws.textFaint : ws.text,
-                      .w600,
-                    ),
-                  ),
-                  if (reason case final reason?)
-                    Text(reason, style: smallStyle(ws.textFaint)),
-                ],
+    return Semantics(
+      checked: selected,
+      inMutuallyExclusiveGroup: true,
+      child: InkWell(
+        onTap: disabled ? null : onTap,
+        child: Padding(
+          padding: const .symmetric(vertical: WsMetrics.space2),
+          child: Row(
+            crossAxisAlignment: .start,
+            children: [
+              Icon(
+                selected ? LucideIcons.circleDot : LucideIcons.circle,
+                size: 16,
+                color: disabled ? ws.textFaint : ws.accent,
               ),
-            ),
-          ],
+              const SizedBox(width: WsMetrics.space3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    Text(
+                      label,
+                      style: compactStyle(
+                        disabled ? ws.textFaint : ws.text,
+                        .w600,
+                      ),
+                    ),
+                    if (reason case final reason?)
+                      Text(reason, style: smallStyle(ws.textFaint)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -235,7 +239,8 @@ class const _Projects({
       children: [
         Text('Choose a project', style: smallStyle(ws.textMuted)),
         for (final choice in choices)
-          InkWell(
+          InkButton(
+            selected: model.project?.id == choice.id,
             onTap: () => model.pickProject(choice),
             child: Padding(
               padding: const .symmetric(vertical: WsMetrics.space1),
@@ -292,7 +297,8 @@ class _ConfigCheckState() extends State<_ConfigCheck> {
         Row(
           children: [
             const Spacer(),
-            InkWell(
+            InkButton(
+              expanded: _shown,
               onTap: () => setState(() => _shown = !_shown),
               child: Text(
                 _shown ? 'Hide' : 'Show',

@@ -187,15 +187,13 @@ class const _FileCard({
       child: Row(
         children: [
           Expanded(
-            child: Semantics(
-              button: !state.thread.readOnly,
+            child: InkButton(
               label: state.thread.readOnly
                   ? file.shown
                   : 'Preview ${file.shown}',
-              excludeSemantics: true,
-              child: InkWell(
-                borderRadius: .circular(WsMetrics.radius),
-                onTap: state.thread.readOnly ? null : () => _preview(context),
+              borderRadius: .circular(WsMetrics.radius),
+              onTap: state.thread.readOnly ? null : () => _preview(context),
+              child: ExcludeSemantics(
                 child: Row(
                   spacing: WsMetrics.space3,
                   children: [

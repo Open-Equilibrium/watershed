@@ -223,7 +223,8 @@ class _PullRequestThreadViewState() extends State<PullRequestThreadView> {
             spacing: WsMetrics.space2,
             runSpacing: WsMetrics.space1,
             children: [
-              InkWell(
+              InkButton(
+                expanded: _open,
                 onTap: () => setState(() => _open = !_open),
                 child: Row(
                   mainAxisSize: .min,

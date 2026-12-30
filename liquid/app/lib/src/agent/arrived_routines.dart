@@ -646,6 +646,7 @@ class const _ArrivedRoutine({
             spacing: WsMetrics.space1,
             children: [
               GestureDetector(
+                excludeFromSemantics: true,
                 onTap: onChoose == null ? null : () => onChoose(!chosen),
                 child: ExcludeSemantics(
                   child: Text(title, style: compactStyle(ws.text, .w600)),

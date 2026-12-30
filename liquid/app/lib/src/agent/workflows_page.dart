@@ -622,7 +622,8 @@ class const _Crumb(
   @override
   Widget build(BuildContext context) => MouseRegion(
     cursor: SystemMouseCursors.click,
-    child: GestureDetector(
+    child: TapButton(
+      behavior: .deferToChild,
       onTap: onTap,
       child: Text(text, style: style),
     ),

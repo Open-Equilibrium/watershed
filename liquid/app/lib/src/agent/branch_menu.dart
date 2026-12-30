@@ -406,6 +406,7 @@ class _BranchPickerState() extends State<_BranchPicker> {
   Widget _ref(BridgeRef ref, bool running) {
     final ws = context.ws;
     return GestureDetector(
+      excludeFromSemantics: true,
       onSecondaryTapUp: (details) => unawaited(
         _copyName(context, widget.state, ref.name, details.globalPosition),
       ),
@@ -414,6 +415,7 @@ class _BranchPickerState() extends State<_BranchPicker> {
             ? Icon(LucideIcons.check, size: 14, color: ws.accent)
             : const SizedBox.shrink(),
         name: Text(ref.shown),
+        selected: ref.current,
         detail: switch ((ref.current, ref.worktree, ref.remote, ref.default_)) {
           (true, _, _, _) => 'current',
           (_, _?, _, _) => 'worktree',
@@ -435,11 +437,13 @@ class const _MenuRow({
   required final Widget name,
   final String? detail,
   final VoidCallback? onTap,
+  final bool? selected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return InkWell(
+    return InkButton(
+      selected: selected,
       borderRadius: .circular(WsMetrics.radius),
       onTap: onTap,
       child: SizedBox(

@@ -84,7 +84,7 @@ class const _Chip({
           if (attachments.imageOf(item) case final bytes?)
             Tooltip(
               message: 'Preview ${item.name}',
-              child: InkWell(
+              child: InkButton(
                 borderRadius: .circular(WsMetrics.radius),
                 onTap: () => _view(context),
                 child: ClipRRect(

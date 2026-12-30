@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 
@@ -68,7 +69,8 @@ class _HandleState() extends State<_Handle> {
       focusNode: _focus,
       onKeyEvent: _key,
       onFocusChange: (_) => setState(() {}),
-      child: GestureDetector(
+      child: TapButton(
+        label: 'Move section',
         key: Key('block-handle-${widget.id}'),
         behavior: .opaque,
         onTap: () => _focus.requestFocus(),

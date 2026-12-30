@@ -163,7 +163,7 @@ class const AutomationsSection({
       ),
     );
     return refused == null
-        ? InkWell(onTap: onAdd, child: text)
+        ? InkButton(onTap: onAdd, child: text)
         : Tooltip(message: refused, child: text);
   }
 

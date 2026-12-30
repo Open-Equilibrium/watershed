@@ -315,19 +315,21 @@ class const InkButton({
   super.borderRadius,
   super.customBorder,
   super.hoverColor,
+  super.focusColor,
   super.highlightColor,
   super.splashColor,
   super.child,
   final String? label,
   final bool? selected,
   final bool? expanded,
+  final bool button = true,
 }) extends InkWell {
   @override
   Widget build(BuildContext context) => Semantics(
-    button: onTap != null,
+    button: button && onTap != null,
     label: label,
     selected: selected,
-    expanded: expanded ?? MenuOpen.of(context),
+    expanded: expanded ?? (onTap == null ? null : MenuOpen.of(context)),
     child: super.build(context),
   );
 }
@@ -352,7 +354,7 @@ class TapButton({
     button: button && onTap != null && !excludeFromSemantics,
     label: label,
     selected: selected,
-    expanded: expanded ?? MenuOpen.of(context),
+    expanded: expanded ?? (onTap == null ? null : MenuOpen.of(context)),
     child: super.build(context),
   );
 }

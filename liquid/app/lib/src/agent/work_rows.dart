@@ -128,14 +128,11 @@ class const WorkLine({
       ),
     );
     if (onTap == null) return row;
-    return Semantics(
-      button: true,
+    return InkButton(
       expanded: open,
-      child: InkWell(
-        borderRadius: .circular(WsMetrics.radius),
-        onTap: onTap,
-        child: row,
-      ),
+      borderRadius: .circular(WsMetrics.radius),
+      onTap: onTap,
+      child: row,
     );
   }
 }

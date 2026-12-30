@@ -27,7 +27,8 @@ class _TaskListRowState() extends State<TaskListRow> {
         child: Column(
           crossAxisAlignment: .stretch,
           children: [
-            GestureDetector(
+            TapButton(
+              expanded: _open,
               behavior: .opaque,
               onTap: () => setState(() => _open = !_open),
               child: SizedBox(

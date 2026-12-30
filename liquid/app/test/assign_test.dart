@@ -1110,7 +1110,10 @@ void main() {
     );
     expectNone(listed);
     for (final target in [chip, find.textContaining('Row data, not')]) {
-      final box = find.ancestor(of: target, matching: find.byType(InkWell));
+      final box = find.ancestor(
+        of: target,
+        matching: find.bySubtype<InkWell>(),
+      );
       expect(tester.getSize(box.first).height, touchTarget);
     }
 

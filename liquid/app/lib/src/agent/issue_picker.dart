@@ -137,7 +137,7 @@ class _IssueMenuState() extends State<IssueMenu> {
           ? _picker()
           : Tooltip(
               message: 'Remove ${picked.detail.summary.displayKey}',
-              child: InkWell(
+              child: InkButton(
                 borderRadius: .circular(WsMetrics.radius),
                 onTap: thread.dropIssue,
                 child: StartChip(
@@ -151,12 +151,13 @@ class _IssueMenuState() extends State<IssueMenu> {
   }
 
   Widget _picker() => AnchoredMenu(
+    opener: true,
     controller: _menu,
     width: _width,
     height: _height,
     onTapOutside: (_) => _hide(),
     menu: _panel,
-    child: InkWell(
+    child: InkButton(
       key: const Key('from issue'),
       borderRadius: .circular(WsMetrics.radius),
       onTap: () => _menu.isShowing ? _hide() : _show(),

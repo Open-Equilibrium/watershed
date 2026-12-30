@@ -193,7 +193,7 @@ void main() {
         .widgetList<InkWell>(
           find.descendant(
             of: find.byTooltip(label),
-            matching: find.byType(InkWell),
+            matching: find.bySubtype<InkWell>(),
           ),
         )
         .elementAt(at)

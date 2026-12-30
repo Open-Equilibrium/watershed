@@ -38,33 +38,30 @@ class const _Disclosure({
   @override
   Widget build(BuildContext context) {
     final muted = context.ws.textMuted;
-    return Semantics(
-      button: true,
+    return InkButton(
       expanded: open,
-      child: InkWell(
-        borderRadius: .circular(WsMetrics.radius),
-        onTap: onToggle,
-        child: Padding(
-          padding: const .symmetric(horizontal: WsMetrics.space1),
-          child: Row(
-            mainAxisSize: .min,
-            spacing: WsMetrics.space1,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: muted,
-                  fontSize: WsMetrics.fsCompact,
-                  fontFeatures: const [.tabularFigures()],
-                ),
-              ),
-              Icon(
-                open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                size: 14,
+      borderRadius: .circular(WsMetrics.radius),
+      onTap: onToggle,
+      child: Padding(
+        padding: const .symmetric(horizontal: WsMetrics.space1),
+        child: Row(
+          mainAxisSize: .min,
+          spacing: WsMetrics.space1,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
                 color: muted,
+                fontSize: WsMetrics.fsCompact,
+                fontFeatures: const [.tabularFigures()],
               ),
-            ],
-          ),
+            ),
+            Icon(
+              open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+              size: 14,
+              color: muted,
+            ),
+          ],
         ),
       ),
     );

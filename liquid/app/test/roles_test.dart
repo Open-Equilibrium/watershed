@@ -39,6 +39,10 @@ void main() {
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(lastRole(kit).name, 'Budget');
+    expect(
+      tester.getSemantics(find.text('Assign…')),
+      isSemantics(hasExpandedState: false),
+    );
 
     await tap(tester, find.byKey(const Key('token add grant')));
     await tap(tester, find.text('Expenses').last);

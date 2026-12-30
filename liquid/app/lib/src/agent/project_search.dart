@@ -135,7 +135,8 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     final ws = context.ws;
     return Tooltip(
       message: tooltip,
-      child: InkWell(
+      child: InkButton(
+        selected: on,
         onTap: () => _toggle(onTap),
         child: Container(
           width: WsMetrics.rowMenu,
