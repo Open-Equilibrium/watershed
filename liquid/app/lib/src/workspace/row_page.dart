@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../rust/api/database.dart';
@@ -135,7 +134,6 @@ class _RowPageState() extends State<RowPage> {
     BridgeRow row,
     VoidCallback intoText,
   ) {
-    final locale = Localizations.localeOf(context);
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -148,10 +146,8 @@ class _RowPageState() extends State<RowPage> {
                 _writer,
                 _table,
                 database: database,
-                numbers: .decimalPattern(
-                  intlLocale(locale, NumberFormat.localeExists),
-                ),
-                days: intlLocale(locale, DateFormat.localeExists),
+                numbers: .decimalPattern(numbersLocale(context)),
+                days: daysLocale(context),
               ),
               row: row,
               fields: database.fields.besideTitle,

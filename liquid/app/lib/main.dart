@@ -13,6 +13,7 @@ import 'src/workspace/render/render_app.dart';
 import 'src/workspace/workspaces.dart';
 import 'src/agent_hosts/agent_hosts.dart';
 import 'src/app.dart';
+import 'src/app_locale.dart' show systemFormats;
 import 'src/appearance.dart';
 import 'src/diff/diff_settings.dart';
 import 'src/agent/chat_settings.dart';
@@ -35,6 +36,7 @@ import 'src/theme/glass.dart';
 Future<void> main(List<String> args) async {
   if (args.contains(renderFlag)) return renderApp();
   LiquidBinding();
+  if (Platform.isLinux) systemFormats = Platform.environment;
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(

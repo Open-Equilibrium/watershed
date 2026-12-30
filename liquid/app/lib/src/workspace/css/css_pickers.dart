@@ -55,8 +55,7 @@ class _CssPickerState() extends State<CssPicker> {
     super.dispose();
   }
 
-  String get _locale =>
-      intlLocale(Localizations.localeOf(context), DateFormat.localeExists);
+  String get _locale => daysLocale(context);
 
   void _open() {
     if (_box.disabled || _box.props['readOnly'] == true) return;

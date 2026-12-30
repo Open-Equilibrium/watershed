@@ -20,11 +20,8 @@ class const TestPlanSteps(final BridgeTestPlan plan, {super.key})
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final locale = Localizations.localeOf(context);
-    final numbers = NumberFormat.decimalPattern(
-      intlLocale(locale, NumberFormat.localeExists),
-    );
-    final days = intlLocale(locale, DateFormat.localeExists);
+    final numbers = NumberFormat.decimalPattern(numbersLocale(context));
+    final days = daysLocale(context);
     return Column(
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space2,

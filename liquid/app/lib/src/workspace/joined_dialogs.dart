@@ -288,7 +288,7 @@ class _TablesDialogState() extends State<_TablesDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final numbers = NumberFormat.decimalPattern();
+    final numbers = NumberFormat.decimalPattern(numbersLocale(context));
     final offers = _offers();
     final typed = _search.text.trim().isNotEmpty;
     final pointed = _pointed ?? (typed ? 0 : null);
