@@ -77,7 +77,6 @@ extension SessionActions on SessionState {
     draft.base.value = null;
     draft.worktree.value = null;
     draft.issue.value = null;
-    draft.permissions.value = defaultPermissionsFor(root);
     if (draft.draft) {
       rekeyDraft(draft, root == null ? null : draft.startEnvironment);
       if (identical(draft, thread)) _showStartCheckout();
@@ -135,7 +134,6 @@ extension SessionActions on SessionState {
     threadUndo.outdate(key, Undoable.values.toSet());
     _moveKept(key, null);
     composerDrafts.drop(draftOfThread(key));
-    _permissionPicks.remove(key);
   }
 
   Future<List<HostThread>> changeThreads(
@@ -184,6 +182,14 @@ extension SessionActions on SessionState {
       for (final address in {for (final listed in threads) listed.address})
         onHost(address, threads.where((listed) => listed.address == address)),
     ]);
+    return tellFailed(threads, what, failures);
+  }
+
+  List<HostThread> tellFailed(
+    List<HostThread> threads,
+    String what,
+    Map<HostThread, Object> failures,
+  ) {
     final failed = threads.where(failures.containsKey).toList();
     if (failed.isNotEmpty) {
       final named = [
@@ -378,6 +384,12 @@ extension SessionActions on SessionState {
       .where((listed) => listed.thread.id == id && identical(listed.host, host))
       .firstOrNull;
 
+  HostThread? threadIn(String environment, String id) => recent.value
+      .where(
+        (listed) => listed.thread.id == id && listed.environment == environment,
+      )
+      .firstOrNull;
+
   Future<bool> act(Future<void> Function() action, String what) async =>
       await attempt(() async {
         await action();
@@ -518,6 +530,7 @@ extension ThreadActions on ThreadSession {
       if (!draft) {
         final session = _session;
         if (session == null) return false;
+        if (!await _canContinue(session)) return false;
         final mention = _state.agents.isMention(this, text);
         if (mention) {
           final refusal = _state._agentRefusal(
@@ -539,7 +552,6 @@ extension ThreadActions on ThreadSession {
           if (!await change || _left) return false;
         }
         if (!await tools.settled() || _left) return false;
-        if (_left || !await _applyPermissions(session) || _left) return false;
         await session.send(
           text,
           steer: steer,
@@ -580,7 +592,6 @@ extension ThreadActions on ThreadSession {
         );
       }
       final project = startRoot.value != null;
-      final mode = permissions.value;
       final fromBase = project && newWorktree.value ? base.value : null;
       final inWorktree = project && !newWorktree.value ? worktree.value : null;
       final picked = issue.value;
@@ -624,7 +635,7 @@ extension ThreadActions on ThreadSession {
               base: fromBase,
               branch: fromBase == null ? null : picked?.branch,
               worktree: inWorktree,
-              permissions: mode,
+              permissions: .fullAccess,
               builtIn: builtIn,
               attachments: attachments,
               reviewComments: reviewComments,
@@ -783,10 +794,12 @@ extension ThreadActions on ThreadSession {
 
   Future<void> stop() => _state.act(() => _open.stop(), 'stop the turn');
 
-  Future<void> recoverFromLimit({bool? resume, bool? snooze}) => _state.act(
-    () => _open.recoverFromLimit(resume: resume, snooze: snooze),
-    resume == null ? 'snooze thread' : 'change auto-resume',
-  );
+  Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>
+      _state.act(() async {
+        final session = _open;
+        if (resume == true && !await _canContinue(session)) return;
+        await session.recoverFromLimit(resume: resume, snooze: snooze);
+      }, resume == null ? 'snooze thread' : 'change auto-resume');
 
   Future<void> downloadSent(BridgeAttachment file) =>
       _download((session) => session.saveAttachment(file), file.shown);
@@ -982,60 +995,6 @@ extension ThreadActions on ThreadSession {
     return host.catalog(root!, instance, choice: choice, changes: changes);
   }
 
-  Future<void> setPermissions(BridgePermissions next) async {
-    if (_refuses('change the permissions')) return;
-    permissions.value = next;
-    if (draft) return;
-    final open = (_state.main ?? _state).together;
-    _state._permissionPicks.putIfAbsent(key, () => {})
-      ..removeWhere(
-        (view, picked) => picked.index > next.index || !open.contains(view),
-      )
-      ..[_state] = next;
-    for (final ThreadSession(:permissions) in _state.viewsOf(this)) {
-      if (permissions.value.index > next.index) permissions.value = next;
-    }
-  }
-
-  BridgePermissions _startingPermissions(BridgePermissions? applied) {
-    final picks = _state._permissionPicks[key];
-    if (picks?[_state] case final picked?) return picked;
-    final known = [?applied, ?_state.agents.hostedOf(this)?.agent.permissions];
-    if (known.isEmpty) return permissions.value;
-    return [
-      ...known,
-      ...?picks?.values,
-    ].reduce((least, mode) => mode.index < least.index ? mode : least);
-  }
-
-  Future<bool> _applyPermissions(SessionBackend session) async {
-    var applied = await session.permissions();
-    Map<SessionState, BridgePermissions>? picks() =>
-        _state._permissionPicks[key];
-    if (applied == null) {
-      picks()?.remove(_state);
-      return true;
-    }
-    permissions.value = _permissionsOver(applied);
-    var settled = permissions.value;
-    while (settled != applied) {
-      final next = settled;
-      if (!await _state.act(
-        () => session.setPermissions(next),
-        'change the permissions',
-      )) {
-        return false;
-      }
-      applied = next;
-      if (permissions.value.index < next.index) settled = permissions.value;
-    }
-    picks()?.removeWhere((_, picked) => picked == settled);
-    for (final view in _state.viewsOf(this)) {
-      if (picks()?[view._state] == null) view.permissions.value = settled;
-    }
-    return true;
-  }
-
   Future<void> toggleOpenPin() =>
       _changeOpen((placement) => placement.pinned ? .unpin : .pin);
 
@@ -1081,19 +1040,33 @@ extension ThreadActions on ThreadSession {
   Future<void> stopServer(int pid, int port) =>
       _state.act(() => _open.stopServer(pid, port), 'stop server');
 
-  Future<void> setAutomationEnabled(String id, bool enabled) => _state.act(
-    () => _open.setAutomationEnabled(id, enabled: enabled),
-    'update automation',
-  );
+  Future<void> _changeAutomation(
+    BridgeAutomation task,
+    Future<void> Function() change,
+    String what,
+  ) => _state.scheduledTasks.change(host, task, change, what);
 
-  Future<void> setAutomationDelivery(String id, BridgeDelivery delivery) =>
-      _state.act(
-        () => _open.setAutomationDelivery(id, delivery),
-        'change the delivery',
+  Future<void> setAutomationEnabled(BridgeAutomation task, bool enabled) =>
+      _changeAutomation(
+        task,
+        () => _open.setAutomationEnabled(task, enabled: enabled),
+        'update automation',
       );
 
-  Future<void> runAutomation(String id) =>
-      _state.act(() => _open.runAutomationNow(id), 'run automation');
+  Future<void> setAutomationDelivery(
+    BridgeAutomation task,
+    BridgeDelivery delivery,
+  ) => _changeAutomation(
+    task,
+    () => _open.setAutomationDelivery(task, delivery),
+    'change the delivery',
+  );
+
+  Future<void> runAutomation(BridgeAutomation task) => _changeAutomation(
+    task,
+    () => _open.runAutomationNow(task),
+    'run automation',
+  );
 
   Future<void> mergeBack() async {
     final target = lineage.value?.rows

@@ -13,6 +13,8 @@ import 'agent_card_frame.dart';
 import 'draft_card.dart';
 import 'grant_card.dart';
 import 'proposal_card.dart';
+import 'routine_request_card.dart';
+import 'routine_requests.dart';
 
 typedef ProposalDecision = ({
   ThreadKey thread,
@@ -24,6 +26,7 @@ class AgentCards({
   required final SessionState state,
   required final WorkspaceState workspace,
   required final bool Function() showsThread,
+  required final VoidCallback openScheduledTasks,
 }) {
   this {
     _seen = _pending().keys.toSet();
@@ -32,18 +35,30 @@ class AgentCards({
 
   final decided = ValueNotifier<Map<String, ProposalDecision>>(const {});
 
+  late final routines = RoutineRequests(state, workspace);
+
+  final _names = <ThreadKey, String>{};
+
   Set<String> _seen = const {};
 
   late final _work = Listenable.merge([
     workspace.agentWork.grants,
     workspace.agentWork.proposals,
+    workspace.agentWork.routines,
     workspace.agentWork.drafts,
   ]);
 
-  late final changes = Listenable.merge([_work, workspace.apps, decided]);
+  late final changes = Listenable.merge([
+    _work,
+    workspace.apps,
+    decided,
+    routines.changes,
+    state.recent,
+  ]);
 
   void dispose() {
     _work.removeListener(_announce);
+    routines.dispose();
     decided.dispose();
   }
 
@@ -72,6 +87,7 @@ class AgentCards({
             proposal: proposal,
             name: nameOf(thread),
           ),
+      ..._requests((asked) => asked == thread && _listed(asked) != null),
       for (final draft in _drafts(thread)) draft,
       for (final MapEntry(:key, :value) in decided.value.entries)
         if (value.thread == thread)
@@ -80,6 +96,22 @@ class AgentCards({
             '${value.allowed ? 'Allowed' : 'Denied'} · ${value.description}',
           ),
     ],
+  ];
+
+  List<Widget> get withoutChat => _requests((asked) => _listed(asked) == null);
+
+  List<Widget> _requests(bool Function(ThreadKey asked) here) => [
+    for (final request in routines.open)
+      if (here(request.key) && !routines.settled.value.containsKey(request.id))
+        RoutineRequestCard(
+          key: ValueKey('routine ${request.id}'),
+          requests: routines,
+          request: request,
+          agent: nameOf(request.key),
+        ),
+    for (final MapEntry(:key, :value) in routines.settled.value.entries)
+      if (here(value.thread))
+        SettledRoutineLine(key: ValueKey('settled routine $key'), value),
   ];
 
   Iterable<Widget> _drafts(ThreadKey thread) sync* {
@@ -113,9 +145,15 @@ class AgentCards({
       )
       .firstOrNull;
 
-  String nameOf(ThreadKey thread) =>
-      _hostedOf(thread)?.name ??
-      (_builtInThread(thread) ? 'Tide' : 'The agent');
+  String nameOf(ThreadKey thread) {
+    final name = _hostedOf(thread)?.name;
+    if (name != null) _names[thread] = name;
+    final at = thread.environment;
+    final apart = at == null || state.hostIn(at) == null;
+    return name ??
+        (apart ? _names[thread] : null) ??
+        (_builtInThread(thread) ? 'Tide' : 'The agent');
+  }
 
   bool _builtInThread(ThreadKey thread) => workspace.agentWork.grants.value.any(
     (grant) =>
@@ -137,6 +175,11 @@ class AgentCards({
           thread,
           '${nameOf(thread)} proposes a change',
         ),
+    for (final request in workspace.agentWork.routines.value)
+      'routine ${request.id}': (
+        request.key,
+        '${nameOf(request.key)} wants to add a routine',
+      ),
     for (final MapEntry(key: id, value: summary)
         in workspace.agentWork.drafts.value.entries)
       if (summary.draft case BridgeAppDraft(
@@ -158,11 +201,12 @@ class AgentCards({
     final now = _pending();
     final fresh = [
       for (final entry in now.entries)
-        if (!_seen.contains(entry.key)) entry.value,
+        if (!_seen.contains(entry.key)) entry,
     ];
     _seen = now.keys.toSet();
-    for (final (thread, text) in fresh) {
-      if (!_visible(thread)) _notify(thread, text);
+    for (final MapEntry(:key, value: (thread, text)) in fresh) {
+      if (_visible(thread)) continue;
+      _notify(thread, text, request: key.startsWith('routine '));
     }
   }
 
@@ -174,13 +218,14 @@ class AgentCards({
   HostThread? _listed(ThreadKey key) =>
       state.listedThread(key.thread, state.hostIn(key.environment!)?.host);
 
-  void _notify(ThreadKey thread, String text) {
+  void _notify(ThreadKey thread, String text, {required bool request}) {
     final hosted = _hostedOf(thread);
     state.notify(
       .info,
       text,
       open: () {
         final listed = _listed(thread);
+        if (request && listed == null) return openScheduledTasks();
         state.revealThread?.call();
         unawaited(switch ((hosted, listed)) {
           (final hosted?, _) => state.agents.show(hosted, thread.thread),

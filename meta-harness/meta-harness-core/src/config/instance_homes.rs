@@ -17,7 +17,7 @@ use crate::util::lock;
 use crate::visible_name;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS instance_home (
+CREATE TABLE instance_home (
     instance TEXT PRIMARY KEY, harness TEXT NOT NULL, home TEXT NOT NULL, login TEXT NOT NULL,
     told INTEGER NOT NULL);
 ";

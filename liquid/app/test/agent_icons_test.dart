@@ -177,7 +177,16 @@ void main() {
   testWidgets('the card’s choices end at the same edge as its other rows', (
     tester,
   ) async {
-    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    final chat = await show(
+      tester,
+      agents: [agentOf('news-bot', thread: 'thread-1')],
+    );
+    final workspace = WorkspaceState(CoreWorkspace().bridge);
+    addTearDown(workspace.dispose);
+    workspace.open.value = await workspace.start(show: true);
+    await pumpApp(tester, AgentShell(state: chat.state, workspace: workspace));
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    await tap(tester, find.byKey(const Key('agent-agent-news-bot')));
     double end(Finder finder) => tester.getTopRight(finder.last).dx;
     Finder arrow(String label) => find.descendant(
       of: find.ancestor(of: find.text(label), matching: find.byType(CardRow)),
@@ -185,6 +194,7 @@ void main() {
     );
     final edge = end(find.text('Rename'));
     expect(end(arrow('Model')), closeTo(edge, 1));
-    expect(end(arrow('Permissions')), closeTo(edge, 1));
+    expect(end(arrow('Workspace Role')), closeTo(edge, 1));
+    expectNone(find.text('Permissions'));
   });
 }

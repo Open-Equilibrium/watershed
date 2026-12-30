@@ -262,7 +262,7 @@ impl Model {
             }
             Err(error) => {
                 let may = match fails {
-                    Fails::Nothing => false,
+                    Fails::Nothing | Fails::RoutineOnceWritten | Fails::Routine => false,
                     Fails::NextWrite => !elsewhere,
                     Fails::Draft => self.unread,
                     Fails::PageWrites | Fails::EveryWrite => true,

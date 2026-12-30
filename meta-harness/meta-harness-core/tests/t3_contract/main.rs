@@ -8,9 +8,9 @@ use meta_harness_core::{
     GitAction, GitActionRequest, GitProgress, Host, HostConfig, InstructionOrigin,
     InstructionSource, ItemDetail, McpServer, NewAgent, NewRoutine, NewTask, Permissions,
     PullRequestQuery, Reach, ReviewVerdict, Schedule, ScheduleKind, ScheduledTask, Secret, Service,
-    ServiceConfig, SetChoice, Sets, Snapshot, StartThread, TaskChange, TaskEdit, ThreadChange,
-    ThreadSet, ThreadSummary, ThreadTools, ToolChanges, TurnStatus, ValueKind, Workspace, remote,
-    t3_version,
+    ServiceConfig, SetChoice, Sets, Snapshot, StartThread, TASK_CHANGED, TaskChange, TaskEdit,
+    ThreadChange, ThreadSet, ThreadSummary, ThreadTools, ToolChanges, TurnStatus, ValueKind,
+    Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -24,6 +24,7 @@ use common::*;
 
 mod accounts;
 mod agents;
+mod arrived;
 mod deleted;
 mod device_calls;
 mod files;
@@ -35,10 +36,12 @@ mod links;
 mod lost_tools;
 mod messages;
 mod moves;
+mod own_routines;
 mod preview;
 mod providers;
 mod queue;
 mod remote_access;
+mod requested;
 mod scheduled_tasks;
 mod secrets;
 mod service;

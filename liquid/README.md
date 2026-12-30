@@ -10,10 +10,12 @@ Agents require [Meta-Harness](../meta-harness/README.md) and a signed-in provide
 
 ### Agent hosts and projects
 
+Before use, isolate the account, files, installed programs, services and networks the agent can reach. Use separate environments for separate trust domains. [Full Access](../SECURITY.md#meta-harness-agent-sessions) lets agents run commands without asking. Only after isolation, change any restricted thread explicitly in T3 Code and reopen it in Liquid.
+
 - In Settings → Agent hosts enter the address and code from [device pairing](../meta-harness/README.md#remote-access-and-host-links). Removing a host forgets its token and hides its threads locally. Revoke the exact name shown in the removal dialog on the remote host to end pairing there.
 - The sidebar lists responding hosts' threads with remote machine icons. Offline hosts retry with backoff up to five minutes and immediately on foreground, waking, a changed network, selection or pairing. This Mac's own service is found within a second of its start. Rejected pairings require pairing again. See [host handling](app/lib/src/session/session_hosts.dart).
 - Use for threads sets the New thread picker's host. The folder must exist there. `LIQUID_PROJECT` offers a directory first. Starting from a project row uses its listing host. The first message starts the thread.
-- Choosing **No project** starts a thread on This Mac in a fresh timestamped `Threads/` folder under Liquid's support directory. See Environment for its path. Permissions default to Supervised unless changed in Settings → Chat → New threads.
+- Choosing **No project** starts a thread on This Mac in a fresh timestamped `Threads/` folder under Liquid's support directory. See Environment for its path.
 - At a turn boundary use ··· to move a Claude Code or Codex session through its project's Git remote between responding hosts. The target shows the transcript above a handoff marker. The source becomes read-only. See [moves and risks](../SECURITY.md#meta-harness-agent-sessions).
 
 ## Dart syntax

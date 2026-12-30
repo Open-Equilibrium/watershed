@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/approval_card.dart';
+import 'package:liquid/src/agent/question_card.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/turn_rows.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/settings_page.dart';
 
@@ -54,6 +56,51 @@ void main() {
     expectOne(find.text('rm two'));
   });
 
+  testWidgets('a restricted thread still takes answers to a running turn', (
+    tester,
+  ) async {
+    const blocked = 'This thread can’t continue in Liquid';
+    void restrict(FakeAgentHost host) => host.session.mode = .supervised;
+    Future<ChatBench> asking(BridgeRequest request) => showChat(
+      tester,
+      turns: [runningTurn(1)],
+      requests: [request],
+      prepare: restrict,
+    );
+
+    var chat = await asking(approvalOf('a1'));
+    expectOne(find.text(blocked));
+    expectNone(chat.composer);
+    await tap(tester, find.text('Approve'));
+    expect(chat.actions, ['respond a1 accept']);
+
+    chat = await asking(
+      questionsOf('q1', [
+        questionOf('q', 'Which database?', options: ['SQLite', 'Postgres']),
+      ]),
+    );
+    expectOne(find.byType(QuestionCard));
+    await chat.emit(.requestResolved, requestId: 'q1');
+    expectNone(find.byType(QuestionCard));
+    expectOne(find.text(blocked));
+
+    await tap(tester, find.byType(StopButton));
+    expect(chat.actions, contains('stop'));
+    await chat.setTurns([turnOf(1)]);
+    expectNone(find.byType(StopButton));
+
+    chat.host.session.mode = .fullAccess;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expectNone(find.text(blocked));
+    expectOne(chat.composer);
+  });
+
   testWidgets('an approval names its kind and warning, and Approve, Decline '
       'and each option under More send exactly their own answer', (
     tester,
@@ -78,6 +125,10 @@ void main() {
     expectOne(find.text('rm -rf build'));
     await tap(tester, find.byTooltip('Runs outside the project'));
     expect(chat.actions, ['respond a1 accept']);
+
+    chat = await showRunning(tester, requests: [approvalOf('a1')]);
+    await repeatOn(tester, find.widgetWithText(PrimaryButton, 'Approve'));
+    expect(chat.actions, isEmpty);
 
     for (final (labels, answer) in [
       (['Decline'], 'decline'),

@@ -12,7 +12,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 56;
+pub const API_VERSION: u32 = 57;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -52,6 +52,7 @@ pub struct T3Pairing {
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Call {
+    Liquid(Box<Call>),
     Host(HostCall),
     Remote(RemoteCall),
     Invite {
@@ -142,6 +143,7 @@ pub(crate) enum Stream {
     Update(UpdateTo),
     ProviderSetup(String),
     ScheduledTasks,
+    LiquidTasks(Option<(String, String)>),
     Servers {
         root: String,
         id: String,

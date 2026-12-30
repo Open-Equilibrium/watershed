@@ -17,23 +17,31 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 
 mod admit;
-mod adoption;
+pub(crate) mod adoption;
 pub(crate) mod agents;
+mod arrived;
 mod browser;
 pub(crate) mod carry;
 pub(crate) mod config;
 mod device_calls;
+mod elsewhere;
 pub(crate) mod followed;
 mod freed;
+pub(crate) mod liquid;
 pub(crate) mod listener;
+mod missing;
+pub(crate) mod requested;
+pub(crate) mod rollback;
 pub(crate) mod sets;
 pub(crate) mod tools;
+mod transfer;
 pub(crate) mod undo;
 
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall, UpdateStep,
     UpdateTo,
 };
+use crate::arrival::transfer::{Sender, Transfer};
 use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, Person, provider_instances, sign_out_codex};
 use crate::device_threads::{DeviceThreads, Pairing};
@@ -110,7 +118,7 @@ struct Shared {
     tools: config::Tools,
     token: String,
     stopping: tokio::sync::watch::Receiver<bool>,
-    _lock: std::fs::File,
+    _lock: HomeLock,
     revoked: tokio::sync::broadcast::Sender<String>,
     announced: tokio::sync::broadcast::Sender<()>,
     name: String,
@@ -180,11 +188,9 @@ impl Service {
             None
         };
         let t3_home = home.join("t3");
-        if trial.is_none() {
-            let meta = undo::retained_meta(&home, Some(&lock))?;
-            if !undo::retained_t3(&home, Some(&lock))? || !meta {
-                undo::note_creation(&home)?;
-            }
+        let meta = undo::retained_meta(&home, Some(&lock))?;
+        if trial.is_none() && (!undo::retained_t3(&home, Some(&lock))? || !meta) {
+            undo::note_creation(&home)?;
         }
         let store = Store::open(&path)?;
         let homes = Homes::under(&home);
@@ -201,8 +207,8 @@ impl Service {
         let mut started: Box<dyn FnOnce() + Send> = Box::new(|| ());
         let binary = if let Some((trial, binary)) = trial {
             crate::t3::migrate(&binary, &t3_home).await?;
-            if !undo::retained_t3(&home, None)? {
-                return Err("T3 did not create statev2.sqlite during migration.".to_owned());
+            if undo::retained_t3(&home, None) != Ok(true) {
+                return Err("T3 did not migrate statev2.sqlite as expected.".to_owned());
             }
             trial.prepared.await?;
             started = trial.started;
@@ -290,6 +296,7 @@ impl Service {
             listed: Mutex::default(),
             updates: OnceLock::new(),
         });
+        transfer::resume(&shared)?;
         let remembered = hosts::remote_port(&shared.store.db())?;
         if let Some(port) = remembered
             && let Err(error) = listener::start(&shared, port).await
@@ -305,6 +312,7 @@ impl Service {
         agents::start_all(&shared);
         carry::detach(&shared, shared.followed.clone().tidy());
         carry::detach(&shared, carry::keep_unfinished(shared.clone()));
+        carry::detach(&shared, elsewhere::keep_asking(shared.clone()));
         carry::detach(&shared, agents::keep_listed(shared.clone()));
         carry::detach(&shared, sets::keep(shared.clone()));
         carry::detach(&shared, freed::keep_told(shared.clone()));
@@ -368,7 +376,15 @@ impl Drop for Relay {
     }
 }
 
-fn take_lock(home: &Path) -> Result<std::fs::File, String> {
+struct HomeLock(std::fs::File);
+
+impl Drop for HomeLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn take_lock(home: &Path) -> Result<HomeLock, String> {
     let path = home.join("service.lock");
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -378,7 +394,7 @@ fn take_lock(home: &Path) -> Result<std::fs::File, String> {
         .map_err(|e| format!("Could not open {}: {e}", path.display()))?;
     file.try_lock()
         .map_err(|_| format!("Another Meta-Harness service runs on {}.", home.display()))?;
-    Ok(file)
+    Ok(HomeLock(file))
 }
 
 async fn accept(
@@ -437,6 +453,7 @@ async fn serve(
             let session = Arc::new(Session {
                 shared: shared.clone(),
                 client: owner.as_ref().map_or(client, |owner| owner.client.clone()),
+                since: owner.as_ref().map(|paired| paired.since_ms),
                 pairing: owner.clone().filter(|_| caller == Caller::Device),
                 caller,
                 projects: Mutex::default(),
@@ -686,6 +703,7 @@ struct Session {
     shared: Arc<Shared>,
     client: String,
     pairing: Option<Pairing>,
+    since: Option<i64>,
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
     viewers: browser::Viewers,
@@ -811,28 +829,33 @@ impl Session {
     }
 
     async fn call(&self, call: Call) -> Result<Value, String> {
+        let (liquid, call) = match call {
+            Call::Liquid(call) => (true, *call),
+            call => (false, call),
+        };
         if !self.caller.answers(&call) {
             return Err(REFUSED_CALL.to_owned());
         }
         match call {
-            Call::Host(call) => self.host_call(call).await,
-            Call::Project { root, call } => self.project_call(&root, call).await,
-            Call::Thread { root, id, call } => self.thread_request(&root, &id, call).await,
+            Call::Liquid(_) => Err(REFUSED_CALL.into()),
+            Call::Host(call) => self.host_call(call, liquid).await,
+            Call::Project { root, call } => self.project_call(&root, call, liquid).await,
+            Call::Thread { root, id, call } => self.thread_request(&root, &id, call, liquid).await,
             Call::Git { checkout, call } => {
                 let git = self.git(&checkout).await?;
-                let asked = sets::before(&self.shared, call.begins()).await?;
+                let asked = sets::before(&self.shared, call.begins(), liquid).await?;
                 call.answer(&git, asked).await
             }
             Call::Config(call) => {
-                sets::before(&self.shared, call.begins()).await?;
+                sets::before(&self.shared, call.begins(), liquid).await?;
                 config::call(&self.shared, &self.client, call).await
             }
             Call::Agents(call) => {
-                sets::before(&self.shared, call.begins()).await?;
-                agents::call(&self.shared, call).await
+                sets::before(&self.shared, call.begins(), liquid).await?;
+                agents::call(&self.shared, call, liquid).await
             }
             Call::Remote(call) => {
-                sets::before(&self.shared, call.begins()).await?;
+                sets::before(&self.shared, call.begins(), liquid).await?;
                 listener::call(&self.shared, call).await
             }
             Call::Invite { kind, access } => to(hosts::invite(
@@ -841,7 +864,7 @@ impl Session {
                 access,
                 now_ms(),
             )?),
-            Call::Hosts(call) => self.hosts_call(call).await,
+            Call::Hosts(call) => self.hosts_call(call, liquid).await,
             Call::WriteToDeviceLine { connection, data } => {
                 let device = self.pairing.as_ref();
                 let written = self.shared.device_calls.write(device, &connection, &data);
@@ -850,51 +873,86 @@ impl Session {
         }
     }
 
-    async fn arrived(&self, id: &str) -> Result<(String, Thread), String> {
-        let shared = &self.shared;
-        if self.caller.access() == Access::ReadOnly {
-            return Err(REFUSED_CALL.to_owned());
-        }
-        let root = self
-            .host()
+    async fn destination_root(
+        shared: &Shared,
+        id: &str,
+    ) -> Result<String, transfer::DestinationError> {
+        use transfer::DestinationError::{Lost, Temporary};
+        let Some(root) = shared
+            .host
             .listed()
             .await?
             .into_iter()
             .find(|listed| listed.thread.id == id)
             .map(|listed| listed.root)
-            .ok_or("The thread moved here is not listed.")?;
-        let handle = self.thread(&root, id).await?;
-        let paired = hosts::requested_t3_label(&shared.store.db(), &self.client)?;
+        else {
+            return Err(
+                if crate::host::thread_exists(&shared.host.client, id).await? {
+                    Temporary("The thread moved here is not listed.".into())
+                } else {
+                    Lost(elsewhere::DELETED)
+                },
+            );
+        };
+        Ok(root)
+    }
+
+    async fn arrived(&self, id: &str) -> Result<transfer::Destination, String> {
+        Self::received(&self.shared, &self.client, self.caller.access(), id)
+            .await
+            .map_err(String::from)
+    }
+
+    fn sender(&self) -> Result<Sender, String> {
+        Ok(Sender {
+            client: self.client.clone(),
+            paired: self.since.ok_or(REFUSED_CALL)?,
+            access: self.caller.access(),
+        })
+    }
+
+    async fn received(
+        shared: &Shared,
+        client: &str,
+        access: Access,
+        id: &str,
+    ) -> Result<transfer::Destination, transfer::DestinationError> {
+        use transfer::DestinationError::Lost;
+        if access == Access::ReadOnly {
+            return Err(Lost(REFUSED_CALL));
+        }
+        let root = Self::destination_root(shared, id).await?;
+        let project = shared.host.project(Path::new(&root)).await?;
+        let handle = shared
+            .followed
+            .thread(project.root(), id, project.open(id))
+            .await?;
+        let paired = hosts::requested_t3_label(&shared.store.db(), client)?;
         let arrived = paired.is_some_and(|label| {
             handle.link_origin_label().as_deref()
                 == Some(hosts::link_session_label(&label).as_str())
         });
         if !arrived {
-            return Err(
-                "This thread did not arrive from the linked environment that paired this host."
-                    .to_owned(),
-            );
+            return Err(Lost(elsewhere::OTHER_LINK));
         }
         let held = match handle.link_origin_session() {
             Some(session) => {
                 shared
                     .links
-                    .holds_session(&shared.store, &self.client, &session)
+                    .holds_session(&shared.store, client, &session)
                     .await?
             }
             None => false,
         };
         if !held {
-            return Err(
-                "This thread did not arrive through this host's own T3 session.".to_owned(),
-            );
+            return Err(Lost(elsewhere::OTHER_SESSION));
         }
-        Ok((root, handle))
+        transfer::Destination::lock(shared, handle).await
     }
 
-    async fn hosts_call(&self, call: HostsCall) -> Result<Value, String> {
+    async fn hosts_call(&self, call: HostsCall, liquid: bool) -> Result<Value, String> {
         let shared = &self.shared;
-        sets::before(shared, call.begins()).await?;
+        sets::before(shared, call.begins(), liquid).await?;
         match call {
             HostsCall::T3Pairing { label } => {
                 shared.device_threads.linked()?;
@@ -913,27 +971,34 @@ impl Session {
                     )
                     .await?)
             }
-            HostsCall::Carry { thread, carry } => {
-                let (root, handle) = self.arrived(&thread).await?;
-                adoption::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
-                carry::onward(shared, &thread);
-                to(())
+            HostsCall::Carry { thread, job, carry } => {
+                let destination = self.arrived(&thread).await?;
+                let transfer = Transfer {
+                    job,
+                    thread,
+                    sender: self.sender()?,
+                    carry: *carry,
+                };
+                to(transfer::submit(shared, destination, transfer).await?)
             }
             HostsCall::CarryTools { thread, tools } => {
-                let (_, handle) = self.arrived(&thread).await?;
                 {
-                    let _serial = shared.agents.serial.lock().await;
-                    sets::arrive(shared, &handle, tools, false).await?;
+                    let destination = self.arrived(&thread).await?;
+                    sets::arrive(shared, &destination.thread, tools, false).await?;
                 }
                 carry::onward(shared, &thread);
                 to(())
             }
-            HostsCall::Adopted { thread, handoff } => {
-                let (_, handle) = self.arrived(&thread).await?;
-                to(adoption::adopted(shared, &handle, &handoff).await?)
+            HostsCall::Adopted {
+                thread,
+                handoff,
+                job,
+            } => {
+                let destination = self.arrived(&thread).await?;
+                to(adoption::adopted(self, destination, &handoff, &job).await?)
             }
             HostsCall::FreeDeviceCalls(thread) => {
-                self.arrived(&thread).await?;
+                let _destination = self.arrived(&thread).await?;
                 to(shared.device_threads.free(&thread)?)
             }
             HostsCall::HoldsLimits => to(sets::limits_hold(shared)?),
@@ -962,9 +1027,9 @@ impl Session {
         }
     }
 
-    async fn host_call(&self, call: HostCall) -> Result<Value, String> {
+    async fn host_call(&self, call: HostCall, liquid: bool) -> Result<Value, String> {
         let host = self.host();
-        let asked = sets::before(&self.shared, call.begins()).await?;
+        let asked = sets::before(&self.shared, call.begins(), liquid).await?;
         match call {
             HostCall::Status => to(api::Status {
                 t3_version: crate::t3_version().to_owned(),
@@ -979,11 +1044,12 @@ impl Session {
                     .then(|| self.shared.liq.to_string_lossy().into_owned()),
             }),
             HostCall::UnfinishedMoves => to(carry::unfinished(&self.shared)?),
-            HostCall::FinishMove(thread) => to(carry::finish(&self.shared, &thread)?),
+            HostCall::FinishMove(thread) => to(carry::finish(&self.shared, &thread, liquid)?),
             HostCall::ThreadsSince(since) => {
                 let mut listed = self.shared.listed.lock().await;
                 let mut threads = host.threads().await?;
                 self.shared.thread_sets.mark(&mut threads);
+                crate::agents::mark_threads(&self.shared.store.db(), &mut threads)?;
                 to(listed.news(threads, since.as_deref()))
             }
             HostCall::UploadAttachment {
@@ -1021,10 +1087,30 @@ impl Session {
                 .cancel_sign_in(&instance, &flow, &self.setup_client())
                 .await?),
             HostCall::SignOut(instance) => to(self.sign_out(host, &instance).await?),
-            HostCall::ChangeTask { id, change } => {
-                agents::change_task(&self.shared, &id, change).await
+            HostCall::ChangeTask {
+                id,
+                created_at,
+                change,
+            } => agents::change_task(&self.shared, (&id, &created_at), change, liquid).await,
+            HostCall::AddTask(task) => agents::add_task(&self.shared, &task, liquid).await,
+            HostCall::TaskRequest { ref id, .. }
+            | HostCall::TaskDeliveries(ref id)
+            | HostCall::TaskWebhook(ref id)
+            | HostCall::RenewTaskWebhook(ref id)
+                if liquid =>
+            {
+                let _serial = self.shared.agents.serial.lock().await;
+                let task = crate::host::scheduled_tasks::find(&host.scheduled_tasks().await?, id)?;
+                let active = matches!(call, HostCall::RenewTaskWebhook(_));
+                liquid::require(&self.shared.store, &task, active)?;
+                if active {
+                    liquid::runs_in(&self.shared, &task).await?;
+                }
+                if matches!(call, HostCall::TaskWebhook(_)) {
+                    return to(host.webhook_for(&task).await?);
+                }
+                call.answer(host, asked).await
             }
-            HostCall::AddTask(task) => agents::add_task(&self.shared, &task).await,
             HostCall::Catalog {
                 cwd,
                 instance,
@@ -1038,9 +1124,27 @@ impl Session {
         }
     }
 
-    async fn project_call(&self, root: &str, call: ProjectCall) -> Result<Value, String> {
+    async fn finish_change(
+        &self,
+        turn: tokio::sync::OwnedMutexGuard<()>,
+        change: impl Future<Output = Result<Value, String>> + Send + 'static,
+    ) -> Result<Value, String> {
+        carry::detach(&self.shared, async move {
+            let _turn = turn;
+            change.await
+        })
+        .await
+        .map_err(|_| "The thread change was interrupted.")?
+    }
+
+    async fn project_call(
+        &self,
+        root: &str,
+        call: ProjectCall,
+        liquid: bool,
+    ) -> Result<Value, String> {
         let project = self.project(root).await?;
-        let asked = sets::before(&self.shared, call.begins()).await?;
+        let asked = sets::before(&self.shared, call.begins(), liquid).await?;
         match call {
             ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
@@ -1058,23 +1162,38 @@ impl Session {
                 self.shared.followed.forget_ended(&id);
                 to(self.thread(root, &id).await.map(|_| ())?)
             }
+            ProjectCall::MoveThread { thread, root } => {
+                let turn = self.shared.followed.turn(&thread).await;
+                self.finish_change(turn, async move {
+                    to(project.move_thread(&thread, root.as_deref()).await?)
+                })
+                .await
+            }
             ProjectCall::Delete { thread, worktree } => {
-                self.shared.settle_device_calls(&thread.id).await;
-                let _turn = self.shared.followed.turn(&thread.id).await;
-                carry::look(&self.shared).await?;
-                project.delete(&thread, worktree).await?;
-                self.shared.followed.forget(&thread.id);
-                to(sets::removed(&self.shared.store, &thread.id)?)
+                let shared = self.shared.clone();
+                shared.settle_device_calls(&thread.id).await;
+                let turn = shared.followed.turn(&thread.id).await;
+                carry::look(&shared).await?;
+                self.finish_change(turn, async move {
+                    project.delete(&thread, worktree).await?;
+                    shared.followed.forget(&thread.id);
+                    to(sets::removed(&shared.store, &thread.id)?)
+                })
+                .await
             }
             ProjectCall::DeleteUnused(thread) => {
-                self.shared.settle_device_calls(&thread).await;
-                let _turn = self.shared.followed.turn(&thread).await;
-                let deleted = project.delete_unused(&thread).await?;
-                if deleted {
-                    self.shared.followed.forget(&thread);
-                    sets::removed(&self.shared.store, &thread)?;
-                }
-                to(deleted)
+                let shared = self.shared.clone();
+                shared.settle_device_calls(&thread).await;
+                let turn = shared.followed.turn(&thread).await;
+                self.finish_change(turn, async move {
+                    let deleted = project.delete_unused(&thread).await?;
+                    if deleted {
+                        shared.followed.forget(&thread);
+                        sets::removed(&shared.store, &thread)?;
+                    }
+                    to(deleted)
+                })
+                .await
             }
             call => call.answer(&project, asked).await,
         }
@@ -1085,21 +1204,27 @@ impl Session {
         root: &str,
         id: &str,
         call: ThreadCall,
+        liquid: bool,
     ) -> Result<Value, String> {
         let thread = self.thread(root, id).await?;
-        let asked = sets::before(&self.shared, call.begins(&thread)).await?;
+        if liquid {
+            liquid::check_automation(&self.shared, &thread, &call).await?;
+        }
+        let asked = sets::before(&self.shared, call.begins(&thread), liquid).await?;
         match call {
             ThreadCall::HandoffStart {
                 environment_id,
                 project_id,
                 request,
-            } => {
-                carry::may_move(&self.shared, &thread, &environment_id).await?;
-                let (project, request) = (project_id.as_deref(), request.as_deref());
-                to(thread
-                    .handoff_start(&environment_id, project, request)
-                    .await?)
-            }
+            } => to(carry::start(
+                &self.shared,
+                &thread,
+                &environment_id,
+                project_id.as_deref(),
+                request.as_deref(),
+                liquid,
+            )
+            .await?),
             ThreadCall::BrowserInput {
                 connection,
                 message,
@@ -1114,7 +1239,7 @@ impl Session {
             }
             ThreadCall::Earlier(cursor) => sets::page(&self.shared, &thread, &cursor).await,
             ThreadCall::Requests => to(thread.requests()),
-            ThreadCall::Fork { turn, thread: id } => {
+            ThreadCall::Fork { turn, fresh: id } => {
                 let id = thread.fork(turn, id).await?;
                 sets::branched(&self.shared, &thread, id, self.pairing.clone()).await
             }
@@ -1127,13 +1252,21 @@ impl Session {
                 changes,
                 turned,
             } => to(sets::switch(&self.shared, &thread, &set, changes, &turned).await?),
-            ThreadCall::SetAutomationEnabled { ref id, enabled } => {
+            ThreadCall::SetAutomationEnabled {
+                ref id, enabled, ..
+            } => {
                 let change = (id.clone(), "enabled", enabled.into());
-                agents::change_automation(&self.shared, &thread, &call, change).await
+                agents::change_automation(&self.shared, &thread, &call, change, liquid).await
             }
-            ThreadCall::SetAutomationDelivery { ref id, delivery } => {
+            ThreadCall::SetAutomationDelivery {
+                ref id, delivery, ..
+            } => {
                 let change = (id.clone(), "sendMode", delivery.mode().into());
-                agents::change_automation(&self.shared, &thread, &call, change).await
+                agents::change_automation(&self.shared, &thread, &call, change, liquid).await
+            }
+            ThreadCall::RunAutomationNow { id, created_at } => {
+                let run = (id.as_str(), created_at.as_str());
+                to(agents::run_automation(&self.shared, &thread, run, liquid).await?)
             }
             call => call.answer(&thread, asked).await,
         }
@@ -1198,6 +1331,12 @@ impl Session {
                 let client = self.setup_client();
                 let watch = self.host().provider_setup(&instance, &client).await?;
                 answer(out, id, to(watch.current())?, watch_items(watch)).await;
+            }
+            Stream::LiquidTasks(thread) => {
+                if let Some((root, thread)) = &thread {
+                    self.thread(root, thread).await?;
+                }
+                liquid::watch(&self.shared, thread.map(|(_, id)| id), out, id).await?;
             }
             Stream::ScheduledTasks => {
                 let watch = self.host().watch_scheduled_tasks().await?;
@@ -1408,3 +1547,12 @@ impl Credited {
         self.items.send(item).await.map_err(|_| ())
     }
 }
+
+#[cfg(test)]
+mod dispatch_tests;
+#[cfg(test)]
+mod managed_tests;
+#[cfg(test)]
+mod missing_tests;
+#[cfg(test)]
+mod restricted_tests;

@@ -211,7 +211,7 @@ void main() {
     await tap(tester, find.text('Blockers'));
     expect(git.calls.last, 'list open all failing');
     expect(core.tabsOf(.pullRequests), hasLength(1));
-    expect(core.calls.where((call) => '$call'.contains('add')), isEmpty);
+    expect(core.calls.where((call) => call.name.contains('add')), isEmpty);
   });
 
   testWidgets('a comment being typed stays while the window narrows and the '

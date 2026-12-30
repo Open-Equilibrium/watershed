@@ -562,11 +562,24 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     let projects = contract.host.task_projects().await.unwrap();
     let id = projects.into_iter().next().unwrap().id;
     let routine = contract.host.add_task(secrets(id)).await.unwrap().id;
-    let run = || contract.host.change_task(&routine, TaskChange::RunNow);
+    let listed = contract
+        .host
+        .watch_scheduled_tasks()
+        .await
+        .unwrap()
+        .current()
+        .tasks;
+    let live = listed.iter().find(|task| task.automation.id == routine);
+    let created = live.unwrap().automation.created_at.clone();
+    let run = || {
+        contract
+            .host
+            .change_task(&routine, &created, TaskChange::RunNow)
+    };
     let mut tasks = contract.host.watch_scheduled_tasks().await.unwrap();
     run().await.unwrap();
     let bound = async {
-        let mut listed = tasks.current();
+        let mut listed = tasks.current().tasks;
         loop {
             let task = listed
                 .into_iter()
@@ -574,7 +587,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
             if let Some(thread) = task.and_then(|task| task.thread) {
                 return thread;
             }
-            listed = tasks.changed().await.unwrap();
+            listed = tasks.changed().await.unwrap().tasks;
         }
     };
     let bound = soon("the thread of the routine", bound).await;
@@ -585,13 +598,15 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     let hiring = SetChoice::Id("hiring".to_owned());
     let set = bound.set_tools(hiring, Default::default(), Default::default());
     set.await.unwrap();
-    bound.run_automation_now(&routine).await.unwrap();
+    bound.run_automation_now(&routine, &created).await.unwrap();
     let request = asked(&bound, 2).await;
     contract.limit(ToolChoice::ReadOnly).await;
-    let run = || contract.host.change_task(&routine, TaskChange::RunNow);
     let refusals = [
         run().await.map(drop).unwrap_err(),
-        bound.run_automation_now(&routine).await.unwrap_err(),
+        bound
+            .run_automation_now(&routine, &created)
+            .await
+            .unwrap_err(),
     ];
     for refused in refusals {
         assert!(refused.contains(OWED), "{refused}");

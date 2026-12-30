@@ -53,6 +53,32 @@ pub(crate) fn worktree() -> Workspace {
     }
 }
 
+pub(crate) async fn employed(host: &remote::Host, repo: &Path) -> (Agent, remote::Thread) {
+    let agent = host.agent_create(news_bot(repo)).await.unwrap();
+    let project = host.project(repo).await.unwrap();
+    let thread = project.open(&agent.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    (agent, thread)
+}
+
+pub(crate) async fn routine_added(
+    host: &remote::Host,
+    id: &str,
+    title: &str,
+    prompt: &str,
+) -> meta_harness_core::AddedRoutine {
+    let routine = NewRoutine {
+        id: Some(id.into()),
+        ..every_hour(title, prompt)
+    };
+    host.agent_routine_add("news-bot", routine).await.unwrap()
+}
+
+pub(crate) async fn task_with(home: &Path, key: &str, value: &str) -> Option<serde_json::Value> {
+    let mut tasks = t3_tasks(home).await.into_iter();
+    tasks.find(|task| task[key] == value)
+}
+
 pub(crate) fn news_bot(root: &Path) -> NewAgent {
     NewAgent {
         name: Some("news-bot".to_owned()),
@@ -204,7 +230,12 @@ pub(crate) fn upgrade(
 
 pub(crate) async fn assert_version_checked(url: &str, token: &str) {
     use tokio_tungstenite::tungstenite::{Error, http::StatusCode};
-    let cases: [&[(&str, &str)]; 2] = [&[], &[("meta-harness-api", "1")]];
+    let previous = (meta_harness_core::api::API_VERSION - 1).to_string();
+    let cases: [&[(&str, &str)]; 3] = [
+        &[],
+        &[("meta-harness-api", "1")],
+        &[("meta-harness-api", &previous)],
+    ];
     for headers in cases {
         let refused = match tokio_tungstenite::connect_async(upgrade(url, token, headers)).await {
             Err(Error::Http(response)) => response,
@@ -443,4 +474,34 @@ pub(crate) async fn t3_calls(
 pub(crate) async fn t3_tasks(home: &Path) -> Vec<serde_json::Value> {
     let list = t3_call(home, "scheduledTasks.subscribe", json!({})).await;
     list["tasks"].as_array().unwrap().clone()
+}
+
+pub(crate) async fn stamp_of(host: &remote::Host, id: &str) -> String {
+    let listed = host.watch_scheduled_tasks().await.unwrap().current().tasks;
+    let live = listed.into_iter().find(|task| task.automation.id == id);
+    live.map_or("2026-01-01T00:00:00.000Z".into(), |task| {
+        task.automation.created_at
+    })
+}
+
+pub(crate) async fn run_live(thread: &remote::Thread, id: &str) -> Result<(), String> {
+    let listed = thread.automations().await?.current();
+    let live = listed.into_iter().find(|routine| routine.id == id);
+    let created = live.map_or("2026-01-01T00:00:00.000Z".into(), |routine| {
+        routine.created_at
+    });
+    thread.run_automation_now(id, &created).await
+}
+
+pub(crate) trait Adopting {
+    async fn adopt_agent(&self, thread: &str, carry: &AgentCarry) -> Result<(), String>;
+}
+
+impl Adopting for remote::Host {
+    async fn adopt_agent(&self, thread: &str, carry: &AgentCarry) -> Result<(), String> {
+        static JOBS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let job = JOBS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.transfer_agent(thread, &format!("adopted-{job}"), carry)
+            .await
+    }
 }

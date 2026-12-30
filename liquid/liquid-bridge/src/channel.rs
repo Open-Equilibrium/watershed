@@ -330,6 +330,29 @@ impl Caller<'_> {
         })
     }
 
+    fn listed(&self, actor: &Actor) -> Result<(), Failure> {
+        let Actor::Agent { host, thread, .. } = actor else {
+            return Ok(());
+        };
+        let listing = match self {
+            Self::Here { .. } => threads::listing().filter(|listing| listing.host == *host),
+            Self::Linked { link, .. } => locked(&link.listed).clone(),
+        };
+        let listing = listing.ok_or_else(|| {
+            Failure::new(
+                "busy",
+                "Liquid is still reading the threads of this agent host. Try again.",
+            )
+        })?;
+        match listing.live.contains(thread) {
+            true => Ok(()),
+            false => Err(Failure::new(
+                "refused",
+                "T3 Code does not list this thread on this agent host.",
+            )),
+        }
+    }
+
     fn told(&self, awaited: Option<Awaited>, value: &mut Value) {
         let Some(awaited @ Awaited::Proposal { .. }) = awaited else {
             return;
@@ -451,6 +474,9 @@ pub(crate) fn call<W: Write>(
         _ => {}
     }
     let begun = door.step(&who, |inner, actor| {
+        if command == "routine add" {
+            caller.listed(&actor)?;
+        }
         if let Some(check) = inner
             .workspace
             .start_check(&actor, command, &request.args)?

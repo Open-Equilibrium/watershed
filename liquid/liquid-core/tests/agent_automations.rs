@@ -127,7 +127,7 @@ fn act(kind: &str, id: &AutomationId, mut with: Value) -> Mutation {
 fn open_step(task: &str) -> Value {
     let model = json!({"instance": "", "model": "", "options": [], "toggles": []});
     let thread = json!({"root": "", "project": "", "model": model,
-        "permissions": "Supervised", "access": null, "ask_access": true});
+        "permissions": "FullAccess", "access": null, "ask_access": true});
     json!({"host": "", "host_name": "", "to": {"Thread": thread}, "task": task})
 }
 
@@ -284,8 +284,8 @@ fn the_card_tells_every_value_of_a_step_whole() {
         (
             json!([{"Assign": open_step(&format!("{long} {{{}}}", o.title))}]),
             format!(
-                "assign to a new thread (a person still chooses the agent, project and access, \
-                 task “{long} {{Name}}”)."
+                "assign to a new thread (Full Access, a person still chooses the agent, project and \
+                 Workspace access, task “{long} {{Name}}”)."
             ),
         ),
     ] {

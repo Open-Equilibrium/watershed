@@ -356,6 +356,40 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
 }
 
 #[test]
+fn a_routine_is_asked_for_only_by_a_thread_its_host_lists_and_then_waits() {
+    let _listing = listing();
+    threads::forget();
+    let served = Served::new("routine");
+    served.remember("own", "scribe");
+    served.allow("own", "scribe", None);
+    let ask = || {
+        let news = json!({"title": "News", "text": "Read.", "every": "60"});
+        served.ask("own", "routine add", news)
+    };
+    let observe = |host: &str, live: &str| {
+        threads::observe(threads::Listing {
+            at: 0,
+            host: host.into(),
+            live: vec![live.into()],
+        });
+    };
+    assert_eq!(ask().unwrap_err().code, "busy");
+    observe("elsewhere", "own");
+    assert_eq!(ask().unwrap_err().code, "busy");
+    observe(DESK, "other");
+    assert_eq!(ask().unwrap_err().code, "refused");
+    assert_eq!(served.workspace.routine_requests(), Ok(vec![]));
+    observe(DESK, "own");
+    let heard = served.heard();
+    let before = heard();
+    assert_eq!(ask().unwrap()["state"], "waiting");
+    assert!(heard() > before);
+    let waiting = served.workspace.routine_requests().unwrap();
+    assert_eq!((&*waiting[0].host, &*waiting[0].thread), (DESK, "own"));
+    threads::forget();
+}
+
+#[test]
 fn liquid_answers_while_a_check_runs_and_a_grant_decision_ends_it() {
     let served = Served::new("checking");
     let area = served

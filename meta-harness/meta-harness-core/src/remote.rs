@@ -122,11 +122,15 @@ fn refused_version(response: &Response<Option<Vec<u8>>>) -> String {
 enum Endpoint {
     Fixed { url: String, token: String },
     File(PathBuf),
+    Held,
 }
 
 impl Endpoint {
     async fn resolve(&self) -> Result<(String, String), String> {
         match self {
+            Self::Held => {
+                Err("Meta-Harness closed the connection before the request was sent.".to_owned())
+            }
             Self::Fixed { url, token } => Ok((url.clone(), token.clone())),
             Self::File(path) => {
                 let file = path.clone();
@@ -182,6 +186,7 @@ struct Link {
     probe: Arc<tokio::sync::Notify>,
     out: mpsc::UnboundedSender<Message>,
     waiters: Arc<Mutex<Option<HashMap<u64, Waiter>>>>,
+    next: AtomicU64,
 }
 
 fn attend<S>(socket: WebSocketStream<Counted<S>>) -> Arc<Link>
@@ -239,6 +244,7 @@ where
         probe,
         out,
         waiters,
+        next: AtomicU64::new(1),
     })
 }
 
@@ -246,16 +252,21 @@ struct Inner {
     endpoint: Endpoint,
     client: String,
     link: tokio::sync::Mutex<Option<Arc<Link>>>,
-    next: AtomicU64,
     threads: tokio::sync::Mutex<crate::thread_list::ThreadList>,
 }
 
 #[derive(Clone)]
 pub struct Host {
+    liquid: bool,
     inner: Arc<Inner>,
 }
 
 impl Host {
+    pub fn for_liquid(mut self) -> Self {
+        self.liquid = true;
+        self
+    }
+
     pub async fn connect(home: &Path, client: &str) -> Result<Self, String> {
         Self::open(
             Endpoint::File(home.join(crate::service::CONNECTION_FILE)),
@@ -277,11 +288,11 @@ impl Host {
 
     async fn open(endpoint: Endpoint, client: &str) -> Result<Self, String> {
         let host = Self {
+            liquid: false,
             inner: Arc::new(Inner {
                 endpoint,
                 client: client.to_owned(),
                 link: tokio::sync::Mutex::default(),
-                next: AtomicU64::new(1),
                 threads: tokio::sync::Mutex::default(),
             }),
         };
@@ -296,11 +307,11 @@ impl Host {
         let link = attend(upgrade(request, stream).await.unwrap());
         let token = String::new();
         Self {
+            liquid: false,
             inner: Arc::new(Inner {
                 endpoint: Endpoint::Fixed { url, token },
                 client: "test".to_owned(),
                 link: tokio::sync::Mutex::new(Some(link)),
-                next: AtomicU64::new(1),
                 threads: tokio::sync::Mutex::default(),
             }),
         }
@@ -345,7 +356,7 @@ impl Host {
                         "Meta-Harness at {url} does not accept the token in connection.json; \
                          restart Meta-Harness."
                     ),
-                    Endpoint::Fixed { .. } => format!(
+                    Endpoint::Fixed { .. } | Endpoint::Held => format!(
                         "Meta-Harness at {url} no longer accepts this device's pairing; pair this \
                          device again."
                     ),
@@ -356,6 +367,19 @@ impl Host {
         let link = attend(socket);
         *slot = Some(link.clone());
         Ok(link)
+    }
+
+    pub async fn identified(&self) -> Result<(String, Self), String> {
+        let held = Self {
+            liquid: self.liquid,
+            inner: Arc::new(Inner {
+                endpoint: Endpoint::Held,
+                client: self.inner.client.clone(),
+                link: tokio::sync::Mutex::new(Some(self.link().await?)),
+                threads: tokio::sync::Mutex::default(),
+            }),
+        };
+        Ok((held.environment_id().await?, held))
     }
 
     pub async fn probe(&self) {
@@ -369,7 +393,12 @@ impl Host {
         call: impl Into<Call>,
     ) -> Result<T, String> {
         let link = self.link().await?;
-        let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
+        let id = link.next.fetch_add(1, Ordering::Relaxed);
+        let call = call.into();
+        let call = match self.liquid {
+            true => Call::Liquid(Box::new(call)),
+            false => call,
+        };
         let (answer, answered) = oneshot::channel();
         send(
             &link,
@@ -377,7 +406,7 @@ impl Host {
             Waiter::Call(answer),
             &api::Request::Call {
                 id,
-                call: Box::new(call.into()),
+                call: Box::new(call),
             },
         )?;
         let _waiter = WaiterGuard { link, id };
@@ -413,9 +442,16 @@ impl Host {
         stream: api::Stream,
     ) -> Result<(F, Stream<T>), String> {
         let link = self.link().await?;
-        let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
+        let id = link.next.fetch_add(1, Ordering::Relaxed);
         let (first, answered) = oneshot::channel();
         let (failed, failure) = oneshot::channel();
+        let stream = match stream {
+            api::Stream::ScheduledTasks if self.liquid => api::Stream::LiquidTasks(None),
+            api::Stream::Automations { root, id } if self.liquid => {
+                api::Stream::LiquidTasks(Some((root, id)))
+            }
+            other => other,
+        };
         let credited = matches!(
             stream,
             api::Stream::BrowserView { .. }

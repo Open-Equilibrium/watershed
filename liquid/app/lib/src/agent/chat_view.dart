@@ -537,6 +537,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                 thread.request,
                 thread.secretRequest,
                 state.agents.mentions,
+                state.agents.changes,
                 state.agents.composing,
                 thread.turns,
                 thread.activity,
@@ -558,6 +559,10 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                   turns: thread.turns.value,
                   unfolded: _unfolded,
                   mentions: state.agents.mentions.value,
+                  changes: [
+                    for (final change in state.agents.changes.value)
+                      if (change.shownIn == thread.session?.id) change,
+                  ],
                   visited: state.agents.open.value == null
                       ? null
                       : thread.lastVisit.value,
@@ -878,6 +883,12 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                                             AgentTurnLines(
                                               state: state,
                                               turn: item.turn,
+                                            ),
+                                          if (shown.changesAfter[row.last.id]
+                                              case final changes?)
+                                            AgentChangeLines(
+                                              state: state,
+                                              changes: changes,
                                             ),
                                           for (final mention
                                               in shown.mentionsAfter[row

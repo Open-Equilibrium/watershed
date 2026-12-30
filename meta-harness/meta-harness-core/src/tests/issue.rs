@@ -161,6 +161,7 @@ async fn a_failed_read_keeps_the_other_issues_and_asks_only_github_com_why() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_issue_detail_reads_its_conversation_and_what_the_viewer_may_do() {
+    let max = 9_007_199_254_740_991_u64;
     let mut detail = issue(json!({
         "body": "It crashes.", "writable": true, "commentAudiences": true,
         "capabilities": {"edit": true, "comment": true, "labels": true, "assignees": true,
@@ -175,8 +176,18 @@ async fn an_issue_detail_reads_its_conversation_and_what_the_viewer_may_do() {
         "commentsCursor": "older",
         "events": [{"id": "e1", "kind": "labeled", "actor": {"login": "ana"},
             "createdAt": "2026-11-15", "detail": "bug"}],
-        "linkedPullRequests": [{"repository": "owner/repo", "number": 9, "title": "Fix",
-            "url": "pull", "state": "open", "closesIssue": true}],
+        "linkedPullRequests": [
+            {"number": 0},
+            {"repository": "owner/repo", "number": 9, "title": "Fix",
+                "url": "pull", "state": "open", "closesIssue": true},
+            {"number": max + 1}, {"number": i64::MAX}, {"number": 1_u64 << 63},
+            {"number": u64::MAX}, {"number": -1}, {"number": 1.5}, {"number": "7"}, {},
+            {"repository": "other/repo", "number": max, "title": "Next",
+                "url": "next", "state": "open", "isDraft": true},
+            {"number": null},
+            {"repository": "owner/repo", "number": 1, "title": "First",
+                "url": "first", "state": "closed"},
+        ],
     }));
     detail.as_object_mut().unwrap().remove("projectId");
     let read_only = extended(detail.clone(), json!({"writable": false, "projectId": ""}));
@@ -197,7 +208,11 @@ async fn an_issue_detail_reads_its_conversation_and_what_the_viewer_may_do() {
             "events": [{"id": "e1", "kind": "labeled", "actor": "ana", "at": "2026-11-15",
                 "detail": "bug", "reference_url": null}],
             "linked": [{"repository": "owner/repo", "number": 9, "title": "Fix", "url": "pull",
-                "state": "open", "draft": false, "closes": true}],
+                "state": "open", "draft": false, "closes": true},
+                {"repository": "other/repo", "number": max, "title": "Next", "url": "next",
+                    "state": "open", "draft": true, "closes": false},
+                {"repository": "owner/repo", "number": 1, "title": "First", "url": "first",
+                    "state": "closed", "draft": false, "closes": false}],
             "states": ["Open", "Closed"],
             "can": {"comment": true, "edit": true, "labels": false, "assignees": true,
                 "set_state": true, "react": true},

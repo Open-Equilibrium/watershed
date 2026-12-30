@@ -9,6 +9,7 @@ import threading
 import urllib.request
 
 sessions = {}
+models = {}
 cancelled = {}
 replies = {}
 instructions = {}
@@ -137,6 +138,21 @@ def prompt(mid, sid, script):
                                        "schedule": {"type": "interval", "everyMs": 7200000}})
         cancelled[sid].wait()
         reason = "cancelled"
+    elif script == "rewrite-and-add-task":
+        listed = call_t3(sid, "list_scheduled_tasks", {})["structuredContent"]["tasks"]
+        task = next(task["scheduledTaskId"] for task in listed if task["title"] == "Feeds")
+        hourly = {"type": "interval", "everyMs": 3600000}
+        saved = [call_t3(sid, "schedule_task", arguments) for arguments in (
+            {"scheduledTaskId": task, "title": "Feeds", "prompt": "Read everything.", "schedule": hourly},
+            {"title": "Direct", "prompt": "Check.", "schedule": hourly})]
+        say(sid, "Refused." if any(result.get("isError") for result in saved) else "Scheduled.")
+    elif script == "instruct-and-remove-task":
+        with open(instructions[sid], "w", encoding="utf-8") as f:
+            f.write("# news-bot\n\nRead the feeds.\n")
+        listed = call_t3(sid, "list_scheduled_tasks", {})["structuredContent"]["tasks"]
+        task = next(task["scheduledTaskId"] for task in listed if task["title"] == "Outside")
+        removed = call_t3(sid, "delete_scheduled_task", {"scheduledTaskId": task})
+        say(sid, "Refused." if removed.get("isError") else "Removed.")
     elif script.startswith("link "):
         say(sid, call_t3(sid, "t3_environment_link", {"environmentId": script[len("link "):], "hint": "desk",
                                                       "reason": "To run the tests there"})["structuredContent"]["status"])
@@ -250,7 +266,15 @@ for raw in sys.stdin:
         if method == "session/load" and os.path.exists(os.path.join(sessions[sid], "tools-on-load")):
             record_tools(sid, True, keep=True)
         cancelled[sid] = threading.Event()
-        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": sid}})
+        result = {"sessionId": sid}
+        if "--models" in sys.argv:
+            models[sid] = "scripted"
+            result["models"] = {"currentModelId": models[sid], "availableModels": [
+                {"modelId": name, "name": name} for name in ("scripted", "manual", "assigned")]}
+        send({"jsonrpc": "2.0", "id": mid, "result": result})
+    elif method == "session/set_model":
+        models[params["sessionId"]] = params["modelId"]
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
     elif method == "session/prompt":
         sid = params["sessionId"]
         cancelled[sid].clear()
@@ -258,9 +282,11 @@ for raw in sys.stdin:
         named = re.search(r"(/\S+/instructions\.md)", text)
         if named:
             instructions[sid] = named.group(1)
-        lines = [line.split("<")[0].strip() for line in text.splitlines()]
+        lines = [line.split("<")[0].strip() for line in text.rpartition("\nUser message:\n")[2].splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "beside ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "detach", "secret", "secrets", "wait", "say-wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "beside ", "steps ", "stream ", "paragraphs ", "print ", "link ", "delegate ", "delegate-to ")) or line in ("ask", "detach", "secret", "secrets", "wait", "say-wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "rewrite-task-wait", "rewrite-and-add-task", "instruct-and-remove-task", "redirect", "servers", "offered", "tools", "tools-unnamed", "spawn", "spawn-silent", "delegate")), "")
+        if script == "append current-model" and sid in models:
+            script = "append " + models[sid]
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

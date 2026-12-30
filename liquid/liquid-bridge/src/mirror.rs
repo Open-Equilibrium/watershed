@@ -20,6 +20,7 @@ mod mutation;
 mod provider_setup;
 mod resource;
 mod role;
+mod routine_request;
 mod section;
 mod several_rows;
 mod shared;

@@ -58,6 +58,7 @@ pub struct BridgeSchedule {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAutomation {
     pub id: String,
+    pub created_at: String,
     pub title: String,
     pub schedule: BridgeSchedule,
     pub enabled: bool,

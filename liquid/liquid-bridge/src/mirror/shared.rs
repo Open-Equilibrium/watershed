@@ -3,8 +3,8 @@ use meta_harness_core::shared_types::*;
 use super::as_is;
 
 as_is! {
-    ArtifactPage, BranchCommit, BranchCommits, BranchNamingMode, BranchPullRequest, CategoryCost,
-    DefaultMergeMethod, ExternalUsage, FileEntry, FilterTest, ForceStop, ForceStopEnd, GitAction,
+    AgentChangeOutcome, ArrivedChoice, ArtifactPage, BranchCommit, BranchCommits, BranchNamingMode, BranchPullRequest, CategoryCost,
+    DefaultMergeMethod, ElsewhereStanding, ExternalUsage, FileEntry, FilterTest, ForceStop, ForceStopEnd, GitAction,
     GitHubRepository, GitHubRepositoryLookup, InstallPhase, IssueComment, IssueEdit, IssueEvent,
     IssueLinkedPullRequest, IssueRef, IssueScope, IssueSummary, IssueThread, IssueTracker, KeepWhen,
     LimitSource, LimitSourceKind, LimitsAccount, LineCount, LinkedIssue, LinkedPullRequest,

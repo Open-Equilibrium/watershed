@@ -57,6 +57,19 @@ impl TaskEdit {
     }
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct ScheduledTasks {
+    pub tasks: Vec<ScheduledTask>,
+    pub may_miss: Vec<MissingRoutines>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct MissingRoutines {
+    pub agent: String,
+    pub title: String,
+    pub unfinished: bool,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskChange {
@@ -73,22 +86,36 @@ impl TaskChange {
     }
 }
 
+pub(crate) fn tasks(list: &Value) -> Result<&[Value], String> {
+    let tasks = list["tasks"].as_array().ok_or("T3 sent no task list.")?;
+    let mut ids = std::collections::HashSet::with_capacity(tasks.len());
+    for task in tasks {
+        let id = task["id"].as_str().ok_or("T3 sent an unidentified task.")?;
+        if id.is_empty() || id.trim() != id || !ids.insert(id) {
+            return Err("T3 sent an invalid or duplicate task ID.".into());
+        }
+    }
+    Ok(tasks)
+}
+
 impl Host {
-    pub async fn watch_scheduled_tasks(&self) -> Result<Watch<Vec<ScheduledTask>>, String> {
+    pub async fn watch_scheduled_tasks(&self) -> Result<Watch<ScheduledTasks>, String> {
         let stream = self
             .client
             .stream("scheduledTasks.subscribe", json!({}))
             .await?;
         Watch::follow(stream, |list| {
-            list["tasks"]
-                .as_array()
-                .map(|tasks| tasks.iter().filter_map(scheduled_task).collect())
+            let tasks = tasks(list).ok()?.iter();
+            Some(ScheduledTasks {
+                tasks: tasks.filter_map(scheduled_task).collect(),
+                may_miss: Vec::new(),
+            })
         })
         .await
     }
 
     pub async fn add_task(&self, task: &NewTask) -> Result<AddedRoutine, String> {
-        let saved = save(&self.client, task.to_t3()).await?;
+        let saved = create(&self.client, task.to_t3()).await?;
         self.added_task(&saved).await
     }
 
@@ -101,6 +128,17 @@ impl Host {
             webhook: self.webhook_address(task).await,
         })
     }
+}
+
+const OVERWRITTEN: &str =
+    "T3 changed another scheduled task with this id instead of creating one. Check that task.";
+
+pub(crate) async fn create(client: &Client, task: Value) -> Result<Value, String> {
+    let saved = save(client, task).await?;
+    if saved["createdAt"] != saved["updatedAt"] {
+        return Err(OVERWRITTEN.into());
+    }
+    Ok(saved)
 }
 
 pub(crate) async fn save(client: &Client, task: Value) -> Result<Value, String> {
@@ -127,6 +165,27 @@ pub(crate) fn scheduled_task(task: &Value) -> Option<ScheduledTask> {
     })
 }
 
+pub(crate) fn check_replay(saved: &Value, request: &Value) -> Result<(), String> {
+    let mismatch = "This task already exists. Edit the existing scheduled task to make changes.";
+    let saved = scheduled_task(saved).ok_or(mismatch)?;
+    let wanted = scheduled_task(request).ok_or(mismatch)?;
+    let mut setup = wanted.setup.ok_or(mismatch)?;
+    let current = saved.setup.ok_or(mismatch)?;
+    setup.permissions = current.permissions;
+    if request["schedule"]["signature"]["secret"].is_null()
+        && saved.automation.title == wanted.automation.title
+        && saved.prompt == wanted.prompt
+        && saved.automation.schedule == wanted.automation.schedule
+        && saved.automation.delivery == wanted.automation.delivery
+        && saved.webhook == wanted.webhook
+        && current == setup
+    {
+        Ok(())
+    } else {
+        Err(mismatch.into())
+    }
+}
+
 pub(crate) fn find(list: &Value, id: &str) -> Result<Value, String> {
     list["tasks"]
         .as_array()
@@ -135,6 +194,45 @@ pub(crate) fn find(list: &Value, id: &str) -> Result<Value, String> {
         .find(|task| task["id"] == id)
         .cloned()
         .ok_or_else(|| "This scheduled task no longer exists.".to_owned())
+}
+
+pub const TASK_CHANGED: &str = "This task is no longer available.";
+pub const TASK_UNAVAILABLE: &str = "This task is unavailable in Liquid.";
+
+pub(crate) fn same<'a>(list: &'a Value, identity: (&str, &str)) -> Result<&'a Value, &'static str> {
+    super::each(&list["tasks"])
+        .find(|task| crate::agents::routine_identity(task) == Some(identity))
+        .ok_or(TASK_CHANGED)
+}
+
+pub(crate) type Allowed<'a> = &'a (dyn Fn(&Value) -> Result<(), String> + Sync);
+
+pub(crate) fn created<'a>(
+    list: &'a Value,
+    identity: (&str, &str),
+    thread: &Value,
+    allowed: Allowed,
+) -> Result<&'a Value, String> {
+    let task = same(list, identity)?;
+    if task["threadId"] != *thread {
+        return Err(TASK_CHANGED.into());
+    }
+    allowed(task)?;
+    Ok(task)
+}
+
+pub(crate) fn unreplaced(saved: &Value, identity: (&str, &str)) -> Result<(), String> {
+    match crate::agents::routine_identity(saved) == Some(identity) {
+        true => Ok(()),
+        false => Err(TASK_CHANGED.into()),
+    }
+}
+
+pub(crate) async fn set_enabled(client: &Client, task: &Value, on: bool) -> Result<(), String> {
+    let identity = crate::agents::routine_identity(task).ok_or(TASK_CHANGED)?;
+    let payload = json!({"id": identity.0, "enabled": on});
+    let answer = client.call("scheduledTasks.setEnabled", payload).await?;
+    unreplaced(&answer["task"], identity)
 }
 
 const IN_SCHEDULE: [&str; 2] = ["filters", "signature"];
@@ -190,35 +288,42 @@ impl Changed {
     }
 }
 
-pub(crate) async fn run_now(client: &Client, task: &Value) -> Result<(), String> {
+pub(crate) async fn run_now(
+    client: &Client,
+    task: &Value,
+    allowed: Allowed<'_>,
+) -> Result<(), String> {
     let shell = client.shell().await?;
     let mut threads = super::each(&shell["snapshot"]["threads"]);
     let bound = threads.find(|thread| thread["id"] == task["threadId"]);
     let instance = &bound.unwrap_or(task)["modelSelection"]["instanceId"];
     let using = client.using(instance.as_str().unwrap_or_default()).await?;
+    let identity = crate::agents::routine_identity(task).ok_or(TASK_CHANGED)?;
+    let list = crate::thread::details::checked_task_list(client).await?;
+    created(&list, identity, &task["threadId"], allowed)?;
     let run = using.call("scheduledTasks.runNow", json!({"id": task["id"]}));
-    run.await.map(drop)
+    unreplaced(&run.await?["task"], identity)
 }
 
 pub(crate) async fn change(
     host: &Host,
     task: &Value,
     change: TaskChange,
+    allowed: Allowed<'_>,
 ) -> Result<(Changed, Option<Secret>), String> {
-    let id = &task["id"];
-    let call = |method: &'static str, payload| host.client.call(method, payload);
+    let identity = crate::agents::routine_identity(task).ok_or(TASK_CHANGED)?;
     let edit = match change {
         TaskChange::RunNow => {
-            run_now(&host.client, task).await?;
+            run_now(&host.client, task, allowed).await?;
             return Ok((Changed::Fields(Map::new()), None));
         }
         TaskChange::Delete => {
-            call("scheduledTasks.delete", json!({"id": id})).await?;
+            let payload = json!({"id": identity.0});
+            host.client.call("scheduledTasks.delete", payload).await?;
             return Ok((Changed::Removed, None));
         }
         TaskChange::Enabled(enabled) => {
-            let payload = json!({"id": id, "enabled": enabled});
-            call("scheduledTasks.setEnabled", payload).await?;
+            set_enabled(&host.client, task, enabled).await?;
             let fields = Map::from_iter([("enabled".to_owned(), json!(enabled))]);
             return Ok((Changed::Fields(fields), None));
         }
@@ -233,6 +338,7 @@ pub(crate) async fn change(
         return Ok((Changed::Fields(Map::new()), None));
     }
     let saved = &save(&host.client, edited(task, &touched)).await?;
+    unreplaced(saved, identity)?;
     let address = if task["schedule"]["type"] == "webhook" {
         None
     } else {

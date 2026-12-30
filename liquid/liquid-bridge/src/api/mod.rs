@@ -39,6 +39,7 @@ pub mod reader;
 pub(crate) mod record;
 pub mod replica;
 pub mod role;
+pub mod routine_requests;
 pub mod scheduled_tasks;
 pub mod section;
 pub mod session;

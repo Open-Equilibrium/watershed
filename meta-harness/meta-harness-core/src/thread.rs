@@ -475,12 +475,16 @@ impl Thread {
     }
 
     pub(crate) fn idle(&self) -> bool {
+        self.none_is(&[TurnStatus::Queued, TurnStatus::Running])
+    }
+
+    pub(crate) fn between_turns(&self) -> bool {
+        self.none_is(&[TurnStatus::Running])
+    }
+
+    fn none_is(&self, states: &[TurnStatus]) -> bool {
         self.state().projection.runs.iter().all(|run| {
-            run["status"] == "rolled_back"
-                || !matches!(
-                    record::turn_status(run),
-                    TurnStatus::Queued | TurnStatus::Running
-                )
+            run["status"] == "rolled_back" || !states.contains(&record::turn_status(run))
         })
     }
 
@@ -521,6 +525,7 @@ impl Thread {
             &text,
             dispatch,
             &outgoing.attachments,
+            outgoing.model.as_deref(),
             context,
         )
         .await
@@ -548,6 +553,7 @@ impl Thread {
                 Dispatch::Compaction,
                 &[],
                 None,
+                None,
             )
             .await;
         if posted.is_err() {
@@ -562,7 +568,7 @@ impl Thread {
         if self.recollect(|thread| thread.told(id)).await?.is_some() {
             return Ok(());
         }
-        self.post(id, text, Dispatch::Auto { steer }, &[], None)
+        self.post(id, text, Dispatch::Auto { steer }, &[], None, None)
             .await
     }
 
@@ -580,9 +586,13 @@ impl Thread {
         text: &str,
         dispatch: Dispatch,
         attachments: &[Attachment],
+        model: Option<&crate::ModelChoice>,
         context: Option<Value>,
     ) -> Result<(), String> {
-        let using = self.using().await?;
+        let using = match model {
+            Some(choice) => self.client.using(&choice.instance).await?,
+            None => self.using().await?,
+        };
         let running = self.state().projection.runs.iter().any(active);
         let queued = match dispatch {
             Dispatch::Queued => true,
@@ -603,6 +613,9 @@ impl Thread {
             "creationSource": "web",
             "dispatchMode": mode,
         });
+        if let Some(model) = model {
+            command["modelSelection"] = model.to_t3();
+        }
         if let Some(intent) = intent {
             command["deliveryIntent"] = json!(intent);
         }
@@ -628,6 +641,7 @@ impl Thread {
             text,
             Dispatch::Auto { steer: false },
             &[],
+            None,
             Some(context),
         )
         .await
@@ -716,17 +730,12 @@ impl Thread {
             .map(|text| (*text).to_owned())
     }
 
-    pub(crate) fn started_by_routine(&self, turn: u64) -> bool {
-        let state = self.state();
-        let projection = &state.projection;
-        let Ok(run) = record::run_at(projection, turn) else {
-            return false;
-        };
-        let items = projection.turn_items.iter();
-        let items = items.filter(|item| item["type"] == "user_message");
-        items.chain(&projection.messages).any(|told| {
-            (told["runId"] == run["id"] || told["id"] == run["userMessageId"])
-                && told["scheduledTaskId"].is_string()
+    pub(crate) fn ran_a_routine_after(&self, turn: u64) -> bool {
+        let projection = &self.state().projection;
+        projection.runs.iter().any(|run| {
+            run["ordinal"].as_u64() > Some(turn)
+                && record::turn_status(run) != TurnStatus::Queued
+                && record::by_routine(projection, run)
         })
     }
 

@@ -10,6 +10,7 @@ abstract final class LucideIcons() {
   static const star = IconData(0xe176, fontFamily: _family);
   static const terminal = IconData(0xe181, fontFamily: _family);
   static const x = IconData(0xe1b2, fontFamily: _family);
+  static const ban = IconData(0xe051, fontFamily: _family);
   static const clock = IconData(0xe087, fontFamily: _family);
   static const loader = IconData(0xe109, fontFamily: _family);
   static const listTodo = IconData(0xe4c3, fontFamily: _family);
@@ -111,6 +112,7 @@ abstract final class LucideIcons() {
   static const square = IconData(0xe167, fontFamily: _family);
   static const calendarClock = IconData(0xe304, fontFamily: _family);
   static const play = IconData(0xe13c, fontFamily: _family);
+  static const circlePause = IconData(0xe07f, fontFamily: _family);
   static const cornerLeftUp = IconData(0xe0a4, fontFamily: _family);
   static const bot = IconData(0xe1bb, fontFamily: _family);
   static const messagesSquare = IconData(0xe40d, fontFamily: _family);

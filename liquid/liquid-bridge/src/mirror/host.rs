@@ -1,19 +1,20 @@
 use meta_harness_core::{
-    AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind, Change,
-    ContentMatch, ContentSearch, Delivery, Difference, Direction, FileContents, HandoffOption,
-    HostProject, HostSettings, HostSettingsPatch, Listing, Mention, ModelFallback, Permissions,
-    ProjectChoice, ProjectFile, ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention,
-    Schedule, ScheduleKind, ScheduledTask, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span,
-    TaskSetup, TaskWorkspace, UnfinishedMove, UsageAccessRequest, UsageLimits, UsageSource,
-    UsageSummary, WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice,
-    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail,
-    WritingStylePatch,
+    AddedRoutine, Agent, AgentChange, AgentChangeKind, ArrivedRoutine, Attachment, AttachmentKind,
+    Change, ContentMatch, ContentSearch, Delivery, Difference, Direction, Elsewhere, FileContents,
+    HandoffOption, HostProject, HostSettings, HostSettingsPatch, Listing, Mention, MissingRoutines,
+    ModelFallback, Permissions, ProjectChoice, ProjectFile, ProjectSettings, ProjectSettingsPatch,
+    ProviderLimits, Retention, Schedule, ScheduleKind, ScheduledTask, ScheduledTasks, Secret,
+    SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace, UnfinishedMove,
+    UsageAccessRequest, UsageLimits, UsageSource, UsageSummary, WebhookRequest, WebhookSettings,
+    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
+    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, from_mirror, mirrors, same_kinds};
 use crate::api::agents::{
-    BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind, BridgeMention,
+    BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind,
+    BridgeArrivedRoutine, BridgeElsewhere, BridgeMention,
 };
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
@@ -32,8 +33,9 @@ use crate::api::project_settings::{
     BridgeProjectFile, BridgeProjectSettings, BridgeProjectSettingsPatch,
 };
 use crate::api::scheduled_tasks::{
-    BridgeScheduledTask, BridgeTaskSetup, BridgeTaskWorkspace, BridgeWebhookHeader,
-    BridgeWebhookRequest, BridgeWebhookSettings, BridgeWebhookSignature,
+    BridgeMissingRoutines, BridgeScheduledTask, BridgeScheduledTasks, BridgeTaskSetup,
+    BridgeTaskWorkspace, BridgeWebhookHeader, BridgeWebhookRequest, BridgeWebhookSettings,
+    BridgeWebhookSignature,
 };
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
@@ -83,7 +85,9 @@ mirrors! {
         threads,
         next_run_ms: fitting(agent.next_run_ms),
         set_id: agent.set,
+        elsewhere,
     }
+    (elsewhere: Elsewhere) -> BridgeElsewhere { host: elsewhere.host.name(), job, standing }
     (change: AgentChange) -> BridgeAgentChange {
         id,
         thread,
@@ -95,7 +99,18 @@ mirrors! {
             .routine
             .map(convert::automation),
         undone,
+        outcome,
         held,
+        outside_liquid,
+        shown_in,
+        applies,
+        created_ms,
+    }
+    (list: ScheduledTasks) -> BridgeScheduledTasks { tasks, may_miss }
+    (missing: MissingRoutines) -> BridgeMissingRoutines {
+        agent,
+        title: missing.title.name(),
+        unfinished,
     }
     (task: ScheduledTask) -> BridgeScheduledTask {
         automation: convert::automation(task.automation),
@@ -143,6 +158,16 @@ mirrors! {
         answer: mention.answer.text(),
     }
     (added: AddedRoutine) -> BridgeAddedRoutine { id, webhook }
+    (arrived: ArrivedRoutine) -> BridgeArrivedRoutine {
+        routine: convert::automation(arrived.routine),
+        prompt: arrived.prompt.lines(),
+        model: arrived.model.as_ref().map(convert::model_choice),
+        permissions,
+        came,
+        starts,
+        proposed,
+        version,
+    }
     (attachment: Attachment) -> BridgeAttachment {
         kind, id, shown: attachment.name.clone().name(), name, mime_type, size_bytes,
     }

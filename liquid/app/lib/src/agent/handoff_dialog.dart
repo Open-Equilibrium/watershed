@@ -44,12 +44,19 @@ Future<void> handoffSession(
     sourceName: nameOf(listed.address),
     targetHost: state.targetHost,
     request: request,
+    ready: () async {
+      if ((await state.reread([listed]))[listed] case final error?) {
+        throw error;
+      }
+    },
   );
   unawaited(model.load());
   await showOwnedDialog<void>(
     context: context,
     builder: (dialogContext) => HandoffDialog(
       model: model,
+      agents: state.recent,
+      agent: () => state.agents.movingWith(listed),
       onStarted: (label) {
         if (dialogContext.mounted) Navigator.of(dialogContext).pop();
         state.notify(.info, 'Moving the thread to $label.');
@@ -65,23 +72,20 @@ Future<void> handoffSession(
 class const HandoffDialog({
   super.key,
   required final HandoffModel model,
+  final Listenable? agents,
+  final String? Function()? agent,
   required final void Function(String label) onStarted,
   required final void Function(String label, String message) onFailed,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
+    listenable: .merge([model, agents]),
     builder: (context, _) {
       final selected = model.selected;
       final label = selected?.label;
       return ActionDialog(
         title: 'Continue on another agent host',
-        cancelled: () => Navigator.of(context).pop(),
         actions: [
-          SecondaryButton(
-            label: 'Cancel',
-            onPressed: () => Navigator.of(context).pop(),
-          ),
           PrimaryButton(
             label: label == null ? 'Move thread' : 'Move to $label',
             onPressed: model.canMove ? () => _start(label!) : null,
@@ -97,6 +101,19 @@ class const HandoffDialog({
             'The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.',
             style: compactStyle(context.ws.textMuted),
           ),
+          if (agent?.call() case final agent?)
+            Text(
+              '$agent’s scheduled tasks managed by Liquid move with '
+              'it, as do those that came with an earlier move and still wait. '
+              'They are paused until you start them '
+              '${switch (model.selected) {
+                final there? => 'on ${there.label}',
+                null => 'there',
+              }}. '
+              'Tasks created directly in T3 Code stay on ${model.sourceName} '
+              'and may continue there.',
+              style: compactStyle(context.ws.textMuted),
+            ),
           _Machines(model: model),
           if (model.problem case final problem?)
             WarningNotice(problem, danger: true),

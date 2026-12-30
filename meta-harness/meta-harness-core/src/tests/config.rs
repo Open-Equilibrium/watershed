@@ -496,3 +496,43 @@ fn a_change_with_an_unknown_field_is_refused_instead_of_read_as_a_removal() {
         }
     );
 }
+
+#[test]
+fn current_store_keeps_approved_and_pending_changes_on_reopen() {
+    let home = Dir::new();
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    let first = propose(&store, vec![instruction("rules", "one")]);
+    let current = store.approve("cli", first, |_| Ok(())).unwrap();
+    let pending = propose(&store, vec![instruction("rules", "two")]);
+    drop(store);
+
+    crate::check_databases(&home).unwrap();
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.current().unwrap(), current);
+    let next = store.approve("cli", pending, |_| Ok(())).unwrap();
+    assert_eq!(next.blocks.instructions["rules"], "two");
+    assert_eq!(next.revision, current.revision + 1);
+}
+
+#[test]
+fn a_store_of_another_form_is_refused_unchanged_with_its_folder_named() {
+    for form in [0, 2, 99] {
+        let home = Dir::new();
+        let path = home.join("meta-harness.sqlite");
+        let store = Store::open(&path).unwrap();
+        propose(&store, vec![instruction("rules", "keep")]);
+        let number = store.db().pragma_update(None, "user_version", form);
+        number.unwrap();
+        drop(store);
+        let before = std::fs::read(&path).unwrap();
+        let aside = format!("move the folder {} aside", home.display());
+        let checked = crate::check_databases(&home).unwrap_err();
+        let opened = Store::open(&path).err().unwrap();
+        for refused in [checked, opened] {
+            assert!(refused.contains(&aside), "{form}: {refused}");
+            assert_eq!(refused.matches(". ").count(), 0, "{refused}");
+        }
+        assert!(std::fs::read(&path).unwrap() == before, "{form}");
+    }
+}

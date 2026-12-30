@@ -75,28 +75,6 @@ fn the_homes_hold_instructions_and_skills_but_no_mcp_server_or_value() {
 }
 
 #[test]
-fn an_older_versions_server_files_go_and_a_config_codex_wrote_itself_stays() {
-    let dir = Dir::new();
-    let homes = Homes::under(&dir.join("meta"));
-    let (claude, codex) = (
-        homes.claude.join("mcp.json"),
-        homes.codex.join("config.toml"),
-    );
-    put(&claude, "{\"mcpServers\":{}}");
-    put(
-        &codex,
-        "# Written by Meta-Harness from its central configuration; edits here are replaced.\n\n[mcp_servers.docs]\ncommand = \"docs\"\n",
-    );
-    write(&homes, &blocks(), &dir);
-    assert!(claude.exists() && codex.exists());
-    homes.retire_servers().unwrap();
-    assert!(!claude.exists() && !codex.exists());
-    put(&codex, "[projects.\"/repo\"]\ntrust_level = \"trusted\"\n");
-    homes.retire_servers().unwrap();
-    assert!(codex.exists());
-}
-
-#[test]
 fn t3_runs_claude_code_and_codex_in_the_homes_and_keeps_its_other_settings() {
     let homes = Homes::under(Path::new("/m"));
     let stored = json!({
@@ -104,8 +82,7 @@ fn t3_runs_claude_code_and_codex_in_the_homes_and_keeps_its_other_settings() {
                         "environment": [{"name": "HTTPS_PROXY", "value": "p", "sensitive": false},
                                         {"name": "CLAUDE_SECURESTORAGE_CONFIG_DIR", "value": "old",
                                          "sensitive": false}],
-                        "config": {"binaryPath": "/bin/claude",
-                                   "launchArgs": "--mcp-config \"/old/harness/claude/mcp.json\""}},
+                        "config": {"binaryPath": "/bin/claude"}},
         "scripted": {"driver": "acpRegistry", "config": {"commandPath": "/x"}},
     });
     let patched = provider_instances(&stored, &homes, None).unwrap();

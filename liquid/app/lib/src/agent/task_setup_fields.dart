@@ -10,7 +10,6 @@ import '../settings/setting_menu.dart';
 import '../theme/tokens.g.dart';
 import 'dialog_field.dart';
 import 'model_picker.dart';
-import 'permissions_menu.dart';
 
 const _destinations = [
   (
@@ -25,7 +24,7 @@ const _destinations = [
     'The first run starts a thread with the workspace and model below. Later '
         'runs continue that conversation.',
     'Each run continues this conversation, in its workspace and with its '
-        'current model and permissions.',
+        'current model.',
   ),
   (
     TaskDestination.freshSession,
@@ -209,14 +208,6 @@ class const TaskSetupFields(final TaskSetupDraft draft, {super.key})
         choice: draft.model,
         onChanged: draft.chooseModel,
         onFavorite: draft.toggleFavorite,
-      ),
-    ),
-    DialogField(
-      'Permissions',
-      notes: [permissionsText(draft.permissions).$2],
-      child: PermissionsMenu(
-        value: draft.permissions,
-        onChanged: draft.choosePermissions,
       ),
     ),
   ];

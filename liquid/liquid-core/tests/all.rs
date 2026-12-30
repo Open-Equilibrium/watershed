@@ -38,6 +38,7 @@ mod private_text;
 mod purge_model;
 mod repository_sources;
 mod reverted_work;
+mod routine_requests;
 mod several_rows;
 mod several_values;
 mod sources;

@@ -22,13 +22,12 @@ const SECTION_ID_MAX: usize = 255;
 const FENCE_LANGUAGE_MAX: usize = 64;
 const TEXT_MAX: usize = 16_000;
 const DIFF_MAX: usize = 32_000;
-const SAFE_INTEGER_MAX: u64 = (1 << 53) - 1;
 
 pub(crate) fn entry(comment: &ReviewComment) -> Result<(String, Value), String> {
     if comment.section_id.is_empty() || comment.file_path.is_empty() {
         return Err("A review comment needs a section ID and a file path.".to_owned());
     }
-    if comment.end_index < comment.start_index || comment.end_index > SAFE_INTEGER_MAX {
+    if comment.end_index < comment.start_index || comment.end_index > crate::t3::SAFE_INTEGER_MAX {
         return Err("A review comment's line range does not fit T3's limits.".to_owned());
     }
     let mut record = json!({

@@ -25,7 +25,7 @@ Future<AgentsBench> _reuse(
   b.table.accept('r1', 'earlier', over: linked ? benchPairing : null);
   b.host.threadList = [threadOf('earlier', state: .completed)];
   b.host.session
-    ..mode = match ? .supervised : .fullAccess
+    ..mode = .fullAccess
     ..chosen = match ? assignOf().thread!.model : choiceOf('sonnet');
   return b;
 }
@@ -418,7 +418,7 @@ void main() {
   );
 
   testWidgets(
-    'a dismissed restoration can be left without changing the new pairing',
+    'a dismissed cancellation can be left without changing the new pairing',
     (tester) async {
       final b = await _reuse(tester, linked: true);
       await _cancel(tester, b);
@@ -442,6 +442,20 @@ void main() {
       );
     },
   );
+
+  testWidgets('reuse leaves the model alone until dispatch', (tester) async {
+    final b = await _reuse(tester);
+    final s = b.host.session;
+    final sending = s.gates['send'] = Completer<void>();
+    b.press('r1');
+    await settleStarts(tester);
+    expect(s.chosen!.model, 'sonnet');
+    expect(s.sentModels.single!.model, 'opus');
+    s.chosen = choiceOf('haiku');
+    sending.complete();
+    await settleStarts(tester);
+    expect(s.chosen!.model, 'haiku');
+  });
 
   for (final (canceled, unavailable, cancelLater) in [
     (null, false, false),
@@ -562,7 +576,7 @@ void main() {
       expect(s.calls, hasLength(1));
     });
 
-    testWidgets('dismissed restoration stays on its own pairing after $lost', (
+    testWidgets('dismissed cancellation stays on its own pairing after $lost', (
       tester,
     ) async {
       final b = await _reuse(tester, linked: true);
@@ -602,7 +616,7 @@ void main() {
         ..turnList = [workTurn(1, .aborted, start.id)];
       await b.session.addHost('build-box', again);
       await settleStarts(tester);
-      expect(again.session.mode, BridgePermissions.fullAccess);
+      expect(again.session.mode, BridgePermissions.supervised);
       expect(again.session.chosen!.model, 'opus');
     });
   }
@@ -628,8 +642,8 @@ void main() {
         expect(b.table.starts, isEmpty);
         expect(s.calls.where((c) => c.startsWith('send ')), hasLength(1));
         if (match) expect(s.calls, hasLength(1));
-        expect(s.mode, BridgePermissions.supervised);
-        expect(s.chosen!.model, 'opus');
+        expect(s.mode, BridgePermissions.fullAccess);
+        expect(s.sentModels.last!.model, 'opus');
         expect(said, isNot(contains(contains('Didn’t start'))));
         expect(b.session.notice.value?.text, isNot(contains('did not run')));
       });
@@ -681,7 +695,7 @@ void main() {
     expect(s.calls, hasLength(1));
   });
 
-  testWidgets('a retry during restoration waits and sends exactly once', (
+  testWidgets('a retry during the final receipt check sends exactly once', (
     tester,
   ) async {
     final b = await _reuse(tester);
@@ -689,17 +703,17 @@ void main() {
     final refusing = b.core.holds['refuse_start'] = Completer<void>();
     final start = b.press('r1');
     await settleStarts(tester);
-    final restoring = s.gates['setPermissions'] = Completer<void>();
+    final checking = s.gates['turns'] = Completer<void>();
     refusing.complete();
     await settleStarts(tester);
-    expect(b.of('r1')!.stage, RowStage.refused);
+    expect(s.gates, isEmpty);
     s.sendError = null;
     b.agents.retry(b.table.starts.single);
     await settleStarts(tester);
-    final sends = s.calls.where((c) => c.startsWith('send '));
-    expect(sends, hasLength(1));
-    restoring.complete();
+    expect(s.sentModels, hasLength(1));
+    checking.complete();
     await settleStarts(tester);
+    final sends = s.calls.where((c) => c.startsWith('send '));
     await _tick(tester);
     expect(sends, hasLength(2));
     expect(b.table.workerOf('r1')!.assignment, start.id);
@@ -707,17 +721,17 @@ void main() {
   });
 
   for (final dismiss in [false, true]) {
-    testWidgets('failed restoration retries without sending after '
+    testWidgets('a later restriction survives without sending after '
         '${dismiss ? 'dismissal' : 'refusal'}', (tester) async {
       final b = await _reuse(tester, match: true);
-      b.table.cameAlong(assignOf(permissions: .fullAccess));
+      b.table.cameAlong(assignOf(task: 'Check the fix'));
       final s = b.host.session..sendError = 'refused';
       final refusing = b.core.holds['refuse_start'] = Completer<void>();
       b.press('r1');
       await settleStarts(tester);
       expect(b.startCalls.last, startsWith('refuse r1'));
       expect(s.mode, BridgePermissions.fullAccess);
-      s.failures['setPermissions'] = 'temporary failure';
+      s.mode = .supervised;
       refusing.complete();
       await settleStarts(tester);
       expect(s.failures, isEmpty);
@@ -739,7 +753,7 @@ void main() {
     tester,
   ) async {
     final b = await _reuse(tester, match: true);
-    b.table.cameAlong(assignOf(permissions: .fullAccess));
+    b.table.cameAlong(assignOf(task: 'Check the fix'));
     final start = await _cancel(tester, b);
     final s = b.host.session;
     b.agents.dismiss(b.table.starts.single);
@@ -749,43 +763,40 @@ void main() {
     expect(s.mode, BridgePermissions.fullAccess);
     s.turnList = [workTurn(1, .aborted, start.id)];
     await _tick(tester);
-    expect(s.mode, BridgePermissions.supervised);
+    expect(s.mode, BridgePermissions.fullAccess);
     expect(s.calls.where((c) => c.startsWith('send ')), hasLength(1));
   });
 
-  testWidgets('a dismissed start cannot restore over the next assignment', (
-    tester,
-  ) async {
-    final b = await _reuse(tester);
-    final s = b.host.session;
-    final start = await _cancel(tester, b);
-    b.agents.dismiss(b.table.starts.single);
-    await settleStarts(tester);
-    final next = b.press('r1');
-    await settleStarts(tester);
-    final sends = s.calls.where((c) => c.startsWith('send '));
-    expect(sends, hasLength(1));
-    s.turnList = [workTurn(1, .aborted, start.id)];
-    await _tick(tester);
-    expect(sends, hasLength(2));
-    expect(b.table.workerOf('r1')!.assignment, next.id);
-    expect(s.mode, BridgePermissions.supervised);
-    expect(s.chosen!.model, 'opus');
-  });
+  testWidgets(
+    'a dismissed start waits for cancellation before the next assignment',
+    (tester) async {
+      final b = await _reuse(tester);
+      final s = b.host.session;
+      final start = await _cancel(tester, b);
+      b.agents.dismiss(b.table.starts.single);
+      await settleStarts(tester);
+      final next = b.press('r1');
+      await settleStarts(tester);
+      final sends = s.calls.where((c) => c.startsWith('send '));
+      expect(sends, hasLength(1));
+      s.turnList = [workTurn(1, .aborted, start.id)];
+      await _tick(tester);
+      expect(sends, hasLength(2));
+      expect(b.table.workerOf('r1')!.assignment, next.id);
+      expect(s.mode, BridgePermissions.fullAccess);
+      expect(s.sentModels.last!.model, 'opus');
+    },
+  );
 
-  testWidgets('retrying permission restoration preserves later edits', (
+  testWidgets('cancellation preserves later model and access edits', (
     tester,
   ) async {
     final b = await _reuse(tester);
     final start = await _cancel(tester, b);
     final s = b.host.session;
-    expect(s.mode, BridgePermissions.supervised);
+    expect(s.mode, BridgePermissions.fullAccess);
     s.turnList = [workTurn(1, .aborted, start.id)];
-    s.failures['setPermissions'] = 'temporary failure';
-    await _tick(tester);
-    expect(s.failures, isEmpty);
-    expect(s.mode, BridgePermissions.supervised);
-    expect(b.table.starts.single.state, BridgeStartState.canceled);
+    expect(s.sentModels.single!.model, 'opus');
     s.mode = .autoAcceptEdits;
     s.chosen = choiceOf('haiku');
     await _tick(tester);

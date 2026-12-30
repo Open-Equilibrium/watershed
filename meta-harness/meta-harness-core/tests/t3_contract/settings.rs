@@ -401,28 +401,10 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     let home = &dir.path().join("home");
     let settings = home.join("t3/userdata/settings.json");
     let own = json!({"enabled": true, "transport": {"type": "stdio", "command": "mine", "args": [], "env": []}});
-    let (old_claude, old_codex) = (
-        home.join("harness/claude/mcp.json"),
-        home.join("harness/codex/config.toml"),
-    );
-    let old =
-        "# Written by Meta-Harness from its central configuration; edits here are replaced.\n";
     let before = json!({"mcpServers": {"own": own, "taken": own}, "disabledSkills": ["mine"]});
-    for (path, text) in [
-        (&settings, before.to_string().as_str()),
-        (&old_claude, "{}"),
-        (&old_codex, old),
-    ] {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(&settings, before.to_string()).unwrap();
     let (service, host) = start_service(home).await;
-    let started = json_file(&settings);
-    assert_eq!(
-        started["providerInstances"]["claudeAgent"]["config"]["launchArgs"],
-        json!(null)
-    );
-    assert!(!old_claude.exists() && !old_codex.exists());
 
     let command = |env: &[&str]| McpServer::Command {
         command: "docs-mcp".to_owned(),

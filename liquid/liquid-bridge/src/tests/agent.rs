@@ -15,7 +15,9 @@ use crate::api::events::{
 use crate::api::git::BridgeGitProgressKind;
 use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::BridgeProjectSettingsPatch;
-use crate::api::provider_setup::BridgeSignInPhase;
+use crate::api::provider_setup::{
+    BridgeNewProvider, BridgePastedBack, BridgeSignInCode, BridgeSignInPhase,
+};
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgeNewSession, BridgeOutgoing,
     BridgePermissions, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
@@ -392,12 +394,8 @@ fn follows_resume_after_meta_harness_restarts() {
         .servers_with(move |list| servers.send(list).is_ok())
         .expect("the servers follow");
     let (tasks, tasks_seen) = mpsc::channel();
-    session
-        .automations_subscribe()
-        .expect("the scheduled tasks");
-    session
-        .automations_with(move |list| tasks.send(list).is_ok())
-        .expect("the scheduled tasks follow");
+    session.automations_with(1, move |list| tasks.send(list).is_ok());
+    assert_eq!(tasks_seen.recv().expect("the scheduled tasks"), Ok(vec![]));
     let (lineage, lineage_seen) = mpsc::channel();
     session.lineage_subscribe().expect("the lineage");
     session
@@ -409,6 +407,10 @@ fn follows_resume_after_meta_harness_restarts() {
     while servers_seen.try_recv().is_ok() {}
     while tasks_seen.try_recv().is_ok() {}
     while lineage_seen.try_recv().is_ok() {}
+    let (first, first_seen) = mpsc::channel();
+    session.automations_with(2, move |list| first.send(list).is_ok());
+    let lost = first_seen.recv_timeout(Duration::from_secs(10));
+    assert!(lost.expect("the lost connection is told").is_err());
     let (service, _) = host(&fixture);
     receive_until(&receiver, |e| e.kind == BridgeEventKind::FellBehind);
     send(&session, "append second");
@@ -421,7 +423,8 @@ fn follows_resume_after_meta_harness_restarts() {
     servers_seen.recv_timeout(wait).expect("the servers resume");
     tasks_seen
         .recv_timeout(wait)
-        .expect("the scheduled tasks resume");
+        .expect("the scheduled tasks resume")
+        .expect("the scheduled tasks are read again");
     let deadline = Instant::now() + STREAM_DEADLINE;
     assert!(
         std::iter::from_fn(|| next_before(&lineage_seen, deadline)).any(|read| read.is_ok()),
@@ -618,12 +621,9 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
     let session = begin(&project, "append first");
     follow_turns(&session, 1);
     assert!(session.servers_subscribe().expect("servers").is_empty());
-    assert!(
-        session
-            .automations_subscribe()
-            .expect("automations")
-            .is_empty()
-    );
+    let (tasks, listed) = mpsc::channel();
+    session.automations_with(1, move |list| tasks.send(list).is_ok());
+    assert_eq!(listed.recv().expect("the automations"), Ok(vec![]));
     session.usage_limits().expect("usage limits");
     let sources = session.source_limits().expect("no usage providers");
     assert!(sources.is_empty());
@@ -762,6 +762,12 @@ fn follows_end_when_replaced_stopped_or_their_session_or_checkout_drops() {
         .servers_with(holding(Ends(sender.clone())))
         .expect("the servers follow");
     end("replaced servers follow");
+    session.servers_stop();
+    end("stopped servers follow");
+    session.servers_subscribe().expect("the servers reopen");
+    session
+        .servers_with(holding(Ends(sender.clone())))
+        .expect("the servers follow again");
 
     session.lineage_subscribe().expect("the lineage");
     session
@@ -788,25 +794,15 @@ fn follows_end_when_replaced_stopped_or_their_session_or_checkout_drops() {
     session.events_stop();
     end("stopped Chat stream");
 
-    session
-        .automations_subscribe()
-        .expect("the scheduled tasks");
-    session
-        .automations_with(holding(Ends(sender.clone())))
-        .expect("the scheduled tasks follow");
+    session.automations_with(1, holding(Ends(sender.clone())));
     git.watch_with(holding(Ends(sender.clone())))
         .expect("the status watch");
-    session.automations_stop();
+    session.automations_stop(1);
     end("stopped scheduled tasks follow");
     git.watch_stop();
     end("stopped status watch");
 
-    session
-        .automations_subscribe()
-        .expect("the scheduled tasks");
-    session
-        .automations_with(holding(Ends(sender.clone())))
-        .expect("the scheduled tasks follow");
+    session.automations_with(2, holding(Ends(sender.clone())));
     session.lineage_subscribe().expect("the lineage");
     session
         .lineage_with(holding(Ends(sender.clone())))
@@ -872,6 +868,23 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             .get(1)
             .is_some_and(|t| t.prompt == "append edited" && t.status == BridgeTurnStatus::Queued)
     });
+    send(&edited, "append next");
+    let queue = |order: &[i64]| {
+        until(|| {
+            edited
+                .turns()
+                .unwrap()
+                .into_iter()
+                .filter(|turn| turn.status == BridgeTurnStatus::Queued)
+                .map(|turn| turn.number)
+                .eq(order.iter().copied())
+        })
+    };
+    queue(&[2, 3]);
+    edited.move_queued(3, Some(2)).unwrap();
+    queue(&[3, 2]);
+    edited.cancel_queued(2).unwrap();
+    queue(&[3]);
     edited.stop().expect("stopped");
     until(|| edited.turns().expect("the turns")[0].status == BridgeTurnStatus::Aborted);
 
@@ -891,43 +904,99 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             .is_err()
     );
 
+    let unsupported = project.start(BridgeNewSession {
+        permissions: BridgePermissions::Supervised,
+        ..new_session(fresh_thread(), "never start this")
+    });
+    assert!(
+        unsupported
+            .err()
+            .is_some_and(|error| error.contains("new configuration"))
+    );
     let asked = project
         .start(BridgeNewSession {
             base: Some("main".to_owned()),
-            permissions: BridgePermissions::Supervised,
-            ..new_session(fresh_thread(), "ask")
+            ..new_session(fresh_thread(), "append first")
         })
         .expect("session starts");
-    follow(&asked, |s| {
-        !s.snapshot().expect("the snapshot").requests.is_empty()
-    });
-    let request = asked.snapshot().expect("the snapshot").requests.remove(0);
-    let decision = request
-        .approval
-        .expect("an approval")
-        .options
-        .remove(0)
-        .decision;
-    asked.respond(request.id, decision).expect("answered");
-    until(|| asked.turns().expect("the turns")[0].status == BridgeTurnStatus::Completed);
+    follow_turns(&asked, 1);
     asked.set_model(scripted()).expect("model set");
     assert_eq!(
         asked.permissions().expect("the permissions"),
-        Some(BridgePermissions::Supervised)
+        Some(BridgePermissions::FullAccess)
     );
-    for permissions in [
-        BridgePermissions::AutoAcceptEdits,
-        BridgePermissions::Auto,
-        BridgePermissions::FullAccess,
+    let operator_change = |mode| {
+        crate::api::session::run(asked.thread.set_permissions(mode)).unwrap();
+        until(|| {
+            asked.permissions().unwrap() == Some(crate::api::agents::bridge_permissions(mode))
+        });
+    };
+    operator_change(meta_harness_core::Permissions::Supervised);
+    crate::api::session::run(async {
+        let operator =
+            meta_harness_core::remote::Host::connect(&fixture.home(), "operator").await?;
+        let thread = operator
+            .project(&fixture.repo())
+            .await?
+            .open(&asked.id())
+            .await?;
+        thread.send_with("ask", false, Default::default()).await
+    })
+    .unwrap();
+    follow(&asked, |s| !s.snapshot().unwrap().requests.is_empty());
+    let request = asked.snapshot().unwrap().requests.remove(0);
+    assert!(request.approval.is_some());
+    asked.respond(request.id, "accept".into()).unwrap();
+    until(|| asked.turns().unwrap()[1].status == BridgeTurnStatus::Completed);
+    for mode in [
+        meta_harness_core::Permissions::Supervised,
+        meta_harness_core::Permissions::AutoAcceptEdits,
+        meta_harness_core::Permissions::Auto,
     ] {
-        asked.set_permissions(permissions).expect("permissions set");
-        until(|| asked.permissions().expect("the permissions") == Some(permissions));
+        operator_change(mode);
+        let restricted = project.open(asked.id()).unwrap();
+        for steer in [false, true] {
+            assert!(
+                restricted
+                    .send(
+                        "blocked".into(),
+                        steer,
+                        BridgeOutgoing::default(),
+                        false,
+                        false
+                    )
+                    .unwrap_err()
+                    .contains("Full Access")
+            );
+        }
+        assert!(restricted.side_chat(fresh_thread()).is_err());
+        assert!(restricted.fork(1, fresh_thread()).is_err());
+        assert!(
+            restricted
+                .retry_setup(1)
+                .unwrap_err()
+                .contains("Full Access")
+        );
+        assert!(
+            restricted
+                .move_queued(2, None)
+                .unwrap_err()
+                .contains("Full Access")
+        );
+        assert_eq!(restricted.turns().unwrap().len(), 2);
+        assert_eq!(
+            restricted.permissions().unwrap(),
+            Some(crate::api::agents::bridge_permissions(mode))
+        );
     }
+    operator_change(meta_harness_core::Permissions::FullAccess);
     let reopened = project.open(asked.id()).expect("reopened");
     assert_eq!(
         reopened.permissions().expect("the permissions"),
         Some(BridgePermissions::FullAccess)
     );
+    send(&reopened, "append resumed");
+    follow_turns(&reopened, 3);
     stop(service);
 }
 
@@ -1120,6 +1189,77 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
 }
 
 #[test]
+fn a_late_usage_answer_neither_reverses_a_refusal_nor_recreates_a_removed_provider() {
+    let home = Home::new("provider");
+    let (service, host) = start(&home.0);
+    let id = || "pi_second".to_owned();
+    let provider = BridgeNewProvider {
+        instance: id(),
+        driver: "pi".into(),
+        name: Some("Second".into()),
+        home: None,
+        shadow_home: None,
+    };
+    let listed = || {
+        host.provider_statuses()
+            .unwrap()
+            .into_iter()
+            .find(|p| p.instance == id())
+    };
+    host.add_provider(provider.clone()).unwrap();
+    let duplicate = host.add_provider(provider).unwrap_err();
+    assert!(duplicate.contains("already exists"), "{duplicate}");
+    host.add_provider_model(id(), "custom".into()).unwrap();
+    assert!(host.answer_usage_access(id(), false).unwrap());
+    host.set_provider_enabled(id(), false).unwrap();
+    assert!(!host.answer_usage_access(id(), true).unwrap());
+    let disabled = listed().unwrap();
+    assert!(!disabled.enabled && disabled.removable);
+    assert_eq!(disabled.usage_access, Some(false));
+    assert_eq!(disabled.custom_models.unwrap(), ["custom"]);
+
+    host.change_usage_access(id(), true).unwrap();
+    host.remove_provider_model(id(), "custom".into()).unwrap();
+    let changed = listed().unwrap();
+    assert_eq!(changed.usage_access, Some(true));
+    assert!(changed.custom_models.unwrap().is_empty());
+    host.remove_provider(id()).unwrap();
+    let gone = host.answer_usage_access(id(), true).unwrap_err();
+    assert!(gone.contains("no provider"), "{gone}");
+    assert!(listed().is_none());
+    stop(service);
+}
+
+#[test]
+fn editing_a_quota_source_keeps_its_identity_and_removing_it_prevents_a_reset() {
+    use meta_harness_core::LimitSourceKind::Http;
+
+    let home = Home::new("quota");
+    let (service, host) = start(&home.0);
+    let save = |label: &str, url: &str| {
+        host.add_limit_source(Http, Some(label.into()), url.into(), String::new())
+    };
+    assert!(save("Local", "file:///quota").unwrap_err().contains("http"));
+    assert!(host.limit_sources().unwrap().is_empty());
+    let local = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/quota", local.local_addr().unwrap());
+    save("First", &url).unwrap();
+    let id = host.limit_sources().unwrap().remove(0).id;
+    save("Research", &url).unwrap();
+    let sources = host.limit_sources().unwrap();
+    assert_eq!(sources.len(), 1);
+    let source = &sources[0];
+    assert_eq!(source.id, id);
+    assert_eq!(source.label.as_deref(), Some("Research"));
+    assert_eq!(&*source.url, url);
+    host.remove_limit_source(id.clone()).unwrap();
+    assert!(host.limit_sources().unwrap().is_empty());
+    let reset = host.use_reset_credit("missing".into(), None, Some(id));
+    assert!(reset.is_err());
+    stop(service);
+}
+
+#[test]
 fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
@@ -1142,7 +1282,24 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     let sign_in = follow("scripted").expect("a setup").sign_in;
     let sign_in = sign_in.expect("a way to sign in");
     assert!(sign_in.phase == BridgeSignInPhase::Idle && sign_in.step.is_none());
-    host.provider_setup_stop("scripted".to_owned());
+    let instance = || "scripted".to_owned();
+    let code = BridgeSignInCode {
+        flow: "other".into(),
+        step: "prompt".into(),
+        asked: BridgePastedBack::Code,
+        pasted: String::new(),
+    };
+    for result in [
+        host.accept_sign_in(instance(), code.flow.clone(), code.step.clone()),
+        host.cancel_sign_in(instance(), code.flow.clone()),
+        host.finish_sign_in(instance(), code),
+    ] {
+        assert_eq!(
+            result.unwrap_err(),
+            "Sign-in is in progress in another client."
+        );
+    }
+    host.provider_setup_stop(instance());
     const GONE: &str = "This provider instance is no longer available.";
     assert_eq!(follow("gone").err().as_deref(), Some(GONE));
     assert!(host.install_provider("gone".to_owned()).is_err());
@@ -1365,12 +1522,9 @@ fn a_session_lists_its_servers_automations_lineage_and_usage_through_the_bridge(
             .expect("the local servers")
             .is_empty()
     );
-    assert!(
-        thread
-            .automations_subscribe()
-            .expect("the automations")
-            .is_empty()
-    );
+    let (tasks, listed) = mpsc::channel();
+    thread.automations_with(1, move |list| tasks.send(list).is_ok());
+    assert_eq!(listed.recv().expect("the automations"), Ok(vec![]));
     thread.lineage_subscribe().expect("the lineage");
     thread.usage_limits().expect("the usage limits");
     assert!(

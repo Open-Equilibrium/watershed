@@ -189,10 +189,6 @@ Finder get modelChip => find.descendant(
   ),
 );
 
-Finder get chatPermissions => find.byWidgetPredicate(
-  (widget) => widget is PermissionsMenu && widget.group == null,
-);
-
 bool focusedOn(Finder finder) {
   final focus = FocusManager.instance.primaryFocus?.context;
   if (focus == null) return false;
@@ -291,7 +287,7 @@ void main() {
 
   group('the model picker', () {
     testWidgets('lists Codex’s levels in the Effort column, all eight, with '
-        'its speed and the permissions in the footer', (tester) async {
+        'its speed in the footer', (tester) async {
       await show(tester, size: smallestWindow);
       await openPicker(tester);
       for (final id in _levels) {
@@ -419,25 +415,12 @@ void main() {
       expectNothingClipped(tester);
     });
 
-    testWidgets('keeps the permissions at the footer’s right edge, for mouse '
-        'and keyboard', (tester) async {
+    testWidgets('the model picker offers no permission selector', (
+      tester,
+    ) async {
       await show(tester, size: smallestWindow);
       await openPicker(tester);
-      final permissions = inPicker(find.byKey(const Key('permissions')));
-      final bounds = tester.getRect(panel);
-      expect(tester.getRect(permissions).right, greaterThan(bounds.right - 24));
-      expect(tester.getRect(permissions).right, lessThan(bounds.right));
-
-      await tap(tester, permissions);
-      await tap(tester, find.text('Supervised'));
-      expect(state.thread.permissions.value, BridgePermissions.supervised);
-      expectOne(panel);
-
-      await tabTo(tester, permissions);
-      await press(tester, .enter);
-      await press(tester, .arrowDown);
-      await press(tester, .enter);
-      expect(state.thread.permissions.value, BridgePermissions.autoAcceptEdits);
+      expectNone(inPicker(find.byKey(const Key('permissions'))));
       expectOne(panel);
     });
 
@@ -509,52 +492,36 @@ void main() {
   });
 
   group('the composer row', () {
-    testWidgets('leads with Attach and ends with the model, the permissions '
-        'and Send, as T3’s does', (tester) async {
+    testWidgets('leads with Attach and ends with the model and Send', (
+      tester,
+    ) async {
       await show(tester, turns: [turnOf(1)]);
-      await state.thread.setPermissions(.supervised);
       await tester.pumpAndSettle();
       final attach = tester.getRect(ChatBench.attach);
       final model = tester.getRect(modelChip);
-      final permissions = tester.getRect(chatPermissions);
       final send = tester.getRect(find.byType(SendButton));
       final card = tester.getRect(find.byType(InputCard));
       expect(attach.left - card.left, lessThan(24));
-      expect(permissions.left - model.right, 2);
-      expect(send.left - permissions.right, 8);
+      expect(send.left - model.right, 8);
       expect(card.right - send.right, lessThan(16));
       expect(model.left - attach.right, greaterThan(100));
     });
 
-    testWidgets('names the permissions under a new thread and in a thread only '
-        'when they differ from the default', (tester) async {
-      await show(tester, size: smallestWindow);
-      final strip = find.descendant(
-        of: find.byType(StartStrip),
-        matching: find.byType(PermissionsMenu),
-      );
-      final chip = find.descendant(
-        of: find.byType(ComposerChips),
-        matching: find.byType(PermissionsMenu),
-      );
-      expectOne(find.descendant(of: strip, matching: find.text('Full access')));
-      await tap(tester, strip);
-      await tap(tester, find.text('Supervised'));
-      expectOne(find.descendant(of: strip, matching: find.text('Supervised')));
-      expectNone(chip);
-
-      await show(tester, turns: [turnOf(1)]);
-      expectNone(chip);
-      expectNone(strip);
-      await state.thread.setPermissions(.supervised);
-      await tester.pumpAndSettle();
-      expectOne(chip);
+    testWidgets('neither new nor existing threads offer mode selection', (
+      tester,
+    ) async {
+      for (final turns in [
+        null,
+        [turnOf(1)],
+      ]) {
+        await show(tester, turns: turns, size: smallestWindow);
+        expectNone(find.byKey(const Key('permissions')));
+        expectNone(find.text('Full access'));
+      }
     });
 
-    testWidgets('keeps its picker inside the smallest window beside the '
-        'permissions', (tester) async {
+    testWidgets('keeps its picker inside the smallest window', (tester) async {
       await show(tester, turns: [turnOf(1)], size: smallestWindow);
-      await state.thread.setPermissions(.autoAcceptEdits);
       await tester.pumpAndSettle();
       await openPicker(tester);
       expectNothingClipped(tester);

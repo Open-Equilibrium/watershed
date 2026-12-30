@@ -137,9 +137,10 @@ extension SideChatActions on ThreadSession {
     sides.openSideChat(key, side.thread);
     var forked = false;
     try {
+      if (!await _canContinue(session)) throw 'This thread needs Full Access.';
       await session.sideChat(side.thread);
       forked = true;
-      if (message != null) await _askAside(session, side.thread, message);
+      if (message != null) await _askAside(side.thread, message);
       await main.loadThreadsOf(address);
     } on Object catch (error) {
       sides.dropSideChat(key, side.thread);
@@ -166,18 +167,12 @@ extension SideChatActions on ThreadSession {
     return true;
   }
 
-  Future<void> _askAside(
-    SessionBackend from,
-    String side,
-    SideMessage message,
-  ) async {
+  Future<void> _askAside(String side, SideMessage message) async {
     if (_modelChange case final change?) await change;
-    final held = await from.permissions();
-    final allowed = held == null ? null : _permissionsOver(held);
     final opened = await host!.open(root!, side);
     try {
-      if (allowed != null && await opened.permissions() != allowed) {
-        await opened.setPermissions(allowed);
+      if (await opened.permissions() != .fullAccess) {
+        throw 'This side chat needs Full Access.';
       }
       await opened.send(
         message.text,
@@ -189,13 +184,5 @@ extension SideChatActions on ThreadSession {
     } finally {
       opened.close();
     }
-  }
-
-  BridgePermissions _permissionsOver(BridgePermissions held) {
-    final shown = permissions.value;
-    return shown.index > held.index &&
-            _state._permissionPicks[key]?[_state] != shown
-        ? held
-        : shown;
   }
 }

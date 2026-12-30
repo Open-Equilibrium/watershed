@@ -11,10 +11,10 @@ use crate::database::Database;
 use crate::store::{Store, count, now_ms, sql};
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS package_version (
+CREATE TABLE package_version (
     manager TEXT NOT NULL, name TEXT NOT NULL, latest TEXT, released_ms INTEGER,
     checked_ms INTEGER NOT NULL, error TEXT, PRIMARY KEY (manager, name));
-CREATE TABLE IF NOT EXISTS version_check_off (only INTEGER PRIMARY KEY CHECK (only = 0));
+CREATE TABLE version_check_off (only INTEGER PRIMARY KEY CHECK (only = 0));
 ";
 
 const HOUR_MS: u64 = 60 * 60 * 1000;

@@ -39,12 +39,28 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   final _versionChecks = <String?, _VersionCheck>{};
   int _versionChanges = 0;
 
+  late final bool _showIsolation;
   late final Timer _recheck;
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    _showIsolation = !widget.hosts.value.isolationShown;
+    if (_showIsolation) {
+      afterBuild(() async {
+        if (!mounted) return;
+        try {
+          await widget.hosts.noteIsolation();
+        } on Object catch (error) {
+          if (mounted) {
+            widget.saveOutcome(
+              'Could not save host setup: ${messageOf(error)}',
+            );
+          }
+        }
+      });
+    }
     _recheck = Timer.periodic(const Duration(seconds: 10), (_) => _checkAll());
     _lifecycle = AppLifecycleListener(onResume: _checkAll);
     _checkAll();
@@ -524,6 +540,28 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
                 ),
               ],
             ),
+            if (_showIsolation)
+              Column(
+                crossAxisAlignment: .start,
+                spacing: WsMetrics.space1,
+                children: [
+                  Text(
+                    'Isolate the agent host before use',
+                    style: TextStyle(
+                      color: context.ws.warning,
+                      fontWeight: WsMetrics.fwSemibold,
+                    ),
+                  ),
+                  Text(
+                    'T3 Code runs agents with Full Access inside the environment you configure. Agents can run commands and change files without asking. As the host operator, you’re responsible for isolating the environment and limiting which files and networks it can reach.',
+                    style: DangerDialog.text(context),
+                  ),
+                  Text(
+                    'Managed policies still apply. Liquid enforces Workspace rights separately.',
+                    style: DangerDialog.text(context),
+                  ),
+                ],
+              ),
             Text(
               'Each agent host follows one Workspace’s Capabilities: its instructions, skills and MCP servers. The host keeps this choice, so every device sees the same.',
               style: DangerDialog.text(context),

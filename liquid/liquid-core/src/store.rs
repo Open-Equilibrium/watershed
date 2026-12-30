@@ -57,6 +57,7 @@ impl Write {
 pub const MAX_KEPT_ROWS: usize = 100_000;
 pub const MAX_ARMED: usize = 10_000;
 const MAX_HOST_LINKS: usize = 1_000;
+pub(crate) const MAX_KEPT_ROUTINES: usize = 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeptKind {
@@ -70,6 +71,8 @@ pub enum KeptKind {
     Known,
     Value,
     Typing,
+    Routine,
+    Refused,
 }
 
 impl KeptKind {
@@ -85,6 +88,8 @@ impl KeptKind {
             Self::Known => "known",
             Self::Value => "value",
             Self::Typing => "typing",
+            Self::Routine => "routine",
+            Self::Refused => "refused",
         }
     }
 
@@ -129,6 +134,16 @@ impl KeptKind {
                 kinds: &[Self::Typing],
                 most: 1,
                 of: "text in typing",
+            },
+            Self::Routine => Room {
+                kinds: &[Self::Routine],
+                most: MAX_KEPT_ROUTINES,
+                of: "routine requests",
+            },
+            Self::Refused => Room {
+                kinds: &[Self::Refused],
+                most: MAX_KEPT_ROWS,
+                of: "declined routine requests",
             },
         }
     }
