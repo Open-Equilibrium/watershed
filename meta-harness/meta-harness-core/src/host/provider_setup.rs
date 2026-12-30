@@ -157,15 +157,77 @@ impl Host {
         instance: &str,
         client: &SetupClient,
     ) -> Result<Watch<ProviderSetup>, String> {
-        follow(&self.client, &self.sign_ins, instance, client).await
+        let mut tries = 1;
+        let (installs, auths) = loop {
+            let halves = tokio::join!(
+                opened(&self.client, INSTALL, instance),
+                opened(&self.client, AUTH, instance),
+            );
+            if tries == REBUILD_TRIES || !(rebuilding(&halves.0) || rebuilding(&halves.1)) {
+                break halves;
+            }
+            tries += 1;
+            tokio::time::sleep(REBUILD_PAUSE).await;
+        };
+        let (installs, auths) = match (installs, auths) {
+            (Err(Failure::Refused(..)), Err(failure))
+            | (Err(failure @ Failure::ConnectionLost), _)
+            | (_, Err(failure @ Failure::ConnectionLost)) => return Err(why(failure)),
+            halves => halves,
+        };
+        let (t3, instance, client) = (self.client.clone(), instance.to_owned(), client.clone());
+        let owners = self.sign_ins.owners.clone();
+        let asked = instance.clone();
+        let shown = move |state: &Value| {
+            let sign_in = sign_in_of(state);
+            if sign_in.phase.active() && lock(&owners).get(&asked) != Some(&client) {
+                return ProviderSignIn {
+                    flow: None,
+                    step: None,
+                    message: Some(ELSEWHERE.to_owned()),
+                    ..sign_in
+                };
+            }
+            sign_in
+        };
+        let mut setup = ProviderSetup::default();
+        let installs = installs.map(|(state, stream)| {
+            setup.install = Some(install_of(&state));
+            stream
+        });
+        let auths = auths.map(|(state, stream)| {
+            setup.sign_in = Some(shown(&state));
+            stream
+        });
+        let (sender, latest) = tokio::sync::watch::channel(setup);
+        let task = tokio::spawn(async move {
+            let install = |state: &Value| {
+                sender.send_modify(|setup| setup.install = Some(install_of(state)));
+            };
+            let sign_in = |state: &Value| {
+                sender.send_modify(|setup| setup.sign_in = Some(shown(state)));
+            };
+            tokio::select! {
+                () = keep(&t3, INSTALL, &instance, installs, install) => {}
+                () = keep(&t3, AUTH, &instance, auths, sign_in) => {}
+            }
+        });
+        Ok(Watch::of(latest, task))
     }
 
     pub async fn install_provider(&self, instance: &str) -> Result<(), String> {
-        install(&self.client, instance).await
+        self.client
+            .tell("provider.install.start", json!({"instanceId": instance}))
+            .await
     }
 
     pub async fn cancel_install(&self, instance: &str, operation: &str) -> Result<(), String> {
-        cancel_install(&self.client, instance, operation).await
+        self.client
+            .tell(
+                "provider.install.cancel",
+                json!({"instanceId": instance, "operationId": operation}),
+            )
+            .await
     }
 
     pub async fn start_sign_in(
@@ -174,7 +236,28 @@ impl Host {
         method: Option<&str>,
         client: &SetupClient,
     ) -> Result<(), String> {
-        start(&self.client, &self.sign_ins, instance, method, client).await
+        let _start = self.sign_ins.starting.lock().await;
+        let (state, _) = opened(&self.client, AUTH, instance).await.map_err(why)?;
+        let current = sign_in_of(&state);
+        if current.phase.active() {
+            self.sign_ins.check(instance, client)?;
+        }
+        let mut wanted = json!({
+            "instanceId": instance,
+            "callbackMode": if client.same_machine { "server" } else { "client" },
+        });
+        if let Some(method) = method {
+            if !current.methods.iter().any(|known| known.id == method) {
+                return Err(
+                    "This way to sign in asks for a password or key. Sign in on the agent host \
+                     with the provider's own command."
+                        .to_owned(),
+                );
+            }
+            wanted["methodId"] = json!(method);
+        }
+        self.sign_ins.claim(instance, client);
+        self.client.tell("provider.auth.start", wanted).await
     }
 
     pub async fn accept_sign_in(
@@ -184,7 +267,14 @@ impl Host {
         step: &str,
         client: &SetupClient,
     ) -> Result<(), String> {
-        accept(&self.client, &self.sign_ins, instance, flow, step, client).await
+        self.sign_ins.check(instance, client)?;
+        self.client
+            .tell(
+                "provider.auth.respond",
+                json!({"instanceId": instance, "flowId": flow, "interactionId": step,
+                    "response": {"type": "browser", "action": "accept"}}),
+            )
+            .await
     }
 
     pub async fn finish_sign_in(
@@ -193,7 +283,43 @@ impl Host {
         code: &SignInCode,
         client: &SetupClient,
     ) -> Result<(), String> {
-        finish(&self.client, &self.sign_ins, instance, code, client).await
+        self.sign_ins.check(instance, client)?;
+        let flow = &code.flow;
+        let pasted = pasted_back(&code.pasted)?;
+        let (state, _) = opened(&self.client, AUTH, instance).await.map_err(why)?;
+        let current = sign_in_of(&state);
+        let Some(SignInStep::Browser {
+            id,
+            paste: Some(asked),
+            ..
+        }) = current.step
+        else {
+            return Err("This sign-in waits for nothing pasted.".to_owned());
+        };
+        if current.flow.as_ref() != Some(flow) {
+            return Err("This sign-in has ended. Start it again.".to_owned());
+        }
+        if (&id, asked) != (&code.step, code.asked) {
+            return Err(
+                "This sign-in now asks for something else. Look at its page again.".to_owned(),
+            );
+        }
+        let interaction = &state["interaction"];
+        let (call, payload) = if interaction["type"] == "credentials" {
+            let response = json!({"type": "credentials", "values": {CODE_FIELD: pasted}});
+            (
+                "provider.auth.respond",
+                json!({"instanceId": instance, "flowId": flow, "interactionId": interaction["id"],
+                    "response": response}),
+            )
+        } else {
+            (
+                "provider.auth.complete",
+                json!({"instanceId": instance, "flowId": flow, "callbackUrl": pasted}),
+            )
+        };
+        let sent = self.client.tell(call, payload).await;
+        sent.map_err(|error| unsaid(error, pasted))
     }
 
     pub async fn cancel_sign_in(
@@ -202,123 +328,25 @@ impl Host {
         flow: &str,
         client: &SetupClient,
     ) -> Result<(), String> {
-        cancel(&self.client, &self.sign_ins, instance, flow, client).await
+        self.sign_ins.check(instance, client)?;
+        self.client
+            .tell(
+                "provider.auth.cancel",
+                json!({"instanceId": instance, "flowId": flow}),
+            )
+            .await
     }
 
     pub async fn sign_out(&self, instance: &str, client: &SetupClient) -> Result<(), String> {
-        sign_out(&self.client, &self.sign_ins, instance, client).await
-    }
-}
-
-pub(crate) async fn install(client: &Client, instance: &str) -> Result<(), String> {
-    client
-        .tell("provider.install.start", json!({"instanceId": instance}))
-        .await
-}
-
-pub(crate) async fn cancel_install(
-    client: &Client,
-    instance: &str,
-    operation: &str,
-) -> Result<(), String> {
-    client
-        .tell(
-            "provider.install.cancel",
-            json!({"instanceId": instance, "operationId": operation}),
-        )
-        .await
-}
-
-pub(crate) async fn start(
-    t3: &Client,
-    signs: &SignIns,
-    instance: &str,
-    method: Option<&str>,
-    client: &SetupClient,
-) -> Result<(), String> {
-    let _start = signs.starting.lock().await;
-    let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
-    let current = sign_in_of(&state);
-    if current.phase.active() {
-        signs.check(instance, client)?;
-    }
-    let mut wanted = json!({
-        "instanceId": instance,
-        "callbackMode": if client.same_machine { "server" } else { "client" },
-    });
-    if let Some(method) = method {
-        if !current.methods.iter().any(|known| known.id == method) {
-            return Err(
-                "This way to sign in asks for a password or key. Sign in on the agent host \
-                        with the provider's own command."
-                    .to_owned(),
-            );
+        let _start = self.sign_ins.starting.lock().await;
+        let (state, _) = opened(&self.client, AUTH, instance).await.map_err(why)?;
+        if sign_in_of(&state).phase.active() {
+            self.sign_ins.check(instance, client)?;
         }
-        wanted["methodId"] = json!(method);
+        self.client
+            .tell("provider.auth.logout", json!({"instanceId": instance}))
+            .await
     }
-    signs.claim(instance, client);
-    t3.tell("provider.auth.start", wanted).await
-}
-
-pub(crate) async fn accept(
-    t3: &Client,
-    signs: &SignIns,
-    instance: &str,
-    flow: &str,
-    step: &str,
-    client: &SetupClient,
-) -> Result<(), String> {
-    signs.check(instance, client)?;
-    t3.tell(
-        "provider.auth.respond",
-        json!({"instanceId": instance, "flowId": flow, "interactionId": step,
-            "response": {"type": "browser", "action": "accept"}}),
-    )
-    .await
-}
-
-pub(crate) async fn finish(
-    t3: &Client,
-    signs: &SignIns,
-    instance: &str,
-    code: &SignInCode,
-    client: &SetupClient,
-) -> Result<(), String> {
-    signs.check(instance, client)?;
-    let flow = &code.flow;
-    let pasted = pasted_back(&code.pasted)?;
-    let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
-    let current = sign_in_of(&state);
-    let Some(SignInStep::Browser {
-        id,
-        paste: Some(asked),
-        ..
-    }) = current.step
-    else {
-        return Err("This sign-in waits for nothing pasted.".to_owned());
-    };
-    if current.flow.as_ref() != Some(flow) {
-        return Err("This sign-in has ended. Start it again.".to_owned());
-    }
-    if (&id, asked) != (&code.step, code.asked) {
-        return Err("This sign-in now asks for something else. Look at its page again.".to_owned());
-    }
-    let interaction = &state["interaction"];
-    let (call, payload) = if interaction["type"] == "credentials" {
-        let response = json!({"type": "credentials", "values": {CODE_FIELD: pasted}});
-        (
-            "provider.auth.respond",
-            json!({"instanceId": instance, "flowId": flow, "interactionId": interaction["id"],
-                "response": response}),
-        )
-    } else {
-        (
-            "provider.auth.complete",
-            json!({"instanceId": instance, "flowId": flow, "callbackUrl": pasted}),
-        )
-    };
-    let sent = t3.tell(call, payload).await;
-    sent.map_err(|error| unsaid(error, pasted))
 }
 
 pub(crate) fn pasted_back(pasted: &Secret) -> Result<&str, String> {
@@ -379,36 +407,6 @@ fn percent_decoded(text: &str) -> String {
         }
     }
     String::from_utf8_lossy(&decoded).into_owned()
-}
-
-pub(crate) async fn cancel(
-    t3: &Client,
-    signs: &SignIns,
-    instance: &str,
-    flow: &str,
-    client: &SetupClient,
-) -> Result<(), String> {
-    signs.check(instance, client)?;
-    t3.tell(
-        "provider.auth.cancel",
-        json!({"instanceId": instance, "flowId": flow}),
-    )
-    .await
-}
-
-pub(crate) async fn sign_out(
-    t3: &Client,
-    signs: &SignIns,
-    instance: &str,
-    client: &SetupClient,
-) -> Result<(), String> {
-    let _start = signs.starting.lock().await;
-    let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
-    if sign_in_of(&state).phase.active() {
-        signs.check(instance, client)?;
-    }
-    t3.tell("provider.auth.logout", json!({"instanceId": instance}))
-        .await
 }
 
 pub(crate) async fn replace(
@@ -561,67 +559,6 @@ async fn keep(
 
 fn rebuilding<T>(half: &Result<T, Failure>) -> bool {
     matches!(half, Err(Failure::Refused(why, _)) if why == REBUILT)
-}
-
-pub(crate) async fn follow(
-    t3: &Client,
-    signs: &SignIns,
-    instance: &str,
-    client: &SetupClient,
-) -> Result<Watch<ProviderSetup>, String> {
-    let mut tries = 1;
-    let (installs, auths) = loop {
-        let halves = tokio::join!(opened(t3, INSTALL, instance), opened(t3, AUTH, instance),);
-        if tries == REBUILD_TRIES || !(rebuilding(&halves.0) || rebuilding(&halves.1)) {
-            break halves;
-        }
-        tries += 1;
-        tokio::time::sleep(REBUILD_PAUSE).await;
-    };
-    let (installs, auths) = match (installs, auths) {
-        (Err(Failure::Refused(..)), Err(failure))
-        | (Err(failure @ Failure::ConnectionLost), _)
-        | (_, Err(failure @ Failure::ConnectionLost)) => return Err(why(failure)),
-        halves => halves,
-    };
-    let (t3, instance, client) = (t3.clone(), instance.to_owned(), client.clone());
-    let owners = signs.owners.clone();
-    let asked = instance.clone();
-    let shown = move |state: &Value| {
-        let sign_in = sign_in_of(state);
-        if sign_in.phase.active() && lock(&owners).get(&asked) != Some(&client) {
-            return ProviderSignIn {
-                flow: None,
-                step: None,
-                message: Some(ELSEWHERE.to_owned()),
-                ..sign_in
-            };
-        }
-        sign_in
-    };
-    let mut setup = ProviderSetup::default();
-    let installs = installs.map(|(state, stream)| {
-        setup.install = Some(install_of(&state));
-        stream
-    });
-    let auths = auths.map(|(state, stream)| {
-        setup.sign_in = Some(shown(&state));
-        stream
-    });
-    let (sender, latest) = tokio::sync::watch::channel(setup);
-    let task = tokio::spawn(async move {
-        let install = |state: &Value| {
-            sender.send_modify(|setup| setup.install = Some(install_of(state)));
-        };
-        let sign_in = |state: &Value| {
-            sender.send_modify(|setup| setup.sign_in = Some(shown(state)));
-        };
-        tokio::select! {
-            () = keep(&t3, INSTALL, &instance, installs, install) => {}
-            () = keep(&t3, AUTH, &instance, auths, sign_in) => {}
-        }
-    });
-    Ok(Watch::of(latest, task))
 }
 
 fn install_of(state: &Value) -> ProviderInstall {

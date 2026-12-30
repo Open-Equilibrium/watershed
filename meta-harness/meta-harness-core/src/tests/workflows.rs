@@ -1,9 +1,6 @@
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, chunk, ok};
-use crate::host::workflows::{
-    answer, cancel, definitions, delete_definition, inbox, resume, run, save_definition,
-};
 
 fn run_of(status: &str) -> Value {
     json!({"runId": "run-1", "workflow": "triage", "title": "Triage", "status": status,
@@ -35,13 +32,13 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
         _ => vec![ok(id, Value::Null)],
     })
     .await;
-    let client = fake.client().await;
-    let listed = inbox(&client).await.unwrap();
+    let host = fake.host().await;
+    let listed = host.workflow_runs().await.unwrap();
     assert_eq!(listed.runs[0].status, "waiting");
     let asked = &listed.questions[0];
     assert_eq!((asked.title.as_str(), asked.choices.len()), ("Ship it?", 2));
     assert!(asked.choices[1].require_reason);
-    let shown = run(&client, "run-1").await.unwrap();
+    let shown = host.workflow_run("run-1").await.unwrap();
     assert_eq!(
         shown.resumes_at.as_deref(),
         Some("2026-12-06T10:00:00.000Z")
@@ -50,11 +47,11 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
         (shown.steps[0].attempts, shown.steps[0].ahead),
         (2, Some(2))
     );
-    answer(&client, "run-1", "approve", "no", Some(" Not ready "))
+    host.answer_workflow("run-1", "approve", "no", Some(" Not ready "))
         .await
         .unwrap();
-    resume(&client, "run-1").await.unwrap();
-    cancel(&client, "run-1").await.unwrap();
+    host.resume_workflow("run-1").await.unwrap();
+    host.cancel_workflow("run-1").await.unwrap();
     assert_eq!(
         fake.payloads("workflows.answer"),
         [json!({"runId": "run-1", "name": "approve", "choice": "no", "reason": "Not ready"})]
@@ -64,7 +61,7 @@ async fn runs_and_questions_are_read_and_answered_on_t3() {
         [json!({"runId": "run-1"})]
     );
     let empty = Fake::start(|_, _, id| vec![ok(id, Value::Null)]).await;
-    assert!(inbox(&empty.client().await).await.is_err());
+    assert!(empty.host().await.workflow_runs().await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -82,14 +79,17 @@ async fn definitions_are_read_saved_and_deleted_with_t3s_problems() {
         )],
     })
     .await;
-    let client = fake.client().await;
-    let read = definitions(&client).await.unwrap();
+    let host = fake.host().await;
+    let read = host.workflow_definitions().await.unwrap();
     assert_eq!(read.files[0].workflows, ["release@1"]);
     assert_eq!(read.files[0].problems[0].line, Some(3));
-    let saved = save_definition(&client, "release.ts", "2").await.unwrap();
+    let saved = host
+        .save_workflow_definition("release.ts", "2")
+        .await
+        .unwrap();
     assert!(saved.changed);
     assert_eq!(saved.problems[0].message, "Broken");
-    delete_definition(&client, "release.ts").await.unwrap();
+    host.delete_workflow_definition("release.ts").await.unwrap();
     assert_eq!(
         fake.payloads("workflows.saveDefinition"),
         [json!({"name": "release.ts", "source": "2"})]

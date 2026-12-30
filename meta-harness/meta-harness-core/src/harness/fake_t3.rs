@@ -215,6 +215,11 @@ impl Fake {
         client
     }
 
+    #[cfg(test)]
+    pub(crate) async fn host(&self) -> crate::host::Host {
+        crate::host::Host::scripted(self.client().await, crate::t3::Verified::absent())
+    }
+
     pub fn push(&self, tag: &str, values: Vec<Value>) {
         let _ = self.out.send(Out::Chunk(tag.to_owned(), values));
     }

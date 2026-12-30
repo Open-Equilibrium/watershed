@@ -91,11 +91,29 @@ pub struct WorkflowDefinitions {
 
 impl Host {
     pub async fn workflow_runs(&self) -> Result<WorkflowInbox, String> {
-        inbox(&self.client).await
+        let snapshot = self
+            .client
+            .first("workflows.subscribe")
+            .await?
+            .ok_or("T3 sent no workflows.")?;
+        Ok(WorkflowInbox {
+            runs: each(&snapshot["runs"]).map(run_of).collect(),
+            questions: questions_of(&snapshot["questions"]),
+        })
     }
 
     pub async fn workflow_run(&self, run_id: &str) -> Result<WorkflowRunDetail, String> {
-        run(&self.client, run_id).await
+        let detail = self
+            .client
+            .call("workflows.get", json!({"runId": run_id}))
+            .await?;
+        Ok(WorkflowRunDetail {
+            run: run_of(&detail["run"]),
+            steps: each(&detail["steps"]).map(step_of).collect(),
+            questions: questions_of(&detail["questions"]),
+            resumes_at: optional(&detail["run"]["resumesAt"]),
+            retired: detail["run"]["retired"] == true,
+        })
     }
 
     pub async fn answer_workflow(
@@ -105,19 +123,46 @@ impl Host {
         choice: &str,
         reason: Option<&str>,
     ) -> Result<(), String> {
-        answer(&self.client, run_id, name, choice, reason).await
+        let mut payload = json!({"runId": run_id, "name": name, "choice": choice});
+        if let Some(reason) = reason.map(str::trim).filter(|r| !r.is_empty()) {
+            payload["reason"] = json!(reason);
+        }
+        self.client.tell("workflows.answer", payload).await
     }
 
     pub async fn resume_workflow(&self, run_id: &str) -> Result<(), String> {
-        resume(&self.client, run_id).await
+        self.client
+            .tell("workflows.resume", json!({"runId": run_id}))
+            .await
     }
 
     pub async fn cancel_workflow(&self, run_id: &str) -> Result<(), String> {
-        cancel(&self.client, run_id).await
+        self.client
+            .tell("workflows.cancel", json!({"runId": run_id}))
+            .await
     }
 
     pub async fn workflow_definitions(&self) -> Result<WorkflowDefinitions, String> {
-        definitions(&self.client).await
+        let read = self
+            .client
+            .call("workflows.getDefinition", json!({}))
+            .await?;
+        Ok(WorkflowDefinitions {
+            directory: text(&read["directory"]),
+            single: read["single"] == true,
+            files: each(&read["files"])
+                .map(|file| WorkflowFile {
+                    name: text(&file["name"]),
+                    source: text(&file["source"]),
+                    workflows: each(&file["workflows"])
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect(),
+                    problems: problems_of(&file["problems"]),
+                })
+                .collect(),
+            problems: problems_of(&read["problems"]),
+        })
     }
 
     pub async fn save_workflow_definition(
@@ -125,11 +170,22 @@ impl Host {
         name: &str,
         source: &str,
     ) -> Result<WorkflowWrite, String> {
-        save_definition(&self.client, name, source).await
+        let saved = self
+            .client
+            .call(
+                "workflows.saveDefinition",
+                json!({"name": name, "source": source}),
+            )
+            .await?;
+        Ok(write_of(&saved))
     }
 
     pub async fn delete_workflow_definition(&self, name: &str) -> Result<WorkflowWrite, String> {
-        delete_definition(&self.client, name).await
+        let deleted = self
+            .client
+            .call("workflows.deleteDefinition", json!({"name": name}))
+            .await?;
+        Ok(write_of(&deleted))
     }
 }
 
@@ -193,31 +249,6 @@ fn problems_of(value: &Value) -> Vec<WorkflowProblem> {
         .collect()
 }
 
-pub(crate) async fn inbox(client: &Client) -> Result<WorkflowInbox, String> {
-    let snapshot = client
-        .first("workflows.subscribe")
-        .await?
-        .ok_or("T3 sent no workflows.")?;
-    Ok(WorkflowInbox {
-        runs: each(&snapshot["runs"]).map(run_of).collect(),
-        questions: questions_of(&snapshot["questions"]),
-    })
-}
-
-pub(crate) async fn answer(
-    client: &Client,
-    run_id: &str,
-    name: &str,
-    choice: &str,
-    reason: Option<&str>,
-) -> Result<(), String> {
-    let mut payload = json!({"runId": run_id, "name": name, "choice": choice});
-    if let Some(reason) = reason.map(str::trim).filter(|r| !r.is_empty()) {
-        payload["reason"] = json!(reason);
-    }
-    client.tell("workflows.answer", payload).await
-}
-
 pub(crate) async fn threads(
     client: &Client,
     run_id: &str,
@@ -239,78 +270,9 @@ pub(crate) async fn threads(
     Ok(threads)
 }
 
-pub(crate) async fn resume(client: &Client, run_id: &str) -> Result<(), String> {
-    client
-        .tell("workflows.resume", json!({"runId": run_id}))
-        .await
-}
-
-pub(crate) async fn cancel(client: &Client, run_id: &str) -> Result<(), String> {
-    client
-        .tell("workflows.cancel", json!({"runId": run_id}))
-        .await
-}
-
-pub(crate) async fn definitions(client: &Client) -> Result<WorkflowDefinitions, String> {
-    let read = client.call("workflows.getDefinition", json!({})).await?;
-    Ok(WorkflowDefinitions {
-        directory: text(&read["directory"]),
-        single: read["single"] == true,
-        files: each(&read["files"])
-            .map(|file| WorkflowFile {
-                name: text(&file["name"]),
-                source: text(&file["source"]),
-                workflows: each(&file["workflows"])
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect(),
-                problems: problems_of(&file["problems"]),
-            })
-            .collect(),
-        problems: problems_of(&read["problems"]),
-    })
-}
-
 fn write_of(value: &Value) -> WorkflowWrite {
     WorkflowWrite {
         changed: value["changed"] == true,
         problems: problems_of(&value["problems"]),
     }
-}
-
-pub(crate) async fn save_definition(
-    client: &Client,
-    name: &str,
-    source: &str,
-) -> Result<WorkflowWrite, String> {
-    let saved = client
-        .call(
-            "workflows.saveDefinition",
-            json!({"name": name, "source": source}),
-        )
-        .await?;
-    Ok(write_of(&saved))
-}
-
-pub(crate) async fn delete_definition(
-    client: &Client,
-    name: &str,
-) -> Result<WorkflowWrite, String> {
-    let deleted = client
-        .call("workflows.deleteDefinition", json!({"name": name}))
-        .await?;
-    Ok(write_of(&deleted))
-}
-
-pub(crate) async fn run(client: &Client, run_id: &str) -> Result<WorkflowRunDetail, String> {
-    let detail = client
-        .call("workflows.get", json!({"runId": run_id}))
-        .await?;
-    Ok(WorkflowRunDetail {
-        run: run_of(&detail["run"]),
-        steps: each(&detail["steps"]).map(step_of).collect(),
-        questions: questions_of(&detail["questions"]),
-        resumes_at: optional(&detail["run"]["resumesAt"]),
-        retired: detail["run"]["retired"] == true,
-    })
 }

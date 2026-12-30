@@ -43,6 +43,14 @@ impl Verified {
         Ok(&self.path)
     }
 
+    #[cfg(test)]
+    pub(crate) fn absent() -> Self {
+        Self {
+            path: PathBuf::new(),
+            file: (0, 0),
+        }
+    }
+
     pub(crate) async fn recheck(&self) -> Result<(), String> {
         check_version(self.path()?).await?;
         self.path().map(drop)
@@ -249,12 +257,9 @@ impl Cli {
     }
 
     pub(crate) async fn revoke_pairing_code(&self, id: &str) -> Result<(), String> {
-        self.run(
-            "revoke a pairing code",
-            &["auth", "pairing", "revoke", id],
-        )
-        .await
-        .map(drop)
+        self.run("revoke a pairing code", &["auth", "pairing", "revoke", id])
+            .await
+            .map(drop)
     }
 
     pub(crate) async fn links(&self) -> Result<Vec<Linked>, String> {

@@ -227,7 +227,56 @@ impl Host {
         period: &UsagePeriod,
         how: UsageRead,
     ) -> Result<UsageSummary, String> {
-        read(&self.client, period, how).await
+        let failed = how == UsageRead::Refresh
+            && self
+                .client
+                .call("server.refreshUsageRates", json!({}))
+                .await
+                .is_err();
+        let bounds = match (&period.since_time, &period.until_time) {
+            (Some(since), Some(until)) => Some((since, until)),
+            (None, None) => None,
+            _ => return Err("A usage period needs both of its times or neither.".to_owned()),
+        };
+        let config = self.config().await?;
+        let mut input = json!({
+            "sinceDay": period.since_day,
+            "untilDay": period.until_day,
+            "timeZone": period.time_zone,
+            "resolution": if bounds.is_some() { "hour" } else { "day" },
+        });
+        if let Some((since, until)) = bounds {
+            input["sinceTime"] = json!(since);
+            input["untilTime"] = json!(until);
+        }
+        let filter = &config["settings"]["usageModelFilter"];
+        if !filter.is_null() {
+            input["modelFilter"] = filter.clone();
+        }
+        match how {
+            UsageRead::Provisional => input["provisional"] = json!(true),
+            UsageRead::Complete => {
+                input["awaitRefresh"] = json!(true);
+                input["maxStaleMs"] = json!(MAX_STALE_MS);
+            }
+            UsageRead::Refresh => input["awaitRefresh"] = json!(true),
+        }
+        let reply = self.client.call("server.getUsageSummary", input).await?;
+        let mut summary = summary(&reply);
+        summary.prices_stale |= failed;
+        if each(&reply["accessRequests"]).next().is_some() {
+            match self.config().await {
+                Ok(live) => {
+                    summary.access_requests = unanswered(&reply["accessRequests"], &live);
+                }
+                Err(problem) => summary.access_problem = Some(problem),
+            }
+        }
+        summary.chatgpt_sharing = each(&config["providers"]).any(|provider| {
+            provider["auth"]["status"] == "authenticated"
+                && provider["auth"]["subscriptionSharing"] == true
+        });
+        Ok(summary)
     }
 
     pub async fn usage_limits(&self, fresh: bool) -> Result<Vec<ProviderLimits>, String> {
@@ -235,11 +284,70 @@ impl Host {
     }
 
     pub async fn usage_prices(&self) -> Result<UsagePrices, String> {
-        read_prices(&self.client).await
+        let config = self.config().await?;
+        let settings = &config["settings"];
+        let models = prices_of(&settings["usagePriceOverrides"])
+            .filter_map(|(model, price)| {
+                Some(ModelPrice {
+                    model: model.clone(),
+                    input: price["inputCostPerMillionTokens"].as_f64()?,
+                    output: price["outputCostPerMillionTokens"].as_f64()?,
+                    cache_read: price["cacheReadCostPerMillionTokens"].as_f64(),
+                    cache_write: price["cacheWriteCostPerMillionTokens"].as_f64(),
+                })
+            })
+            .collect();
+        let aliases = prices_of(&settings["usageModelAliases"])
+            .filter_map(|(model, counted_as)| {
+                Some(ModelAlias {
+                    model: model.clone(),
+                    counted_as: counted_as.as_str()?.to_owned(),
+                })
+            })
+            .collect();
+        Ok(UsagePrices { models, aliases })
     }
 
     pub async fn set_usage_prices(&self, changes: &[UsagePriceChange]) -> Result<(), String> {
-        write_prices(&self.client, changes).await
+        let mut prices = serde_json::Map::new();
+        let mut aliases = serde_json::Map::new();
+        for change in changes {
+            match change {
+                UsagePriceChange::Price(price) => {
+                    let mut rates = json!({
+                        "inputCostPerMillionTokens": price.input,
+                        "outputCostPerMillionTokens": price.output,
+                    });
+                    if let Some(rate) = price.cache_read {
+                        rates["cacheReadCostPerMillionTokens"] = json!(rate);
+                    }
+                    if let Some(rate) = price.cache_write {
+                        rates["cacheWriteCostPerMillionTokens"] = json!(rate);
+                    }
+                    prices.insert(price.model.clone(), rates);
+                }
+                UsagePriceChange::RemovePrice(model) => {
+                    prices.insert(model.clone(), Value::Null);
+                }
+                UsagePriceChange::Alias(alias) => {
+                    aliases.insert(alias.model.clone(), json!(alias.counted_as));
+                }
+                UsagePriceChange::RemoveAlias(model) => {
+                    aliases.insert(model.clone(), Value::Null);
+                }
+            }
+        }
+        let mut patch = serde_json::Map::new();
+        if !prices.is_empty() {
+            patch.insert("usagePriceOverrides".into(), Value::Object(prices));
+        }
+        if !aliases.is_empty() {
+            patch.insert("usageModelAliases".into(), Value::Object(aliases));
+        }
+        if patch.is_empty() {
+            return Ok(());
+        }
+        self.update_settings(Value::Object(patch)).await
     }
 
     pub async fn set_usage_access(
@@ -249,7 +357,15 @@ impl Host {
         how: UsageAnswer,
     ) -> Result<bool, String> {
         let _edit = self.provider_edits.lock().await;
-        write_access(&self.client, instance, allowed, how).await
+        let config = self.config().await?;
+        let stored = &config["settings"]["providerInstances"][instance];
+        if how == UsageAnswer::First && !stored["usageAccess"].is_null() {
+            return Ok(false);
+        }
+        let mut entry = stored_instance(&config, instance)?;
+        entry["usageAccess"] = json!(if allowed { "allowed" } else { "denied" });
+        save_instance(&self.client, json!({}), "upsert", instance, Some(entry)).await?;
+        Ok(true)
     }
 
     pub async fn use_reset_credit(
@@ -258,7 +374,21 @@ impl Host {
         credit_id: Option<&str>,
         source: Option<&str>,
     ) -> Result<ResetCreditUse, String> {
-        use_reset_credit(&self.client, instance, credit_id, source).await
+        let mut input = match source {
+            Some(source) => json!({"sourceId": source, "accountId": instance}),
+            None => json!({"instanceId": instance}),
+        };
+        if let Some(credit) = credit_id {
+            input["creditId"] = json!(credit);
+        }
+        let answer = self
+            .client
+            .call("provider.consumeResetCredit", input)
+            .await?;
+        Ok(ResetCreditUse {
+            outcome: trimmed(&answer["outcome"]).ok_or("T3 did not say what the reset did.")?,
+            warning: trimmed(&answer["warning"]),
+        })
     }
 }
 
@@ -358,62 +488,6 @@ pub(crate) fn reset_credits(credits: &Value) -> Option<ResetCredits> {
 
 const MAX_STALE_MS: u64 = 60_000;
 
-pub(crate) async fn read(
-    client: &Client,
-    period: &UsagePeriod,
-    how: UsageRead,
-) -> Result<UsageSummary, String> {
-    let failed = how == UsageRead::Refresh
-        && client
-            .call("server.refreshUsageRates", json!({}))
-            .await
-            .is_err();
-    let bounds = match (&period.since_time, &period.until_time) {
-        (Some(since), Some(until)) => Some((since, until)),
-        (None, None) => None,
-        _ => return Err("A usage period needs both of its times or neither.".to_owned()),
-    };
-    let config = client.call("server.getConfig", json!({})).await?;
-    let mut input = json!({
-        "sinceDay": period.since_day,
-        "untilDay": period.until_day,
-        "timeZone": period.time_zone,
-        "resolution": if bounds.is_some() { "hour" } else { "day" },
-    });
-    if let Some((since, until)) = bounds {
-        input["sinceTime"] = json!(since);
-        input["untilTime"] = json!(until);
-    }
-    let filter = &config["settings"]["usageModelFilter"];
-    if !filter.is_null() {
-        input["modelFilter"] = filter.clone();
-    }
-    match how {
-        UsageRead::Provisional => input["provisional"] = json!(true),
-        UsageRead::Complete => {
-            input["awaitRefresh"] = json!(true);
-            input["maxStaleMs"] = json!(MAX_STALE_MS);
-        }
-        UsageRead::Refresh => input["awaitRefresh"] = json!(true),
-    }
-    let reply = client.call("server.getUsageSummary", input).await?;
-    let mut summary = summary(&reply);
-    summary.prices_stale |= failed;
-    if each(&reply["accessRequests"]).next().is_some() {
-        match client.call("server.getConfig", json!({})).await {
-            Ok(live) => {
-                summary.access_requests = unanswered(&reply["accessRequests"], &live);
-            }
-            Err(problem) => summary.access_problem = Some(problem),
-        }
-    }
-    summary.chatgpt_sharing = each(&config["providers"]).any(|provider| {
-        provider["auth"]["status"] == "authenticated"
-            && provider["auth"]["subscriptionSharing"] == true
-    });
-    Ok(summary)
-}
-
 fn unanswered(requests: &Value, config: &Value) -> Vec<UsageAccessRequest> {
     each(requests)
         .filter_map(|request| {
@@ -430,117 +504,8 @@ fn unanswered(requests: &Value, config: &Value) -> Vec<UsageAccessRequest> {
         .collect()
 }
 
-pub(crate) async fn write_access(
-    client: &Client,
-    instance: &str,
-    allowed: bool,
-    how: UsageAnswer,
-) -> Result<bool, String> {
-    let config = client.call("server.getConfig", json!({})).await?;
-    let stored = &config["settings"]["providerInstances"][instance];
-    if how == UsageAnswer::First && !stored["usageAccess"].is_null() {
-        return Ok(false);
-    }
-    let mut entry = stored_instance(&config, instance)?;
-    entry["usageAccess"] = json!(if allowed { "allowed" } else { "denied" });
-    save_instance(client, json!({}), "upsert", instance, Some(entry)).await?;
-    Ok(true)
-}
-
 fn prices_of(value: &Value) -> impl Iterator<Item = (&String, &Value)> {
     value.as_object().into_iter().flatten()
-}
-
-pub(crate) async fn read_prices(client: &Client) -> Result<UsagePrices, String> {
-    let config = client.call("server.getConfig", json!({})).await?;
-    let settings = &config["settings"];
-    let models = prices_of(&settings["usagePriceOverrides"])
-        .filter_map(|(model, price)| {
-            Some(ModelPrice {
-                model: model.clone(),
-                input: price["inputCostPerMillionTokens"].as_f64()?,
-                output: price["outputCostPerMillionTokens"].as_f64()?,
-                cache_read: price["cacheReadCostPerMillionTokens"].as_f64(),
-                cache_write: price["cacheWriteCostPerMillionTokens"].as_f64(),
-            })
-        })
-        .collect();
-    let aliases = prices_of(&settings["usageModelAliases"])
-        .filter_map(|(model, counted_as)| {
-            Some(ModelAlias {
-                model: model.clone(),
-                counted_as: counted_as.as_str()?.to_owned(),
-            })
-        })
-        .collect();
-    Ok(UsagePrices { models, aliases })
-}
-
-pub(crate) async fn write_prices(
-    client: &Client,
-    changes: &[UsagePriceChange],
-) -> Result<(), String> {
-    let mut prices = serde_json::Map::new();
-    let mut aliases = serde_json::Map::new();
-    for change in changes {
-        match change {
-            UsagePriceChange::Price(price) => {
-                let mut rates = json!({
-                    "inputCostPerMillionTokens": price.input,
-                    "outputCostPerMillionTokens": price.output,
-                });
-                if let Some(rate) = price.cache_read {
-                    rates["cacheReadCostPerMillionTokens"] = json!(rate);
-                }
-                if let Some(rate) = price.cache_write {
-                    rates["cacheWriteCostPerMillionTokens"] = json!(rate);
-                }
-                prices.insert(price.model.clone(), rates);
-            }
-            UsagePriceChange::RemovePrice(model) => {
-                prices.insert(model.clone(), Value::Null);
-            }
-            UsagePriceChange::Alias(alias) => {
-                aliases.insert(alias.model.clone(), json!(alias.counted_as));
-            }
-            UsagePriceChange::RemoveAlias(model) => {
-                aliases.insert(model.clone(), Value::Null);
-            }
-        }
-    }
-    let mut patch = serde_json::Map::new();
-    if !prices.is_empty() {
-        patch.insert("usagePriceOverrides".into(), Value::Object(prices));
-    }
-    if !aliases.is_empty() {
-        patch.insert("usageModelAliases".into(), Value::Object(aliases));
-    }
-    if patch.is_empty() {
-        return Ok(());
-    }
-    client
-        .tell("server.updateSettings", json!({"patch": patch}))
-        .await
-}
-
-pub(crate) async fn use_reset_credit(
-    client: &Client,
-    instance: &str,
-    credit_id: Option<&str>,
-    source: Option<&str>,
-) -> Result<ResetCreditUse, String> {
-    let mut input = match source {
-        Some(source) => json!({"sourceId": source, "accountId": instance}),
-        None => json!({"instanceId": instance}),
-    };
-    if let Some(credit) = credit_id {
-        input["creditId"] = json!(credit);
-    }
-    let answer = client.call("provider.consumeResetCredit", input).await?;
-    Ok(ResetCreditUse {
-        outcome: trimmed(&answer["outcome"]).ok_or("T3 did not say what the reset did.")?,
-        warning: trimmed(&answer["warning"]),
-    })
 }
 
 pub fn local_time_zone() -> String {
