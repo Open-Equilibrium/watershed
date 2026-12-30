@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 
 use crate::automation::fill;
 use crate::dry_run::Made;
+use crate::mutation::At;
 use crate::store::Store;
 use crate::values;
 use crate::{
@@ -294,21 +295,19 @@ impl<S: Store> Workspace<S> {
     }
 
     fn altered_by(&mut self, mutation: &Mutation) -> Result<Vec<Emptied>, Error> {
-        let (table, field) = match mutation {
-            Mutation::ChangeTables { tables } => return self.emptied_by(tables),
-            Mutation::SetFieldKind { block, field, .. }
-            | Mutation::SetFieldAddress { block, field, .. }
-            | Mutation::SetFieldSeveral { block, field, .. }
-            | Mutation::SetFieldLink { block, field, .. } => (block.clone(), field.clone()),
-            _ => return Ok(Vec::new()),
+        if let Mutation::ChangeTables { tables } = mutation {
+            return self.emptied_by(tables);
+        }
+        let At::Field(table, field) = mutation.at() else {
+            return Ok(Vec::new());
         };
         let rows = self.altered_rows(mutation)?;
         if rows.is_empty() {
             return Ok(Vec::new());
         }
         Ok(vec![Emptied {
-            table,
-            field,
+            table: table.clone(),
+            field: field.clone(),
             kind: match mutation {
                 Mutation::SetFieldKind { kind, .. } => Some(*kind),
                 Mutation::SetFieldAddress { .. } => Some(FieldKind::Text),

@@ -7,6 +7,7 @@ use crate::capability_folder::{
 };
 use crate::capability_set::{CapabilitySet, default_set, sets, started};
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT, TITLE};
+use crate::mutation::At;
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Workspace;
@@ -429,25 +430,17 @@ impl<S: Store> Workspace<S> {
         let Some(fixed) = self.capabilities_area()? else {
             return Ok(());
         };
+        let area = match (mutation, mutation.at()) {
+            (Mutation::AddSource { area, .. }, _) | (_, At::Area(area)) => Some(area),
+            _ => None,
+        };
         let refused = match mutation {
-            Mutation::RenameArea { area, .. }
-            | Mutation::CreatePage { area, .. }
-            | Mutation::CreatePageFrom { area, .. }
-            | Mutation::ImportMarkdown { area, .. }
-            | Mutation::CreateTable { area, .. }
-            | Mutation::EditTemplate { area, .. }
-            | Mutation::AddSource { area, .. }
-            | Mutation::AddRepositories { area, .. }
-            | Mutation::ImportTables {
-                place: Some(crate::ImportPlace::Area { area, .. }),
-                ..
-            } => *area == fixed,
             Mutation::RenamePage { page, .. }
             | Mutation::DeletePage { page }
             | Mutation::MovePage { page, .. }
             | Mutation::DuplicatePage { page, .. }
             | Mutation::ProtectPage { page, .. } => known(self.area_of(page))? == Some(fixed),
-            _ => false,
+            _ => area == Some(&fixed),
         };
         if refused {
             Err(Error::NotAllowed)
