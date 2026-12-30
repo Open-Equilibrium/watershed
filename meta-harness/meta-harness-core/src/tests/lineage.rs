@@ -128,6 +128,37 @@ fn a_repeated_child_uses_the_latest_record_and_live_run() {
     assert_eq!((queued.started_ms, queued.ended_ms), (None, None));
 }
 
+#[tokio::test]
+async fn a_failed_parent_stop_logs_once_and_still_stops_the_child() {
+    if std::env::var_os("RUN_STOP_TEST").is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["a_failed_parent_stop", "--nocapture"])
+            .env("RUN_STOP_TEST", "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap().trim(),
+            "meta: Could not stop the subagent run in its parent thread."
+        );
+        return;
+    }
+    let (fake, thread) = follow_answering(
+        projection(json!({"subagents": [{"id":"s","runId":"r","origin":"app_owned","childThreadId":"child"}]})),
+        1,
+        |_, command, id| if command["type"] == "subagent.stop" {
+            vec![super::fake_t3::fail(id, json!("private content"))]
+        } else {
+            vec![ok(id, json!({}))]
+        },
+    ).await;
+    thread.stop_subagent("s").await.unwrap();
+    assert_eq!(
+        fake.payloads(super::thread::COMMAND)[1]["threadId"],
+        "child"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_fork_resolves_its_parent_and_targets_only_live_turns_and_attached_sessions() {
     let (fake, thread) = follow_answering(
