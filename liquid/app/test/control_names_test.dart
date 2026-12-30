@@ -27,6 +27,9 @@ String? _missing(SemanticsData told) {
   final shownText = field && flags.isReadOnly && told.value.isNotEmpty;
   if (flags.isHidden || shownText || told.label == 'Dismiss') return null;
   if (flags.isExpanded != .none && !tapped) return 'open or closed, no action';
+  if (flags.isButton && !tapped && flags.isEnabled != .isFalse) {
+    return 'button, no action';
+  }
   if (!field && !tapped && flags.isSelected == .none) return null;
   final named = [
     told.label,

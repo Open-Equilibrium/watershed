@@ -72,7 +72,6 @@ class _HandleState() extends State<_Handle> {
       child: TapButton(
         label: 'Move section',
         key: Key('block-handle-${widget.id}'),
-        behavior: .opaque,
         onTap: () => _focus.requestFocus(),
         child: SizedBox(
           width: 12,

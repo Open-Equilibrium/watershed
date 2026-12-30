@@ -116,35 +116,38 @@ class _ReactionBarState() extends State<ReactionBar> {
           Tooltip(
             message: reactionTooltip(reaction),
             child: Semantics(
-              button: true,
+              button: widget.onReact != null,
               toggled: reaction.mine,
               label: '${_name(reaction.content)}, ${reaction.count}',
-              excludeSemantics: true,
               child: InkWell(
                 borderRadius: .circular(WsMetrics.radiusRound),
                 onTap: widget.onReact != null
                     ? () => unawaited(_toggle(reaction.content, !reaction.mine))
                     : null,
-                child: Container(
-                  height: 24,
-                  padding: const .symmetric(horizontal: WsMetrics.space2),
-                  decoration: BoxDecoration(
-                    color: reaction.mine ? ws.accentSubtle : ws.hover,
-                    border: .all(color: reaction.mine ? ws.accent : ws.border),
-                    borderRadius: .circular(WsMetrics.radiusRound),
-                  ),
-                  child: Row(
-                    mainAxisSize: .min,
-                    spacing: WsMetrics.space1,
-                    children: [
-                      Text(_emoji(reaction.content)),
-                      Text(
-                        '${reaction.count}',
-                        style: smallStyle(
-                          reaction.mine ? ws.text : ws.textMuted,
-                        ),
+                child: ExcludeSemantics(
+                  child: Container(
+                    height: 24,
+                    padding: const .symmetric(horizontal: WsMetrics.space2),
+                    decoration: BoxDecoration(
+                      color: reaction.mine ? ws.accentSubtle : ws.hover,
+                      border: .all(
+                        color: reaction.mine ? ws.accent : ws.border,
                       ),
-                    ],
+                      borderRadius: .circular(WsMetrics.radiusRound),
+                    ),
+                    child: Row(
+                      mainAxisSize: .min,
+                      spacing: WsMetrics.space1,
+                      children: [
+                        Text(_emoji(reaction.content)),
+                        Text(
+                          '${reaction.count}',
+                          style: smallStyle(
+                            reaction.mine ? ws.text : ws.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -170,12 +173,11 @@ class _ReactionBarState() extends State<ReactionBar> {
                         button: true,
                         label: name,
                         toggled: mine(content),
-                        excludeSemantics: true,
                         child: InkWell(
                           onTap: () => choose(content),
                           child: Padding(
                             padding: const .all(WsMetrics.space1),
-                            child: Text(emoji),
+                            child: ExcludeSemantics(child: Text(emoji)),
                           ),
                         ),
                       ),

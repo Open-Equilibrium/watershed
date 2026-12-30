@@ -213,17 +213,14 @@ class _EventRowState() extends State<EventRow> {
             onPressed: retry,
           ),
         if (action != null)
-          Semantics(
-            label: action.spoken,
-            excludeSemantics: action.spoken != action.shown,
-            child: SideThreadTrigger(
-              onOpen: event.kind == .subagent
-                  ? (intent) => openThread!(event.thread!, intent)
-                  : null,
-              builder: (context, open) => GhostButton(
-                label: action.shown,
-                onPressed: open ?? () => openThread!(event.thread!),
-              ),
+          SideThreadTrigger(
+            onOpen: event.kind == .subagent
+                ? (intent) => openThread!(event.thread!, intent)
+                : null,
+            builder: (context, open) => GhostButton(
+              label: action.shown,
+              semanticsLabel: action.spoken,
+              onPressed: open ?? () => openThread!(event.thread!),
             ),
           ),
       ],

@@ -187,6 +187,7 @@ class const _MachineRow({
     final ws = context.ws;
     return Semantics(
       checked: selected,
+      enabled: !disabled,
       inMutuallyExclusiveGroup: true,
       child: InkWell(
         onTap: disabled ? null : onTap,

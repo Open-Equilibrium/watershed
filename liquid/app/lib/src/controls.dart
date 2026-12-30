@@ -924,6 +924,7 @@ class const GhostButton({
   final FocusNode? focusNode,
   final bool on = false,
   final bool focusable = false,
+  final String? semanticsLabel,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -934,6 +935,7 @@ class const GhostButton({
       onPressed: onPressed,
       focusNode: focusNode,
       focusable: focusable,
+      semanticsLabel: semanticsLabel,
       foreground: on ? ws.accent : ws.textMuted,
       background: on ? ws.accentSubtle : null,
     );

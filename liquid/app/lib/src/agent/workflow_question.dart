@@ -178,6 +178,7 @@ class const _Choice({
     return Material(
       type: .transparency,
       child: InkButton(
+        selected: armed,
         onTap: enabled ? onTap : null,
         hoverColor: ws.hover,
         borderRadius: .circular(WsMetrics.radius),

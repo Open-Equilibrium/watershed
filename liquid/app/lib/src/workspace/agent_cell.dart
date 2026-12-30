@@ -203,7 +203,6 @@ class const AgentCell({
               label:
                   'Agent: ${work.agent?.name ?? 'thread'}'
                   '${label.isEmpty ? '' : ', $label'}',
-              excludeSemantics: true,
               child: CallbackShortcuts(
                 bindings: {
                   for (final key in const [
@@ -219,7 +218,9 @@ class const AgentCell({
                   }),
                   onSecondaryTapUp: (details) =>
                       _menu(context, agents, work, details.globalPosition),
-                  child: _face(context, work.agent, label, color),
+                  child: ExcludeSemantics(
+                    child: _face(context, work.agent, label, color),
+                  ),
                 ),
               ),
             ),

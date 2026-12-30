@@ -435,7 +435,6 @@ class ModelMenuState() extends State<ModelMenu> {
       message: starred ? 'Remove from favorites' : 'Add to favorites',
       child: TapButton(
         key: Key('favorite ${row.model.id}'),
-        behavior: .opaque,
         onTap: () => _star(row),
         child: Container(
           padding: const .all(2),

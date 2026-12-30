@@ -29,7 +29,6 @@ class _TaskListRowState() extends State<TaskListRow> {
           children: [
             TapButton(
               expanded: _open,
-              behavior: .opaque,
               onTap: () => setState(() => _open = !_open),
               child: SizedBox(
                 height: 32,

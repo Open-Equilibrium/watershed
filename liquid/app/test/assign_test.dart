@@ -600,7 +600,7 @@ void main() {
     expectOne(_inCell('Waiting for This Mac'));
     expectNone(find.byType(CellButton));
 
-    await tap(tester, _inCell('Thread'));
+    await pressTold(tester, 'Agent: thread, Waiting for This Mac');
     await tap(tester, find.text('Cancel start'));
     expect(desk.tickets.starts, isEmpty);
     expectOne(find.byType(CellButton));

@@ -119,6 +119,11 @@ Future<void> tap(
   await tester.pumpAndSettle();
 }
 
+Future<void> pressTold(WidgetTester tester, Pattern label) async {
+  tester.semantics.tap(find.semantics.byLabel(label));
+  await tester.pumpAndSettle();
+}
+
 Future<void> tapAt(WidgetTester tester, Offset at) async {
   await tester.tapAt(at);
   await tester.pumpAndSettle();

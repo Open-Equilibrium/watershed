@@ -383,7 +383,7 @@ void main() {
         chatItem(item(20, .event, ended: true, event: event), 1, ''),
       ],
     );
-    await tap(tester, find.text('Open subagent'));
+    await pressTold(tester, 'Open subagent thread');
     expect(chat.state.open.value.thread, 'thread-1');
     expectOne(find.byType(SideChatPane));
   });
