@@ -66,6 +66,44 @@ pub(super) async fn session(home: &Path, fake: &Fake) -> Session {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_recovers_from_a_failed_thread_read_only_if_the_thread_is_gone() {
+    use crate::harness::fake_t3::fail;
+
+    for (metadata, expected) in [
+        (Some(json!({"thread-1":{}})), Err("lost".into())),
+        (None, Err("busy".into())),
+        (Some(json!({})), Ok(true)),
+    ] {
+        let home = Dir::new();
+        let fake = Fake::start(move |tag, _, id| match tag {
+            crate::t3::SHELL => {
+                let shell = json!({"snapshot":{
+                    "projects":[{"id":"p","workspaceRoot":"/repo"}],
+                    "threads":[{"id":"thread-1","projectId":"p"}]
+                }});
+                vec![chunk(id, vec![shell])]
+            }
+            SUBSCRIBE => vec![chunk(id, vec![json!({"kind":"snapshot"})])],
+            crate::harness::RECORDS => {
+                let lost = json!([{"_tag":"Fail","error":{"message":"lost"}}]);
+                vec![fail(id, lost)]
+            }
+            "orchestration.getThreadLinkMetadata" => match &metadata {
+                Some(known) => vec![ok(id, known.clone())],
+                None => vec![fail(id, json!({"_tag":"Fail","error":"busy"}))],
+            },
+            _ => vec![ok(id, json!({}))],
+        })
+        .await;
+        let shared = session(&home, &fake).await.shared;
+        let new = named("news-bot");
+        let agent = crate::agents::create(&shared.store.db(), &home, &new, "thread-1").unwrap();
+        let reviewed = rollback::reviewed(&shared, &agent).await;
+        assert_eq!(reviewed, expected);
+    }
+}
+
 struct Ran {
     result: Result<Value, String>,
     writes: Vec<Value>,
