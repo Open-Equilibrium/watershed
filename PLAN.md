@@ -45,10 +45,11 @@ From the first public release, keep the previous API version working for one rel
 
 ## Order of work
 
-Core features before platforms and sync (maintainer, 2026-12-25). Approval dates in this plan and its mockups are in the maintainer's time zone.
+Core features before sync and further platforms, with a first Linux app early (maintainer, 2026-12-25 and 2026-12-30). Approval dates in this plan and its mockups are in the maintainer's time zone.
 
 1. Finish the optimization round and what has been started. Deleting tests may lower coverage, but it stays above 85% (2026-12-28); that pull request also changes the baseline rule in [TESTING.md](TESTING.md).
-2. **Everyday writing** (approved 2026-12-26), then **one tree in the Library**. Each mockup lists its decisions:
+2. **First Linux app** ([what it has](liquid/README.md#linux)), tried on the maintainer's laptop. Judge every engine and dependency by Linux, Windows and Android first.
+3. **Everyday writing** (approved 2026-12-26), then **one tree in the Library**. Each mockup lists its decisions:
    - [`@` in Page text](docs/design/mockups/liquid-mentions.html) for Pages, dates and agents, then in comments. Approved on 2026-12-28.
    - [Linked from](docs/design/mockups/liquid-linked-from.html), after `@`.
    - [Favorites](docs/design/mockups/liquid-favorites.html).
@@ -57,18 +58,18 @@ Core features before platforms and sync (maintainer, 2026-12-25). Approval dates
    - [Outline](docs/design/mockups/liquid-outline.html).
    - [One tree in the Library](docs/design/mockups/liquid-library-tree.html): Tables stand under their Page or in their Area, and the Tables section goes. Approved on 2026-12-28.
    - Open the last used Page at the start (approved 2026-12-25).
-3. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).
-4. **The rest of daily use** (approved 2026-12-26), what is left of T3's interface, and the decision how Apps are drawn. Everything missing except dictation, Excel, sync and the phone comes before other platforms.
+4. **Inbox** with reminders and Tide's tab, after the maintainer's discussion of both. The Inbox has a count in the rail (approved 2026-12-25).
+5. **The rest of daily use** (approved 2026-12-26) with web embeds and the App engine, and what is left of T3's interface. Everything missing except dictation, Excel, sync and the phone comes before Windows and Android.
    - [Created and Last edited](docs/design/mockups/liquid-created-and-edited.html).
    - [Dates with a time of day](docs/design/mockups/liquid-time-of-day.html), date formulas and Automations at a time.
    - [PDF export](docs/design/mockups/liquid-pdf-export.html), after the one-day trial of Typst and a new decision on that dependency.
    - [Web embeds](docs/design/mockups/liquid-web-embeds.html), after the decision how Apps are drawn. Condition before a web view gets a store of its own: `removeOldBrowserData` can no longer delete it. Test: with `oldBrowserDataRemoved` unset and one old file that cannot be deleted, the view's cookie is still there after two starts.
    - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).
-5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
-6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first. Its stabilization phase includes [Excel](#after-m3a).
-7. **Sync** with the Person field, then Windows and Android.
+6. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
+7. **Linux stabilization**, the maintainer's main system, with [Excel](#after-m3a).
+8. **Sync** with the Person field, then Windows and Android.
 
-**Before the Linux phase, position open:** [Script Block](docs/design/mockups/liquid-script-block.html) (approved 2026-12-26) and the Automation step “Run script”: bind the Block to App drafts, versions and restore; check linked inputs and results in the confined worker; editor, manual run and temporary result; Apply through the host's rights with Undo; then the Automation step.
+**Before the Linux stabilization, position open:** [Script Block](docs/design/mockups/liquid-script-block.html) (approved 2026-12-26) and the Automation step “Run script”: bind the Block to App drafts, versions and restore; check linked inputs and results in the confined worker; editor, manual run and temporary result; Apply through the host's rights with Undo; then the Automation step.
 
 ## Milestones
 
