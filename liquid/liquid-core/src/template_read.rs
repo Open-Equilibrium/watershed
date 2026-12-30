@@ -60,13 +60,7 @@ pub(crate) fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'st
     })
 }
 
-pub(crate) const VIEW: &[&str] = &[
-    TITLE,
-    TILE,
-    crate::tab::TABS,
-    model::ROW_SORT,
-    model::ROW_FILTER,
-];
+pub(crate) const VIEW: &[&str] = &[TITLE, TILE, crate::tab::TABS];
 
 pub(crate) const ORIGIN: &str = "origin/";
 const PAST_ORIGIN: &str = "origin0";

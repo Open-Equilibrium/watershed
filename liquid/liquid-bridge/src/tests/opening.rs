@@ -2,13 +2,13 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use liquid_core::{AttachmentId, Document, KeptKind, Store, Write};
+use liquid_core::{AttachmentId, Document, Store, Write};
 use liquid_storage::Sqlite;
 
 use super::space::{mutation, query};
 use super::workspace::Folder;
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
-use crate::keys::{KEY_NAME_FILE, Keys, path_name, replica_key};
+use crate::keys::{KEY_NAME_FILE, Keys, replica_key};
 
 #[derive(Default)]
 pub(super) struct Memory(Mutex<HashMap<String, [u8; 32]>>);
@@ -25,7 +25,6 @@ pub(super) struct Scripted<'a> {
     pub(super) inner: Option<&'a Memory>,
     pub(super) key: Option<[u8; 32]>,
     pub(super) refuse_write: bool,
-    pub(super) refuse_delete: bool,
     pub(super) unreadable: Option<String>,
 }
 
@@ -47,13 +46,6 @@ impl Keys for Scripted<'_> {
         }
         self.inner.map_or(Ok(()), |inner| inner.write(name, key))
     }
-
-    fn delete(&self, name: &str) -> Result<(), String> {
-        if self.refuse_delete {
-            return Err("the keychain refused the delete".into());
-        }
-        self.inner.map_or(Ok(()), |inner| inner.delete(name))
-    }
 }
 
 impl Keys for Memory {
@@ -63,11 +55,6 @@ impl Keys for Memory {
 
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
         self.0.lock().unwrap().insert(name.into(), *key);
-        Ok(())
-    }
-
-    fn delete(&self, name: &str) -> Result<(), String> {
-        self.0.lock().unwrap().remove(name);
         Ok(())
     }
 }
@@ -139,41 +126,6 @@ fn a_key_name_that_is_no_regular_file_is_refused_without_waiting_for_a_writer() 
     std::fs::remove_file(&name).unwrap();
     std::fs::rename(&pipe, &name).unwrap();
     refused(folder.0.clone());
-}
-
-#[test]
-fn a_key_filed_under_the_folder_path_moves_to_a_key_name_once() {
-    let (folder, keys) = seeded("migrate");
-    let path = path_name(&folder.0).unwrap();
-    let unreadable = Scripted {
-        inner: Some(&keys),
-        unreadable: Some(path.clone()),
-        ..Scripted::default()
-    };
-    assert_eq!(
-        reopen(&folder, &unreadable),
-        Ok(1),
-        "the named key opens it"
-    );
-
-    std::fs::remove_file(folder.0.join(KEY_NAME_FILE)).unwrap();
-    let filed = Memory::default();
-    filed.write(&path, &keys.only().unwrap()).unwrap();
-    let refusing = |refuse_write, refuse_delete| Scripted {
-        inner: Some(&filed),
-        refuse_write,
-        refuse_delete,
-        ..Scripted::default()
-    };
-    assert!(reopen(&folder, &refusing(true, false)).is_err());
-    let kept = filed.read(&path).unwrap();
-    assert!(kept.is_some(), "a failed move keeps the old key");
-    assert_eq!(reopen(&folder, &refusing(false, true)), Ok(1));
-    std::fs::remove_file(folder.0.join(KEY_NAME_FILE)).unwrap();
-    assert_eq!(reopen(&folder, &filed), Ok(1));
-    assert_eq!(filed.read(&path).unwrap(), None);
-    assert!(folder.0.join(KEY_NAME_FILE).is_file());
-    assert_eq!(reopen(&folder, &filed), Ok(1));
 }
 
 #[test]
@@ -252,29 +204,41 @@ fn no_new_workspace_is_made_beside_what_is_left_of_a_damaged_one() {
 }
 
 #[test]
-fn every_new_workspace_is_marked_as_converted_and_opening_marks_no_other() {
-    let keys = Memory::default();
-    for name in ["marked-first", "marked-further"] {
-        let folder = Folder::new(name);
-        let store = || {
-            let named = std::fs::read_to_string(folder.0.join(KEY_NAME_FILE)).unwrap();
-            let key = keys.read(&named).unwrap().unwrap();
-            Sqlite::open(&folder.0.join("replica.db"), &key).unwrap()
-        };
-        let is_marked = || store().kept(KeptKind::Converted, "all").unwrap().is_some();
-        for time in ["created", "opened again"] {
-            assert_eq!(reopen(&folder, &keys), Ok(0));
-            assert!(is_marked(), "{name}: {time}");
-        }
-        let unmark = Write::Keep {
-            kind: KeptKind::Converted,
-            id: "all".into(),
-            value: None,
-        };
-        store().migrate(&[unmark]).unwrap();
-        assert_eq!(reopen(&folder, &keys), Ok(0));
-        assert!(!is_marked(), "{name}: not converted");
+fn a_workspace_of_an_older_liquid_is_refused_unchanged_and_not_begun_anew() {
+    let (folder, keys) = seeded("older");
+    let file = folder.0.join("replica.db");
+    let store = Sqlite::open(&file, &keys.only().unwrap()).unwrap();
+    store.saved_by_another_liquid(false).unwrap();
+    let files = || {
+        let entries = std::fs::read_dir(&folder.0).unwrap();
+        let mut files: Vec<_> = entries
+            .map(|entry| entry.unwrap().path())
+            .map(|path| (path.clone(), std::fs::read(path).unwrap()))
+            .collect();
+        files.sort();
+        files
+    };
+    let before = files();
+    for _ in 0..2 {
+        let refused = reopen(&folder, &keys).unwrap_err();
+        assert_eq!(
+            (refused.why, refused.untouched),
+            (BridgeUnopenedWhy::Older, true)
+        );
+        assert!(
+            refused.text.contains("older version of Liquid"),
+            "{refused:?}"
+        );
+        assert!(files() == before);
     }
+    let chosen = folder.0.join("copy.db");
+    std::fs::rename(&file, &chosen).unwrap();
+    let refused = LiquidWorkspace::adopt_with(&folder.0, &chosen, &keys).unwrap_err();
+    assert!(
+        refused.starts_with("This Workspace comes from an older"),
+        "{refused}"
+    );
+    assert!(chosen.exists() && !file.exists());
 }
 
 #[test]

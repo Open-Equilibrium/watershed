@@ -36,6 +36,7 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   BridgeVersion? _chosen;
   WorkspaceState? _preview;
   BridgeVersion? _loaded;
+  String? _refused;
   BridgeVersionMarks? _marks;
   Map<String, int> _elsewhere = const {};
   int _reads = 0;
@@ -159,17 +160,29 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
         await _close(preview);
         return;
       }
-      final old = _preview;
-      setState(() {
-        _preview = preview;
-        _loaded = version;
-        _marks = marks;
-        _elsewhere = elsewhere;
-      });
-      await _close(old);
+      await _show(version, preview, marks: marks, elsewhere: elsewhere);
     } on Object catch (error) {
-      _state.readFailed(error);
+      if (!mounted || read != _reads) return;
+      await _show(version, null, refused: '$error');
     }
+  }
+
+  Future<void> _show(
+    BridgeVersion version,
+    WorkspaceState? preview, {
+    BridgeVersionMarks? marks,
+    Map<String, int> elsewhere = const {},
+    String? refused,
+  }) async {
+    final old = _preview;
+    setState(() {
+      _preview = preview;
+      _loaded = version;
+      _marks = marks;
+      _elsewhere = elsewhere;
+      _refused = refused;
+    });
+    await _close(old);
   }
 
   Future<bool?> _restoresFields(BridgeVersion version) async {
@@ -326,7 +339,9 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
   Widget _shown(BuildContext context) {
     final ws = context.ws;
     final chosen = _chosen;
+    final shown = _loaded ?? chosen;
     final preview = _preview;
+    final refused = _refused;
     final area = _area;
     final row = _row;
     final current = chosen == _versions.firstOrNull;
@@ -334,6 +349,8 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
         ? 'There is no version to restore'
         : current
         ? 'This is the current version'
+        : chosen == _loaded
+        ? 'This version cannot be shown'
         : 'Wait until this version is shown';
     return Column(
       crossAxisAlignment: .stretch,
@@ -346,12 +363,12 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
             children: [
               Expanded(
                 child: Text(
-                  chosen == null
+                  shown == null
                       ? 'No versions yet'
-                      : current
+                      : shown == _versions.firstOrNull
                       ? 'The current version · read-only'
                       : [
-                          'Version from ${whenOf(chosen.at.toInt())} · read-only',
+                          'Version from ${whenOf(shown.at.toInt())} · read-only',
                           if ((_marks?.leaving ?? 0) > 0)
                             'restoring removes ${_marks!.leaving} '
                                 '${_marks!.leaving == 1 ? 'Block' : 'Blocks'} '
@@ -362,7 +379,11 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
               ),
               PrimaryButton(
                 label: 'Restore version',
-                onPressed: chosen == null || current || chosen != _loaded
+                onPressed:
+                    chosen == null ||
+                        current ||
+                        preview == null ||
+                        chosen != _loaded
                     ? null
                     : () => unawaited(_restore(chosen)),
                 disabledReason: restoreReason,
@@ -371,7 +392,18 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
           ),
         ),
         Expanded(
-          child: preview == null || area == null
+          child: refused != null
+              ? Align(
+                  alignment: .topLeft,
+                  child: Padding(
+                    padding: const .all(WsMetrics.space5),
+                    child: WarningNotice(
+                      'Liquid could not show this version: $refused',
+                      danger: true,
+                    ),
+                  ),
+                )
+              : preview == null || area == null
               ? const SizedBox.shrink()
               : ExcludeFocus(
                   child: row == null

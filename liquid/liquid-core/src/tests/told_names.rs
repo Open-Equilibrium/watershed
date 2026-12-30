@@ -6,10 +6,10 @@ use crate::app_files::AppFiles;
 use crate::told_name::ToldName;
 use crate::workspace::{Loaded, Written};
 use crate::{
-    Actor, AgentProfileId, Allows, AreaId, AutomationId, AutomationSetup, BlockId, CapabilityRef,
-    Cell, Copied, CopiedPart, Created, Document, FieldId, FieldKind, Filter, Grant, Match,
-    MemoryStore, Mutation, Origin, PageId, Permission, PersonId, Place, Request, RoleId, RoleSetup,
-    RowId, SourceId, SourceKind, Step, Target, Trigger, Workspace,
+    Allows, AreaId, AutomationId, AutomationSetup, BlockId, CapabilityRef, Cell, Copied,
+    CopiedPart, Created, FieldId, FieldKind, Filter, Grant, Match, MemoryStore, Mutation, PageId,
+    Permission, PersonId, Place, RoleId, RoleSetup, RowId, SourceId, SourceKind, Step, Target,
+    Trigger, Workspace,
 };
 
 const SECRET: &str = "Secret” under “Team\u{202e}\n";
@@ -330,85 +330,6 @@ impl Named {
         let known = &mut crate::revision::Known::default();
         self.w.names_told(reader, &name.later(), &titles, known)
     }
-}
-
-#[test]
-fn a_proposal_stored_before_with_names_is_told_from_its_steps() {
-    let mut named = Named::new();
-    named.rename(&ToldName::Row(named.table.clone(), named.row.clone()));
-    let copy = Mutation::CreateTable {
-        area: named.area.clone(),
-        name: "Requests".into(),
-        id: None,
-    };
-    let requests = made!(&mut named.w, Table, copy);
-    let setup = RoleSetup {
-        grants: vec![Grant {
-            target: Target::Workspace,
-            allows: Allows {
-                read: true,
-                propose: true,
-                ..Allows::default()
-            },
-        }],
-        ..reading("Proposes", false)
-    };
-    let proposes = made!(&mut named.w, Role, Mutation::CreateRole { setup });
-    let profile = AgentProfileId::new("scribe");
-    let grants = [
-        Mutation::SetAgentRole {
-            agent: profile.clone(),
-            role: proposes.clone(),
-        },
-        Mutation::AllowAgentGrant {
-            host: "desk".into(),
-            thread: "t".into(),
-            profile: profile.clone(),
-            role: proposes,
-            area: None,
-            expires: None,
-        },
-    ];
-    for grant in grants {
-        apply(&mut named.w, grant).unwrap();
-    }
-    let agent = named
-        .w
-        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
-        .unwrap();
-    let moving = Mutation::MoveRows {
-        from: named.table.clone(),
-        rows: vec![named.row.clone()],
-        to: requests,
-        fields: Vec::new(),
-        apart: false,
-    };
-    let request = Request {
-        actor: agent,
-        origin: Origin::Cli,
-        mutation: moving,
-    };
-    let Some(Created::Proposal(proposal)) = named.w.apply(request).unwrap().created else {
-        panic!("a Proposal")
-    };
-    let told = named.w.proposals().unwrap().remove(0).description;
-    assert!(told.contains("Secret"), "{told}");
-    let before = "Moved a row from “Payroll” to “Requests”";
-    let doc = named.w.doc(&Document::Workspace).unwrap();
-    let map = crate::model::child(doc, &ROOT, crate::proposal::PROPOSALS).unwrap();
-    let entry = crate::model::live_in(doc, &map, proposal.as_str()).unwrap();
-    doc.put(&entry, "description", before).unwrap();
-    assert_eq!(named.w.proposals().unwrap().remove(0).description, told);
-    let nothing = Permission::Role(named.reads_nothing.clone());
-    let hidden = named.w.proposals_for(&nothing).unwrap().remove(0);
-    assert_eq!(
-        hidden.description,
-        "Moved a row from a deleted Table to a deleted Table"
-    );
-    let owner = Actor::Person(PersonId::new("benni"));
-    named.w.deny(&owner, &Permission::Owner, &proposal).unwrap();
-    let denied = named.w.history(None, 1).unwrap().remove(0).operation;
-    assert!(!format!("{denied:?}").contains("Payroll"), "{denied:?}");
 }
 
 fn check_quotes(told: &str) {

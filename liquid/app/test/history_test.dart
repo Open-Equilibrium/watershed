@@ -591,6 +591,52 @@ void main() {
     expect(kit.texts, ['May']);
   });
 
+  testWidgets('a version that cannot be shown says why in place of the one '
+      'before, and one no longer chosen says nothing', (tester) async {
+    final kit = CoreKit();
+    await kit.twoVersions(tester);
+    await tap(tester, find.byTooltip('Page history'));
+    Future<void> settled() async {
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+
+    await settled();
+    Finder within(Finder finder) =>
+        inside(find.byKey(const Key('page history')), finder);
+    final refusal = within(find.textContaining('its content is gone'));
+
+    kit.core.failures['preview'] = 'its content is gone';
+    await tester.tap(find.text('Save point'));
+    await settled();
+    expectOne(refusal);
+    expectNone(within(sectionText('October')));
+    expectOne(within(find.textContaining('Version from')));
+    await tester.tap(find.text('Restore version'));
+    await tester.pump();
+    expect(kit.core.called('restore'), isEmpty);
+
+    kit.core.failures.remove('preview');
+    final versions = find.widgetWithText(ListView, 'Save point');
+    final newest = inside(versions, find.byType(InkWell)).first;
+    await tester.tap(newest);
+    await settled();
+    expectNone(refusal);
+    expectOne(within(sectionText('October')));
+
+    final late = kit.core.holds['preview'] = Completer<void>();
+    await tester.tap(find.text('Save point'));
+    await tester.pump();
+    expectOne(within(find.textContaining('The current version')));
+    kit.core.holds.remove('preview');
+    await tester.tap(newest);
+    await settled();
+    late.completeError('its content is gone');
+    await settled();
+    expectNone(refusal);
+    expectOne(within(sectionText('October')));
+  });
+
   Future<void> askToPurge(WidgetTester tester, Finder menu) async {
     await tap(tester, menu);
     await tap(tester, find.text('Delete earlier versions…'));

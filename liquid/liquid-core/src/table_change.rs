@@ -39,15 +39,12 @@ pub struct FieldChange {
     pub added: bool,
     pub name: String,
     pub kind: FieldKind,
-    #[serde(default)]
     pub several: bool,
-    #[serde(default)]
     pub format: NumberFormat,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<BlockId>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub formula: String,
-    #[serde(default)]
     pub found: bool,
 }
 
@@ -62,7 +59,6 @@ pub struct NewOption {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RowChange {
     pub row: RowId,
-    #[serde(default)]
     pub added: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cells: Vec<(FieldId, Cell)>,

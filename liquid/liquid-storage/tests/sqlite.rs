@@ -1,5 +1,4 @@
 #![allow(clippy::unwrap_used)]
-mod before;
 mod common;
 mod search;
 mod tidy;
@@ -7,9 +6,8 @@ mod tidy;
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     Action, ActionId, Actor, AgentProfileId, AttachmentId, BlockId, Created, Document, EntryQuery,
-    Error, Found, IndexMatch, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation,
-    Operation, Origin, PageId, Place, Purge, Request, ReviewState, SourceId, Store, Template,
-    Unopened, Write,
+    Error, Found, KeptKind, MAX_KEPT_ROWS, MarkdownFile, MemoryStore, Mutation, Operation, Origin,
+    PageId, Purge, Request, ReviewState, SourceId, Store, Template, Unopened, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -127,24 +125,44 @@ fn a_file_that_is_refused_keeps_its_bytes_and_its_log() {
     let mut db = create(&path());
     page(&mut db);
     drop(db);
-    let session = keyed();
-    session
-        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA user_version = 99;")
+    let current: u32 = keyed()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    let copy = path().with_extension("copy");
-    let log = copy.with_extension("copy-wal");
-    fs::copy(path(), &copy).unwrap();
-    fs::copy(path().with_extension("db-wal"), &log).unwrap();
-    let bytes = || [&copy, &log].map(|file| fs::read(file).unwrap());
-    let before = bytes();
-    assert!(!before[1].is_empty());
-    for (key, why) in [
-        (KEY, Unopened::Newer { version: 99 }),
-        ([8; 32], Unopened::WrongKey),
+    for (version, why) in [
+        (99, Unopened::Newer { version: 99 }),
+        (1, Unopened::Older),
+        (current - 1, Unopened::Older),
     ] {
-        let refused = Sqlite::open(&copy, &key).err();
-        assert_eq!(refused, Some(Error::Unopened(why)));
-        assert!(bytes() == before, "{why:?} left the file as it was");
+        let session = keyed();
+        session.execute_batch("PRAGMA journal_mode = WAL").unwrap();
+        session
+            .execute_batch(&format!(
+                "PRAGMA user_version = {version}; PRAGMA wal_checkpoint(TRUNCATE);
+                 CREATE TABLE IF NOT EXISTS logged (at); INSERT INTO logged VALUES (1);"
+            ))
+            .unwrap();
+        for log in ["full", "empty", "none"] {
+            let copy = path().with_extension(format!("{version}-{log}"));
+            let named = |end| PathBuf::from(format!("{}{end}", copy.display()));
+            fs::copy(path(), &copy).unwrap();
+            let written = fs::read(path().with_extension("db-wal")).unwrap();
+            assert!(!written.is_empty());
+            match log {
+                "full" => fs::write(named("-wal"), &written).unwrap(),
+                "empty" => fs::write(named("-wal"), b"").unwrap(),
+                _ => {}
+            }
+            let bytes = || ["", "-wal", "-shm"].map(|end| fs::read(named(end)).ok());
+            let before = bytes();
+            for (key, why) in [(KEY, why), ([8; 32], Unopened::WrongKey)] {
+                let refused = Sqlite::open(&copy, &key).err();
+                assert_eq!(refused, Some(Error::Unopened(why)), "{version}, {log} log");
+                assert!(
+                    bytes() == before,
+                    "{version}, {log} log: {why:?} changed it"
+                );
+            }
+        }
     }
 }
 
@@ -174,7 +192,9 @@ fn a_file_that_lost_its_workspace_is_refused_and_stays_as_it_was() {
     let mut sql = Sqlite::open(&one_value, &KEY).unwrap();
     sql.remember("recent", Some("p"), 1).unwrap();
     drop(sql);
-    for file in [path(), logged, one_value] {
+    let cut = path().with_extension("cut");
+    fs::write(&cut, &fs::read(&one_value).unwrap()[..1]).unwrap();
+    for file in [path(), logged, one_value, cut] {
         let bytes = || ["", "-wal"].map(|end| fs::read(named(&file, end)).unwrap_or_default());
         let before = bytes();
         let refused = Sqlite::open(&file, &KEY).err();
@@ -332,7 +352,7 @@ fn both_stores_refuse_to_keep_more_than_the_limit_and_drop_nothing() {
 }
 
 #[test]
-fn text_typed_before_a_crash_is_one_action_after_it_and_an_older_liquid_stays_out() {
+fn text_typed_before_a_crash_is_one_action_after_it() {
     let mut db = create(&path());
     let p = page(&mut db);
     let b = section(&mut db, &p);
@@ -349,10 +369,6 @@ fn text_typed_before_a_crash_is_one_action_after_it_and_an_older_liquid_stays_ou
     }
     let copy = copy_of_the_files("crash");
     drop(db);
-    let version: i64 = keyed()
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 8, "an older Liquid would overwrite the draft");
     let mut db = Replica::open(copy).unwrap();
     assert_eq!(db.section(&p, &b).unwrap().unwrap()[0].text(), "ab🙂c");
     let crashed = db.history(None, 100).unwrap();
@@ -372,9 +388,8 @@ fn text_typed_before_a_crash_is_one_action_after_it_and_an_older_liquid_stays_ou
 }
 
 #[test]
-fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
+fn an_opened_replica_deduplicates_parts_and_reclaims_unfinished_uploads() {
     drop(create(&path()));
-    keyed().execute_batch("DROP TABLE parts; DROP TABLE attachments; DROP TABLE action_documents; DROP TABLE reviews; PRAGMA user_version=1").unwrap();
     let mut db = store();
     let id = AttachmentId::parse(&"a".repeat(64)).unwrap();
     for upload in ["first", "copy"] {
@@ -393,50 +408,6 @@ fn upgrades_deduplicate_parts_and_reclaim_unfinished_uploads() {
         .query_row("SELECT count(*) FROM parts", [], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 1);
-}
-
-#[test]
-fn an_index_without_the_tables_of_row_pages_is_built_again() {
-    let mut db = create(&path());
-    page(&mut db);
-    let area = db.areas().unwrap().remove(0).id;
-    let add = Mutation::CreateTable {
-        area,
-        name: "Costs".into(),
-        id: None,
-    };
-    let Some(Created::Table(table)) = apply(&mut db, add).created else {
-        panic!("a Table")
-    };
-    let add = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
-    let Some(Created::Row(row)) = apply(&mut db, add).created else {
-        panic!("a Row")
-    };
-    let note = db.row_page(&table, &row).unwrap();
-    let text = section(&mut db, &note);
-    apply(&mut db, edit(&note, &text, 1, 0, "budget"));
-    drop(db);
-    keyed()
-        .execute_batch(
-            "DROP TABLE search; DELETE FROM search_rows; UPDATE search_version SET version = 6;
-             CREATE VIRTUAL TABLE search USING fts5(found UNINDEXED, id UNINDEXED, page UNINDEXED,
-                 text, tokenize = 'unicode61 remove_diacritics 2');
-             INSERT INTO search (found, id, page, text) VALUES ('text', 'old#0', '', 'budget');
-             INSERT INTO search_rows (found, id, row) VALUES ('text', 'old#0', last_insert_rowid());",
-        )
-        .unwrap();
-    let mut store = reopen().into_store();
-    let hits = store.matched(&["budg".into()], &[Found::Text], 9).unwrap();
-    let expected = IndexMatch {
-        id: text.to_string(),
-        page: Some(note),
-        table: Some(table),
-    };
-    assert_eq!(hits, [(Found::Text, expected)]);
 }
 
 #[test]
@@ -497,7 +468,7 @@ fn purge_removes_text_history_index_and_attachment_bytes() {
 }
 
 #[test]
-fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
+fn history_skips_unknown_actions_but_destructive_operations_refuse() {
     let mut db = create(&path());
     let p = page(&mut db);
     let b = section(&mut db, &p);
@@ -515,9 +486,6 @@ fn upgrade_skips_unknown_actions_but_destructive_operations_refuse() {
         reopen().purge(&owner(), &Purge::Page(p.clone())),
         Err(Error::Storage(_))
     ));
-    keyed()
-        .execute_batch("DROP TABLE action_documents; PRAGMA user_version=2")
-        .unwrap();
     let actions = store()
         .history_of(&[Document::Page(p.clone())], None, 100)
         .unwrap();
@@ -560,7 +528,7 @@ fn scribe(db: &mut Replica) -> Actor {
 }
 
 #[test]
-fn pending_reviews_survive_reopen_and_migration() {
+fn pending_reviews_survive_a_reopen() {
     let mut db = create(&path());
     let p = page(&mut db);
     let actor = scribe(&mut db);
@@ -595,20 +563,13 @@ fn pending_reviews_survive_reopen_and_migration() {
     revert(&mut db, &undone);
     db.undo(&owner()).unwrap().unwrap();
     drop(db);
-    for upgrade in [false, true] {
-        if upgrade {
-            keyed()
-                .execute_batch("DROP TABLE reviews; PRAGMA user_version=4")
-                .unwrap();
-        }
-        let pending = reopen().to_review().unwrap();
-        let pending: Vec<ActionId> = pending.into_iter().map(|kept| kept.action).collect();
-        assert_eq!(pending, [&twice, &restored, &left].map(Clone::clone));
-    }
+    let pending = reopen().to_review().unwrap();
+    let pending: Vec<ActionId> = pending.into_iter().map(|kept| kept.action).collect();
+    assert_eq!(pending, [&twice, &restored, &left].map(Clone::clone));
 }
 
 #[test]
-fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
+fn the_history_tells_what_was_undone_and_kept_after_a_reopen() {
     let mut db = create(&path());
     let p = page(&mut db);
     let b = section(&mut db, &p);
@@ -642,13 +603,7 @@ fn the_history_tells_what_was_undone_and_kept_after_a_reopen_and_an_upgrade() {
     assert_eq!([&first, &second].map(|id| entry(id).undone), [false, true]);
     assert_eq!(entry(&edited).review, Some(ReviewState::Kept(owner())));
     drop(db);
-    let spaced = "UPDATE actions SET record = replace(replace(record,
-                      '\"Revert\":', '\"Revert\" :'), '\"Keep\":', '\"Keep\" :');";
-    let before = "DROP TABLE action_targets; PRAGMA user_version=5";
-    for upgrade in ["", before, &format!("{spaced} {before}")] {
-        keyed().execute_batch(upgrade).unwrap();
-        assert_eq!(reopen().entries(&query).unwrap(), told, "{upgrade}");
-    }
+    assert_eq!(reopen().entries(&query).unwrap(), told);
 }
 
 #[test]
@@ -743,45 +698,6 @@ fn the_newest_change_of_a_document_is_the_newest_that_can_be_read() {
         .unwrap();
     assert_eq!(newest.len(), 1);
     assert_eq!((&newest[0].0, &newest[0].1.id), (&shown, &typed));
-}
-
-#[test]
-fn first_entries_of_two_encrypted_replicas_both_stay() {
-    let start = fs::read("tests/fixtures/workspace-before-root-maps.automerge").unwrap();
-    let mut both = Vec::new();
-    for name in ["Reviewer", "Writer"] {
-        let path = path().with_extension(name);
-        let mut store = Sqlite::open(&path, &KEY).unwrap();
-        let held = Write::Replace {
-            document: Document::Workspace,
-            snapshot: start.clone(),
-        };
-        store.migrate(&[held]).unwrap();
-        let mut device = Replica::open(store).unwrap();
-        let setup = liquid_core::RoleSetup {
-            name: name.into(),
-            grants: Vec::new(),
-            sensitive: Vec::new(),
-        };
-        let actor = liquid_core::Actor::Person(device.owner().clone());
-        let request = Request {
-            actor,
-            origin: Origin::Ui,
-            mutation: Mutation::CreateRole { setup },
-        };
-        device.apply(request).unwrap();
-        drop(device);
-        let mut store = Sqlite::open(&path, &KEY).unwrap();
-        both.extend(store.chunks(&Document::Workspace).unwrap().concat());
-    }
-    let merged = MemoryStore::holding(vec![(Document::Workspace, both)]);
-    let mut merged = liquid_core::Workspace::open(merged).unwrap();
-    let names: Vec<String> = (merged.roles().unwrap().into_iter())
-        .map(|role| role.setup.name)
-        .collect();
-    for name in ["Reviewer", "Writer"] {
-        assert!(names.iter().any(|known| known == name), "{names:?}");
-    }
 }
 
 fn found_beside(hidden: &str) -> String {

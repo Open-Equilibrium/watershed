@@ -36,21 +36,11 @@ void main() {
     );
   });
 
-  test('each profile has its own visits, which end with it, and those saved '
-      'before profiles are the default one’s', () {
+  test('each profile has its own visits, which end with it', () {
     final page = Uri.parse('https://example.com/');
-    final histories = BrowserHistories()
-      ..restore({
-        'projects': [
-          {
-            'project': 'p',
-            'visits': [
-              {'url': '$page', 'at': '2026-12-09T00:00:00.000Z'},
-            ],
-          },
-        ],
-      });
+    final histories = BrowserHistories();
     final history = histories.of('p')
+      ..visit(page, null, .utc(2026, 12, 9), profile: 'default')
       ..visit(page, 'Work mail', .utc(2026, 12, 10), profile: 'work');
     expect(history.recent('default').single.title, isNull);
     expect(history.recent('work').single.title, 'Work mail');
@@ -107,9 +97,14 @@ void main() {
               {'url': 'https://example.com/', 'at': 'not a date'},
               {'url': 42},
               {
+                'url': 'https://no-profile.example/',
+                'at': '2026-12-09T00:00:00.000Z',
+              },
+              {
                 'url': 'https://ok.example/',
                 'title': 'Ok',
                 'at': '2026-12-09T00:00:00.000Z',
+                'profile': 'default',
               },
             ],
           },

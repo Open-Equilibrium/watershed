@@ -21,14 +21,12 @@ const DATE: &str = "date";
 const GROUP_UNIT: &str = "group-unit";
 const CARDS: &str = "cards";
 const WEEK: &str = "week";
-const FOLDED: &str = "folded";
 const TOTALS: &str = "totals";
 const SUB_GROUP: &str = "sub-group";
-const SUB_FOLDED: &str = "sub-folded";
 const LIMIT: &str = "limit/";
 const HIDDEN: &str = "hidden/";
-const FOLDED_EACH: &str = "folded/";
-const SUB_FOLDED_EACH: &str = "sub-folded/";
+const FOLDED: &str = "folded/";
+const SUB_FOLDED: &str = "sub-folded/";
 const EMPTY_GROUPS: &str = "empty-groups/";
 const MAX_LIMIT: u32 = 100_000;
 
@@ -84,13 +82,11 @@ pub struct TabSetup {
     pub group: Option<FieldId>,
     pub group_unit: GroupUnit,
     pub date: Option<FieldId>,
-    #[serde(default)]
     pub week: bool,
     pub cards: Option<Vec<FieldId>>,
     pub sorts: Vec<Sort>,
     pub filters: Vec<Filter>,
     pub folded: Vec<Cell>,
-    #[serde(default)]
     pub totals: Vec<crate::FieldTotal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub_group: Option<FieldId>,
@@ -193,7 +189,7 @@ fn stored_group(kind: &str, key: &str) -> Option<(FieldId, Cell)> {
 }
 
 pub(crate) fn copied(key: String, names: &Names) -> String {
-    let kinds = [LIMIT, HIDDEN, EMPTY_GROUPS, FOLDED_EACH, SUB_FOLDED_EACH];
+    let kinds = [LIMIT, HIDDEN, EMPTY_GROUPS, FOLDED, SUB_FOLDED];
     if kinds.iter().any(|kind| key.starts_with(kind)) {
         names.within(&key)
     } else {
@@ -201,17 +197,11 @@ pub(crate) fn copied(key: String, names: &Names) -> String {
     }
 }
 
-fn stored_folds(entry: &model::Entry, list: &str, each: &str) -> Vec<Cell> {
-    let mut folds: Vec<Cell> = stored(entry.get(list)).unwrap_or_default();
-    for (key, folded) in entry.fields() {
-        if let Some(value) = key.strip_prefix(each).and_then(|value| stored(Some(value))) {
-            folds.retain(|known| *known != value);
-            if folded == "true" {
-                folds.push(value);
-            }
-        }
-    }
-    folds
+fn stored_folds(entry: &model::Entry, kind: &str) -> Vec<Cell> {
+    let folded = entry.fields().filter(|(_, folded)| *folded == "true");
+    folded
+        .filter_map(|(key, _)| stored(Some(key.strip_prefix(kind)?)))
+        .collect()
 }
 
 fn stored_limit((key, rows): (&str, &str)) -> Option<GroupLimit> {
@@ -295,12 +285,12 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
                     cards: stored(entry.get(CARDS)),
                     date: entry.get(DATE).map(FieldId::stored),
                     week: entry.get(WEEK) == Some("true"),
-                    sorts: stored_list(entry.get(ROW_SORT)),
-                    filters: stored_list(entry.get(ROW_FILTER)),
-                    folded: stored_folds(&entry, FOLDED, FOLDED_EACH),
+                    sorts: stored(entry.get(ROW_SORT)).unwrap_or_default(),
+                    filters: stored(entry.get(ROW_FILTER)).unwrap_or_default(),
+                    folded: stored_folds(&entry, FOLDED),
                     totals: stored(entry.get(TOTALS)).unwrap_or_default(),
                     sub_group: entry.get(SUB_GROUP).map(FieldId::stored),
-                    sub_folded: stored_folds(&entry, SUB_FOLDED, SUB_FOLDED_EACH),
+                    sub_folded: stored_folds(&entry, SUB_FOLDED),
                     limits: entry.fields().filter_map(stored_limit).collect(),
                     empty_groups: entry.fields().filter_map(stored_empty).collect(),
                     hidden: entry.fields().filter_map(stored_hidden).collect(),
@@ -309,21 +299,12 @@ pub(crate) fn read(doc: &AutoCommit, view: &ObjId, id: &str) -> Vec<Tab> {
             .collect()
     });
     if tabs.is_empty() {
-        vec![stored_before_tabs(doc, view, id)]
+        vec![Tab {
+            id: TabId::stored(id),
+            setup: TabSetup::of(Layout::Table),
+        }]
     } else {
         tabs
-    }
-}
-
-fn stored_before_tabs(doc: &AutoCommit, view: &ObjId, id: &str) -> Tab {
-    let key = |key| model::string(doc, view, key);
-    Tab {
-        id: TabId::stored(id),
-        setup: TabSetup {
-            sorts: stored_list(key(ROW_SORT).as_deref()),
-            filters: stored_list(key(ROW_FILTER).as_deref()),
-            ..TabSetup::of(Layout::Table)
-        },
     }
 }
 
@@ -350,27 +331,11 @@ pub(crate) fn keep(doc: &mut AutoCommit, view: &ObjId, id: &str) -> Result<(), E
     if model::child(doc, view, TABS).is_some_and(|tabs| !model::sorted_in(doc, &tabs).is_empty()) {
         return Ok(());
     }
-    let tab = stored_before_tabs(doc, view, id);
-    start(doc, view, id, &tab.setup)?;
-    for key in [ROW_SORT, ROW_FILTER] {
-        if doc.get(view, key)?.is_some() {
-            doc.delete(view, key)?;
-        }
-    }
-    Ok(())
+    start(doc, view, id, &TabSetup::of(Layout::Table))
 }
 
 fn stored<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Option<T> {
     serde_json::from_str(json?).ok()
-}
-
-fn stored_list<T: serde::de::DeserializeOwned>(json: Option<&str>) -> Vec<T> {
-    let Some(json) = json else {
-        return Vec::new();
-    };
-    serde_json::from_str(json)
-        .or_else(|_| serde_json::from_str(json).map(|one| vec![one]))
-        .unwrap_or_default()
 }
 
 pub(crate) fn live(database: &Database, setup: &TabSetup) -> TabSetup {
@@ -664,14 +629,9 @@ fn write(
             doc.put(entry, key.as_str(), value.as_str())?;
         }
     }
-    write_folds(
-        doc,
-        entry,
-        (FOLDED, FOLDED_EACH),
-        [&before.folded, &after.folded],
-    )?;
+    write_folds(doc, entry, FOLDED, [&before.folded, &after.folded])?;
     let sub_folded = [&before.sub_folded, &after.sub_folded];
-    write_folds(doc, entry, (SUB_FOLDED, SUB_FOLDED_EACH), sub_folded)
+    write_folds(doc, entry, SUB_FOLDED, sub_folded)
 }
 
 fn group_entries(setup: &TabSetup) -> Result<BTreeMap<String, String>, Error> {
@@ -693,23 +653,19 @@ fn group_entries(setup: &TabSetup) -> Result<BTreeMap<String, String>, Error> {
 fn write_folds(
     doc: &mut AutoCommit,
     entry: &ObjId,
-    (list, each): (&str, &str),
+    kind: &str,
     [was, now]: [&Vec<Cell>; 2],
 ) -> Result<(), Error> {
     if was == now {
         return Ok(());
     }
     let keys = |folds: &[Cell]| folds.iter().map(encode).collect::<Result<BTreeSet<_>, _>>();
-    let listed: Vec<Cell> = stored(model::string(doc, entry, list).as_deref()).unwrap_or_default();
-    let (listed, was, now) = (keys(&listed)?, keys(was)?, keys(now)?);
-    for value in was.symmetric_difference(&now) {
-        let key = format!("{each}{value}");
-        let folded = now.contains(value);
-        if folded != listed.contains(value) {
-            doc.put(entry, key, folded.to_string())?;
-        } else if doc.get(entry, key.as_str())?.is_some() {
-            doc.delete(entry, key)?;
-        }
+    let (was, now) = (keys(was)?, keys(now)?);
+    for value in was.difference(&now) {
+        doc.delete(entry, format!("{kind}{value}"))?;
+    }
+    for value in now.difference(&was) {
+        doc.put(entry, format!("{kind}{value}"), "true")?;
     }
     Ok(())
 }
@@ -753,88 +709,4 @@ fn values(setup: &TabSetup) -> Result<[(&'static str, Option<String>); 11], Erro
 
 fn encode<T: Serialize>(value: &T) -> Result<String, Error> {
     serde_json::to_string(value).map_err(|_| Error::WrongKind)
-}
-
-#[cfg(test)]
-mod tests {
-    use automerge::transaction::Transactable;
-    use automerge::{ActorId, AutoCommit, ReadDoc};
-
-    use super::{Layout, TabSetup};
-    use crate::model::{self, ROW_FILTER, ROW_SORT, TABLE, VIEWS};
-    use crate::{Cell, FieldId, Filter, Match, OptionId, Sort, TabId};
-
-    #[test]
-    fn a_view_stored_before_tabs_reads_as_one_table_tab_and_keeps_it_on_write() {
-        let mut doc = crate::root_map::document(crate::root_map::PAGE, &ActorId::random());
-        let sort = Sort {
-            field: FieldId::stored("f"),
-            descending: true,
-        };
-        let filter = Filter {
-            field: FieldId::stored("f"),
-            matches: Match::NotEmpty,
-        };
-        let (sorted, filtered) = (
-            serde_json::to_string(&sort).unwrap(),
-            serde_json::to_string(&filter).unwrap(),
-        );
-        let view = model::insert(
-            &mut doc,
-            VIEWS,
-            "v",
-            &[(TABLE, "t"), (ROW_SORT, &sorted), (ROW_FILTER, &filtered)],
-        )
-        .unwrap();
-        let read = super::read(&doc, &view, "v");
-        let legacy = TabSetup {
-            sorts: vec![sort],
-            filters: vec![filter],
-            ..TabSetup::of(Layout::Table)
-        };
-        assert_eq!(read.len(), 1);
-        assert_eq!(
-            (&read[0].id, &read[0].setup),
-            (&TabId::stored("v"), &legacy)
-        );
-
-        super::keep(&mut doc, &view, "v").unwrap();
-        let renamed = TabSetup {
-            name: "All".into(),
-            ..legacy.clone()
-        };
-        super::set(&mut doc, &view, &TabId::stored("v"), &legacy, &renamed).unwrap();
-        let kept = super::read(&doc, &view, "v");
-        assert_eq!((kept.len(), &kept[0].setup), (1, &renamed));
-        assert!(doc.get(&view, ROW_SORT).unwrap().is_none());
-    }
-
-    #[test]
-    fn two_devices_show_two_columns_of_a_list_stored_before() {
-        let mut doc = crate::root_map::document(crate::root_map::PAGE, &ActorId::random());
-        let view = model::insert(&mut doc, VIEWS, "v", &[(TABLE, "t")]).unwrap();
-        super::keep(&mut doc, &view, "v").unwrap();
-        let tab = TabId::stored("v");
-        let columns = ["a", "b", "c"].map(|id| Cell::Select(OptionId::stored(id)));
-        let entry = super::entry(&doc, &view, &tab).unwrap();
-        let list = serde_json::to_string(&columns[..2]).unwrap();
-        doc.put(&entry, "folded", list).unwrap();
-        let folded = |doc: &AutoCommit| super::read(doc, &view, "v")[0].setup.folded.clone();
-        assert_eq!(folded(&doc), columns[..2]);
-        let set = |doc: &mut AutoCommit, shown: &[Cell]| {
-            let before = super::read(doc, &view, "v")[0].setup.clone();
-            let after = TabSetup {
-                folded: shown.to_vec(),
-                ..before.clone()
-            };
-            super::set(doc, &view, &tab, &before, &after).unwrap();
-        };
-        let mut other = doc.fork();
-        set(&mut doc, &columns[1..]);
-        set(&mut other, &columns[..1]);
-        doc.merge(&mut other).unwrap();
-        assert_eq!(folded(&doc), columns[2..]);
-        set(&mut doc, &columns[..1]);
-        assert_eq!(folded(&doc), columns[..1]);
-    }
 }

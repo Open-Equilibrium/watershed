@@ -1,17 +1,14 @@
 use std::collections::HashMap;
 
+use automerge::AutoCommit;
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ROOT};
 
 use crate::app::OWNING_APP;
 use crate::database::Rest;
-use crate::model::{
-    self, AREA, BLOCK, BLOCKS, ICON, KIND, NAME, PAGE, SORT, Siblings, TABLE, TABLES, TEMPLATE,
-    VIEWS,
-};
+use crate::model::{self, AREA, ICON, NAME, PAGE, SORT, Siblings, TABLES, TEMPLATE, VIEWS};
 use crate::root_map;
 use crate::store::Store;
-use crate::template::{Names, TablePart};
+use crate::template::TablePart;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
 use crate::workspace_page::fresh_view;
@@ -29,42 +26,6 @@ pub enum Dependent {
     View(String),
     OwnAutomation(String),
     WorkspaceAutomation(String),
-}
-
-fn legacy_databases(doc: &AutoCommit) -> Vec<(String, BlockId, String)> {
-    model::sorted(doc, VIEWS)
-        .into_iter()
-        .filter_map(|view| {
-            let block = view.get(BLOCK)?;
-            let entry = model::live(doc, BLOCKS, block)?;
-            if model::string(doc, &entry, KIND).as_deref() != Some("database") {
-                return None;
-            }
-            let name = model::string(doc, &entry, NAME).unwrap_or_default();
-            Some((view.id.clone(), BlockId::stored(block), name))
-        })
-        .collect()
-}
-
-pub(crate) fn adopt_views(doc: &mut AutoCommit, tables: &[BlockId]) -> Result<(), Error> {
-    for (view, block, _) in legacy_databases(doc) {
-        if tables.contains(&block) {
-            point_view_at_table(doc, &view, &block)?;
-        }
-    }
-    Ok(())
-}
-
-fn point_view_at_table(doc: &mut AutoCommit, view: &str, table: &BlockId) -> Result<(), Error> {
-    let shown = model::live(doc, VIEWS, view).ok_or(Error::NotFound)?;
-    doc.delete(&shown, BLOCK)?;
-    doc.put(&shown, TABLE, table.as_str())?;
-    tab::keep(doc, &shown, view)?;
-    if model::live(doc, BLOCKS, table.as_str()).is_some() {
-        let blocks = model::child(doc, &ROOT, BLOCKS).ok_or(Error::NotFound)?;
-        doc.delete(&blocks, table.as_str())?;
-    }
-    Ok(())
 }
 
 pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Written {
@@ -271,43 +232,6 @@ impl<S: Store> Workspace<S> {
         written.touched.extend(shown.touched);
         written.changed.extend(shown.changed);
         written.created = shown.created;
-        Ok(written)
-    }
-
-    pub(crate) fn migrate_database_blocks(&mut self, page: &PageId) -> Result<Written, Error> {
-        let legacy = legacy_databases(self.page_doc(page)?);
-        let area = self.area_of(page)?;
-        let mut written = Written::default();
-        let mut blocks: Vec<(BlockId, String)> = Vec::new();
-        for (_, block, name) in &legacy {
-            if !blocks.iter().any(|(known, _)| known == block) {
-                blocks.push((block.clone(), name.clone()));
-            }
-        }
-        for (table, name) in blocks {
-            let mut doc = root_map::document(root_map::TABLE, &self.device);
-            let kept = Some(&[][..]);
-            let same = Names::default();
-            database::copy(self.page_doc(page)?, &table, &mut doc, &table, kept, &same)?;
-            for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
-                model::insert(&mut doc, VIEWS, view, &[(PAGE, page.as_str())])?;
-            }
-            let workspace = self.doc(&Document::Workspace)?;
-            let sort = Siblings::of(workspace, TABLES).key(Place::Last)?;
-            model::insert(
-                workspace,
-                TABLES,
-                table.as_str(),
-                &[(NAME, &name), (AREA, area.as_str()), (SORT, &sort)],
-            )?;
-            self.carry_page_protection(&area, page, &table)?;
-            let (touched, _) = self.link_table(&table, &doc)?;
-            written.touched.extend(touched);
-            for (view, _, _) in legacy.iter().filter(|(_, block, _)| *block == table) {
-                point_view_at_table(self.page_doc(page)?, view, &table)?;
-            }
-            written.new.push((Document::Table(table), doc));
-        }
         Ok(written)
     }
 

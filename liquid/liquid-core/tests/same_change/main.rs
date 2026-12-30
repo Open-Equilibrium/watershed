@@ -63,12 +63,6 @@ const NEW_THINGS: &[&str] = &[
     "NewMcpServer",
     "AddSkillFile",
 ];
-const EARLIER_NAMES: &[&str] = &[
-    "SetViewFilter",
-    "SetViewSort",
-    "SetWhiteboardStyle",
-    "EditWhiteboard",
-];
 const ONE_TIME: &[&str] = &[
     "RemoveSource",
     "SetTemplateTables",
@@ -390,7 +384,7 @@ fn every_kind_of_change_is_made_again_here() {
         refused.extend(group.slower);
     }
     assert!(refused.is_empty(), "{refused:#?}");
-    let known = [NEW_THINGS, ONE_TIME, EARLIER_NAMES].concat();
+    let known = [NEW_THINGS, ONE_TIME].concat();
     kinds.extend(known.into_iter().map(Into::into));
     assert_eq!(kinds, every_kind());
 }

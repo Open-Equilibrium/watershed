@@ -10,16 +10,6 @@ struct Ranked {
     table: Option<String>,
 }
 
-pub(super) fn drop_older(db: &Connection) -> Result<(), Error> {
-    let held = "SELECT COUNT(*) FROM pragma_table_info('search') WHERE name = 'held_by'";
-    if lookup::<i64>(db, held, [])? == Some(0) {
-        let drops = "DROP TABLE IF EXISTS search; DROP TABLE IF EXISTS search_rows;
-                     DROP TABLE IF EXISTS search_version;";
-        db.execute_batch(drops).map_err(failed)?;
-    }
-    Ok(())
-}
-
 pub(super) fn matched(
     db: &Connection,
     words: &[String],

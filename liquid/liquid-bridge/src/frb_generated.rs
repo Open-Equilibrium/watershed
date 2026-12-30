@@ -41025,10 +41025,11 @@ impl SseDecode for crate::api::replica::BridgeUnopenedWhy {
         return match inner {
             0 => crate::api::replica::BridgeUnopenedWhy::Missing,
             1 => crate::api::replica::BridgeUnopenedWhy::Newer,
-            2 => crate::api::replica::BridgeUnopenedWhy::Held,
-            3 => crate::api::replica::BridgeUnopenedWhy::NoKey,
-            4 => crate::api::replica::BridgeUnopenedWhy::WrongKey,
-            5 => crate::api::replica::BridgeUnopenedWhy::Other,
+            2 => crate::api::replica::BridgeUnopenedWhy::Older,
+            3 => crate::api::replica::BridgeUnopenedWhy::Held,
+            4 => crate::api::replica::BridgeUnopenedWhy::NoKey,
+            5 => crate::api::replica::BridgeUnopenedWhy::WrongKey,
+            6 => crate::api::replica::BridgeUnopenedWhy::Other,
             _ => unreachable!("Invalid variant for BridgeUnopenedWhy: {}", inner),
         };
     }
@@ -66922,10 +66923,11 @@ impl flutter_rust_bridge::IntoDart for crate::api::replica::BridgeUnopenedWhy {
         match self {
             Self::Missing => 0.into_dart(),
             Self::Newer => 1.into_dart(),
-            Self::Held => 2.into_dart(),
-            Self::NoKey => 3.into_dart(),
-            Self::WrongKey => 4.into_dart(),
-            Self::Other => 5.into_dart(),
+            Self::Older => 2.into_dart(),
+            Self::Held => 3.into_dart(),
+            Self::NoKey => 4.into_dart(),
+            Self::WrongKey => 5.into_dart(),
+            Self::Other => 6.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -77852,10 +77854,11 @@ impl SseEncode for crate::api::replica::BridgeUnopenedWhy {
             match self {
                 crate::api::replica::BridgeUnopenedWhy::Missing => 0,
                 crate::api::replica::BridgeUnopenedWhy::Newer => 1,
-                crate::api::replica::BridgeUnopenedWhy::Held => 2,
-                crate::api::replica::BridgeUnopenedWhy::NoKey => 3,
-                crate::api::replica::BridgeUnopenedWhy::WrongKey => 4,
-                crate::api::replica::BridgeUnopenedWhy::Other => 5,
+                crate::api::replica::BridgeUnopenedWhy::Older => 2,
+                crate::api::replica::BridgeUnopenedWhy::Held => 3,
+                crate::api::replica::BridgeUnopenedWhy::NoKey => 4,
+                crate::api::replica::BridgeUnopenedWhy::WrongKey => 5,
+                crate::api::replica::BridgeUnopenedWhy::Other => 6,
                 _ => {
                     unimplemented!("");
                 }

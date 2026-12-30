@@ -780,7 +780,6 @@ enum Part {
     Rows,
     Row(usize),
     Cells(usize),
-    Values(usize, String),
 }
 
 struct Walk<'a> {
@@ -809,16 +808,8 @@ impl<'a> Walk<'a> {
                 let part = walk.part(&obj);
                 within = Some((obj, part));
             }
-            match (within.as_ref().and_then(|(_, part)| part.as_ref()), item) {
-                (Some(Part::Values(row, field)), DocItem::List(item)) => {
-                    values::add(&mut walk.rows[*row].1.held, field, &item);
-                }
-                (Some(part), DocItem::Map(item)) => {
-                    if let Some((obj, _)) = &within {
-                        walk.entry(obj, part, &item);
-                    }
-                }
-                _ => {}
+            if let (Some((obj, Some(part))), DocItem::Map(item)) = (&within, item) {
+                walk.entry(obj, part, &item);
             }
         }
         let mut gone = Vec::new();
@@ -863,13 +854,7 @@ impl<'a> Walk<'a> {
             }
             Part::Row(row) => self.rows[*row].0.take(&item.key, &item.value),
             Part::Cells(row) => {
-                let listed = matches!(item.value, ValueRef::Object(ObjType::List));
-                if listed && self.shapes.get(&*item.key).is_some_and(Shape::holds_values) {
-                    let values = Part::Values(*row, item.key.to_string());
-                    self.parts.insert(item.id(), values);
-                } else {
-                    self.rows[*row].1.take(self.doc, obj, self.shapes, item);
-                }
+                self.rows[*row].1.take(self.doc, obj, self.shapes, item);
             }
             _ => {}
         }

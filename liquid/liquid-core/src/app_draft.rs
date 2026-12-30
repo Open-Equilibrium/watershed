@@ -9,9 +9,8 @@ use crate::app::{CONNECTIONS, ENTRY, check_files, put_connections, read_connecti
 use crate::app_files::{AppAsset, AppFiles, put_files, read_files};
 use crate::id;
 use crate::model;
-use crate::patch;
 use crate::store::Store;
-use crate::template::Names;
+
 use crate::text_diff::{DiffLine, changed_lines};
 use crate::workspace::{Workspace, Written};
 use crate::{ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId};
@@ -19,7 +18,6 @@ use crate::{ActionId, Actor, BlockId, Created, Document, Error, Mutation, PageId
 pub use liquid_channel::MAX_SUMMARY_BYTES;
 
 pub(crate) const DRAFTS: &str = "drafts";
-pub(crate) const DRAFT: &str = "draft";
 const CHECK: &str = "check";
 const CHECKED: &str = "checked";
 const REMOVED: &str = "";
@@ -165,10 +163,6 @@ fn connection_changes(
 pub(crate) fn draft_bindings(doc: &AutoCommit, draft: &ObjId) -> BTreeMap<String, BlockId> {
     let mut bindings = read_connections(doc, &ROOT);
     let own = read_connections(doc, draft);
-    if model::child(doc, &ROOT, DRAFT).as_ref() == Some(draft) {
-        let snapshot = model::child(doc, draft, CONNECTIONS).is_some();
-        return if snapshot { own } else { bindings };
-    }
     for (alias, table) in own {
         if table.as_str() == REMOVED {
             bindings.remove(&alias);
@@ -202,7 +196,6 @@ pub(crate) fn connect(
     doc: &mut AutoCommit,
     connections: &BTreeMap<String, BlockId>,
 ) -> Result<(), Error> {
-    move_old_draft(doc)?;
     put_connections(doc, &ROOT, connections)
 }
 
@@ -236,31 +229,7 @@ pub(crate) fn other_begun_since(doc: &AutoCommit, own: &str, then: &[ChangeHash]
 }
 
 pub(crate) fn draft(doc: &AutoCommit) -> Option<ObjId> {
-    first_draft(doc)
-        .map(|(_, draft)| draft)
-        .or_else(|| model::child(doc, &ROOT, DRAFT))
-}
-
-fn draft_to_change(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
-    match first_draft(doc) {
-        Some((_, draft)) => Ok(Some(draft)),
-        None => move_old_draft(doc),
-    }
-}
-
-fn move_old_draft(doc: &mut AutoCommit) -> Result<Option<ObjId>, Error> {
-    let Some(held) = model::child(doc, &ROOT, DRAFT) else {
-        return Ok(None);
-    };
-    let live = read_connections(doc, &ROOT);
-    let changes = connection_changes(&live, &draft_bindings(doc, &held)).into_iter();
-    let own = changes.map(|(alias, table)| (alias, own_choice(table)));
-    let source = doc.clone();
-    let draft = start_draft(doc)?;
-    patch::copy(&source, &held, doc, &draft, &Names::default())?;
-    put_connections(doc, &draft, &own.collect())?;
-    doc.delete(ROOT, DRAFT)?;
-    Ok(Some(draft))
+    first_draft(doc).map(|(_, draft)| draft)
 }
 
 fn start_draft(doc: &mut AutoCommit) -> Result<ObjId, Error> {
@@ -271,14 +240,9 @@ fn start_draft(doc: &mut AutoCommit) -> Result<ObjId, Error> {
 }
 
 fn end_draft(doc: &mut AutoCommit) -> Result<(), Error> {
-    match first_draft(doc) {
-        Some((id, _)) => {
-            let drafts = model::top(doc, DRAFTS)?;
-            Ok(doc.delete(&drafts, id)?)
-        }
-        None if doc.get(ROOT, DRAFT)?.is_some() => Ok(doc.delete(ROOT, DRAFT)?),
-        None => Err(Error::NoChange),
-    }
+    let (id, _) = first_draft(doc).ok_or(Error::NoChange)?;
+    let drafts = model::top(doc, DRAFTS)?;
+    Ok(doc.delete(&drafts, id)?)
 }
 
 fn existing_draft(doc: &AutoCommit, action: &str) -> Result<ObjId, Error> {
@@ -293,7 +257,7 @@ fn draft_source(doc: &AutoCommit, draft: &ObjId) -> Result<(String, AppFiles), E
 }
 
 fn draft_of(doc: &mut AutoCommit) -> Result<ObjId, Error> {
-    if let Some(draft) = draft_to_change(doc)? {
+    if let Some(draft) = draft(doc) {
         return Ok(draft);
     }
     let draft = start_draft(doc)?;
@@ -398,7 +362,6 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.check_stored(path, asset)?;
         self.change_draft_files(page, block, path, |files| {
-            files.texts.remove(path);
             files.assets.insert(path.to_owned(), asset.clone());
         })
     }

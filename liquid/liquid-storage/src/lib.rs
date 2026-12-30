@@ -16,47 +16,43 @@ use rusqlite::{
 mod power_cut;
 mod records;
 mod search;
-use records::{Changing, Records, index_documents, newest_first, pack_next, seq_of};
+use records::{Changing, Records, newest_first, pack_next, seq_of};
 use search::write_index;
 
-const VERSION: i64 = 8;
+const VERSION: i64 = 9;
 
-const MIGRATIONS: [&str; VERSION as usize] = [
-    "CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
-     CREATE INDEX chunks_by_document ON chunks (document, seq);
-     CREATE TABLE actions (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, record TEXT NOT NULL);",
-    "CREATE TABLE parts (seq INTEGER PRIMARY KEY, upload TEXT NOT NULL, idx INTEGER NOT NULL,
-                         bytes BLOB NOT NULL, UNIQUE (upload, idx));
-     CREATE TABLE attachments (id TEXT PRIMARY KEY, upload TEXT NOT NULL, size INTEGER NOT NULL);",
-    "CREATE TABLE action_documents (seq INTEGER NOT NULL, document TEXT NOT NULL);
-     CREATE INDEX action_documents_by_document ON action_documents (document, seq);",
-    "CREATE INDEX IF NOT EXISTS action_documents_by_seq ON action_documents (seq);",
-    "CREATE TABLE IF NOT EXISTS reviews (seq INTEGER PRIMARY KEY, action TEXT NOT NULL UNIQUE,
-                                         hidden INTEGER NOT NULL DEFAULT 0);",
-    "CREATE TABLE IF NOT EXISTS action_targets (target INTEGER NOT NULL, seq INTEGER NOT NULL,
-                                                PRIMARY KEY (target, seq)) WITHOUT ROWID;
-     CREATE INDEX IF NOT EXISTS action_targets_by_seq ON action_targets (seq);",
-    records::SCHEMA,
-    "",
-];
+const PAGE: u64 = 4096;
 
-const DEVICE: &str = "
-    CREATE TABLE IF NOT EXISTS device (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS kept (
+const SCHEMA: &str = "
+    CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
+    CREATE INDEX chunks_by_document ON chunks (document, seq);
+    CREATE TABLE actions (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, record TEXT NOT NULL);
+    CREATE TABLE parts (seq INTEGER PRIMARY KEY, upload TEXT NOT NULL, idx INTEGER NOT NULL,
+                        bytes BLOB NOT NULL, UNIQUE (upload, idx));
+    CREATE TABLE attachments (id TEXT PRIMARY KEY, upload TEXT NOT NULL, size INTEGER NOT NULL);
+    CREATE TABLE action_documents (seq INTEGER NOT NULL, document TEXT NOT NULL);
+    CREATE INDEX action_documents_by_document ON action_documents (document, seq);
+    CREATE INDEX action_documents_by_seq ON action_documents (seq);
+    CREATE TABLE reviews (seq INTEGER PRIMARY KEY, action TEXT NOT NULL UNIQUE,
+                          hidden INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE action_targets (target INTEGER NOT NULL, seq INTEGER NOT NULL,
+                                 PRIMARY KEY (target, seq)) WITHOUT ROWID;
+    CREATE INDEX action_targets_by_seq ON action_targets (seq);
+    CREATE TABLE device (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE kept (
         kind TEXT NOT NULL, id TEXT NOT NULL, value TEXT NOT NULL, UNIQUE (kind, id)
     );
-    CREATE TABLE IF NOT EXISTS source_paths (source TEXT PRIMARY KEY, path TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS source_hosts (source TEXT PRIMARY KEY, host TEXT NOT NULL);
-    CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
+    CREATE TABLE source_paths (source TEXT PRIMARY KEY, path TEXT NOT NULL);
+    CREATE TABLE source_hosts (source TEXT PRIMARY KEY, host TEXT NOT NULL);
+    CREATE VIRTUAL TABLE search USING fts5(
         found UNINDEXED, id UNINDEXED, page UNINDEXED, text, held_by UNINDEXED, tokenize = 'unicode61 remove_diacritics 2'
     );
-    CREATE TABLE IF NOT EXISTS search_rows (
+    CREATE TABLE search_rows (
         found TEXT NOT NULL, id TEXT NOT NULL, row INTEGER NOT NULL, PRIMARY KEY (found, id)
     );
-    CREATE TABLE IF NOT EXISTS search_version (
+    CREATE TABLE search_version (
         one INTEGER PRIMARY KEY CHECK (one = 1), version INTEGER NOT NULL
     );
-    DELETE FROM parts WHERE upload NOT IN (SELECT upload FROM attachments);
 ";
 
 pub struct Sqlite {
@@ -118,16 +114,25 @@ fn collect<T, C: FromIterator<T>>(
 
 impl Sqlite {
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self, Error> {
+        let mut log = path.as_os_str().to_owned();
+        log.push("-wal");
+        let had_a_log = Path::new(&log).exists();
         let mut connection = Connection::open(path).map_err(failed)?;
-        keep_log(&connection, true)?;
+        keep_log(&connection, had_a_log)?;
         keyed(&connection, key)?;
         let db = &connection;
         db.execute_batch("PRAGMA locking_mode = EXCLUSIVE;")
             .map_err(failed)?;
         let version: i64 = scalar(db, "PRAGMA user_version", []).map_err(open_error)?;
-        let migrations = MIGRATIONS
-            .get(version as usize..)
-            .ok_or(Error::Unopened(Unopened::Newer { version }))?;
+        match version {
+            0 | VERSION => {}
+            1..VERSION => return Err(Error::Unopened(Unopened::Older)),
+            _ => return Err(Error::Unopened(Unopened::Newer { version })),
+        }
+        let length = std::fs::metadata(path).map_err(failed)?.len();
+        if (1..PAGE).contains(&length) {
+            return Err(Error::Unopened(Unopened::WrongKey));
+        }
         if version == 0 {
             db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL")
                 .map_err(failed)?;
@@ -148,20 +153,14 @@ impl Sqlite {
              PRAGMA secure_delete = ON;",
         )
         .map_err(failed)?;
-        let _ = free_pages_in_steps(db);
         let tx = connection.transaction().map_err(failed)?;
-        for sql in migrations {
-            tx.execute_batch(sql).map_err(failed)?;
+        if version == 0 {
+            tx.execute_batch(SCHEMA).map_err(failed)?;
+            tx.execute_batch(records::SCHEMA).map_err(failed)?;
+            tx.pragma_update(None, "user_version", VERSION)
+                .map_err(failed)?;
         }
-        search::drop_older(&tx)?;
-        tx.execute_batch(DEVICE).map_err(failed)?;
-        if (1..6).contains(&version) {
-            target_known(&tx)?;
-        }
-        if (1..5).contains(&version) {
-            rebuild(&tx, version <= 2)?;
-        }
-        tx.pragma_update(None, "user_version", VERSION)
+        tx.execute_batch("DELETE FROM parts WHERE upload NOT IN (SELECT upload FROM attachments)")
             .map_err(failed)?;
         tx.commit().map_err(failed)?;
         Ok(Self {
@@ -197,9 +196,10 @@ impl Sqlite {
     }
 
     #[cfg(feature = "test-unsynced")]
-    pub fn saved_by_a_newer_liquid(self) -> Result<(), Error> {
+    pub fn saved_by_another_liquid(self, newer: bool) -> Result<(), Error> {
+        let version = if newer { VERSION + 1 } else { VERSION - 1 };
         self.connection
-            .pragma_update(None, "user_version", VERSION + 1)
+            .pragma_update(None, "user_version", version)
             .map_err(failed)
     }
 
@@ -365,52 +365,6 @@ fn remember(db: &Connection, key: &str, value: Option<&str>, most: usize) -> Res
     Ok(())
 }
 
-fn rebuild(db: &Connection, documents: bool) -> Result<(), Error> {
-    execute(db, "DELETE FROM reviews", [])?;
-    let mut query = db
-        .prepare("SELECT seq, record FROM actions ORDER BY seq")
-        .map_err(failed)?;
-    let mut rows = query.query([]).map_err(failed)?;
-    'actions: while let Some(row) = rows.next().map_err(failed)? {
-        let seq = row.get(0).map_err(failed)?;
-        let record: String = row.get(1).map_err(failed)?;
-        let Ok(action) = serde_json::from_str::<Action>(&record) else {
-            continue;
-        };
-        if documents {
-            index_documents(db, seq, &action)?;
-        }
-        for (document, _) in &action.changes {
-            if !scalar::<bool>(
-                db,
-                "SELECT EXISTS (SELECT 1 FROM chunks WHERE document = ?1)",
-                [document.key()],
-            )
-            .map_err(failed)?
-            {
-                continue 'actions;
-            }
-        }
-        review(db, seq, &action, &[])?;
-    }
-    Ok(())
-}
-
-fn target_known(db: &Connection) -> Result<(), Error> {
-    execute(db, "DELETE FROM action_targets", [])?;
-    let mut query = db
-        .prepare("SELECT seq, record FROM actions ORDER BY seq")
-        .map_err(failed)?;
-    let mut rows = query.query([]).map_err(failed)?;
-    while let Some(row) = rows.next().map_err(failed)? {
-        let record: String = row.get(1).map_err(failed)?;
-        if let Ok(action) = serde_json::from_str(&record) {
-            index_targets(db, row.get(0).map_err(failed)?, &action)?;
-        }
-    }
-    Ok(())
-}
-
 fn index_targets(db: &Connection, seq: i64, action: &Action) -> Result<(), Error> {
     let insert = "INSERT OR IGNORE INTO action_targets (target, seq) VALUES (?1, ?2)";
     for target in liquid_core::targets(action) {
@@ -461,22 +415,6 @@ fn action_of(db: &Connection, id: &ActionId) -> Result<Option<Action>, Error> {
 }
 
 const PAGES_A_STEP: i64 = 128;
-
-const MOST_REWRITTEN: i64 = 16 * 1024;
-
-fn free_pages_in_steps(db: &Connection) -> Result<(), Error> {
-    let number = |pragma: &str| scalar::<i64>(db, pragma, []).map_err(failed);
-    let (free, pages) = (
-        number("PRAGMA freelist_count")?,
-        number("PRAGMA page_count")?,
-    );
-    let gains = free > pages / 4 && pages - free <= MOST_REWRITTEN;
-    if gains && number("PRAGMA auto_vacuum")? == 0 {
-        db.execute_batch("PRAGMA auto_vacuum = INCREMENTAL; VACUUM")
-            .map_err(failed)?;
-    }
-    Ok(())
-}
 
 fn give_back(db: &Connection) -> Result<bool, Error> {
     let number = |pragma: &str| scalar::<i64>(db, pragma, []).map_err(failed);

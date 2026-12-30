@@ -394,10 +394,6 @@ impl<S: Store> Workspace<S> {
         (!std::mem::replace(&mut held.told, true)).then(|| held.why.clone())
     }
 
-    pub fn tell_not_cleaned(&mut self) -> Option<Error> {
-        self.not_cleaned.take()
-    }
-
     pub(crate) fn not_held(&self) -> Result<(), Error> {
         self.typing_held().map_or(Ok(()), |why| Err(why.clone()))
     }

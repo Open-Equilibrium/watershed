@@ -34,12 +34,10 @@ pub(crate) struct Sheet {
 pub enum ImportPlace {
     Area {
         area: AreaId,
-        #[serde(default)]
         parent: Option<PageId>,
     },
     Page {
         page: PageId,
-        #[serde(default)]
         after: Option<ViewId>,
     },
 }

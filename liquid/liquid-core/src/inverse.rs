@@ -18,7 +18,7 @@ use crate::{
     BlockId, CopiedRun, Document, Error, FieldId, FieldKind, Outside, automation, connection,
     database, link_index, model, numbering, row_move, section_value, values,
 };
-use crate::{app_draft, entry_map, outside_row, root_map};
+use crate::{app_draft, conversation, drawing, outside_row, root_map, tab};
 
 pub(crate) type Settled<T> = Result<Result<T, Open>, Error>;
 
@@ -677,12 +677,8 @@ fn changed_since(
     Ok(Ok(()))
 }
 
-fn is_draft(path: &[Step], key: &str) -> bool {
-    match path {
-        [] => key == app_draft::DRAFT,
-        [Step::Key(map)] => map == app_draft::DRAFTS,
-        _ => false,
-    }
+fn is_draft(path: &[Step]) -> bool {
+    matches!(path, [Step::Key(map)] if map == app_draft::DRAFTS)
 }
 
 fn is_last_run(path: &[Step], key: &str) -> bool {
@@ -696,7 +692,7 @@ fn always_there(map: &ObjId, key: &str) -> bool {
     if *map == ROOT {
         root_map::is_name(key)
     } else {
-        entry_map::NAMES.contains(&key)
+        [drawing::ELEMENTS, conversation::SEEN, tab::TABS].contains(&key)
     }
 }
 
@@ -889,7 +885,7 @@ impl Inverse {
                     continue;
                 }
                 let newer_draft =
-                    is_draft(&found.path, key) && app_draft::other_begun_since(doc, key, &after);
+                    is_draft(&found.path) && app_draft::other_begun_since(doc, key, &after);
                 if !unchanged {
                     if is_last_run(&found.path, key) {
                         continue;
