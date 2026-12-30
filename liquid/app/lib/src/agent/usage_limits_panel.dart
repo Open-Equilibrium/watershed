@@ -446,7 +446,6 @@ class const UsageLimitsBanner({
               child: FillBar(
                 fraction: shown / 100,
                 tick: timeLeft == null ? null : shownUsage(timeLeft) / 100,
-                track: ws.borderStrong,
                 fill:
                     accountAccent(account.accentColor) ??
                     driverColor(context, account.driver),

@@ -144,9 +144,7 @@ class const ContextRow({super.key, required final ContextWindow window})
       bar: FillBar(
         fraction: share,
         tick: compacts == null || limit == 0 ? null : compacts / limit,
-        track: ws.borderStrong,
-        fill: tone ?? ws.textFaint,
-        mark: ws.textMuted,
+        fill: tone,
       ),
       value: Text(
         used == null ? '—' : '${formatTokens(used)} / ${formatTokens(limit)}',

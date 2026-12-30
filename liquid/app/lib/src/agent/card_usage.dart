@@ -94,12 +94,7 @@ class const _LimitRow(final CardLimit limit) extends StatelessWidget {
         final account? => '${limit.label} · $account',
         null => limit.label,
       },
-      bar: FillBar(
-        fraction: shown / 100,
-        track: ws.borderStrong,
-        fill: tone ?? ws.textFaint,
-        mark: ws.textMuted,
-      ),
+      bar: FillBar(fraction: shown / 100, fill: tone),
       value: Text(
         '$shown%',
         style: tone == null ? null : TextStyle(color: tone),
