@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::markdown::{self, Item, Line};
+use crate::page_edit::line_of;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::value_link::linked;
@@ -463,11 +464,7 @@ impl<S: Store> Workspace<S> {
                             after = Some(view);
                             continue;
                         }
-                        None => Line {
-                            style: crate::TextStyle::Paragraph,
-                            indent: 0,
-                            runs: vec![(format!("![{alt}]({image})"), Vec::new())],
-                        },
+                        None => Line::plain(&format!("![{alt}]({image})")),
                     }
                 }
                 Item::Break => {
@@ -894,7 +891,7 @@ impl<S: Store> Workspace<S> {
             BlockKind::Section => {
                 let hidden = self.hidden_values(reader.by, page, &view.block)?;
                 for paragraph in self.legible_section(page, &view.block, &hidden)? {
-                    items.push(Item::Line(crate::page_edit::line_of(paragraph)));
+                    items.push(Item::Line(line_of(paragraph)));
                 }
             }
             BlockKind::Code => {

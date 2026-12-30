@@ -1,12 +1,14 @@
-use std::collections::HashSet;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use crate::callout::Callout;
 use crate::markdown::{self, Item, Line, Placed};
 use crate::page_edit::{Newer, PassageError, inexact, inserted, named, refused, width};
 use crate::page_sheet::{Kept, Sheet};
 use crate::section::{MAX_INDENT, SectionEdit};
 use crate::value_link::Values;
-use crate::{Error, TextMark, TextStyle};
+use crate::{CalloutId, Error, TextMark, TextStyle};
 
 #[derive(PartialEq)]
 struct Token {
@@ -33,6 +35,12 @@ pub(crate) struct Laid<'a> {
     outside: Vec<bool>,
     moved: HashSet<usize>,
     levels: Vec<u8>,
+    callouts: Vec<Option<Callout>>,
+}
+
+fn parted(lines: &[Placed], at: usize) -> bool {
+    let callout = |placed: &'_ Placed| Some(line(placed)?.callout.as_ref()?.id.clone());
+    at > 0 && callout(&lines[at - 1]) != callout(&lines[at])
 }
 
 fn listed(style: TextStyle) -> bool {
@@ -158,11 +166,13 @@ impl<'a> Laid<'a> {
             kept,
             moved: HashSet::new(),
             levels: Vec::new(),
+            callouts: Vec::new(),
         };
         laid.keep_outside()?;
         laid.follow_text();
         laid.follow_place();
         laid.settle_levels()?;
+        laid.settle_callouts()?;
         Ok(laid)
     }
 
@@ -321,7 +331,9 @@ impl<'a> Laid<'a> {
         for (new, source) in self.sources.iter().enumerate() {
             if let Some(old) = *source {
                 let stays = self.outside[old] || self.stays(old, new);
-                same[old] = stays && self.levels[new] == self.level_of(old);
+                same[old] = stays
+                    && self.levels[new] == self.level_of(old)
+                    && self.callouts[new].as_ref() == self.callout_of(old);
             }
         }
         let id = |old: usize| self.sheet.paragraphs[self.filled[old]].id.as_str();
@@ -391,6 +403,7 @@ impl<'a> Laid<'a> {
             Item::Line(mut line) => {
                 line.runs = self.values.stored(line.runs);
                 line.indent = self.levels[new];
+                line.callout = self.callouts[new].clone();
                 Item::Line(line)
             }
             item => item,
@@ -496,6 +509,9 @@ impl<'a> Laid<'a> {
     fn parents(&self) -> Vec<Option<usize>> {
         let mut open: Vec<usize> = Vec::new();
         let parents = self.read.iter().enumerate().map(|(old, placed)| {
+            if parted(&self.read, old) {
+                open.clear();
+            }
             if !line(placed).is_some_and(|line| listed(line.style)) {
                 open.clear();
                 return None;
@@ -517,6 +533,9 @@ impl<'a> Laid<'a> {
         let mut levels = Vec::with_capacity(self.after.len());
         for (new, placed) in self.after.iter().enumerate() {
             let kept = self.kept_level(new);
+            if parted(&self.after, new) {
+                open.clear();
+            }
             let Some(line) = line(placed).filter(|line| listed(line.style)) else {
                 open.clear();
                 let level = line(placed).map_or(0, |line| line.indent);
@@ -554,6 +573,84 @@ impl<'a> Laid<'a> {
         Ok(())
     }
 
+    fn callout_of(&self, old: usize) -> Option<&Callout> {
+        self.sheet.paragraphs[self.filled[old]].callout.as_ref()
+    }
+
+    fn settle_callouts(&mut self) -> Result<(), Error> {
+        let mut settled: Vec<Option<Callout>> = Vec::with_capacity(self.after.len());
+        let mut known: HashMap<&CalloutId, CalloutId> = HashMap::new();
+        let written: Vec<Option<&Callout>> = self
+            .after
+            .iter()
+            .map(|placed| line(placed)?.callout.as_ref())
+            .collect();
+        for (new, callout) in written.iter().enumerate() {
+            let Some(Callout { kind, id }) = callout else {
+                settled.push(None);
+                continue;
+            };
+            let id = match known.entry(id) {
+                Entry::Occupied(id) => id.into_mut(),
+                Entry::Vacant(place) => {
+                    let above = settled.last().and_then(|above| Some(&above.as_ref()?.id));
+                    let own = (new..written.len())
+                        .take_while(|&new| written[new].is_some_and(|callout| callout.id == *id));
+                    let mut stood =
+                        own.filter_map(|new| Some(&self.callout_of(self.sources[new]?)?.id));
+                    let stood = stood.find(|stood| above != Some(*stood)).cloned();
+                    place.insert(stood.map_or_else(CalloutId::new, Ok)?)
+                }
+            };
+            let (kind, id) = (*kind, id.clone());
+            settled.push(Some(Callout { kind, id }));
+        }
+        self.callouts = settled;
+        Ok(())
+    }
+
+    fn callout_beside(&self, stood: Option<&Callout>, next: usize) -> Option<Callout> {
+        let side = |new: usize| self.callouts.get(new)?.as_ref();
+        let (above, below) = (next.checked_sub(1).and_then(side), side(next));
+        let sides = [above, below].into_iter().flatten();
+        let mut own =
+            sides.filter(|side| above == below || stood.is_some_and(|stood| stood.id == side.id));
+        own.next().cloned()
+    }
+
+    pub(crate) fn callout_edits(&self) -> Vec<SectionEdit> {
+        let read: HashSet<&CalloutId> = (0..self.filled.len())
+            .filter_map(|old| Some(&self.callout_of(old)?.id))
+            .collect();
+        let mut edits = Vec::new();
+        for (index, paragraph) in self.sheet.paragraphs.iter().enumerate() {
+            let stood = paragraph.callout.as_ref();
+            let old = self.filled.partition_point(|&filled| filled < index);
+            let next = self.sources.iter();
+            let next = next
+                .enumerate()
+                .find_map(|(new, source)| Some((new, (*source).filter(|source| *source >= old)?)));
+            let callout = match next {
+                Some((new, source)) if source == old && self.filled[old] == index => {
+                    self.callouts[new].clone()
+                }
+                _ if self.filled.get(old) == Some(&index)
+                    || stood.is_some_and(|stood| !read.contains(&stood.id)) =>
+                {
+                    continue;
+                }
+                next => {
+                    self.callout_beside(stood, next.map_or(self.callouts.len(), |(new, _)| new))
+                }
+            };
+            if callout.as_ref() != stood {
+                let at = self.starts[index];
+                edits.push(SectionEdit::Callout { at, callout });
+            }
+        }
+        edits
+    }
+
     fn begins(&self, new: usize, old: usize) -> bool {
         let first = self.first_kept(new);
         first.is_none_or(|first| self.read[old].at.contains(&first))
@@ -568,6 +665,7 @@ impl<'a> Laid<'a> {
 
     fn level_above(&self, new: usize, shown: u8) -> u8 {
         let below = self.after.iter().enumerate().skip(new + 1);
+        let below = below.take_while(|(next, _)| !parted(&self.after, *next));
         let below = below.map_while(|(next, placed)| {
             let line = line(placed).filter(|line| listed(line.style))?;
             Some((line.indent, self.kept_level(next)))

@@ -119,6 +119,7 @@ pub(crate) fn line_of(paragraph: Paragraph) -> Line {
     Line {
         style: paragraph.style,
         indent: paragraph.indent,
+        callout: paragraph.callout,
         runs: runs.map(|run| (run.text, run.marks)).collect(),
     }
 }
@@ -142,8 +143,12 @@ fn line_at(at: usize, line: &Line) -> Vec<SectionEdit> {
         at,
         level: line.indent,
     };
+    let callout = SectionEdit::Callout {
+        at,
+        callout: line.callout.clone(),
+    };
     let text = inserted(at + 1, &line.runs);
-    std::iter::once(indent).chain(text).collect()
+    [indent, callout].into_iter().chain(text).collect()
 }
 
 fn added(at: usize, line: &Line) -> Vec<SectionEdit> {
@@ -538,7 +543,7 @@ impl<S: Store> Workspace<S> {
         written: &mut Written,
     ) -> Result<(), Error> {
         let sources = &laid.sources;
-        let mut edits = Vec::new();
+        let mut edits = laid.callout_edits();
         let (mut open, mut end) = (laid.filled.len(), laid.items());
         loop {
             let start = sources[..end].iter().rposition(Option::is_some);

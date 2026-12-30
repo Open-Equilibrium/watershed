@@ -242,6 +242,7 @@ fn copied_text_comes_back_as_markdown_and_pasted_text_as_its_kinds() {
         id: "budget".into(),
         style: BridgeTextStyle::Paragraph,
         indent: 0,
+        callout: None,
         runs: vec![run("Spent: ", vec![]), run("\u{fffc}", vec![value])],
     };
     assert_eq!(markdown_of(vec![spent]).unwrap().0, "Spent: 1284.5\n");

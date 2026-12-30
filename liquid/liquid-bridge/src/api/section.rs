@@ -31,7 +31,23 @@ pub enum BridgeSectionEditKind {
     Clear,
     Value,
     Indent,
+    Callout,
     Append,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeCalloutKind {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCallout {
+    pub kind: BridgeCalloutKind,
+    pub id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +59,7 @@ pub struct BridgeSectionEdit {
     pub style: BridgeTextStyle,
     pub marks: Vec<BridgeMark>,
     pub level: u8,
+    pub callout: Option<BridgeCallout>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +73,7 @@ pub struct BridgeParagraph {
     pub id: String,
     pub style: BridgeTextStyle,
     pub indent: u8,
+    pub callout: Option<BridgeCallout>,
     pub runs: Vec<BridgeRun>,
 }
 

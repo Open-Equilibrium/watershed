@@ -1,26 +1,30 @@
 use std::ops::Range;
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
+};
 
 use crate::address_kind::on_the_web;
 use crate::markdown_escape::{escape, escape_entities};
 use crate::section::{MAX_INDENT, VALUE};
 use crate::value_link::{VALUE_LINK, id_in};
-use crate::{TextMark, TextStyle};
+use crate::{Callout, CalloutId, CalloutKind, TextMark, TextStyle};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub style: TextStyle,
     pub indent: u8,
+    pub callout: Option<Callout>,
     pub runs: Vec<(String, Vec<TextMark>)>,
 }
 
 impl Line {
-    fn plain(text: &str) -> Self {
+    pub(crate) fn plain(text: &str) -> Self {
         Self {
             style: TextStyle::Paragraph,
             indent: 0,
+            callout: None,
             runs: vec![(text.to_string(), Vec::new())],
         }
     }
@@ -146,7 +150,8 @@ pub(crate) struct Reader {
     span: Option<Range<usize>>,
     marks: Vec<TextMark>,
     lists: Vec<Option<u64>>,
-    quotes: usize,
+    quotes: Vec<Option<Callout>>,
+    callouts: usize,
     item_style: Option<TextStyle>,
     table: Option<Vec<Vec<String>>>,
     cell: Option<String>,
@@ -234,10 +239,28 @@ impl Reader {
         if let Some(style) = self.item_style {
             return style;
         }
-        if self.quotes > 0 {
-            return TextStyle::Quote;
+        match self.quotes.last() {
+            Some(None) => TextStyle::Quote,
+            _ => TextStyle::Paragraph,
         }
-        TextStyle::Paragraph
+    }
+
+    fn callout(&self) -> Option<Callout> {
+        self.quotes.iter().rev().flatten().next().cloned()
+    }
+
+    fn quote(&mut self, kind: Option<BlockQuoteKind>) {
+        self.close();
+        let kind = kind.map(|kind| match kind {
+            BlockQuoteKind::Note => CalloutKind::Note,
+            BlockQuoteKind::Tip => CalloutKind::Tip,
+            BlockQuoteKind::Important => CalloutKind::Important,
+            BlockQuoteKind::Warning => CalloutKind::Warning,
+            BlockQuoteKind::Caution => CalloutKind::Caution,
+        });
+        self.callouts += 1;
+        let id = CalloutId::stored(&self.callouts.to_string());
+        self.quotes.push(kind.map(|kind| Callout { kind, id }));
     }
 
     fn depth(&self) -> u8 {
@@ -251,6 +274,7 @@ impl Reader {
             self.line = Some(Line {
                 style: self.style(),
                 indent: self.depth(),
+                callout: self.callout(),
                 runs: Vec::new(),
             });
         }
@@ -328,6 +352,7 @@ impl Reader {
         self.close();
         let mut line = raw_lines(source);
         line.style = self.style();
+        line.callout = self.callout();
         if self.placed {
             self.parts = vec![Part {
                 text: 0..line.text().len(),
@@ -549,7 +574,11 @@ fn read_from(
     mut take: Option<&mut TakeMention>,
 ) -> Reader {
     let body = &text[start..];
-    for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
+    let options = match reader.chat {
+        true => options(),
+        false => options() | Options::ENABLE_GFM,
+    };
+    for (event, range) in Parser::new_ext(body, options).into_offset_iter() {
         reader.at = start + range.start..start + range.end;
         if reader.skipping == 0 && matches!(event, Event::TaskListMarker(_)) {
             reader.tasks.push(start + range.start);
@@ -625,13 +654,12 @@ fn read(reader: &mut Reader, body: &str, event: Event, range: Range<usize>) {
             }
         }
         Event::SoftBreak if reader.pasted && reader.cell.is_none() => {
-            let kept = reader.line.as_ref().map(|line| (line.style, line.indent));
-            reader.close();
-            reader.line = kept.map(|(style, indent)| Line {
-                style,
-                indent,
+            let kept = reader.line.as_ref().map(|line| Line {
                 runs: Vec::new(),
+                ..line.clone()
             });
+            reader.close();
+            reader.line = kept;
         }
         Event::SoftBreak => reader.push(" ", None),
         Event::HardBreak => reader.push("\n", None),
@@ -672,6 +700,7 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
                     reader.line = Some(Line {
                         style: TextStyle::Heading(level),
                         indent: 0,
+                        callout: reader.callout(),
                         runs: Vec::new(),
                     });
                 }
@@ -681,10 +710,7 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
                 }
             }
         }
-        Tag::BlockQuote(_) => {
-            reader.close();
-            reader.quotes += 1;
-        }
+        Tag::BlockQuote(kind) => reader.quote(kind),
         Tag::CodeBlock(CodeBlockKind::Indented) if reader.literal => {
             let start = body[..range.start].rfind('\n').map_or(0, |at| at + 1);
             reader.raw(&body[start..range.end]);
@@ -753,7 +779,7 @@ fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usiz
         TagEnd::Paragraph | TagEnd::Heading(_) => reader.close(),
         TagEnd::BlockQuote(_) => {
             reader.close();
-            reader.quotes = reader.quotes.saturating_sub(1);
+            reader.quotes.pop();
         }
         TagEnd::CodeBlock => {
             if let Some((language, mut text)) = reader.code.take() {
@@ -1007,18 +1033,32 @@ fn table(rows: &[Vec<String>]) -> String {
     out.join("\n")
 }
 
+fn quoted(text: &str) -> String {
+    let lines = text.split('\n').map(|line| match line {
+        "" => ">".to_string(),
+        line => format!("> {line}"),
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
     let mut out = title.map_or_else(String::new, |title| {
         format!("# {}", escape(title, false, true, false))
     });
     let mut previous: Option<(TextStyle, u8)> = None;
     let mut levels: Vec<Level> = Vec::new();
+    let mut open: Option<&Callout> = None;
     for item in items {
         let block = match item {
             Item::Line(line) => {
                 let text = inline(&line.runs, link);
                 if text.trim().is_empty() {
                     continue;
+                }
+                let callout = line.callout.as_ref();
+                if callout.map(|callout| &callout.id) != open.map(|open| &open.id) {
+                    previous = None;
+                    levels.clear();
                 }
                 let (prefix, more) = if listed(line.style) {
                     marker(line.style, line.indent, &mut levels)
@@ -1050,9 +1090,19 @@ pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String)
                     Some((TextStyle::Quote, _)) if line.style == TextStyle::Quote => "\n>\n",
                     _ => "\n\n",
                 };
-                out.push_str(gap);
-                out.push_str(&prefix);
-                out.push_str(&text);
+                match callout {
+                    None => out.push_str(&format!("{gap}{prefix}{text}")),
+                    Some(callout) => {
+                        if previous.is_none() {
+                            let kind = callout.kind.name().to_uppercase();
+                            out.push_str(&format!("\n\n> [!{kind}]"));
+                        }
+                        let gap = if previous.is_none() { "" } else { &gap[1..] };
+                        out.push('\n');
+                        out.push_str(&quoted(&format!("{gap}{prefix}{text}")));
+                    }
+                }
+                open = callout;
                 previous = Some((line.style, line.indent));
                 continue;
             }

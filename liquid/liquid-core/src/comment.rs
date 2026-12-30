@@ -165,6 +165,7 @@ pub(crate) fn items(comments: &[Comment]) -> Vec<Item> {
         Item::Line(Line {
             style,
             indent,
+            callout: None,
             runs: vec![(text, Vec::new())],
         })
     };

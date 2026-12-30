@@ -6,7 +6,10 @@ use super::opening::Memory;
 use super::space::{Space, mutation as change, query as asked};
 use crate::api::database::BridgeLayout;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::section::{BridgeMark, BridgeMarkKind, BridgeSectionEdit, BridgeSectionEditKind};
+use crate::api::section::{
+    BridgeCallout, BridgeCalloutKind, BridgeMark, BridgeMarkKind, BridgeSectionEdit,
+    BridgeSectionEditKind,
+};
 use crate::api::workspace::{
     BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
     BridgeTextStyle, BridgeView, MAX_WINDOW,
@@ -152,6 +155,7 @@ pub(super) fn section_edit(kind: BridgeSectionEditKind, at: i64, end: i64) -> Br
         style: BridgeTextStyle::Paragraph,
         marks: Vec::new(),
         level: 0,
+        callout: None,
     }
 }
 
@@ -363,7 +367,9 @@ fn an_edit_of_a_section_that_changes_nothing_succeeds_and_leaves_no_action() {
 
 #[test]
 fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
-    use BridgeSectionEditKind::{Append, Indent, Insert, Mark, Split, Style, Unmark, Value};
+    use BridgeSectionEditKind::{
+        Append, Callout, Indent, Insert, Mark, Split, Style, Unmark, Value,
+    };
     let space = Space::new("text");
     let (page, block) = (&space.page, &space.block);
     let mark = |kind| BridgeMark {
@@ -387,6 +393,10 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
     };
     let bold = mark(BridgeMarkKind::Bold);
     let link = mark(BridgeMarkKind::Link);
+    let callout = BridgeCallout {
+        kind: BridgeCalloutKind::Caution,
+        id: "0a".repeat(16),
+    };
     let edits = vec![
         styled(Split, 5, BridgeTextStyle::Todo),
         marked(Mark, 1, 5, bold.clone()),
@@ -398,6 +408,10 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
         BridgeSectionEdit {
             level: 1,
             ..section_edit(Indent, 5, 5)
+        },
+        BridgeSectionEdit {
+            callout: Some(callout.clone()),
+            ..section_edit(Callout, 11, 11)
         },
         written(section_edit(Value, 15, 15), "1 + 1"),
     ];
@@ -424,6 +438,10 @@ fn a_section_keeps_its_styles_and_marks_and_breaks_and_joins() {
     );
     assert_eq!(lines[0].runs[0].marks, [bold]);
     assert_eq!(lines[2].runs[0].marks, [link]);
+    assert_eq!(
+        (&lines[1].callout, &lines[2].callout),
+        (&None, &Some(callout))
+    );
     let value = &lines[2].runs[1].marks[0];
     assert_eq!(value.kind, BridgeMarkKind::Value);
     assert_eq!(value.formula.as_deref(), Some("1 + 1"));

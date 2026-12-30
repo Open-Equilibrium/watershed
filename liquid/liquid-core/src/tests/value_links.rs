@@ -139,6 +139,7 @@ fn math_and_entities_read_back_wherever_the_plain_text_does() {
         let mut line = Line {
             style,
             indent: 0,
+            callout: None,
             runs: Vec::new(),
         };
         let mut twin = line.clone();
@@ -231,6 +232,7 @@ fn a_text_with_very_many_signs_is_written_in_time_that_grows_with_its_length() {
         let line = Line {
             style: TextStyle::Paragraph,
             indent: 0,
+            callout: None,
             runs: vec![(text.repeat(count) + " $", Vec::new())],
         };
         let runs = (0..3).map(|_| {
@@ -477,6 +479,7 @@ fn mention_clipboard_keeps_adjacent_days() {
     let line = Line {
         style: TextStyle::Paragraph,
         indent: 0,
+        callout: None,
         runs: vec![(
             format!("{VALUE}{VALUE}"),
             vec![TextMark::mention("date:2027-01-01".into())],
@@ -511,6 +514,7 @@ fn writing_an_agent_name_is_inert_and_exports_only_the_name() {
     let line = Line {
         style: TextStyle::Paragraph,
         indent: 0,
+        callout: None,
         runs: vec![(run.text, run.marks.clone())],
     };
     let (shown, own) = markdown::clipboard(vec![Item::Line(line)]);

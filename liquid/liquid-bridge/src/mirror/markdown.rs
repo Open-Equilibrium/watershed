@@ -2,14 +2,14 @@ use liquid_core::{Export, LeftOut, MarkdownItem, MarkdownLine, TextMark};
 
 use super::{Mirror, mirrors};
 use crate::api::markdown::{BridgeExport, BridgeLeftOut, BridgePasted, BridgePastedKind};
-use crate::api::section::{BridgeMark, BridgeParagraph, BridgeRun};
+use crate::api::section::{BridgeCallout, BridgeMark, BridgeParagraph, BridgeRun};
 use crate::api::workspace::BridgeTextStyle;
 use crate::given::each;
 
 mirrors! {
     (export: Export) -> BridgeExport { files, left_out }
     (left: LeftOut) -> BridgeLeftOut { kind, name }
-    (line: MarkdownLine) -> BridgeParagraph { id: String::new(), style, indent, runs }
+    (line: MarkdownLine) -> BridgeParagraph { id: String::new(), style, indent, callout, runs }
     (run: (String, Vec<TextMark>)) -> BridgeRun { text: run.0, marks: run.1.mirror() }
 }
 
@@ -18,6 +18,7 @@ impl BridgeParagraph {
         Ok(MarkdownLine {
             style: self.style.mirror(),
             indent: self.indent,
+            callout: (self.callout.as_ref().map(BridgeCallout::to_core)).transpose()?,
             runs: each(&self.runs, |run| {
                 Ok((run.text.clone(), each(&run.marks, BridgeMark::to_core)?))
             })?,
@@ -32,6 +33,7 @@ pub(crate) fn pasted(items: Vec<MarkdownItem>) -> Vec<BridgePasted> {
             id: String::new(),
             style: BridgeTextStyle::Paragraph,
             indent: 0,
+            callout: None,
             runs: Vec::new(),
         },
         language,

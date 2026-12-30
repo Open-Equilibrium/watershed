@@ -48,20 +48,27 @@ void main() {
           return null;
         });
   });
-  testWidgets('spelling skips the current word and corrects through the menu', (
-    tester,
-  ) async {
-    final section = Section([paragraph('We recieve cust')]);
-    final editor = await section.pump(tester);
-    editor.place((para: 0, offset: 15));
-    await type(tester, 'o');
-    await tester.pump(const Duration(seconds: 1));
-    expect(lineField(tester).widget.marks.single.wave, isTrue);
-    editor.place((para: 0, offset: 6));
-    await chord(tester, .controlLeft, .enter);
-    await tap(tester, find.text('receive'));
-    expect(section.texts, ['We receive custo']);
-  }, variant: mac);
+  for (final (modifier, key) in [
+    (LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.enter),
+    (LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.f10),
+  ]) {
+    testWidgets(
+      'spelling skips the current word and corrects through the menu with ${key.keyLabel}',
+      (tester) async {
+        final section = Section([paragraph('We recieve cust')]);
+        final editor = await section.pump(tester);
+        editor.place((para: 0, offset: 15));
+        await type(tester, 'o');
+        await tester.pump(const Duration(seconds: 1));
+        expect(lineField(tester).widget.marks.single.wave, isTrue);
+        editor.place((para: 0, offset: 6));
+        await chord(tester, modifier, key);
+        await tap(tester, find.text('receive'));
+        expect(section.texts, ['We receive custo']);
+      },
+      variant: mac,
+    );
+  }
   testWidgets('navigation skips folded prose and keeps untouched waves', (
     tester,
   ) async {

@@ -74,6 +74,7 @@ ids! {
     SourceId,
     SourceTabId,
     ParagraphId,
+    CalloutId,
     SetId,
     CliId,
     FolderId,

@@ -36,9 +36,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use liquid_core::{
-    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, CommentId,
-    ElementId, FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId,
-    RoleId, RowId, SetId, SourceId, SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CalloutId, CliId,
+    CommentId, ElementId, FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, PersonId,
+    ProposalId, RoleId, RowId, SetId, SourceId, SourceTabId, TabId, ViewId,
 };
 
 pub(crate) trait Mirror<T> {
@@ -80,7 +80,7 @@ pub(crate) use as_is;
 as_is!(String, bool, f64, u8, u16, u32, u64, i64);
 as_count!(u8, u16, u32, u64, usize);
 as_text! {
-    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, CommentId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CalloutId, CliId, CommentId,
     ElementId, FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, ProposalId, RoleId, RowId, SetId,
     SourceId, SourceTabId, TabId, ViewId,
 }

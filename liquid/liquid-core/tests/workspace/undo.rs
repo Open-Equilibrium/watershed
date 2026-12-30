@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use liquid_core::{
-    ActionId, Actor, BlockId, BlockKind, Cell, Error, FieldKind, Mutation, Operation, PageId,
-    SectionEdit, Template, TextMark, TextStyle, ViewId,
+    ActionId, Actor, BlockId, BlockKind, Callout, CalloutId, CalloutKind, Cell, Error, FieldKind,
+    Mutation, Operation, PageId, SectionEdit, Template, TextMark, TextStyle, ViewId,
 };
 
 use super::texts;
@@ -57,6 +57,12 @@ impl Written {
             steps: Steps(seed),
             fresh: 0,
         }
+    }
+
+    fn callout(&mut self) -> Option<Callout> {
+        let kind = *self.steps.of(&[CalloutKind::Note, CalloutKind::Warning]);
+        let id = CalloutId::parse(&"a".repeat(32)).unwrap();
+        (self.steps.below(3) > 0).then_some(Callout { kind, id })
     }
 
     fn shown(&mut self) -> String {
@@ -154,7 +160,7 @@ impl Written {
             .find(|place| *place > start)
             .unwrap_or(start);
         let style = *self.steps.of(&STYLES);
-        match self.steps.below(15) {
+        match self.steps.below(16) {
             0..=3 => letters(start, 0, &self.word(0x3400)),
             4 => letters(start, near - start, ""),
             5 => letters(start, end - start, ""),
@@ -182,6 +188,10 @@ impl Written {
                 start,
                 end,
                 mark: self.mark(),
+            },
+            14 => SectionEdit::Callout {
+                at: *self.steps.of(&markers),
+                callout: self.callout(),
             },
             _ => SectionEdit::Clear { start, end },
         }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,6 +14,7 @@ import '../../editing/line_history.dart';
 import '../../editing/lines.dart';
 import '../../editing/spelling.dart';
 import '../../menu.dart';
+import '../../random_hex.dart';
 import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
@@ -25,6 +27,7 @@ import '../host_names.dart';
 import '../writing_mentions.dart';
 import '../paste.dart' show writeClipboard;
 import '../workspace_state.dart';
+import 'callout.dart';
 import 'section_links.dart';
 import 'section_model.dart';
 import 'section_spelling.dart';
@@ -122,6 +125,7 @@ class SectionEditorState() extends State<SectionEditor> {
     onDone: _toggleDone,
     onFold: toggleFold,
     mention: _mentions?.chip,
+    onKind: (line, below) => unawaited(_kindMenu(line, below)),
   );
   late TextEditingValue _last = model.field.value;
   var _inside = true;
@@ -372,6 +376,20 @@ class SectionEditorState() extends State<SectionEditor> {
         return select(start);
       }
     }
+    if (para.style == .toggle && para.callout == null && para.text == before) {
+      final kind = BridgeCalloutKind.values
+          .where((kind) => '[!${kind.name}]' == before.toLowerCase())
+          .firstOrNull;
+      if (kind != null) {
+        model.change(() {
+          model
+            ..delete(start, at)
+            ..restyle(index, .paragraph)
+            ..callOut(index, kind);
+        });
+        return select(start);
+      }
+    }
     if (before == '/' && para.text == '/' && widget.onSlash != null) {
       return widget.onSlash!(index);
     }
@@ -425,10 +443,13 @@ class SectionEditorState() extends State<SectionEditor> {
     select(
       model.change(() {
         final at = model.delete(a, b);
-        if (left.isNotEmpty || para.style == .paragraph) {
+        final leaves = para.style != .paragraph || model.ends[at.para];
+        if (left.isNotEmpty || !leaves) {
           return model.split(at);
         }
-        model.restyle(at.para, .paragraph);
+        para.style == .paragraph
+            ? model.setCallout(at.para, at.para, null)
+            : model.restyle(at.para, .paragraph);
         return at;
       }),
     );
@@ -456,12 +477,14 @@ class SectionEditorState() extends State<SectionEditor> {
 
   List<BridgeParagraph> get _selected {
     final (a, b) = ordered;
+    final inCallout = model.holdsCallout(a, b);
     return [
       for (var i = a.para; i <= b.para; i++)
         model.paras[i].slice(
           i == a.para ? a.offset : 0,
           i == b.para ? b.offset : model.paras[i].text.length,
           workspace: widget.workspace,
+          inCallout: inCallout,
         ),
     ];
   }
@@ -630,7 +653,35 @@ class SectionEditorState() extends State<SectionEditor> {
     return null;
   }
 
+  Future<void> _kindMenu(int line, Offset below) async {
+    final kind = model.paras[line].callout?.kind;
+    if (kind == null) return;
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      below,
+      (choose) => _kinds(line, kind, choose),
+    );
+    chosen?.call();
+  }
+
+  List<MenuEntry> _kinds(
+    int line,
+    BridgeCalloutKind kind,
+    ValueChanged<VoidCallback> choose,
+  ) {
+    final para = model.paras[line];
+    return calloutMenu(
+      kind,
+      (kind) => choose(() {
+        final now = _placeOf(para);
+        if (now >= 0) model.turnCallout(now, kind);
+      }),
+    );
+  }
+
   Future<void> _menu(Offset at, Choices spelling) async {
+    final line = caret.para;
+    final kind = model.paras[line].callout?.kind;
     final selected = !collapsed;
     final run = _link;
     const none = 'Select some text first';
@@ -700,9 +751,20 @@ class SectionEditorState() extends State<SectionEditor> {
           onTap: selected ? () => choose(clearMarks) : null,
           disabledReason: selected ? null : none,
         ),
+        if (kind != null)
+          MenuRow.submenu(
+            label: 'Callout',
+            submenu: _kinds(line, kind, choose),
+          ),
       ],
     );
     chosen?.call();
+  }
+
+  void _menuAtCaret() {
+    if (caretRect() case final rect?) {
+      _field?.widget.onMenu?.call(rect.bottomLeft);
+    }
   }
 
   void paste(String text, {String? linkTitle}) {
@@ -711,14 +773,16 @@ class SectionEditorState() extends State<SectionEditor> {
     }
     final plain = text.replaceAll('\r\n', '\n');
     final (a, b) = ordered;
-    final style = model.paras[caret.para].style;
+    final Para(:style, :callout) = model.paras[caret.para];
     final items = SectionMarkdown.pasted(plain);
     select(
       model.change(() {
         var at = _insertPasted(model.delete(a, b), items);
         if (!plain.endsWith('\n')) return at;
         at = model.split(at);
-        model.restyle(at.para, style);
+        model
+          ..restyle(at.para, style)
+          ..setCallout(at.para, at.para, callout);
         return at;
       }),
     );
@@ -749,11 +813,22 @@ class SectionEditorState() extends State<SectionEditor> {
           ],
         },
     ];
+    final home = model.paras[at.para].callout;
+    final fresh = <String, String>{};
     for (final (index, line) in lines.indexed) {
       if (index > 0) at = model.split(at);
-      if (index > 0 || at.offset == 0 && line.style != .paragraph) {
+      if (index > 0 ||
+          at.offset == 0 &&
+              (line.style != .paragraph || line.callout != null)) {
         model.restyle(at.para, line.style);
         if (line.indent > 0) model.indentTo(at.para, line.indent);
+        model.setCallout(at.para, at.para, switch (line.callout) {
+          null => home,
+          BridgeCallout(:final kind, :final id) => BridgeCallout(
+            kind: kind,
+            id: fresh[id] ??= randomHex(16),
+          ),
+        });
       }
       for (final run in line.runs) {
         at = model.insert(at, run.text, {
@@ -850,6 +925,10 @@ class SectionEditorState() extends State<SectionEditor> {
       return true;
     }
     if (at.offset > 0) return false;
+    if (model.begins[at.para]) {
+      model.turnCallout(at.para, null);
+      return true;
+    }
     if (at.para == 0 && (widget.onJoinAbove?.call() ?? false)) return true;
     if (para.style != .paragraph) {
       model.restyle(at.para, .paragraph);
@@ -885,6 +964,9 @@ class SectionEditorState() extends State<SectionEditor> {
     if (keys.isAltPressed) return .ignored;
     if (keys.isMetaPressed || keys.isControlPressed) {
       switch (key) {
+        case .enter || .numpadEnter
+            when keys.isControlPressed && defaultTargetPlatform == .macOS:
+          _menuAtCaret();
         case .keyA when !shift:
           selectAll();
         case .keyB when !shift:
@@ -911,6 +993,10 @@ class SectionEditorState() extends State<SectionEditor> {
     switch (key) {
       case .enter || .numpadEnter:
         shift ? typeText(softBreak) : enter();
+      case .contextMenu:
+        _menuAtCaret();
+      case .f10 when shift:
+        _menuAtCaret();
       case .tab:
         if (!indentLines(shift ? -1 : 1)) return .ignored;
       default:

@@ -275,7 +275,7 @@ class SectionBlockState()
   }
 
   bool _keepsText(BridgeSectionEdit edit) => switch (edit.kind) {
-    .style || .mark || .unmark || .clear || .indent => true,
+    .style || .mark || .unmark || .clear || .indent || .callout => true,
     .splice || .insert || .split || .value || .append => false,
   };
 
@@ -677,6 +677,7 @@ class SectionBlockState()
     if (para == null || para >= model.paras.length) return;
     model.delete((para: para, offset: 0), model.end(para));
     editor?.select((para: para, offset: 0));
+    if (choice.callout) return model.callOut(para);
     if (choice.style case final style?) return model.restyle(para, style);
     if (choice.formula) return editor?.typeText('=');
     final views = widget.views;

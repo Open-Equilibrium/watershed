@@ -37,6 +37,9 @@ abstract final class LucideIcons() {
   static const eye = IconData(0xe0ba, fontFamily: _family);
   static const eyeOff = IconData(0xe0bb, fontFamily: _family);
   static const triangleAlert = IconData(0xe193, fontFamily: _family);
+  static const lightbulb = IconData(0xe1c2, fontFamily: _family);
+  static const messageSquareWarning = IconData(0xe576, fontFamily: _family);
+  static const octagonAlert = IconData(0xe127, fontFamily: _family);
   static const info = IconData(0xe0f9, fontFamily: _family);
   static const palette = IconData(0xe1dd, fontFamily: _family);
   static const folder = IconData(0xe0d7, fontFamily: _family);

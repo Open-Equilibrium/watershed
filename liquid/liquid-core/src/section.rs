@@ -1,3 +1,4 @@
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::marks::{ExpandMark, Mark};
@@ -8,10 +9,11 @@ use automerge::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::callout::{self, CALLOUT, Callout};
 use crate::marks;
 use crate::model::{self, STYLE, TEXT};
 use crate::template::Names;
-use crate::{Error, ParagraphId, TextStyle, section_value, value_link};
+use crate::{CalloutId, Error, ParagraphId, TextStyle, section_value, value_link};
 
 pub(crate) const ID: &str = "id";
 pub(crate) const INDENT: &str = "indent";
@@ -175,6 +177,10 @@ pub enum SectionEdit {
         at: usize,
         level: u8,
     },
+    Callout {
+        at: usize,
+        callout: Option<Callout>,
+    },
     Append {
         style: TextStyle,
     },
@@ -201,6 +207,7 @@ pub struct Paragraph {
     pub id: ParagraphId,
     pub style: TextStyle,
     pub indent: u8,
+    pub callout: Option<Callout>,
     pub runs: Vec<Run>,
 }
 
@@ -298,13 +305,6 @@ fn indent_of(doc: &AutoCommit, marker: &ObjId) -> Result<u64, Error> {
     })
 }
 
-fn indent_at(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<u64, Error> {
-    match (0..at).rev().find_map(|unit| marker(doc, text, unit)) {
-        Some(found) => indent_of(doc, &found),
-        None => Ok(0),
-    }
-}
-
 pub(crate) fn paragraphs(doc: &AutoCommit, text: &ObjId) -> Result<Vec<Paragraph>, Error> {
     Ok(paragraphs_in(doc.spans(text)?))
 }
@@ -319,6 +319,7 @@ pub(crate) fn paragraphs_in(spans: Spans) -> Vec<Paragraph> {
                     .unwrap_or_else(|| ParagraphId::stored("")),
                 style: model::style(scalar(&map, STYLE).as_deref()),
                 indent: level(&map),
+                callout: Callout::below(paragraphs.last(), scalar(&map, CALLOUT).as_deref()),
                 runs: Vec::new(),
             }),
             Span::Text { text, marks } => {
@@ -472,12 +473,15 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             if !inside(doc, text, *at) {
                 return Err(Error::OutOfRange);
             }
-            let level = indent_at(doc, text, *at)?;
+            let above = (0..*at).rev().find_map(|unit| marker(doc, text, unit));
+            let from = above.ok_or(Error::OutOfRange)?;
+            let (level, callout) = (indent_of(doc, &from)?, model::string(doc, &from, CALLOUT));
             let above = marker(doc, text, at - 1).is_some();
             let pos = if above { at - 1 } else { *at };
             start(doc, text, pos, *style)?;
             if let Some(made) = marker(doc, text, pos) {
                 doc.put(&made, INDENT, level)?;
+                callout::set(doc, &made, callout)?;
             }
         }
         SectionEdit::Indent { at, level } => {
@@ -488,6 +492,10 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
             if indent_of(doc, &found)? != u64::from(*level) {
                 doc.put(&found, INDENT, u64::from(*level))?;
             }
+        }
+        SectionEdit::Callout { at, callout } => {
+            let found = marker(doc, text, *at).ok_or(Error::OutOfRange)?;
+            callout::set(doc, &found, callout.as_ref().map(Callout::stored))?;
         }
         SectionEdit::Append { style } => {
             let end = doc.length(text);
@@ -603,6 +611,7 @@ pub(crate) fn write_lines(
     let fresh = doc.length(text) == 0;
     let mut marked: Vec<(usize, usize, &TextMark)> = Vec::new();
     let mut at = gap.at;
+    let mut callouts = HashMap::new();
     for (index, line) in lines.iter().enumerate() {
         let (style, level) = (line.style, line.indent);
         if index == 0 && gap.empty {
@@ -612,6 +621,20 @@ pub(crate) fn write_lines(
         }
         if level > 0 || index == 0 && gap.empty {
             edit(doc, text, &SectionEdit::Indent { at, level })?;
+        }
+        if let Some(made) = marker(doc, text, at) {
+            let callout = match &line.callout {
+                Some(Callout { kind, id }) => {
+                    let id = match callouts.entry(id) {
+                        Entry::Occupied(known) => known.into_mut(),
+                        Entry::Vacant(new) => new.insert(CalloutId::new()?),
+                    };
+                    let (kind, id) = (*kind, id.clone());
+                    Some(Callout { kind, id }.stored())
+                }
+                None => None,
+            };
+            callout::set(doc, &made, callout)?;
         }
         let content: String = line.runs.iter().map(|(run, _)| run.as_str()).collect();
         at += 1;
@@ -686,6 +709,7 @@ pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error
             }
         }
         doc.put(&first, INDENT, indent_of(doc, &next)?)?;
+        callout::set(doc, &first, model::string(doc, &next, CALLOUT))?;
         doc.splice_text(text, 1, units(end)?, "")?;
     } else {
         doc.splice_text(text, 1, units(end - 1)?, "")?;
@@ -697,6 +721,9 @@ pub(crate) fn drop_first(doc: &mut AutoCommit, text: &ObjId) -> Result<(), Error
                 style: TextStyle::Paragraph,
             },
         )?;
+        if let Some(first) = marker(doc, text, 0) {
+            callout::set(doc, &first, None)?;
+        }
     }
     Ok(())
 }
@@ -753,7 +780,7 @@ pub(crate) fn lay(
     for span in spans {
         match span {
             Span::Block(held) => {
-                let kept = [ID, STYLE].into_iter();
+                let kept = [ID, STYLE, CALLOUT].into_iter();
                 let mut marker: HashMap<&str, hydrate::Value> = kept
                     .filter_map(|key| Some((key, ScalarValue::from(scalar(&held, key)?).into())))
                     .collect();
@@ -795,7 +822,7 @@ pub(crate) fn write_spans(
                 if (start..end).contains(&index) {
                     let at = doc.length(to);
                     let made = doc.split_block(to, at)?;
-                    for key in [ID, STYLE] {
+                    for key in [ID, STYLE, CALLOUT] {
                         if let Some(value) = scalar(&map, key) {
                             doc.put(&made, key, value)?;
                         }

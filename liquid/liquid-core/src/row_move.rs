@@ -672,6 +672,7 @@ impl<S: Store> Workspace<S> {
             lines.push(Line {
                 style: TextStyle::Bullet,
                 indent: 0,
+                callout: None,
                 runs,
             });
         }

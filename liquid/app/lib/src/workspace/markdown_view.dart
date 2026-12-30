@@ -19,6 +19,7 @@ import '../controls.dart';
 import 'chat_code.dart';
 import 'chat_table.dart';
 import 'same_content.dart';
+import 'section/callout.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_paragraph.dart';
@@ -115,12 +116,20 @@ const _sheet = 32;
 
 class _Block(final BridgePasted item) {
   var marker = '';
+  var begins = false;
+  var ends = false;
   var numbers = const <int>[];
   var task = 0;
   var tasks = 0;
   var pictures = 0;
   final taps = <TapGestureRecognizer>[];
   Widget? widget;
+
+  void edge({required bool begins, required bool ends}) {
+    if (begins != this.begins || ends != this.ends) forget();
+    this.begins = begins;
+    this.ends = ends;
+  }
 
   void forget() {
     widget = null;
@@ -240,12 +249,16 @@ class _MarkdownViewState() extends State<MarkdownView> {
 
   void _place(int from) {
     final before = from == 0 ? null : _blocks[from - 1];
+    var above = before;
     final numbers = [...?before?.numbers];
     var tasks = before?.tasks ?? 0;
     _pictures.length = before?.pictures ?? 0;
     for (final block in _blocks.skip(from)) {
       final BridgePasted(:kind, :paragraph, :source, :text) = block.item;
       final line = kind == .paragraph;
+      if (above?.item.paragraph.callout?.id != paragraph.callout?.id) {
+        numbers.clear();
+      }
       final marker = line ? _markerOf(paragraph, numbers) : '';
       if (block.marker != marker || block.task != tasks) block.forget();
       block
@@ -261,7 +274,17 @@ class _MarkdownViewState() extends State<MarkdownView> {
         ..numbers = [...numbers]
         ..tasks = tasks
         ..pictures = _pictures.length;
+      _seam(above, block);
+      above = block;
     }
+    _seam(above, null);
+  }
+
+  static void _seam(_Block? above, _Block? below) {
+    final over = above?.item.paragraph.callout?.id;
+    final under = below?.item.paragraph.callout?.id;
+    above?.edge(begins: above.begins, ends: over != null && over != under);
+    below?.edge(begins: under != null && over != under, ends: below.ends);
   }
 
   void _dismissToolbar() {
@@ -530,7 +553,6 @@ class _MarkdownViewState() extends State<MarkdownView> {
   Widget _line(BuildContext context, _Block block) {
     final paragraph = block.item.paragraph;
     final ws = context.ws;
-    final (_, _, top) = paragraphMetrics(paragraph.style);
     final done = paragraph.style == .done;
     final base = paragraphStyle(context, paragraph.style);
     Widget text = _marks.text(
@@ -586,14 +608,25 @@ class _MarkdownViewState() extends State<MarkdownView> {
       ),
       _ => text,
     };
-    return Padding(
-      padding: .only(
-        top: top,
-        bottom: WsMetrics.space1,
-        left: 24.0 * paragraph.indent,
+    final _Block(:begins, :ends) = block;
+    final padded = Padding(
+      padding: paragraphPadding(
+        paragraph.style,
+        paragraph.indent,
+        begins: begins,
+        ends: ends,
       ),
       child: text,
     );
+    return switch (paragraph.callout) {
+      null => padded,
+      BridgeCallout(:final kind) => CalloutPart(
+        kind: kind,
+        begins: begins,
+        ends: ends,
+        child: padded,
+      ),
+    };
   }
 
   Widget _box(Widget icon, int task, bool done) {
@@ -617,6 +650,7 @@ class _MarkdownViewState() extends State<MarkdownView> {
     final embed = widget.embed;
     if (embed == null ||
         paragraph.style != .paragraph ||
+        paragraph.callout != null ||
         paragraph.runs.length != 1) {
       return null;
     }

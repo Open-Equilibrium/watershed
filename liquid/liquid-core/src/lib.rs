@@ -21,6 +21,7 @@ mod attachment;
 mod automation;
 mod broken_reference;
 mod calculation;
+mod callout;
 mod capability;
 mod capability_edit;
 mod capability_folder;
@@ -240,6 +241,7 @@ pub use broken_reference::{Broken, Part, Problem};
 pub use calculation::{
     Calculation, Line, LineSetup, LineStyle, MAX_DEPTH, MAX_LABEL, MAX_LINES, Used,
 };
+pub use callout::{Callout, CalloutKind};
 pub use capability::{
     CapabilityEdit, CapabilityRef, CapabilityTree, InstructionEntry, McpConnects, McpServerEntry,
     SkillEntry, SkillFile,
@@ -293,9 +295,9 @@ pub use found_kind::{FoundKind, RowNames, find_kind};
 pub use grouping::{Group, Groups, SubCell, SubGroup, SubGrouping, SubGroups};
 pub use history::{Action, CopiedRun, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
-    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, CommentId, ElementId, FieldId,
-    FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId,
-    SourceId, SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CalloutId, CliId, CommentId,
+    ElementId, FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId,
+    RoleId, RowId, SetId, SourceId, SourceTabId, TabId, ViewId,
 };
 pub use joined::{
     ColumnMember, Joined, JoinedColumn, JoinedTable, JoinedTables, MAX_VIEW_TABLES, ValueMember,
