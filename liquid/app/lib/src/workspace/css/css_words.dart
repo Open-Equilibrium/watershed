@@ -36,11 +36,12 @@ String spokenOf(Piece piece, [Box? within]) {
   return piece.text.isEmpty || piece.host.visible ? piece.text : ' ';
 }
 
-bool unspoken(Box box, [Box? within]) => box.chain
-    .takeWhile((up) => !identical(up, within))
-    .any(
-      (up) =>
-          undrawn(up) || const {true, 'true'}.contains(up.props['aria-hidden']),
-    );
+bool unspoken(Box box, [Box? within]) {
+  for (Box? up = box; up != null && !identical(up, within); up = up.parent) {
+    final hidden = up.props['aria-hidden'];
+    if (undrawn(up) || hidden == true || hidden == 'true') return true;
+  }
+  return false;
+}
 
 bool isRegion(Box box) => !box.acts && box.handler('onClick') == null;

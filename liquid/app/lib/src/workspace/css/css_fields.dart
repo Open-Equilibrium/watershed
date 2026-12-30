@@ -19,6 +19,7 @@ import 'css_zoomed.dart';
 class const CssField({
   super.key,
   required final Box box,
+  required final String? name,
   required final CssInput input,
   required final TextShaper shaper,
 }) extends StatelessWidget {
@@ -27,16 +28,24 @@ class const CssField({
     Widget zoomed(Widget child) => Zoomed(by: box.style.zoom, child: child);
     if (box.tag == 'select') return zoomed(_select());
     return switch (box.kind) {
-      'checkbox' || 'radio' => _Tick(box: box, input: input),
-      'range' => zoomed(_Range(box: box, input: input)),
-      _ => _Text(box: box, input: input, shaper: shaper),
+      'checkbox' || 'radio' => _Tick(box: box, name: name, input: input),
+      'range' => MergeSemantics(
+        child: Semantics(
+          label: name,
+          child: zoomed(_Range(box: box, input: input)),
+        ),
+      ),
+      _ => Semantics(
+        label: name,
+        child: _Text(box: box, input: input, shaper: shaper),
+      ),
     };
   }
 
   Widget _select() {
     return MenuButton<String>(
       width: 200,
-      enabled: !box.disabled,
+      enabled: input.focusable(box),
       entries: (choose) => [
         for (final option in optionsOf(box))
           if (option.heading)
@@ -55,7 +64,7 @@ class const CssField({
           container: true,
           button: true,
           enabled: open != null,
-          label: box.word('aria-label'),
+          label: name,
           value: labelOfChoice(box),
           onTap: open,
           child: Focus(
@@ -336,7 +345,6 @@ class _TextState() extends State<_Text> implements CssTextControl {
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
     final field = Actions(actions: _paste.actions, child: written);
-    final label = box.word('aria-label');
     final lined = split
         ? CustomPaint(
             foregroundPainter: AreaLines(box, widget.shaper, _text, _scroll, (
@@ -351,11 +359,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
         : field;
     final placed = Align(
       alignment: long ? .topLeft : .centerLeft,
-      child: _unwrapped(
-        label != null ? Semantics(label: label, child: lined) : lined,
-        style,
-        long: long,
-      ),
+      child: _unwrapped(lined, style, long: long),
     );
     final edged = long
         ? placed
@@ -426,7 +430,9 @@ class _TextState() extends State<_Text> implements CssTextControl {
     if (text == null) return null;
     return Opacity(
       opacity: box.placeholder!.opacity,
-      child: _words(text, box.placeholder!, style!, long: long),
+      child: ExcludeSemantics(
+        child: _words(text, box.placeholder!, style!, long: long),
+      ),
     );
   }
 
@@ -557,8 +563,11 @@ TextAlign _side(Box box) => switch (box.style.leaning) {
   _ => .left,
 };
 
-class const _Tick({required final Box box, required final CssInput input})
-    extends StatelessWidget {
+class const _Tick({
+  required final Box box,
+  required final String? name,
+  required final CssInput input,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final round = box.kind == 'radio';
@@ -566,7 +575,7 @@ class const _Tick({required final Box box, required final CssInput input})
     return Semantics(
       checked: on,
       inMutuallyExclusiveGroup: round,
-      label: box.word('aria-label'),
+      label: name,
       onTap: box.disabled ? null : () => input.press(box),
       child: Focus(
         focusNode: input.focusOf(box),
