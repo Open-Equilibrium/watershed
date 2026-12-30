@@ -236,7 +236,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     expect(shown, findsWidgets);
   }
 
-  List<BridgeAppEntry> get apps => ask(.apps).apps;
+  List<AppEntry> get apps => ask(.apps).apps;
 
   List<BridgePage> pagesOf(String area) => ask(.pages, area: area).pages;
 

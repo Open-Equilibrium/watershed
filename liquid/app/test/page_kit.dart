@@ -47,7 +47,7 @@ class const ChartPart(final BridgeChartSetup setup) extends Part;
 class const AppPart(
   final String name, {
   final List<AppAction> actions = const [],
-  final List<BridgeAppConnection> connections = const [],
+  final List<AppConnection> connections = const [],
   final String? code,
   final String? ui,
 }) extends Part;

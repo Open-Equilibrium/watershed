@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/automation.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/session_state.dart';
 import 'follow.dart';
 import 'row_agents.dart';
@@ -79,7 +80,7 @@ class SharedThreads(
     }
   }
 
-  Future<void> _tellAll(List<BridgeTakenOut> out) async {
+  Future<void> _tellAll(List<TakenOut> out) async {
     _later?.cancel();
     final failed = <(String, String)>{};
     for (final taken in out) {
@@ -115,7 +116,7 @@ class SharedThreads(
     }
   }
 
-  Future<void> _tell(BridgeTakenOut taken) async {
+  Future<void> _tell(TakenOut taken) async {
     final listed = _session.recent.value
         .where(
           (listed) =>

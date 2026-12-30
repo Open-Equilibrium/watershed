@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{AppAction, AppRuntime, BlockId, Mutation};
+use liquid_core::{AppAction, AppConnection, AppRuntime, BlockId, Mutation};
 use serde_json::{Value, json};
 
 use super::access::{EDIT, every_kind, setup};
@@ -15,8 +15,7 @@ use crate::api::diff_lines::BridgeFileLines;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeGrant, BridgeTargetKind};
 use crate::api::workspace::{
-    BridgeApp, BridgeAppConnection, BridgeDraftConnection, BridgeMutation, BridgeResource,
-    BridgeResourceKind,
+    BridgeApp, BridgeDraftConnection, BridgeMutation, BridgeResource, BridgeResourceKind,
 };
 use crate::app_query;
 use crate::given::given;
@@ -231,9 +230,9 @@ fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
 fn an_app_lists_its_actions_and_connections_and_a_role_grants_one_action() {
     let live = Live::new("app-summary");
     let (space, app) = (&live.space, &live.app);
-    let connection = |table: Option<&String>| BridgeAppConnection {
+    let connection = |table: Option<&String>| AppConnection {
         alias: "tasks".into(),
-        table: table.cloned(),
+        table: table.map(|table| BlockId::parse(table).unwrap()),
     };
     let shown = live.summary();
     let action = AppAction {
@@ -268,7 +267,7 @@ fn an_app_lists_its_actions_and_connections_and_a_role_grants_one_action() {
     let view = mutation!(AddAppView, page = &space.page, block = app, text = "Twice");
     let view = space.make(view).view.unwrap();
     let apps = space.find(query!(Apps)).apps;
-    assert_eq!(apps[0].id, *app);
+    assert_eq!(apps[0].id.as_str(), app);
     let views = space.views().into_iter().filter(|view| view.block == *app);
     let views: Vec<_> = views.map(|view| view.id).collect();
     assert!(views.contains(&view));

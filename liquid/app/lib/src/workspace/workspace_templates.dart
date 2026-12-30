@@ -5,11 +5,12 @@ import 'package:flutter/foundation.dart';
 import '../format.dart' show joinedWithAnd, plural;
 import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
 class WorkspaceTemplates(final WorkspaceState _state) {
-  final fromLiquid = ValueNotifier<List<BridgeTemplateEntry>>(const []);
+  final fromLiquid = ValueNotifier<List<TemplateEntry>>(const []);
 
   Listenable get changed => .merge([
     _state.areas,
@@ -26,12 +27,12 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     ];
   }
 
-  List<BridgeTemplateEntry> _under(bool Function(String? parent) shown) =>
+  List<TemplateEntry> _under(bool Function(String? parent) shown) =>
       _sorted([
         for (final area in _state.areas.value)
           for (final page in _state.pages(area.id).value)
             if (page.template && shown(page.parent))
-              BridgeTemplateEntry(
+              TemplateEntry(
                 id: page.id,
                 title: page.title,
                 icon: page.icon,
@@ -40,26 +41,26 @@ class WorkspaceTemplates(final WorkspaceState _state) {
               ),
       ]);
 
-  List<BridgeTemplateEntry> get own => _under((parent) => parent == null);
+  List<TemplateEntry> get own => _under((parent) => parent == null);
 
-  List<BridgeTemplateEntry> usableIn(String? template) => [
+  List<TemplateEntry> usableIn(String? template) => [
     if (template != null) ..._under((parent) => parent == template),
     ...listed,
   ];
 
-  List<BridgeTemplateEntry> get shipped => _sorted([
+  List<TemplateEntry> get shipped => _sorted([
     for (final entry in fromLiquid.value)
       if (!entry.removed) entry,
   ]);
 
-  List<BridgeTemplateEntry> get removed => _sorted([
+  List<TemplateEntry> get removed => _sorted([
     for (final entry in fromLiquid.value)
       if (entry.removed) entry,
   ]);
 
-  List<BridgeTemplateEntry> get listed => _sorted([...own, ...shipped]);
+  List<TemplateEntry> get listed => _sorted([...own, ...shipped]);
 
-  static List<BridgeTemplateEntry> _sorted(List<BridgeTemplateEntry> entries) =>
+  static List<TemplateEntry> _sorted(List<TemplateEntry> entries) =>
       entries..sort(
         (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
       );
@@ -107,7 +108,7 @@ class WorkspaceTemplates(final WorkspaceState _state) {
 
   Future<void> make(
     String area,
-    BridgeTemplateEntry template, {
+    TemplateEntry template, {
     String? parent,
   }) async {
     final preview = _preview(template.id);
@@ -197,7 +198,7 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     );
   }
 
-  Future<void> edit(BridgeTemplateEntry template, String area) async {
+  Future<void> edit(TemplateEntry template, String area) async {
     if (template.area case final own?) {
       _state.open.value = OpenPage(own, template.id);
       return;
@@ -210,17 +211,17 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     );
   }
 
-  Future<void> remove(BridgeTemplateEntry template) async {
+  Future<void> remove(TemplateEntry template) async {
     final removed = await _setRemoved(template, true);
     if (removed == null) return;
     _tell('Deleted the template “${titled(template.title)}”', removed);
   }
 
-  Future<void> bringBack(BridgeTemplateEntry template) =>
+  Future<void> bringBack(TemplateEntry template) =>
       _setRemoved(template, false);
 
   Future<BridgeApplied?> _setRemoved(
-    BridgeTemplateEntry template,
+    TemplateEntry template,
     bool removed,
   ) =>
       _apply(mutation(.setTemplateRemoved, template: template.id, on: removed));

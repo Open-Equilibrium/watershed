@@ -48,13 +48,6 @@ pub struct BridgeCliEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeCapabilityFolder {
-    pub id: String,
-    pub kind: FolderKind,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSetLeft {
     pub name: String,
     pub entry: Option<String>,

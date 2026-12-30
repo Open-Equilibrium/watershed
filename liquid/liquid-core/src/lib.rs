@@ -402,10 +402,11 @@ pub use workspace_table::Dependent;
 
 pub mod shared_types {
     pub use crate::{
-        AddressKind, AppAction, ChartKind, ChartPoint, ChosenPairing, Conversation,
-        ConversationThread, DrawingStyle, DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit,
-        LineSetup, LineStyle, LinkedAgentHost, LostValue, MarkdownFile, MissingPart, OutsideState, Pen,
-        RowTurn, Tile,
+        AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
+        ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
+        DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost,
+        LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn,
+        SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
     };
 }
 

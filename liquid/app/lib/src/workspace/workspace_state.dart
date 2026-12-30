@@ -514,7 +514,7 @@ class WorkspaceState(
 
   final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
 
-  final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
+  final apps = ValueNotifier<List<AppEntry>>(const []);
   bool appsRead = false;
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
@@ -1737,7 +1737,7 @@ class WorkspaceState(
     await agentWork.watchApps(answer.apps);
   }
 
-  Future<BridgeApp> appSummary(BridgeAppEntry app, {bool fresh = false}) {
+  Future<BridgeApp> appSummary(AppEntry app, {bool fresh = false}) {
     if (fresh) _summaries.remove(app.id);
     return _summaries.putIfAbsent(app.id, () async {
       try {
@@ -1750,7 +1750,7 @@ class WorkspaceState(
     });
   }
 
-  Future<BridgeApp?> agentDraft(BridgeAppEntry app) async {
+  Future<BridgeApp?> agentDraft(AppEntry app) async {
     unawaited(_summaries.remove(app.id));
     final asked = query(.appDraft, page: app.page, block: app.id);
     return (await read(asked)).app;

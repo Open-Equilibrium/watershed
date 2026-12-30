@@ -41,10 +41,11 @@ PLAIN = {
         ResetCredits.next_credit_id SavedLimitSource.id SetupScript.terminal SignInMethod.id
         Signals.request Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
         SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
-        TaskProject.id TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
-        TimelineEvent.oid ToolApproval.instance ToolApproval.project_id ToolApproval.server
-        ToolApproval.tool UnfinishedMove.arrived_as UnfinishedMove.environment UnfinishedMove.thread
-        UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id WorkflowRunSummary.run_id
+        TakenOut.host TakenOut.thread TaskProject.id TaskProject.root TaskProject.switched_off
+        ThreadComment.id TimelineEvent.id TimelineEvent.oid ToolApproval.instance
+        ToolApproval.project_id ToolApproval.server ToolApproval.tool UnfinishedMove.arrived_as
+        UnfinishedMove.environment UnfinishedMove.thread UsageAccessRequest.instance UsageWindow.id
+        WebhookDelivery.id WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """
         BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url IssueLinkedPullRequest.url
@@ -86,12 +87,14 @@ PLAIN = {
         ProjectScriptConfig.name ProjectScriptConfig.preview_url
     """,
     "shown as it is, as before the type was shared; spelling it out is a change of its own": """
-        AppAction.description AppAction.name ChartPoint.label ContentMatch.text
-        ContentSearch.regex_error ConversationThread.title HandoffOption.label HandoffOption.reason
-        HandoffProject.title HostProject.title LinkedAgentHost.name LostValue.from LostValue.title
-        LostValue.to MarkdownFile.path MarkdownFile.text ProviderStatus.detail
-        ProviderStatus.headline ProviderStatus.name ProviderStatus.version UnfinishedMove.label
-        UnusedHome.holds
+        AppAction.description AppAction.name AppConnection.alias AppEntry.name
+        AssignedRow.automation AssignedRow.title CapabilityFolder.name ChartPoint.label
+        ContentMatch.text ContentSearch.regex_error ConversationThread.title HandoffOption.label
+        HandoffOption.reason HandoffProject.title HostProject.title LinkedAgentHost.name LostValue.from
+        LostValue.title LostValue.to MarkdownFile.path MarkdownFile.text Misfit.name Misfit.text
+        OtherRow.title ProviderStatus.detail ProviderStatus.headline ProviderStatus.name
+        ProviderStatus.version TakenOut.message TemplateEntry.icon TemplateEntry.title
+        UnfinishedMove.label UnusedHome.holds
     """,
 }
 

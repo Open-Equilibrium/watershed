@@ -10,13 +10,13 @@ import '../double_tap.dart';
 import '../format.dart' show plural;
 import '../kept_looks.dart';
 import '../rust/api/history.dart';
-import '../rust/api/templates.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../while_shown.dart';
 import '../rust/api/source.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import 'agent_review.dart' show ReviewCount;
@@ -249,7 +249,7 @@ class const _Templates({required final WorkspaceState state})
 
   Widget _template(
     BuildContext context,
-    BridgeTemplateEntry template,
+    TemplateEntry template,
     String? opened,
   ) {
     final area = template.area;

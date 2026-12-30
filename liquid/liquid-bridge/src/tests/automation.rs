@@ -455,7 +455,7 @@ fn a_row_is_assigned_once_the_host_took_it() {
     assert_eq!((ran.failure, ran.action.is_some()), (None, true));
     assert!(space.starts().unwrap().is_empty());
     let found = space.row_of_thread("studio".into(), "thread-7".into());
-    assert_eq!(found.unwrap().unwrap().row, row);
+    assert_eq!(found.unwrap().unwrap().row.to_string(), row);
     let last = space.find(query!(Automations)).automations.remove(0).last;
     assert_eq!(last.unwrap().assigned, 1);
     assert_eq!(space.accept_start(start.id.clone(), None), Ok(None));
@@ -571,10 +571,11 @@ fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
     assert_eq!(known().unwrap().tables, std::slice::from_ref(&table));
     space.make(mutation!(RemoveRow, block = &table, row = &rows[1]));
     let taken = known().unwrap().taken_out.remove(0);
-    assert_eq!((&*taken.thread, &taken.rows[..]), ("thread-1", &rows[1..2]));
+    let gone: Vec<_> = taken.rows.iter().map(ToString::to_string).collect();
+    assert_eq!((&*taken.thread, &gone[..]), ("thread-1", &rows[1..2]));
     assert!(taken.message.contains(&rows[1]));
     space
-        .forget_taken_out(taken.host, taken.thread, taken.rows)
+        .forget_taken_out(taken.host, taken.thread, gone)
         .unwrap();
     assert!(known().unwrap().taken_out.is_empty());
     let left = space.row_of_thread("studio".into(), "thread-1".into());

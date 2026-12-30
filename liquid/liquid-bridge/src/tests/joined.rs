@@ -1,8 +1,7 @@
-use liquid_core::FieldKind;
+use liquid_core::{ColumnMember, FieldKind};
 
 use super::space::{Space, mutation, query, region, written};
 use crate::api::database::{BridgeCellKind, BridgeFieldCell, BridgeRow};
-use crate::api::joined::BridgeColumnMember;
 use crate::api::workspace::{BridgeDependentKind, BridgeResource, BridgeResourceKind};
 
 struct Sheet {
@@ -87,15 +86,15 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     let backlog = status
         .values
         .iter()
-        .find(|value| value.option == requests.backlog)
+        .find(|value| value.option.as_str() == requests.backlog)
         .unwrap();
-    assert_eq!(backlog.value, status.field.options[0].id);
+    assert_eq!(backlog.value.as_str(), status.field.options[0].id);
 
     let own = &tickets.status;
     let column = |field: &str| {
         let asked = query!(JoinedTables, page = page, view = &view);
         let columns = space.find(asked).joined.unwrap().columns;
-        let holds = |member: &BridgeColumnMember| member.field == field;
+        let holds = |member: &ColumnMember| member.field.as_str() == field;
         let mut columns = columns.into_iter();
         columns
             .find(|column| column.members.iter().any(holds))
@@ -120,7 +119,8 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     let value = |option: &str| {
         let values = column(own).values;
         let mut values = values.into_iter();
-        values.find(|value| value.option == option).unwrap().value
+        let found = values.find(|value| value.option.as_str() == option);
+        found.unwrap().value.to_string()
     };
     let before = value(&requests.backlog);
     space.make(mutation!(
@@ -228,7 +228,7 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     let joined = query!(JoinedTables, page = page, view = &view);
     let status = &space.find(joined).joined.unwrap().columns[2];
     let shown_as = |option: &str| {
-        let value = status.values.iter().find(|value| value.option == option);
+        let value = status.values.iter().find(|value| value.option.as_str() == option);
         value.map(|value| value.value.as_str())
     };
     let offered: Vec<_> = status

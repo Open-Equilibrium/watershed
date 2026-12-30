@@ -238,7 +238,7 @@ EntryMenu? cliMenu(
 EntryMenu folderMenu(
   BuildContext context,
   CapabilitiesState caps,
-  BridgeCapabilityFolder folder,
+  CapabilityFolder folder,
 ) =>
     (choose) => [
       _row(

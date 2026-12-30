@@ -6,7 +6,6 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 
@@ -375,7 +374,7 @@ void main() {
         .pagesOf(area())
         .singleWhere((page) => page.parent == template);
     final templates = kit.workspace.templates;
-    List<String> ids(List<BridgeTemplateEntry> entries) => [
+    List<String> ids(List<TemplateEntry> entries) => [
       for (final entry in entries) entry.id,
     ];
     expect((own.title, own.template), ('Report', true));

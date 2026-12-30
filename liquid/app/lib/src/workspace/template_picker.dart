@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
-import '../rust/api/templates.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -57,9 +57,9 @@ class _TemplatePickerState() extends State<TemplatePicker> {
     super.dispose();
   }
 
-  List<(String, List<BridgeTemplateEntry>)> get _groups {
+  List<(String, List<TemplateEntry>)> get _groups {
     final typed = _query.trim().toLowerCase();
-    List<BridgeTemplateEntry> found(List<BridgeTemplateEntry> entries) => [
+    List<TemplateEntry> found(List<TemplateEntry> entries) => [
       for (final entry in entries)
         if (titled(entry.title).toLowerCase().contains(typed)) entry,
     ];
@@ -74,8 +74,8 @@ class _TemplatePickerState() extends State<TemplatePicker> {
   }
 
   void _move(
-    List<BridgeTemplateEntry> entries,
-    BridgeTemplateEntry? chosen,
+    List<TemplateEntry> entries,
+    TemplateEntry? chosen,
     int by,
   ) {
     if (chosen == null) return;
@@ -88,7 +88,7 @@ class _TemplatePickerState() extends State<TemplatePicker> {
     unawaited(work());
   }
 
-  void _use(BridgeTemplateEntry entry) => entry.removed
+  void _use(TemplateEntry entry) => entry.removed
       ? unawaited(_state.templates.bringBack(entry))
       : _finish(
           () => _state.templates.make(
@@ -149,8 +149,8 @@ class _TemplatePickerState() extends State<TemplatePicker> {
 
   Widget _find(
     WsPalette ws,
-    List<BridgeTemplateEntry> entries,
-    BridgeTemplateEntry? chosen,
+    List<TemplateEntry> entries,
+    TemplateEntry? chosen,
   ) => Padding(
     padding: const .all(WsMetrics.space3),
     child: CallbackShortcuts(
@@ -177,8 +177,8 @@ class _TemplatePickerState() extends State<TemplatePicker> {
 
   Widget _list(
     WsPalette ws,
-    List<(String, List<BridgeTemplateEntry>)> groups,
-    BridgeTemplateEntry? chosen,
+    List<(String, List<TemplateEntry>)> groups,
+    TemplateEntry? chosen,
   ) => ListView(
     padding: const .symmetric(horizontal: WsMetrics.space3),
     children: [
@@ -240,7 +240,7 @@ class _TemplatePickerState() extends State<TemplatePicker> {
 
 class const _Entry({
   super.key,
-  required final BridgeTemplateEntry entry,
+  required final TemplateEntry entry,
   required final bool chosen,
   required final VoidCallback onUse,
   required final VoidCallback onEdit,

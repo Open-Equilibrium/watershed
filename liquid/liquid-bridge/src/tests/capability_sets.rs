@@ -626,7 +626,7 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
     );
     assert_eq!(tree.clis[0].command, "gh pr");
     assert_eq!(tree.clis[0].folder.as_ref(), Some(&tools));
-    let named = |folder: &String| tree.folders.iter().find(|held| held.id == *folder);
+    let named = |folder: &String| tree.folders.iter().find(|held| held.id.as_str() == folder);
     assert_eq!(named(&skills).unwrap().name, "Reviews");
 
     space.capabilities_delete_folder(tools).unwrap();

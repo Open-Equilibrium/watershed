@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/rust/api/automation.dart';
-import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -147,7 +147,7 @@ void main() {
       final area = state.areas.value.single.id;
       await state.templates.make(
         area,
-        BridgeTemplateEntry(
+        TemplateEntry(
           id: page,
           title: '',
           icon: '',

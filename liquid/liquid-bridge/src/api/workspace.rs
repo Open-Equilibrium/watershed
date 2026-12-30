@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 use liquid_core::{
-    AddressKind, AppAction, Conversation, ConversationThread, DrawingStyle, FieldKind, LineSetup,
-    LostValue, Tile,
+    AddressKind, AppAction, AppConnection, AppEntry, Conversation, ConversationThread, DrawingStyle,
+    FieldKind, LineSetup, LostValue, Tile,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -522,22 +522,9 @@ pub struct BridgeAppVersion {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAppEntry {
-    pub id: String,
-    pub page: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAppConnection {
-    pub alias: String,
-    pub table: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeApp {
     pub actions: Vec<AppAction>,
-    pub connections: Vec<BridgeAppConnection>,
+    pub connections: Vec<AppConnection>,
     pub draft: Option<BridgeAppDraft>,
     pub versions: Vec<BridgeAppVersion>,
 }
@@ -626,7 +613,7 @@ pub struct BridgeAnswer {
     pub roles: Vec<BridgeRole>,
     pub allows: Vec<BridgeRoleAllows>,
     pub dependents: Vec<BridgeDependent>,
-    pub apps: Vec<BridgeAppEntry>,
+    pub apps: Vec<AppEntry>,
     pub app: Option<BridgeApp>,
     pub proposals: Vec<BridgeProposal>,
     pub agent_roles: Vec<BridgeAgentRole>,

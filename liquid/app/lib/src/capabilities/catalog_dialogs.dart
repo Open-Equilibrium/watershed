@@ -202,7 +202,7 @@ Future<void> newFolderAsked(
 Future<void> renameFolderAsked(
   BuildContext context,
   CapabilitiesState caps,
-  BridgeCapabilityFolder folder,
+  CapabilityFolder folder,
 ) async {
   final name = await nameAsked(
     context,
@@ -217,7 +217,7 @@ Future<void> renameFolderAsked(
 Future<void> deleteFolderAsked(
   BuildContext context,
   CapabilitiesState caps,
-  BridgeCapabilityFolder folder,
+  CapabilityFolder folder,
 ) async {
   final confirmed = await deletionConfirmed(
     context,

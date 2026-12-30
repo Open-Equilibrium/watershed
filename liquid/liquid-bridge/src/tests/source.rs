@@ -131,7 +131,8 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
     let points: Vec<_> = points.map(|point| (&*point.label, point.value)).collect();
     assert_eq!(points, [("2026-10-24", 3200.0), ("2026-11-01", -84.2)]);
     let users = space.source_users(file.clone()).unwrap();
-    assert_eq!((&users[0].page, &users[0].block), (page, &chart));
+    let user = (users[0].page.as_str(), users[0].block.as_str());
+    assert_eq!(user, (page.as_str(), chart.as_str()));
 
     let found = space.folder.0.join("files/moved.csv");
     std::fs::rename(&csv, &found).unwrap();

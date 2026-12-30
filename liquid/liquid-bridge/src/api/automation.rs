@@ -1,5 +1,5 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{Changed, ChosenPairing, FillLimit, MissingPart};
+use liquid_core::{AssignedRow, Changed, ChosenPairing, FillLimit, MissingPart, TakenOut};
 
 use super::chart::BridgeMovedCell;
 use super::database::{BridgeCell, BridgeField, BridgeFilter};
@@ -180,40 +180,15 @@ pub struct BridgeOrder {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeAssignedRow {
-    pub table: String,
-    pub row: String,
-    pub automation: String,
-    pub at: i64,
-    pub title: String,
-    pub others: Vec<BridgeOtherRow>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeOtherRow {
-    pub table: String,
-    pub row: String,
-    pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadPlace {
     pub host: String,
     pub thread: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeTakenOut {
-    pub host: String,
-    pub thread: String,
-    pub rows: Vec<String>,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSharedThreads {
     pub tables: Vec<String>,
-    pub taken_out: Vec<BridgeTakenOut>,
+    pub taken_out: Vec<TakenOut>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -486,7 +461,7 @@ impl LiquidWorkspace {
         &self,
         host: String,
         thread: String,
-    ) -> Result<Option<BridgeAssignedRow>, String> {
+    ) -> Result<Option<AssignedRow>, String> {
         self.ask(|workspace| workspace.row_of_thread(&host, &thread))
             .map(Mirror::mirror)
     }

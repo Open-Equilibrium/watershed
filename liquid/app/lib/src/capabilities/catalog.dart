@@ -99,7 +99,7 @@ extension Catalog on BridgeCapabilityTree {
       if (set.holds(entry)) set,
   ];
 
-  List<(BridgeCapabilityFolder?, List<T>)> grouped<T>(
+  List<(CapabilityFolder?, List<T>)> grouped<T>(
     FolderKind kind,
     List<T> entries,
     String? Function(T entry) folderOf,
@@ -128,7 +128,7 @@ extension Catalog on BridgeCapabilityTree {
       if (server.id == id) server.folder,
   ].firstOrNull;
 
-  List<BridgeCapabilityFolder> foldersOf(FolderKind kind) => [
+  List<CapabilityFolder> foldersOf(FolderKind kind) => [
     for (final folder in folders)
       if (folder.kind == kind) folder,
   ];

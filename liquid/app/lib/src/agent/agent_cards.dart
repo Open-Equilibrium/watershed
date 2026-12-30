@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../rust/api/workspace.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../workspace/app_draft.dart';
@@ -134,7 +135,7 @@ class AgentCards({
     }
   }
 
-  BridgeAppEntry? _appNamed(String id) =>
+  AppEntry? _appNamed(String id) =>
       workspace.apps.value.where((app) => app.id == id).firstOrNull;
 
   HostAgent? _hostedOf(ThreadKey key) => state.agents.list.value
