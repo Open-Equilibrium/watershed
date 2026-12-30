@@ -393,18 +393,11 @@ class SessionState {
 
   final replyDrafts = <(PullRequestPlace, String), String>{};
 
-  final annotationSend = ValueNotifier<int>(0);
   late final ValueNotifier<int> toolsChanged =
       main?.toolsChanged ?? ValueNotifier(0);
   final composerMenu = ValueNotifier<ComposerMenu?>(null);
   final attachPaths = ValueNotifier<List<String>>(const []);
-  final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
-  final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
-  final _sending = <ThreadKey, Object>{};
-  final _shots = Expando<Uint8List>();
   final _startedWith = <String>{};
-  Uint8List? screenshotOf(BridgePreviewAnnotation annotation) =>
-      _shots[annotation];
 
   final findAsked = ValueNotifier<FindAsked?>(null);
   final messageAsked = ValueNotifier<MessageAsked?>(null);
@@ -469,25 +462,9 @@ class SessionState {
 
   void dismissNotice() => notice.value = null;
 
-  void _showPending() => annotations.value = _pending[thread.key] ?? const [];
-
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
-  void _setPending(ThreadKey key, List<BridgePreviewAnnotation> next) {
-    if (next.isEmpty) {
-      _pending.remove(key);
-    } else {
-      _pending[key] = next;
-    }
-    _showPending();
-  }
-
   void _moveKept(ThreadKey from, ThreadKey? to) {
-    final kept = _pending.remove(from);
-    final sending = _sending.remove(from);
-    if (kept != null && to != null) _pending[to] = kept;
-    if (sending != null && to != null) _sending[to] = sending;
-    _showPending();
     _moves.add((from: from, to: to));
   }
 

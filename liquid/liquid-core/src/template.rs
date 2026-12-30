@@ -9,7 +9,6 @@ use crate::{AreaId, AutomationId, AutomationSetup, BlockId, Error, PageId, RoleI
 const ID: usize = 32;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
 pub struct Copied {
     pub pages: bool,
     pub tables: Vec<CopiedPart>,

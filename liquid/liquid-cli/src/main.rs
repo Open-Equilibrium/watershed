@@ -200,7 +200,7 @@ fn parse(words: &[String], thread: String) -> Result<(Request, Vec<&str>), Failu
     }
     if matches!(
         command.name,
-        "code set" | "page edit" | "table new" | "routine add"
+        "automation set" | "code set" | "page edit" | "table new" | "routine add"
     ) {
         args["text"] = text_input(None)?.into();
     }

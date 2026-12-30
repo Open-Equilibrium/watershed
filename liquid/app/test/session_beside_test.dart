@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -188,37 +186,6 @@ void main() {
         expect(writes(), isEmpty);
       });
     }
-    testWidgets('permissions turned down while a picture uploads hold for its '
-        'message', (tester) async {
-      await start(tester);
-      login.mode = .fullAccess;
-      await placeTwice();
-      const annotation = BridgePreviewAnnotation(
-        pageUrl: 'https://example.com',
-        comment: 'Make this larger.',
-        elements: [],
-        regionCount: 0,
-        strokeCount: 0,
-        screenshot: 'page.png',
-        styleChanges: [],
-      );
-      state.thread.annotate(
-        annotation,
-        send: false,
-        screenshot: .fromList([1]),
-      );
-      final uploading = host.gates['upload page.png'] = Completer();
-      final sent = state.thread.send(
-        'Look',
-        previewAnnotations: const [annotation],
-      );
-      await tester.pump();
-      login.mode = .supervised;
-      uploading.complete();
-      expect(await sent, isFalse);
-      expect(writes(), isEmpty);
-    });
-
     testWidgets(
       'permissions turned down elsewhere are taken over, not undone',
       (tester) async {

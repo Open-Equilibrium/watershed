@@ -16,17 +16,6 @@ const TWICE: usize = 6;
 const LINKING: usize = 7;
 const SEEDS: [u64; 2] = [1, 2];
 
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, sides: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % sides as u64) as usize
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Copy {
     Sum(usize),
@@ -265,7 +254,7 @@ impl Desk {
             .collect()
     }
 
-    fn unrelated(&self, w: &mut Workspace, dice: &mut Dice) {
+    fn unrelated(&self, w: &mut Workspace, dice: &mut Random) {
         match dice.below(3) {
             0 => drop(page(w, &self.area, "Another")),
             1 => drop(section(w, &self.pages[1], None, "More")),
@@ -311,7 +300,7 @@ impl Desk {
         }
     }
 
-    fn stays_quiet(&self, devices: &mut [Workspace], dice: &mut Dice, said: &str) {
+    fn stays_quiet(&self, devices: &mut [Workspace], dice: &mut Random, said: &str) {
         let shown = self.shows(&mut devices[0]);
         for _ in 0..2 * DEVICES {
             let device = dice.below(DEVICES);
@@ -569,7 +558,7 @@ struct Last {
 fn a_value_follows_its_last_cause_whatever_the_devices_hold() {
     let mut back = BTreeSet::new();
     for seed in SEEDS {
-        let mut dice = Dice(0x9e37_79b9_7f4a_7c15_u64.wrapping_mul(seed));
+        let mut dice = Random::of(seed);
         let (mut devices, mut desk) = Desk::new(&format!("model-{seed}"));
         let mut told = Told::new();
         let mut last: Option<Last> = None;
@@ -734,7 +723,7 @@ fn a_value_follows_its_last_cause_whatever_the_devices_hold() {
 #[test]
 fn devices_that_were_apart_agree_and_then_stay_quiet() {
     for seed in SEEDS {
-        let mut dice = Dice(0x2545_f491_4f6c_dd1d_u64.wrapping_mul(seed));
+        let mut dice = Random::of(seed);
         let (mut devices, desk) = Desk::new(&format!("apart-{seed}"));
         for turn in 0..60 {
             let device = dice.below(DEVICES);

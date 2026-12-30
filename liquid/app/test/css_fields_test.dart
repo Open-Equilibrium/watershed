@@ -81,6 +81,39 @@ void main() {
     await app.tapAt(const Offset(80, 42));
     expect(app.value('a'), '0');
   });
+  testWidgets('a switch turns by its knob', variant: mac, (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" type="checkbox" /></div>',
+      css: 'input { display: block; appearance: none; position: relative; width: 40px; height: 20px; margin: 0; } input::after { content: ""; position: absolute; left: 0; width: 20px; height: 20px; } input:checked::after { left: 20px; }',
+    );
+    Rect knob() => app.rect(app.parts('a', 'after').single);
+    expect(knob(), const Rect.fromLTWH(0, 0, 20, 20));
+    await tester.tapAt(knob().center, kind: .mouse);
+    await app.rest();
+    expect(knob(), const Rect.fromLTWH(20, 0, 20, 20));
+  });
+  testWidgets(
+    'a click beside the text of a field places the caret',
+    variant: mac,
+    (tester) async {
+      final app = await apps.open(
+        tester,
+        '<div><input className="a" defaultValue="XXXX" /><input className="b" defaultValue="XXXX" /></div>',
+        css: 'input { display: block; width: 200px; margin: 0; padding: 20px; border: 0; font: 20px/20px Ahem; }',
+      );
+      for (final (name, at) in const [
+        ('a', Offset(10, 10)),
+        ('b', Offset(61, 55)),
+      ]) {
+        final place = app.rect(app.box(name)).topLeft + at;
+        await tester.tapAt(place, kind: .mouse);
+        await app.rest();
+        final to = name == 'a' ? 0 : 2;
+        expect(app.page.input.marks(app.box(name)), {'from': to, 'to': to});
+      }
+    },
+  );
   testWidgets('a line as high as its field drops half a dot', variant: mac, (
     tester,
   ) async {

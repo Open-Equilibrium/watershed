@@ -258,9 +258,6 @@ enum Fixed(
   browserResetZoom('Reset zoom', .browser, '⌘0', [
     Keys(.digit0, meta: true),
   ], repeats: false),
-  browserFind('Find on page', .browser, '⌘F', [
-    Keys(.keyF, meta: true),
-  ], repeats: false),
   browserReload('Refresh', .browser, '⌘R', [
     Keys(.keyR, meta: true),
   ], repeats: false),

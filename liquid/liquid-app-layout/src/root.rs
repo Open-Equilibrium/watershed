@@ -1,6 +1,6 @@
 use crate::tree::Pass;
 use taffy::prelude::*;
-use taffy::tree::{LayoutInput, RequestedAxis, RunMode, SizingMode};
+use taffy::tree::{LayoutInput, RunMode};
 use taffy::{MaybeResolve, ResolveOrZero, compute_root_layout};
 
 impl Pass<'_, '_, '_> {
@@ -46,15 +46,8 @@ impl Pass<'_, '_, '_> {
                     .map_definite_value(|width| (width - away).max(0.0)),
                 height: room.height,
             },
-            known_dimensions: Size::NONE,
-            known_dimensions_are_definite: Size {
-                width: true,
-                height: true,
-            },
-            sizing_mode: SizingMode::InherentSize,
-            axis: RequestedAxis::Both,
             run_mode: RunMode::PerformLayout,
-            vertical_margins_are_collapsible: Line::FALSE,
+            ..LayoutInput::HIDDEN
         };
         if self.node(root).natural.is_some() {
             let output = self.child(root, inputs, None);

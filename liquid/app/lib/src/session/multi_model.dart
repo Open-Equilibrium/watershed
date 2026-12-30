@@ -36,7 +36,6 @@ extension MultiModelSend on ThreadSession {
     String text, {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
-    required List<BridgePreviewAnnotation> previewAnnotations,
     required List<BridgeThreadReference> threads,
   }) async {
     final root = startRoot.value;
@@ -76,21 +75,12 @@ extension MultiModelSend on ThreadSession {
       prompt,
       for (final attachment in attachments) attachment.id,
       ...reviewComments,
-      ...previewAnnotations,
       ...threads,
     ];
-    final shots = <BridgeAttachment>[];
     final failed = <BridgeModelChoice, Object>{};
-    HostBackend? host;
     starting.value = true;
     try {
-      final to = host = hostToStart(startAddress);
-      final uploaded = await _state._withShots(
-        attachments,
-        previewAnnotations,
-        to,
-        shots,
-      );
+      final to = hostToStart(startAddress);
       Future<void> startOn(BridgeModelChoice model) async {
         try {
           final thread = await _startOnce(
@@ -107,9 +97,8 @@ extension MultiModelSend on ThreadSession {
               title: picked?.detail.summary.title,
               base: from,
               permissions: .fullAccess,
-              attachments: uploaded,
+              attachments: attachments,
               reviewComments: reviewComments,
-              previewAnnotations: previewAnnotations,
               threads: threads,
               choice: choice,
               changes: changes,
@@ -162,9 +151,7 @@ extension MultiModelSend on ThreadSession {
       },
       openLabel: 'Open thread',
     );
-    if (started.isEmpty && earlier.isEmpty) {
-      unawaited(_state._discardShots(host, shots));
-    } else {
+    if (started.isNotEmpty || earlier.isNotEmpty) {
       _state._startedWith.addAll(attachments.map((file) => file.id));
     }
     final now = models.value ?? [?model.value];

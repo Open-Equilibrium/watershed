@@ -20,8 +20,8 @@ use crate::api::provider_setup::{
 };
 use crate::api::session::{
     AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgeNewSession, BridgeOutgoing,
-    BridgePermissions, BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange,
-    BridgeThreadReference, BridgeThreadSummary,
+    BridgePermissions, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
+    BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
@@ -551,7 +551,7 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
 }
 
 #[test]
-fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_message() {
+fn a_draft_start_carries_its_diff_comments_and_threads_into_the_first_message() {
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let project = project_at(&host, &fixture.repo());
@@ -566,22 +566,11 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         diff: "+first".to_owned(),
         fence_language: Some("diff".to_owned()),
     };
-    let annotation = BridgePreviewAnnotation {
-        page_url: "http://localhost:3000/".to_owned(),
-        page_title: Some("Home".to_owned()),
-        comment: "Make this larger.".to_owned(),
-        elements: Vec::new(),
-        region_count: 0,
-        stroke_count: 0,
-        screenshot: None,
-        style_changes: Vec::new(),
-    };
     let session = project
         .start(BridgeNewSession {
             base: Some("main".to_owned()),
             outgoing: BridgeOutgoing {
                 review_comments: vec![comment],
-                preview_annotations: vec![annotation],
                 threads: vec![BridgeThreadReference {
                     environment: "env-1".to_owned(),
                     thread: "thread-2".to_owned(),
@@ -614,8 +603,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         .expect("T3 stores the first message");
     let records = message["context"]["records"].as_array().expect("records");
     let kinds: Vec<&str> = records.iter().filter_map(|r| r["kind"].as_str()).collect();
-    assert_eq!(kinds, ["review-comment", "preview-annotation", "thread"]);
-    assert_eq!(records[1]["comment"], "Make this larger.");
+    assert_eq!(kinds, ["review-comment", "thread"]);
     stop(service);
 }
 
@@ -1197,50 +1185,6 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
             .is_err(),
         "a move to a machine that is not linked is refused"
     );
-    stop(service);
-}
-
-#[test]
-fn a_preview_opens_its_port_on_this_computer_and_refuses_a_busy_or_zero_one() {
-    let fixture = Fixture::new();
-    let (service, host) = host(&fixture);
-    let project = project_at(&host, &fixture.repo());
-    let thread = begin(&project, "append first");
-    follow_turns(&thread, 1);
-
-    let busy = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
-    let port = i64::from(busy.local_addr().expect("its address").port());
-    let refused = thread
-        .preview_open(port)
-        .expect_err("a busy port on this computer is refused");
-    assert!(refused.contains("not free"), "{refused}");
-    assert!(
-        thread.preview_open(0).is_err(),
-        "port 0 is no port to preview"
-    );
-    thread
-        .preview_close()
-        .expect("closing no preview is nothing");
-
-    let mut freed = Some(busy);
-    let port = (0..10)
-        .find_map(|_| {
-            let held = freed
-                .take()
-                .unwrap_or_else(|| std::net::TcpListener::bind("127.0.0.1:0").expect("a port"));
-            let port = i64::from(held.local_addr().expect("its address").port());
-            drop(held);
-            match thread.preview_open(port) {
-                Ok(()) => Some(port),
-                Err(taken) if taken.contains("not free") => None,
-                Err(error) => panic!("the port opens once it is free: {error}"),
-            }
-        })
-        .expect("a port that another program did not take at once");
-    thread
-        .preview_open(port)
-        .expect("the same port reopens in place");
-    thread.preview_close().expect("the preview closes");
     stop(service);
 }
 

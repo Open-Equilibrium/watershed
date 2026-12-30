@@ -765,12 +765,12 @@ fn an_agents_change_in_any_table_of_a_view_is_marked_on_its_page() {
     let mut desk = Desk::new();
     let agent = scribe(&mut desk.w, Template::CanManage);
     let (page, requests) = (desk.page.clone(), desk.requests.id.clone());
-    let change = Mutation::SetCell {
-        block: requests.clone(),
-        row: desk.requests.rows[1].clone(),
-        field: desk.requests.title.clone(),
-        value: Cell::Text("Refund now".into()),
-    };
+    let change = cell_change(
+        &requests,
+        &desk.requests.rows[1],
+        &desk.requests.title,
+        Cell::Text("Refund now".into()),
+    );
     act(&mut desk, &agent, change).unwrap();
     let [pending] = desk.w.to_review().unwrap().try_into().unwrap();
     assert_eq!(pending.pages, std::slice::from_ref(&page));

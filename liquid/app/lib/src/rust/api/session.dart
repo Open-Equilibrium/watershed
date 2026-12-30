@@ -38,7 +38,7 @@ import 'usage.dart';
 import 'workflows.dart';
 
 // These functions are ignored because they are not marked as `pub`: `answers_devices`, `built_in_in`, `connect_remote_with`, `export_record_to`, `issue_link`, `new`, `of`, `open_again`, `open_stream`, `open`, `pump`, `repeat`, `resubscribe`, `run`, `spawn_stream`, `start_built_in_in`, `summary`, `turn_range`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `try_from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `drop`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `try_from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `agent_announcements_with`, `automations_with`, `events_with`, `follow`, `forward`, `lineage_with`, `servers_with`, `thread_changes_with`
 
 bool callUnanswered({required String error}) =>
@@ -662,12 +662,6 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeFileAsset> filesAsset({required String path});
 
-  Future<BridgeFilePart> filesAssetPart({
-    required String path,
-    required int offset,
-    required int length,
-  });
-
   Future<BridgeFileListing> filesList({String? directory});
 
   Future<BridgeFileContents> filesRead({required String path});
@@ -760,10 +754,6 @@ abstract class AgentSession implements RustOpaqueInterface {
   });
 
   Future<BridgePermissions?> permissions();
-
-  Future<void> previewClose();
-
-  Future<void> previewOpen({required int port});
 
   Future<List<BridgeProjectScript>> projectScripts();
 
@@ -1193,14 +1183,12 @@ class BridgeOutgoing {
   final BridgeModelChoice? model;
   final List<BridgeAttachment> attachments;
   final List<BridgeReviewComment> reviewComments;
-  final List<BridgePreviewAnnotation> previewAnnotations;
   final List<BridgeThreadReference> threads;
 
   const BridgeOutgoing({
     this.model,
     required this.attachments,
     required this.reviewComments,
-    required this.previewAnnotations,
     required this.threads,
   });
 
@@ -1212,7 +1200,6 @@ class BridgeOutgoing {
       model.hashCode ^
       attachments.hashCode ^
       reviewComments.hashCode ^
-      previewAnnotations.hashCode ^
       threads.hashCode;
 
   @override
@@ -1223,125 +1210,10 @@ class BridgeOutgoing {
           model == other.model &&
           attachments == other.attachments &&
           reviewComments == other.reviewComments &&
-          previewAnnotations == other.previewAnnotations &&
           threads == other.threads;
 }
 
 enum BridgePermissions { supervised, autoAcceptEdits, auto, fullAccess }
-
-class BridgePreviewAnnotation {
-  final String pageUrl;
-  final String? pageTitle;
-  final String comment;
-  final List<BridgePreviewElement> elements;
-  final int regionCount;
-  final int strokeCount;
-  final String? screenshot;
-  final List<BridgeStyleChange> styleChanges;
-
-  const BridgePreviewAnnotation({
-    required this.pageUrl,
-    this.pageTitle,
-    required this.comment,
-    required this.elements,
-    required this.regionCount,
-    required this.strokeCount,
-    this.screenshot,
-    required this.styleChanges,
-  });
-
-  @override
-  int get hashCode =>
-      pageUrl.hashCode ^
-      pageTitle.hashCode ^
-      comment.hashCode ^
-      elements.hashCode ^
-      regionCount.hashCode ^
-      strokeCount.hashCode ^
-      screenshot.hashCode ^
-      styleChanges.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgePreviewAnnotation &&
-          runtimeType == other.runtimeType &&
-          pageUrl == other.pageUrl &&
-          pageTitle == other.pageTitle &&
-          comment == other.comment &&
-          elements == other.elements &&
-          regionCount == other.regionCount &&
-          strokeCount == other.strokeCount &&
-          screenshot == other.screenshot &&
-          styleChanges == other.styleChanges;
-}
-
-class BridgePreviewElement {
-  final String id;
-  final String? selector;
-  final String tagName;
-  final String htmlPreview;
-  final String styles;
-  final BridgePreviewRect rect;
-
-  const BridgePreviewElement({
-    required this.id,
-    this.selector,
-    required this.tagName,
-    required this.htmlPreview,
-    required this.styles,
-    required this.rect,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      selector.hashCode ^
-      tagName.hashCode ^
-      htmlPreview.hashCode ^
-      styles.hashCode ^
-      rect.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgePreviewElement &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          selector == other.selector &&
-          tagName == other.tagName &&
-          htmlPreview == other.htmlPreview &&
-          styles == other.styles &&
-          rect == other.rect;
-}
-
-class BridgePreviewRect {
-  final double x;
-  final double y;
-  final double width;
-  final double height;
-
-  const BridgePreviewRect({
-    required this.x,
-    required this.y,
-    required this.width,
-    required this.height,
-  });
-
-  @override
-  int get hashCode =>
-      x.hashCode ^ y.hashCode ^ width.hashCode ^ height.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgePreviewRect &&
-          runtimeType == other.runtimeType &&
-          x == other.x &&
-          y == other.y &&
-          width == other.width &&
-          height == other.height;
-}
 
 class BridgeProvider {
   final String instance;
@@ -1608,41 +1480,6 @@ class BridgeSlashCommand {
           runtimeType == other.runtimeType &&
           name == other.name &&
           description == other.description;
-}
-
-class BridgeStyleChange {
-  final String targetId;
-  final String? selector;
-  final String property;
-  final String previousValue;
-  final String value;
-
-  const BridgeStyleChange({
-    required this.targetId,
-    this.selector,
-    required this.property,
-    required this.previousValue,
-    required this.value,
-  });
-
-  @override
-  int get hashCode =>
-      targetId.hashCode ^
-      selector.hashCode ^
-      property.hashCode ^
-      previousValue.hashCode ^
-      value.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeStyleChange &&
-          runtimeType == other.runtimeType &&
-          targetId == other.targetId &&
-          selector == other.selector &&
-          property == other.property &&
-          previousValue == other.previousValue &&
-          value == other.value;
 }
 
 class BridgeSubscription {

@@ -1666,9 +1666,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFileOperation dco_decode_bridge_file_operation(dynamic raw);
 
   @protected
-  BridgeFilePart dco_decode_bridge_file_part(dynamic raw);
-
-  @protected
   BridgeFilePatch dco_decode_bridge_file_patch(dynamic raw);
 
   @protected
@@ -2249,19 +2246,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePressureAgent dco_decode_bridge_pressure_agent(dynamic raw);
 
   @protected
-  BridgePreviewAnnotation dco_decode_bridge_preview_annotation(dynamic raw);
-
-  @protected
   BridgePreviewAutomation dco_decode_bridge_preview_automation(dynamic raw);
 
   @protected
   BridgePreviewColumn dco_decode_bridge_preview_column(dynamic raw);
-
-  @protected
-  BridgePreviewElement dco_decode_bridge_preview_element(dynamic raw);
-
-  @protected
-  BridgePreviewRect dco_decode_bridge_preview_rect(dynamic raw);
 
   @protected
   BridgePreviewTable dco_decode_bridge_preview_table(dynamic raw);
@@ -2725,9 +2713,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStepStatus dco_decode_bridge_step_status(dynamic raw);
-
-  @protected
-  BridgeStyleChange dco_decode_bridge_style_change(dynamic raw);
 
   @protected
   BridgeSubCell dco_decode_bridge_sub_cell(dynamic raw);
@@ -3603,22 +3588,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgePressureAgent> dco_decode_list_bridge_pressure_agent(dynamic raw);
 
   @protected
-  List<BridgePreviewAnnotation> dco_decode_list_bridge_preview_annotation(
-    dynamic raw,
-  );
-
-  @protected
   List<BridgePreviewAutomation> dco_decode_list_bridge_preview_automation(
     dynamic raw,
   );
 
   @protected
   List<BridgePreviewColumn> dco_decode_list_bridge_preview_column(dynamic raw);
-
-  @protected
-  List<BridgePreviewElement> dco_decode_list_bridge_preview_element(
-    dynamic raw,
-  );
 
   @protected
   List<BridgePreviewTable> dco_decode_list_bridge_preview_table(dynamic raw);
@@ -3847,9 +3822,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStepCell> dco_decode_list_bridge_step_cell(dynamic raw);
-
-  @protected
-  List<BridgeStyleChange> dco_decode_list_bridge_style_change(dynamic raw);
 
   @protected
   List<BridgeSubCell> dco_decode_list_bridge_sub_cell(dynamic raw);
@@ -7031,9 +7003,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeFilePart sse_decode_bridge_file_part(SseDeserializer deserializer);
-
-  @protected
   BridgeFilePatch sse_decode_bridge_file_patch(SseDeserializer deserializer);
 
   @protected
@@ -7770,27 +7739,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgePreviewAnnotation sse_decode_bridge_preview_annotation(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgePreviewAutomation sse_decode_bridge_preview_automation(
     SseDeserializer deserializer,
   );
 
   @protected
   BridgePreviewColumn sse_decode_bridge_preview_column(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePreviewElement sse_decode_bridge_preview_element(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgePreviewRect sse_decode_bridge_preview_rect(
     SseDeserializer deserializer,
   );
 
@@ -8402,11 +8356,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeStepStatus sse_decode_bridge_step_status(SseDeserializer deserializer);
-
-  @protected
-  BridgeStyleChange sse_decode_bridge_style_change(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeSubCell sse_decode_bridge_sub_cell(SseDeserializer deserializer);
@@ -9626,22 +9575,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgePreviewAnnotation> sse_decode_list_bridge_preview_annotation(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgePreviewAutomation> sse_decode_list_bridge_preview_automation(
     SseDeserializer deserializer,
   );
 
   @protected
   List<BridgePreviewColumn> sse_decode_list_bridge_preview_column(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgePreviewElement> sse_decode_list_bridge_preview_element(
     SseDeserializer deserializer,
   );
 
@@ -9970,11 +9909,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeStepCell> sse_decode_list_bridge_step_cell(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeStyleChange> sse_decode_list_bridge_style_change(
     SseDeserializer deserializer,
   );
 
@@ -14118,12 +14052,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_file_part(
-    BridgeFilePart self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_file_patch(
     BridgeFilePatch self,
     SseSerializer serializer,
@@ -15132,12 +15060,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_preview_annotation(
-    BridgePreviewAnnotation self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_preview_automation(
     BridgePreviewAutomation self,
     SseSerializer serializer,
@@ -15146,18 +15068,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_preview_column(
     BridgePreviewColumn self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_preview_element(
-    BridgePreviewElement self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_preview_rect(
-    BridgePreviewRect self,
     SseSerializer serializer,
   );
 
@@ -15998,12 +15908,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_step_status(
     BridgeStepStatus self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_style_change(
-    BridgeStyleChange self,
     SseSerializer serializer,
   );
 
@@ -17560,12 +17464,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_preview_annotation(
-    List<BridgePreviewAnnotation> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_preview_automation(
     List<BridgePreviewAutomation> self,
     SseSerializer serializer,
@@ -17574,12 +17472,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_preview_column(
     List<BridgePreviewColumn> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_preview_element(
-    List<BridgePreviewElement> self,
     SseSerializer serializer,
   );
 
@@ -18000,12 +17892,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_step_cell(
     List<BridgeStepCell> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_style_change(
-    List<BridgeStyleChange> self,
     SseSerializer serializer,
   );
 

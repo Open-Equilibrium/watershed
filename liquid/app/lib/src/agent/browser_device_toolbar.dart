@@ -8,9 +8,17 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'browser_device_frame.dart';
+import 'browser_toolbar.dart' show browserToolbarHeight;
 
 const _dimensionsMinWidth = 560.0;
+const _inset = 10.0;
+
+DeviceViewport responsiveDeviceViewport(Size panel) => (
+  width: clampDeviceDimension(panel.width - 2 * _inset),
+  height: clampDeviceDimension(panel.height - browserToolbarHeight - _inset),
+  preset: null,
+  aspectRatio: null,
+);
 
 DeviceViewport _withRatio(DeviceViewport viewport, double? ratio) => (
   width: viewport.width,

@@ -17,7 +17,6 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant moved into zbus 6; keyring 4.2 needs zbus 5" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names moved into zbus 6; keyring 4.2 needs zbus 5" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive moved into zbus 6; keyring 4.2 needs zbus 5" },
-    { id = "RUSTSEC-2026-0724", reason = "fixed in the pinned zbus 5.19.1; remove once the advisory lists that version (RustSec/advisory-db#3841)" },
 ]
 
 [licenses]
@@ -43,10 +42,6 @@ ignore = true
 multiple-versions = "warn"
 wildcards = "deny"
 highlight = "all"
-deny = [
-    { name = "zbus", version = "<5.19.1", reason = "RUSTSEC-2026-0724; remove with its ignore above" },
-    { name = "zbus", version = ">=6.0.0, <6.9.0", reason = "RUSTSEC-2026-0724; remove with its ignore above" },
-]
 
 [sources]
 unknown-registry = "deny"

@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'browser_zoom.dart' show zoomPercent;
 import '../browser/browser_address.dart';
 import '../browser/browser_defaults.dart';
-import '../browser/browser_engine.dart';
 import '../browser/browser_viewport.dart';
 import '../choice_rows.dart';
 import '../controls.dart';
@@ -39,17 +38,11 @@ const customSearchText = SettingText(
   'Custom search URL',
   'Use %s where the search terms go.',
 );
-const openLinksInText = SettingText(
-  'Open links in',
-  'Where links in a thread open. Hold ⌘ or Ctrl while clicking a link to open it in your default browser either way.',
-);
-
 const browserTexts = [
   browserViewportText,
   browserZoomText,
   browserAppearanceText,
   searchEngineText,
-  openLinksInText,
 ];
 
 SettingRow _menuSetting(
@@ -179,21 +172,6 @@ List<Widget> browserRows(
           onCommit: (text) => onChanged(value.copyWith(customSearch: text)),
         ),
       ),
-    SettingRow.text(
-      openLinksInText,
-      reset: value.openLinksInApp
-          ? SettingResetIcon(
-              label: 'Reset link target to default',
-              onPressed: () => onChanged(value.copyWith(openLinksInApp: false)),
-            )
-          : null,
-      below: Segments(
-        dense: true,
-        options: const [(false, 'Your default browser'), (true, 'Liquid')],
-        selected: value.openLinksInApp,
-        onSelect: (inApp) => onChanged(value.copyWith(openLinksInApp: inApp)),
-      ),
-    ),
   ];
 }
 

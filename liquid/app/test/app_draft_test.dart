@@ -54,7 +54,7 @@ Future<_DraftKit> _openDraft(
     ..draft('notes.ts', _swims)
     ..write('SetAppDraftSummary', {'summary': 'Adds a swim filter'})
     ..check()
-    ..write('ApplyAppDraft', {'number': 2});
+    ..write('ApplyAppDraft', {'number': 2, 'confirm': false});
   final habits = kit.core.tables.firstWhere((table) => table.name == 'Habits');
   kit.core.person({
     'AddRow': {'block': habits.id, 'place': 'Last', 'cells': <Object>[]},

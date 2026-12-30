@@ -72,7 +72,7 @@ extension BoxKinds on Box {
   bool get lined => kind == 'number' || kind == 'search';
 
   bool get replaced =>
-      isField && !lined && !slides ||
+      isField && !lined && !slides && !(ticks && children.isNotEmpty) ||
       _pictured.contains(tag) ||
       _leaves.contains(tag);
 

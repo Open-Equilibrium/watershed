@@ -2,8 +2,7 @@ use crate::common;
 
 use std::collections::HashSet;
 
-use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
+use automerge::{AutoCommit, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
     ActionId, AutomationSetup, AutomationStep, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
@@ -765,39 +764,6 @@ fn many_rows_take_ids_lists_and_links_by_title_in_one_command() {
 }
 
 #[test]
-fn links_stored_as_a_list_before_read_change_and_merge_like_new_ones() {
-    let mut t = tickets(&[&[], &[], &[]]);
-    let table = t.table.clone();
-    let link = field(&mut t.w, &table, "Epic", FieldKind::Link);
-    set_field_link(&mut t.w, &table, &link, &table);
-    let rows = t.rows.clone();
-    let t = t.edited(|doc| {
-        let path = ["blocks", table.as_str(), "rows", rows[0].as_str(), "cells"];
-        let cells = at(doc, &path);
-        let list = doc
-            .put_object(&cells, link.as_str(), ObjType::List)
-            .unwrap();
-        for (at, row) in rows.iter().enumerate() {
-            doc.insert(&list, at, row.as_str()).unwrap();
-        }
-    });
-    let change = |t: &mut Tickets, to: usize, on: bool| {
-        let at = (table.clone(), rows[0].clone(), link.clone());
-        t.w.link_row(owner(), liquid_core::Origin::Ui, at, &rows[to], on)
-            .unwrap();
-    };
-    let (mut one, mut other) = t.apart();
-    assert_eq!(one.cells(&link)[0], Links(rows.clone()));
-    change(&mut one, 0, false);
-    change(&mut other, 1, false);
-    let mut both = one.joined(other);
-    assert_eq!(both.cells(&link)[0], Links(vec![rows[2].clone()]));
-    change(&mut both, 0, true);
-    let linked = Links(vec![rows[2].clone(), rows[0].clone()]);
-    assert_eq!(both.cells(&link)[0], linked);
-}
-
-#[test]
 fn two_devices_that_fill_a_field_of_one_value_keep_both_until_the_next_change() {
     let mut t = tickets(&[&[]]);
     t.several(false, None).unwrap();
@@ -1230,16 +1196,8 @@ impl Device {
         let rows: Vec<RowId> = (0..VALUES).map(|_| row(&mut t.w, &epics)).collect();
         t.labels = field(&mut t.w, &t.table.clone(), "Epic", FieldKind::Link);
         set_field_link(&mut t.w, &t.table, &t.labels, &epics);
-        let (table, row, link) = (t.table.clone(), t.rows[0].clone(), t.labels.clone());
-        let t = t.edited(|doc| {
-            let path = ["blocks", table.as_str(), "rows", row.as_str(), "cells"];
-            let cells = at(doc, &path);
-            let list = doc.put_object(&cells, link.as_str(), ObjType::List);
-            let list = list.unwrap();
-            for (at, row) in rows.iter().enumerate().take(LISTED) {
-                doc.insert(&list, at, row.as_str()).unwrap();
-            }
-        });
+        t.set(&t.rows[0].clone(), Links(rows[..LISTED].to_vec()))
+            .unwrap();
         let m = Model {
             held: (0..LISTED).collect(),
             ..Model::default()

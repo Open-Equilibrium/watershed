@@ -8,7 +8,6 @@ final _hostAndPort = RegExp(r'^[^/?#:@]+:\d+(?:[/?#]|$)');
 final _otherScheme = RegExp(r'^[a-z][a-z\d+.-]*:', caseSensitive: false);
 final _dottedHost = RegExp(r'^[^.]+(?:\.[^.]+)+\.?$');
 final _whitespace = RegExp(r'\s');
-final _httpsPort = RegExp(r'^[^/?#]*:0*443(?:[/?#]|$)');
 
 const duckDuckGoSearch = 'https://duckduckgo.com/?q=%s';
 
@@ -30,60 +29,14 @@ Uri? browserAddressOf(String input, {String search = duckDuckGoSearch}) {
   return _search(text, search);
 }
 
-bool browserGuessedScheme(String input, Uri url) {
-  final text = input.trim();
-  return url.isScheme('https') &&
-      !_explicitAuthority.hasMatch(text) &&
-      !_whitespace.hasMatch(text) &&
-      !_httpsPort.hasMatch(text) &&
-      Uri.tryParse('https://$text') == url;
-}
-
 String browserPlainHostOf(Uri url) {
   final host = url.host.toLowerCase();
   return host.endsWith('.') ? host.substring(0, host.length - 1) : host;
 }
 
-bool browserIsNearby(Uri url) {
-  final host = browserPlainHostOf(url);
-  if (host.endsWith('.local')) return host.length > '.local'.length;
-  if (host.endsWith('.ts.net')) return url.hasPort;
-  final bytes = switch (_ipv4(host)) {
-    final address? => [address >> 24, (address >> 16) & 0xff],
-    null => _ipv6(host),
-  };
-  return switch (bytes) {
-    null => false,
-    [10, _] || [192, 168] || [169, 254] => true,
-    [172, final second] => second >= 16 && second <= 31,
-    [100, final second] => second >= 64 && second <= 127,
-    [_, _] => false,
-    [final first, final second, ...] =>
-      first & 0xfe == 0xfc || (first == 0xfe && second & 0xc0 == 0x80),
-    _ => false,
-  };
-}
-
-List<int>? _ipv6(String host) {
-  final address = InternetAddress.tryParse(host);
-  if (address == null || address.type != .IPv6) return null;
-  final bytes = address.rawAddress;
-  final mapped =
-      bytes.take(10).every((byte) => byte == 0) &&
-      bytes[10] == 0xff &&
-      bytes[11] == 0xff;
-  return mapped ? bytes.sublist(12, 14) : bytes;
-}
-
-bool browserNotSecure(Uri? url) =>
-    url != null && url.isScheme('http') && !browserIsLoopback(url);
-
 String browserHostOf(Uri url) => url.host.isEmpty
     ? url.toString()
     : url.authority.substring(url.authority.lastIndexOf('@') + 1);
-
-int? loopbackPortOf(Uri? url) =>
-    url != null && browserIsLoopback(url) ? url.port : null;
 
 bool browserIsLoopback(Uri uri) {
   final host = browserPlainHostOf(uri);

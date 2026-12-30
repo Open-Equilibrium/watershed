@@ -88,6 +88,8 @@ commands! {
         ["view"], ["tab", "name", "layout", "group", "date", "where", "sort", "clear"], [];
     "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
         ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
+    "automation list" => "", [], [], [];
+    "automation set" => " [--id <automation>]", [], ["id"], [];
     "row add" => " <table> [--set field=value]... [--file <file>]", ["table"], ["set", "file"], [];
     "row set" => " <table> <row>... [--set field=value]... [--add field=value]... [--remove field=value]... | <table> --file <file>",
         ["table"] + "rows", ["set", "add", "remove", "file"], [];
@@ -160,7 +162,7 @@ A Table's fields are named by their name or id in --set field=value and --where 
 A select or link field holds one value or several; table read tells which (\"several\"). Set several as a list: --set 'Labels=[\"Export\",\"Safari\"]'; an empty list clears it. row set --add Labels=Export and --remove Labels=Export change one value of one row and leave the others. A link takes a row's id, or its title when only one row has it.
 --where Labels=Export finds the rows that have the value, also among others; a list finds those with any of its values. --where Labels!=Export finds the others, --where Labels= those without a value. A date field also takes --where \"Due=next 7 days\", or today, tomorrow, this week, this month and past 7 days, but not with !=. \"dates\" tells which days such words of a command, a tab or a Chart meant; a week starts as in the person's region.
 table read <table> returns its fields (name, kind, the prefix of an id, the option names of a select, the table a link leads to, and the formula text where there is one), the Views that show it, and its boards: for every Board its group, its subGroup and its groups with the rows each holds and its limit where a person set one. A limit is no lock: a group may hold more rows, so read it before you move a row there.
-table template <table> --template <template> shows that template on the Page of every row that has no text of its own yet, and --none ends it; table read names it as \"page_template\". A Page that somebody wrote on keeps its text.
+table template <table> --template <template> names the template that people are offered first on a row's empty Page, and --none ends it; table read names it as \"page_template\". It writes nothing on any Page.
 A View can show the rows of several Tables. view rows <view> reads them as its tab does, also for a View of one Table: each row names its table and its cells by column. Change a row with row set in its own table. incomplete is true when the View has Tables you may not read: their rows, counts and names are left out.
 table import makes a Table of each .csv file, or with --into adds the rows of one file to a Table: a row with the same ID is updated, or without a column of IDs one with the same first field, if no value of both stands twice; \"same_by\" names that field (--same names another, --add-all updates none). Rows that are missing in the file stay, and an empty cell changes nothing. Try it with --dry-run first: it tells what would be added and changed, where each column goes, which values do not fit and what becomes of them. \"unsure\" lists samples of a column that can be read in two ways: say --day-first for 03.04.2026 as 3 April, --decimal-comma for 1.240,50. It takes up to 20000 rows and 200000 cells, is one change in the History, and starts no Automation; one that waits for the person takes at most 1048576 bytes.
 table export writes a whole Table to a .csv file, without the fields the Role may not read; \"pages_left\" and \"files_left\" count the row Pages and files that it cannot hold. A text that a spreadsheet would run as a formula gets an apostrophe in front, and table import takes it off again.
@@ -169,6 +171,12 @@ table new makes a Table at the end of a Page. Its fields come as JSON on stdin: 
 field add adds one field: --kind text (the default), number, select, date, checkbox, link (with --to), formula (with --formula) or id (with --prefix). A formula names fields as {Price} * {Count} and those of linked rows as a list: SUM({Customer}.{Rate}).
 field set changes one thing at a time. A change that would lose or alter values now, and every field rm and option rm, waits for the person.
 A View shows a Table as a table, a board (needs --group) or a calendar (needs --date). view new adds one to the end of a Page, view tab adds a tab to a View, view set changes a tab; what you leave out stays. --where and --sort replace those the tab has. table read shows each tab's layout, group, date and sort.
+automation list gives the Automations you may see: id, on, needs_attention (something it used was removed) and setup. automation set takes a setup as JSON on stdin and proposes a new Automation; with --id it proposes a new whole setup for that one, so start from what automation list gave. Tables, fields, options, areas, Pages and rows go by id: tables, table read (fields and option_ids), areas, templates and table rows give them.
+{\"name\": \"Paid orders\", \"trigger\": {\"FieldChanged\": [\"<Orders>\", \"<State>\"]}, \"conditions\": [{\"field\": \"<State>\", \"matches\": {\"Is\": {\"Select\": \"<Paid>\"}}}], \"steps\": [{\"AddRow\": {\"table\": \"<Log>\", \"cells\": [[\"<Name>\", {\"Trigger\": \"<Customer>\"}], [\"<Sum>\", {\"Value\": {\"Number\": 5}}], [\"<Order>\", \"TriggerRow\"]]}}, {\"Notify\": {\"message\": \"{<Customer>} paid\"}, \"only_if\": [{\"field\": \"<Total>\", \"matches\": \"NotEmpty\"}]}]}
+Each <...> stands for an id; {id} in a text gives the value of that field in the row that started the run.
+trigger: {\"RowAdded\": table}, {\"FieldChanged\": [table, field]} or {\"Clicked\": [table, button]}. conditions and only_if are all met or nothing happens; matches is \"Empty\", \"NotEmpty\", Is, IsNot, Above or Below with a value, AnyOf, AllOf or NoneOf with several, {\"Contains\": text}, {\"Between\": [date, date]} or {\"Moving\": \"ThisWeek\"}. A value is \"Empty\" or one of Text, Number, Select, Options, Date, Checkbox and Links (row ids).
+Other steps: {\"Set\": {field, value}}; {\"Change\": {field, add, remove}} for a field with several options; {\"ChangeRows\": {table, filters, cells}} changes every row that meets the filters (\"ThisRow\" for a link to the row that started the run), each cell as [field, {\"Set\": what AddRow takes}], or Add and Remove; {\"CreatePage\": {template, area, parent, title, row}}, title a text field, \"row\": true for the row's own Page; {\"Fill\": {read, fill, instruction}} lets the local model fill in fields; {\"Assign\": task} gives the row to an agent.
+The person sees what it does and allows it; then it is on, but one with Assign or Fill waits until the person has chosen its agent and switches it on. Only a person's change or click starts a run, never yours.
 ";
 
 const WORKFLOW: &str = "\
@@ -210,7 +218,9 @@ pub fn usage_line() -> String {
 
 fn topic_of(name: &str) -> &'static str {
     match name.split(' ').next() {
-        Some("table" | "tables" | "field" | "option" | "row" | "view" | "chart") => "tables",
+        Some("table" | "tables" | "field" | "option" | "row" | "view" | "chart" | "automation") => {
+            "tables"
+        }
         Some("app" | "apps") => "apps",
         _ => "workspace",
     }

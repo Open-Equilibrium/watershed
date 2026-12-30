@@ -377,6 +377,8 @@ impl<S: Store> Workspace<S> {
             "option add" => self.option_add(call),
             "option set" => self.option_set(call),
             "option rm" => self.option_rm(call),
+            "automation list" => self.automations_listed(call),
+            "automation set" => self.automation_set(call),
             "table rows" => self.rows_listed(call),
             "table read" => self.table_read(call),
             "table export" => self.table_exported(call),

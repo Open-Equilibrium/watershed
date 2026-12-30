@@ -96,7 +96,7 @@ mirrors! {
     (offer: IdOffer) -> BridgeIdOffer { prefix, numbered, column, from_column, new_numbers }
     (place: RowPlace) -> BridgeRowPage {
         moved_to: place.moved_to.map(|(table, _)| table.to_string()),
-        page, area, table, row, title, written, starts_again,
+        page, area, table, row, title, written,
     }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
     (family: AppFontFamily) -> BridgeAppFonts { key, fonts }

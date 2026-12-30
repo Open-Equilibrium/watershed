@@ -1,8 +1,6 @@
 use super::*;
-use liquid_core::{
-    Cell, Created, Filter, GroupUnit, Layout, Match, Mutation as M, Place, Sort, TabChange,
-    TabSetup, Total,
-};
+use liquid_core::{Layout, TabSetup};
+use serde_json::{Value, json};
 
 pub fn views(repeated: &mut Repeated) {
     let Things {
@@ -25,361 +23,183 @@ pub fn views(repeated: &mut Repeated) {
         ..
     } = Things::new();
     let their = common::option(&mut w, &projects, &theirs, "Waiting");
-    let second = M::AddTab {
-        page: page.clone(),
-        view: view.clone(),
-        after: Some(tab.clone()),
-        setup: Box::new(TabSetup::of(Layout::Table)),
+    let on = |kind: &str, view: &ViewId, more: Value| {
+        change_of(kind, json!({ "page": page, "view": view }), more)
     };
-    let Created::Tab(last) = created(&mut w, second) else {
+    let of_tab = |kind: &str, mut more: Value| {
+        more["tab"] = json!(tab);
+        on(kind, &view, more)
+    };
+    let in_joined = |kind: &str, more: Value| on(kind, &joined, more);
+    let new_tab = |after: Option<&TabId>| {
+        let setup = TabSetup::of(Layout::Table);
+        on("AddTab", &view, json!({ "after": after, "setup": setup }))
+    };
+    let Created::Tab(last) = created(&mut w, new_tab(Some(&tab))) else {
         panic!("a Tab")
     };
-    let on = || (page.clone(), view.clone(), tab.clone());
-    let chosen = |at: usize| Cell::Select(options[at % 2].clone());
-    let turns: Vec<(&str, Turn)> = vec![
-        ("the same View renamed", {
-            Box::new(|at, _| M::RenameView {
-                page: page.clone(),
-                view: view.clone(),
-                title: format!("View {at}"),
-            })
+    let chosen = |at: usize| json!({ "Select": options[at % 2] });
+    let even = |at: usize| at.is_multiple_of(2);
+    let turns = vec![
+        same("the same View renamed", |at| {
+            on(
+                "RenameView",
+                &view,
+                json!({ "title": format!("View {at}") }),
+            )
         }),
-        ("the same Block moved", {
-            Box::new(|at, _| M::MoveViews {
-                page: page.clone(),
-                first: shown.clone(),
-                last: shown.clone(),
-                after: one_of(at, [Some(below.clone()), None]),
-            })
+        same("the same Block moved", |at| {
+            let after = one_of(at, [Some(&below), None]);
+            change(
+                "MoveViews",
+                json!({ "page": page, "first": shown, "last": shown, "after": after }),
+            )
         }),
-        ("a Tab added and removed", {
-            Box::new(|at, made| match (at % 2, made) {
-                (1, Some(Created::Tab(tab))) => M::RemoveTab {
-                    page: page.clone(),
-                    view: view.clone(),
-                    tab: tab.clone(),
-                },
-                _ => M::AddTab {
-                    page: page.clone(),
-                    view: view.clone(),
-                    after: None,
-                    setup: Box::new(TabSetup::of(Layout::Table)),
-                },
-            })
+        pair(
+            "a Tab added and removed",
+            || new_tab(None),
+            |tab| on("RemoveTab", &view, json!({ "tab": tab })),
+        ),
+        same("the same Tab renamed", |at| {
+            of_tab("RenameTab", json!({ "name": format!("Tab {at}") }))
         }),
-        ("the same Tab renamed", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let name = format!("Tab {at}");
-                M::RenameTab {
-                    page,
-                    view,
-                    tab,
-                    name,
-                }
-            })
+        same("the same Tab changed at once", |at| {
+            let layout = one_of(at, ["Board", "Table"]);
+            let group = one_of(at, [Some(&status), None]);
+            let change = json!({ "name": format!("Tab {at}"), "layout": layout, "group": group });
+            of_tab("SetTab", json!({ "change": change }))
         }),
-        ("the same Tab changed at once", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let change = TabChange {
-                    name: Some(format!("Tab {at}")),
-                    layout: Some(one_of(at, [Layout::Board, Layout::Table])),
-                    group: Some(one_of(at, [Some(status.clone()), None])),
-                    ..TabChange::default()
-                };
-                M::SetTab {
-                    page,
-                    view,
-                    tab,
-                    change: Box::new(change),
-                }
-            })
+        same("the same Tab laid out", |at| {
+            of_tab(
+                "SetTabLayout",
+                json!({ "layout": one_of(at, ["Board", "Table"]) }),
+            )
         }),
-        ("the same Tab laid out", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let layout = one_of(at, [Layout::Board, Layout::Table]);
-                M::SetTabLayout {
-                    page,
-                    view,
-                    tab,
-                    layout,
-                }
-            })
+        same("the same Tab grouped", |at| {
+            of_tab(
+                "SetTabGroup",
+                json!({ "group": one_of(at, [Some(&status), None]) }),
+            )
         }),
-        ("the same Tab grouped", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let group = one_of(at, [Some(status.clone()), None]);
-                M::SetTabGroup {
-                    page,
-                    view,
-                    tab,
-                    group,
-                }
-            })
+        same("the same Tab grouped twice", |at| {
+            of_tab(
+                "SetTabSubGroup",
+                json!({ "group": one_of(at, [Some(&date), None]) }),
+            )
         }),
-        ("the same Tab grouped twice", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let group = one_of(at, [Some(date.clone()), None]);
-                M::SetTabSubGroup {
-                    page,
-                    view,
-                    tab,
-                    group,
-                }
-            })
+        same("the same Tab by week", |at| {
+            of_tab(
+                "SetTabGroupUnit",
+                json!({ "unit": one_of(at, ["Week", "Month"]) }),
+            )
         }),
-        ("the same Tab by week", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let unit = one_of(at, [GroupUnit::Week, GroupUnit::Month]);
-                M::SetTabGroupUnit {
-                    page,
-                    view,
-                    tab,
-                    unit,
-                }
-            })
+        same("the same Tab showing a week", |at| {
+            of_tab("SetTabWeek", json!({ "week": even(at) }))
         }),
-        ("the same Tab showing a week", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let week = at.is_multiple_of(2);
-                M::SetTabWeek {
-                    page,
-                    view,
-                    tab,
-                    week,
-                }
-            })
+        same("the same Fields on cards", |at| {
+            of_tab(
+                "SetTabCards",
+                json!({ "cards": one_of(at, [Some([&number]), None]) }),
+            )
         }),
-        ("the same Fields on cards", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let cards = one_of(at, [Some(vec![number.clone()]), None]);
-                M::SetTabCards {
-                    page,
-                    view,
-                    tab,
-                    cards,
-                }
-            })
+        same("the same day of a Tab", |at| {
+            of_tab(
+                "SetTabDate",
+                json!({ "date": one_of(at, [Some(&date), None]) }),
+            )
         }),
-        ("the same day of a Tab", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let date = one_of(at, [Some(date.clone()), None]);
-                M::SetTabDate {
-                    page,
-                    view,
-                    tab,
-                    date,
-                }
-            })
+        same("the same Tab sorted", |at| {
+            of_tab(
+                "SetTabSort",
+                json!({ "sorts": [{ "field": number, "descending": even(at) }] }),
+            )
         }),
-        ("the same Tab sorted", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let descending = at.is_multiple_of(2);
-                let field = number.clone();
-                let sorts = vec![Sort { field, descending }];
-                M::SetTabSort {
-                    page,
-                    view,
-                    tab,
-                    sorts,
-                }
-            })
+        same("the same Tab filtered", |at| {
+            let above = json!({ "Above": { "Number": at as f64 } });
+            of_tab(
+                "SetTabFilter",
+                json!({ "filters": [{ "field": number, "matches": above }] }),
+            )
         }),
-        ("the same Tab filtered", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let field = number.clone();
-                let matches = Match::Above(Cell::Number(at as f64));
-                let filters = vec![Filter { field, matches }];
-                M::SetTabFilter {
-                    page,
-                    view,
-                    tab,
-                    filters,
-                }
-            })
+        same("the same total of a Tab", |at| {
+            of_tab(
+                "SetTabTotal",
+                json!({ "field": number, "total": one_of(at, ["Sum", "Max"]) }),
+            )
         }),
-        ("the same total of a Tab", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let total = one_of(at, [Some(Total::Sum), Some(Total::Max)]);
-                let field = number.clone();
-                M::SetTabTotal {
-                    page,
-                    view,
-                    tab,
-                    field,
-                    total,
-                }
-            })
+        same("the same group folded", |at| {
+            of_tab("SetTabFolded", json!({ "folded": [chosen(at)] }))
         }),
-        ("the same group folded", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let folded = vec![chosen(at)];
-                M::SetTabFolded {
-                    page,
-                    view,
-                    tab,
-                    folded,
-                }
-            })
+        same("the same inner group folded", |at| {
+            of_tab("SetTabSubFolded", json!({ "folded": [chosen(at)] }))
         }),
-        ("the same inner group folded", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let folded = vec![chosen(at)];
-                M::SetTabSubFolded {
-                    page,
-                    view,
-                    tab,
-                    folded,
-                }
-            })
+        same("the same limit of a group", |at| {
+            let limit = json!({ "field": status, "value": chosen(0), "rows": at % 5 + 1 });
+            of_tab("SetTabLimit", limit)
         }),
-        ("the same limit of a group", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let (field, value) = (status.clone(), chosen(0));
-                let rows = Some(at as u32 % 5 + 1);
-                M::SetTabLimit {
-                    page,
-                    view,
-                    tab,
-                    field,
-                    value,
-                    rows,
-                }
-            })
+        same("the same empty groups shown", |at| {
+            of_tab(
+                "SetTabEmptyGroups",
+                json!({ "field": status, "shown": even(at) }),
+            )
         }),
-        ("the same empty groups shown", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let (field, shown) = (status.clone(), at.is_multiple_of(2));
-                M::SetTabEmptyGroups {
-                    page,
-                    view,
-                    tab,
-                    field,
-                    shown,
-                }
-            })
+        same("the same group hidden", |at| {
+            let hidden = json!({ "field": status, "value": chosen(0), "hidden": even(at) });
+            of_tab("SetTabHidden", hidden)
         }),
-        ("the same group hidden", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let (field, value) = (status.clone(), chosen(0));
-                let hidden = at.is_multiple_of(2);
-                M::SetTabHidden {
-                    page,
-                    view,
-                    tab,
-                    field,
-                    value,
-                    hidden,
-                }
-            })
+        same("the same Table shown elsewhere", |at| {
+            let tables = one_of(at, [[&projects, &table], [&table, &projects]]);
+            in_joined("SetViewTables", json!({ "tables": tables }))
         }),
-        ("the same Table shown elsewhere", {
-            Box::new(|at, _| M::SetViewTables {
-                page: page.clone(),
-                view: joined.clone(),
-                tables: one_of(
-                    at,
-                    [
-                        vec![projects.clone(), table.clone()],
-                        vec![table.clone(), projects.clone()],
-                    ],
-                ),
-            })
+        same("the same column named", |at| {
+            in_joined(
+                "NameColumn",
+                json!({ "column": title, "name": format!("Name {at}") }),
+            )
         }),
-        ("the same column named", {
-            Box::new(|at, _| M::NameColumn {
-                page: page.clone(),
-                view: joined.clone(),
-                column: title.clone(),
-                name: format!("Name {at}"),
-            })
+        same("the same column shown and not", |at| {
+            in_joined(
+                "ShowColumn",
+                json!({ "column": number, "shown": !even(at) }),
+            )
         }),
-        ("the same column shown and not", {
-            Box::new(|at, _| M::ShowColumn {
-                page: page.clone(),
-                view: joined.clone(),
-                column: number.clone(),
-                shown: !at.is_multiple_of(2),
-            })
+        same("the same values ordered", |at| {
+            let values = [&options[(at + 1) % 2], &options[at % 2]];
+            in_joined("OrderValues", json!({ "column": status, "values": values }))
         }),
-        ("the same values ordered", {
-            Box::new(|at, _| M::OrderValues {
-                page: page.clone(),
-                view: joined.clone(),
-                column: status.clone(),
-                values: one_of(
-                    at,
-                    [
-                        vec![options[1].clone(), options[0].clone()],
-                        vec![options[0].clone(), options[1].clone()],
-                    ],
-                ),
-            })
+        same("the same Tab moved", |at| {
+            of_tab(
+                "MoveTab",
+                json!({ "after": one_of(at, [Some(&last), None]) }),
+            )
         }),
-        ("the same Tab moved", {
-            Box::new(|at, _| {
-                let (page, view, tab) = on();
-                let after = one_of(at, [Some(last.clone()), None]);
-                M::MoveTab {
-                    page,
-                    view,
-                    tab,
-                    after,
-                }
-            })
+        same("the same Field in a column and apart", |at| {
+            let column = one_of(at, [None, Some(&status)]);
+            in_joined(
+                "JoinField",
+                json!({ "table": projects, "field": theirs, "column": column }),
+            )
         }),
-        ("the same Field in a column and apart", {
-            Box::new(|at, _| M::JoinField {
-                page: page.clone(),
-                view: joined.clone(),
-                table: projects.clone(),
-                field: theirs.clone(),
-                column: one_of(at, [None, Some(status.clone())]),
-            })
+        same("the same option with another value", |at| {
+            let value = &options[at % 2];
+            in_joined(
+                "JoinValue",
+                json!({ "table": projects, "option": their, "value": value }),
+            )
         }),
-        ("the same option with another value", {
-            Box::new(|at, _| M::JoinValue {
-                page: page.clone(),
-                view: joined.clone(),
-                table: projects.clone(),
-                option: their.clone(),
-                value: Some(options[at % 2].clone()),
-            })
+        same("the same row moved in a View", |at| {
+            let place = one_of(at, ["Last", "First"]);
+            in_joined(
+                "MoveViewRow",
+                json!({ "block": table, "row": rows[0], "place": place }),
+            )
         }),
-        ("the same row moved in a View", {
-            Box::new(|at, _| M::MoveViewRow {
-                page: page.clone(),
-                view: joined.clone(),
-                block: table.clone(),
-                row: rows[0].clone(),
-                place: one_of(at, [Place::Last, Place::First]),
-                group: None,
-                from: None,
-                sub: None,
-            })
-        }),
-        ("the same View of another Table", {
-            Box::new(|at, _| M::SetViewTable {
-                page: page.clone(),
-                view: view.clone(),
-                table: one_of(at, [projects.clone(), table.clone()]),
-            })
+        same("the same View of another Table", |at| {
+            on(
+                "SetViewTable",
+                &view,
+                json!({ "table": one_of(at, [&projects, &table]) }),
+            )
         }),
     ];
     repeated.all(w, turns);

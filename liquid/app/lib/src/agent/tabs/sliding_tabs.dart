@@ -24,7 +24,6 @@ typedef SlidingTab = ({
   bool address,
   bool preview,
   String? status,
-  ({bool muted, VoidCallback toggle})? sound,
   Widget Function(BuildContext context, bool selected) icon,
 });
 
@@ -414,10 +413,7 @@ class _TabState() extends State<_Tab> {
                         ),
                       ),
                     ),
-                    if (look.sound case final sound?)
-                      _TabSound(title: look.title, sound: sound)
-                    else
-                      const SizedBox(width: WsMetrics.space3),
+                    const SizedBox(width: WsMetrics.space3),
                     Expanded(
                       child: ExcludeSemantics(
                         child: look.address
@@ -440,38 +436,6 @@ class _TabState() extends State<_Tab> {
                   onPressed: widget.onClose,
                 ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class const _TabSound({
-  required final String title,
-  required final ({bool muted, VoidCallback toggle}) sound,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final (:muted, :toggle) = sound;
-    return Tooltip(
-      message: muted ? 'Unmute tab' : 'Mute tab',
-      excludeFromSemantics: true,
-      child: Semantics(
-        container: true,
-        button: true,
-        label: muted ? 'Unmute $title' : 'Mute $title',
-        onTap: toggle,
-        child: GestureDetector(
-          behavior: .opaque,
-          excludeFromSemantics: true,
-          onTap: toggle,
-          child: SizedBox.square(
-            dimension: _closeSize,
-            child: SmallIcon(
-              muted ? LucideIcons.volumeOff : LucideIcons.volume2,
-              context.ws.textFaint,
             ),
           ),
         ),

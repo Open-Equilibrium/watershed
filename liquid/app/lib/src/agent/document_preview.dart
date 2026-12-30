@@ -18,7 +18,6 @@ import 'sealed_preview.dart';
 
 const _openLimit = Duration(seconds: 30);
 const _pageLimit = Duration(seconds: 15);
-const _richTextBytes = 8 * 1024 * 1024;
 const _documentBytes = 50 * 1024 * 1024;
 const _policy = "img-src data:; style-src 'unsafe-inline'; ";
 const _scripts = [
@@ -29,11 +28,10 @@ const _scripts = [
   'document_xml',
   'open_document_lock',
   'open_document',
-  'rich_text',
   'office_archive',
   'document_pages',
 ];
-final _documentName = RegExp(r'\.(odt|ods|odp|rtf)$', caseSensitive: false);
+final _documentName = RegExp(r'\.(odt|ods|odp)$', caseSensitive: false);
 
 bool isDocument(String path) => _documentName.hasMatch(path);
 
@@ -71,7 +69,7 @@ class _DocumentPreviewState()
       final file = await widget.session.readAsset(widget.path);
       _size = file.bytes.length;
       final kind = _documentName.firstMatch(widget.path)![1]!.toLowerCase();
-      if (_size > (kind == 'rtf' ? _richTextBytes : _documentBytes)) {
+      if (_size > _documentBytes) {
         return fail(previewFailure('document-too-large'));
       }
       await begin(

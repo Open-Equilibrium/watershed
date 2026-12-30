@@ -38,14 +38,6 @@ impl Keys for Scratch {
             .insert(name.to_owned(), *key);
         Ok(())
     }
-
-    fn delete(&self, name: &str) -> Result<(), String> {
-        keychain()
-            .lock()
-            .map_err(|error| error.to_string())?
-            .remove(name);
-        Ok(())
-    }
 }
 
 fn app_runtime() -> Result<AppRuntime, Error> {

@@ -641,7 +641,7 @@ void main() {
       expectOne(find.text('Untitled'));
       await tap(tester, find.text('Deny'));
 
-      proposes('SetFieldKind', 'phone', {'kind': 'Number'});
+      proposes('SetFieldKind', 'phone', {'kind': 'Number', 'several': false});
       await tester.pumpAndSettle();
       expectOne(find.text('“Phone” becomes Number. 8 values change:'));
       expectOne(find.text('removed: 0660123 → added: 660123'));

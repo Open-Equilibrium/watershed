@@ -30,7 +30,6 @@ mod freed;
 pub(crate) mod liquid;
 pub(crate) mod listener;
 mod missing;
-mod preview;
 pub(crate) mod requested;
 pub(crate) mod rollback;
 pub(crate) mod sets;
@@ -449,7 +448,6 @@ async fn serve(
                 pairing: owner.clone().filter(|_| caller == Caller::Device),
                 caller,
                 projects: Mutex::default(),
-                previews: preview::Previews::default(),
                 viewers: browser::Viewers::default(),
             });
             let _client = shared.followed.join();
@@ -699,7 +697,6 @@ struct Session {
     since: Option<i64>,
     caller: Caller,
     projects: Mutex<HashMap<String, Project>>,
-    previews: preview::Previews,
     viewers: browser::Viewers,
 }
 
@@ -1213,26 +1210,6 @@ impl Session {
                 liquid,
             )
             .await?),
-            ThreadCall::PreviewOpen(port) => {
-                self.previews.open(root, id, port)?;
-                to(())
-            }
-            ThreadCall::PreviewWrite { connection, data } => {
-                let input = self.previews.input(root, id, &connection)?;
-                let bytes = preview::decode(&data)?;
-                if bytes.len() > crate::api::PREVIEW_WRITE {
-                    return Err("A preview write is larger than the limit.".to_owned());
-                }
-                input
-                    .send(bytes)
-                    .await
-                    .map_err(|_| "This preview connection is closed.".to_owned())?;
-                to(())
-            }
-            ThreadCall::PreviewClose => {
-                self.previews.close(root, id);
-                to(())
-            }
             ThreadCall::BrowserInput {
                 connection,
                 message,
@@ -1378,22 +1355,6 @@ impl Session {
                 });
                 answer(out, id, Value::Null, items).await;
             }
-            Stream::Preview {
-                root,
-                id: thread,
-                connection,
-                port,
-            } => {
-                let admitted = self.previews.admit(&root, &thread, &connection, port)?;
-                let socket = self
-                    .thread(&root, &thread)
-                    .await?
-                    .preview_tunnel(port)
-                    .await?;
-                let (items, relayed) = Credited::new(credit);
-                let _relay = Relay::start(preview::pump(socket, admitted, items));
-                answer(out, id, Value::Null, relayed).await;
-            }
             Stream::DeviceCalls => {
                 let listening = self.shared.device_calls.listen(self.device()?);
                 let items = unfold(listening, |mut listening| async move {
@@ -1530,7 +1491,7 @@ pub(crate) struct Credit {
 impl Credit {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
-            free: Semaphore::new(api::PREVIEW_QUEUE),
+            free: Semaphore::new(api::STREAM_QUEUE),
             delivered: AtomicUsize::new(0),
         })
     }
@@ -1554,7 +1515,7 @@ pub(crate) struct Credited {
 
 impl Credited {
     pub(crate) fn new(credit: Arc<Credit>) -> (Self, BoxStream<'static, Item>) {
-        let (items, queued) = mpsc::channel(api::PREVIEW_QUEUE);
+        let (items, queued) = mpsc::channel(api::STREAM_QUEUE);
         let relayed = unfold(
             (queued, credit.clone()),
             |(mut queued, credit)| async move {

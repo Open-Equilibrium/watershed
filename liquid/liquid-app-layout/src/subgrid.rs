@@ -153,6 +153,20 @@ fn part(style: &mut Style, axis: usize, template: Vec<GridTemplateComponent<Stri
     }
 }
 
+fn name(style: &mut Style, axis: usize, names: Vec<Vec<String>>) {
+    match axis {
+        ACROSS => style.grid_template_column_names = names,
+        _ => style.grid_template_row_names = names,
+    }
+}
+
+fn side<T>(size: &mut Size<T>, axis: usize) -> &mut T {
+    match axis {
+        ACROSS => &mut size.width,
+        _ => &mut size.height,
+    }
+}
+
 fn free(style: &mut Style, axis: usize) {
     let (size, limit) = (Dimension::auto(), LengthPercentageAuto::auto());
     match axis {
@@ -337,7 +351,7 @@ impl Pass<'_, '_, '_> {
     ) -> Option<()> {
         let axes = self.follows(id);
         let style = &self.node(lead).style;
-        let (gap, direction) = (style.gap, style.direction);
+        let (mut gap, direction) = (style.gap, style.direction);
         let areas = style.grid_template_areas.as_ref();
         let areas = areas.map_or(Vec::new(), |areas| areas.areas.clone());
         let node = self.node_mut(id);
@@ -371,15 +385,9 @@ impl Pass<'_, '_, '_> {
             free(&mut node.style, axis);
             let template = vec![GridTemplateComponent::Single(auto()); end - start];
             part(&mut node.style, axis, template);
-            match axis {
-                ACROSS => node.style.grid_template_column_names = names,
-                _ => node.style.grid_template_row_names = names,
-            }
+            name(&mut node.style, axis, names);
             if follows[axis] {
-                match axis {
-                    ACROSS => node.style.gap.width = gap.width,
-                    _ => node.style.gap.height = gap.height,
-                }
+                *side(&mut node.style.gap, axis) = *side(&mut gap, axis);
             }
         }
         self.place(id, LayoutInput::HIDDEN).map(|_| ())
@@ -399,12 +407,9 @@ impl Pass<'_, '_, '_> {
     }
 
     fn gap(&self, id: NodeId, axis: usize, room: Option<f32>) -> f32 {
-        let gap = self.node(id).style.gap;
+        let mut gap = self.node(id).style.gap;
         let calc = |handle, basis| self.tree.resolve(handle, basis);
-        match axis {
-            ACROSS => gap.width.resolve_or_zero(room, calc),
-            _ => gap.height.resolve_or_zero(room, calc),
-        }
+        side(&mut gap, axis).resolve_or_zero(room, calc)
     }
 
     fn direct(&self, id: NodeId) -> Vec<Item> {
@@ -588,10 +593,7 @@ impl Pass<'_, '_, '_> {
             }
             part(&mut node.style, axis, sizes(&widths));
             if follows {
-                match axis {
-                    ACROSS => node.style.gap.width = LengthPercentage::length(gap),
-                    _ => node.style.gap.height = LengthPercentage::length(gap),
-                }
+                *side(&mut node.style.gap, axis) = LengthPercentage::length(gap);
             }
         }
     }
@@ -637,10 +639,7 @@ impl Pass<'_, '_, '_> {
         part(style, axis, sizes(&widths(tracks)));
         let lines = 0..=tracks.positions.len();
         let names = lines.map(|line| tracks.names_for_line(line).to_vec());
-        match axis {
-            ACROSS => style.grid_template_column_names = names.collect(),
-            _ => style.grid_template_row_names = names.collect(),
-        }
+        name(style, axis, names.collect());
         held
     }
 

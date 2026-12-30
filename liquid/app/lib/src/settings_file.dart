@@ -70,6 +70,17 @@ class SettingsFile(
   static var _saves = 0;
 }
 
+Future<void> deleteSettings(String folder, String name) async {
+  try {
+    await for (final entry in Directory(folder).list()) {
+      if (entry is File &&
+          entry.uri.pathSegments.last.startsWith('$name.json')) {
+        await entry.delete();
+      }
+    }
+  } on FileSystemException catch (_) {}
+}
+
 String notSaved(String what, Object error) =>
     'Could not save $what: '
     '${error is FileSystemException ? error.message : error}';

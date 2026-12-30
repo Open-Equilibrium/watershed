@@ -1,5 +1,4 @@
 mod agents;
-mod annotation;
 pub mod api;
 mod arrival;
 mod attachments;
@@ -49,7 +48,6 @@ pub use agents::{
     ArrivedChoice, ArrivedRoutine, CarriedChange, CarriedFile, Elsewhere, ElsewhereStanding,
     Mention, NewAgent, NewRoutine, RoutineStanding,
 };
-pub use annotation::{PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange};
 pub use api::{DeviceCall, DeviceCallRefusal, RemoteStatus, UpdateStep, UpdateTo};
 pub use arrival::AutomationTransferStatus;
 pub use attachments::{Attachment, AttachmentKind};
@@ -158,8 +156,7 @@ pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{FIRST_WAIT, Watch, in_time, running_t3, t3_version};
 pub(crate) use thread::Thread;
 pub use thread::files::{
-    AssetPart, ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media,
-    Span,
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,

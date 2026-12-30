@@ -18,7 +18,7 @@ pub(crate) use cli::{
 };
 pub(crate) use client::{Client, Failure, LOST_CALL, Pause, Subscription, thread_id_taken};
 pub use client::{FIRST_WAIT, in_time};
-pub(crate) use http::{FilePart, Socket};
+pub(crate) use http::Socket;
 pub(crate) use instances::Using;
 pub use left_behind::running_t3;
 pub(crate) use left_behind::{runtime_file, stop_left_behind};

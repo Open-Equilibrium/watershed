@@ -11,6 +11,7 @@ import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_paste.dart';
 import 'css_shape.dart';
+import 'css_style.dart';
 import 'css_suggestions.dart';
 import 'css_value.dart';
 import 'css_zoomed.dart';
@@ -185,6 +186,20 @@ class _TextState() extends State<_Text> implements CssTextControl {
   }
 
   @override
+  void place(Offset at) {
+    final editor = _editor;
+    final words = editor?.renderEditable;
+    if (words == null || words.size.contains(words.globalToLocal(at))) {
+      return _focus.requestFocus();
+    }
+    editor!.requestKeyboard();
+    words.selectPositionAt(from: at, cause: .tap);
+  }
+
+  EditableTextState? get _editor =>
+      _focus.context?.findAncestorStateOfType<EditableTextState>();
+
+  @override
   bool scrolls(double by) {
     if (widget.box.tag != 'textarea' || !_scroll.hasClients) return false;
     final ScrollPosition(:pixels, :maxScrollExtent) = _scroll.position;
@@ -219,9 +234,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
   }
 
   @override
-  void shut() => _focus.context
-      ?.findAncestorStateOfType<EditableTextState>()
-      ?.hideToolbar(false);
+  void shut() => _editor?.hideToolbar(false);
 
   void _slid() => _input.events.later(_input.now(widget.box), 'onScroll');
 
@@ -333,6 +346,8 @@ class _TextState() extends State<_Text> implements CssTextControl {
             )),
             child: field,
           )
+        : _cuts && !long && box.kind != 'password'
+        ? _cut(field, style)
         : field;
     final placed = Align(
       alignment: long ? .topLeft : .centerLeft,
@@ -409,17 +424,56 @@ class _TextState() extends State<_Text> implements CssTextControl {
     final box = widget.box;
     final text = box.word('placeholder');
     if (text == null) return null;
+    return Opacity(
+      opacity: box.placeholder!.opacity,
+      child: _words(text, box.placeholder!, style!, long: long),
+    );
+  }
+
+  bool get _cuts => widget.box.style.str('text-overflow') == 'ellipsis';
+
+  Widget _cut(Widget field, TextStyle style) => ListenableBuilder(
+    listenable: .merge([_focus, _text]),
+    child: field,
+    builder: (context, child) {
+      final cut = !_focus.hasFocus && _text.text.isNotEmpty;
+      final own = widget.box.style;
+      return Stack(
+        children: [
+          Opacity(
+            opacity: cut ? 0 : 1,
+            alwaysIncludeSemantics: true,
+            child: child,
+          ),
+          if (cut)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: _words(_text.text, own, style, long: false),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _words(
+    String text,
+    CssStyle own,
+    TextStyle style, {
+    required bool long,
+  }) {
+    final box = widget.box;
     return Padding(
       padding: .only(right: caretGap + box.style.zoom),
       child: Text.rich(
-        widget.shaper.written(text, box.placeholder!, style!),
+        widget.shaper.written(text, own, style),
         textDirection: _way(box),
         textAlign: _side(box),
         maxLines: long ? null : 1,
         softWrap: long,
-        overflow: box.style.str('text-overflow') == 'ellipsis'
-            ? .ellipsis
-            : .clip,
+        overflow: _cuts ? .ellipsis : .clip,
       ),
     );
   }

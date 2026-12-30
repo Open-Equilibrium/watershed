@@ -720,7 +720,7 @@ fn foreign_cells_that_name_liquids_own_objects_change_nothing_they_should_not() 
         r#"{{"columns":[{{"name":"a","kind":"Text"}},{{"name":"b","kind":"Select"}},
         {{"name":"c","kind":"Link","link":"{customers}"}},{{"name":"d","kind":"File"}},
         {{"name":"e","kind":"Agent"}}],
-        "rows":[[{{"text":"a","cell":{{"Id":{{"prefix":"X","number":1,"shared":false}}}}}},
+        "rows":[[{{"text":"a","cell":{{"Id":{{"prefix":"X","number":1,"shared":false,"brought":false}}}}}},
         {{"text":"Open","cell":{{"Select":"{id}"}}}},
         {{"text":"Aster","cell":{{"Links":["{id}"]}}}},
         {{"text":"f.pdf","cell":{{"Files":[]}}}},

@@ -15,10 +15,9 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission.
 - **Right panel.** The Devices tab.
 - **Routines are built (ADR-0425, ADR-0428, ADR-0429, ADR-0430).** Compare them once more with their mockups for [outside tasks](docs/design/mockups/liquid-outside-tasks.html), [missing routines](docs/design/mockups/liquid-missing-routines.html) and [routine requests](docs/design/mockups/liquid-routine-requests.html), then delete those.
-- **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
+- **Voice and files.** Add T3's microphone and speech models to the composer. Database previews off macOS wait for that system's [Confinement](GLOSSARY.md#apps-and-extensions).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Scheduled tasks.** Filters and a signature while adding a routine, an existing thread as destination, and T3's age limit, duplicate and coalescing keys, gate script and task templates.
 - **Remote transfer.** Measure it again now that a thread opens as a thread window, then decide on compression: before, it would have cut a typical hour from 1.28 MB to 0.34 MB, but 94 % of those bytes were opening one long thread and the first thread list, and it needs a dependency and leaves message sizes as a signal.
@@ -31,7 +30,6 @@ Follow ADR-0350 for Liquid's agent surface.
 ## Review follow-ups
 
 - **Turns T3 starts itself while a home moves.** A home moves only while no thread works on its instance, and calls through Meta-Harness wait for it. A turn T3 or another client of it starts within those milliseconds can still fail.
-- **Pages that start again at once.** Raise the limit of 2,000 Blocks once writing many Blocks, whose parts are one change each, and its Undo are faster and a long change no longer holds the Workspace. Approved for that on 2026-12-25: prepare the change beside the data, catch up, then switch; decide on the need after the storage check.
 
 ## Releases and updates
 
@@ -64,7 +62,7 @@ Core features before platforms and sync (maintainer, 2026-12-25). Approval dates
    - [Created and Last edited](docs/design/mockups/liquid-created-and-edited.html).
    - [Dates with a time of day](docs/design/mockups/liquid-time-of-day.html), date formulas and Automations at a time.
    - [PDF export](docs/design/mockups/liquid-pdf-export.html), after the one-day trial of Typst and a new decision on that dependency.
-   - [Web embeds](docs/design/mockups/liquid-web-embeds.html), after the decision how Apps are drawn.
+   - [Web embeds](docs/design/mockups/liquid-web-embeds.html), after the decision how Apps are drawn. Condition before a web view gets a store of its own: `removeOldBrowserData` can no longer delete it. Test: with `oldBrowserDataRemoved` unset and one old file that cannot be deleted, the view's cookie is still there after two starts.
    - Hide a View tab's groups by a condition on the linked row, such as finished Sprints (approved 2026-12-24).
 5. **Stability:** the maintainer uses Liquid daily for one to two weeks; only what disturbs is fixed.
 6. **Linux**, the maintainer's main system. Until then judge every engine and dependency by Linux, Windows and Android first. Its stabilization phase includes [Excel](#after-m3a).
@@ -117,7 +115,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Calls and meetings follow core functionality.
 - Consider `MallocLargeCache=0` for the Mac app: macOS keeps large freed blocks, so opening and packing big Tables can leave over 1 GB in use. It is not in Apple's manual. Check drawing first, and that it holds at a start by link, as login item and after an update, but does not reach child processes.
 - For a Workspace whose file is damaged, a button that moves the file and those beside it to another folder and then asks for a good copy; until then the person moves them.
-- Localize Liquid text. Remove pre-release Block/database migration, the [removal of the Liquid key](docs/adr/ADR-LOG.md) (ADR-0432) and their tests before release.
+- Localize Liquid text. Remove the [removal of the Liquid key](docs/adr/ADR-LOG.md) (ADR-0432) and its tests before release.
 - Automations, after Fill (ADR-0387): choose the Local model, its runtime and the least memory, then add its process without network, its download with the file check, and a trial on at least 100 real rows; until then the app hides the feature. Then rows from an incoming webhook, after its own security review and with a decision on who checks rows where no Local model runs.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views.
 - Left from the Tables concept (ADR-0244), next: more field kinds (person with sync, created and edited time and by whom) and layouts (list, gallery, timeline).
@@ -127,14 +125,14 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Left from selecting rows (ADR-0413).** Selecting rows in a View over several Tables and in a Calendar; dragging several rows onto a group of a Table.
 - **Large changes beside the Workspace.** One change that starts agents on 1,000 selected rows holds the Workspace for 3 to 5 s until its question and as long after the answer: the core makes the change twice, and each start reads all starts that wait; taking back a button pressed on 1,000 rows holds it for 2.7 s (50,000 rows, release build). Such changes should run beside the Workspace, so people go on working meanwhile.
 - **Left from comments (ADR-0385).** Naming agents on other agent hosts, once their threads have Workspace access.
-- **Decided, to build.** Select options stored by themselves from the first write, older values readable (ADR-0388), [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426, [mockup](docs/design/mockups/liquid-import-in-doubt.html); the .xlsx parts with Excel) and [versions Liquid no longer reads](docs/concept/V-Spec_Liquid.html#history) (ADR-0427, [mockup](docs/design/mockups/liquid-history-old-versions.html)).
+- **Decided, to build.** Select options stored by themselves from the first write (ADR-0388) and [imports in doubt](docs/concept/V-Spec_Liquid.html#import-doubt) (ADR-0426, [mockup](docs/design/mockups/liquid-import-in-doubt.html); the .xlsx parts with Excel).
 - **Later.** Mail in Messages and cloud storage in the Library (names chosen for them 2026-12-16), and uploaded pictures as Page icons.
 - **From the first public release on.** Meta-Harness then also accepts the API version before its own (ADR-0406): decide whether a tied thread may move to such a host ([Moves](SECURITY.md#device-calls)).
 
 #### M3b — Apps and agent actions
 
 1. Confine workers with Linux and Windows clients.
-2. Load [pasted embeds](docs/design/mockups/liquid-web-embeds.html) on demand in the built-in browser.
+2. Load [pasted embeds](docs/design/mockups/liquid-web-embeds.html) on demand.
 
 **Done when** Liquid AI builds an interactive App over connected data without user build or deployment work. Users can inspect and restore versions, permit selected CLI/API actions and share within a Workspace once M3c adds human Roles. All paths share permission, mutation and History checks.
 

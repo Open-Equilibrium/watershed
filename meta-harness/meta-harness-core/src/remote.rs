@@ -22,16 +22,13 @@ use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::service::listener::in_tailscale;
 use crate::util::{TIMEOUT, json_size, lock};
 
-pub(crate) mod account;
 mod calls;
 mod device_calls;
 mod handles;
-pub(crate) mod preview;
 pub(crate) mod traffic;
 
 pub use device_calls::{DeviceLine, DeviceReader, DeviceWriter};
 pub use handles::{Git, Project, Thread};
-pub use preview::Preview;
 use traffic::{Counted, Heard, Line};
 
 pub struct LineageChanges(crate::Watch<()>);
@@ -457,8 +454,7 @@ impl Host {
         };
         let credited = matches!(
             stream,
-            api::Stream::Preview { .. }
-                | api::Stream::BrowserView { .. }
+            api::Stream::BrowserView { .. }
                 | api::Stream::TakeDeviceCall(_)
                 | api::Stream::CallDevice(_)
         );

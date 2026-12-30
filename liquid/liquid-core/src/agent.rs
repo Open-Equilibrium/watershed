@@ -12,9 +12,10 @@ use crate::template_automation::Copying;
 use crate::template_brought::Becomes;
 use crate::workspace::Written;
 use crate::{
-    Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartEdge, ChartSetup,
-    ChartSource, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
-    Sensitive, SourceId, TableChange, Template, Workspace, agent_grant, calculation, chart,
+    Actor, AgentProfileId, AreaId, AutomationSetup, BlockId, Capability, Changed, ChartEdge,
+    ChartSetup, ChartSource, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission,
+    RoleId, Sensitive, SourceId, Step, TableChange, Template, Workspace, agent_grant, calculation,
+    chart,
 };
 
 pub(crate) const AGENTS: &str = "agents";
@@ -86,7 +87,6 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RemoveRow { block: table, .. }
         | Mutation::MoveRows { from: table, .. }
         | Mutation::RemoveRows { block: table, .. }
-        | Mutation::StartPagesAgain { block: table, .. }
         | Mutation::SetRows { block: table, .. }
         | Mutation::MoveRow { block: table, .. }
         | Mutation::SetCell { block: table, .. }
@@ -148,7 +148,6 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveRow { .. }
         | Mutation::MoveRows { .. }
         | Mutation::RemoveRows { .. }
-        | Mutation::StartPagesAgain { .. }
         | Mutation::RemoveSource { .. }
         | Mutation::SetTemplateRemoved { .. }
         | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
@@ -315,10 +314,6 @@ impl<S: Store> Workspace<S> {
                 template: Some(template),
                 ..
             } => return Ok(Walk::of(vec![Scope::Page(template.clone())])),
-            Mutation::StartPagesAgain { block, .. } => {
-                let shown = self.table_shows(block)?;
-                return Ok(Walk::of(shown.into_iter().map(Scope::Page).collect()));
-            }
             Mutation::SetFieldFormula {
                 block,
                 field,
@@ -722,11 +717,6 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         scope: &Scope,
     ) -> Result<Allows, Error> {
-        if let Scope::Page(page) = scope
-            && self.hidden_template(permission, page)?.is_some()
-        {
-            return Ok(Allows::default());
-        }
         match permission {
             Permission::Owner => Ok(Allows::ALL),
             Permission::Role(role) => self.scope_allows(role, scope),
@@ -801,9 +791,6 @@ impl<S: Store> Workspace<S> {
         if let (true, Some(page)) = (mutation.comments(), mutation.page()) {
             return self.comment_gate(permission, mutation, page);
         }
-        if let Some(page) = mutation.page() {
-            self.check_shown(permission, page)?;
-        }
         let scopes = self.scopes_of(mutation)?;
         if scopes.is_empty() {
             let mut gate = self.app_gate(permission, mutation)?;
@@ -825,9 +812,8 @@ impl<S: Store> Workspace<S> {
                 gate = Gate::Propose;
             }
         }
-        if let Mutation::MoveRows { to, .. } = mutation {
+        if let Mutation::MoveRows { .. } = mutation {
             self.check_named(permission, mutation)?;
-            self.check_moved(permission, mutation, to)?;
             gate = Gate::Propose;
         }
         if let Some(copied) = copied_scope(mutation)
@@ -845,14 +831,20 @@ impl<S: Store> Workspace<S> {
         };
         let sensitive = self.holds_back(permission, mutation)?;
         let needs_person = self.needs_person(mutation)?;
+        let by_agent = matches!(permission, Permission::Agent { .. });
+        if by_agent {
+            self.check_choices(mutation)?;
+        }
         if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
         }
-        Ok(if sensitive || needs_person || automations {
-            Gate::Propose
-        } else {
-            gate
-        })
+        Ok(
+            if sensitive || needs_person || automations || by_agent && mutation.sets_automation() {
+                Gate::Propose
+            } else {
+                gate
+            },
+        )
     }
 
     fn comment_gate(
@@ -861,7 +853,7 @@ impl<S: Store> Workspace<S> {
         mutation: &Mutation,
         page: &PageId,
     ) -> Result<Gate, Error> {
-        let scope = self.place_scope(page)?;
+        let scope = Scope::Page(page.clone());
         let allows = self.permission_allows(permission, &scope)?;
         if !allows.read || !allows.comment {
             return Err(Error::Denied {
@@ -925,6 +917,40 @@ impl<S: Store> Workspace<S> {
             true => Err(unreadable()),
             false => Ok(()),
         }
+    }
+
+    pub(crate) fn reads_automation(
+        &mut self,
+        permission: &Permission,
+        setup: &AutomationSetup,
+    ) -> Result<bool, Error> {
+        let setup = Box::new(setup.clone());
+        let mut walk = self.derived_reads(&Mutation::CreateAutomation {
+            setup: setup.clone(),
+        })?;
+        for table in setup.tables() {
+            self.table_scope(table.clone(), &mut walk)?;
+        }
+        for step in &setup.steps {
+            if let Step::CreatePage {
+                template,
+                area,
+                parent,
+                row,
+                ..
+            } = &step.act
+            {
+                let shipped = crate::liquid_template::title_of(template).is_some();
+                for page in parent.iter().chain((!shipped).then_some(template)) {
+                    match known(self.area_of(page))? {
+                        Some(_) => walk.found.push(Scope::Page(page.clone())),
+                        None => walk.gone.push(page.to_string()),
+                    }
+                }
+                walk.found.extend((!row).then(|| Scope::Area(area.clone())));
+            }
+        }
+        Ok(!self.withholds(permission, walk, &[])?)
     }
 
     pub(crate) fn reads_scope(

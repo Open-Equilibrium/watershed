@@ -7,8 +7,6 @@ const _mentionsTakeNoThreads =
     'Side chats do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoReviews =
     'Diff comments do not go to another agent yet. Remove them to send.';
-const _mentionsTakeNoAnnotations =
-    'Browser annotations do not go to another agent yet. Remove them to send.';
 
 typedef StartIssue = ({
   BridgeIssueDetail detail,
@@ -35,46 +33,14 @@ extension SessionActions on SessionState {
     await _in(environment).discardAttachment(id);
   }
 
-  Future<List<BridgeAttachment>> _withShots(
-    List<BridgeAttachment> attachments,
-    List<BridgePreviewAnnotation> annotations,
-    HostBackend host,
-    List<BridgeAttachment> uploaded,
-  ) async {
-    for (final annotation in annotations) {
-      if ((annotation.screenshot, _shots[annotation]) case (
-        final name?,
-        final bytes?,
-      )) {
-        uploaded.add(
-          await host.uploadAttachment(.image, name, 'image/png', bytes),
-        );
-      }
-    }
-    return [...attachments, ...uploaded];
-  }
-
-  Future<void> _discardShots(
-    HostBackend? host,
-    List<BridgeAttachment> shots,
-  ) async {
-    try {
-      for (final shot in shots) {
-        await host?.discardAttachment(shot.id);
-      }
-    } on Object catch (_) {}
-  }
-
   String? _agentRefusal(
     List<BridgeAttachment> attachments,
-    List<BridgeReviewComment> reviewComments,
-    List<BridgePreviewAnnotation> previewAnnotations, [
+    List<BridgeReviewComment> reviewComments, [
     List<BridgeThreadReference> threads = const [],
   ]) {
     if (threads.isNotEmpty) return _mentionsTakeNoThreads;
     if (attachments.isNotEmpty) return _mentionsTakeNoAttachments;
     if (reviewComments.isNotEmpty) return _mentionsTakeNoReviews;
-    if (previewAnnotations.isNotEmpty) return _mentionsTakeNoAnnotations;
     return null;
   }
 
@@ -461,31 +427,6 @@ extension ThreadActions on ThreadSession {
   HostBackend hostToStart(String? address) =>
       _state.liveHost(address, environment, ' Choose the project again.');
 
-  void annotate(
-    BridgePreviewAnnotation annotation, {
-    required bool send,
-    Uint8List? screenshot,
-  }) {
-    if (annotation.screenshot != null) _state._shots[annotation] = screenshot;
-    _state._setPending(key, [...?_state._pending[key], annotation]);
-    if (send && !_left) _state.annotationSend.value++;
-  }
-
-  VoidCallback takeAnnotations(List<BridgePreviewAnnotation> taken) {
-    final sending = _state._sending[key] ??= Object();
-    _state._setPending(key, [
-      for (final annotation in _state._pending[key] ?? const [])
-        if (!taken.any((sent) => identical(sent, annotation))) annotation,
-    ]);
-    return () {
-      if (!identical(_state._sending[key], sending)) return;
-      _state._setPending(key, [...taken, ...?_state._pending[key]]);
-    };
-  }
-
-  void removeAnnotation(BridgePreviewAnnotation annotation) =>
-      takeAnnotations([annotation]);
-
   Future<void> toggleFavorite(BridgeModelFavorite model) async {
     final next = toggleModelFavorite(favorites.value, model);
     favorites.value = next;
@@ -550,7 +491,6 @@ extension ThreadActions on ThreadSession {
     bool steer = false,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
-    List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeThreadReference> threads = const [],
     List<BridgeRequest> decline = const [],
     bool fresh = false,
@@ -564,7 +504,6 @@ extension ThreadActions on ThreadSession {
         steer: steer,
         attachments: attachments,
         reviewComments: reviewComments,
-        previewAnnotations: previewAnnotations,
         threads: threads,
         decline: decline,
         fresh: fresh,
@@ -581,14 +520,12 @@ extension ThreadActions on ThreadSession {
     required bool steer,
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
-    required List<BridgePreviewAnnotation> previewAnnotations,
     required List<BridgeThreadReference> threads,
     required List<BridgeRequest> decline,
     required bool fresh,
     required bool compact,
     required void Function()? openFailed,
   }) async {
-    final shots = <BridgeAttachment>[];
     try {
       if (!draft) {
         final session = _session;
@@ -599,7 +536,6 @@ extension ThreadActions on ThreadSession {
           final refusal = _state._agentRefusal(
             attachments,
             reviewComments,
-            previewAnnotations,
             threads,
           );
           if (refusal != null) {
@@ -616,22 +552,11 @@ extension ThreadActions on ThreadSession {
           if (!await change || _left) return false;
         }
         if (!await tools.settled() || _left) return false;
-        final uploaded = await _state._withShots(
-          attachments,
-          previewAnnotations,
-          host!,
-          shots,
-        );
-        if (_left || shots.isNotEmpty && !await _canContinue(session)) {
-          unawaited(_state._discardShots(host, shots));
-          return false;
-        }
         await session.send(
           text,
           steer: steer,
-          attachments: uploaded,
+          attachments: attachments,
           reviewComments: reviewComments,
-          previewAnnotations: previewAnnotations,
           threads: threads,
           fresh: fresh,
           compact: compact,
@@ -644,7 +569,6 @@ extension ThreadActions on ThreadSession {
         final refusal = _state._agentRefusal(
           attachments,
           reviewComments,
-          previewAnnotations,
           threads,
         );
         if (refusal != null) {
@@ -664,7 +588,6 @@ extension ThreadActions on ThreadSession {
           text,
           attachments: attachments,
           reviewComments: reviewComments,
-          previewAnnotations: previewAnnotations,
           threads: threads,
         );
       }
@@ -714,14 +637,8 @@ extension ThreadActions on ThreadSession {
               worktree: inWorktree,
               permissions: .fullAccess,
               builtIn: builtIn,
-              attachments: await _state._withShots(
-                attachments,
-                previewAnnotations,
-                host,
-                shots,
-              ),
+              attachments: attachments,
               reviewComments: reviewComments,
-              previewAnnotations: previewAnnotations,
               threads: threads,
               choice: tools.given.choice,
               changes: tools.given.changes,
@@ -753,7 +670,6 @@ extension ThreadActions on ThreadSession {
       }
       return !resumed;
     } on Object catch (error) {
-      unawaited(_state._discardShots(host, shots));
       _state.notify(
         .error,
         openFailed == null

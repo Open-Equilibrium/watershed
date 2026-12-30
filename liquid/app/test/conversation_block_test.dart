@@ -40,6 +40,7 @@ import 'focus_kit.dart';
 import 'core_kit.dart' show mutation, section, typeIn;
 import 'core_workspace.dart';
 import 'pasted_keys_kit.dart';
+import 'thread_browser_test.dart' show linkTo;
 import 'usage_kit.dart';
 
 BridgeConversationThread conversationAt(
@@ -803,6 +804,21 @@ void main() {
       expect(login.calls, contains(startsWith('terminal open term-1')));
     },
   );
+
+  testWidgets('a local address in a conversation opens in the Browser of its '
+      'thread', (tester) async {
+    final kit = _Kit(tester);
+    final other = kit.on('thread-2', title: 'Add tests');
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([
+      conversationAt('thread-1', 'Fix login'),
+    ], read: (text) => [linkTo('http://localhost:3000/', 'App')]);
+    await tester.tapOnText(find.textRange.ofSubstring('App'));
+    await tester.pumpAndSettle();
+    expect(kit.session.thread.key.thread, 'thread-1');
+    expect(login.calls, contains(startsWith('browser open http://localhost')));
+    expect(other.calls, isNot(contains(startsWith('browser open'))));
+  });
 
   testWidgets(
     'the terminal of a worktree setup opens in the thread that owns it',

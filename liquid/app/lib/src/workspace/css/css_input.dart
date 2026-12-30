@@ -35,6 +35,7 @@ abstract interface class CssTextControl() {
   bool takes(String key);
   void act(String key, {required bool shift});
   void select(int from, int to);
+  void place(Offset at);
   bool scrolls(double by);
   String get words;
   Offset get scrolled;
@@ -283,7 +284,11 @@ final class CssInput({
       if (target != null &&
           target.choosing == null &&
           !(touched && target.writes)) {
-        focusOf(target).requestFocus();
+        if (texts[target.token] case final text? when target.writes) {
+          text.place(event.position);
+        } else {
+          focusOf(target).requestFocus();
+        }
       } else if (target == null) {
         final modal = scene.modal;
         final focused = _focused;

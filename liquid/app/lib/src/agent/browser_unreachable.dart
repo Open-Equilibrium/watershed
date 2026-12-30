@@ -12,7 +12,6 @@ class const BrowserUnreachable({
   required final Uri url,
   required final BrowserFailure failure,
   required final VoidCallback onReload,
-  final ({String label, String hint, VoidCallback run})? move,
 }) extends StatefulWidget {
   @override
   State<BrowserUnreachable> createState() => _BrowserUnreachableState();
@@ -50,7 +49,6 @@ class _BrowserUnreachableState() extends State<BrowserUnreachable> {
                 for (final hint in [
                   'Checking your connection',
                   'Confirming the dev server is running',
-                  ?widget.move?.hint,
                   'Checking the proxy and the firewall',
                 ])
                   Row(
@@ -78,11 +76,7 @@ class _BrowserUnreachableState() extends State<BrowserUnreachable> {
         label: _details ? 'Hide details' : 'Details',
         onPressed: () => setState(() => _details = !_details),
       ),
-      actions: [
-        if (widget.move case final move?)
-          SecondaryButton(label: move.label, onPressed: move.run),
-        PrimaryButton(label: 'Reload', onPressed: widget.onReload),
-      ],
+      actions: [PrimaryButton(label: 'Reload', onPressed: widget.onReload)],
     );
   }
 }
@@ -91,26 +85,6 @@ TextSpan _strong(WsPalette ws, String text) => TextSpan(
   text: text,
   style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold),
 );
-
-class const BrowserWaiting({
-  super.key,
-  required final Uri url,
-  required final VoidCallback onOpen,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => _FailurePage(
-    icon: LucideIcons.globe,
-    title: 'Open this page?',
-    text: [
-      _strong(context.ws, browserHostOf(url)),
-      const TextSpan(
-        text:
-            ' runs on the agent host. Liquid connects to it when you open it.',
-      ),
-    ],
-    actions: [PrimaryButton(label: 'Open', onPressed: onOpen)],
-  );
-}
 
 class const BrowserFileNotShown({
   super.key,
@@ -139,7 +113,6 @@ class const BrowserFileNotShown({
 }
 
 class const _FailurePage({
-  final IconData icon = LucideIcons.globeOff,
   required final String title,
   required final List<TextSpan> text,
   final List<Widget> body = const [],
@@ -162,7 +135,7 @@ class const _FailurePage({
             child: Column(
               crossAxisAlignment: .start,
               children: [
-                Icon(icon, size: 48, color: ws.textFaint),
+                Icon(LucideIcons.globeOff, size: 48, color: ws.textFaint),
                 const SizedBox(height: WsMetrics.space7),
                 Text(
                   title,

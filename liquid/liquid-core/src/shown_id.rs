@@ -12,7 +12,6 @@ pub struct NumberedId {
     pub prefix: String,
     pub number: Option<u64>,
     pub shared: bool,
-    #[serde(default)]
     pub brought: bool,
 }
 

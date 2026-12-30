@@ -24,7 +24,6 @@ use common::*;
 
 mod accounts;
 mod agents;
-mod annotations;
 mod arrived;
 mod deleted;
 mod device_calls;
@@ -35,6 +34,7 @@ mod issues;
 mod leftover;
 mod links;
 mod lost_tools;
+mod messages;
 mod moves;
 mod own_routines;
 mod preview;

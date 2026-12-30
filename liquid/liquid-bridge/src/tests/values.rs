@@ -4,11 +4,11 @@ use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, AgentChangeOutcome, BrowserDownload, BrowserViewport,
     CategoryCost, ChatItem, ChecksState, GitHubStatus, Group, HostResources, ItemDetail, ItemId,
     ItemKind, LimitSource, LimitsAccount, Lineage, LineageRow, ModelChoice, Pace, Permissions,
-    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
-    RemoteBranches, Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals,
-    SubagentAsk, SubagentRow, SubagentState, ThreadAgent, ThreadChange, ThreadPullRequest,
-    ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket,
-    UsageLimits, UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
+    Placement, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation, RemoteBranches,
+    Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk,
+    SubagentRow, SubagentState, ThreadAgent, ThreadChange, ThreadPullRequest, ThreadState,
+    ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
+    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 use serde_json::json;
 
@@ -16,10 +16,7 @@ use crate::api::agents::{BridgeAgent, BridgeAgentChange, BridgeAgentChangeOutcom
 use crate::api::browser::{BridgeServerBrowserTab, BridgeServerBrowserTabState};
 use crate::api::git::{BridgeRefs, BridgeRemoteBranches};
 use crate::api::github::BridgeGitHubStatus;
-use crate::api::session::{
-    BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeStyleChange,
-    BridgeThreadChange, BridgeThreadUndo,
-};
+use crate::api::session::{BridgeThreadChange, BridgeThreadUndo};
 use crate::api::usage::{BridgeProviderLimits, BridgeUsageSummary};
 use crate::convert;
 use crate::mirror::Mirror;
@@ -515,39 +512,6 @@ fn account_names_and_prices_stay_out_of_the_bridges_debug_output() {
     ] {
         assert!(!logged.contains(private), "{private} is in {logged}");
     }
-}
-
-#[test]
-fn an_annotation_reaches_the_host_with_its_whole_payload() {
-    let annotation = BridgePreviewAnnotation {
-        page_url: "http://localhost:3000/".into(),
-        page_title: Some("Home".into()),
-        comment: "Make this larger.".into(),
-        elements: vec![BridgePreviewElement {
-            id: "element-1".into(),
-            selector: Some("h1".into()),
-            tag_name: "h1".into(),
-            html_preview: "<h1>Hi</h1>".into(),
-            styles: "color: red".into(),
-            rect: BridgePreviewRect {
-                x: 1.0,
-                y: 2.0,
-                width: 100.0,
-                height: 40.0,
-            },
-        }],
-        region_count: 2,
-        stroke_count: 3,
-        screenshot: Some("annotation-1.png".into()),
-        style_changes: vec![BridgeStyleChange {
-            target_id: "element-1".into(),
-            selector: Some("h1".into()),
-            property: "color".into(),
-            previous_value: "red".into(),
-            value: "blue".into(),
-        }],
-    };
-    same(annotation.clone(), PreviewAnnotation::from(annotation));
 }
 
 #[test]

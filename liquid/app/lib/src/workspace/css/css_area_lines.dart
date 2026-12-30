@@ -85,6 +85,12 @@ final class AreaLines(
     final words = written.isEmpty ? box.word('placeholder') ?? '' : written;
     if (style == null || words.isEmpty) return;
     final given = written.isEmpty ? box.placeholder! : box.style;
+    if (written.isEmpty) {
+      canvas.saveLayer(
+        null,
+        Paint()..color = Color.fromRGBO(0, 0, 0, given.opacity),
+      );
+    }
     final high = (shaper.lineHeight(box.style) * 64).floorToDouble() / 64;
     final wide = size.width - caretGap - box.style.zoom;
     final whole = _set(words, style, given)
@@ -120,6 +126,7 @@ final class AreaLines(
         ..dispose();
     }
     whole.dispose();
+    if (written.isEmpty) canvas.restore();
   }
 
   @override

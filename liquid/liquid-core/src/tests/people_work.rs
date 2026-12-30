@@ -63,7 +63,7 @@ struct Crew {
     referred: HashSet<String>,
     kinds: HashMap<ActionId, usize>,
     apps: usize,
-    started_again: bool,
+    started: bool,
 }
 
 struct Shown {
@@ -213,7 +213,7 @@ impl Crew {
             referred: HashSet::new(),
             kinds: HashMap::new(),
             apps: 0,
-            started_again: false,
+            started: false,
         }
     }
 
@@ -576,9 +576,8 @@ impl Crew {
             Mutation::DuplicateTable { table, .. } => Some(table.clone()),
             _ => None,
         };
-        let before = copies
-            .is_some()
-            .then(|| (self.facts(), self.shown().tables));
+        let started = !by_person && matches!(mutation, Mutation::InsertTemplate { .. });
+        let before = (started || copies.is_some()).then(|| (self.facts(), self.shown().tables));
         if let Mutation::SetCell {
             block,
             row,
@@ -623,18 +622,8 @@ impl Crew {
             origin: Origin::Ui,
             mutation,
         };
-        let starts_again = matches!(request.mutation, Mutation::StartPagesAgain { .. });
-        let applied = match self.here.apply(request) {
-            Ok(Applied {
-                created: Some(Created::Proposal(proposal)),
-                ..
-            }) if starts_again => {
-                let owner = Permission::Owner;
-                self.here.approve(&person(), &owner, &proposal)
-            }
-            applied => applied,
-        };
-        self.started_again |= starts_again && !by_person && applied.is_ok();
+        let applied = self.here.apply(request);
+        self.started |= started && applied.is_ok();
         if let (Ok(applied), true) = (&applied, sets_kind) {
             self.kinds.insert(applied.action.clone(), self.next);
         }
@@ -653,11 +642,14 @@ impl Crew {
             }
             _ => {}
         }
-        if let (Some((before, known)), Some(from)) = (before, copies) {
+        if let Some((before, known)) = before {
             let copied = self.facts().into_keys();
             let copied = copied.filter(|fact| !before.contains_key(fact));
             self.copied.extend(copied);
             let tables = self.shown().tables.into_iter();
+            let Some(from) = copies else {
+                return;
+            };
             for table in tables.filter(|table| !known.contains(table)) {
                 let links = self.linked.iter();
                 let links = links.filter_map(|link| link.strip_prefix(from.as_str()));
@@ -897,12 +889,12 @@ impl Crew {
                 });
             }
             31 => {
-                let written = rows.iter().filter(|row| row.page);
-                let written: Vec<_> = written.map(|row| row.id.clone()).collect();
-                return Some(Mutation::StartPagesAgain {
-                    block,
-                    rows: vec![dice.one_of(&written)?.clone()],
-                    template: None,
+                let empty = rows.iter().filter(|row| !row.page);
+                let empty: Vec<_> = empty.map(|row| row.id.clone()).collect();
+                return Some(Mutation::InsertTemplate {
+                    page: self.here.row_page(&block, dice.one_of(&empty)?).unwrap(),
+                    after: None,
+                    template: read.page_template.clone()?,
                 });
             }
             32 => page = self.here.row_page(&block, &row?).unwrap(),
@@ -1415,8 +1407,8 @@ fn reverts_take_no_work_untold(seed: u64) -> HashMap<&'static str, usize> {
             choice => crew.change(choice % 2 == 0),
         }
     }
-    if crew.started_again {
-        count("started again");
+    if crew.started {
+        count("started");
     }
     done
 }
@@ -1434,7 +1426,7 @@ fn nothing_a_person_wrote_goes_with_a_revert_that_did_not_name_it() {
     ] {
         assert!(done.get(what).is_some_and(|times| *times > 9), "{done:?}");
     }
-    for what in ["in an App", "started again"] {
+    for what in ["in an App", "started"] {
         assert!(done.contains_key(what), "{done:?}");
     }
 }

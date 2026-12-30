@@ -154,7 +154,6 @@ const List<ShortcutGroup> rightGroups = [
   (
     'Browser',
     [
-      .fixed(.browserFind),
       .fixed(.browserReload),
       .fixed(.browserZoomIn),
       .fixed(.browserZoomOut),

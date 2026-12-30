@@ -230,7 +230,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
             for (table, _) in &chosen.tables {
-                if let Some(page) = self.table_shows(table)? {
+                if let Some(page) = self.named_template(table)? {
                     let by = self.table_template(table)?;
                     let near = self.near(own.as_ref(), by.as_ref())?;
                     next.push_back(plan.meant(&page, near));
@@ -447,7 +447,7 @@ impl<S: Store> Workspace<S> {
             uses.extend(used.map(|(_, page)| page));
         }
         for (table, _) in self.copied_tables(&parts)? {
-            uses.extend(self.table_shows(&table)?);
+            uses.extend(self.named_template(&table)?);
         }
         refers.retain(|id| !things.contains(id));
         uses.retain(|page| !things.contains(page.as_str()));

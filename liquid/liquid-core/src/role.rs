@@ -52,7 +52,6 @@ impl fmt::Display for Capability {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Allows {
     pub read: bool,
-    #[serde(default)]
     pub comment: bool,
     pub propose: bool,
     pub apply: bool,
@@ -143,10 +142,6 @@ impl Sensitive {
     ];
 }
 
-fn every_sensitive() -> Vec<Sensitive> {
-    Sensitive::ALL.into()
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Grant {
     pub target: Target,
@@ -157,7 +152,6 @@ pub struct Grant {
 pub struct RoleSetup {
     pub name: String,
     pub grants: Vec<Grant>,
-    #[serde(default = "every_sensitive")]
     pub sensitive: Vec<Sensitive>,
 }
 
@@ -250,7 +244,7 @@ fn stored(doc: &AutoCommit, map: &ObjId, role: &str) -> Option<(RoleSetup, bool)
     let readable = grants.is_some();
     let sensitive = model::string(doc, &entry, SENSITIVE)
         .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_else(every_sensitive);
+        .unwrap_or_else(|| Sensitive::ALL.into());
     Some((
         RoleSetup {
             name: model::string(doc, &entry, NAME)?,
@@ -819,17 +813,6 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_unprotect(&mut self, scope: &Scope) -> Result<Written, Error> {
         self.set_protected(scope, false)
-    }
-
-    pub(crate) fn carry_page_protection(
-        &mut self,
-        area: &AreaId,
-        page: &PageId,
-        table: &BlockId,
-    ) -> Result<(), Error> {
-        let held = self.page_protection(area, page)?;
-        self.protect_as(&Scope::Table(table.clone()), &held)?;
-        Ok(())
     }
 
     pub(crate) fn page_protection(

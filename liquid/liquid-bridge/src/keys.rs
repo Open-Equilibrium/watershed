@@ -6,7 +6,6 @@ use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy};
 pub(crate) trait Keys {
     fn read(&self, name: &str) -> Result<Option<[u8; 32]>, String>;
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String>;
-    fn delete(&self, name: &str) -> Result<(), String>;
 }
 
 pub(crate) struct Keychain(pub(crate) &'static str);
@@ -23,67 +22,46 @@ const CREATING_FILE: &str = "replica.creating";
 
 pub(crate) const DATABASE_FILE: &str = "replica.db";
 
-pub(crate) fn path_name(folder: &Path) -> Result<String, String> {
-    let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-    folder
-        .to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| "the replica's folder path is not UTF-8".into())
-}
-
 pub(crate) fn replica_key(
     dir: &Path,
     keys: &dyn Keys,
     has_database: bool,
 ) -> Result<[u8; 32], BridgeUnopened> {
-    let path = path_name(dir)?;
     let name = read_key_name(dir)?;
     let stored = match &name {
         Some(name) => keys.read(name)?,
         None => None,
     };
-    let filed = match stored {
-        Some(_) => keys.read(&path).unwrap_or(None),
-        None => keys.read(&path)?,
-    };
     let created = !is_creating(dir)?;
-    let key = match (stored, filed) {
-        (Some(_), _) | (None, Some(_)) if !has_database && created => {
+    match stored {
+        Some(_) if !has_database && created => {
             return Err(BridgeUnopened {
                 why: BridgeUnopenedWhy::Missing,
                 text: dir.join(DATABASE_FILE).display().to_string(),
                 untouched: true,
             });
         }
-        (Some(key), _) | (None, Some(key)) => key,
-        (None, None) if has_database => {
+        Some(key) => return Ok(key),
+        None if has_database => {
             return Err(BridgeUnopened {
                 why: BridgeUnopenedWhy::NoKey,
                 text: "the replica's key is missing from the keychain".into(),
                 untouched: true,
             });
         }
-        (None, None) => {
-            write_whole(dir, CREATING_FILE, "")?;
-            let mut key = [0u8; 32];
-            getrandom::fill(&mut key).map_err(|error| error.to_string())?;
-            key
+        None => write_whole(dir, CREATING_FILE, "")?,
+    }
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).map_err(|error| error.to_string())?;
+    let name = match name {
+        Some(name) => name,
+        None => {
+            let name = random_hex()?;
+            write_whole(dir, KEY_NAME_FILE, &name)?;
+            name
         }
     };
-    if stored.is_none() {
-        let name = match name {
-            Some(name) => name,
-            None => {
-                let name = random_hex()?;
-                write_whole(dir, KEY_NAME_FILE, &name)?;
-                name
-            }
-        };
-        keys.write(&name, &key)?;
-    }
-    if filed == Some(key) {
-        let _ = keys.delete(&path);
-    }
+    keys.write(&name, &key)?;
     Ok(key)
 }
 
@@ -116,14 +94,9 @@ pub(crate) fn end_creation(dir: &Path) -> Result<(), String> {
 }
 
 pub(crate) fn held_key(dir: &Path, keys: &dyn Keys) -> Result<Option<[u8; 32]>, String> {
-    let path = path_name(dir)?;
-    let stored = match read_key_name(dir)? {
-        Some(name) => keys.read(&name)?,
-        None => None,
-    };
-    match stored {
-        Some(key) => Ok(Some(key)),
-        None => keys.read(&path),
+    match read_key_name(dir)? {
+        Some(name) => keys.read(&name),
+        None => Ok(None),
     }
 }
 
@@ -206,6 +179,14 @@ impl Keychain {
     fn entry(service: &str, name: &str) -> Result<keyring::Entry, String> {
         keyring::Entry::new(service, name).map_err(|error| error.to_string())
     }
+
+    #[cfg(test)]
+    pub(crate) fn delete(&self, name: &str) -> Result<(), String> {
+        match Self::entry(self.0, name)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
 }
 
 impl Keys for Keychain {
@@ -224,13 +205,6 @@ impl Keys for Keychain {
         Self::entry(self.0, name)?
             .set_secret(key)
             .map_err(|error| error.to_string())
-    }
-
-    fn delete(&self, name: &str) -> Result<(), String> {
-        match Self::entry(self.0, name)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(error) => Err(error.to_string()),
-        }
     }
 }
 

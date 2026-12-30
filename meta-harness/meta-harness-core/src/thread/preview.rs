@@ -147,10 +147,6 @@ fn browser_tabs(list: &Value) -> Vec<ServerBrowserTab> {
 }
 
 impl Thread {
-    pub(crate) async fn preview_tunnel(&self, port: u16) -> Result<Socket, String> {
-        self.client.http.tunnel(port).await
-    }
-
     pub async fn browser_tabs(&self) -> Result<Watch<Vec<ServerBrowserTab>>, String> {
         let mut events = self
             .client

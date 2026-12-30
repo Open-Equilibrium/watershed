@@ -61,7 +61,29 @@ class PanelMemory() extends ChangeNotifier {
   bool _isGone(ThreadKey key) =>
       _listed[key.environment]?.contains(key.thread) == false;
 
+  static SavedPanel? _withoutOwnBrowser(SavedPanel panel) {
+    final tabs = panel['tabs'];
+    if (tabs is! List<Object?>) return panel;
+    bool own(Object? tab) =>
+        tab is Map && tab['kind'] == 'browser' && tab['server'] == null;
+    if (!tabs.any(own)) return panel;
+    final kept = [
+      for (final tab in tabs)
+        if (!own(tab)) tab,
+    ];
+    if (kept.isEmpty) return null;
+    final active = panel['active'];
+    return {
+      ...panel,
+      'active': active is int && active >= 0 && active < tabs.length
+          ? kept.indexWhere((tab) => identical(tab, tabs[active]))
+          : -1,
+      'tabs': kept,
+    };
+  }
+
   void restore(Map<String, Object?>? saved) {
+    var dropped = false;
     for (final entry in [...?(saved?['panels'] as List<Object?>?)]) {
       if (entry case {
         'environment': final String environment,
@@ -73,10 +95,14 @@ class PanelMemory() extends ChangeNotifier {
           _addresses.putIfAbsent(environment, () => address);
         }
         if (_panels.containsKey(key) || forgot(environment)) continue;
-        _panels[key] = panel;
+        final kept = _withoutOwnBrowser(panel);
+        if (!identical(kept, panel)) dropped = true;
+        if (kept == null) continue;
+        _panels[key] = kept;
         _unread.add(key);
       }
     }
+    if (dropped) save();
     notifyListeners();
   }
 

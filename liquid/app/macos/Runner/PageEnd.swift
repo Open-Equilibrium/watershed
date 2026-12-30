@@ -35,9 +35,7 @@ func endPage(
   webView.loadHTMLString("", baseURL: nil)
 }
 
-func pagesCall(
-  of registry: FlutterPluginRegistry, beside browser: BrowserViews
-) -> FlutterMethodCallHandler {
+func pagesCall(of registry: FlutterPluginRegistry) -> FlutterMethodCallHandler {
   { [weak registry] call, result in
     guard let registry, let args = call.arguments as? [String: Any], let id = args["id"] as? Int64
     else { return result(FlutterMethodNotImplemented) }
@@ -56,7 +54,29 @@ func pagesCall(
     guard call.method == "end", let open = args["open"] as? [Int64] else {
       return result(FlutterMethodNotImplemented)
     }
-    if let closed = page(id) { endPage(closed) { open.compactMap(page) + browser.all } }
+    if let closed = page(id) { endPage(closed) { open.compactMap(page) } }
     result(nil)
+  }
+}
+
+private let renderRules = """
+  [
+    {"trigger": {"url-filter": "^http://"}, "action": {"type": "block"}},
+    {"trigger": {"url-filter": "^ws://"}, "action": {"type": "block"}},
+    {"trigger": {"url-filter": "^[a-z]+://localhost/"}, "action": {"type": "ignore-previous-rules"}},
+    {"trigger": {"url-filter": "^[a-z]+://localhost:[0-9]+/"}, "action": {"type": "ignore-previous-rules"}},
+    {"trigger": {"url-filter": "^[a-z]+://127\\\\.0\\\\.0\\\\.1/"}, "action": {"type": "ignore-previous-rules"}},
+    {"trigger": {"url-filter": "^[a-z]+://127\\\\.0\\\\.0\\\\.1:[0-9]+/"}, "action": {"type": "ignore-previous-rules"}}
+  ]
+  """
+
+func keepEncrypted(_ view: WKWebView, done: @escaping (String?) -> Void) {
+  guard let store = WKContentRuleListStore.default() else { return done("WebKit has no rules.") }
+  store.compileContentRuleList(
+    forIdentifier: "encrypted", encodedContentRuleList: renderRules
+  ) { rules, error in
+    guard let rules else { return done(error?.localizedDescription ?? "WebKit has no rules.") }
+    view.configuration.userContentController.add(rules)
+    done(nil)
   }
 }

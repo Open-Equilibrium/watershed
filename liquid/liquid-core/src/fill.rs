@@ -7,10 +7,9 @@ use crate::clock::now_ms;
 use crate::local_model::{Answer, Ask, Example, Question};
 use crate::step_condition::known;
 use crate::store::Store;
-use crate::told_name::fields_later;
 use crate::{
-    ActionId, Automation, AutomationSetup, BlockId, Cell, Error, Field, FieldId, FieldKind,
-    OutsideState, Permission, Row, RowId, Step, Workspace, database,
+    ActionId, Automation, BlockId, Cell, Error, Field, FieldId, FieldKind, OutsideState,
+    Permission, Row, RowId, Workspace, database,
 };
 
 pub const MAX_LIKE: u8 = 10;
@@ -147,27 +146,6 @@ pub(crate) fn own_answers(
         choices.iter().position(|choice| choice.cell() == *cell)
     };
     fields.iter().map(of).collect()
-}
-
-pub(crate) fn filling(setup: &AutomationSetup) -> String {
-    let Some(trigger) = &setup.trigger else {
-        return String::new();
-    };
-    let named = |fields: &[FieldId]| fields_later(trigger.table(), fields);
-    let filled: Vec<String> = (setup.steps.iter())
-        .filter_map(|step| match &step.act {
-            Step::Fill(fill) => Some(format!(
-                "lets AI read {} and fill in {}",
-                named(&fill.read),
-                named(&fill.fill)
-            )),
-            _ => None,
-        })
-        .collect();
-    match filled.is_empty() {
-        true => String::new(),
-        false => format!("; it {}", filled.join(" and ")),
-    }
 }
 
 impl<S: Store> Workspace<S> {

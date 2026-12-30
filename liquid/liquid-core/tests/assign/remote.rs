@@ -173,19 +173,26 @@ fn an_agent_never_chooses_the_pairing() {
     let mut t = linked();
     another_pairing(&mut t);
     let mut setup = t.stored().setup;
-    let Assignee::Thread(thread) = &mut assign_of(&mut setup).to else {
+    let scribe = scribe(&mut t.w, Template::CanManage);
+    let by_agent = |t: &mut Tickets, setup: &AutomationSetup| {
+        t.w.apply(liquid_core::Request {
+            actor: scribe.clone(),
+            origin: liquid_core::Origin::Cli,
+            mutation: SetAutomation {
+                automation: t.automation.clone(),
+                setup: Box::new(setup.clone()),
+            },
+        })
+    };
+    let mut wider = setup.clone();
+    let Assignee::Thread(thread) = &mut assign_of(&mut wider).to else {
         panic!("a new thread")
     };
     thread.access.as_mut().unwrap().area = None;
-    let change = liquid_core::Request {
-        actor: scribe(&mut t.w, Template::CanManage),
-        origin: liquid_core::Origin::Cli,
-        mutation: SetAutomation {
-            automation: t.automation.clone(),
-            setup: Box::new(setup),
-        },
-    };
-    let Some(Created::Proposal(held)) = t.w.apply(change).unwrap().created else {
+    let refused = by_agent(&mut t, &wider).unwrap_err();
+    assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
+    assign_of(&mut setup).task = "Look again".into();
+    let Some(Created::Proposal(held)) = by_agent(&mut t, &setup).unwrap().created else {
         panic!("a Proposal")
     };
     let all = liquid_core::Permission::Owner;

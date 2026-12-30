@@ -26,8 +26,8 @@ CopyReference? copyReference(SessionState state, RightPanels? panels) {
       : null;
   final shown = panels != null && panels.tabs.shown ? panels.active : null;
   switch (shown) {
-    case BrowserPanelTab() || ServerPanelTab():
-      final address = panels!.addressOf(shown!)?.trim() ?? '';
+    case ServerPanelTab():
+      final address = panels!.addressOf(shown)?.trim() ?? '';
       if (address.isNotEmpty) return known('browser URL', address);
     case FilePanelTab(path: final file):
       return path('file path', file);

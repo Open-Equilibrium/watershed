@@ -62,7 +62,6 @@ pub(super) async fn session(home: &Path, fake: &Fake) -> Session {
         since: None,
         caller: Caller::Local,
         projects: Mutex::new(HashMap::from([(project.root.clone(), project)])),
-        previews: Default::default(),
         viewers: Default::default(),
     }
 }

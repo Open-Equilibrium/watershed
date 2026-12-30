@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::step_condition::{condition_text, known, quoted};
+use crate::step_condition::{SHORT, condition_text, field_name, quoted};
 use crate::store::Store;
 use crate::{
     Assignee, BlockId, Document, Error, Field, FieldId, Filter, Step, Workspace, database,
@@ -46,11 +46,12 @@ pub enum SkipReason {
 impl SkipReason {
     pub(crate) fn text(&self, fields: &[Field]) -> String {
         match self {
-            Self::NotMet(condition) => format!("only if {}", condition_text(fields, condition)),
-            Self::FormulaError(field) => match known(fields, field) {
-                Some(field) => format!("{} shows an error", quoted(&field.name)),
-                None => "a deleted field shows an error".into(),
-            },
+            Self::NotMet(condition) => {
+                format!("only if {}", condition_text(fields, condition, SHORT))
+            }
+            Self::FormulaError(field) => {
+                format!("{} shows an error", field_name(fields, field, SHORT))
+            }
         }
     }
 }
@@ -70,15 +71,9 @@ pub struct SkippedStep {
     pub reason: String,
 }
 
-pub(crate) fn field_names(fields: &[Field], named: &[FieldId]) -> String {
-    let names = named
-        .iter()
-        .map(|field| match known(fields, field) {
-            Some(field) => quoted(&field.name),
-            None => "a deleted field".into(),
-        })
-        .collect();
-    listed(names)
+pub(crate) fn field_names(fields: &[Field], named: &[FieldId], most: usize) -> String {
+    let name = |field| field_name(fields, field, most);
+    listed(named.iter().map(name).collect())
 }
 
 pub(crate) fn listed(mut names: Vec<String>) -> String {
@@ -96,32 +91,36 @@ impl<S: Store> Workspace<S> {
         Ok(read.map(|database| database.fields).unwrap_or_default())
     }
 
-    pub(crate) fn step_text(&mut self, fields: &[Field], kind: &StepKind) -> Result<String, Error> {
+    pub(crate) fn step_text(
+        &mut self,
+        fields: &[Field],
+        kind: &StepKind,
+        most: usize,
+    ) -> Result<String, Error> {
         Ok(match kind {
-            StepKind::Set(field) => match known(fields, field) {
-                Some(field) => format!("set {}", quoted(&field.name)),
-                None => "set a deleted field".into(),
-            },
-            StepKind::Change(field) => match known(fields, field) {
-                Some(field) => format!("change {}", quoted(&field.name)),
-                None => "change a deleted field".into(),
-            },
-            StepKind::AddRow(to) => match self.any_table_name(to) {
-                Some(name) if !name.is_empty() => format!("add a row to {}", quoted(&name)),
-                _ => "add a row to a deleted Table".into(),
-            },
-            StepKind::ChangeRows(to) => match self.any_table_name(to) {
-                Some(name) if !name.is_empty() => format!("change rows in {}", quoted(&name)),
-                _ => "change rows in a deleted Table".into(),
-            },
+            StepKind::Set(field) => format!("set {}", field_name(fields, field, most)),
+            StepKind::Change(field) => format!("change {}", field_name(fields, field, most)),
+            StepKind::AddRow(to) => format!("add a row to {}", self.table_told(to, most)?),
+            StepKind::ChangeRows(to) => format!("change rows in {}", self.table_told(to, most)?),
             StepKind::CreatePage => "create a Page".into(),
             StepKind::Notify => "show a notification".into(),
             StepKind::AssignThread => "assign to a new thread".into(),
             StepKind::AssignAgent(agent) => match self.agent_name(agent)? {
-                Some(name) => format!("assign to {}", quoted(&name)),
+                Some(name) => format!("assign to {}", quoted(&name, most)),
                 None => "assign to a persistent agent".into(),
             },
-            StepKind::Fill(filled) => format!("fill in {} with AI", field_names(fields, filled)),
+            StepKind::Fill(filled) => {
+                format!("fill in {} with AI", field_names(fields, filled, most))
+            }
+        })
+    }
+
+    pub(crate) fn table_told(&mut self, table: &BlockId, most: usize) -> Result<String, Error> {
+        let lives = self.table_name(table)?.is_some();
+        Ok(match self.any_table_name(table) {
+            Some(name) if !name.trim().is_empty() => quoted(&name, most),
+            _ if lives => "a Table without a name".into(),
+            _ => "a deleted Table".into(),
         })
     }
 
@@ -145,7 +144,7 @@ impl<S: Store> Workspace<S> {
         for skip in skipped {
             shown.push(SkippedStep {
                 step: skip.step,
-                what: self.step_text(&fields, &skip.kind)?,
+                what: self.step_text(&fields, &skip.kind, SHORT)?,
                 reason: skip.reason.text(&fields),
             });
         }

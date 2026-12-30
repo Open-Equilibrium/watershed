@@ -1,16 +1,15 @@
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 
 use crate::database;
 use crate::model;
-use crate::store::{Store, Write};
+use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{BlockId, Document, Error};
 
 pub(crate) const LINKS: &str = "links";
-const LINKERS: &str = "linkers";
 
 fn key(target: &BlockId, linker: &BlockId) -> String {
     format!("{target}/{linker}")
@@ -65,37 +64,5 @@ impl<S: Store> Workspace<S> {
             Vec::new()
         };
         relink(self.doc(&Document::Workspace)?, table, &targets)
-    }
-
-    pub(crate) fn migrate_links(&mut self) -> Result<bool, Error> {
-        let mut kept = BTreeSet::new();
-        let mut unread = HashSet::new();
-        for table in self.every_table()? {
-            let document = Document::Table(table.id.clone());
-            let read = self.visiting(document.clone(), |w| {
-                database::link_targets(w.doc(&document)?, &table.id)
-            });
-            match read {
-                Ok(targets) => kept.extend(targets.iter().map(|target| key(target, &table.id))),
-                Err(_) => drop(unread.insert(table.id.to_string())),
-            }
-        }
-        let doc = self.doc(&Document::Workspace)?;
-        if doc.get(ROOT, LINKERS)?.is_some() {
-            doc.delete(ROOT, LINKERS)?;
-        }
-        let links = model::top(doc, LINKS)?;
-        let mut held: BTreeSet<String> = doc.keys(&links).collect();
-        held.retain(|key| !by(key).is_some_and(|linker| unread.contains(linker)));
-        reconcile(doc, &links, &held, &kept)?;
-        if doc.pending_ops() > 0 {
-            let snapshot = doc.save();
-            self.docs.remove(&Document::Workspace);
-            self.store.migrate(&[Write::Replace {
-                document: Document::Workspace,
-                snapshot,
-            }])?;
-        }
-        Ok(unread.is_empty())
     }
 }

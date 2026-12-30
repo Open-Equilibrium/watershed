@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod change;
 pub mod desk;
 mod worker;
 
@@ -278,16 +279,16 @@ pub fn set_cell(
     field: &FieldId,
     value: Cell,
 ) {
-    apply(
-        workspace,
-        Mutation::SetCell {
-            block: table.clone(),
-            row: row.clone(),
-            field: field.clone(),
-            value,
-        },
-    )
-    .unwrap();
+    apply(workspace, cell_change(table, row, field, value)).unwrap();
+}
+
+pub fn cell_change(table: &BlockId, row: &RowId, field: &FieldId, value: Cell) -> Mutation {
+    Mutation::SetCell {
+        block: table.clone(),
+        row: row.clone(),
+        field: field.clone(),
+        value,
+    }
 }
 
 pub fn create_app(w: &mut Workspace, page: &PageId, source: &str) -> (BlockId, ViewId) {
@@ -579,7 +580,7 @@ pub struct Random(u64);
 
 impl Random {
     pub fn of(seed: u64) -> Self {
-        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+        Self(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).max(1))
     }
 
     pub fn below(&mut self, end: usize) -> usize {

@@ -50,12 +50,17 @@ external int _open(
   Pointer<Uint8> key,
 );
 
-@Native<Void Function(Pointer<Uint8>, Size, Pointer<Uint8>)>(
-  symbol: 'liquid_test_newer',
+@Native<Void Function(Pointer<Uint8>, Size, Pointer<Uint8>, Bool)>(
+  symbol: 'liquid_test_saved_by_another',
   assetId: _asset,
   isLeaf: true,
 )
-external void _newer(Pointer<Uint8> folder, int length, Pointer<Uint8> key);
+external void _savedByAnother(
+  Pointer<Uint8> folder,
+  int length,
+  Pointer<Uint8> key,
+  bool newer,
+);
 
 @Native<Void Function(Int64, Pointer<Uint8>, Size)>(
   symbol: 'liquid_test_ask',
@@ -144,9 +149,9 @@ class CoreLibrary._() {
     RustLib.initMock(api: _api);
   }
 
-  void saveByANewerLiquid(String folder) {
+  void saveByAnotherLiquid(String folder, {required bool newer}) {
     final path = utf8.encode(folder);
-    _newer(path.address, path.length, keychain.address);
+    _savedByAnother(path.address, path.length, keychain.address, newer);
   }
 
   LiquidWorkspace open(

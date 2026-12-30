@@ -46,9 +46,9 @@ class const _ServerRow({
     final process = server.process;
     final pid = server.pid;
     return Tooltip(
-      message: 'Open in your browser',
+      message: 'Open in the Browser',
       child: CardRow(
-        onTap: () => unawaited(openInBrowser(state, server.url)),
+        onTap: () => unawaited(openLink(state, server.url)),
         children: [
           Icon(LucideIcons.globe, size: 16, color: ws.textFaint),
           Flexible(

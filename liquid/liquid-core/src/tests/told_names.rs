@@ -6,10 +6,10 @@ use crate::app_files::AppFiles;
 use crate::told_name::ToldName;
 use crate::workspace::{Loaded, Written};
 use crate::{
-    Actor, AgentProfileId, Allows, AreaId, AutomationId, AutomationSetup, BlockId, CapabilityRef,
-    Cell, Copied, CopiedPart, Created, Document, FieldId, FieldKind, Filter, Grant, Match,
-    MemoryStore, Mutation, Origin, PageId, Permission, PersonId, Place, Request, RoleId, RoleSetup,
-    RowId, SourceId, SourceKind, Step, Target, Trigger, Workspace,
+    Allows, AreaId, AutomationId, AutomationSetup, BlockId, CapabilityRef, Cell, Copied,
+    CopiedPart, Created, FieldId, FieldKind, Filter, Grant, Match, MemoryStore, Mutation, PageId,
+    Permission, PersonId, Place, RoleId, RoleSetup, RowId, SourceId, SourceKind, Step, Target,
+    Trigger, Workspace,
 };
 
 const SECRET: &str = "Secret” under “Team\u{202e}\n";
@@ -212,7 +212,13 @@ impl Named {
                 ToldName::Condition(self.table.clone(), vec![condition])
             }
             Some(ToldName::Condition(..)) => ToldName::MadeFrom(self.template.clone()),
-            Some(ToldName::MadeFrom(_)) => return None,
+            Some(ToldName::MadeFrom(_)) => {
+                let automation = self.automation.clone();
+                let role = self.reads.clone();
+                let given = Mutation::SetAutomationRole { automation, role };
+                ToldName::Automated(Box::new(given), None, true)
+            }
+            Some(ToldName::Automated(..)) => return None,
         })
     }
 
@@ -248,7 +254,8 @@ impl Named {
                 self.w.rename_app(app, SECRET).unwrap();
                 return "Secret";
             }
-            ToldName::Automation(automation) => {
+            ToldName::Automation(_) | ToldName::Automated(..) => {
+                let automation = &self.automation;
                 let mut setup = self.w.automation(automation).unwrap().setup;
                 setup.name = name;
                 Mutation::SetAutomation {
@@ -314,8 +321,8 @@ impl Named {
                 self.w.unregister_app(app).unwrap();
                 return true;
             }
-            ToldName::Automation(automation) => Mutation::RemoveAutomation {
-                automation: automation.clone(),
+            ToldName::Automation(_) | ToldName::Automated(..) => Mutation::RemoveAutomation {
+                automation: self.automation.clone(),
             },
             ToldName::Capability(item) => Mutation::DeleteCapability { item: item.clone() },
             ToldName::Area(_) => return false,
@@ -330,85 +337,6 @@ impl Named {
         let known = &mut crate::revision::Known::default();
         self.w.names_told(reader, &name.later(), &titles, known)
     }
-}
-
-#[test]
-fn a_proposal_stored_before_with_names_is_told_from_its_steps() {
-    let mut named = Named::new();
-    named.rename(&ToldName::Row(named.table.clone(), named.row.clone()));
-    let copy = Mutation::CreateTable {
-        area: named.area.clone(),
-        name: "Requests".into(),
-        id: None,
-    };
-    let requests = made!(&mut named.w, Table, copy);
-    let setup = RoleSetup {
-        grants: vec![Grant {
-            target: Target::Workspace,
-            allows: Allows {
-                read: true,
-                propose: true,
-                ..Allows::default()
-            },
-        }],
-        ..reading("Proposes", false)
-    };
-    let proposes = made!(&mut named.w, Role, Mutation::CreateRole { setup });
-    let profile = AgentProfileId::new("scribe");
-    let grants = [
-        Mutation::SetAgentRole {
-            agent: profile.clone(),
-            role: proposes.clone(),
-        },
-        Mutation::AllowAgentGrant {
-            host: "desk".into(),
-            thread: "t".into(),
-            profile: profile.clone(),
-            role: proposes,
-            area: None,
-            expires: None,
-        },
-    ];
-    for grant in grants {
-        apply(&mut named.w, grant).unwrap();
-    }
-    let agent = named
-        .w
-        .agent_actor("desk", "t", Some(&profile), &mut Vec::new())
-        .unwrap();
-    let moving = Mutation::MoveRows {
-        from: named.table.clone(),
-        rows: vec![named.row.clone()],
-        to: requests,
-        fields: Vec::new(),
-        apart: false,
-    };
-    let request = Request {
-        actor: agent,
-        origin: Origin::Cli,
-        mutation: moving,
-    };
-    let Some(Created::Proposal(proposal)) = named.w.apply(request).unwrap().created else {
-        panic!("a Proposal")
-    };
-    let told = named.w.proposals().unwrap().remove(0).description;
-    assert!(told.contains("Secret"), "{told}");
-    let before = "Moved a row from “Payroll” to “Requests”";
-    let doc = named.w.doc(&Document::Workspace).unwrap();
-    let map = crate::model::child(doc, &ROOT, crate::proposal::PROPOSALS).unwrap();
-    let entry = crate::model::live_in(doc, &map, proposal.as_str()).unwrap();
-    doc.put(&entry, "description", before).unwrap();
-    assert_eq!(named.w.proposals().unwrap().remove(0).description, told);
-    let nothing = Permission::Role(named.reads_nothing.clone());
-    let hidden = named.w.proposals_for(&nothing).unwrap().remove(0);
-    assert_eq!(
-        hidden.description,
-        "Moved a row from a deleted Table to a deleted Table"
-    );
-    let owner = Actor::Person(PersonId::new("benni"));
-    named.w.deny(&owner, &Permission::Owner, &proposal).unwrap();
-    let denied = named.w.history(None, 1).unwrap().remove(0).operation;
-    assert!(!format!("{denied:?}").contains("Payroll"), "{denied:?}");
 }
 
 fn check_quotes(told: &str) {
@@ -444,7 +372,7 @@ fn names_and_values_in_the_text_of_a_step_go_through_the_same_quotes() {
     let task = crate::assign::named(&format!("Fix {{{field}}}."), &database);
     assert_eq!(task, format!("Fix the field {secret}."));
     let change = crate::skipped_step::StepKind::Change(field);
-    let step = named.w.step_text(&database.fields, &change).unwrap();
+    let step = named.w.step_text(&database.fields, &change, 80).unwrap();
     assert_eq!(step, format!("change {secret}"));
 }
 
@@ -473,5 +401,5 @@ fn every_kind_of_name_is_told_only_while_its_reader_could_read_it() {
             check_quotes(&named.told(&Permission::Owner, &name));
         }
     }
-    assert_eq!(told, 15);
+    assert_eq!(told, 16);
 }

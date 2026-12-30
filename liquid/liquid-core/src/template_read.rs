@@ -60,13 +60,7 @@ pub(crate) fn taken(kind: &BlockKind, threads: Threads) -> Option<&'static [&'st
     })
 }
 
-pub(crate) const VIEW: &[&str] = &[
-    TITLE,
-    TILE,
-    crate::tab::TABS,
-    model::ROW_SORT,
-    model::ROW_FILTER,
-];
+pub(crate) const VIEW: &[&str] = &[TITLE, TILE, crate::tab::TABS];
 
 pub(crate) const ORIGIN: &str = "origin/";
 const PAST_ORIGIN: &str = "origin0";
@@ -601,7 +595,7 @@ impl<S: Store> Workspace<S> {
                 title: entry.title,
                 icon: entry.icon,
                 template: entry.template && (brought || page != root),
-                doc: self.page_part(page, views, of_brought(brought, threads), names, false)?,
+                doc: self.page_part(page, views, of_brought(brought, threads), names)?,
             });
         }
         let pages: HashSet<&PageId> = group.pages.iter().collect();
@@ -611,7 +605,7 @@ impl<S: Store> Workspace<S> {
             let top = |page: &PageId| group.brought.get(page);
             let within = template.as_ref().and_then(top);
             let mut shows = None;
-            if let Some(page) = self.table_shows(table)? {
+            if let Some(page) = self.named_template(table)? {
                 let beside = within.is_some() && within == top(&page);
                 let copy = named.names.template(&plan.meant(&page, near || beside));
                 shows = Some(copy).filter(|copy| *copy != page);
@@ -728,7 +722,6 @@ impl<S: Store> Workspace<S> {
         views: &[View],
         threads: Threads,
         names: &Names,
-        fixed: bool,
     ) -> Result<AutoCommit, Error> {
         let mut target = root_map::document(root_map::PAGE, &self.device);
         let mut joined = Vec::new();
@@ -764,14 +757,8 @@ impl<S: Store> Workspace<S> {
                 }
             };
             let from = model::live(source, VIEWS, view.id.as_str()).ok_or(Error::NotFound)?;
-            let made = match fixed {
-                true => ViewId::stored(&names.of(view.id.as_str())),
-                false => ViewId::new()?,
-            };
-            let sort = match model::string(source, &from, SORT).filter(|_| fixed) {
-                Some(sort) => sort,
-                None => crate::sort_key::between(last.as_deref(), None)?,
-            };
+            let made = ViewId::new()?;
+            let sort = crate::sort_key::between(last.as_deref(), None)?;
             let fields = [(field, id.as_str()), (SORT, sort.as_str())];
             let (from, place) = ((&from, Some(VIEW)), (VIEWS, made.as_str()));
             let to = patch::create(source, from, &mut target, place, &fields, names)?;
@@ -807,7 +794,7 @@ impl<S: Store> Workspace<S> {
         )?;
         let mut pages = Vec::new();
         for RowShown { row, page, views } in rows {
-            let doc = self.page_part(page, views, threads, names, false)?;
+            let doc = self.page_part(page, views, threads, names)?;
             let row = row.clone();
             pages.push(RowPart { row, doc });
         }

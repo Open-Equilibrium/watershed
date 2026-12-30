@@ -39,7 +39,6 @@ pub enum Operation {
         copied: Vec<CopiedRun>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         passed: Vec<ActionId>,
-        #[serde(default)]
         purged: bool,
     },
     Restore {
@@ -61,13 +60,11 @@ pub enum Operation {
     Proposed {
         proposal: ProposalId,
         description: String,
-        #[serde(default)]
         targets: Vec<String>,
     },
     Denied {
         proposal: ProposalId,
         description: String,
-        #[serde(default)]
         targets: Vec<String>,
     },
     Keep {
@@ -159,13 +156,10 @@ pub struct Action {
     pub permission: Permission,
     pub operation: Operation,
     pub changes: Vec<(Document, ChangeHash)>,
-    #[serde(default)]
     pub heads: Vec<(Document, Vec<ChangeHash>)>,
-    #[serde(default)]
     pub at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub began: Option<i64>,
-    #[serde(default)]
     pub approver: Option<Actor>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,

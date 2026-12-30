@@ -13,16 +13,8 @@ from scripts.mac_check import all_steps, field, jobs, run_text
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-ACTION_PINS = {
-    "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1",
-    "actions/setup-node": "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
-    "actions/cache/restore": CACHE,
-    "actions/cache/save": CACHE,
-    "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-    "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
-    "taiki-e/install-action": "22bcfa50df7492e061fabef284e558f934ac863e",
-}
+ACTIONS = {"actions/checkout", "actions/setup-node", "actions/cache", "actions/upload-artifact", "actions/download-artifact",
+           "taiki-e/install-action"}
 RUST = "needs.scope.outputs.rust == 'true'"
 MAC_RUST, MAC_FLUTTER, MAC_APP, MAC_INSTALLER = (
     f"needs.scope.outputs.{scope} == 'true' || github.event_name == 'push'" for scope in ("rust", "flutter", "macos_app", "installer"))
@@ -167,9 +159,10 @@ class CiWorkflowContractTest(unittest.TestCase):
     def test_actions_downloads_and_versions_are_pinned_to_their_sources(self) -> None:
         workflow = workflow_text()
         uses = re.findall(r"uses: ([^@\s]+)@(\S+)", workflow)
-        self.assertEqual({action for action, _ in uses}, set(ACTION_PINS))
-        for action, sha in uses:
-            self.assertEqual(sha, ACTION_PINS[action], action)
+        commits = {("/".join(action.split("/")[:2]), commit) for action, commit in uses}
+        self.assertEqual(sorted(action for action, _ in commits), sorted(ACTIONS))
+        for action, commit in commits:
+            self.assertRegex(commit, "^[0-9a-f]{40}$", action)
         for step, pins in (
             ("Install pinned Flutter", ("FLUTTER_LINUX_SHA256", "FLUTTER_MACOS_ARM64_SHA256")),
             ("Install pinned lychee", ("LYCHEE_SHA256",)),

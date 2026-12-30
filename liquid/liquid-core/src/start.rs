@@ -8,6 +8,7 @@ use crate::automation::{Assigned, Course, Given, Told, encode};
 use crate::row_message::RowTold;
 use crate::shared_start::{LeftRow, OrderRow, OtherRow, common_run, joined};
 use crate::skipped_step::{SkipReason, StepKind};
+use crate::step_condition::SHORT;
 use crate::store::{KeptKind, Store, Write};
 use crate::told_name::quoted;
 use crate::{
@@ -109,19 +110,12 @@ pub(crate) struct ForRow {
     pub(crate) press: Option<ActionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) together: Option<String>,
-    #[serde(default)]
     pub(crate) run: Option<ActionId>,
-    #[serde(default)]
     pub(crate) from: usize,
-    #[serde(default)]
     waited: Option<String>,
-    #[serde(default)]
     question: u64,
-    #[serde(default)]
     pub(crate) open: Vec<FieldId>,
-    #[serde(default)]
     filled: Vec<FieldId>,
-    #[serde(default)]
     outside: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shows: Option<FieldId>,
@@ -168,7 +162,6 @@ pub(crate) struct Kept {
     pub(crate) thread: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) link: Option<String>,
-    #[serde(default)]
     pub(crate) calls: bool,
     pub(crate) state: StartState,
     #[serde(flatten)]
@@ -779,7 +772,7 @@ impl<S: Store> Workspace<S> {
         self.rehearse(automation, table, row, kept.from..at, |this| {
             if let Some(reason) = this.unmet(table, row, &step.only_if)? {
                 let fields = this.fields_of(table)?;
-                let what = this.step_text(&fields, &StepKind::of(&step.act))?;
+                let what = this.step_text(&fields, &StepKind::of(&step.act), SHORT)?;
                 let does = match reason {
                     SkipReason::NotMet(_) => "runs",
                     SkipReason::FormulaError(_) => "was skipped:",
