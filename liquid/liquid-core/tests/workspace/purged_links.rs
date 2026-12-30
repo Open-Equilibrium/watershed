@@ -2,24 +2,15 @@ use std::slice::from_ref;
 
 use liquid_core::{
     ActionId, AreaId, BlockId, Cell, ChartSource, ChartValue, Created, Document, FieldKind,
-    LineSetup, LineStyle, Mutation, Operation, PageId, Purge, SectionEdit, SourceId, Store, ViewId,
+    Mutation, Operation, PageId, Purge, SectionEdit, SourceId, Store, ViewId,
 };
 
 use super::entries;
 use crate::common::*;
 
 fn made_page(w: &mut Workspace, area: &AreaId, parent: &PageId, title: &str) -> PageId {
-    let create = Mutation::CreatePage {
-        id: None,
-        area: area.clone(),
-        parent: Some(parent.clone()),
-        title: title.into(),
-        table: None,
-    };
-    let Created::Page(page) = created(w, create) else {
-        panic!("a Page")
-    };
-    page
+    let create = new_page(area, Some(parent), title);
+    id_of!(Page, created(w, create))
 }
 
 fn listed(w: &mut Workspace, folder: &Folder, area: &AreaId, parent: &PageId) -> SourceId {
@@ -27,20 +18,11 @@ fn listed(w: &mut Workspace, folder: &Folder, area: &AreaId, parent: &PageId) ->
     std::fs::write(&path, "City,Cost\nLisbon,900\n").unwrap();
     let path = path.to_str().unwrap();
     let added = w.add_source(&owner(), area, Some(parent), path).unwrap();
-    let Some(Created::Source(source)) = added.created else {
-        panic!("a Source")
-    };
-    source
+    id_of!(Source, added.created.unwrap())
 }
 
 fn show(w: &mut Workspace, page: &PageId, table: &BlockId) -> ViewId {
-    let view = Mutation::AddTableView {
-        page: page.clone(),
-        after: None,
-        table: table.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
+    let view = show_table(page, table);
     block(w, view).1
 }
 
@@ -50,11 +32,7 @@ fn reading(w: &mut Workspace, page: &PageId, (from, chart): (&PageId, &BlockId))
         page: page.clone(),
         block: block.clone(),
         line,
-        setup: LineSetup {
-            label: "Sum".into(),
-            formula: format!("{{{from}.{chart}}}"),
-            style: LineStyle::Plain,
-        },
+        setup: plain_line("Sum", &format!("{{{from}.{chart}}}")),
     };
     apply(w, set).unwrap();
     block
@@ -130,10 +108,7 @@ fn a_subpage_comes_back_once_all_it_read_or_showed_was_deleted_for_good() {
     inline_value(&mut w, &trip, (&packing, &plot));
 
     let deleted = delete(&mut w, &packing);
-    let drop = Mutation::DeleteTable {
-        block: expenses.clone(),
-    };
-    apply(&mut w, drop).unwrap();
+    apply(&mut w, table_deletion(&expenses)).unwrap();
     w.purge(&owner(), &Purge::Table(expenses.clone())).unwrap();
     delete(&mut w, &trip);
     w.purge(&owner(), &Purge::Page(trip.clone())).unwrap();
@@ -181,9 +156,7 @@ fn what_only_the_purged_document_held_leaves_no_action_that_can_be_reverted() {
         images: Vec::new(),
     };
     let applied = apply(&mut w, import).unwrap();
-    let Some(Created::Page(page)) = applied.created else {
-        panic!("a Page")
-    };
+    let page = id_of!(Page, applied.created.unwrap());
     delete(&mut w, &page);
     w.purge(&owner(), &Purge::Page(page.clone())).unwrap();
     let history = w.history(None, 100).unwrap();

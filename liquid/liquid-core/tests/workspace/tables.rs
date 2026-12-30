@@ -1,6 +1,5 @@
 use liquid_core::{
-    Cell, FieldKind, FieldTotal, Filter, Match, MemoryStore, Mutation, RowQuery, Sort, Template,
-    Total, Value,
+    Cell, FieldKind, FieldTotal, Match, MemoryStore, Mutation, RowQuery, Template, Total, Value,
 };
 use serde_json::json;
 
@@ -68,16 +67,11 @@ fn rows_sort_filter_group_and_total_by_a_formula_like_by_a_stored_field() {
     let booked = field(&mut workspace, &table, "Booked", FieldKind::Checkbox);
     apply(
         &mut workspace,
-        Mutation::SetFieldFormula {
-            block: table.clone(),
-            field: double.clone(),
-            formula: format!("{{{cost}}} * 2"),
-        },
+        formula_change(&table, &double, &format!("{{{cost}}} * 2")),
     )
     .unwrap();
     for (trip, amount) in [("Lisbon", 300.0), ("Porto", 100.0), ("Faro", 200.0)] {
-        let row = row(&mut workspace, &table);
-        set_cell(&mut workspace, &table, &row, &name, Cell::Text(trip.into()));
+        let row = filled_row(&mut workspace, &table, &name, Cell::Text(trip.into()));
         set_cell(&mut workspace, &table, &row, &cost, Cell::Number(amount));
         set_cell(
             &mut workspace,
@@ -106,10 +100,7 @@ fn rows_sort_filter_group_and_total_by_a_formula_like_by_a_stored_field() {
     };
 
     let by_double = RowQuery {
-        sorts: vec![Sort {
-            field: double.clone(),
-            descending: false,
-        }],
+        sorts: vec![sorted_by(&double, false)],
         totals: vec![sum(&double)],
         ..all()
     };
@@ -118,10 +109,7 @@ fn rows_sort_filter_group_and_total_by_a_formula_like_by_a_stored_field() {
     assert_eq!(sorted.totals, [(double.clone(), Value::Number(1200.0))]);
 
     let above = RowQuery {
-        filters: vec![Filter {
-            field: double.clone(),
-            matches: Match::Above(Cell::Number(300.0)),
-        }],
+        filters: vec![filter(&double, Match::Above(Cell::Number(300.0)))],
         start: 1,
         ..by_double.clone()
     };
@@ -163,22 +151,14 @@ fn a_formula_counts_as_the_number_it_shows() {
     let (table, _) = table(&mut w, &page, "Costs");
     let cost = field(&mut w, &table, "Cost", FieldKind::Number);
     let more = field(&mut w, &table, "More", FieldKind::Formula);
-    let formula = Mutation::SetFieldFormula {
-        block: table.clone(),
-        field: more.clone(),
-        formula: format!("{{{cost}}} + 0.1"),
-    };
+    let formula = formula_change(&table, &more, &format!("{{{cost}}} + 0.1"));
     apply(&mut w, formula).unwrap();
     for amount in [0.2, 0.2, 0.7] {
-        let row = row(&mut w, &table);
-        set_cell(&mut w, &table, &row, &cost, Cell::Number(amount));
+        filled_row(&mut w, &table, &cost, Cell::Number(amount));
     }
     let export = w.export_markdown(&page, false).unwrap().files.remove(0);
     let mut count = |matches: Match| {
-        let filters = vec![Filter {
-            field: more.clone(),
-            matches,
-        }];
+        let filters = vec![filter(&more, matches)];
         let query = RowQuery { filters, ..all() };
         w.rows(&table, &query).unwrap().count
     };

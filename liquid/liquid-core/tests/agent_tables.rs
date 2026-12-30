@@ -3,10 +3,9 @@ use crate::common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AddressKind, Allows, AreaId, AutomationSetup, BlockId, Capability, Cell, ChartSource,
-    ChartValue, Error, FieldId, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId,
-    Permission, Proposal, Purge, Request, SectionEdit, Sensitive, Sort, Step, Target, Template,
-    Trigger,
+    Actor, AddressKind, Allows, AreaId, BlockId, Capability, Cell, ChartSource, ChartValue, Error,
+    FieldId, FieldKind, Filter, Grant, Layout, Match, Mutation, PageId, Permission, Proposal,
+    Purge, SectionEdit, Sensitive, Sort, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -373,16 +372,9 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
     let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
     set_field_link(&mut desk.w, &tasks, &boss, &pay);
     let cost = field(&mut desk.w, &tasks, "Cost", FieldKind::Formula);
-    let formula = Mutation::SetFieldFormula {
-        block: tasks,
-        field: cost,
-        formula: format!("SUM({{{boss}}}.{{{rate}}})"),
-    };
+    let formula = formula_change(&tasks, &cost, &format!("SUM({{{boss}}}.{{{rate}}})"));
     apply(&mut desk.w, formula).unwrap();
-    let grant = Grant {
-        target: Target::Area(desk.area.clone()),
-        allows: EDIT,
-    };
+    let grant = grant(Target::Area(desk.area.clone()), EDIT);
     let narrow = role(&mut desk.w, vec![grant], Sensitive::ALL.into());
     allow_role(&mut desk.w, narrow);
     let actions = desk.w.history(None, 100).unwrap().len();
@@ -467,17 +459,9 @@ fn no_change_tells_an_agent_that_a_table_it_cannot_read_was_deleted() {
         at: 1,
         formula: format!("SUM({{{pay}.{rate}}})"),
     };
-    let edit = Mutation::EditSection {
-        page: copied.clone(),
-        block: sum,
-        edits: vec![value],
-    };
-    apply(&mut desk.w, edit).unwrap();
+    apply(&mut desk.w, section_edit(&copied, &sum, value)).unwrap();
     let drawn = chart_block(&mut desk.w, &page);
-    let grant = Grant {
-        target: Target::Area(area),
-        allows: EDIT,
-    };
+    let grant = grant(Target::Area(area), EDIT);
     let makes = Grant {
         target: Target::Workspace,
         allows: Allows {
@@ -487,37 +471,15 @@ fn no_change_tells_an_agent_that_a_table_it_cannot_read_was_deleted() {
     };
     let narrow = role(&mut desk.w, vec![grant, makes], Sensitive::ALL.into());
     allow_role(&mut desk.w, narrow);
-    let automation = AutomationSetup {
-        name: "Boss".into(),
-        trigger: Some(Trigger::RowAdded(tasks.clone())),
-        conditions: vec![Filter {
-            field: boss.clone(),
-            matches: Match::NotEmpty,
-        }],
-        steps: vec![
-            Step::Notify {
-                message: "New".into(),
-            }
-            .into(),
-        ],
-        outside: false,
-    };
+    let trigger = Trigger::RowAdded(tasks.clone());
+    let mut setup = rule("Boss", trigger, vec![notify("New")]);
+    setup.conditions = vec![filter(&boss, Match::NotEmpty)];
     let source = ChartSource::Table(pay.clone());
     let changes = [
-        Mutation::CreateAutomation {
-            setup: Box::new(automation),
-        },
+        Mutation::CreateAutomation { setup },
         set_chart(&page, &drawn, source, ChartValue::Count),
-        Mutation::SetViewTables {
-            page: page.clone(),
-            view,
-            tables: vec![tasks.clone(), pay.clone()],
-        },
-        Mutation::DuplicatePage {
-            page: copied,
-            template: false,
-            id: None,
-        },
+        view_tables(&page, &view, vec![tasks.clone(), pay.clone()]),
+        duplicate_page(&copied, false),
         Mutation::SetFieldLink {
             block: tasks.clone(),
             field: boss.clone(),
@@ -528,19 +490,12 @@ fn no_change_tells_an_agent_that_a_table_it_cannot_read_was_deleted() {
             field: boss.clone(),
             address: AddressKind::Url,
         },
-        Mutation::RemoveField {
-            block: tasks,
-            field: boss,
-        },
+        remove_field(&tasks, &boss),
     ];
     let refused = |desk: &mut Desk| {
         let refused = changes.iter().map(|mutation| {
-            let asked = Request {
-                actor: desk.agent.clone(),
-                origin: Origin::Cli,
-                mutation: mutation.clone(),
-            };
-            desk.w.apply(asked).map(|_| ()).unwrap_err()
+            let asked = apply_as(&mut desk.w, &desk.agent, mutation.clone());
+            asked.map(|_| ()).unwrap_err()
         });
         refused.collect::<Vec<_>>()
     };
@@ -652,11 +607,7 @@ fn an_id_names_its_own_field_and_option_and_a_name_only_one() {
     let second = field(&mut desk.w, &tasks, "Phase", FieldKind::Select);
     let open = option(&mut desk.w, &tasks, &second, "Open");
     let done = option(&mut desk.w, &tasks, &second, "Done");
-    let rename = |field: &liquid_core::FieldId, name: &str| Mutation::RenameField {
-        block: tasks.clone(),
-        field: field.clone(),
-        name: name.into(),
-    };
+    let rename = |field: &liquid_core::FieldId, name: &str| rename_field(&tasks, field, name);
     apply(&mut desk.w, rename(&first, second.as_str())).unwrap();
     let named = Mutation::SetOption {
         block: tasks.clone(),
@@ -691,12 +642,7 @@ fn every_table_of_a_joined_view_tells_the_same_tabs() {
     let bugs = table_in_area(&mut desk.w, &area, "Bugs");
     field(&mut desk.w, &tasks, "State", FieldKind::Select);
     field(&mut desk.w, &bugs, "Found", FieldKind::Date);
-    let join = Mutation::SetViewTables {
-        page,
-        view: view.clone(),
-        tables: vec![tasks, bugs],
-    };
-    apply(&mut desk.w, join).unwrap();
+    apply(&mut desk.w, view_tables(&page, &view, vec![tasks, bugs])).unwrap();
     let set = json!({"view": view.to_string(), "group": "State", "sort": ["Found:desc"]});
     desk.liq("view set", set).unwrap();
     for name in ["Tasks", "Bugs"] {

@@ -22,11 +22,9 @@ async fn from_liquid(dir: &Path, link: &Hosts, thread: &remote::Thread) -> remot
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restricted_thread_takes_its_agent_along_and_stays_restricted() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let [a, b] = [&link.a.1, &link.b.1];
-    let routine = every_hour("Sent", "Read.");
-    a.agent_routine_add("news-bot", routine).await.unwrap();
+    added_hourly(a, "Sent", "Read.").await;
     let notes = |agent: &Agent| agent.memory.join("notes.md");
     let agent = a.agents().await.unwrap().remove(0);
     std::fs::write(notes(&agent), "Saw 4 items.\n").unwrap();
@@ -49,11 +47,9 @@ async fn a_restricted_thread_takes_its_agent_along_and_stays_restricted() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_moves_no_restricted_thread_and_leaves_its_routines_on() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let a = &link.a.1;
-    let routine = every_hour("Sent", "Read.");
-    a.agent_routine_add("news-bot", routine).await.unwrap();
+    added_hourly(a, "Sent", "Read.").await;
     supervised(dir.path(), &thread).await;
     let mine = from_liquid(dir.path(), &link, &thread).await;
     let environment = link.b.1.environment_id().await.unwrap();
@@ -71,11 +67,9 @@ async fn liquid_moves_no_restricted_thread_and_leaves_its_routines_on() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_transfer_refused_before_it_was_recorded_blocks_no_later_try() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let a = &link.a.1;
-    let routine = every_hour("Sent", "Read.");
-    a.agent_routine_add("news-bot", routine).await.unwrap();
+    added_hourly(a, "Sent", "Read.").await;
     let (here, there) = (store(dir.path(), "a"), store(dir.path(), "b"));
     there
         .execute_batch(
@@ -101,11 +95,9 @@ async fn a_transfer_refused_before_it_was_recorded_blocks_no_later_try() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_move_from_liquid_does_not_limit_the_next_move() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let a = &link.a.1;
-    let routine = every_hour("Sent", "Read.");
-    a.agent_routine_add("news-bot", routine).await.unwrap();
+    added_hourly(a, "Sent", "Read.").await;
     let environment = link.b.1.environment_id().await.unwrap();
     let mine = from_liquid(dir.path(), &link, &thread).await;
     let nowhere = mine.handoff_start(&environment, Some("no-project"), None);

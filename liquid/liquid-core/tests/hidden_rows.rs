@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, BlockId, Cell, Error, FieldId, FieldKind, Filter, Grant, Layout,
-    Match, Mutation, PageId, RowId, TabId, Target, ViewId,
+    Actor, AgentProfileId, BlockId, Cell, Error, FieldId, FieldKind, Layout, Match, Mutation,
+    PageId, RowId, TabId, Target, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -52,21 +52,11 @@ fn desk() -> Desk {
             }
         }
     }
-    let choose = Mutation::SetViewTables {
-        page: page.clone(),
-        view: joined.clone(),
-        tables: vec![epics.clone(), themes.clone()],
-    };
+    let choose = view_tables(&page, &joined, vec![epics.clone(), themes.clone()]);
     apply(&mut w, choose).unwrap();
     let reads = [&tickets, &epics, &themes].map(|table| Target::Table(table.clone()));
     let reads = reads.into_iter().chain([Target::Page(page.clone())]);
-    let reads = reads.map(|target| Grant {
-        target,
-        allows: Allows {
-            read: true,
-            ..Allows::default()
-        },
-    });
+    let reads = reads.map(|target| grant(target, READ));
     let narrow = role(&mut w, reads.collect(), Vec::new());
     allow_role(&mut w, narrow);
     let scribe = AgentProfileId::new("scribe");
@@ -103,10 +93,7 @@ impl Desk {
 
     fn show(&mut self, view: &ViewId, matches: Option<Match>) {
         let (field, tab) = (self.link_in(view), self.tab(view));
-        let filters = matches.map(|matches| Filter {
-            field: field.clone(),
-            matches,
-        });
+        let filters = matches.map(|matches| filter(&field, matches));
         let (page, view) = (self.page.clone(), view.clone());
         let steps = [
             Mutation::SetTab {
@@ -182,22 +169,12 @@ fn a_row_moved_out_of_sight_answers_every_read_like_a_deleted_one() {
     let mut desk = desk();
     let agent = desk.agent.clone();
     let before = desk.answers(&agent);
-    let moving = Mutation::MoveRows {
-        from: desk.tickets.clone(),
-        rows: vec![desk.gone.clone()],
-        to: desk.requests.clone(),
-        fields: Vec::new(),
-        apart: false,
-    };
+    let moving = moved_rows(&desk.tickets, vec![desk.gone.clone()], &desk.requests);
     let action = apply(&mut desk.w, moving).unwrap().action;
     let moved = desk.answers(&agent);
     let all = desk.answers(&owner());
     desk.w.revert(&owner(), &[action]).unwrap();
-    let removing = Mutation::RemoveRow {
-        block: desk.tickets.clone(),
-        row: desk.gone.clone(),
-    };
-    apply(&mut desk.w, removing).unwrap();
+    apply(&mut desk.w, row_removal(&desk.tickets, &desk.gone)).unwrap();
     let deleted = desk.answers(&agent);
     let mut differing = Vec::new();
     for ((asked, moved), (_, deleted)) in moved.iter().zip(&deleted) {

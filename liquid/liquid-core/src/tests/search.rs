@@ -1,10 +1,11 @@
 use liquid_channel::{HITS_PER_ROUND, MAX_SEARCHED_HITS};
 use serde_json::{Value, json};
 
-use super::{Flaky, add_text, apply, created, new_page};
+use super::changes::{create_table, new_row};
+use super::{Flaky, add_text, apply, created, started};
 use crate::{
-    Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Grant, Mutation, PageId,
-    PageSearch, PersonId, Place, RoleId, RoleSetup, Target, Workspace,
+    Actor, AgentProfileId, Allows, BlockId, Cell, Document, Grant, Mutation, PageId, PageSearch,
+    RoleId, RoleSetup, Target, Workspace,
 };
 
 struct Shop {
@@ -19,26 +20,12 @@ struct Shop {
 
 impl Shop {
     fn new() -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (area, _) = new_page(&mut w);
+        let (mut w, area, _) = started::<Flaky>();
         let [(shown, shown_page), (hidden, hidden_page)] = ["Open", "Secret"].map(|name| {
-            let table = Mutation::CreateTable {
-                area: area.clone(),
-                name: name.into(),
-                id: None,
-            };
-            let Created::Table(table) = created(&mut w, table) else {
-                panic!("a Table")
-            };
+            let table = id_of!(Table, created(&mut w, create_table(&area, name)));
             let title = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-            let row = Mutation::AddRow {
-                block: table.clone(),
-                place: Place::Last,
-                cells: vec![(title, Cell::Text(format!("{name} row")))],
-            };
-            let Created::Row(row) = created(&mut w, row) else {
-                panic!("a Row")
-            };
+            let row = new_row(&table, vec![(title, Cell::Text(format!("{name} row")))]);
+            let row = id_of!(Row, created(&mut w, row));
             let page = w.row_page(&table, &row).unwrap();
             add_text(&mut w, &page, None, "The budget of the year.");
             (table, page)
@@ -55,9 +42,7 @@ impl Shop {
             grants: vec![read],
             sensitive: Vec::new(),
         };
-        let Created::Role(role) = created(&mut w, Mutation::CreateRole { setup }) else {
-            panic!("a Role")
-        };
+        let role = id_of!(Role, created(&mut w, Mutation::CreateRole { setup }));
         let profile = AgentProfileId::new("scribe");
         let set = Mutation::SetAgentRole {
             agent: profile.clone(),
@@ -103,14 +88,7 @@ impl Shop {
 
     fn more_rows(&mut self) {
         for _ in 0..3 {
-            let row = Mutation::AddRow {
-                block: self.shown.clone(),
-                place: Place::Last,
-                cells: Vec::new(),
-            };
-            let Created::Row(row) = created(&mut self.w, row) else {
-                panic!("a Row")
-            };
+            let row = id_of!(Row, created(&mut self.w, new_row(&self.shown, Vec::new())));
             let page = self.w.row_page(&self.shown, &row).unwrap();
             add_text(&mut self.w, &page, None, "Another budget.");
         }

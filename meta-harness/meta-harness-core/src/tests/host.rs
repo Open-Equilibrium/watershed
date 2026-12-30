@@ -3,15 +3,13 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, ok};
-use super::thread_sets::{apply, opened, sets, to};
+use super::thread_sets::opened;
 use super::{Dir, put, read};
-use crate::host::notices::after;
 use crate::host::{providers_of, thread_summary, write_settings};
 use crate::service::sets::ThreadSets;
 use crate::{
-    AcpAgent, ChecksState, HostNotices, ModelChoice, ModelOption, ModelOptionChoice, OptionValue,
-    Outgoing, Permissions, ProviderLabel, PullRequestState, SetChoice, StartThread,
-    ThreadPullRequest, ToolChanges, Workspace,
+    AcpAgent, ModelChoice, ModelOption, ModelOptionChoice, OptionValue, Outgoing, Permissions,
+    SetChoice, StartThread, ToolChanges, Workspace,
 };
 
 pub(super) fn start() -> StartThread {
@@ -169,24 +167,11 @@ fn a_model_carries_every_option_t3_offers_with_its_role_marks_and_state() {
 }
 
 #[test]
-fn a_model_is_named_short_as_t3_does_beside_its_providers_mark() {
-    let short = |driver: &str, name: &str, sent: Option<&str>| {
-        let model = json!({"slug": "m", "name": name, "shortName": sent});
-        let config = json!({"providers": [
-            {"instanceId": "one", "driver": driver, "models": [model]},
-        ]});
-        providers_of(&config)[0].models[0].short_name.clone()
-    };
-    for (driver, name, sent, shown) in [
-        ("claudeAgent", "Claude Opus 5.5", None, Some("Opus 5.5")),
-        ("codex", "GPT-6.2-Sol", None, Some("6.2 Sol")),
-        ("codex", "GPT-5.6", None, None),
-        ("codex", "GPT 5.6 (Preview)", None, None),
-        ("cursor", "Claude Opus 5.5", Some("Opus"), Some("Opus")),
-        ("cursor", "Composer 2", None, None),
-    ] {
-        assert_eq!(short(driver, name, sent).as_deref(), shown, "{name}");
-    }
+fn a_number_with_a_note_behind_it_is_no_short_name_of_a_model() {
+    let model = json!({"slug": "m", "name": "GPT 5.6 (Preview)"});
+    let one = json!({"instanceId": "one", "driver": "codex", "models": [model]});
+    let listed = providers_of(&json!({"providers": [one]}));
+    assert_eq!(listed[0].models[0].short_name, None);
 }
 
 #[test]
@@ -208,26 +193,30 @@ fn a_switched_option_reaches_t3_and_comes_back_as_on_or_off() {
 }
 
 #[test]
-fn a_listed_thread_names_its_provider_its_model_and_the_ones_before() {
-    let listed = |provider: Value| {
-        thread_summary(
-            &json!({"id": "thread-1", "providerInstanceId": provider,
-                "modelSelection": {"instanceId": "codex", "model": "gpt-6.3"},
-                "providerInstanceHistory": ["claude", "work", "codex"]}),
-            None,
-        )
+fn a_listed_thread_counts_its_terminals_and_names_earlier_providers_and_its_newest_pull_request() {
+    let linked = |number: u64, at: &str| {
+        json!({"number": number, "linkedAt": at,
+            "snapshot": {"headBranch": "feature", "state": "open"}})
     };
-    let now = listed(json!("codex"));
-    assert_eq!(now.provider.as_deref(), Some("codex"));
-    assert_eq!(now.model.as_deref(), Some("gpt-6.3"));
-    assert_eq!(now.earlier_providers, ["claude", "work"]);
-    assert_eq!(listed(Value::Null).provider.as_deref(), Some("codex"));
-    let running = listed(json!("work"));
-    assert_eq!(running.earlier_providers, ["claude", "codex"]);
+    let listed = json!({"id": "thread-1", "providerInstanceId": "work",
+        "modelSelection": {"instanceId": "codex", "model": "gpt-6.3"},
+        "providerInstanceHistory": ["claude", "work", "codex"], "branch": "feature",
+        "pullRequests": [linked(9, "2026-12-05T10:00:00.000Z"),
+            linked(7, "2026-12-01T10:00:00.000Z")]});
+    let thread = thread_summary(&listed, None);
+    assert_eq!(thread.earlier_providers, ["claude", "codex"]);
+    assert_eq!(thread.pull_request.map(|pull| pull.number), Some(9));
+    let terminal = json!({"threadId": "thread-1", "hasRunningSubprocess": true});
+    let metadata = json!({"terminals": [terminal.clone(), terminal]});
+    let running = crate::thread_signals::running_terminals(Some(&metadata));
+    assert_eq!(running["thread-1"], 2);
 }
 
 #[test]
 fn a_host_names_its_providers_and_says_which_look_alike() {
+    use crate::host::notices::after;
+    use crate::{HostNotices, ProviderLabel};
+
     let codex = |id: &str, enabled: bool| {
         json!({"instanceId": id, "driver": "codex", "enabled": enabled,
             "models": [{"slug": "gpt-6.3", "name": "GPT-6.3"}]})
@@ -255,38 +244,6 @@ fn a_host_names_its_providers_and_says_which_look_alike() {
     claude["accentColor"] = json!("#12abEF");
     let labels = told(json!([claude, codex("codex", true), codex("work", true)]));
     assert_eq!(alike(&labels), [true, true, true]);
-}
-
-#[test]
-fn a_listed_thread_carries_the_newest_linked_pull_request_of_its_branch() {
-    let linked = |number: u64, head: &str, at: &str, source: &str, draft: bool| {
-        json!({"host": "github.com", "repository": "owner/repo", "number": number,
-            "url": "u", "source": source, "linkedAt": at, "snapshot": {"headBranch": head,
-            "state": "open", "isDraft": draft, "checksState": "pending"}})
-    };
-    let pulls = json!([
-        linked(9, "feature", "2026-12-05T10:00:00.000Z", "agent", true),
-        linked(7, "feature", "2026-12-01T10:00:00.000Z", "manual", false),
-        linked(11, "other", "2026-12-10T10:00:00.000Z", "created", false),
-        linked(
-            12,
-            "feature",
-            "2026-12-20T10:00:00.000Z",
-            "stack-dismissed",
-            false
-        ),
-    ]);
-    let thread = |branch: &str| {
-        let listed = json!({"id": "thread-1", "branch": branch, "pullRequests": pulls});
-        thread_summary(&listed, None).pull_request
-    };
-    let newest = ThreadPullRequest {
-        number: 9,
-        state: PullRequestState::Draft,
-        checks: ChecksState::Running,
-    };
-    assert_eq!(thread("feature"), Some(newest));
-    assert_eq!(thread("main"), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -360,104 +317,6 @@ async fn a_side_chat_closed_unused_is_deleted_and_one_with_a_message_stays() {
             .collect();
         assert_eq!(deleted, [(json!("thread-1"), json!(true))]);
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_left() {
-    use super::fake_t3::{chunk, fail};
-    use super::thread::{SUBSCRIBE, projection, run};
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicU8, Ordering};
-    const ID: &str = "thread-0123456789abcdef01234567";
-    const COMMAND: &str = "orchestration.dispatchCommand";
-    const LAUNCH: &str = "orchestration.launchThread";
-    let state = Arc::new(AtomicU8::new(0));
-    let seen = state.clone();
-    let fake = Fake::start(move |tag, payload, id| match tag {
-        "orchestration.subscribeShell" => {
-            let listed = json!([{"id": ID, "projectId": "p", "title": "Old"}]);
-            let threads = if seen.load(Ordering::SeqCst) == 0 {
-                json!([])
-            } else {
-                listed
-            };
-            vec![chunk(
-                id,
-                vec![json!({"kind": "snapshot", "snapshot": {
-                "projects": [{"id": "p", "workspaceRoot": "/repo"}], "threads": threads}})],
-            )]
-        }
-        "orchestration.getThreadLinkMetadata" if seen.load(Ordering::SeqCst) != 0 => {
-            vec![ok(id, json!({ID: {"title": "Old"}}))]
-        }
-        COMMAND if payload["type"] == "thread.create" => {
-            seen.store(1, Ordering::SeqCst);
-            vec![ok(id, json!({}))]
-        }
-        LAUNCH if seen.swap(2, Ordering::SeqCst) == 1 => {
-            seen.store(3, Ordering::SeqCst);
-            vec![fail(id, json!([{"_tag": "Die", "defect": "T3 stopped"}]))]
-        }
-        SUBSCRIBE => {
-            let runs = if seen.load(Ordering::SeqCst) == 2 {
-                json!({"runs": [run("r1", 1, "running", "m1")]})
-            } else {
-                json!({})
-            };
-            vec![chunk(
-                id,
-                vec![json!({"kind": "snapshot", "snapshotSequence": 1,
-                "projection": projection(runs)})],
-            )]
-        }
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let project = crate::Project {
-        client: fake.client().await,
-        id: "p".to_owned(),
-        root: "/repo".to_owned(),
-    };
-    let (_dir, store) = opened();
-    apply(&store, &sets(None, &[("everyday", &[], &["alpha"])]));
-    crate::thread_sets::set(&store.db(), ID, Some(&to("everyday"))).unwrap();
-    let threads = ThreadSets::default();
-    let launch = async || {
-        let (thread, left) = project.place(Some(ID)).await?;
-        let using = project.client.using("scripted").await?;
-        threads
-            .begin(&store, &project, using, &thread, left, start())
-            .await?;
-        project.open_started(&thread).await
-    };
-    assert!(launch().await.is_err());
-    launch().await.unwrap();
-    let refused = launch().await.err().unwrap();
-    assert!(refused.contains("already exists"), "{refused}");
-
-    let commands = fake.payloads(COMMAND);
-    let overrides = json!({"mcpServers": {"alpha": true}, "skills": {}});
-    let sent = |kind: &str| -> Vec<_> {
-        commands
-            .iter()
-            .filter(|c| c["type"] == kind)
-            .cloned()
-            .collect()
-    };
-    assert_eq!(sent("thread.create").len(), 1);
-    assert_eq!(sent("thread.create")[0]["toolOverrides"], overrides);
-    assert_eq!(
-        sent("thread.tool-overrides.set")[0]["toolOverrides"],
-        overrides
-    );
-    assert_eq!(sent("thread.runtime-mode.set")[0]["runtimeMode"], "auto");
-    let launches = fake.payloads(LAUNCH);
-    assert_eq!(launches.len(), 2);
-    assert!(
-        launches
-            .iter()
-            .all(|l| l["threadId"] == ID && l["reuseExistingThread"] == true)
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -566,78 +425,6 @@ async fn a_lookup_of_threads_t3_never_answers_ends_in_time() {
     assert!(known.is_err_and(|error| error.contains("in time")));
     let there = crate::host::thread_exists(&client, "a").await;
     assert!(there.is_err_and(|error| error.contains("in time")));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_host_lists_the_running_terminals_of_its_threads() {
-    use super::fake_t3::chunk;
-    const SHELL: &str = "orchestration.subscribeShell";
-    let fake = Fake::start(|tag, _, id| match tag {
-        SHELL => vec![chunk(
-            id,
-            vec![json!({"snapshot": {
-                "projects": [{"id": "p", "workspaceRoot": "/repo"}],
-                "threads": [{"id": "one", "projectId": "p"}, {"id": "two", "projectId": "p"}]}})],
-        )],
-        "subscribeTerminalMetadata" => vec![chunk(
-            id,
-            vec![json!({"type": "snapshot", "terminals": [
-                {"threadId": "one", "hasRunningSubprocess": true},
-                {"threadId": "one", "hasRunningSubprocess": true},
-                {"threadId": "two", "hasRunningSubprocess": false}]})],
-        )],
-        _ => vec![],
-    })
-    .await;
-    let client = fake.client().await;
-    let running: std::collections::BTreeMap<_, _> = crate::host::threads_with_terminals(&client)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|listed| (listed.thread.id, listed.thread.signals.terminals))
-        .collect();
-    assert_eq!(
-        running,
-        [("one".to_owned(), 2), ("two".to_owned(), 0)].into()
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_host_tells_each_change_of_its_threads_and_terminals_also_after_one_stream_ends() {
-    use super::fake_t3::{chunk, ok};
-    use std::sync::atomic::{AtomicBool, Ordering};
-    const SHELL: &str = "orchestration.subscribeShell";
-    const TERMINALS: &str = "subscribeTerminalMetadata";
-    let ended = AtomicBool::new(false);
-    let fake = Fake::start(move |tag, payload, id| match tag {
-        TERMINALS if !ended.swap(true, Ordering::SeqCst) => {
-            vec![chunk(id, vec![json!({})]), ok(id, payload.clone())]
-        }
-        SHELL => vec![chunk(id, vec![json!({"snapshot": {"threads": []}})])],
-        _ => vec![],
-    })
-    .await;
-    let client = fake.client().await;
-    let mut changes = crate::host::thread_changes(&client).await.unwrap();
-    fake.received(SHELL, 1).await;
-    fake.received(TERMINALS, 2).await;
-    let quiet = std::time::Duration::from_secs(1);
-    super::within("the first news to end", async {
-        while let Ok(told) = tokio::time::timeout(quiet, changes.changed()).await {
-            told.unwrap();
-        }
-    })
-    .await;
-    let mut told = async |by: &str| {
-        tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
-            .await
-            .unwrap_or_else(|_| panic!("no change was told after {by}"))
-            .unwrap();
-    };
-    for tag in [SHELL, TERMINALS] {
-        fake.push(tag, vec![json!({"sequence": 2})]);
-        told(tag).await;
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

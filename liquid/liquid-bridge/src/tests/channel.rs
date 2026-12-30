@@ -6,9 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use liquid_channel::{
     Failure, HITS_PER_ROUND, MAX_CLIENTS, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, Response,
 };
-use liquid_core::{
-    Actor, Created, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Origin, Request, Template,
-};
+use liquid_core::{AreaId, LIQUID_AI, MarkdownFile, Mutation, OTHER_AGENTS, Template};
 use serde_json::{Value, json};
 
 use super::app::held_app;
@@ -20,7 +18,6 @@ use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeAgentGrant, BridgeGrantState, BridgeResourceKind};
 use crate::channel::{answer, link_liq, runs_on, stop_signal};
-use crate::state::state_of;
 use crate::threads;
 
 const DESK: &str = "desk";
@@ -155,6 +152,21 @@ fn a_workspace_stays_open_with_the_channel_off_and_keeps_the_reason() {
     let expected = "Liquid could not link liq: ";
     assert!(notice.starts_with(expected), "{notice}");
     assert!(link(folder.clone()).is_none());
+
+    let mut served = served;
+    std::fs::remove_file(&served.path).unwrap();
+    let inner = Arc::clone(&served.workspace.inner);
+    end_tidying(&inner);
+    let working = {
+        let mut inner = crate::state::locked(&inner);
+        inner.typing = None;
+        std::mem::take(&mut inner.threads)
+    };
+    for thread in working {
+        thread.join().unwrap();
+    }
+    served.workspace.channel = None;
+    assert_eq!(Arc::weak_count(&inner), 0);
 }
 
 #[test]
@@ -243,32 +255,14 @@ fn a_search_of_more_hits_than_one_round_answers_with_the_page_asked_for() {
         path: format!("Notes/{at}.md"),
         text: "The budget.".into(),
     });
-    {
-        let mut inner = state_of(&served.workspace.inner).unwrap();
-        let workspace = &mut inner.workspace;
-        let actor = Actor::Person(workspace.owner().clone());
-        let mut made = |mutation| {
-            let request = Request {
-                actor: actor.clone(),
-                origin: Origin::Ui,
-                mutation,
-            };
-            workspace.apply(request).unwrap().created
-        };
-        let area = Mutation::CreateArea {
-            id: None,
-            name: "Notes".into(),
-        };
-        let Some(Created::Area(area)) = made(area) else {
-            panic!("an Area")
-        };
-        made(Mutation::ImportMarkdown {
-            area,
-            parent: None,
-            files: files.collect(),
-            images: Vec::new(),
-        });
-    }
+    let area = served.workspace.make(mutation!(CreateArea, text = "Notes"));
+    let import = Mutation::ImportMarkdown {
+        area: AreaId::parse(&area.area.unwrap()).unwrap(),
+        parent: None,
+        files: files.collect(),
+        images: Vec::new(),
+    };
+    served.workspace.done(import).unwrap();
     let expires = Some(threads::now_ms() + 3_600_000);
     served.allow("finds", OTHER_AGENTS, expires);
     let ask = |start: usize| {
@@ -428,22 +422,4 @@ fn a_channel_whose_wait_keeps_failing_still_ends_once_it_is_closed() {
     assert!(runs_on(&stopped, failing));
     drop(stop);
     assert!(!runs_on(&stopped, failing));
-}
-
-#[test]
-fn closing_the_channel_ends_its_accept_thread_even_when_the_socket_path_is_gone() {
-    let mut served = Served::new("teardown");
-    std::fs::remove_file(&served.path).unwrap();
-    let inner = Arc::clone(&served.workspace.inner);
-    end_tidying(&inner);
-    let working = {
-        let mut inner = crate::state::locked(&inner);
-        inner.typing = None;
-        std::mem::take(&mut inner.threads)
-    };
-    for thread in working {
-        thread.join().unwrap();
-    }
-    served.workspace.channel = None;
-    assert_eq!(Arc::weak_count(&inner), 0);
 }

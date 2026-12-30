@@ -22,8 +22,7 @@ impl Stopped {
         std::fs::write(home.join("resumes-sessions"), "").unwrap();
         let (service, host) = start_service(&home).await;
         let project = host.project(&repo).await.unwrap();
-        let first = start("say-wait", Workspace::Checkout, Permissions::FullAccess);
-        let thread = project.start(first).await.unwrap();
+        let thread = started_with_full_access(&project, "say-wait", Workspace::Checkout).await;
         wait(&thread, |s| {
             s.transcript.iter().any(|item| item.text == "Waiting.")
         })

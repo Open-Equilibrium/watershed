@@ -1,12 +1,13 @@
 use serde_json::Value;
 
+use super::changes::{create_table, link_change, new_field, several_change};
 use super::damaged::scribe;
-use super::{apply, created, new_page};
+use super::{apply, created, new_page, started};
 use crate::proposal::Staged;
 use crate::{
-    Actor, AgentProfileId, AutomationSetup, BlockId, Cell, Created, Error, FieldChange, FieldId,
-    FieldKind, MemoryStore, Mutation, NumberFormat, Origin, Permission, PersonId, Place, Proposal,
-    Request, RowChange, RowId, Step, TableChange, Trigger, Workspace,
+    Actor, AgentProfileId, AutomationSetup, BlockId, Cell, Error, FieldChange, FieldId, FieldKind,
+    MemoryStore, Mutation, NumberFormat, Origin, Permission, PersonId, Place, Proposal, Request,
+    RowChange, RowId, Step, TableChange, Trigger, Workspace,
 };
 
 struct Crew {
@@ -19,35 +20,15 @@ struct Crew {
 
 impl Crew {
     fn new(names: &[&str]) -> Self {
-        let mut workspace =
-            Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-        let (area, _) = new_page(&mut workspace);
-        let table = Mutation::CreateTable {
-            id: None,
-            area,
-            name: "People".into(),
-        };
-        let Created::Table(table) = created(&mut workspace, table) else {
-            panic!("a Table")
-        };
+        let (mut workspace, area, _) = started::<MemoryStore>();
+        let create = create_table(&area, "People");
+        let table = id_of!(Table, created(&mut workspace, create));
         let title = workspace.database(&table).unwrap().unwrap().fields[0]
             .id
             .clone();
-        let friends = Mutation::AddField {
-            block: table.clone(),
-            place: Place::Last,
-            name: "Friends".into(),
-            kind: FieldKind::Link,
-        };
-        let Created::Field(friends) = created(&mut workspace, friends) else {
-            panic!("a field")
-        };
-        let link = Mutation::SetFieldLink {
-            block: table.clone(),
-            field: friends.clone(),
-            table: Some(table.clone()),
-        };
-        apply(&mut workspace, link).unwrap();
+        let friends = new_field(&table, "Friends", FieldKind::Link);
+        let friends = id_of!(Field, created(&mut workspace, friends));
+        apply(&mut workspace, link_change(&table, &friends, &table)).unwrap();
         let mut crew = Self {
             workspace,
             table,
@@ -57,9 +38,7 @@ impl Crew {
         };
         for name in names {
             let added = crew.added(name);
-            let Created::Row(row) = created(&mut crew.workspace, added) else {
-                panic!("a row")
-            };
+            let row = id_of!(Row, created(&mut crew.workspace, added));
             crew.rows.push(row);
         }
         crew
@@ -115,12 +94,7 @@ fn a_later_step_tells_what_it_loses_of_the_steps_before_it() {
         mutation: crew.added("Ida"),
         made: Some(made.clone()),
     };
-    let one = Staged::of(Mutation::SetFieldSeveral {
-        block: crew.table.clone(),
-        field: crew.friends.clone(),
-        several: false,
-        rest: None,
-    });
+    let one = Staged::of(several_change(&crew.table, &crew.friends, false));
     let both = crew.befriended(0, &[&crew.rows[1], &made]);
     let steps = vec![added, both, one];
     let proposal = crew.proposed(steps);
@@ -251,9 +225,7 @@ fn no_request_can_say_that_a_value_it_changes_was_only_read_again() {
             origin: Origin::Cli,
             mutation: asked(FieldKind::Text, Cell::Text("7".into())),
         });
-        let Some(Created::Proposal(id)) = proposed.unwrap().created else {
-            panic!("a Proposal")
-        };
+        let id = id_of!(Proposal, proposed.unwrap().created.unwrap());
         let waiting = w.proposals().unwrap().remove(0);
         let loss = w.proposed_loss(&waiting).unwrap().unwrap();
         w.approve_told(&person, &Permission::Owner, &id, Some(&loss.mark))

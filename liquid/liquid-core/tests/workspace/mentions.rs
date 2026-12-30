@@ -261,11 +261,7 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
         };
         let origin = Origin::Ui;
         let mutation = add;
-        let _ = asked.w.apply(Request {
-            actor,
-            origin,
-            mutation,
-        });
+        let _ = asked.w.apply(request_by(&actor, origin, mutation));
     }
     assert!(
         asked.w.starts().unwrap().is_empty(),

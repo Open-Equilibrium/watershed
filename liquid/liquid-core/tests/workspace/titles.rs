@@ -1,6 +1,5 @@
 use liquid_core::{
-    Cell, Created, Error, FieldKind, FieldTotal, GroupUnit, Layout, Mutation, Place, TabSetup,
-    Total,
+    Cell, Error, FieldKind, FieldTotal, GroupUnit, Layout, Mutation, Place, TabSetup, Total,
 };
 
 use super::entries;
@@ -86,14 +85,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
     );
     step(
         &mut workspace,
-        Mutation::MoveRow {
-            block: table.clone(),
-            row: second.clone(),
-            place: Place::First,
-            group: None,
-            from: None,
-            sub: None,
-        },
+        place_row(&table, &second, Place::First),
         "Moved a row of “Spend”",
     );
     let rows = workspace.rows(&table, &all()).unwrap().rows;
@@ -104,7 +96,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
     let first_tab = workspace.views(&page, 0, usize::MAX).unwrap()[0].tabs[0]
         .id
         .clone();
-    let Some(Created::Tab(tab)) = step(
+    let tab = step(
         &mut workspace,
         Mutation::AddTab {
             page: page.clone(),
@@ -113,9 +105,8 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
             setup: Box::new(TabSetup::of(Layout::Table)),
         },
         "Changed a Block on “Budget”",
-    ) else {
-        panic!("a tab")
-    };
+    );
+    let tab = id_of!(Tab, tab.unwrap());
     let tab_changes = [
         Mutation::SetTab {
             page: page.clone(),
@@ -225,24 +216,15 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
         },
         "Moved Blocks on “Budget”",
     );
-    let Some(Created::Page(copy)) = step(
+    let copy = step(
         &mut workspace,
-        Mutation::DuplicatePage {
-            page: page.clone(),
-            template: false,
-            id: None,
-        },
+        duplicate_page(&page, false),
         "Duplicated “Budget”",
-    ) else {
-        panic!("a Page")
-    };
+    );
+    let copy = id_of!(Page, copy.unwrap());
     step(
         &mut workspace,
-        Mutation::DuplicatePage {
-            page: page.clone(),
-            template: true,
-            id: None,
-        },
+        duplicate_page(&page, true),
         "Saved as template “Budget”",
     );
     step(
@@ -256,12 +238,7 @@ fn each_change_is_recorded_under_a_title_naming_what_it_changed() {
     );
     step(
         &mut workspace,
-        Mutation::CopyBlock {
-            page: copy,
-            after: None,
-            source: page.clone(),
-            view: notes.clone(),
-        },
+        copy_block(&copy, &page, &notes),
         "Copied a Block into “Budget copy”",
     );
     step(

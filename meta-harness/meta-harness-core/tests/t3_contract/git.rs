@@ -83,18 +83,17 @@ async fn large_diff(git: &remote::Git, repo: &Path) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_project_commits_pushes_clones_and_compares_its_branches() {
-    let (dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
+    let (dir, ref repo, _home, _service, ref host) = served_repo().await;
     let origin = dir.path().join("origin.git");
     let origin_url = origin.to_string_lossy().into_owned();
     git(
         dir.path(),
         &["init", "-q", "--bare", "-b", "main", "origin.git"],
     );
-    git(&repo, &["remote", "add", "origin", &origin_url]);
-    git(&repo, &["push", "-q", "-u", "origin", "main"]);
-    git(&repo, &["remote", "set-head", "origin", "main"]);
-    let checkout = host.project(&repo).await.unwrap().git();
+    git(repo, &["remote", "add", "origin", &origin_url]);
+    git(repo, &["push", "-q", "-u", "origin", "main"]);
+    git(repo, &["remote", "set-head", "origin", "main"]);
+    let checkout = host.project(repo).await.unwrap().git();
 
     std::fs::write(repo.join("README.md"), "contract\nchanged\n").unwrap();
     let status = checkout.status().await.unwrap();
@@ -154,7 +153,7 @@ async fn a_project_commits_pushes_clones_and_compares_its_branches() {
 
     checkout.create_branch("compare").await.unwrap();
     std::fs::write(repo.join("README.md"), "contract\nbranch\n").unwrap();
-    git(&repo, &["commit", "-qam", "Change the readme"]);
+    git(repo, &["commit", "-qam", "Change the readme"]);
     std::fs::write(repo.join("README.md"), "contract\nbranch\nmore\n").unwrap();
     let status = checkout.status().await.unwrap();
     let branch = status
@@ -180,7 +179,7 @@ async fn a_project_commits_pushes_clones_and_compares_its_branches() {
         commit.contains("+branch") && !commit.contains("+more"),
         "{commit}"
     );
-    large_diff(&checkout, &repo).await;
+    large_diff(&checkout, repo).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -203,25 +202,16 @@ async fn initial_branch(host: &remote::Host, folder: &Path, through_t3: bool) {
     };
     std::fs::create_dir(folder).unwrap();
     let project = host.project(folder).await.unwrap();
-    let thread = project
-        .start(start("first", Workspace::Checkout, Permissions::FullAccess))
-        .await
-        .unwrap();
+    let thread = started_with_full_access(&project, "first", Workspace::Checkout).await;
     wait(&thread, ended(1)).await;
     if through_t3 {
         project.git().init().await.unwrap();
     } else {
         git(folder, &["init", "-q", "-b", "main"]);
     }
-    thread
-        .send_with("second", false, Default::default())
-        .await
-        .unwrap();
+    tell(&thread, "second").await;
     wait(&thread, ended(2)).await;
-    let later = project
-        .start(start("third", Workspace::Checkout, Permissions::FullAccess))
-        .await
-        .unwrap();
+    let later = started_with_full_access(&project, "third", Workspace::Checkout).await;
     wait(&later, ended(1)).await;
     let threads = project.threads().await.unwrap();
     let branch = |id: &str| threads.iter().find(|t| t.id == id).unwrap().branch.clone();

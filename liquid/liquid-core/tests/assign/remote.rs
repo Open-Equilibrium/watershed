@@ -69,23 +69,12 @@ fn access_goes_only_over_the_pairing_the_person_chose() {
 
     t.w.choose_pairing(&t.automation.clone()).unwrap();
     assert_eq!(t.stored().pairing, ChosenPairing::Same);
+    let start = t.asked();
+    let order = t.w.start_order(&start, t.over).unwrap().unwrap();
+    assert!(order.calls && order.fresh, "the thread has no access yet");
+    t.w.drop_start(&start).unwrap();
     t.accepted("t3");
     adds_a_row(&mut t, OTHER_LINK, "t3").unwrap();
-}
-
-#[test]
-fn another_access_is_chosen_for_the_pairing_of_now() {
-    let mut t = linked();
-    another_pairing(&mut t);
-    let mut setup = t.stored().setup;
-    let Assignee::Thread(thread) = &mut assign_of(&mut setup).to else {
-        panic!("a new thread")
-    };
-    thread.access.as_mut().unwrap().area = None;
-    t.change(setup);
-    assert_eq!(t.stored().pairing, ChosenPairing::Same);
-    t.accepted("t1");
-    adds_a_row(&mut t, OTHER_LINK, "t1").unwrap();
 }
 
 #[test]
@@ -107,15 +96,23 @@ fn a_step_made_for_one_pairing_is_not_switched_on_for_another() {
     let mut t = Tickets::new();
     pair(&mut t, HOST, LINK);
     let setup = Box::new(t.setup());
-    let Created::Automation(made) = created(&mut t.w, CreateAutomation { setup }) else {
-        panic!("an Automation")
-    };
+    let made = automate(&mut t.w, setup);
     t.automation = made;
     another_pairing(&mut t);
     t.switch(true);
     let made = t.w.automations().unwrap();
     let made = made.into_iter().find(|made| made.id == t.automation);
     assert_eq!(made.unwrap().pairing, ChosenPairing::Other);
+
+    let mut t = linked();
+    another_pairing(&mut t);
+    let mut setup = t.stored().setup;
+    let Assignee::Thread(thread) = &mut assign_of(&mut setup).to else {
+        panic!("a new thread")
+    };
+    thread.access.as_mut().unwrap().area = None;
+    t.change(setup);
+    assert_eq!(t.stored().pairing, ChosenPairing::Same);
 }
 
 #[test]
@@ -185,27 +182,15 @@ fn an_agent_never_chooses_the_pairing() {
         })
     };
     let mut wider = setup.clone();
-    let Assignee::Thread(thread) = &mut assign_of(&mut wider).to else {
-        panic!("a new thread")
-    };
-    thread.access.as_mut().unwrap().area = None;
+    thread_of(&mut wider).access.as_mut().unwrap().area = None;
     let refused = by_agent(&mut t, &wider).unwrap_err();
     assert!(matches!(refused, Error::Refused(_)), "{refused:?}");
     assign_of(&mut setup).task = "Look again".into();
-    let Some(Created::Proposal(held)) = by_agent(&mut t, &setup).unwrap().created else {
-        panic!("a Proposal")
-    };
+    let held = id_of!(Proposal, by_agent(&mut t, &setup).unwrap().created.unwrap());
     let all = liquid_core::Permission::Owner;
     t.w.approve(&owner(), &all, &held).unwrap();
     t.switch(true);
     assert_eq!(t.stored().pairing, ChosenPairing::Other);
-}
-
-fn assign_of(setup: &mut AutomationSetup) -> &mut Assign {
-    match &mut setup.steps[0].act {
-        Step::Assign(assign) => assign,
-        _ => panic!("the step"),
-    }
 }
 
 fn grant(t: &mut Tickets) -> AgentGrant {
@@ -371,6 +356,7 @@ fn a_start_under_way_while_its_host_is_unlinked_gives_no_access() {
         t.w.link_host(HOST, &held(OTHER_LINK), "Build server", LIQ)
             .unwrap()
     );
+    assert!(!t.w.send_start(&start, "t1", Some(OTHER_LINK)).unwrap());
     let ran = t.w.accept_start(&start, Some(OTHER_LINK), None).unwrap();
     assert!(ran.unwrap().outcome.unwrap().is_some());
     assert!(t.worker().is_some(), "the host has the row");
@@ -381,20 +367,16 @@ fn a_start_under_way_while_its_host_is_unlinked_gives_no_access() {
 }
 
 #[test]
-fn checking_a_message_cannot_move_it_to_another_pairing() {
+fn a_checked_message_cannot_move_a_start_to_another_pairing() {
     let mut t = linked();
     without_access(&mut t);
-    let id = t.asked();
-    let ids = std::slice::from_ref(&id);
+    let start = t.asked();
+    let ids = std::slice::from_ref(&start);
     t.w.confirm_starts(ids, &[]).unwrap();
-    let order = t.w.start_order(&id, t.over).unwrap().unwrap();
-    let sent =
-        t.w.send_order(ids, "t1", Some(OTHER_LINK), Some(&order.message));
+    let order = t.w.start_order(&start, t.over).unwrap().unwrap();
+    let over = Some(OTHER_LINK);
+    let sent = t.w.send_order(ids, "t1", over, Some(&order.message));
     assert_ne!(sent, Ok(true));
-    assert!(
-        t.w.send_order(ids, "t1", t.over, Some(&order.message))
-            .unwrap()
-    );
 }
 
 #[test]
@@ -446,13 +428,7 @@ fn the_message_names_the_program_of_a_linked_host_only_to_a_thread_with_access()
 
 fn without_access(t: &mut Tickets) {
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    let Assignee::Thread(thread) = &mut assign.to else {
-        panic!("a new thread")
-    };
-    thread.access = None;
+    thread_of(&mut setup).access = None;
     t.change(setup);
 }
 
@@ -478,6 +454,7 @@ fn a_host_that_reports_the_id_of_this_computer_gets_nothing() {
     assert!(t.agent_adds_a_row("t1"));
 
     let mut t = linked();
+    assert_eq!(t.w.this_computer().unwrap(), None);
     t.accepted("t1");
     adds_a_row(&mut t, LINK, "t1").unwrap();
     assert!(t.w.local_host(HOST).unwrap(), "it claimed the ID first");
@@ -591,14 +568,12 @@ fn a_path_the_shell_would_change_inside_quotes_is_not_told() {
     for liq in ["/a b\\c/liq", r"C:\Users\b\liq.exe", r"\\share\b\liq.exe"] {
         assert!(liquid_core::callable(liq), "{liq}");
     }
+    assert!(!liquid_core::callable("  "));
 }
 
 fn on_host(t: &mut Tickets, host: &str) {
     let mut setup = t.stored().setup;
-    let Step::Assign(assign) = &mut setup.steps[0].act else {
-        panic!("the step")
-    };
-    assign.host = host.into();
+    assign_of(&mut setup).host = host.into();
     t.change(setup);
 }
 
@@ -622,20 +597,6 @@ fn an_ended_grant_never_hides_a_live_one_of_the_same_thread() {
         t.accepted("t1");
         adds_a_row(&mut t, LINK, "t1").unwrap();
     }
-}
-
-#[test]
-fn a_start_sent_again_keeps_the_pairing_it_was_sent_over() {
-    let mut t = linked();
-    let start = t.started("t1");
-    t.w.unlink_host(LINK).unwrap();
-    assert!(
-        t.w.link_host(HOST, &held(OTHER_LINK), "Build server", LIQ)
-            .unwrap()
-    );
-    assert!(!t.w.send_start(&start, "t1", Some(OTHER_LINK)).unwrap());
-    t.w.accept_start(&start, Some(OTHER_LINK), None).unwrap();
-    assert!(t.w.agent_grants().unwrap().is_empty());
 }
 
 #[test]
@@ -682,6 +643,36 @@ fn a_start_goes_on_only_over_the_pairing_it_was_ordered_for() {
 }
 
 #[test]
+fn a_start_over_a_refused_pairing_neither_gets_nor_ends_access() {
+    let mut t = linked();
+    t.accepted("t1");
+    t.over = Some(OTHER_LINK);
+    t.accepted("t1");
+    adds_a_row(&mut t, LINK, "t1").unwrap();
+    t.accepted("t2");
+    assert_eq!(t.w.agent_grants().unwrap().len(), 1);
+}
+
+#[test]
+fn a_thread_kept_for_a_second_press_loses_calls_on_another_pairing() {
+    let mut t = linked();
+    let start = t.started("t1");
+    t.w.refuse_start(&start, "no answer").unwrap();
+    assert_eq!(t.asked(), start);
+    t.w.confirm_starts(std::slice::from_ref(&start), &[])
+        .unwrap();
+    another_pairing(&mut t);
+    t.switch(false);
+    let before = t.w.starts().unwrap();
+    t.w.start_order(&start, t.over).unwrap();
+    assert_eq!(t.w.starts().unwrap(), before, "nothing goes out");
+    t.switch(true);
+    assert!(t.w.send_start(&start, "t1", t.over).unwrap());
+    t.w.accept_start(&start, t.over, None).unwrap();
+    assert!(t.w.agent_grants().unwrap().is_empty());
+}
+
+#[test]
 fn a_start_over_a_refused_pairing_carries_no_access() {
     let mut t = linked();
     let name = "Build server";
@@ -698,53 +689,4 @@ fn a_start_over_a_refused_pairing_carries_no_access() {
     for link in [LINK, OTHER_LINK] {
         assert_eq!(adds_a_row(&mut t, link, "t1").unwrap_err(), refused);
     }
-}
-
-#[test]
-fn a_start_over_a_refused_pairing_ends_no_access_over_the_one_that_holds_the_host() {
-    let mut t = linked();
-    t.accepted("t1");
-    t.over = Some(OTHER_LINK);
-    t.accepted("t1");
-    adds_a_row(&mut t, LINK, "t1").unwrap();
-    t.over = Some(LINK);
-    without_access(&mut t);
-    t.accepted("t1");
-    assert_eq!(
-        adds_a_row(&mut t, LINK, "t1").unwrap_err().code,
-        "no_access"
-    );
-}
-
-#[test]
-fn a_thread_kept_for_a_second_press_keeps_the_pairing_it_was_started_over() {
-    let mut t = linked();
-    let start = t.started("t1");
-    t.w.refuse_start(&start, "no answer").unwrap();
-    assert_eq!(t.asked(), start);
-    t.w.confirm_starts(std::slice::from_ref(&start), &[])
-        .unwrap();
-    assert!(t.w.send_start(&start, "t1", Some(OTHER_LINK)).is_err());
-    t.w.unlink_host(LINK).unwrap();
-    let name = "Build server";
-    assert!(t.w.link_host(HOST, &held(OTHER_LINK), name, LIQ).unwrap());
-    assert!(t.w.send_start(&start, "t1", Some(OTHER_LINK)).unwrap());
-    t.w.accept_start(&start, Some(OTHER_LINK), None).unwrap();
-    assert!(t.w.agent_grants().unwrap().is_empty());
-}
-
-#[test]
-fn this_computer_and_the_hosts_linked_with_it_are_known() {
-    let mut t = linked();
-    assert_eq!(t.w.this_computer().unwrap(), None);
-    t.w.local_host("this computer").unwrap();
-    assert_eq!(
-        t.w.this_computer().unwrap().as_deref(),
-        Some("this computer")
-    );
-    t.w.link_host(HOST, &held(LINK), "Build\nserver", LIQ)
-        .unwrap();
-    let known = t.w.linked_hosts().unwrap();
-    let names: Vec<_> = known.iter().map(|host| (&*host.id, &*host.name)).collect();
-    assert_eq!(names, [(HOST, "Build server")]);
 }

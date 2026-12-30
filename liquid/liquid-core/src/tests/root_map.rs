@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, ObjType, ROOT, ReadDoc};
 
-use super::{Chance, apply, linked_table, new_page, new_table};
+use super::{Chance, apply, linked_table, new_table, started};
 use crate::{
     Action, ActionId, Actor, BlockId, Document, Error, Joined, MemoryStore, Mutation, Operation,
     Origin, PageId, Permission, PersonId, RoleSetup, SourceId, Store, Workspace, copies::Copies,
@@ -15,8 +15,7 @@ fn device() -> ActorId {
 }
 
 fn everything() -> Vec<(Document, Vec<u8>)> {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (area, page) = new_page(&mut workspace);
+    let (mut workspace, area, page) = started::<MemoryStore>();
     let table = BlockId::new().unwrap();
     let create = Mutation::CreateTable {
         id: Some(table.clone()),
@@ -282,8 +281,7 @@ fn a_map_an_entry_gets_later_is_refused() {
 
 #[test]
 fn undoing_a_deleted_link_puts_it_back_on_the_list() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (area, _) = new_page(&mut workspace);
+    let (mut workspace, area, _) = started::<MemoryStore>();
     let places = new_table(&mut workspace, &area, "Places");
     let (trips, field) = linked_table(&mut workspace, &area, "Trips", &places);
     let table = Document::Table(trips.clone());

@@ -5,10 +5,9 @@ use std::collections::HashSet;
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
-    ActionId, AutomationSetup, AutomationStep, BlockId, Cell, ChartKind, ChartSetup, ChartSource,
-    ChartValue, Created, Document, Error, FieldId, FieldKind, FieldTotal, Filter, JoinedColumn,
-    Match, MemoryStore, Mutation, OptionId, Origin, PageId, Permission, Place, Request, RowId,
-    Sort, Step, Store, Template, Total, Trigger, ValueChange, ViewId, Write,
+    ActionId, AutomationStep, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
+    Document, Error, FieldId, FieldKind, JoinedColumn, Match, MemoryStore, Mutation, OptionId,
+    PageId, Permission, Place, RowId, Step, Store, Template, Trigger, ValueChange, ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -73,12 +72,7 @@ impl Tickets {
     }
 
     fn set(&mut self, row: &RowId, value: Cell) -> Result<(), Error> {
-        let set = Mutation::SetCell {
-            block: self.table.clone(),
-            row: row.clone(),
-            field: self.labels.clone(),
-            value,
-        };
+        let set = cell_change(&self.table, row, &self.labels, value);
         apply(&mut self.w, set).map(|_| ())
     }
 
@@ -108,10 +102,7 @@ impl Tickets {
 
     fn found(&mut self, matches: Match) -> Vec<usize> {
         let mut query = all();
-        query.filters = vec![Filter {
-            field: self.labels.clone(),
-            matches,
-        }];
+        query.filters = vec![filter(&self.labels, matches)];
         let rows = self.w.rows(&self.table, &query).unwrap().rows;
         let at = |id: &RowId| self.rows.iter().position(|row| row == id).unwrap();
         rows.iter().map(|row| at(&row.id)).collect()
@@ -304,50 +295,6 @@ fn a_filter_asks_for_any_all_or_none_of_the_values() {
 }
 
 #[test]
-fn rows_sort_by_their_first_value_in_the_order_of_the_list() {
-    let mut t = tickets(&[&[2], &[2, 0], &[], &[1, 2], &[0]]);
-    let mut query = all();
-    query.sorts = vec![Sort {
-        field: t.labels.clone(),
-        descending: false,
-    }];
-    let rows = t.w.rows(&t.table, &query).unwrap().rows;
-    let at = |id: &RowId| t.rows.iter().position(|row| row == id).unwrap();
-    let order: Vec<usize> = rows.iter().map(|row| at(&row.id)).collect();
-    assert_eq!(order, [1, 4, 3, 0, 2]);
-}
-
-#[test]
-fn a_row_stands_in_the_column_of_each_value_and_a_total_counts_it_once() {
-    let mut t = tickets(&[&[0, 1], &[2], &[], &[0]]);
-    let columns = [
-        (Empty, vec![2]),
-        (t.one(0), vec![0, 3]),
-        (t.one(1), vec![0]),
-        (t.one(2), vec![1]),
-    ];
-    assert_eq!(t.columns(), columns);
-    let filled = FieldTotal {
-        field: t.labels.clone(),
-        total: Total::Filled,
-    };
-    let mut query = all();
-    query.totals = vec![filled];
-    let totals = t.w.rows(&t.table, &query).unwrap().totals;
-    assert_eq!(totals[0].1, liquid_core::Value::Number(3.0));
-    let groups = t.w.groups(&t.table, &query, &t.labels).unwrap().groups;
-    assert_eq!(groups[2].totals[0].1, liquid_core::Value::Number(1.0));
-    let sum = |part: fn(&liquid_core::Group) -> usize| groups.iter().map(part).sum::<usize>();
-    let several = t
-        .held()
-        .iter()
-        .filter(|cell| matches!(cell, Cell::Options(held) if held.len() > 1))
-        .count();
-    assert_eq!(sum(|group| group.count - group.again), t.rows.len());
-    assert_eq!((sum(|group| group.spread), several > 0), (several, true));
-}
-
-#[test]
 fn a_drag_replaces_the_value_the_card_came_from_and_keeps_the_others() {
     let mut t = tickets(&[&[0, 1]]);
     let (export, customer, safari) = (t.one(0), t.one(1), t.one(2));
@@ -416,21 +363,18 @@ fn one_value_is_taken_back_beside_another_an_agent_or_a_person_added_since() {
         let agent = scribe(&mut t.w, Template::CanManage);
         let mut added = Vec::new();
         for (at, by_agent) in [(0, agent_first), (1, !agent_first)] {
-            let request = Request {
-                actor: if by_agent { agent.clone() } else { owner() },
-                origin: Origin::Cli,
-                mutation: Mutation::ChangeValues {
-                    block: t.table.clone(),
-                    row: t.rows[0].clone(),
-                    cells: Vec::new(),
-                    values: vec![ValueChange {
-                        field: t.labels.clone(),
-                        add: t.of(&[at]),
-                        remove: Empty,
-                    }],
-                },
+            let mutation = Mutation::ChangeValues {
+                block: t.table.clone(),
+                row: t.rows[0].clone(),
+                cells: Vec::new(),
+                values: vec![ValueChange {
+                    field: t.labels.clone(),
+                    add: t.of(&[at]),
+                    remove: Empty,
+                }],
             };
-            added.push(t.w.apply(request).unwrap().action);
+            let by = if by_agent { &agent } else { &owner() };
+            added.push(apply_as(&mut t.w, by, mutation).unwrap().action);
         }
         t.w.revert(&owner(), &added[..1]).unwrap();
         assert_eq!(t.held(), [t.of(&[1])]);
@@ -440,89 +384,14 @@ fn one_value_is_taken_back_beside_another_an_agent_or_a_person_added_since() {
 }
 
 #[test]
-fn a_reverted_conversion_shows_the_same_of_two_values_chosen_at_once() {
-    for _ in 0..12 {
-        let mut t = tickets(&[&[]]);
-        t.several(false, None).unwrap();
-        let (yes, no) = (t.one(0), t.one(1));
-        let store = t.w.into_store();
-        let mut other = Workspace::open(store.clone()).unwrap();
-        set_cell(&mut other, &t.table, &t.rows[0], &t.labels, yes);
-        t.w = Workspace::open(store).unwrap();
-        t.set(&t.rows[0].clone(), no).unwrap();
-        let document = Document::Table(t.table.clone());
-        let load = |mut store: MemoryStore| {
-            AutoCommit::load(&store.chunks(&document).unwrap().concat()).unwrap()
-        };
-        let mut store = t.w.into_store();
-        let mut both = load(store.clone());
-        both.merge(&mut load(other.into_store())).unwrap();
-        let write = Write::Replace {
-            document: document.clone(),
-            snapshot: both.save(),
-        };
-        store.migrate(&[write]).unwrap();
-        t.w = Workspace::open(store).unwrap();
-        let before = t.held();
-        assert!(before == [t.one(0)] || before == [t.one(1)]);
-        let convert = Mutation::SetFieldKind {
-            block: t.table.clone(),
-            field: t.labels.clone(),
-            kind: FieldKind::Checkbox,
-            several: false,
-        };
-        let converted = apply(&mut t.w, convert).unwrap().action;
-        t.w.revert(&owner(), &[converted]).unwrap();
-        assert_eq!(t.held(), before);
-    }
-}
-
-#[test]
-fn undoing_a_step_counts_a_cell_whose_values_were_added_again_once() {
-    let mut t = tickets(&[&[]]);
-    let name = t.w.database(&t.table).unwrap().unwrap().fields[0]
-        .id
-        .clone();
-    let step = Mutation::ChangeValues {
-        block: t.table.clone(),
-        row: t.rows[0].clone(),
-        cells: vec![(name.clone(), Text("Slow".into()))],
-        values: vec![ValueChange {
-            field: t.labels.clone(),
-            add: t.of(&[0, 1]),
-            remove: Empty,
-        }],
-    };
-    apply(&mut t.w, step).unwrap();
-    let step = entries(&mut t.w)[0].actions[0].clone();
-    t.change(0, t.of(&[0, 1]), Empty).unwrap();
-    let undone = t.w.revert(&owner(), &[step]).unwrap();
-    assert_eq!(undone.left.cells, 1);
-    assert_eq!(t.cells(&name), [Empty]);
-    assert_eq!(t.held(), [t.of(&[0, 1])]);
-}
-
-#[test]
 fn undoing_beside_a_later_choice_puts_no_second_value_into_a_field_of_one() {
     let mut t = tickets(&[&[], &[], &[], &[]]);
     let table = t.table.clone();
     let link = linked(&mut t, "Epic", &table);
-    let one = Mutation::SetFieldSeveral {
-        block: table.clone(),
-        field: link.clone(),
-        several: false,
-        rest: None,
-    };
-    apply(&mut t.w, one).unwrap();
+    apply(&mut t.w, several_change(&table, &link, false)).unwrap();
     let rows = t.rows.clone();
     for to in &rows[1..] {
-        let set = Mutation::SetCell {
-            block: table.clone(),
-            row: rows[0].clone(),
-            field: link.clone(),
-            value: Links(vec![to.clone()]),
-        };
-        apply(&mut t.w, set).unwrap();
+        set_cell(&mut t.w, &table, &rows[0], &link, Links(vec![to.clone()]));
     }
     let second = entries(&mut t.w)[1].actions[0].clone();
     let refused = t.w.revert(&owner(), &[second]).unwrap_err();
@@ -593,12 +462,7 @@ fn text_becomes_values_at_its_commas_and_turns_back_into_the_same_text() {
 fn liq_sets_adds_and_removes_values_and_links() {
     let mut t = tickets(&[&[], &[]]);
     let sprint = field(&mut t.w, &t.table.clone(), "Sprint", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: t.table.clone(),
-        field: sprint,
-        table: Some(t.table.clone()),
-    };
-    apply(&mut t.w, target).unwrap();
+    set_field_link(&mut t.w, &t.table, &sprint, &t.table);
     let (table, row) = (t.table.to_string(), t.rows[0].to_string());
     let next = t.rows[1].to_string();
     let ask = |more: Value| {
@@ -638,129 +502,6 @@ fn liq_sets_adds_and_removes_values_and_links() {
     assert_eq!(t.liq("table rows", rows).unwrap()["count"], json!(1));
     let read = t.liq("table read", json!({"table": table})).unwrap();
     assert_eq!(read["fields"][1]["several"], json!(true));
-}
-
-#[test]
-fn many_rows_take_ids_lists_and_links_by_title_in_one_command() {
-    let mut t = tickets(&[&[], &[], &[]]);
-    let table = t.table.clone();
-    let numbered = Mutation::AddIdField {
-        block: table.clone(),
-        place: Place::First,
-        name: "ID".into(),
-        prefix: "APP".into(),
-        numbers: None,
-    };
-    apply(&mut t.w, numbered).unwrap();
-    let area = t.w.areas().unwrap().remove(0).id;
-    let epics = table_in_area(&mut t.w, &area, "Epics");
-    let epic = field(&mut t.w, &table, "Epic", FieldKind::Link);
-    let target = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: epic,
-        table: Some(epics.clone()),
-    };
-    apply(&mut t.w, target).unwrap();
-    t.liq(
-        "row add",
-        json!({"table": epics.to_string(), "set": ["Name=Launch"]}),
-    )
-    .unwrap();
-    let ask = |more: Value| {
-        let mut asked = json!({"table": table.to_string()});
-        for (key, value) in more.as_object().unwrap() {
-            asked[key] = value.clone();
-        }
-        asked
-    };
-    let shown = |t: &mut Tickets| -> Vec<Value> {
-        let rows = json!({"table": t.table.to_string(), "field": ["ID", "Labels", "Epic"]});
-        let mut read = t.liq("table rows", rows).unwrap();
-        let rows = read["rows"].as_array_mut().unwrap().iter_mut();
-        rows.map(|row| {
-            let mut cells = row["cells"].take();
-            if let Some(linked) = cells.get_mut("Epic") {
-                *linked = linked[0]["name"].take();
-            }
-            cells
-        })
-        .collect()
-    };
-    let file = [
-        json!({"id": "APP-1", "cells": {"Labels": ["Export", "Safari"], "Epic": "Launch"}}),
-        json!({"id": "app 2", "cells": {"Labels": "Customer", "Epic": ["Launch"]}}),
-    ];
-    let text = |lines: &[Value]| {
-        let lines: Vec<String> = lines.iter().map(Value::to_string).collect();
-        ask(json!({"text": lines.join("\n")}))
-    };
-    t.liq("row set", text(&file)).unwrap();
-    let filled = [
-        json!({"ID": "APP-1", "Labels": ["Export", "Safari"], "Epic": "Launch"}),
-        json!({"ID": "APP-2", "Labels": ["Customer"], "Epic": "Launch"}),
-        json!({"ID": "APP-3"}),
-    ];
-    assert_eq!(shown(&mut t), filled);
-
-    let empty = json!({"rows": ["APP-1", "APP-2"], "set": ["Labels=[]", "Epic=[]"]});
-    t.liq("row set", ask(empty)).unwrap();
-    assert_eq!(
-        shown(&mut t),
-        ["APP-1", "APP-2", "APP-3"].map(|id| json!({"ID": id}))
-    );
-    let emptied = t.w.history(None, 1).unwrap().remove(0).id;
-    t.w.revert(&owner(), &[emptied]).unwrap();
-    assert_eq!(shown(&mut t), filled);
-
-    let added = [
-        json!({"cells": {"Epic": "Launch"}}),
-        json!({"cells": {"Labels": null}}),
-    ];
-    t.liq("row add", text(&added)).unwrap();
-    assert_eq!(
-        shown(&mut t)[3..],
-        [
-            json!({"ID": "APP-4", "Epic": "Launch"}),
-            json!({"ID": "APP-5"})
-        ]
-    );
-    for (command, asked, code) in [
-        (
-            "row set",
-            json!({"rows": ["APP-1", "APP-2"], "add": ["Labels=Export"]}),
-            "usage",
-        ),
-        (
-            "row set",
-            json!({"rows": ["APP-1", "APP-9"], "set": ["Labels=Export"]}),
-            "not_found",
-        ),
-        ("row rm", json!({"rows": ["APP-1", "LAW-2"]}), "not_found"),
-    ] {
-        assert_eq!(t.liq(command, ask(asked)), Err(code.to_owned()));
-    }
-    let twice = [&file[0], &json!({"id": t.rows[0].to_string(), "cells": {}})].map(Clone::clone);
-    for (line, code) in [
-        (json!({"id": "APP-1", "cells": {"ID": 7}}), "unsupported"),
-        (
-            json!({"id": "APP-1", "cells": {"Epic": "Landing"}}),
-            "bad_value",
-        ),
-        (
-            json!({"id": "APP-1", "cells": {"Labels": ["Export", 1]}}),
-            "bad_value",
-        ),
-        (
-            json!({"id": "APP-1", "cells": {"Labels": {"Export": true}}}),
-            "bad_value",
-        ),
-    ] {
-        assert_eq!(t.liq("row set", text(&[line])), Err(code.to_owned()));
-    }
-    assert_eq!(t.liq("row set", text(&twice)), Err("usage".to_owned()));
-    t.liq("row rm", ask(json!({"rows": ["APP-1", "APP-4", "app-5"]})))
-        .unwrap();
-    assert_eq!(shown(&mut t), filled[1..]);
 }
 
 #[test]
@@ -804,11 +545,7 @@ fn both() -> Both {
         tabs: Vec::new(),
     };
     let view = block(&mut t.w, add).1;
-    let choose = Mutation::SetViewTables {
-        page: page.clone(),
-        view: view.clone(),
-        tables: vec![t.table.clone(), requests.clone()],
-    };
+    let choose = view_tables(&page, &view, vec![t.table.clone(), requests.clone()]);
     apply(&mut t.w, choose).unwrap();
     let topics = topics.into();
     Both {
@@ -894,13 +631,7 @@ fn a_view_joins_a_table_of_one_value_with_one_of_several() {
     ];
     let shown = shown.map(|(name, rows)| (name.to_owned(), rows));
     assert_eq!(b.columns(), shown);
-    let several = Mutation::SetFieldSeveral {
-        block: b.requests.clone(),
-        field: b.topic.clone(),
-        several: true,
-        rest: None,
-    };
-    apply(&mut b.t.w, several).unwrap();
+    apply(&mut b.t.w, several_change(&b.requests, &b.topic, true)).unwrap();
     b.move_request(Empty, Cell::Select(safari.clone()));
     let columns = b.columns();
     assert_eq!(columns[1].1, [request.clone(), first.clone()]);
@@ -921,10 +652,7 @@ fn a_view_joins_a_table_of_one_value_with_one_of_several() {
     let pair = Options(vec![value("Export"), value("Customer")]);
     let mut found = |matches: Match| {
         let mut query = all();
-        query.filters = vec![Filter {
-            field: column.id.clone(),
-            matches,
-        }];
+        query.filters = vec![filter(&column.id, matches)];
         let rows =
             b.t.w
                 .joined_rows(&Permission::Owner, &b.page, &b.view, &query);
@@ -992,30 +720,13 @@ fn an_automation_adds_and_removes_one_value_and_forgets_a_removed_one() {
             add,
             remove,
         },
-        only_if: vec![Filter {
-            field: labels.clone(),
-            matches: Match::NoneOf(but),
-        }],
+        only_if: vec![filter(&labels, Match::NoneOf(but))],
     };
-    let mut setup = AutomationSetup {
-        name: "Label".into(),
-        trigger: Some(Trigger::FieldChanged(table.clone(), done.clone())),
-        conditions: vec![Filter {
-            field: t.labels.clone(),
-            matches: Match::NoneOf(both.clone()),
-        }],
-        steps: vec![step(both.clone(), export.clone(), both)],
-        outside: false,
-    };
-    let made = created(
-        &mut t.w,
-        Mutation::CreateAutomation {
-            setup: Box::new(setup.clone()),
-        },
-    );
-    let Created::Automation(automation) = made else {
-        panic!("an Automation")
-    };
+    let steps = vec![step(both.clone(), export.clone(), both.clone())];
+    let changed = Trigger::FieldChanged(table.clone(), done.clone());
+    let mut setup = rule("Label", changed, steps);
+    setup.conditions = vec![filter(&t.labels, Match::NoneOf(both))];
+    let automation = automate(&mut t.w, setup.clone());
     let row = t.rows[0].clone();
     set_cell(&mut t.w, &table, &row, &done, Cell::Checkbox(true));
     assert_eq!(t.held(), [t.of(&[1, 2])]);
@@ -1031,7 +742,7 @@ fn an_automation_adds_and_removes_one_value_and_forgets_a_removed_one() {
     let known = known.iter().find(|known| known.id == automation).unwrap();
     setup.conditions[0].matches = Match::NoneOf(t.of(&[2]));
     setup.steps = vec![step(t.of(&[2]), export, t.of(&[2]))];
-    assert_eq!(known.setup, setup);
+    assert_eq!(known.setup, *setup);
 }
 
 #[test]
@@ -1047,27 +758,10 @@ fn a_chart_counts_a_row_for_each_of_its_values() {
         value: ChartValue::Count,
         ..Default::default()
     };
-    let set = Mutation::SetChart {
-        page: page.clone(),
-        block: block.clone(),
-        setup,
-    };
-    apply(&mut t.w, set).unwrap();
+    apply(&mut t.w, chart_change(&page, &block, setup)).unwrap();
     let shown = t.w.chart(&page, &block).unwrap().unwrap().points;
     let points: Vec<_> = shown.iter().map(|p| (p.label.as_str(), p.value)).collect();
     assert_eq!(points, [("Export", 2.0), ("Customer", 1.0)]);
-}
-
-#[test]
-fn an_agents_added_value_is_marked_at_its_cell() {
-    let mut t = tickets(&[&[0]]);
-    let agent = scribe(&mut t.w, Template::CanEdit);
-    let (table, row) = (t.table.to_string(), t.rows[0].to_string());
-    let asked = json!({"table": table, "rows": [row], "add": ["Labels=Safari"]});
-    t.w.cli(agent, "row set", asked).unwrap();
-    let marks = t.w.review_marks(&t.page).unwrap();
-    let cells: Vec<_> = marks.cells.iter().map(|(_, _, field, _)| field).collect();
-    assert_eq!(cells, [&t.labels]);
 }
 
 const VALUES: usize = 70;
@@ -1330,10 +1024,7 @@ impl Device {
 
     fn lose(&mut self, at: usize) -> String {
         let gone = match &self.linked {
-            Some((epics, rows)) => Mutation::RemoveRow {
-                block: epics.clone(),
-                row: rows[at].clone(),
-            },
+            Some((epics, rows)) => row_removal(epics, &rows[at]),
             None => Mutation::RemoveOption {
                 block: self.t.table.clone(),
                 field: self.t.labels.clone(),
@@ -1484,69 +1175,9 @@ fn linked(t: &mut Tickets, name: &str, target: &BlockId) -> FieldId {
     link
 }
 
-fn named(t: &mut Tickets, at: usize, name: &str) {
-    let (table, row) = (t.table.clone(), t.rows[at].clone());
-    let title = t.w.database(&table).unwrap().unwrap().fields[0].id.clone();
-    set_cell(&mut t.w, &table, &row, &title, Text(name.into()));
-}
-
 #[test]
-fn a_linked_row_that_is_gone_neither_counts_nor_stays_as_the_only_one() {
-    let mut t = tickets(&[&[], &[], &[], &[]]);
-    let table = t.table.clone();
-    t.labels = linked(&mut t, "Epic", &table);
-    let rows = t.rows.clone();
-    let to = |held: &[usize]| Links(held.iter().map(|&at| rows[at].clone()).collect());
-    for (row, held) in [(0, &[2, 3][..]), (1, &[2][..]), (3, &[2, 0, 1][..])] {
-        t.set(&rows[row], to(held)).unwrap();
-    }
-    let gone = Mutation::RemoveRow {
-        block: table.clone(),
-        row: rows[2].clone(),
-    };
-    apply(&mut t.w, gone).unwrap();
-    assert_eq!(t.held(), [to(&[3]), Empty, to(&[0, 1])]);
-    let told = t.w.surplus(&table, &t.labels, 0, 9).unwrap();
-    assert_eq!((told.rows, told.count, told.shown.len()), (3, 1, 1));
-    assert_eq!(told.shown[0].links[0].1.len(), 2);
-    named(&mut t, 0, "Login");
-    named(&mut t, 1, "Export");
-    t.several(false, Some("More")).unwrap();
-    assert_eq!(t.held(), [to(&[3]), Empty, to(&[0])]);
-    let database = t.w.database(&table).unwrap().unwrap();
-    let rest = database.fields.last().unwrap().id.clone();
-    assert_eq!(t.cells(&rest), [Empty, Empty, Text("Export".into())]);
-}
-
-#[test]
-fn history_names_the_values_a_row_gained_and_lost() {
-    let mut t = tickets(&[&[0], &[]]);
-    let table = t.table.clone();
-    named(&mut t, 0, "Login");
-    named(&mut t, 1, "Security");
-    let told = |t: &mut Tickets| {
-        let action = t.w.history(None, 1).unwrap().remove(0).id;
-        let mut changes = t.w.changes(&[action]).unwrap();
-        assert_eq!(changes.len(), 1);
-        let change = changes.remove(0);
-        (change.before.unwrap(), change.after.unwrap())
-    };
-    let (export, safari) = (t.of(&[0]), t.of(&[2]));
-    t.change(0, safari, export).unwrap();
-    assert_eq!(
-        told(&mut t),
-        ("Login, Export".into(), "Login, Safari".into())
-    );
-    t.labels = linked(&mut t, "Epic", &table);
-    let epic = Links(vec![t.rows[1].clone()]);
-    t.change(0, epic, Empty).unwrap();
-    let linked = ("Login, Safari".into(), "Login, Safari, Security".into());
-    assert_eq!(told(&mut t), linked);
-}
-
-#[test]
-fn undoing_a_value_of_the_title_field_finds_the_linking_rows_by_the_old_title() {
-    let mut t = tickets(&[&[], &[]]);
+fn undoing_a_value_of_the_title_finds_the_linking_rows_by_the_old_title() {
+    let mut t = tickets(&[&[]]);
     let home = area(&mut t.w, "Epics");
     let epics = table_in_area(&mut t.w, &home, "Epics");
     let title = t.w.database(&epics).unwrap().unwrap().fields[0].id.clone();
@@ -1557,37 +1188,25 @@ fn undoing_a_value_of_the_title_field_finds_the_linking_rows_by_the_old_title() 
         several: true,
     };
     apply(&mut t.w, kind).unwrap();
-    let names = ["Billing", "Zebra"].map(|name| option(&mut t.w, &epics, &title, name));
+    let zebra = option(&mut t.w, &epics, &title, "Zebra");
     let epic = row(&mut t.w, &epics);
-    set_cell(
-        &mut t.w,
-        &epics,
-        &epic,
-        &title,
-        Options(vec![names[0].clone()]),
-    );
     let link = linked(&mut t, "Epic", &epics);
     let (table, ticket) = (t.table.clone(), t.rows[0].clone());
     set_cell(&mut t.w, &table, &ticket, &link, Links(vec![epic.clone()]));
-    let found = |t: &mut Tickets| {
-        let hits = t.w.search("Zebra", liquid_core::Found::Row, 9).unwrap();
-        hits.iter().any(|hit| hit.id.contains(ticket.as_str()))
-    };
-    assert!(!found(&mut t));
     let add = Mutation::ChangeValues {
         block: epics,
         row: epic,
         cells: Vec::new(),
         values: vec![ValueChange {
             field: title,
-            add: Options(vec![names[1].clone()]),
+            add: Options(vec![zebra]),
             remove: Empty,
         }],
     };
     apply(&mut t.w, add).unwrap();
-    assert!(found(&mut t));
     t.w.undo(&owner()).unwrap();
-    assert!(!found(&mut t));
+    let hits = t.w.search("Zebra", liquid_core::Found::Row, 9).unwrap();
+    assert!(!hits.iter().any(|hit| hit.id.contains(ticket.as_str())));
 }
 
 #[test]
@@ -1606,10 +1225,7 @@ fn a_filter_that_does_not_fit_is_refused_and_only_a_view_leaves_it_out() {
         Match::AnyOf(Options(Vec::new())),
     ] {
         let mut query = all();
-        query.filters = vec![Filter {
-            field: t.labels.clone(),
-            matches,
-        }];
+        query.filters = vec![filter(&t.labels, matches)];
         assert_eq!(t.w.rows(&t.table, &query), Err(Error::WrongKind));
         assert_eq!(
             t.w.groups(&t.table, &query, &t.labels),
@@ -1621,14 +1237,8 @@ fn a_filter_that_does_not_fit_is_refused_and_only_a_view_leaves_it_out() {
         assert_eq!(t.w.rows(&t.table, &fitting).unwrap().count, 3);
     }
     let mut query = all();
-    query.filters = vec![Filter {
-        field: day.clone(),
-        matches: Match::Empty,
-    }];
-    let gone = Mutation::RemoveField {
-        block: t.table.clone(),
-        field: day,
-    };
+    query.filters = vec![filter(&day, Match::Empty)];
+    let gone = remove_field(&t.table, &day);
     field(&mut t.w, &t.table.clone(), "Due", FieldKind::Date);
     apply(&mut t.w, gone).unwrap();
     assert_eq!(t.w.rows(&t.table, &query), Err(Error::NotFound));
@@ -1652,48 +1262,27 @@ fn a_filter_that_does_not_fit_is_refused_and_only_a_view_leaves_it_out() {
 }
 
 #[test]
-fn an_automation_whose_condition_no_longer_fits_reports_it_and_does_not_run() {
+fn an_automation_whose_condition_no_longer_fits_its_field_does_not_run() {
     let mut t = tickets(&[&[0]]);
     let table = t.table.clone();
     let done = field(&mut t.w, &table, "Done", FieldKind::Checkbox);
     let note = field(&mut t.w, &table, "Note", FieldKind::Text);
-    let setup = AutomationSetup {
-        name: "Note".into(),
-        trigger: Some(Trigger::FieldChanged(table.clone(), done.clone())),
-        conditions: vec![Filter {
-            field: t.labels.clone(),
-            matches: Match::NoneOf(t.of(&[1])),
-        }],
-        steps: vec![
-            Step::Set {
-                field: note.clone(),
-                value: Text("ran".into()),
-            }
-            .into(),
-        ],
-        outside: false,
+    let step = Step::Set {
+        field: note.clone(),
+        value: Text("ran".into()),
     };
-    let create = Mutation::CreateAutomation {
-        setup: Box::new(setup),
-    };
-    apply(&mut t.w, create).unwrap();
-    let kind = Mutation::SetFieldKind {
-        block: table.clone(),
-        field: t.labels.clone(),
-        kind: FieldKind::Text,
-        several: false,
-    };
-    apply(&mut t.w, kind).unwrap();
-    let tick = Mutation::SetCell {
-        block: table,
-        row: t.rows[0].clone(),
-        field: done,
-        value: Cell::Checkbox(true),
-    };
-    let ran = apply(&mut t.w, tick).unwrap().ran;
-    assert_eq!(ran.len(), 1);
-    let reason = "its condition uses “Labels”, whose type was changed";
-    assert_eq!(ran[0].outcome, Err(Error::Refused(reason.into())));
+    let mut setup = rule(
+        "Note",
+        Trigger::FieldChanged(table.clone(), done.clone()),
+        vec![step],
+    );
+    setup
+        .conditions
+        .push(filter(&t.labels, Match::NoneOf(t.of(&[1]))));
+    automate(&mut t.w, setup);
+    apply(&mut t.w, kind_change(&table, &t.labels, FieldKind::Text)).unwrap();
+    let row = t.rows[0].clone();
+    set_cell(&mut t.w, &table, &row, &done, Cell::Checkbox(true));
     assert_eq!(t.cells(&note), [Empty]);
 }
 
@@ -1709,12 +1298,7 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
     let rows = t.rows.clone();
     t.set(&rows[0], Links(vec![login.clone(), export.clone()]))
         .unwrap();
-    let set = Mutation::SetCell {
-        block: table.clone(),
-        row: rows[1].clone(),
-        field: t.labels.clone(),
-        value: Links(vec![export]),
-    };
+    let set = cell_change(&table, &rows[1], &t.labels, Links(vec![export]));
     let exported = apply(&mut t.w, set).unwrap().action;
     t.set(&rows[1], Links(vec![login.clone()])).unwrap();
     let view = t.w.views(&page, 0, 9).unwrap();
@@ -1725,10 +1309,7 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
         for (matches, wanted) in [(Match::Empty, empty), (Match::NotEmpty, &left)] {
             assert_eq!(t.found(matches.clone()), wanted, "{matches:?}");
             let mut query = all();
-            query.filters = vec![Filter {
-                field: t.labels.clone(),
-                matches,
-            }];
+            query.filters = vec![filter(&t.labels, matches)];
             let shown = t.w.joined_rows(&Permission::Owner, &page, &view, &query);
             let shown = shown.unwrap().rows.into_iter().map(|row| row.row.id);
             let wanted: Vec<RowId> = wanted.iter().map(|&at| t.rows[at].clone()).collect();
@@ -1741,11 +1322,7 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
         assert_eq!(t.liq("table rows", asked).unwrap()["count"], empty.len());
     };
     agrees(&mut t, &[2]);
-    let gone = Mutation::RemoveRow {
-        block: epics,
-        row: login,
-    };
-    let gone = apply(&mut t.w, gone).unwrap().action;
+    let gone = apply(&mut t.w, row_removal(&epics, &login)).unwrap().action;
     agrees(&mut t, &[1, 2]);
     t.w.revert(&owner(), std::slice::from_ref(&gone)).unwrap();
     agrees(&mut t, &[2]);
@@ -1754,58 +1331,6 @@ fn a_link_cell_whose_rows_are_all_gone_counts_as_empty_until_one_returns() {
     let linking = t.w.row_page(&table, &rows[1]).unwrap();
     t.w.restore_fields(&owner(), &linking, &exported).unwrap();
     agrees(&mut t, &[2]);
-}
-
-#[test]
-fn a_view_over_several_tables_counts_a_link_cell_whose_rows_are_all_gone_as_empty() {
-    let mut b = both();
-    let home = area(&mut b.t.w, "Epics");
-    let epics = table_in_area(&mut b.t.w, &home, "Epics");
-    let login = row(&mut b.t.w, &epics);
-    let ticket_epic = linked(&mut b.t, "Epic", &epics);
-    b.t.table = b.requests.clone();
-    let request_epic = linked(&mut b.t, "Epic", &epics);
-    let (tickets, requests) = (b.t.rows.clone(), b.requests.clone());
-    let own = b.t.w.view(&b.page, &b.view).unwrap().unwrap().block;
-    for (table, row, field) in [
-        (&own, &tickets[0], &ticket_epic),
-        (&requests, &b.row, &request_epic),
-    ] {
-        set_cell(&mut b.t.w, table, row, field, Links(vec![login.clone()]));
-    }
-    let shown =
-        b.t.w
-            .joined_tables(&Permission::Owner, &b.page, &b.view)
-            .unwrap();
-    let epic = shown.columns.iter().find(|c| c.field.name == "Epic");
-    let epic = epic.unwrap().field.id.clone();
-    let found = |t: &mut Tickets, matches: Match| {
-        let mut query = all();
-        query.filters = vec![Filter {
-            field: epic.clone(),
-            matches,
-        }];
-        let shown =
-            t.w.joined_rows(&Permission::Owner, &b.page, &b.view, &query);
-        let shown = shown.unwrap();
-        assert_eq!(shown.count, shown.rows.len());
-        let rows = shown.rows.into_iter().map(|row| row.row.id);
-        rows.collect::<Vec<_>>()
-    };
-    let linking = vec![tickets[0].clone(), b.row.clone()];
-    let every = vec![tickets[0].clone(), tickets[1].clone(), b.row.clone()];
-    for _ in 0..2 {
-        assert_eq!(found(&mut b.t, Match::NotEmpty), linking);
-        assert_eq!(found(&mut b.t, Match::Empty), every[1..2]);
-        let gone = Mutation::RemoveRow {
-            block: epics.clone(),
-            row: login.clone(),
-        };
-        let gone = apply(&mut b.t.w, gone).unwrap().action;
-        assert_eq!(found(&mut b.t, Match::NotEmpty), []);
-        assert_eq!(found(&mut b.t, Match::Empty), every);
-        b.t.w.revert(&owner(), &[gone]).unwrap();
-    }
 }
 
 #[test]

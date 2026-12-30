@@ -1,6 +1,6 @@
-use super::{apply, created, new_page};
+use super::{apply, created, started};
 use crate::comment::TEXTS;
-use crate::{CommentId, Created, MemoryStore, Mutation, PageId, PersonId, Workspace};
+use crate::{CommentId, MemoryStore, Mutation, PageId, Workspace};
 
 fn say(w: &mut Workspace<MemoryStore>, page: &PageId, text: &str) -> CommentId {
     let comment = Mutation::AddComment {
@@ -9,10 +9,7 @@ fn say(w: &mut Workspace<MemoryStore>, page: &PageId, text: &str) -> CommentId {
         answers: None,
         id: None,
     };
-    let Created::Comment(id) = created(w, comment) else {
-        panic!("a comment")
-    };
-    id
+    id_of!(Comment, created(w, comment))
 }
 
 fn read<T>(run: impl FnOnce() -> T) -> usize {
@@ -23,8 +20,7 @@ fn read<T>(run: impl FnOnce() -> T) -> usize {
 
 #[test]
 fn one_comment_is_read_and_written_without_the_others() {
-    let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut w);
+    let (mut w, _, page) = started::<MemoryStore>();
     let first = say(&mut w, &page, "First");
     for at in 0..20 {
         say(&mut w, &page, &format!("Comment {at}"));

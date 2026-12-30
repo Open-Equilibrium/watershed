@@ -9,9 +9,7 @@ pub fn capabilities(repeated: &mut Repeated) {
         let skill = json!({ "name": name, "description": "What it does", "by_name": false });
         change("NewSkill", skill)
     };
-    let Created::Page(skill) = created(&mut w, new_skill("review")) else {
-        panic!("a skill")
-    };
+    let skill = id_of!(Page, created(&mut w, new_skill("review")));
     let server = json!({ "name": "files", "connects": "Command" });
     let server = made(&mut w, "NewMcpServer", server);
     let new_set = |id: &SetId, name: &str| change("CreateSet", json!({ "name": name, "id": id }));
@@ -31,9 +29,7 @@ pub fn capabilities(repeated: &mut Repeated) {
     let cli = CliId::new().unwrap();
     apply(&mut w, new_cli(&cli, "gh")).unwrap();
     let new_folder = |name: &str| change("NewFolder", json!({ "kind": "Skill", "name": name }));
-    let Created::Folder(folder) = created(&mut w, new_folder("Reviews")) else {
-        panic!("a folder")
-    };
+    let folder = id_of!(Folder, created(&mut w, new_folder("Reviews")));
     let turns = vec![
         same("the same skill renamed", |at| {
             let name = format!("review-{at}");

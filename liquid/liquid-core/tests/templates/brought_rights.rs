@@ -1,9 +1,6 @@
 use super::brought_templates::{Reports, fills, on_new_row, page};
 use super::*;
-use liquid_core::{
-    AgentProfileId, Allows, AutomationSetup, Grant, Origin, Request, Sensitive, Step, Target,
-    Template as Access,
-};
+use liquid_core::{AgentProfileId, Allows, Origin, Request, Sensitive, Target, Template as Access};
 
 const EDIT: Allows = Allows {
     read: true,
@@ -30,13 +27,7 @@ impl Offer {
         let quote = as_template(&mut b.w, &quote);
         let draft = page(&mut b.w, &here, None, "Offer");
         let (checks, _) = table(&mut b.w, &draft, "Checks");
-        let step = Step::CreatePage {
-            template: quote.clone(),
-            area: here,
-            parent: None,
-            title: None,
-            row: false,
-        };
+        let step = page_step(&quote, &here, false);
         on_new_row(&mut b, &checks, step);
         let offer = as_template(&mut b.w, &draft);
         link_to(&mut b.w, &quote, &offer);
@@ -49,34 +40,13 @@ impl Offer {
     }
 
     fn run(&mut self, areas: &[&AreaId]) -> Result<(), Error> {
-        let grants = areas.iter().map(|area| Grant {
-            target: Target::Area((*area).clone()),
-            allows: EDIT,
-        });
+        let areas = areas.iter().map(|area| Target::Area((*area).clone()));
+        let grants = areas.map(|area| grant(area, EDIT));
         let role = common::role(&mut self.b.w, grants.collect(), Sensitive::ALL.into());
-        let step = Step::CreatePage {
-            template: self.offer.clone(),
-            area: self.b.area.clone(),
-            parent: None,
-            title: None,
-            row: false,
-        };
-        let setup = Box::new(AutomationSetup {
-            outside: false,
-            name: "Offer".into(),
-            trigger: Some(Trigger::RowAdded(self.b.epics.clone())),
-            conditions: Vec::new(),
-            steps: vec![step.into()],
-        });
-        let Created::Automation(automation) = created(&mut self.b.w, CreateAutomation { setup })
-        else {
-            panic!("an Automation")
-        };
-        let set = SetAutomationRole {
-            automation: automation.clone(),
-            role,
-        };
-        apply(&mut self.b.w, set).unwrap();
+        let step = page_step(&self.offer, &self.b.area, false);
+        let added = Trigger::RowAdded(self.b.epics.clone());
+        let automation = automate(&mut self.b.w, rule("Offer", added, vec![step]));
+        apply(&mut self.b.w, role_change(&automation, role)).unwrap();
         self.b.w.test(&owner(), &automation).unwrap().outcome?;
         Ok(())
     }

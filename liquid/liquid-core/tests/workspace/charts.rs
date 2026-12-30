@@ -1,7 +1,7 @@
 use crate::common::*;
 use liquid_core::{
     BlockId, Cell, Chart, ChartEdge, ChartSetup, ChartSource, ChartValue, Error, FieldId,
-    FieldKind, Filter, GroupUnit, MAX_CHART_STEPS, Match, Mutation, OptionId, PageId, RowId, Used,
+    FieldKind, Filter, GroupUnit, MAX_CHART_STEPS, Match, OptionId, PageId, RowId, Used,
 };
 
 struct Sprint {
@@ -33,14 +33,7 @@ fn sprint() -> Sprint {
         (&done, 5.0, &first),
         (&open, 8.0, &second),
     ] {
-        let ticket = row(&mut w, &tickets);
-        set_cell(
-            &mut w,
-            &tickets,
-            &ticket,
-            &status,
-            Cell::Select(state.clone()),
-        );
+        let ticket = filled_row(&mut w, &tickets, &status, Cell::Select(state.clone()));
         set_cell(&mut w, &tickets, &ticket, &points, Cell::Number(size));
         let to = Cell::Links(vec![at.clone()]);
         set_cell(&mut w, &tickets, &ticket, &sprint, to);
@@ -62,11 +55,7 @@ fn sprint() -> Sprint {
 impl Sprint {
     fn draw(&mut self, page: &PageId, setup: ChartSetup) -> Result<BlockId, Error> {
         let chart = chart_block(&mut self.w, page);
-        let set = Mutation::SetChart {
-            page: page.clone(),
-            block: chart.clone(),
-            setup,
-        };
+        let set = chart_change(page, &chart, setup);
         apply(&mut self.w, set).map(|_| chart)
     }
 
@@ -84,17 +73,11 @@ impl Sprint {
     }
 
     fn of_this_row(&self) -> Filter {
-        Filter {
-            field: self.sprint.clone(),
-            matches: Match::ThisRow,
-        }
+        filter(&self.sprint, Match::ThisRow)
     }
 
     fn not_done(&self) -> Filter {
-        Filter {
-            field: self.status.clone(),
-            matches: Match::IsNot(Cell::Select(self.done.clone())),
-        }
+        filter(&self.status, Match::IsNot(Cell::Select(self.done.clone())))
     }
 }
 
@@ -150,11 +133,7 @@ fn a_chart_keeps_only_what_its_source_can_answer_and_tells_what_it_reads() {
         value: ChartValue::Count,
         ..s.points(vec![s.not_done()])
     };
-    let set = Mutation::SetChart {
-        page: board,
-        block: chart,
-        setup: elsewhere,
-    };
+    let set = chart_change(&board, &chart, elsewhere);
     apply(&mut s.w, set).unwrap();
 
     let day = field(&mut s.w, &s.tickets, "Day", FieldKind::Date);
@@ -185,8 +164,7 @@ fn visits(days: &[(&str, f64)]) -> Visits {
     let day = field(&mut w, &table, "Day", FieldKind::Date);
     let size = field(&mut w, &table, "Size", FieldKind::Number);
     for (date, number) in days {
-        let visit = row(&mut w, &table);
-        set_cell(&mut w, &table, &visit, &size, Cell::Number(*number));
+        let visit = filled_row(&mut w, &table, &size, Cell::Number(*number));
         if !date.is_empty() {
             set_cell(&mut w, &table, &visit, &day, Cell::Date((*date).into()));
         }
@@ -211,12 +189,7 @@ impl Visits {
 
     fn draw(&mut self, page: &PageId, setup: ChartSetup) -> Result<Chart, Error> {
         let chart = chart_block(&mut self.w, page);
-        let set = Mutation::SetChart {
-            page: page.clone(),
-            block: chart.clone(),
-            setup,
-        };
-        apply(&mut self.w, set)?;
+        apply(&mut self.w, chart_change(page, &chart, setup))?;
         Ok(self.w.chart(page, &chart)?.unwrap())
     }
 }

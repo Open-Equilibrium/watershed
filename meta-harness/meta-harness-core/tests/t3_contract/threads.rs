@@ -6,14 +6,9 @@ use meta_harness_core::{
 
 #[tokio::test(flavor = "multi_thread")]
 async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_worktree() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("hello", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
+    let thread = ran_with_full_access(&project, "hello", worktree()).await;
     tell(&thread, "append first").await;
     wait(&thread, completed(2)).await;
     assert!(!thread.statistics().await.unwrap().turns.is_empty());
@@ -21,10 +16,7 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
     let file = folder.join("contract.txt");
     for (number, word) in [(3, "second"), (4, "third")] {
         let prompt = format!("append {word}");
-        thread
-            .send_with(&prompt, false, Default::default())
-            .await
-            .unwrap();
+        tell(&thread, &prompt).await;
         wait(&thread, completed(3)).await;
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
@@ -55,10 +47,7 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
     assert_eq!(thread.revert(1, false).await.unwrap(), "hello");
     wait(&thread, |s| s.turns.is_empty()).await;
 
-    thread
-        .send_with("plan", false, Default::default())
-        .await
-        .unwrap();
+    tell(&thread, "plan").await;
     let snapshot = wait(&thread, completed(1)).await;
     let tasks = snapshot
         .transcript
@@ -83,17 +72,13 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
         thread.set_branch("main", Some(not_utf8)).await,
         "invalid UTF-8",
     );
-    thread.set_branch("main", Some(&repo)).await.unwrap();
+    thread.set_branch("main", Some(repo)).await.unwrap();
     assert_eq!(
         thread.worktree().await.unwrap().as_deref(),
         Some(repo.as_path())
     );
 
-    let owned = project
-        .start(start("append one", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&owned, completed(1)).await;
+    let owned = ran_with_full_access(&project, "append one", worktree()).await;
     let listed = project.threads().await.unwrap();
     let summary = listed.iter().find(|t| t.id == owned.id()).unwrap();
     let folder = summary.worktree.clone().unwrap();
@@ -113,55 +98,42 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
     let thread = issue_thread(&project).await;
     let id = thread.id().to_owned();
+    let change = async |change: ThreadChange| project.change(&id, &change).await.unwrap();
 
-    project.change(&id, &ThreadChange::Pin).await.unwrap();
+    change(ThreadChange::Pin).await;
     let pinned = listed(&project, &id).await;
     assert!(
         pinned.placement.pinned && pinned.placement.pin_order_key.is_some(),
         "{pinned:#?}"
     );
     let first = pinned.placement.pin_order_key.clone();
-    project
-        .change(
-            &id,
-            &ThreadChange::ReorderPinned {
-                before: None,
-                after: first.clone(),
-            },
-        )
-        .await
-        .unwrap();
+    change(ThreadChange::ReorderPinned {
+        before: None,
+        after: first.clone(),
+    })
+    .await;
     let moved = listed(&project, &id).await.placement.pin_order_key;
     assert!(
         moved.is_some() && moved < first,
         "{moved:?} below {first:?}"
     );
-    project.change(&id, &ThreadChange::Unpin).await.unwrap();
+    change(ThreadChange::Unpin).await;
     assert!(!listed(&project, &id).await.placement.pinned);
 
     let implied = listed(&project, &id).await.placement.active_order_key;
-    project
-        .change(
-            &id,
-            &ThreadChange::ReorderActive {
-                before: None,
-                after: Some(implied.clone()),
-            },
-        )
-        .await
-        .unwrap();
+    change(ThreadChange::ReorderActive {
+        before: None,
+        after: Some(implied.clone()),
+    })
+    .await;
     let arranged = listed(&project, &id).await.placement.active_order_key;
     assert!(arranged < implied, "{arranged} above {implied}");
 
-    project
-        .change(&id, &ThreadChange::RegenerateTitle)
-        .await
-        .unwrap();
+    change(ThreadChange::RegenerateTitle).await;
 
     let until = jiff::Timestamp::now().as_millisecond() as u64 + 3_600_000;
     for (change, settled, snoozed) in [
@@ -186,18 +158,13 @@ async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
         scope: "owner/repo".to_owned(),
         key: "7".to_owned(),
     };
-    project
-        .change(
-            &id,
-            &ThreadChange::LinkIssue {
-                reference: issue.clone(),
-                url: "https://github.com/owner/repo/issues/7".to_owned(),
-                display_key: "#7".to_owned(),
-                title: "Crash on start".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
+    change(ThreadChange::LinkIssue {
+        reference: issue.clone(),
+        url: "https://github.com/owner/repo/issues/7".to_owned(),
+        display_key: "#7".to_owned(),
+        title: "Crash on start".to_owned(),
+    })
+    .await;
     let linking = project.git().issue_threads(&issue).await.unwrap();
     assert_eq!(
         linking.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
@@ -211,10 +178,7 @@ async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
             .collect::<Vec<_>>(),
         [(&issue, "Crash on start")]
     );
-    project
-        .change(&id, &ThreadChange::UnlinkIssue(issue.clone()))
-        .await
-        .unwrap();
+    change(ThreadChange::UnlinkIssue(issue.clone())).await;
     assert!(
         project
             .git()
@@ -225,10 +189,7 @@ async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
     );
 
     let url = "https://github.com/owner/repo/pull/8".to_owned();
-    project
-        .change(&id, &ThreadChange::LinkPullRequest { url: url.clone() })
-        .await
-        .unwrap();
+    change(ThreadChange::LinkPullRequest { url: url.clone() }).await;
     let links = listed(&project, &id).await.links;
     assert_eq!(links.len(), 1, "{links:?}");
     assert_eq!(
@@ -237,22 +198,13 @@ async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
     );
     for watching in [true, false] {
         let key = links[0].key.clone();
-        project
-            .change(&id, &ThreadChange::WatchPullRequest { key, watching })
-            .await
-            .unwrap();
+        change(ThreadChange::WatchPullRequest { key, watching }).await;
         assert_eq!(listed(&project, &id).await.links[0].watching, watching);
     }
-    project
-        .change(&id, &ThreadChange::UnlinkPullRequest(links[0].key.clone()))
-        .await
-        .unwrap();
+    change(ThreadChange::UnlinkPullRequest(links[0].key.clone())).await;
     assert!(listed(&project, &id).await.links.is_empty());
 
-    project
-        .change(&id, &ThreadChange::MarkUnread)
-        .await
-        .unwrap();
+    change(ThreadChange::MarkUnread).await;
     let unread = listed(&project, &id).await;
     let completed_at = unread.placement.inbox_ms.expect("the run completed");
     assert!(unread.visited_ms.expect("the read mark is set") < completed_at);
@@ -264,20 +216,14 @@ async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
         let at = listed(&project, &id).await.placement;
         (at.pin_order_key, at.active_order_key, at.unsettled_ms)
     };
-    project.change(&id, &ThreadChange::Pin).await.unwrap();
+    change(ThreadChange::Pin).await;
     let (before, placed) = (listed(&project, &id).await.placement, place().await);
-    project.change(&id, &ThreadChange::Settle).await.unwrap();
+    change(ThreadChange::Settle).await;
     assert_ne!(place().await, placed);
     let action = Undoable::Settle;
-    project
-        .change(&id, &ThreadChange::Undo { action, before })
-        .await
-        .unwrap();
+    change(ThreadChange::Undo { action, before }).await;
     assert_eq!(place().await, placed);
-    project
-        .change(&id, &ThreadChange::AutoSettle(false))
-        .await
-        .unwrap();
+    change(ThreadChange::AutoSettle(false)).await;
     assert!(listed(&project, &id).await.signals.auto_settle_off);
 
     move_once_saved(&project, &id, None).await;
@@ -292,19 +238,14 @@ async fn a_thread_keeps_its_place_links_and_read_mark_through_every_change() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_moves_to_another_project_and_works_in_its_folder() {
-    let (dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
+    let (dir, ref repo, _home, _service, ref host) = served_repo().await;
     let other = dir.path().join("other");
     seed_repo(&other);
     let other = other.canonicalize().unwrap();
-    let project = host.project(&repo).await.unwrap();
+    let project = host.project(repo).await.unwrap();
     let target = host.project(&other).await.unwrap();
     for workspace in [Workspace::Checkout, worktree()] {
-        let thread = project
-            .start(start("append one", workspace, Permissions::FullAccess))
-            .await
-            .unwrap();
-        wait(&thread, completed(1)).await;
+        let thread = ran_with_full_access(&project, "append one", workspace).await;
         let id = thread.id();
         let root: &str = &other.to_string_lossy();
         move_once_saved(&project, id, Some(root)).await;
@@ -345,10 +286,7 @@ async fn issue_thread(project: &remote::Project) -> remote::Thread {
     );
 
     wait(&thread, completed(1)).await;
-    thread
-        .send_with("wait", false, Default::default())
-        .await
-        .unwrap();
+    tell(&thread, "wait").await;
     until_running(&thread).await;
     let during_turn = thread.set_permissions(Permissions::FullAccess).await;
     assert_refused(during_turn, "Stop the current turn");
@@ -523,16 +461,13 @@ fn said(events: &[ThreadEvent], text: &str) -> bool {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_client_that_lost_its_connection_gets_only_what_it_missed() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = &start_service(&home).await;
+    let (_dir, ref repo, _home, service, ref host) = served_repo().await;
     let way = Way::to(&service.url).await;
     let away = remote::Host::connect_to(&way.url, &service.token, "traveller")
         .await
         .unwrap();
-    let project = away.project(&repo).await.unwrap();
-    let first = start("append first", Workspace::Checkout, Permissions::FullAccess);
-    let thread = project.start(first).await.unwrap();
-    wait(&thread, completed(1)).await;
+    let project = away.project(repo).await.unwrap();
+    let thread = ran_with_full_access(&project, "append first", Workspace::Checkout).await;
     let (snapshot, mut events) = thread.subscribe().await.unwrap();
     let mut point = snapshot.point.unwrap();
     let mut count = async |events: &mut remote::Stream<ThreadEvent>| {
@@ -546,7 +481,7 @@ async fn a_client_that_lost_its_connection_gets_only_what_it_missed() {
     way.open.send_replace(false);
     let (_, left) = count(&mut events).await;
 
-    let here = host.project(&repo).await.unwrap();
+    let here = host.project(repo).await.unwrap();
     let here = here.open(thread.id()).await.unwrap();
     tell(&here, "plan").await;
     wait(&here, completed(2)).await;

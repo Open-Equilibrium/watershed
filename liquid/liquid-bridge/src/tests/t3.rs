@@ -91,6 +91,12 @@ pub(super) fn until(ready: impl Fn() -> bool) {
     }
 }
 
+#[track_caller]
+pub(super) fn assert_refused<T>(result: Result<T, impl std::fmt::Display>, text: &str) {
+    let error = result.err().expect("the call is refused").to_string();
+    assert!(error.contains(text), "{error}");
+}
+
 pub(super) fn new_session(thread: impl Into<String>, text: impl Into<String>) -> BridgeNewSession {
     BridgeNewSession {
         thread: thread.into(),

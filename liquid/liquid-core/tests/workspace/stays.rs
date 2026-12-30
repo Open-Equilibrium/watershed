@@ -1,8 +1,8 @@
 use std::fmt::Write;
 
 use liquid_core::{
-    Actor, BlockId, BlockKind, Content, Created, Element, Error, Frame, InkColor, Layout,
-    LineSetup, LineStyle, Mutation, Origin, PageId, Request, Shape, TabSetup, Template, ViewId,
+    Actor, BlockId, BlockKind, Content, Created, Element, Error, Frame, InkColor, Layout, Mutation,
+    PageId, Shape, TabSetup, Template, ViewId,
 };
 
 use crate::common::*;
@@ -27,12 +27,8 @@ impl Beside {
     }
 
     fn agent(&mut self, mutation: Mutation) -> Option<Created> {
-        let request = Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        self.workspace.apply(request).unwrap().created
+        let applied = apply_as(&mut self.workspace, &self.agent, mutation);
+        applied.unwrap().created
     }
 
     fn typed_by_agent(&mut self, block: &BlockId, at: usize, text: &str) {
@@ -174,11 +170,7 @@ fn a_new_block_whose_line_an_agent_changed_is_told_once_and_then_passed() {
     let (block, _) = block_of(created(&mut beside.workspace, add));
     let calculation = beside.workspace.calculation(&page, &block).unwrap();
     let first = calculation.unwrap().lines[0].id.clone();
-    let line = |label: &str| LineSetup {
-        label: label.into(),
-        formula: "1 + 1".into(),
-        style: LineStyle::default(),
-    };
+    let line = |label: &str| plain_line(label, "1 + 1");
     beside.agent(Mutation::SetLine {
         page: page.clone(),
         block: block.clone(),
@@ -232,11 +224,7 @@ fn new_blocks_stay_with_what_an_agent_added_to_them() {
         page: page.clone(),
         block: lines.clone(),
         after: None,
-        line: LineSetup {
-            label: "Rent".into(),
-            formula: "1 + 1".into(),
-            style: LineStyle::default(),
-        },
+        line: plain_line("Rent", "1 + 1"),
     });
     beside.undone();
     let kept = beside
@@ -287,13 +275,7 @@ fn a_new_view_stays_with_an_agents_tab() {
     let mut beside = Beside::new();
     let page = beside.page.clone();
     let table = table_in_area(&mut beside.workspace, &beside.area.clone(), "Costs");
-    let (_, view) = block_of(beside.step(Mutation::AddTableView {
-        page: page.clone(),
-        after: None,
-        table: table.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    }));
+    let (_, view) = block_of(beside.step(show_table(&page, &table)));
     beside.agent(Mutation::AddTab {
         page,
         view,
@@ -308,12 +290,7 @@ fn a_new_view_stays_with_an_agents_tab() {
 fn reverting_an_agents_new_section_leaves_the_text_a_person_typed_into_it() {
     let mut beside = Beside::new();
     let step = beside.section(None, "Agenda");
-    let request = Request {
-        actor: beside.agent.clone(),
-        origin: Origin::Cli,
-        mutation: step,
-    };
-    let made = beside.workspace.apply(request).unwrap();
+    let made = apply_as(&mut beside.workspace, &beside.agent, step).unwrap();
     let (block, _) = block_of(made.created.unwrap());
     beside.typed_by_agent(&block, 7, " two");
     let page = beside.page.clone();
@@ -359,16 +336,7 @@ fn text_that_an_undo_brought_back_still_belongs_to_who_wrote_it() {
     let step = beside.section(None, "Rome");
     let (block, _) = block_of(beside.agent(step).unwrap());
     let made = beside.workspace.history(None, 1).unwrap().remove(0).id;
-    let cut = Mutation::EditSection {
-        page,
-        block,
-        edits: vec![liquid_core::SectionEdit::Splice {
-            at: 1,
-            delete: 4,
-            insert: String::new(),
-        }],
-    };
-    apply(&mut beside.workspace, cut).unwrap();
+    apply(&mut beside.workspace, splice(&page, &block, 1, 4, "")).unwrap();
     beside.workspace.undo(&owner()).unwrap().unwrap();
     let reverted = beside.workspace.revert(&owner(), &[made]).unwrap();
     assert_eq!((reverted.left.blocks, beside.views().len()), (0, 0));
@@ -384,28 +352,16 @@ fn a_deletion_taken_back_alone_returns_the_lines_beside_a_line_an_agent_added_si
         id: None,
     };
     let (block, view) = block_of(created(&mut beside.workspace, add));
-    let line = |label: &str| LineSetup {
-        label: label.into(),
-        formula: "1 + 1".into(),
-        style: LineStyle::default(),
-    };
+    let line = |label: &str| plain_line(label, "1 + 1");
     let labels = |w: &mut Workspace| -> Vec<String> {
         let lines = w.calculation(&page, &block).unwrap().unwrap().lines;
         lines.into_iter().map(|line| line.label).collect()
     };
     let first = beside.workspace.calculation(&page, &block);
     let first = first.unwrap().unwrap().lines[0].id.clone();
-    let rent = Mutation::SetLine {
-        page: page.clone(),
-        block: block.clone(),
-        line: first,
-        setup: line("Rent"),
-    };
+    let rent = line_change(&page, &block, &first, line("Rent"));
     apply(&mut beside.workspace, rent).unwrap();
-    let remove = Mutation::RemoveView {
-        page: page.clone(),
-        view,
-    };
+    let remove = remove_view(&page, &view);
     let removed = apply(&mut beside.workspace, remove).unwrap().action;
     let step = beside.section(None, "Else");
     let added = apply(&mut beside.workspace, step).unwrap().action;

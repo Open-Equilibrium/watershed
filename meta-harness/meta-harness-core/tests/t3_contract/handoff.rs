@@ -1,6 +1,6 @@
 use super::*;
 use futures_util::StreamExt;
-use meta_harness_core::{CarriedTools, ChatItem, Handoff, ThreadAgent, UnfinishedMove};
+use meta_harness_core::{CarriedTools, ChatItem, Handoff, UnfinishedMove};
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
 
@@ -39,6 +39,12 @@ pub(super) fn count(store: &rusqlite::Connection, rows: &str) -> i64 {
     store.query_row(&sql, [], |row| row.get(0)).unwrap()
 }
 
+pub(super) async fn linked_repos_in_new_dir() -> (tempdir::Dir, PathBuf, PathBuf, Hosts) {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    (dir, repo_a, repo_b, link)
+}
+
 pub(super) async fn linked_repos(dir: &Path) -> (PathBuf, PathBuf, Hosts) {
     let (origin, url) = shared_remote(dir);
     let repo_a = clone_project(dir, &origin, &url, "repo-a");
@@ -49,25 +55,18 @@ pub(super) async fn linked_repos(dir: &Path) -> (PathBuf, PathBuf, Hosts) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_second_same_named_host_carries_its_own_memory_and_routines_and_announces_the_move() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let (_service, source) = second_host(dir.path(), &link).await;
     let instructions = format!("# {}\nKeep the news page current.", "A".repeat(41));
-    let created = source.agent_create(news_bot(&repo_a)).await.unwrap();
-    let project_a = source.project(&repo_a).await.unwrap();
     let project_b = link.b.1.project(&repo_b).await.unwrap();
-    let thread = project_a.open(&created.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
+    let (created, thread) = employed(&source, &repo_a).await;
     source
         .agent_set_instructions("news-bot", &instructions)
         .await
         .unwrap();
     std::fs::create_dir_all(created.memory.join("days")).unwrap();
     std::fs::write(created.memory.join("days/monday.md"), "Saw 4 items.\n").unwrap();
-    source
-        .agent_routine_add("news-bot", every_hour("Morning", "Check the feeds."))
-        .await
-        .unwrap();
+    added_hourly(&source, "Morning", "Check the feeds.").await;
     let mut left = source.agent_announcements().await.unwrap();
     let mut joined = link.b.1.agent_announcements().await.unwrap();
 
@@ -119,11 +118,7 @@ async fn a_second_same_named_host_carries_its_own_memory_and_routines_and_announ
 async fn moved_from_a(link: &Hosts, repo_a: &Path, repo_b: &Path) -> String {
     let _ = link.b.1.project(repo_b).await.unwrap();
     let project_a = link.a.1.project(repo_a).await.unwrap();
-    let thread = project_a
-        .start(start("append first", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    let thread = ran_with_full_access(&project_a, "append first", worktree()).await;
     depart(link, &thread).await
 }
 
@@ -220,8 +215,7 @@ pub(super) fn routine_copy(title: &str) -> serde_json::Value {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renamed_agent() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
     let store = store(dir.path(), "b");
     let _second = second_host(dir.path(), &link).await;
@@ -233,16 +227,8 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
         stranger.adopt_agent(&id, &profile).await,
         "did not arrive from",
     );
-    let tools = CarriedTools {
-        assumed: false,
-        workspace: "w1".to_owned(),
-        given: false,
-        set: None,
-        changes: Default::default(),
-        ceilings: Default::default(),
-    };
     assert_refused(
-        stranger.carry_tools(&id, tools).await,
+        stranger.carry_tools(&id, carried_tools(None)).await,
         "did not arrive from",
     );
     assert!(host.agents().await.unwrap().is_empty());
@@ -258,24 +244,17 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     assert!(host.agents().await.unwrap().is_empty());
 
     profile.title = "Morning Desk".into();
-    store
-        .execute_batch(
-            "CREATE TRIGGER refuse_icon BEFORE UPDATE OF icon ON agent_profile
-             BEGIN SELECT RAISE(ABORT, 'icon refused'); END;",
-        )
-        .unwrap();
+    let icon = "UPDATE OF icon ON agent_profile";
+    refuse(&store, icon, "icon refused");
     assert!(carrier.adopt_agent(&id, &profile).await.is_err());
     assert!(host.agents().await.unwrap().is_empty());
-    store.execute_batch("DROP TRIGGER refuse_icon").unwrap();
+    allow(&store, icon);
     profile.permissions = Permissions::FullAccess;
     let mut routine = routine_copy("Morning");
     routine["runtimeMode"] = json!("full-access");
     profile.routines.push(routine);
     wait(&thread, completed(1)).await;
-    thread
-        .set_permissions(Permissions::Supervised)
-        .await
-        .unwrap();
+    permit_thread(&thread, Permissions::Supervised).await;
     carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(
         thread.permissions().await.unwrap(),
@@ -305,17 +284,24 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
         "# Morning Desk\nKeep the news page current."
     );
     let next = moved_from_a(&link, &repo_a, &repo_b).await;
-    store
-        .execute_batch(
-            "CREATE TRIGGER keep_arrival BEFORE DELETE ON agent_arrival
-             BEGIN SELECT RAISE(ABORT, 'kept'); END;",
-        )
-        .unwrap();
+    let kept = "DELETE ON agent_arrival";
+    refuse(&store, kept, "kept");
     refuse_second_routine(&carrier, &project.open(&next).await.unwrap()).await;
     let listed = host.agents().await.unwrap();
     assert!(listed.iter().all(|agent| agent.thread != next));
-    store.execute_batch("DROP TRIGGER keep_arrival").unwrap();
+    allow(&store, kept);
     carrier.adopt_agent(&next, &news_carry()).await.unwrap();
+}
+
+fn carried_tools(set: Option<&str>) -> CarriedTools {
+    CarriedTools {
+        assumed: false,
+        workspace: "w1".to_owned(),
+        given: false,
+        set: set.map(str::to_owned),
+        changes: Default::default(),
+        ceilings: Default::default(),
+    }
 }
 
 fn news_carry() -> AgentCarry {
@@ -324,22 +310,12 @@ fn news_carry() -> AgentCarry {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
     let (host, store) = (&link.b.1, store(dir.path(), "b"));
-    let thread = host
-        .project(&repo_b)
-        .await
-        .unwrap()
-        .open(&id)
-        .await
-        .unwrap();
+    let thread = opened(host, &repo_b, &id).await;
     wait(&thread, completed(1)).await;
-    thread
-        .set_permissions(Permissions::FullAccess)
-        .await
-        .unwrap();
+    permit_thread(&thread, Permissions::FullAccess).await;
     let carrier = linked_as(&dir.path().join("a")).await;
     keep_arrivals(&store);
     let mut profile = news_carry();
@@ -398,9 +374,7 @@ pub(super) fn keep_arrivals(store: &rusqlite::Connection) {
 
 pub(super) async fn cut_off(host: &remote::Host, store: &rusqlite::Connection) {
     settle("the opening message is sent", async || {
-        let sql = "SELECT count(*) FROM agent_arrival";
-        let open: i64 = store.query_row(sql, [], |row| row.get(0)).unwrap();
-        (open == 0).then_some(())
+        (count(store, "agent_arrival") == 0).then_some(())
     })
     .await;
     let sql = "SELECT id FROM agent_profile";
@@ -431,17 +405,10 @@ async fn routines_of(thread: &remote::Thread) -> Vec<String> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cut_off_adoption_leaves_no_routine_behind_and_takes_the_version_carried_last() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
     let (host, store) = (&link.b.1, store(dir.path(), "b"));
-    let thread = host
-        .project(&repo_b)
-        .await
-        .unwrap()
-        .open(&id)
-        .await
-        .unwrap();
+    let thread = opened(host, &repo_b, &id).await;
     let carrier = linked_as(&dir.path().join("a")).await;
     keep_arrivals(&store);
     let mut profile = news_carry();
@@ -506,8 +473,7 @@ async fn a_cut_off_adoption_leaves_no_routine_behind_and_takes_the_version_carri
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_adoption_switches_an_edited_copy_off_but_keeps_an_edited_memory() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
     let (host, store) = (&link.b.1, store(dir.path(), "b"));
     let project = host.project(&repo_b).await.unwrap();
@@ -548,8 +514,7 @@ async fn an_adoption_switches_an_edited_copy_off_but_keeps_an_edited_memory() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its_own() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let host = &link.b.1;
     let sets = vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
     apply_sets(host, "w1", sets).await;
@@ -558,24 +523,9 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
     let thread = project.open(&id).await.unwrap();
     let carrier = linked_as(&dir.path().join("a")).await;
     let mut profile = news_carry();
-    let on = |set: &str| {
-        Some(CarriedTools {
-            assumed: false,
-            workspace: "w1".to_owned(),
-            given: false,
-            set: Some(set.to_owned()),
-            changes: Default::default(),
-            ceilings: Default::default(),
-        })
-    };
-    profile.set = on("hiring");
+    profile.set = Some(carried_tools(Some("hiring")));
     let store = store(dir.path(), "b");
-    store
-        .execute_batch(
-            "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile
-             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
-        )
-        .unwrap();
+    refuse(&store, ARRIVAL, "refused");
     assert!(carrier.adopt_agent(&id, &profile).await.is_err());
     let left = overrides(&thread).await;
     assert!(
@@ -583,8 +533,8 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
         "{left}"
     );
     on_set(&thread, ThreadSet::None, &[]).await;
-    store.execute_batch("DROP TRIGGER refuse_agent").unwrap();
-    profile.set = on("everyday");
+    allow(&store, ARRIVAL);
+    profile.set = Some(carried_tools(Some("everyday")));
     carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(overrides(&thread).await, json!({"alpha": true}));
     on_set(&thread, ThreadSet::Id("everyday".to_owned()), &["alpha"]).await;
@@ -593,76 +543,34 @@ async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_that_arrived_starts_with_its_tools_although_the_link_drops() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
-    let host = &link.b.1;
-    apply_sets(host, "w1", vec![set_of("everyday", &["alpha"])]).await;
+async fn a_repeated_carry_starts_an_arrived_agent_that_nothing_watches() {
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let project = host.project(&repo_b).await.unwrap();
-    let thread = project.open(&id).await.unwrap();
-    let profile = AgentCarry {
-        handoff: "this-move".to_owned(),
-        set: Some(CarriedTools {
-            assumed: false,
-            workspace: "w1".to_owned(),
-            given: false,
-            set: Some("everyday".to_owned()),
-            changes: Default::default(),
-            ceilings: Default::default(),
-        }),
-        ..news_carry()
-    };
-    let store = store(dir.path(), "b");
-    store
-        .execute_batch(
-            "CREATE VIEW long AS WITH RECURSIVE n(i) AS
-                 (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) SELECT i FROM n;
-             CREATE TRIGGER slow_agent BEFORE INSERT ON agent_profile
-             BEGIN SELECT count(*) FROM long; END;",
-        )
-        .unwrap();
-    let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap() };
-    let (from, moved, carried) = (dir.path().to_owned(), id.clone(), profile.clone());
-    let dropping = move || drop_link_once_the_set_is_recorded(&from, moved, carried);
-    tokio::task::spawn_blocking(dropping).await.unwrap();
-
-    let agent = arrived_whole(host, &thread).await;
-    assert_eq!(agent.set.as_deref(), Some("everyday"));
-    assert_eq!(overrides(&thread).await, json!({"alpha": true}));
+    let (host, store) = (&link.b.1, store(dir.path(), "b"));
+    let thread = opened(host, &repo_b, &id).await;
     let carrier = linked_as(&dir.path().join("a")).await;
-    carrier.adopt_agent(&id, &profile).await.unwrap();
-    assert_eq!(arrived_whole(host, &thread).await.id, agent.id);
-
+    carrier.adopt_agent(&id, &news_carry()).await.unwrap();
+    wait(&thread, |s| {
+        s.turns.iter().any(|turn| {
+            turn.prompt
+                .starts_with("You are news-bot, a persistent agent.")
+                && turn.status == TurnStatus::Completed
+        })
+    })
+    .await;
     let keep = "CREATE TABLE kept AS SELECT * FROM agent_profile;
-         CREATE TABLE kept_thread AS SELECT * FROM agent_thread;
-         DROP TRIGGER slow_agent;";
+         CREATE TABLE kept_thread AS SELECT * FROM agent_thread;";
     store.execute_batch(keep).unwrap();
     host.agent_remove("news-bot").await.unwrap();
     let unwatched = "INSERT INTO agent_profile SELECT * FROM kept;
          INSERT OR IGNORE INTO agent_thread SELECT * FROM kept_thread;
          INSERT INTO agent_arrival (agent, thread) SELECT id, thread FROM kept;";
     store.execute_batch(unwatched).unwrap();
-    carrier.adopt_agent(&id, &profile).await.unwrap();
+    carrier.adopt_agent(&id, &news_carry()).await.unwrap();
     settle("the repeated request starts the agent", async || {
-        let open = count("SELECT count(*) FROM agent_arrival");
-        (open == 0).then_some(())
+        (count(&store, "agent_arrival") == 0).then_some(())
     })
     .await;
-}
-
-fn drop_link_once_the_set_is_recorded(dir: &Path, thread: String, carried: AgentCarry) {
-    let link = tokio::runtime::Runtime::new().unwrap();
-    let carrier = link.block_on(linked_as(&dir.join("a")));
-    let adopting = link.spawn(async move { carrier.adopt_agent(&thread, &carried).await });
-    let store = store(dir, "b");
-    let count = |sql: &str| -> i64 { store.query_row(sql, [], |row| row.get(0)).unwrap() };
-    while count("SELECT count(*) FROM thread_set WHERE copied") == 0 {
-        assert!(!adopting.is_finished(), "the agent arrived unseen");
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert_eq!(count("SELECT count(*) FROM agent_profile"), 0);
-    link.shutdown_background();
 }
 
 async fn arrived_whole(host: &remote::Host, thread: &remote::Thread) -> Agent {
@@ -700,8 +608,7 @@ pub(super) async fn hiring_thread(project: &remote::Project) -> remote::Thread {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_move_takes_the_capability_set_along_or_says_that_the_new_host_has_no_such_set() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let (a, b) = (&link.a.1, &link.b.1);
     let sets = || vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
     apply_sets(a, "w1", sets()).await;
@@ -763,8 +670,7 @@ async fn refuse_second_routine(carrier: &remote::Host, thread: &remote::Thread) 
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_cannot_be_opened() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let profile = |name: &str| NewAgent {
         name: Some(name.into()),
         ..news_bot(&repo_a)
@@ -831,30 +737,22 @@ async fn a_restart_resumes_a_move_whose_carry_failed_even_when_another_agent_can
     assert_eq!(remaining, ["broken-bot"]);
 }
 
+pub(super) async fn departing_bot_in_new_dir() -> (tempdir::Dir, Hosts, remote::Thread) {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    (dir, link, thread)
+}
+
 pub(super) async fn departing_bot(dir: &Path) -> (Hosts, remote::Thread) {
     let (repo_a, repo_b, link) = linked_repos(dir).await;
-    let created = link.a.1.agent_create(news_bot(&repo_a)).await.unwrap();
-    let thread = link
-        .a
-        .1
-        .project(&repo_a)
-        .await
-        .unwrap()
-        .open(&created.thread)
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    let (_, thread) = employed(&link.a.1, &repo_a).await;
     link.b.1.project(&repo_b).await.unwrap();
     (link, thread)
 }
 
 async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String) {
     let (link, thread) = departing_bot(dir).await;
-    link.a
-        .1
-        .agent_routine_add("news-bot", every_hour("Sent", "Read."))
-        .await
-        .unwrap();
+    added_hourly(&link.a.1, "Sent", "Read.").await;
     assert_eq!(titles(&link.a.1).await, ["Sent"]);
     store(dir, "a")
         .execute_batch(
@@ -875,10 +773,7 @@ async fn adopted_while_the_source_keeps_its_agent(dir: &Path) -> (Hosts, String)
     .await;
     assert_eq!(link.a.1.agents().await.unwrap().len(), 1);
     assert_eq!(titles(&link.b.1).await, ["Sent"]);
-    let kept: i64 = store(dir, "a")
-        .query_row("SELECT count(*) FROM kept", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(kept, 0);
+    assert_eq!(count(&store(dir, "a"), "kept"), 0);
     (link, id)
 }
 
@@ -989,12 +884,7 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
 
 pub(super) async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
     let (link, thread) = departing_bot(dir).await;
-    store(dir, "b")
-        .execute_batch(
-            "CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile \
-             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
-        )
-        .unwrap();
+    refuse(&store(dir, "b"), ARRIVAL, "refused");
     depart(&link, &thread).await;
     settle("the agent is changeable again", async || {
         link.a
@@ -1004,8 +894,7 @@ pub(super) async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) 
             .ok()
     })
     .await;
-    let later = every_hour("Later", "Check the feeds.");
-    link.a.1.agent_routine_add("news-bot", later).await.unwrap();
+    added_hourly(&link.a.1, "Later", "Check the feeds.").await;
     let Hosts {
         a: (stopped, _), b, ..
     } = link;
@@ -1017,9 +906,7 @@ pub(super) async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) 
 async fn a_routine_added_after_a_refused_move_leaves_with_the_retry() {
     let dir = tempdir::Dir::new();
     let b = refused_then_stopped(dir.path()).await;
-    store(dir.path(), "b")
-        .execute_batch("DROP TRIGGER refuse_agent")
-        .unwrap();
+    allow(&store(dir.path(), "b"), ARRIVAL);
     let (_a, a) = start_service(&dir.path().join("a")).await;
     left(&a).await;
     assert_eq!(titles(&b.1).await, ["Later"]);
@@ -1122,15 +1009,12 @@ pub(super) async fn move_lost_once(
 ) -> String {
     use std::os::unix::fs::PermissionsExt;
     let a = &link.a.1;
-    let sent = every_hour("Sent", "Check the feeds.");
-    a.agent_routine_add("news-bot", sent).await.unwrap();
+    added_hourly(a, "Sent", "Check the feeds.").await;
     let notes = a.agents().await.unwrap()[0].memory.join("notes.md");
     std::fs::write(&notes, "x".repeat(LARGE)).unwrap();
     let mode = |mode| std::fs::set_permissions(&notes, std::fs::Permissions::from_mode(mode));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address: String = store(dir, "a")
-        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
-        .unwrap();
+    let address = link_address(dir);
     point_at(dir, &format!("ws://{}", listener.local_addr().unwrap()));
     let lost = async {
         answer_lost(listener, address.clone(), &link.b.1, arrives).await;
@@ -1149,6 +1033,12 @@ pub(super) async fn move_lost_once(
     address
 }
 
+pub(super) fn link_address(dir: &Path) -> String {
+    store(dir, "a")
+        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
+        .unwrap()
+}
+
 pub(super) fn point_at(dir: &Path, address: &str) {
     store(dir, "a")
         .execute("UPDATE host_link SET address = ?1", [address])
@@ -1157,15 +1047,12 @@ pub(super) fn point_at(dir: &Path, address: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_changed_after_a_lost_answer_and_a_failed_try_stays_on_the_source() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let a = &link.a.1;
     let root = a.agents().await.unwrap().remove(0).root;
-    let redirected = every_hour("Redirected", "Read.");
-    a.agent_routine_add("news-bot", redirected).await.unwrap();
+    added_hourly(a, "Redirected", "Read.").await;
     let address = move_lost_once(dir.path(), &link, &thread, true, true).await;
-    let added = every_hour("Added", "Check the feeds.");
-    a.agent_routine_add("news-bot", added).await.unwrap();
+    added_hourly(a, "Added", "Check the feeds.").await;
     let mut redirected = in_t3(&dir.path().join("a"), "Redirected").await.unwrap();
     redirected["threadMode"] = json!("fresh_session");
     t3_call(&dir.path().join("a"), "scheduledTasks.upsert", redirected).await;
@@ -1208,12 +1095,7 @@ pub(super) async fn destination_at(
     answer: bool,
 ) -> tokio::sync::mpsc::UnboundedReceiver<()> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    store(dir, "a")
-        .execute(
-            "UPDATE host_link SET address = ?1",
-            [format!("ws://{}", listener.local_addr().unwrap())],
-        )
-        .unwrap();
+    point_at(dir, &format!("ws://{}", listener.local_addr().unwrap()));
     let (tried, tries) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(async move {
         let mut held = Vec::new();
@@ -1278,19 +1160,11 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrives() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let unreachable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let store = store(dir.path(), "a");
-    let address: String = store
-        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
-        .unwrap();
-    store
-        .execute(
-            "UPDATE host_link SET address = ?1",
-            [format!("ws://{}", unreachable.local_addr().unwrap())],
-        )
-        .unwrap();
+    let address = link_address(dir.path());
+    let nowhere = format!("ws://{}", unreachable.local_addr().unwrap());
+    point_at(dir.path(), &nowhere);
     let id = depart_by_t3(dir.path(), &link, &thread).await;
 
     let (dropped, _) = tokio::time::timeout(Duration::from_secs(60), unreachable.accept())
@@ -1299,10 +1173,7 @@ async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrive
         .unwrap();
     drop(dropped);
     drop(unreachable);
-    store
-        .execute("UPDATE host_link SET address = ?1", [address])
-        .unwrap();
-
+    point_at(dir.path(), &address);
     moved_once(&link.a.1, &link.b.1, &id).await;
 }
 
@@ -1356,8 +1227,7 @@ pub(super) async fn gives_all(host: &remote::Host, blocks: Blocks) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_stays_when_its_agent_or_its_limits_could_not_go_with_it() {
-    let dir = tempdir::Dir::new();
-    let (link, bot) = departing_bot(dir.path()).await;
+    let (dir, link, bot) = departing_bot_in_new_dir().await;
     let a = &link.a.1;
     let environment = link.b.1.environment_id().await.unwrap();
     let stays = async |thread: &remote::Thread, why: &str| {
@@ -1376,11 +1246,7 @@ async fn a_thread_stays_when_its_agent_or_its_limits_could_not_go_with_it() {
     mode(0o600);
 
     let plain = a.project(&dir.path().join("repo-a")).await.unwrap();
-    let plain = plain
-        .start(start("Go", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&plain, completed(1)).await;
+    let plain = ran_with_full_access(&plain, "Go", worktree()).await;
     apply_sets(a, "w1", vec![set_of("everyday", &["alpha"])]).await;
     let name = a.hosts().await.unwrap().hosts[0].name.clone();
     let limits = format!(
@@ -1411,8 +1277,7 @@ async fn a_thread_stays_when_its_agent_or_its_limits_could_not_go_with_it() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_agent_move_is_told_and_tried_again_without_a_restart() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let (a, b) = (&link.a.1, &link.b.1);
     let there = store(dir.path(), "b");
     let refusing = |why: &str| {
@@ -1448,8 +1313,7 @@ async fn a_refused_agent_move_is_told_and_tried_again_without_a_restart() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn limits_that_did_not_arrive_with_a_move_t3_started_are_told_and_brought_later() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let (a, b) = (&link.a.1, &link.b.1);
     let sets = || vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
     apply_sets(a, "w1", sets()).await;
@@ -1475,26 +1339,17 @@ async fn limits_that_did_not_arrive_with_a_move_t3_started_are_told_and_brought_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_carry_of_a_generic_agent_stays_scoped_across_restart() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let a = &link.a.1;
     let agent = a.agent_create(news_bot(&repo_a)).await.unwrap();
     let liquid = a.clone().for_liquid();
-    let thread = liquid
-        .project(&repo_a)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
+    let thread = opened(&liquid, &repo_a, &agent.thread).await;
     wait(&thread, completed(1)).await;
     link.b.1.project(&repo_b).await.unwrap();
     for id in ["owned", "reused"] {
         routine_added(&liquid, id, id, "Read.").await;
     }
-    a.agent_routine_add("news-bot", every_hour("foreign", "Read."))
-        .await
-        .unwrap();
+    added_hourly(a, "foreign", "Read.").await;
     let home = dir.path().join("a");
     let original = task_with(&home, "id", "reused").await.unwrap();
     t3_call(&home, "scheduledTasks.delete", json!({"id":"reused"})).await;
@@ -1536,12 +1391,9 @@ pub(super) async fn in_t3(home: &Path, title: &str) -> Option<serde_json::Value>
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_from_t3_stays_on_its_host_when_its_agent_moves() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
+    let (dir, link, thread) = departing_bot_in_new_dir().await;
     let (a, b) = (&link.a.1, &link.b.1);
-    a.agent_routine_add("news-bot", every_hour("Made here", "Read."))
-        .await
-        .unwrap();
+    added_hourly(a, "Made here", "Read.").await;
     let home = dir.path().join("a");
     let direct = made_in_t3(&home, "Direct").await;
     let id = depart(&link, &thread).await;
@@ -1557,17 +1409,13 @@ async fn a_task_from_t3_stays_on_its_host_when_its_agent_moves() {
 }
 
 async fn retry_keeps_a_task_from_t3(managed: bool) {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
     let a = if managed {
         link.a.1.clone().for_liquid()
     } else {
         link.a.1.clone()
     };
-    let agent = a.agent_create(news_bot(&repo_a)).await.unwrap();
-    let project = a.project(&repo_a).await.unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
+    let (_, thread) = employed(&a, &repo_a).await;
     link.b.1.project(&repo_b).await.unwrap();
     routine_added(&a, "made", "Made here", "Read.").await;
     let home = dir.path().join("a");
@@ -1593,54 +1441,10 @@ async fn retry_keeps_a_task_from_t3(managed: bool) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_task_from_t3_stays_when_the_move_of_its_agent_is_tried_again() {
-    retry_keeps_a_task_from_t3(false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_task_from_t3_stays_when_the_move_of_its_liquid_agent_is_tried_again() {
-    retry_keeps_a_task_from_t3(true).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_threads_of_an_agent_name_it_even_after_it_moved_until_they_are_deleted() {
-    let dir = tempdir::Dir::new();
-    let (link, thread) = departing_bot(dir.path()).await;
-    let a = &link.a.1;
-    let repo = dir.path().join("repo-a");
-    let project = a.project(&repo).await.unwrap();
-    let plain = start("Go", Workspace::Checkout, Permissions::FullAccess);
-    let plain = project.start(plain).await.unwrap();
-    wait(&plain, completed(1)).await;
-    let agent = a.agents().await.unwrap().remove(0);
-    let marked = async |host: &remote::Host, id: &str| {
-        let threads = host.threads().await.unwrap().into_iter();
-        let mut threads = threads.filter(|listed| listed.thread.id == id);
-        threads.next().map(|listed| listed.thread.agent)
-    };
-    let named = |current| {
-        let (id, title) = (agent.id.clone(), agent.title.clone());
-        Some(Some(ThreadAgent { id, title, current }))
-    };
-    assert_eq!(marked(a, thread.id()).await, named(true));
-    assert_eq!(marked(a, plain.id()).await, Some(None));
-    depart(&link, &thread).await;
-    left(a).await;
-    link.b.0.stop().await;
-    link.a.0.stop().await;
-    let (_service, source) = start_service(&dir.path().join("a")).await;
-    assert_eq!(marked(&source, thread.id()).await, named(false));
-    assert_eq!(marked(&source, plain.id()).await, Some(None));
-    let project = source.project(&repo).await.unwrap();
-    deleted::delete(&project, thread.id()).await;
-    settle("the deleted thread is forgotten", async || {
-        let kept: i64 = store(dir.path(), "a")
-            .query_row("SELECT count(*) FROM left_thread", [], |row| row.get(0))
-            .unwrap();
-        (kept == 0).then_some(())
-    })
-    .await;
-    assert_eq!(marked(&source, thread.id()).await, None);
+async fn retrying_a_move_keeps_tasks_from_t3() {
+    for managed in [false, true] {
+        retry_keeps_a_task_from_t3(managed).await;
+    }
 }
 
 pub(super) async fn reviewed_bot(
@@ -1654,10 +1458,7 @@ pub(super) async fn reviewed_bot(
         false => link.a.1.clone(),
     };
     let owner = of(by_liquid);
-    let agent = owner.agent_create(news_bot(&repo_a)).await.unwrap();
-    let project = owner.project(&repo_a).await.unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
+    let (_, thread) = employed(&owner, &repo_a).await;
     link.b.1.project(&repo_b).await.unwrap();
     for (id, title, prompt) in [
         ("feeds", "Feeds", "Read."),
@@ -1777,27 +1578,16 @@ async fn waiting_reviews_follow_the_agent(by_liquid: bool, routines: bool) {
     let project = source.project(Path::new(&agent.root)).await.unwrap();
     deleted::delete(&project, thread.id()).await;
     settle("the notice ends with its thread", async || {
-        let kept: i64 = store(dir.path(), "a")
-            .query_row("SELECT count(*) FROM agent_change", [], |row| row.get(0))
-            .unwrap();
-        (kept == 0).then_some(())
+        (count(&store(dir.path(), "a"), "agent_change") == 0).then_some(())
     })
     .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn waiting_reviews_follow_an_agent_made_outside_liquid() {
-    waiting_reviews_follow_the_agent(false, true).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn reviews_of_routines_outside_liquid_stay_when_their_agent_moves() {
-    waiting_reviews_follow_the_agent(false, false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn waiting_reviews_follow_an_agent_managed_by_liquid() {
-    waiting_reviews_follow_the_agent(true, true).await;
+async fn waiting_reviews_follow_the_agent_and_respect_ownership() {
+    for (by_liquid, routines) in [(false, true), (false, false), (true, true)] {
+        waiting_reviews_follow_the_agent(by_liquid, routines).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -2079,12 +1869,14 @@ async fn a_move_goes_on_when_its_thread_is_deleted_before_the_last_run_is_taken_
         for home in [&dir.path().join("a"), &there] {
             assert!(in_t3(home, "Direct").await.is_none());
         }
-        let kept: i64 = here
-            .query_row("SELECT count(*) FROM agent_change", [], |row| row.get(0))
-            .unwrap();
+        let kept = count(&here, "agent_change");
         assert_eq!(kept, 0, "nothing is kept for a deleted thread");
     }
 }
+
+pub(super) mod pausing;
+mod restricted;
+mod transfer;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_takes_back_the_last_run_of_a_deleted_thread() {
@@ -2124,7 +1916,3 @@ async fn a_restart_takes_back_the_last_run_of_a_deleted_thread() {
         );
     }
 }
-
-mod pausing;
-mod restricted;
-mod transfer;

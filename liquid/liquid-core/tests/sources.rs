@@ -4,8 +4,8 @@ use std::path::Path;
 
 use common::*;
 use liquid_core::{
-    Actor, Created, Document, Error, Found, MAX_FIELDS, MAX_SOURCE_FILE, Mutation, PageId,
-    PersonId, Purge, Shown, SourceId, SourceKind, SourceTable, Store, list_source, read_source,
+    Actor, Document, Error, Found, MAX_FIELDS, MAX_SOURCE_FILE, Mutation, PageId, PersonId, Purge,
+    Shown, SourceId, SourceKind, SourceTable, Store, list_source, read_source,
 };
 
 const BANK: &str = "Date,Text,Amount\n\
@@ -23,10 +23,7 @@ fn write(folder: &Folder, name: &str, bytes: impl AsRef<[u8]>) -> String {
 fn add(w: &mut Workspace, parent: &PageId, path: &str) -> SourceId {
     let area = w.areas().unwrap()[0].id.clone();
     let added = w.add_source(&owner(), &area, Some(parent), path).unwrap();
-    let Some(Created::Source(source)) = added.created else {
-        panic!("a Source")
-    };
-    source
+    id_of!(Source, added.created.unwrap())
 }
 
 fn table_of(root: &Path, name: &str) -> SourceTable {
@@ -114,17 +111,8 @@ fn deleting_a_deleted_page_for_good_deletes_the_sources_under_it_too() {
     let mut sources = Vec::new();
     for _ in 0..3 {
         sources.push(add(&mut w, &parent, &path));
-        let nested = Mutation::CreatePage {
-            table: None,
-            id: None,
-            area: area.clone(),
-            parent: Some(parent),
-            title: "Statements".into(),
-        };
-        let Created::Page(nested) = created(&mut w, nested) else {
-            panic!("a Page")
-        };
-        parent = nested;
+        let nested = new_page(&area, Some(&parent), "Statements");
+        parent = id_of!(Page, created(&mut w, nested));
     }
     let delete = Mutation::DeletePage { page: page.clone() };
     apply(&mut w, delete).unwrap();

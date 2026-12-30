@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
-use super::thread::{COMMAND, SUBSCRIBE, event, follow, projection, run, until_sequence};
+use super::assert_refused;
+use super::thread::{COMMAND, event, follow, projection, run, until_sequence};
 use crate::{AgentEvent, Revertible};
 
 pub(super) fn records(worktree: Value) -> Value {
@@ -35,8 +36,7 @@ async fn a_turn_whose_files_were_not_kept_still_gives_back_the_chat_and_only_tha
         ]
     );
     for turn in [1, 3] {
-        let refused = thread.revert(turn, true).await.unwrap_err();
-        assert!(refused.contains("files"), "{refused}");
+        assert_refused(thread.revert(turn, true).await, "files");
     }
     for files in [true, false] {
         assert!(thread.revert(5, files).await.is_err());
@@ -64,14 +64,10 @@ async fn files_are_offered_once_the_thread_has_a_worktree_of_its_own() {
     let (fake, thread) = follow(shared, 1).await;
     let offered = || thread.turns()[1].revertible;
     assert_eq!(offered(), Some(Revertible::SharedFolder));
-    let refused = thread.revert(2, true).await.unwrap_err();
-    assert!(
-        refused.contains("worktree of the thread's own"),
-        "{refused}"
-    );
+    assert_refused(thread.revert(2, true).await, "worktree of the thread's own");
     assert!(fake.payloads(COMMAND).is_empty());
     let (_, mut events) = thread.subscribe();
-    fake.push(SUBSCRIBE, vec![event(2, "thread.updated", own)]);
+    fake.send_events(vec![event(2, "thread.updated", own)]);
     let seen = until_sequence(&fake, &mut events, 3).await;
     assert_eq!(offered(), Some(Revertible::Files));
     let told = seen.iter().any(|event| {

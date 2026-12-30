@@ -6,8 +6,8 @@ use crate::distinct::NUMBERED;
 use crate::row_order::KEYED;
 use crate::total::SUMMED;
 use crate::{
-    Cell, FieldTotal, Filter, GroupUnit, Match, NumberFormat, NumberStyle, RowQuery, SubGrouping,
-    TabSetup, Total,
+    Cell, FieldTotal, GroupUnit, Match, NumberFormat, NumberStyle, RowQuery, SubGrouping, TabSetup,
+    Total,
 };
 
 fn visited<T>(run: impl FnOnce() -> T) -> [usize; 4] {
@@ -27,12 +27,7 @@ fn a_large_table_visits_only_the_rows_a_change_touches() {
     let all = rows.len();
     let option = w.database(table).unwrap().unwrap();
     let option = option.field(&labels).unwrap().options[1].id.clone();
-    let set = |field: &FieldId, value: Cell| Mutation::SetCell {
-        block: table.clone(),
-        row: rows[7].clone(),
-        field: field.clone(),
-        value,
-    };
+    let set = |field: &FieldId, value: Cell| cell_change(table, &rows[7], field, value);
     let sum = FieldTotal {
         field: hours.clone(),
         total: Total::Sum,
@@ -63,13 +58,7 @@ fn a_large_table_visits_only_the_rows_a_change_touches() {
             },
             0,
         ),
-        (
-            Mutation::RemoveRow {
-                block: table.clone(),
-                row: rows[3].clone(),
-            },
-            0,
-        ),
+        (remove_row(table, &rows[3]), 0),
     ];
     for (step, numbered) in steps {
         let told = format!("{step:?}");
@@ -125,10 +114,7 @@ fn a_filtered_board_reads_the_cells_it_shows() {
         (Match::IsNot(Cell::Text("Task 7".into())), 120, 119),
     ] {
         let mut query = RowQuery {
-            filters: vec![Filter {
-                field: title.clone(),
-                matches,
-            }],
+            filters: vec![filter(title, matches)],
             limit: 1,
             ..every_row()
         };
@@ -160,13 +146,7 @@ fn what_is_remembered_goes_with_the_text_and_fields_it_was_read_from() {
     for at in 0..10 {
         let note = field(w, &table, "Note", FieldKind::Text);
         let mut write = |text: String| {
-            let set = Mutation::SetCell {
-                block: table.clone(),
-                row: row.clone(),
-                field: note.clone(),
-                value: Cell::Text(text),
-            };
-            apply(w, set).unwrap();
+            apply(w, cell_change(&table, &row, &note, Cell::Text(text))).unwrap();
             w.groups(&table, &query, &note).unwrap();
             w.table_index(&table).unwrap().1.memory()
         };
@@ -187,12 +167,7 @@ fn what_is_remembered_goes_with_the_text_and_fields_it_was_read_from() {
     }
     w.rows(&table, &query).unwrap();
     let summed = w.table_index(&table).unwrap().1.totals.memory();
-    let set = Mutation::SetCell {
-        block: table.clone(),
-        row,
-        field: tasks.hours,
-        value: Cell::Number(1_000.0),
-    };
+    let set = cell_change(&table, &row, &tasks.hours, Cell::Number(1_000.0));
     apply(w, set).unwrap();
     let left = w.table_index(&table).unwrap().1.totals.memory();
     assert!(left == 0 && summed > 0, "{left} of {summed}");
@@ -426,18 +401,8 @@ fn a_remembered_answer_follows_everything_it_reads() {
                 joined,
             })
             .collect();
-        let set = |row: usize, name, value| Mutation::SetCell {
-            block: table.clone(),
-            row: rows[row].clone(),
-            field: of(&own, name),
-            value,
-        };
-        let kind = |name, kind| Mutation::SetFieldKind {
-            block: table.clone(),
-            field: of(&own, name),
-            kind,
-            several: false,
-        };
+        let set = |row: usize, name, value| cell_change(&table, &rows[row], &of(&own, name), value);
+        let kind = |name, kind| kind_change(&table, &of(&own, name), kind);
         for step in [
             set(0, "Hours", Cell::Number(100.0)),
             set(1, "Note", Cell::Text("Attic".into())),

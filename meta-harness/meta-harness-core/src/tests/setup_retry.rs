@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use super::fake_t3::ok;
-use super::thread::{SUBSCRIBE, event, follow_answering, projection, run, until_sequence};
+use super::thread::{event, follow_answering, projection, run, until_sequence};
 use crate::event::{AgentEvent, ItemKind};
 
 const COMMAND: &str = "orchestration.dispatchCommand";
@@ -74,17 +74,14 @@ async fn a_setup_that_failed_or_was_stopped_can_run_again_and_its_failure_then_l
     assert_eq!(sent[0]["threadId"], "thread-1");
 
     let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(1, "run.updated", stopped("r1", 1, "preparing", "worktree")),
-            event(
-                2,
-                "turn-item.updated",
-                failure("r1", "cancelled", "workspace_preparation_failed"),
-            ),
-        ],
-    );
+    fake.send_events(vec![
+        event(1, "run.updated", stopped("r1", 1, "preparing", "worktree")),
+        event(
+            2,
+            "turn-item.updated",
+            failure("r1", "cancelled", "workspace_preparation_failed"),
+        ),
+    ]);
     let told = until_sequence(&fake, &mut events, 3).await;
     assert!(told.contains(&AgentEvent::RolledBack), "{told:?}");
     assert_eq!(retryable(), [3]);
@@ -97,13 +94,10 @@ async fn a_setup_that_failed_or_was_stopped_can_run_again_and_its_failure_then_l
     };
     assert_eq!(errors(&thread), 2);
 
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(4, "run.updated", stopped("r1", 1, "failed", "worktree")),
-            event(5, "turn-item.updated", failed("r1")),
-        ],
-    );
+    fake.send_events(vec![
+        event(4, "run.updated", stopped("r1", 1, "failed", "worktree")),
+        event(5, "turn-item.updated", failed("r1")),
+    ]);
     let told = until_sequence(&fake, &mut events, 6).await;
     let told = told.iter().rev().find_map(|event| match event {
         AgentEvent::TurnsChanged { turns, .. } => turns.first(),

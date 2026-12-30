@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    Actor, Allows, BlockId, Cell, FieldId, FieldKind, Grant, Mutation, PageId, Purge, RoleId,
-    RowId, SectionEdit, Sensitive, Target, Template, TextMark, ViewId,
+    Actor, BlockId, Cell, FieldId, FieldKind, Mutation, PageId, Purge, RoleId, RowId, SectionEdit,
+    Sensitive, Target, Template, TextMark, ViewId,
 };
 use serde_json::{Value, json};
 
@@ -29,19 +29,10 @@ impl Desk {
     fn new(dice: &mut Random) -> Self {
         let (mut w, area_here, _) = private_page("Secret start");
         let there = area(&mut w, "Secret Area");
-        let table = table_in_area(&mut w, &area_here, "Tasks");
-        let title = w.database(&table).unwrap().unwrap().fields[0].id.clone();
-        let row_here = row(&mut w, &table);
-        set_cell(
-            &mut w,
-            &table,
-            &row_here,
-            &title,
-            Cell::Text("Order".into()),
-        );
+        let (table, title) = titled_table(&mut w, &area_here, "Tasks");
+        let row_here = filled_row(&mut w, &table, &title, Cell::Text("Order".into()));
         let page_here = w.row_page(&table, &row_here).unwrap();
-        let pay = table_in_area(&mut w, &area_here, "Secret pay");
-        let name = w.database(&pay).unwrap().unwrap().fields[0].id.clone();
+        let (pay, name) = titled_table(&mut w, &area_here, "Secret pay");
         let amount = field(&mut w, &pay, "Secret amount", FieldKind::Number);
         let to_pay = field(&mut w, &table, "To pay", FieldKind::Link);
         set_field_link(&mut w, &table, &to_pay, &pay);
@@ -49,8 +40,7 @@ impl Desk {
         for at in 0..2 + dice.below(4) {
             let title = format!("Secret {at}");
             if dice.below(3) == 0 {
-                let paid = row(&mut w, &pay);
-                set_cell(&mut w, &pay, &paid, &name, Cell::Text(title));
+                let paid = filled_row(&mut w, &pay, &name, Cell::Text(title));
                 set_cell(&mut w, &pay, &paid, &amount, Cell::Number(4711.));
                 let page = w.row_page(&pay, &paid).unwrap();
                 hidden.push((page, Hidden::Row(pay.clone(), paid)));
@@ -61,14 +51,7 @@ impl Desk {
             }
         }
         let agent = scribe(&mut w, Template::CanEdit);
-        let grant = Grant {
-            target: Target::Table(table.clone()),
-            allows: Allows {
-                read: true,
-                apply: true,
-                ..Allows::default()
-            },
-        };
+        let grant = grant(Target::Table(table.clone()), EDIT);
         let narrow = role(&mut w, vec![grant], Sensitive::ALL.into());
         allow_role(&mut w, narrow.clone());
         Self {
@@ -108,12 +91,7 @@ impl Desk {
                     SectionEdit::Mark { start, end, mark }
                 }
             };
-            let edit = Mutation::EditSection {
-                page: self.page.clone(),
-                block,
-                edits: vec![edit],
-            };
-            apply(&mut self.w, edit).unwrap();
+            apply(&mut self.w, section_edit(&self.page, &block, edit)).unwrap();
             after = Some(view);
         }
         let (_, view) = section(&mut self.w, &self.page, after.as_ref(), "Last words.");
@@ -176,10 +154,7 @@ impl Desk {
         for (_, hidden) in &self.hidden {
             let gone = match hidden {
                 Hidden::Page(page) => Mutation::DeletePage { page: page.clone() },
-                Hidden::Row(block, row) => Mutation::RemoveRow {
-                    block: block.clone(),
-                    row: row.clone(),
-                },
+                Hidden::Row(block, row) => row_removal(block, row),
             };
             apply(&mut self.w, gone).unwrap();
         }

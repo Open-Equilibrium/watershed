@@ -3,8 +3,7 @@ use crate::common;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, Allows, AutomationSetup, BlockId, Grant, Mutation, PageId, ReadAsset, Sensitive, Step,
-    Target, Template, Trigger,
+    Actor, Allows, BlockId, Mutation, PageId, ReadAsset, Sensitive, Step, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -109,13 +108,7 @@ fn draft_edits_need_propose_or_apply_on_the_area_or_page() {
         (area.clone(), SUGGEST, Some("proposal")),
         (Target::Page(s.page.clone()), edit, Some("action")),
     ] {
-        let grants = vec![
-            Grant {
-                target: area.clone(),
-                allows: READ,
-            },
-            Grant { target, allows },
-        ];
+        let grants = vec![grant(area.clone(), READ), grant(target, allows)];
         let role = role(&mut s.w, grants, Sensitive::ALL.into());
         set_agent_role(&mut s.w, role);
         let result = s.write("notes.ts", "export const x = 1;");
@@ -587,25 +580,13 @@ fn what_a_draft_does_on_its_copy_reaches_no_real_row_automation_or_notification(
     let tasks = table(&mut s.w, &s.page, "Tasks").0;
     let log = table(&mut s.w, &s.page, "Log").0;
     row(&mut s.w, &tasks);
-    let setup = AutomationSetup {
-        name: "Log".into(),
-        trigger: Some(Trigger::RowAdded(tasks.clone())),
-        outside: false,
-        conditions: Vec::new(),
-        steps: vec![
-            Step::AddRow {
-                table: log.clone(),
-                cells: Vec::new(),
-            }
-            .into(),
-            Step::Notify {
-                message: "Added".into(),
-            }
-            .into(),
-        ],
+    let adds = Step::AddRow {
+        table: log.clone(),
+        cells: Vec::new(),
     };
-    let setup = Box::new(setup);
-    apply(&mut s.w, Mutation::CreateAutomation { setup }).unwrap();
+    let steps = vec![adds, notify("Added")];
+    let setup = rule("Log", Trigger::RowAdded(tasks.clone()), steps);
+    automate(&mut s.w, setup);
     s.write("app.ts", TIDY).unwrap();
     s.write("ui.tsx", TIDY_UI).unwrap();
     for (alias, table) in [("tasks", "Tasks"), ("log", "Log")] {

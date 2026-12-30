@@ -29,13 +29,9 @@ fn field(name: &str, label: &str, placeholder: Option<&str>, secret: bool) -> Se
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("secret", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
+    let project = host.project(repo).await.unwrap();
+    let thread = started_with_full_access(&project, "secret", worktree()).await;
     let (pending, request) = asked(&wait(&thread, |s| !s.requests.is_empty()).await);
     assert_eq!(
         request,
@@ -60,10 +56,7 @@ async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
     assert_eq!(reply(&answered), "saved");
     assert!(!thread.record().await.unwrap().to_string().contains(value));
 
-    thread
-        .send_with("secrets", false, Default::default())
-        .await
-        .unwrap();
+    tell(&thread, "secrets").await;
     let (pending, request) = asked(&wait(&thread, |s| !s.requests.is_empty()).await);
     assert_eq!(
         (request.file, request.fields),
@@ -84,10 +77,7 @@ async fn a_secret_an_agent_asks_for_is_answered_or_declined() {
     assert!(declined.requests.is_empty());
     assert_eq!(reply(&declined), "declined");
 
-    thread
-        .send_with("secrets", false, Default::default())
-        .await
-        .unwrap();
+    tell(&thread, "secrets").await;
     let (pending, _) = asked(&wait(&thread, |s| !s.requests.is_empty()).await);
     let entered = [("user", "octocat"), ("password", value), ("code", "")];
     thread

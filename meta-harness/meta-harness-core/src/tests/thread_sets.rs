@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use super::config::command_server;
 use super::fake_t3::{Fake, chunk, fail, ok};
-use super::thread::{SUBSCRIBE, event, follow_answering, projection};
+use super::thread::{event, follow_answering, projection};
 use super::{Dir, until};
 use crate::config::sets::{load as load_sets, save as save_sets};
 use crate::config::{Catalog, Choices, Homes, Managed};
@@ -28,6 +28,8 @@ use crate::{
 pub(super) const SHELL: &str = "orchestration.subscribeShell";
 pub(super) const COMMAND: &str = "orchestration.dispatchCommand";
 pub(super) const MADE: &str = "orchestration.subscribeThread";
+const BOTH: &[(&str, &[&str], &[&str])] =
+    &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
 pub(super) const BUSY: &str = "Tools can change once the thread's current work finishes.";
 
 pub(super) fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
@@ -483,18 +485,25 @@ async fn a_thread_is_marked_while_t3_leaves_it_tools_it_lost_and_the_change_is_a
     );
 }
 
+fn carried(workspace: &str, set: Option<&str>) -> CarriedTools {
+    CarriedTools {
+        assumed: false,
+        workspace: workspace.to_owned(),
+        given: false,
+        set: set.map(str::to_owned),
+        changes: ToolChanges::default(),
+        ceilings: Ceilings::default(),
+    }
+}
+
 pub(super) fn bring(store: &Store, workspace: &str, set: Option<&str>, limited: &[&str]) {
     let mut ceilings = Ceilings::default();
     for server in limited {
         ceilings.record(&store.offered().unwrap().servers.identity(server), None);
     }
     let carried = CarriedTools {
-        assumed: false,
-        workspace: workspace.to_owned(),
-        given: false,
-        set: set.map(str::to_owned),
-        changes: ToolChanges::default(),
         ceilings,
+        ..carried(workspace, set)
     };
     store.arrive("moved", 1, carried, true).unwrap();
 }
@@ -507,9 +516,7 @@ async fn a_thread_keeps_its_own_tools_in_t3_while_an_adoption_is_decided_and_aft
         emptied("other"),
     ]))
     .await;
-    let both: &[(&str, &[&str], &[&str])] =
-        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
-    let following = Following::start(&fake, &[], Some(sets(None, both))).await;
+    let following = Following::start(&fake, &[], Some(sets(None, BOTH))).await;
     fake.received(SHELL, 1).await;
     let store = &following.store;
     let refuse = || thread_sets::empty_copy(&store.db(), "moved").unwrap();
@@ -565,18 +572,13 @@ async fn a_thread_keeps_its_own_tools_in_t3_while_an_adoption_is_decided_and_aft
 
 #[test]
 fn a_set_only_given_by_an_earlier_host_makes_way_for_the_one_the_thread_had() {
-    let both: &[(&str, &[&str], &[&str])] =
-        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
     let (_dir, store) = opened();
-    apply(&store, &sets(Some("everyday"), both));
+    apply(&store, &sets(Some("everyday"), BOTH));
     let arrives = |set: &str, given: bool| {
+        let workspace = store.follows().unwrap().unwrap().workspace;
         let carried = CarriedTools {
-            assumed: false,
-            workspace: store.follows().unwrap().unwrap().workspace,
-            set: Some(set.to_owned()),
             given,
-            changes: ToolChanges::default(),
-            ceilings: Ceilings::default(),
+            ..carried(&workspace, Some(set))
         };
         let bound = store.arrive("moved", 1, carried, false).unwrap();
         (bound.unwrap().set.unwrap(), given_only(&store))
@@ -594,10 +596,8 @@ fn given_only(store: &Store) -> bool {
 
 #[test]
 fn a_refused_adoption_leaves_the_set_the_host_had_given_the_thread() {
-    let both: &[(&str, &[&str], &[&str])] =
-        &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])];
     let (_dir, store) = opened();
-    let sets = sets(Some("everyday"), both);
+    let sets = sets(Some("everyday"), BOTH);
     apply(&store, &sets);
     thread_sets::bind_existing(&mut store.db(), &sets, ["moved"].into_iter()).unwrap();
     let bound = || thread_sets::bound(&store.db(), "moved").unwrap();
@@ -615,14 +615,7 @@ fn a_refused_adoption_leaves_the_set_the_host_had_given_the_thread() {
     bring(&store, &north().workspace, Some("hiring"), &[]);
     thread_sets::keep_copy(&store.db(), "moved").unwrap();
     assert_eq!(bound().unwrap().set.as_deref(), Some("hiring"));
-    let again = CarriedTools {
-        assumed: false,
-        workspace: north().workspace,
-        given: false,
-        set: Some("everyday".to_owned()),
-        changes: ToolChanges::default(),
-        ceilings: Ceilings::default(),
-    };
+    let again = carried(&north().workspace, Some("everyday"));
     store.arrive("moved", 1, again, false).unwrap();
     assert_eq!(
         bound().unwrap().set.as_deref(),
@@ -1279,12 +1272,9 @@ fn a_copied_a_sub_agents_and_a_carried_thread_keep_what_limits_them() {
     let carried = |set: &str| {
         let bound = chosen(&store);
         CarriedTools {
-            assumed: false,
-            workspace: "south".to_owned(),
-            given: false,
-            set: Some(set.to_owned()),
             changes: bound.changes,
             ceilings: bound.ceilings,
+            ..carried("south", Some(set))
         }
     };
     let (_other, there) = opened();
@@ -1635,7 +1625,7 @@ async fn a_thread_waits_until_t3_holds_what_it_shows_whatever_t3_was_told_before
     let told = fake.payloads(COMMAND);
     for (sequence, last) in [(2, 0), (3, 1), (4, 0)] {
         let taken = json!({"id": THREAD, "toolOverrides": told[last]["toolOverrides"]});
-        fake.push(SUBSCRIBE, vec![event(sequence, "thread.updated", taken)]);
+        fake.send_events(vec![event(sequence, "thread.updated", taken)]);
         until("the thread hears of its tools".to_owned(), || {
             thread.applied() == sequence
         })
@@ -1747,12 +1737,8 @@ fn a_thread_arrives_in_one_state_of_the_host_whenever_the_host_moves_meanwhile()
             }
         }));
         let carried = CarriedTools {
-            assumed: false,
-            workspace: "north".to_owned(),
-            given: false,
-            set: Some("s1".to_owned()),
             changes: changes(&[], &[("mail", true)]),
-            ceilings: Ceilings::default(),
+            ..carried("north", Some("s1"))
         };
         let bound = store.arrive(THREAD, 1, carried, false).unwrap();
         *store.meanwhile.lock().unwrap() = None;
@@ -1982,12 +1968,8 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
          BEGIN SELECT RAISE(ABORT, 'the host stops after its first write'); END";
     store.db().execute_batch(stopped).unwrap();
     let carried = |workspace: &str, set: Option<&str>| CarriedTools {
-        assumed: false,
-        workspace: workspace.to_owned(),
-        given: false,
-        set: set.map(str::to_owned),
         changes: changes(&[], &[("beta", true)]),
-        ceilings: Ceilings::default(),
+        ..carried(workspace, set)
     };
     let mut offered = Offered::default();
     let arrive = |offered: &Offered, thread: &str, carried: CarriedTools| {

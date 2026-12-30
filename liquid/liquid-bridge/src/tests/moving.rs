@@ -1,5 +1,5 @@
-use super::space::{Space, cell, mutation, number, query};
-use crate::api::database::{BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeLinkedRow};
+use super::space::{Space, links_to, mutation, number, query};
+use crate::api::database::BridgeFieldKind;
 use crate::api::moving::{BridgeMoveHow, BridgeSince};
 use crate::api::workspace::BridgeMutation;
 
@@ -53,27 +53,9 @@ fn a_row_moves_with_what_was_offered_and_links_tell_where_it_is() {
     let desk = desk("moving");
     let space = &desk.space;
     let epics = space.table("Epics");
-    let link = space.field(&epics, "Ticket", BridgeFieldKind::Link);
-    space.make(mutation!(
-        SetFieldLink,
-        block = &epics,
-        field = &link,
-        link = &desk.tickets
-    ));
+    let link = space.linked_field(&epics, "Ticket", &desk.tickets);
     let epic = space.row(&epics);
-    let linked = BridgeLinkedRow {
-        id: desk.row.clone(),
-        name: String::new(),
-        page: false,
-        shown_id: None,
-        table: None,
-        moved: None,
-    };
-    let linked = BridgeCell {
-        links: vec![linked],
-        ..cell(BridgeCellKind::Links)
-    };
-    space.fill(&epics, &epic, &link, linked);
+    space.fill(&epics, &epic, &link, links_to(&desk.row));
 
     let moved = space.make(desk.moving()).rows;
     assert_eq!(moved.len(), 1);

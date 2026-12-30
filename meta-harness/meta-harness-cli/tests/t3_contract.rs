@@ -77,6 +77,31 @@ fn docs(log: &Path, sign_in: String) -> Blocks {
     }
 }
 
+fn relaying(home: &Path) -> ServiceConfig {
+    ServiceConfig {
+        relay: env!("CARGO_BIN_EXE_meta").into(),
+        ..service_config(home)
+    }
+}
+
+fn north() -> Follows {
+    Follows {
+        workspace: "w1".to_owned(),
+        name: "North".to_owned(),
+    }
+}
+
+fn hiring() -> SetChoice {
+    SetChoice::Id("hiring".to_owned())
+}
+
+fn with_set(set: &str, text: &str) -> StartThread {
+    StartThread {
+        set: SetChoice::Id(set.to_owned()),
+        ..start(text, Workspace::Checkout, Permissions::FullAccess)
+    }
+}
+
 struct Contract {
     host: remote::Host,
     blocks: Blocks,
@@ -85,6 +110,15 @@ struct Contract {
 }
 
 impl Contract {
+    async fn new(home: &Path, repo: &Path, blocks: Blocks) -> Self {
+        Self {
+            host: remote::Host::connect(home, "contract").await.unwrap(),
+            blocks,
+            used: repo.join("used.jsonl"),
+            read: 0,
+        }
+    }
+
     async fn limit(&self, choice: ToolChoice) {
         let set = |id: &str, choice| CapabilitySet {
             id: id.to_owned(),
@@ -99,13 +133,12 @@ impl Contract {
             sets: vec![set("hiring", choice), set("everyday", ToolChoice::All)],
             ..Sets::default()
         };
-        let north = Follows {
-            workspace: "w1".to_owned(),
-            name: "North".to_owned(),
-        };
-        let applied = self
-            .host
-            .apply(north, self.blocks.clone(), Some(&sets), Choices::default());
+        let applied = self.host.apply(
+            north(),
+            self.blocks.clone(),
+            Some(&sets),
+            Choices::default(),
+        );
         applied.await.unwrap();
     }
 
@@ -151,12 +184,7 @@ async fn ended(thread: &remote::Thread, turns: usize) {
 async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let dir = tempdir::Dir::new();
     let (home, log) = (dir.path().join("home"), dir.path().join("log"));
-    let config = ServiceConfig {
-        relay: env!("CARGO_BIN_EXE_meta").into(),
-        ..service_config(&home)
-    };
-    let service = Service::start(config).await.unwrap();
-    let host = remote::Host::connect(&home, "contract").await.unwrap();
+    let service = Service::start(relaying(&home)).await.unwrap();
     let web = dir.path().join("web");
     let mut server = tokio::process::Command::new("/usr/bin/python3")
         .args([script().as_path(), Path::new("url"), &web])
@@ -178,19 +206,11 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     let port = port.expect("the web server names its port");
     let repo = dir.path().join("repo");
     seed_repo(&repo);
-    let project = host.project(&repo).await.unwrap();
-    let mut contract = Contract {
-        host,
-        blocks: docs(&log, format!("http://127.0.0.1:{port}/sign-in")),
-        used: repo.join("used.jsonl"),
-        read: 0,
-    };
+    let blocks = docs(&log, format!("http://127.0.0.1:{port}/sign-in"));
+    let mut contract = Contract::new(&home, &repo, blocks).await;
+    let project = contract.host.project(&repo).await.unwrap();
     let begin = async |set: &str, text: &str| {
-        let begun = StartThread {
-            set: SetChoice::Id(set.to_owned()),
-            ..start(text, Workspace::Checkout, Permissions::FullAccess)
-        };
-        let thread = project.start(begun).await.unwrap();
+        let thread = project.start(with_set(set, text)).await.unwrap();
         ended(&thread, 1).await;
         thread
     };
@@ -315,27 +335,16 @@ async fn resume_tools(refuse: bool) {
     use meta_harness_core::{BlockState, Trial};
 
     let (dir, repo, home) = fixture();
-    let config = ServiceConfig {
-        relay: env!("CARGO_BIN_EXE_meta").into(),
-        ..service_config(&home)
-    };
+    let config = relaying(&home);
     std::fs::write(home.join("resumes-sessions"), "").unwrap();
     let service = Service::start(config.clone()).await.unwrap();
-    let mut contract = Contract {
-        host: remote::Host::connect(&home, "contract").await.unwrap(),
-        blocks: docs(&dir.path().join("log"), "http://127.0.0.1:9/".to_owned()),
-        used: repo.join("used.jsonl"),
-        read: 0,
-    };
+    let blocks = docs(&dir.path().join("log"), "http://127.0.0.1:9/".to_owned());
+    let mut contract = Contract::new(&home, &repo, blocks).await;
     contract.limit(ToolChoice::ReadOnly).await;
     let project = contract.host.project(&repo).await.unwrap();
     let mut threads = Vec::new();
     for (set, tools) in [("everyday", EVERY), ("hiring", READING)] {
-        let begun = StartThread {
-            set: SetChoice::Id(set.to_owned()),
-            ..start("say-wait", Workspace::Checkout, Permissions::FullAccess)
-        };
-        let thread = project.start(begun).await.unwrap();
+        let thread = project.start(with_set(set, "say-wait")).await.unwrap();
         wait(&thread, |s| {
             s.transcript.iter().any(|item| item.text == "Waiting.")
         })
@@ -465,26 +474,14 @@ async fn resume_tools(refuse: bool) {
 async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     let dir = tempdir::Dir::new();
     let (home, log) = (dir.path().join("home"), dir.path().join("log"));
-    let config = ServiceConfig {
-        relay: env!("CARGO_BIN_EXE_meta").into(),
-        ..service_config(&home)
-    };
-    let service = Service::start(config).await.unwrap();
+    let service = Service::start(relaying(&home)).await.unwrap();
     let repo = dir.path().join("repo");
     seed_repo(&repo);
-    let mut contract = Contract {
-        host: remote::Host::connect(&home, "contract").await.unwrap(),
-        blocks: docs(&log, "http://127.0.0.1:9/".to_owned()),
-        used: repo.join("used.jsonl"),
-        read: 0,
-    };
+    let blocks = docs(&log, "http://127.0.0.1:9/".to_owned());
+    let mut contract = Contract::new(&home, &repo, blocks).await;
     contract.limit(ToolChoice::All).await;
     let project = contract.host.project(&repo).await.unwrap();
-    let begun = StartThread {
-        set: SetChoice::Id("hiring".to_owned()),
-        ..start("secret", Workspace::Checkout, Permissions::FullAccess)
-    };
-    let thread = project.start(begun).await.unwrap();
+    let thread = project.start(with_set("hiring", "secret")).await.unwrap();
     let asked = async |thread: &remote::Thread, turns: usize| {
         let asks =
             |s: &meta_harness_core::Snapshot| s.turns.len() == turns && s.requests.len() == 1;
@@ -540,7 +537,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
         instructions: String::new(),
         request: Some("secret".to_owned()),
         thread: None,
-        set: SetChoice::Id("hiring".to_owned()),
+        set: hiring(),
     });
     let agent = agent.await.unwrap();
     let scout = project.open(&agent.thread).await.unwrap();
@@ -595,8 +592,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     let request = asked(&bound, 1).await;
     bound.decline_secret(&request).await.unwrap();
     ended(&bound, 1).await;
-    let hiring = SetChoice::Id("hiring".to_owned());
-    let set = bound.set_tools(hiring, Default::default(), Default::default());
+    let set = bound.set_tools(hiring(), Default::default(), Default::default());
     set.await.unwrap();
     bound.run_automation_now(&routine, &created).await.unwrap();
     let request = asked(&bound, 2).await;
@@ -647,22 +643,14 @@ fn secrets(project: String) -> NewTask {
 async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out() {
     let dir = tempdir::Dir::new();
     let (home, log) = (dir.path().join("home"), dir.path().join("log"));
-    let config = ServiceConfig {
-        relay: env!("CARGO_BIN_EXE_meta").into(),
-        ..service_config(&home)
-    };
-    let service = Service::start(config).await.unwrap();
+    let service = Service::start(relaying(&home)).await.unwrap();
     let repo = dir.path().join("repo");
     seed_repo(&repo);
     let host = remote::Host::connect(&home, "contract").await.unwrap();
     let mut blocks = docs(&log, "http://127.0.0.1:9/".to_owned());
     blocks.mcp_servers.retain(|name, _| name == "docs");
     let follow = async |sets: Option<Sets>| {
-        let north = Follows {
-            workspace: "w1".to_owned(),
-            name: "North".to_owned(),
-        };
-        let applied = host.apply(north, blocks.clone(), sets.as_ref(), Choices::default());
+        let applied = host.apply(north(), blocks.clone(), sets.as_ref(), Choices::default());
         applied.await.unwrap();
     };
     follow(None).await;

@@ -2,13 +2,13 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AgentsAgreed, AgentsAnswer, AgentsAsked, Applied, Assign, Assignee, AutomationId,
-    AutomationSetup, AutomationStep, BlockId,
+    AgentsAgreed, AgentsAnswer, AgentsAsked, Applied, Assignee, AutomationId, AutomationSetup,
+    BlockId,
     Cell::{self, *},
-    Created, Error, FieldId, FieldKind as Kind, FieldMove, Filter, GroupsShown, Match, ModelPick,
+    Error, FieldId, FieldKind as Kind, FieldMove, Filter, GroupsShown, Match,
     Mutation::*,
-    NewThread, OptionId, Origin, Place, Regroup, RowId, RowsDeed, RowsDone, RowsEdit, RowsShown,
-    StartState, Step, ThreadPermissions, Trigger,
+    OptionId, Origin, Place, Regroup, RowId, RowsDeed, RowsDone, RowsEdit, RowsShown, StartState,
+    Step, Trigger,
 };
 
 struct Board {
@@ -26,13 +26,7 @@ struct Board {
 
 fn several(w: &mut Workspace, table: &BlockId, name: &str) -> FieldId {
     let made = field(w, table, name, Kind::Select);
-    let on = SetFieldSeveral {
-        block: table.clone(),
-        field: made.clone(),
-        several: true,
-        rest: None,
-    };
-    apply(w, on).unwrap();
+    apply(w, several_change(table, &made, true)).unwrap();
     made
 }
 
@@ -128,22 +122,8 @@ impl Board {
     }
 
     fn automation(&mut self, trigger: Trigger, steps: Vec<Step>) -> AutomationId {
-        let setup = AutomationSetup {
-            name: "Triage".into(),
-            trigger: Some(trigger),
-            conditions: Vec::new(),
-            steps: steps.into_iter().map(AutomationStep::from).collect(),
-            outside: false,
-        };
-        let setup = Box::new(setup);
-        let Created::Automation(automation) = created(&mut self.w, CreateAutomation { setup })
-        else {
-            panic!("an Automation")
-        };
-        let on = SetAutomationOn {
-            automation: automation.clone(),
-            on: true,
-        };
+        let automation = automate(&mut self.w, rule("Triage", trigger, steps));
+        let on = switch_on(&automation);
         let known = self.w.automations().unwrap();
         if known
             .iter()
@@ -198,15 +178,8 @@ impl Board {
         let trigger = Trigger::FieldChanged(self.table.clone(), self.status.clone());
         let automation = self.automation(trigger, vec![assign()]);
         let done = Match::Is(Select(self.done.clone()));
-        self.only_if(&automation, only(&self.status, done));
+        self.only_if(&automation, filter(&self.status, done));
         automation
-    }
-}
-
-fn only(field: &FieldId, matches: Match) -> Filter {
-    Filter {
-        field: field.clone(),
-        matches,
     }
 }
 
@@ -242,26 +215,7 @@ fn answer(asked: &AgentsAsked, confirmed: usize) -> Option<AgentsAgreed> {
 }
 
 fn assign() -> Step {
-    Step::Assign(Box::new(Assign {
-        host: "desk".into(),
-        host_name: "Work Mac".into(),
-        to: Assignee::Thread(Box::new(NewThread {
-            root: "/code/acme-api".into(),
-            project: "acme-api".into(),
-            model: ModelPick {
-                instance: "claude".into(),
-                model: "opus".into(),
-                options: Vec::new(),
-                toggles: Vec::new(),
-            },
-            permissions: ThreadPermissions::Supervised,
-            access: None,
-            ask_access: false,
-            together: false,
-        })),
-        task: "Fix it".into(),
-        field: None,
-    }))
+    common::assign("Work Mac", "Fix it")
 }
 
 fn to(field: &FieldId, value: Cell) -> Regroup {
@@ -344,10 +298,8 @@ fn values_are_added_and_removed_beside_what_each_row_holds() {
 fn a_row_that_already_holds_the_value_starts_no_automation() {
     let mut b = Board::new(3);
     let (status, done, table) = (b.status.clone(), b.done.clone(), b.table.clone());
-    let said = Step::Notify {
-        message: "Moved".into(),
-    };
-    b.automation(Trigger::FieldChanged(table, status.clone()), vec![said]);
+    let changed = Trigger::FieldChanged(table, status.clone());
+    b.automation(changed, vec![notify("Moved")]);
     b.set(1, &status, Select(done.clone()));
     let edit = b.change(&[0, 1, 2], to(&status, Select(done)));
     assert_eq!(b.edit(&edit).unwrap().ran.len(), 2);
@@ -469,11 +421,7 @@ fn many_rows_land_in_their_order_at_every_place() {
 }
 
 fn deleted(b: &mut Board, row: &RowId) {
-    let remove = RemoveRow {
-        block: b.table.clone(),
-        row: row.clone(),
-    };
-    apply(&mut b.w, remove).unwrap();
+    apply(&mut b.w, row_removal(&b.table, row)).unwrap();
 }
 
 #[test]
@@ -589,7 +537,7 @@ fn an_agent_starts_for_a_row_that_another_automation_brought_in() {
     };
     b.automation(changed.clone(), vec![sorts]);
     let assigning = b.automation(changed, vec![assign()]);
-    b.only_if(&assigning, only(&tags, Match::AnyOf(web)));
+    b.only_if(&assigning, filter(&tags, Match::AnyOf(web)));
     let edit = b.finish(&(0..10).collect::<Vec<_>>());
     assert_eq!(named(&b.asked(&edit)), b.rows);
 }
@@ -601,7 +549,7 @@ fn the_agents_of_all_automations_count_together() {
     for (tag, rows) in [(web, [0, 1, 2]), (app, [3, 4, 5])] {
         let automation = b.assigns_when_done();
         let tagged = Match::AnyOf(Options(vec![tag.clone()]));
-        b.only_if(&automation, only(&tags, tagged));
+        b.only_if(&automation, filter(&tags, tagged));
         for row in rows {
             b.set(row, &tags, Options(vec![tag.clone()]));
         }
@@ -662,7 +610,7 @@ fn a_row_that_left_the_view_stays_as_it_is() {
     let (tags, status) = (b.tags.clone(), b.status.clone());
     let (web, app) = (b.web.clone(), b.app.clone());
     let (ready, done) = (b.ready.clone(), b.done.clone());
-    let tagged = |option: &OptionId| only(&tags, Match::AnyOf(Options(vec![option.clone()])));
+    let tagged = |option: &OptionId| filter(&tags, Match::AnyOf(Options(vec![option.clone()])));
     b.set(0, &tags, Options(vec![web.clone()]));
     b.set(1, &tags, Options(vec![web.clone(), app.clone()]));
     b.set(2, &tags, Options(vec![app.clone()]));
@@ -670,7 +618,7 @@ fn a_row_that_left_the_view_stays_as_it_is() {
     let gone = b.rows[4].clone();
     deleted(&mut b, &gone);
     let mut query = all();
-    query.filters = vec![only(&status, Match::Empty)];
+    query.filters = vec![filter(&status, Match::Empty)];
     let shown = RowsShown {
         query,
         groups: vec![GroupsShown {

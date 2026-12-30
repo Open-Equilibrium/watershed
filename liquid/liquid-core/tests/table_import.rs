@@ -2,10 +2,10 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AreaId, AutomationSetup, BlockId, Cell, CellChange, CellInput, ChangeRows, ColumnTo, Created,
-    Error, FieldId, FieldKind, Filter, ImportCheck, ImportChoices, ImportMisfit, ImportPlace,
-    ImportProgress, Imported, ImportedFile, Match, Mutation, NumberStyle, Origin, PageId,
-    PasteMisfit, Region, Row, RowId, SameRows, SheetChoices, Step, TableImport, Trigger,
+    AreaId, BlockId, Cell, CellChange, CellInput, ChangeRows, ColumnTo, Error, FieldId, FieldKind,
+    ImportCheck, ImportChoices, ImportMisfit, ImportPlace, ImportProgress, Imported, ImportedFile,
+    Match, NumberStyle, Origin, PageId, PasteMisfit, Row, RowId, SameRows, SheetChoices, Step,
+    TableImport, Trigger,
 };
 
 const INVOICES: &str = "No.;Customer;Amount;Due;Paid\n\
@@ -171,9 +171,7 @@ fn a_check_says_what_a_file_holds_and_writes_nothing() {
 fn a_file_becomes_a_page_with_its_table_and_one_undo_takes_all_back() {
     let mut desk = desk(&[("Invoices.csv", INVOICES)]);
     let imported = desk.import();
-    let Some(Created::Page(page)) = imported.applied.unwrap().created else {
-        panic!("a Page")
-    };
+    let page = id_of!(Page, imported.applied.unwrap().created.unwrap());
     let pages = desk.w.pages(&desk.area.clone()).unwrap();
     assert_eq!(
         (pages[0].id.clone(), pages[0].title.as_str()),
@@ -480,17 +478,6 @@ fn a_cell_of_ten_megabytes_is_checked_at_once() {
     assert!(column.samples[0].len() < 1_000);
 }
 
-fn german() -> Region {
-    Region {
-        decimal: ',',
-        group: '.',
-        day_first: true,
-        currency: "EUR".into(),
-        language: "de".into(),
-        months: Vec::new(),
-    }
-}
-
 #[test]
 fn values_of_known_rows_tell_which_way_a_column_reads() {
     let weights = "Name,Weight\nA,1.234\nB,2.375\nC,5.5\n";
@@ -611,21 +598,9 @@ fn unknown_names_and_options_come_along_and_fields_that_fill_themselves_stay() {
     let (mut desk, table) = invoices();
     let customers = table_in_area(&mut desk.w, &desk.area.clone(), "Clients");
     let name = desk.field(&customers, "Name");
-    let known = row(&mut desk.w, &customers);
-    set_cell(
-        &mut desk.w,
-        &customers,
-        &known,
-        &name,
-        Cell::Text("Lopez".into()),
-    );
+    filled_row(&mut desk.w, &customers, &name, Cell::Text("Lopez".into()));
     let client = field(&mut desk.w, &table, "Client", FieldKind::Link);
-    let link = Mutation::SetFieldLink {
-        block: table.clone(),
-        field: client,
-        table: Some(customers.clone()),
-    };
-    apply(&mut desk.w, link).unwrap();
+    set_field_link(&mut desk.w, &table, &client, &customers);
     let state = field(&mut desk.w, &table, "State", FieldKind::Select);
     option(&mut desk.w, &table, &state, "Open");
     let total = field(&mut desk.w, &table, "Total", FieldKind::Formula);
@@ -644,14 +619,7 @@ fn unknown_names_and_options_come_along_and_fields_that_fill_themselves_stay() {
     assert_eq!(desk.texts(&table, "State")[3..], ["Open", "Late"]);
     desk.w.undo(&owner()).unwrap().unwrap();
     assert_eq!(desk.texts(&customers, "Name"), ["Lopez"]);
-    let twin = row(&mut desk.w, &customers);
-    set_cell(
-        &mut desk.w,
-        &customers,
-        &twin,
-        &name,
-        Cell::Text("Lopez".into()),
-    );
+    filled_row(&mut desk.w, &customers, &name, Cell::Text("Lopez".into()));
     desk.aim(&table, "No.,Client\nINV-8,Lopez\nINV-9,Maier\n");
     let missing = desk.check().sheets.remove(0).columns.remove(1).misfit;
     let missing = missing.unwrap();
@@ -691,23 +659,12 @@ fn an_import_names_the_automations_it_does_not_start_and_leaves_them_on() {
     let amount = desk.field(&table, "Amount");
     let change = ChangeRows {
         table: table.clone(),
-        filters: vec![Filter {
-            field: state,
-            matches: Match::Is(Cell::Select(open)),
-        }],
+        filters: vec![filter(&state, Match::Is(Cell::Select(open)))],
         cells: vec![(amount, CellChange::Set(CellInput::Value(Cell::Number(0.0))))],
     };
-    let setup = AutomationSetup {
-        name: "Clear open ones".into(),
-        trigger: Some(Trigger::RowAdded(table.clone())),
-        conditions: Vec::new(),
-        steps: vec![Step::ChangeRows(Box::new(change)).into()],
-        outside: false,
-    };
-    let create = Mutation::CreateAutomation {
-        setup: Box::new(setup),
-    };
-    apply(&mut desk.w, create).unwrap();
+    let steps = vec![Step::ChangeRows(Box::new(change))];
+    let setup = rule("Clear open ones", Trigger::RowAdded(table.clone()), steps);
+    automate(&mut desk.w, setup);
     let kept = desk.w.automations().unwrap();
     assert!(kept[0].on);
     let before = desk.rows(&table);

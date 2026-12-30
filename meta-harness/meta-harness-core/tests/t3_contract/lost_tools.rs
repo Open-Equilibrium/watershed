@@ -18,8 +18,7 @@ async fn within_the_next_tries(what: &str, mut done: impl AsyncFnMut() -> bool) 
 
 #[tokio::test]
 async fn a_stopped_thread_without_its_queue_has_only_its_new_tools() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+    let (_dir, repo, _home, service, host) = served_repo().await;
     let everyday = |servers| vec![set_of("everyday", servers)];
     let project = host.project(&repo).await.unwrap();
     for work in ["wait", "secret", "ask"] {

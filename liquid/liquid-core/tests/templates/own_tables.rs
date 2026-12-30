@@ -14,23 +14,12 @@ fn the_tables_of_a_template_cannot_leave_it() {
     let own = b.shown(&template, BlockKind::Database);
     let area = b.area.clone();
     let notes = page(&mut b.w, &area, "Notes");
-    let show = AddTableView {
-        page: notes.clone(),
-        after: None,
-        table: own.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
+    let show = show_table(&notes, &own);
     assert_eq!(apply(&mut b.w, show).unwrap_err(), Error::NotAllowed);
-    let link = |block: &BlockId, field: &FieldId, table: &BlockId| SetFieldLink {
-        block: block.clone(),
-        field: field.clone(),
-        table: Some(table.clone()),
-    };
     let elsewhere = field(&mut b.w, &b.epics.clone(), "Ticket", Kind::Link);
-    let refused = apply(&mut b.w, link(&b.epics, &elsewhere, &own)).unwrap_err();
+    let refused = apply(&mut b.w, link_change(&b.epics, &elsewhere, &own)).unwrap_err();
     assert_eq!(refused, Error::NotAllowed);
-    apply(&mut b.w, link(&own, &b.epic, &b.epics)).unwrap();
+    apply(&mut b.w, link_change(&own, &b.epic, &b.epics)).unwrap();
     let chart = chart_block(&mut b.w, &notes);
     let draw = set_chart(&notes, &chart, ChartSource::Table(own), ChartValue::Count);
     assert_eq!(apply(&mut b.w, draw).unwrap_err(), Error::NotAllowed);
@@ -65,11 +54,7 @@ fn deleting_a_template_takes_its_tables_along_and_undo_brings_them_back() {
 fn duplicating_a_template_makes_another_with_its_own_tables() {
     let mut b = Board::new();
     let template = b.filled();
-    let copy = DuplicatePage {
-        id: None,
-        page: template.clone(),
-        template: false,
-    };
+    let copy = duplicate_page(&template, false);
     let copy = page_of(created(&mut b.w, copy));
     let entry = b.w.pages(&b.area).unwrap();
     let entry = entry.into_iter().find(|entry| entry.id == copy).unwrap();

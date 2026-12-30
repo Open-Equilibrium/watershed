@@ -12,7 +12,7 @@ use tokio::task::AbortHandle;
 use tokio_tungstenite::accept_async;
 use tokio_tungstenite::tungstenite::Message;
 
-use super::until;
+use super::{SUBSCRIBE, until};
 use crate::t3::Client;
 
 pub fn frame(value: Value) -> Message {
@@ -217,6 +217,10 @@ impl Fake {
 
     pub fn push(&self, tag: &str, values: Vec<Value>) {
         let _ = self.out.send(Out::Chunk(tag.to_owned(), values));
+    }
+
+    pub fn send_events(&self, events: Vec<Value>) {
+        self.push(SUBSCRIBE, events);
     }
 
     pub fn answer(&self, message: Message) {

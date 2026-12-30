@@ -2,10 +2,10 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AddressKind, Applied, AutomationSetup, BlockId, Cell, CellRange, Clipboard, Document, Error,
-    Field, FieldChange, FieldId, FieldKind, MemoryStore, Mutation, NewOption, NumberFormat,
-    NumberStyle, OptionId, Origin, Paste, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable,
-    Region, RowChange, RowId, Step, TableChange, Trigger, Typed, TypedCell,
+    AddressKind, Applied, BlockId, Cell, CellRange, Clipboard, Document, Error, Field, FieldChange,
+    FieldId, FieldKind, MemoryStore, Mutation, NewOption, NumberFormat, NumberStyle, OptionId,
+    Origin, Paste, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, Region, RowChange,
+    RowId, TableChange, Trigger, Typed, TypedCell,
 };
 
 struct Sheet {
@@ -166,17 +166,7 @@ fn options_made_from_text_ignore_case_and_never_join_two_there_are() {
         (FieldKind::Select, options.to_vec(), Vec::new()),
         (FieldKind::Text, Vec::new(), texts.collect()),
     ] {
-        let turned = FieldChange {
-            field: field.clone(),
-            added: false,
-            name: "Status".into(),
-            kind,
-            several: false,
-            format: NumberFormat::default(),
-            link: None,
-            formula: String::new(),
-            found: true,
-        };
+        let turned = field_change(&field, "Status", kind);
         let tables = vec![TableChange {
             fields: vec![turned],
             options,
@@ -243,12 +233,7 @@ fn a_typed_formula_finds_the_fields_it_names() {
 #[test]
 fn a_chosen_kind_no_longer_turns() {
     let chosen: [fn(BlockId, FieldId) -> Mutation; 2] = [
-        |block, field| Mutation::SetFieldKind {
-            block,
-            field,
-            kind: FieldKind::Number,
-            several: false,
-        },
+        |block, field| kind_change(&block, &field, FieldKind::Number),
         |block, field| Mutation::SetFieldFormat {
             block,
             field,
@@ -321,10 +306,7 @@ fn found(kind: FieldKind, several: bool) -> Sheet {
         return s;
     }
     let area = area(&mut s.w, "Sales");
-    let customers = table_in_area(&mut s.w, &area, "Customers");
-    let name = s.w.database(&customers).unwrap().unwrap().fields[0]
-        .id
-        .clone();
+    let (customers, name) = titled_table(&mut s.w, &area, "Customers");
     let linked = ["Aster", "Birch"].map(|text| {
         let added = row(&mut s.w, &customers);
         let text = Cell::Text(text.into());
@@ -351,15 +333,10 @@ fn found(kind: FieldKind, several: bool) -> Sheet {
         _ => Cell::Text("Aster".into()),
     };
     let field = FieldChange {
-        field: s.field.clone(),
         added: true,
-        name: "Found".into(),
-        kind,
         several,
-        format: NumberFormat::default(),
         link: (kind == FieldKind::Link).then_some(customers),
-        formula: String::new(),
-        found: true,
+        ..field_change(&s.field, "Found", kind)
     };
     let table = TableChange {
         fields: vec![field],
@@ -465,15 +442,9 @@ fn place(decimal: char, group: char, language: &str) -> Region {
     Region {
         decimal,
         group,
-        day_first: true,
-        currency: "EUR".into(),
         language: language.into(),
-        months: Vec::new(),
+        ..german()
     }
-}
-
-fn german() -> Region {
-    place(',', '.', "de")
 }
 
 fn holding(kind: FieldKind, values: &[Cell]) -> Sheet {
@@ -621,15 +592,9 @@ fn a_name_with_a_comma_turns_into_another_kind_without_quotes() {
             let area = area(&mut s.w, "Team");
             let people = table_in_area(&mut s.w, &area, "People");
             let turned = FieldChange {
-                field: s.field.clone(),
-                added: false,
-                name: "Who".into(),
-                kind: from,
                 several: true,
-                format: NumberFormat::default(),
                 link: (from == FieldKind::Link).then(|| people.clone()),
-                formula: String::new(),
-                found: true,
+                ..field_change(&s.field, "Who", from)
             };
             let tables = vec![TableChange {
                 fields: vec![turned],
@@ -638,11 +603,8 @@ fn a_name_with_a_comma_turns_into_another_kind_without_quotes() {
             apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
             let cells = if from == FieldKind::Link {
                 let name = s.w.database(&people).unwrap().unwrap().fields[0].id.clone();
-                let ids = names.map(|person| {
-                    let id = row(&mut s.w, &people);
-                    set_cell(&mut s.w, &people, &id, &name, Cell::Text(person.into()));
-                    id
-                });
+                let ids = names
+                    .map(|person| filled_row(&mut s.w, &people, &name, Cell::Text(person.into())));
                 [ids[..1].to_vec(), ids.to_vec()].map(Cell::Links)
             } else {
                 let ids = names.map(|name| option(&mut s.w, &s.table, &s.field, name));
@@ -665,20 +627,8 @@ fn a_name_with_a_comma_turns_into_another_kind_without_quotes() {
 #[test]
 fn a_change_of_kind_starts_no_automation_nor_does_taking_it_back() {
     let mut s = holding(FieldKind::Text, &said(&["5", "none"]));
-    let setup = AutomationSetup {
-        name: "Tell".into(),
-        trigger: Some(Trigger::FieldChanged(s.table.clone(), s.field.clone())),
-        conditions: Vec::new(),
-        steps: vec![
-            Step::Notify {
-                message: "Changed".into(),
-            }
-            .into(),
-        ],
-        outside: false,
-    };
-    let setup = Box::new(setup);
-    apply(&mut s.w, Mutation::CreateAutomation { setup }).unwrap();
+    let changed = Trigger::FieldChanged(s.table.clone(), s.field.clone());
+    automate(&mut s.w, rule("Tell", changed, vec![notify("Changed")]));
     let set = |s: &Sheet, text: &str| {
         cell_change(&s.table, &s.rows[0], &s.field, Cell::Text(text.into()))
     };

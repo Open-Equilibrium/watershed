@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::Value;
 
 async fn change_at(
     host: &remote::Host,
@@ -25,17 +26,13 @@ async fn change_at(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_full_agent_goes_on_in_a_fresh_thread_and_a_restart_keeps_it_there() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+    let (_dir, repo, home, service, host) = served_repo().await;
     let created = host.agent_create(news_bot(&repo)).await.unwrap();
     rename(&host, "Avalon").await.unwrap();
     let project = host.project(&repo).await.unwrap();
     let first = project.open(&created.thread).await.unwrap();
     wait(&first, completed(1)).await;
-    let routine = host
-        .agent_routine_add("news-bot", every_hour("Morning", "Check the feeds."))
-        .await
-        .unwrap();
+    let routine = added_hourly(&host, "Morning", "Check the feeds.").await;
 
     let mut announcements = host.agent_announcements().await.unwrap();
 
@@ -104,8 +101,7 @@ async fn a_full_agent_goes_on_in_a_fresh_thread_and_a_restart_keeps_it_there() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_names_itself_and_its_own_changes_can_be_undone_or_wait() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
     let created = host
         .agent_create(NewAgent {
             name: None,
@@ -119,7 +115,7 @@ async fn an_agent_names_itself_and_its_own_changes_can_be_undone_or_wait() {
         })
         .await
         .unwrap();
-    let project = host.project(&repo).await.unwrap();
+    let project = host.project(repo).await.unwrap();
     let thread = project.open(&created.thread).await.unwrap();
     let opened = wait(&thread, completed(1)).await;
     assert_eq!(
@@ -225,15 +221,7 @@ async fn an_agent_names_itself_and_its_own_changes_can_be_undone_or_wait() {
         .await
         .unwrap();
 
-    let chat = project
-        .start(start(
-            "Fix the move dialog",
-            Workspace::Checkout,
-            Permissions::FullAccess,
-        ))
-        .await
-        .unwrap();
-    wait(&chat, completed(1)).await;
+    let chat = ran_with_full_access(&project, "Fix the move dialog", Workspace::Checkout).await;
     let message = host
         .agent_mention(&key, &repo.to_string_lossy(), chat.id(), "Is main green?")
         .await
@@ -269,10 +257,7 @@ async fn an_agent_names_itself_and_its_own_changes_can_be_undone_or_wait() {
 
 async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
     wait(thread, completed(1)).await;
-    let routine = host
-        .agent_routine_add("news-bot", every_hour("Rename", "rename"))
-        .await
-        .unwrap();
+    let routine = added_hourly(host, "Rename", "rename").await;
 
     run_live(thread, &routine.id).await.unwrap();
     let stale = settle("the held rename waits", async || {
@@ -306,21 +291,20 @@ async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agent_changes_by_hand_and_by_its_routines_without_losing_an_edit() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let mut invalid = news_bot(&repo);
+    let (_dir, ref repo, _home, _service, ref host) = served_repo().await;
+    let mut invalid = news_bot(repo);
     invalid.model.instance = "no-such-instance".into();
     assert!(host.agent_create(invalid.clone()).await.is_err());
     assert!(host.agents().await.unwrap().is_empty());
     let mut announcements = host.agent_announcements().await.unwrap();
-    let agent = host.agent_create(news_bot(&repo)).await.unwrap();
+    let agent = host.agent_create(news_bot(repo)).await.unwrap();
     announced(&mut announcements).await;
     assert!(
         host.agent_update("news-bot", None, None, Some(&invalid.model), None, None)
             .await
             .is_err()
     );
-    assert_eq!(host.agents().await.unwrap()[0].model, news_bot(&repo).model);
+    assert_eq!(host.agents().await.unwrap()[0].model, news_bot(repo).model);
     let before = host.agent_instructions("news-bot").await.unwrap();
     let rejected = host
         .agent_update(
@@ -335,7 +319,7 @@ async fn an_agent_changes_by_hand_and_by_its_routines_without_losing_an_edit() {
     assert!(rejected.is_err(), "the icon is refused");
     assert_eq!(host.agents().await.unwrap()[0].title, "news-bot");
     assert_eq!(host.agent_instructions("news-bot").await.unwrap(), before);
-    let project = host.project(&repo).await.unwrap();
+    let project = host.project(repo).await.unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
     let (_, mut events) = thread.subscribe().await.unwrap();
     host.agent_update("news-bot", None, None, None, None, None)
@@ -528,8 +512,7 @@ async fn said(thread: &remote::Thread, turns: usize) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn threads_and_agents_follow_their_capability_set_through_every_change() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+    let (_dir, repo, home, service, host) = served_repo().await;
     let project = host.project(&repo).await.unwrap();
     let begin = async |text: &str, set: SetChoice| {
         let begun = StartThread {
@@ -723,8 +706,7 @@ async fn a_routine_retry_keeps_the_operators_mode_and_pause() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn holding_a_rewrite_preserves_the_operators_restrictions() {
-    let (_dir, repo, home) = fixture();
-    let (_service, direct) = start_service(&home).await;
+    let (_dir, repo, home, _service, direct) = served_repo().await;
     let host = direct.clone().for_liquid();
     let thread = employed(&host, &repo).await.1;
     let feeds = routine_added(&host, "feeds", "Feeds", "Read.").await;
@@ -774,27 +756,12 @@ async fn routine_approval_and_undo_cannot_restore_more_access() {
     let home = dir.path();
     let (_service, host) = start_service(home).await;
     let thread = employed(&host, &repo).await.1;
-    let added = host
-        .agent_routine_add("news-bot", every_hour("Morning", "Read."))
-        .await
-        .unwrap();
+    let added = added_hourly(&host, "Morning", "Read.").await;
     let mut saved = t3_tasks(home).await.remove(0);
     let mut changed = saved.clone();
     changed["title"] = json!("Later");
-    let apply = record_routine(
-        home,
-        AgentChangeKind::RoutineChanged,
-        true,
-        Some(&saved),
-        Some(&changed),
-    );
-    let undo = record_routine(
-        home,
-        AgentChangeKind::RoutineChanged,
-        false,
-        Some(&changed),
-        Some(&saved),
-    );
+    let apply = record_change(home, true, &saved, &changed);
+    let undo = record_change(home, false, &changed, &saved);
     let removed = record_routine(
         home,
         AgentChangeKind::RoutineRemoved,
@@ -803,13 +770,7 @@ async fn routine_approval_and_undo_cannot_restore_more_access() {
         None,
     );
     saved["runtimeMode"] = json!("approval-required");
-    let raised = record_routine(
-        home,
-        AgentChangeKind::RoutineChanged,
-        true,
-        Some(&saved),
-        Some(&changed),
-    );
+    let raised = record_change(home, true, &saved, &changed);
     t3_call(home, "scheduledTasks.upsert", saved).await;
     assert!(host.agent_apply("news-bot", raised).await.is_err());
     assert!(host.agent_apply("news-bot", apply).await.is_err());
@@ -819,34 +780,16 @@ async fn routine_approval_and_undo_cannot_restore_more_access() {
     host.agent_routine_remove("news-bot", &added.id, &made)
         .await
         .unwrap();
-    thread
-        .set_permissions(Permissions::Supervised)
-        .await
-        .unwrap();
+    permit_thread(&thread, Permissions::Supervised).await;
     assert!(host.agent_undo("news-bot", removed).await.is_err());
     assert!(t3_tasks(home).await.is_empty());
-    thread
-        .set_permissions(Permissions::FullAccess)
-        .await
-        .unwrap();
+    permit_thread(&thread, Permissions::FullAccess).await;
     host.agent_undo("news-bot", removed).await.unwrap();
     let restored = t3_tasks(home).await.remove(0);
     assert_eq!(restored["title"], "Morning");
     changed["createdAt"] = restored["createdAt"].clone();
-    let apply = record_routine(
-        home,
-        AgentChangeKind::RoutineChanged,
-        true,
-        Some(&restored),
-        Some(&changed),
-    );
-    let undo = record_routine(
-        home,
-        AgentChangeKind::RoutineChanged,
-        false,
-        Some(&changed),
-        Some(&restored),
-    );
+    let apply = record_change(home, true, &restored, &changed);
+    let undo = record_change(home, false, &changed, &restored);
     for (field, value) in [("sendMode", "auto"), ("gateScript", "test -f allowed")] {
         let mut edited = restored.clone();
         edited[field] = json!(value);
@@ -857,12 +800,17 @@ async fn routine_approval_and_undo_cannot_restore_more_access() {
     }
 }
 
+pub(super) fn record_change(home: &Path, held: bool, before: &Value, after: &Value) -> i64 {
+    let kind = AgentChangeKind::RoutineChanged;
+    record_routine(home, kind, held, Some(before), Some(after))
+}
+
 pub(super) fn record_routine(
     home: &Path,
     kind: AgentChangeKind,
     held: bool,
-    before: Option<&serde_json::Value>,
-    after: Option<&serde_json::Value>,
+    before: Option<&Value>,
+    after: Option<&Value>,
 ) -> i64 {
     let store = handoff::store(home, ".");
     store
@@ -882,16 +830,10 @@ pub(super) fn record_routine(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn rollover_waits_for_the_operator_to_restore_full_access() {
-    let (_dir, repo, home) = fixture();
-    let (_service, host) = start_service(&home).await;
-    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let (_dir, repo, _home, _service, host) = served_repo().await;
     let project = host.project(&repo).await.unwrap();
-    let first = project.open(&created.thread).await.unwrap();
-    wait(&first, completed(1)).await;
-    first
-        .set_permissions(Permissions::Supervised)
-        .await
-        .unwrap();
+    let (created, first) = employed(&host, &repo).await;
+    permit_thread(&first, Permissions::Supervised).await;
     let mut announcements = host.agent_announcements().await.unwrap();
     tell(&first, "fill").await;
     wait(&first, completed(2)).await;
@@ -902,10 +844,7 @@ async fn rollover_waits_for_the_operator_to_restore_full_access() {
     );
     assert_eq!(host.agents().await.unwrap()[0].thread, created.thread);
     assert_eq!(project.threads().await.unwrap().len(), 1);
-    first
-        .set_permissions(Permissions::FullAccess)
-        .await
-        .unwrap();
+    permit_thread(&first, Permissions::FullAccess).await;
     settle("rollover resumes", async || {
         (host.agents().await.unwrap()[0].generation == 1).then_some(())
     })
@@ -914,13 +853,9 @@ async fn rollover_waits_for_the_operator_to_restore_full_access() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_external_routine_stays_out_of_liquid_but_its_message_keeps_the_task() {
-    let (_dir, repo, home) = fixture();
-    let (_service, other) = start_service(&home).await;
+    let (_dir, repo, _home, _service, other) = served_repo().await;
     let liquid = other.clone().for_liquid();
-    let agent = liquid.agent_create(news_bot(&repo)).await.unwrap();
-    let project = liquid.project(&repo).await.unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
+    let (agent, thread) = employed(&liquid, &repo).await;
     let next_run = async |host: &remote::Host| host.agents().await.unwrap()[0].next_run_ms;
 
     let mut sooner = every_hour("External", "Check.");
@@ -934,8 +869,7 @@ async fn an_external_routine_stays_out_of_liquid_but_its_message_keeps_the_task(
     assert_eq!(next_run(&liquid).await, own[0].next_run_ms);
     assert!(next_run(&other).await < next_run(&liquid).await);
 
-    let direct = other.project(&repo).await.unwrap();
-    let direct = direct.open(&agent.thread).await.unwrap();
+    let direct = handoff::opened(&other, &repo, &agent.thread).await;
     run_live(&direct, &external.id).await.unwrap();
     let seen = wait(&thread, completed(2)).await;
     let task = external.id.clone();
@@ -954,21 +888,12 @@ async fn an_external_routine_stays_out_of_liquid_but_its_message_keeps_the_task(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_agent_actions_exclude_foreign_routines_and_restricted_profiles() {
-    let (_dir, repo, home) = fixture();
-    let (_service, other) = start_service(&home).await;
-    let liquid = remote::Host::connect(&home, "liquid")
-        .await
-        .unwrap()
-        .for_liquid();
-    let agent = liquid.agent_create(news_bot(&repo)).await.unwrap();
+    let (_dir, repo, home, _service, other) = served_repo().await;
+    let liquid = connected_liquid(&home).await;
     let project = liquid.project(&repo).await.unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
+    let (agent, thread) = employed(&liquid, &repo).await;
     let own = routine_added(&liquid, "own", "Morning", "Check.").await;
-    let foreign = other
-        .agent_routine_add("news-bot", every_hour("Morning", "Check."))
-        .await
-        .unwrap();
+    let foreign = added_hourly(&other, "Morning", "Check.").await;
     let made = stamp_of(&other, &own.id).await;
     thread
         .set_automation_delivery(&own.id, &made, Delivery::SteerOrStart)
@@ -1003,11 +928,7 @@ async fn liquid_agent_actions_exclude_foreign_routines_and_restricted_profiles()
         let run = thread.run_automation_now(id, made).await;
         assert_eq!(run.unwrap_err(), missing);
     }
-    let unrelated = project
-        .start(start("other", Workspace::Checkout, Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&unrelated, completed(1)).await;
+    let unrelated = ran_with_full_access(&project, "other", Workspace::Checkout).await;
     assert_eq!(
         unrelated
             .set_automation_enabled(&own.id, &made, false)
@@ -1030,17 +951,8 @@ async fn liquid_agent_actions_exclude_foreign_routines_and_restricted_profiles()
         )
         .await
         .unwrap();
-    let direct = other
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
-    direct
-        .set_permissions(Permissions::FullAccess)
-        .await
-        .unwrap();
+    let direct = handoff::opened(&other, &repo, &agent.thread).await;
+    permit_thread(&direct, Permissions::FullAccess).await;
     assert_refused(
         thread.send_with("blocked", false, Default::default()).await,
         "new configuration",
@@ -1064,36 +976,16 @@ async fn liquid_agent_actions_exclude_foreign_routines_and_restricted_profiles()
 
 #[tokio::test(flavor = "multi_thread")]
 async fn removing_a_liquid_agent_leaves_other_clients_tasks_untouched() {
-    let (_dir, repo, home) = fixture();
-    let (_service, other) = start_service(&home).await;
+    let (_dir, repo, home, _service, other) = served_repo().await;
     let liquid = other.clone().for_liquid();
     employed(&liquid, &repo).await;
     routine_added(&liquid, "own", "Morning", "Check.").await;
-    let foreign = other
-        .agent_routine_add("news-bot", every_hour("Morning", "Check."))
-        .await
-        .unwrap();
+    let foreign = added_hourly(&other, "Morning", "Check.").await;
     let saved = task_with(&home, "id", &foreign.id).await.unwrap();
     let mut changed = saved.clone();
     changed["title"] = json!("Not ours");
-    let store = handoff::store(&home, ".");
-    store
-        .execute(
-            "INSERT INTO agent_change (agent, thread, turn, kind, before, after, created_ms, held)
-         SELECT id, thread, 1, ?1, ?2, ?3, 0, 1 FROM agent_profile",
-            rusqlite::params![
-                json!(AgentChangeKind::RoutineChanged).to_string(),
-                saved.to_string(),
-                changed.to_string()
-            ],
-        )
-        .unwrap();
-    assert!(
-        liquid
-            .agent_apply("news-bot", store.last_insert_rowid())
-            .await
-            .is_err()
-    );
+    let held = record_change(&home, true, &saved, &changed);
+    assert!(liquid.agent_apply("news-bot", held).await.is_err());
     liquid.agent_remove("news-bot").await.unwrap();
     let left = t3_tasks(&home).await;
     assert_eq!(left.len(), 1);
@@ -1113,15 +1005,11 @@ pub(super) fn baseline_tasks(home: &Path) -> Vec<serde_json::Value> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_last_owned_deletion_sticks_when_a_foreign_routine_remains() {
-    let (_dir, repo, home) = fixture();
-    let (service, other) = start_service(&home).await;
+    let (_dir, repo, home, service, other) = served_repo().await;
     let host = other.clone().for_liquid();
     let agent = employed(&host, &repo).await.0;
     routine_added(&host, "owned", "owned", "Read.").await;
-    other
-        .agent_routine_add("news-bot", every_hour("Foreign", "Check."))
-        .await
-        .unwrap();
+    added_hourly(&other, "Foreign", "Check.").await;
     let mut task = task_with(&home, "id", "owned").await.unwrap();
     task["prompt"] = json!("Edited while idle.");
     t3_call(&home, "scheduledTasks.upsert", task).await;
@@ -1140,42 +1028,27 @@ async fn liquid_last_owned_deletion_sticks_when_a_foreign_routine_remains() {
     .await;
     service.stop().await;
     let (_service, host) = start_service(&home).await;
-    let thread = host
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
+    let thread = handoff::opened(&host, &repo, &agent.thread).await;
     tell(&thread, "hello").await;
     wait(&thread, completed(2)).await;
     assert_eq!(handoff::titles(&host).await, ["Foreign"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn liquid_rollback_recreation_survives_restart_apply_and_undo() {
-    held_recreation(false, false, false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquid_held_addition_survives_apply_restart_and_undo() {
-    held_recreation(true, false, false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquid_held_removal_cannot_delete_a_later_owned_replacement() {
-    held_recreation(false, true, false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquid_on_generic_profile_remains_owned_through_rollback_apply_and_undo() {
-    held_recreation(false, false, true).await;
-    held_recreation(true, false, true).await;
+async fn held_changes_survive_restart_and_respect_replacements() {
+    for (added, replace, generic) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+        (true, false, true),
+    ] {
+        held_recreation(added, replace, generic).await;
+    }
 }
 
 async fn held_recreation(added: bool, replace: bool, generic: bool) {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+    let (_dir, repo, home, service, host) = served_repo().await;
     let owner = if generic { host } else { host.for_liquid() };
     let agent = owner.agent_create(news_bot(&repo)).await.unwrap();
     let host = owner.for_liquid();
@@ -1187,11 +1060,7 @@ async fn held_recreation(added: bool, replace: bool, generic: bool) {
     let live = async || task_with(&home, "id", "target").await;
     let mut task = live().await.unwrap();
     if added {
-        let other = project
-            .start(start("other", Workspace::Checkout, Permissions::FullAccess))
-            .await
-            .unwrap();
-        wait(&other, completed(1)).await;
+        let other = ran_with_full_access(&project, "other", Workspace::Checkout).await;
         task["threadId"] = json!(other.id());
         t3_call(&home, "scheduledTasks.upsert", task.clone()).await;
         settle("the task moved off the agent", async || {
@@ -1238,11 +1107,7 @@ async fn held_recreation(added: bool, replace: bool, generic: bool) {
         let newer = live().await.unwrap();
         assert_ne!(newer["createdAt"], replacement["createdAt"]);
         assert!(host.agent_apply("news-bot", change.id).await.is_err());
-        let restricted = Some(Permissions::Supervised);
-        operator
-            .agent_update("news-bot", None, None, None, restricted, None)
-            .await
-            .unwrap();
+        permit(&operator, Permissions::Supervised).await;
         let untouched = live().await.unwrap();
         host.agent_undo("news-bot", change.id).await.unwrap();
         assert_eq!(live().await.unwrap(), untouched);
@@ -1267,34 +1132,19 @@ async fn held_recreation(added: bool, replace: bool, generic: bool) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn liquid_foreign_replacement_does_not_block_independent_rollback_or_retry() {
-    foreign_replacement(false, false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquid_discard_on_generic_profile_survives_rollback_recovery() {
-    foreign_replacement(true, false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_pending_rollback_retries_after_liquid_discards_its_review_without_full_access() {
-    foreign_replacement(true, true).await;
+async fn foreign_replacements_allow_independent_rollback_and_retry() {
+    for (generic, restricted) in [(false, false), (true, false), (true, true)] {
+        foreign_replacement(generic, restricted).await;
+    }
 }
 
 async fn foreign_replacement(generic: bool, restricted: bool) {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+    let (_dir, repo, home, service, host) = served_repo().await;
     let operator = host.clone();
     let owner = if generic { host } else { host.for_liquid() };
     let agent = owner.agent_create(news_bot(&repo)).await.unwrap();
     let host = owner.for_liquid();
-    let thread = host
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
+    let thread = handoff::opened(&host, &repo, &agent.thread).await;
     wait(&thread, completed(1)).await;
     let original = host.agent_instructions("news-bot").await.unwrap();
     routine_added(&host, "runner", "runner", "rewrite-wait").await;
@@ -1336,9 +1186,7 @@ async fn foreign_replacement(generic: bool, restricted: bool) {
     assert_eq!(live().await, foreign);
     assert!(host.agent_apply("news-bot", held.id).await.is_err());
     if restricted {
-        let mode = Some(Permissions::Supervised);
-        let update = operator.agent_update("news-bot", None, None, None, mode, None);
-        update.await.unwrap();
+        permit(&operator, Permissions::Supervised).await;
     }
     if generic {
         let lowered = live().await;

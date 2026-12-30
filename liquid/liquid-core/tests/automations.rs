@@ -4,31 +4,17 @@ use common::*;
 use liquid_core::{
     Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
     Cell::{self, *},
-    CellInput, Created, Error, FieldId, FieldKind as Kind, Filter, Grant, MAX_AUTOMATION_TEXT,
-    MAX_CONDITIONS,
+    CellInput, Error, FieldId, FieldKind as Kind, Filter, MAX_AUTOMATION_TEXT, MAX_CONDITIONS,
     Match::*,
     MovingDate,
     Mutation::{self, *},
     Operation, OptionId, Permission, Place, Regroup, RowId, SectionEdit, Sensitive,
-    Step::{self, Notify, Set},
+    Step::{self, Set},
     Target, Template,
     Trigger::{self, *},
     Value,
 };
 use serde_json::json;
-
-fn notify(message: &str) -> Step {
-    Notify {
-        message: message.into(),
-    }
-}
-
-fn filter(field: &FieldId, matches: liquid_core::Match) -> Filter {
-    Filter {
-        field: field.clone(),
-        matches,
-    }
-}
 
 fn rule(trigger: Trigger, conditions: Vec<Filter>, steps: Vec<Step>) -> AutomationSetup {
     AutomationSetup {
@@ -41,22 +27,15 @@ fn rule(trigger: Trigger, conditions: Vec<Filter>, steps: Vec<Step>) -> Automati
 }
 
 fn create(w: &mut Workspace, setup: AutomationSetup) -> Result<AutomationId, Error> {
-    let Some(Created::Automation(id)) = apply(
-        w,
-        CreateAutomation {
-            setup: Box::new(setup),
-        },
-    )?
-    .created
-    else {
-        panic!()
+    let create = CreateAutomation {
+        setup: Box::new(setup),
     };
-    Ok(id)
+    let made = apply(w, create)?.created;
+    Ok(id_of!(Automation, made.unwrap()))
 }
 
 fn sheet(w: &mut Workspace, area: &AreaId, name: &str) -> (BlockId, FieldId) {
-    let t = table_in_area(w, area, name);
-    let name = w.database(&t).unwrap().unwrap().fields[0].id.clone();
+    let (t, name) = titled_table(w, area, name);
     (t, name)
 }
 
@@ -111,12 +90,7 @@ impl Budget {
         row(&mut self.w, &self.t)
     }
     fn set(&mut self, row: &RowId, field: &FieldId, value: Cell) -> Applied {
-        self.edit(SetCell {
-            block: self.t.clone(),
-            row: row.clone(),
-            field: field.clone(),
-            value,
-        })
+        self.edit(cell_change(&self.t, row, field, value))
     }
 }
 
@@ -312,15 +286,9 @@ fn removed_fields_and_options_disable_only_dependent_steps_and_allow_repair() {
             .conditions
             .is_empty()
     );
-    let on = SetAutomationOn {
-        automation: id.clone(),
-        on: true,
-    };
+    let on = switch_on(&id);
     b.edit(on.clone());
-    b.edit(RemoveField {
-        block: b.t.clone(),
-        field: b.amount.clone(),
-    });
+    b.edit(remove_field(&b.t, &b.amount));
     let mut broken =
         b.w.automations()
             .unwrap()
@@ -351,11 +319,7 @@ fn conditions_and_notices_use_shown_values_and_keep_last_nonblank_results() {
     ]
     .map(|(name, formula)| {
         let id = field(&mut b.w, &b.t, name, Kind::Formula);
-        b.edit(SetFieldFormula {
-            block: b.t.clone(),
-            field: id.clone(),
-            formula,
-        });
+        b.edit(formula_change(&b.t, &id, &formula));
         id
     });
     let conditions = vec![
@@ -467,11 +431,7 @@ fn an_added_row_links_to_the_row_that_started_it() {
     let mut b = Budget::new();
     let (to, name) = sheet(&mut b.w, &b.private, "Receipts");
     let link = field(&mut b.w, &to, "Expense", Kind::Link);
-    let points_at = |table: &BlockId| SetFieldLink {
-        block: to.clone(),
-        field: link.clone(),
-        table: Some(table.clone()),
-    };
+    let points_at = |table: &BlockId| link_change(&to, &link, table);
     let add = |table: &BlockId, field: &FieldId| {
         rule(
             b.changed(&b.amount),
@@ -557,11 +517,7 @@ fn notices_show_the_names_of_linked_rows() {
         id
     });
     let link = field(&mut b.w, &b.t, "Hosts", Kind::Link);
-    b.edit(SetFieldLink {
-        block: b.t.clone(),
-        field: link.clone(),
-        table: Some(people),
-    });
+    b.edit(link_change(&b.t, &link, &people));
     let rule = rule(
         b.changed(&link),
         vec![],
@@ -607,10 +563,7 @@ fn template_steps_validate_parent_and_title_and_recover_with_the_template() {
     let r = b.row();
     assert!(b.set(&r, &name, Text("Rent".into())).ran[0].outcome.is_ok());
     assert!(b.set(&r, &amount, Number(12.)).ran[0].outcome.is_ok());
-    b.edit(SetAutomationRole {
-        automation: titled.clone(),
-        role: Template::CanView.id(),
-    });
+    b.edit(role_change(&titled, Template::CanView.id()));
     assert_eq!(
         b.set(&r, &name, Text("Water".into())).ran[0].outcome,
         Err(Error::Denied {
@@ -678,10 +631,7 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
             }
             "Capabilities" => {
                 created(&mut b.w, CreateCapabilities { id: None });
-                let Created::Page(p) = created(&mut b.w, NewInstruction { id: None }) else {
-                    panic!()
-                };
-                p
+                id_of!(Page, created(&mut b.w, NewInstruction { id: None }))
             }
             "Foreign" => {
                 let p = page(&mut b.w, &b.private, "Monthly");
@@ -706,19 +656,10 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
                 p
             }
         };
-        let grant = Grant {
-            target: Target::Area(b.private.clone()),
-            allows: EDIT,
-        };
+        let grant = grant(Target::Area(b.private.clone()), EDIT);
         let role = role(&mut b.w, vec![grant], Sensitive::ALL.into());
         let name = b.name.clone();
-        let step = Step::CreatePage {
-            template,
-            area: b.private.clone(),
-            title: None,
-            parent: None,
-            row: false,
-        };
+        let step = page_step(&template, &b.private, false);
         let setup = rule(b.changed(&name), vec![], vec![step]);
         let automation = create(&mut b.w, setup).unwrap();
         b.edit(SetAutomationRole { automation, role });
@@ -741,13 +682,7 @@ fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
     let template = page(&mut b.w, &b.private, "Bug report");
     section(&mut b.w, &template, None, "Steps to reproduce");
     let other = area(&mut b.w, "Other");
-    let step = Step::CreatePage {
-        template,
-        area: other,
-        parent: None,
-        title: None,
-        row: true,
-    };
+    let step = page_step(&template, &other, true);
     let name = b.name.clone();
     let setup = rule(b.changed(&name), vec![], vec![step.clone()]);
     let automation = create(&mut b.w, setup).unwrap();
@@ -779,10 +714,7 @@ fn a_template_step_fills_the_page_of_the_row_and_never_a_written_one() {
         table: b.t.clone(),
         roles: vec![],
     });
-    let grant = Grant {
-        target: Target::Area(b.private.clone()),
-        allows: EDIT,
-    };
+    let grant = grant(Target::Area(b.private.clone()), EDIT);
     let role = role(&mut b.w, vec![grant], Sensitive::ALL.into());
     b.edit(SetAutomationRole { automation, role });
     let r = b.row();
@@ -838,10 +770,7 @@ fn only_a_persons_change_starts_an_automation() {
     assert_eq!(runs(&mut b.w), 0);
     assert!(entries(&mut b.w)[..2].iter().all(|entry| entry.quiet));
 
-    let suggest = Grant {
-        target: Target::Workspace,
-        allows: SUGGEST,
-    };
+    let suggest = grant(Target::Workspace, SUGGEST);
     let suggest = role(&mut b.w, vec![suggest], vec![]);
     set_agent_role(&mut b.w, suggest);
     let set = json!({"table": "Expenses", "rows": [added["row"]], "set": ["Amount=3"]});
@@ -860,12 +789,7 @@ fn only_a_persons_change_starts_an_automation() {
     let amount = b.amount.clone();
     assert_eq!(b.set(&row, &amount, Number(4.)).ran.len(), 1);
     assert!(!entries(&mut b.w)[1].quiet);
-    let added = AddRow {
-        block: b.t.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
-    let added = apply(&mut b.w, added).unwrap();
+    let added = apply(&mut b.w, new_row(&b.t, Vec::new())).unwrap();
     assert_eq!(added.ran.len(), 1, "a person's new row starts one too");
     let rows = b.w.rows(&b.t, &all()).unwrap().rows;
     let review = Select(b.review.clone());

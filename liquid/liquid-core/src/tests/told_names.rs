@@ -1,14 +1,17 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use super::{add_text, apply, created, new_page};
+use super::changes::{
+    create_table, duplicate_page, filter, new_field, new_row, remove_row, show_table,
+};
+use super::{add_text, apply, created, started};
 use crate::app_files::AppFiles;
 use crate::told_name::ToldName;
 use crate::workspace::{Loaded, Written};
 use crate::{
     Allows, AreaId, AutomationId, AutomationSetup, BlockId, CapabilityRef, Cell, Created, FieldId,
-    FieldKind, Filter, Grant, Match, MemoryStore, Mutation, PageId, Permission, PersonId, Place,
-    RoleId, RoleSetup, RowId, SourceId, SourceKind, Step, Target, Trigger, Workspace,
+    FieldKind, Grant, Match, MemoryStore, Mutation, PageId, Permission, RoleId, RoleSetup, RowId,
+    SourceId, SourceKind, Step, Target, Trigger, Workspace,
 };
 
 const SECRET: &str = "Secret” under “Team\u{202e}\n";
@@ -73,29 +76,15 @@ fn reading(name: &str, read: bool) -> RoleSetup {
 
 impl Named {
     fn new() -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-        let (area, page) = new_page(&mut w);
-        let table = Mutation::CreateTable {
-            area: area.clone(),
-            name: "Known".into(),
-            id: None,
-        };
+        let (mut w, area, page) = started::<MemoryStore>();
+        let table = create_table(&area, "Known");
         let table = made!(&mut w, Table, table);
         let mut field = |kind| {
-            let field = Mutation::AddField {
-                block: table.clone(),
-                place: Place::Last,
-                name: "Known".into(),
-                kind,
-            };
+            let field = new_field(&table, "Known", kind);
             made!(&mut w, Field, field)
         };
         let (field, button) = (field(FieldKind::Text), field(FieldKind::Button));
-        let row = Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
+        let row = new_row(&table, Vec::new());
         let row = made!(&mut w, Row, row);
         let own = w.row_page(&table, &row).unwrap();
         add_text(&mut w, &own, None, "Written");
@@ -125,19 +114,8 @@ impl Named {
             code: None,
         };
         let code = made!(&mut w, Code, code);
-        let shown = Mutation::AddTableView {
-            page: page.clone(),
-            after: None,
-            table: table.clone(),
-            title: String::new(),
-            tabs: Vec::new(),
-        };
-        apply(&mut w, shown).unwrap();
-        let template = Mutation::DuplicatePage {
-            page: page.clone(),
-            template: true,
-            id: None,
-        };
+        apply(&mut w, show_table(&page, &table)).unwrap();
+        let template = duplicate_page(&page, true);
         let template = made!(&mut w, Page, template);
         let mut role = |name, read| {
             let setup = reading(name, read);
@@ -196,10 +174,7 @@ impl Named {
             Some(ToldName::Capability(CapabilityRef::Page(_))) => ToldName::Area(self.area.clone()),
             Some(ToldName::Area(_)) => ToldName::Role(self.reads.clone()),
             Some(ToldName::Role(_)) => {
-                let condition = Filter {
-                    field: self.field.clone(),
-                    matches: Match::NotEmpty,
-                };
+                let condition = filter(&self.field, Match::NotEmpty);
                 ToldName::Condition(self.table.clone(), vec![condition])
             }
             Some(ToldName::Condition(..)) => ToldName::MadeFrom(self.template.clone()),
@@ -286,10 +261,7 @@ impl Named {
     fn delete(&mut self, told: &ToldName) -> bool {
         let mutation = match told {
             ToldName::Page(page) | ToldName::ThePage(page) if *page != self.page => {
-                Mutation::RemoveRow {
-                    block: self.table.clone(),
-                    row: self.row.clone(),
-                }
+                remove_row(&self.table, &self.row)
             }
             ToldName::Page(page) | ToldName::ThePage(page) | ToldName::MadeFrom(page) => {
                 Mutation::DeletePage { page: page.clone() }
@@ -300,10 +272,7 @@ impl Named {
             ToldName::TheSource(source) => Mutation::RemoveSource {
                 source: source.clone(),
             },
-            ToldName::Row(block, row) => Mutation::RemoveRow {
-                block: block.clone(),
-                row: row.clone(),
-            },
+            ToldName::Row(block, row) => remove_row(block, row),
             ToldName::Field(block, field) => Mutation::RemoveField {
                 block: block.clone(),
                 field: field.clone(),
@@ -344,10 +313,7 @@ fn names_and_values_in_the_text_of_a_step_go_through_the_same_quotes() {
     let mut named = Named::new();
     let field = named.field.clone();
     named.rename(&ToldName::Field(named.table.clone(), field.clone()));
-    let condition = |matches| Filter {
-        field: field.clone(),
-        matches,
-    };
+    let condition = |matches| filter(&field, matches);
     let secret = "“Secret\" under \"Team”";
     let conditions = [
         (Match::Contains(SECRET.into()), format!("contains {secret}")),

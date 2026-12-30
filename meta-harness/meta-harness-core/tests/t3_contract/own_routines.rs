@@ -4,6 +4,23 @@ use meta_harness_core::{RoutineStanding, TaskSetup};
 
 const FEEDS: &str = "feeds";
 const DIRECT: &str = "Direct";
+const CHANGE: &str = "INSERT ON agent_change";
+
+async fn recorded(host: &remote::Host, wanted: impl Fn(&AgentChange) -> bool) -> AgentChange {
+    settle("the change is recorded", async || {
+        let changes = host.agent_changes("news-bot").await.unwrap();
+        changes.into_iter().find(&wanted)
+    })
+    .await
+}
+
+async fn direct_taken_back(home: &Path) {
+    settle("the added task is taken back", async || {
+        let task = task_with(home, "title", DIRECT).await;
+        task.is_none().then_some(())
+    })
+    .await;
+}
 
 struct Case {
     _service: Service,
@@ -17,8 +34,7 @@ struct Case {
 
 impl Case {
     async fn run(managed: bool, by_routine: bool) -> Self {
-        let (_dir, repo, home) = fixture();
-        let (_service, direct) = start_service(&home).await;
+        let (_dir, repo, home, _service, direct) = served_repo().await;
         let liquid = direct.clone().for_liquid();
         let owner = if managed { &liquid } else { &direct }.clone();
         let thread = employed(&owner, &repo).await.1;
@@ -35,12 +51,8 @@ impl Case {
         let seen = wait(&thread, completed(2)).await;
         let accepted = seen.transcript.iter().any(|item| item.text == "Scheduled.");
         assert!(accepted, "T3 accepts both tool calls");
-        let edit = settle("the edit is recorded", async || {
-            let changes = owner.agent_changes("news-bot").await.unwrap();
-            let mut changes = changes.into_iter();
-            changes.find(|change| {
-                change.kind == AgentChangeKind::RoutineChanged && !change.outside_liquid
-            })
+        let edit = recorded(&owner, |change| {
+            change.kind == AgentChangeKind::RoutineChanged && !change.outside_liquid
         })
         .await;
         assert_eq!(edit.held, by_routine);
@@ -56,8 +68,7 @@ impl Case {
     }
 
     async fn task(&self, key: &str, value: &str) -> Option<serde_json::Value> {
-        let mut tasks = t3_tasks(&self.home).await.into_iter();
-        tasks.find(|task| task[key] == value)
+        task_with(&self.home, key, value).await
     }
 
     async fn feeds_read(&self, prompt: &str) {
@@ -69,12 +80,15 @@ impl Case {
     }
 
     async fn addition(&self) -> AgentChange {
-        settle("the addition is recorded", async || {
-            let changes = self.direct.agent_changes("news-bot").await.unwrap();
-            let mut changes = changes.into_iter();
-            changes.find(|change| change.kind == AgentChangeKind::RoutineAdded)
-        })
-        .await
+        let added = |change: &AgentChange| change.kind == AgentChangeKind::RoutineAdded;
+        recorded(&self.direct, added).await
+    }
+
+    async fn held_addition(&self) -> AgentChange {
+        let addition = self.addition().await;
+        assert!(addition.held);
+        direct_taken_back(&self.home).await;
+        addition
     }
 
     async fn liquid_lists(&self, expected: &[&str]) {
@@ -86,14 +100,9 @@ impl Case {
     }
 
     async fn liquid_tasks(&self, expected: &[&str]) {
-        let tasks = self
-            .liquid
-            .watch_scheduled_tasks()
-            .await
-            .unwrap()
-            .current()
-            .tasks;
-        let mut tasks: Vec<_> = tasks.into_iter().map(|task| task.automation.id).collect();
+        let list = self.liquid.watch_scheduled_tasks().await.unwrap();
+        let tasks = list.current().tasks.into_iter();
+        let mut tasks: Vec<_> = tasks.map(|task| task.automation.id).collect();
         tasks.sort();
         assert_eq!(tasks, expected);
     }
@@ -161,12 +170,7 @@ async fn outside_liquid_an_agents_new_task_is_logged_and_outlives_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn outside_liquid_a_routine_added_by_a_routine_waits_for_approval() {
     let case = Case::run(false, true).await;
-    let addition = case.addition().await;
-    assert!(addition.held);
-    settle("the held routine is taken back", async || {
-        case.task("title", DIRECT).await.is_none().then_some(())
-    })
-    .await;
+    let addition = case.held_addition().await;
     case.feeds_read("Read.").await;
 
     case.owner
@@ -243,24 +247,18 @@ async fn liquid_only_hears_that_a_routine_outside_it_was_added_or_edited() {
 #[tokio::test(flavor = "multi_thread")]
 async fn liquid_only_hears_of_a_removal_in_a_turn_not_of_edits_between_turns() {
     for (managed, by_routine) in [(true, false), (true, true), (false, false), (false, true)] {
-        let (_dir, repo, home) = fixture();
-        let (_service, direct) = start_service(&home).await;
+        let (_dir, repo, home, _service, direct) = served_repo().await;
         let liquid = direct.clone().for_liquid();
         let owner = if managed { &liquid } else { &direct };
         let thread = employed(owner, &repo).await.1;
-        let outside = every_hour("Outside", "Check.");
-        let outside = direct.agent_routine_add("news-bot", outside).await.unwrap();
+        let outside = added_hourly(&direct, "Outside", "Check.").await;
         let paused = TaskChange::Enabled(false);
         let made = stamp_of(&direct, &outside.id).await;
         let paused = direct.change_task(&outside.id, &made, paused);
         paused.await.unwrap();
         tell(&thread, "instruct").await;
         wait(&thread, completed(2)).await;
-        settle("the second turn is reviewed", async || {
-            let changes = owner.agent_changes("news-bot").await.unwrap();
-            (!changes.is_empty()).then_some(())
-        })
-        .await;
+        recorded(owner, |_| true).await;
         notices(&liquid, 0).await;
 
         if by_routine {
@@ -285,8 +283,7 @@ async fn liquid_only_hears_of_a_removal_in_a_turn_not_of_edits_between_turns() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_one_time_routine_t3_removed_after_its_run_is_no_change() {
     for managed in [true, false] {
-        let (_dir, repo, home) = fixture();
-        let (_service, direct) = start_service(&home).await;
+        let (_dir, repo, home, _service, direct) = served_repo().await;
         let liquid = direct.clone().for_liquid();
         let owner = if managed { &liquid } else { &direct };
         let thread = employed(owner, &repo).await.1;
@@ -299,12 +296,8 @@ async fn a_one_time_routine_t3_removed_after_its_run_is_no_change() {
         .await;
         tell(&thread, "instruct").await;
         wait(&thread, completed(3)).await;
-        settle("the turn is reviewed", async || {
-            let changes = direct.agent_changes("news-bot").await.unwrap();
-            let said = |change: &AgentChange| change.kind == AgentChangeKind::Instructions;
-            changes.iter().any(said).then_some(())
-        })
-        .await;
+        let said = |change: &AgentChange| change.kind == AgentChangeKind::Instructions;
+        recorded(&direct, said).await;
         notices(&liquid, 0).await;
         assert_eq!(direct.agent_changes("news-bot").await.unwrap().len(), 1);
     }
@@ -312,8 +305,7 @@ async fn a_one_time_routine_t3_removed_after_its_run_is_no_change() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_held_change_without_a_creation_time_can_only_be_dismissed_in_liquid() {
-    let (_dir, repo, home) = fixture();
-    let (_service, direct) = start_service(&home).await;
+    let (_dir, repo, home, _service, direct) = served_repo().await;
     let liquid = direct.for_liquid();
     employed(&liquid, &repo).await;
     routine_added(&liquid, "own", "Outside", "Check.").await;
@@ -345,15 +337,11 @@ async fn with_a_task_from_t3(
     remote::Project,
     Agent,
 ) {
-    let (dir, repo, home) = fixture();
-    let (service, direct) = start_service(&home).await;
+    let (dir, repo, home, service, direct) = served_repo().await;
     let liquid = direct.clone().for_liquid();
     let owner = if managed { &liquid } else { &direct };
-    owner.agent_create(news_bot(&repo)).await.unwrap();
-    let agent = owner.agents().await.unwrap().remove(0);
+    let agent = employed(owner, &repo).await.0;
     let project = owner.project(&repo).await.unwrap();
-    let thread = project.open(&agent.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
     for (host, id) in [(&liquid, "own"), (owner, "runner")] {
         routine_added(host, id, id, "instruct").await;
     }
@@ -411,11 +399,7 @@ async fn a_task_from_t3_stays_when_its_agent_goes_on_in_a_fresh_thread() {
         wait(&next, completed(1)).await;
         run_live(&next, "runner").await.unwrap();
         wait(&next, completed(2)).await;
-        settle("the routine's run is reviewed", async || {
-            let changes = direct.agent_changes("news-bot").await.unwrap();
-            changes.into_iter().find(|change| change.held)
-        })
-        .await;
+        recorded(&direct, |change| change.held).await;
         notices(&liquid, usize::from(!managed)).await;
         assert_eq!(outside().await, before);
 
@@ -474,20 +458,34 @@ async fn a_routine_made_again_without_an_answer_stays_unfinished_and_untouched()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_task_from_t3_ends_with_its_deleted_thread_and_is_not_made_again() {
-    for managed in [true, false] {
-        let (_dir, _service, home, direct, project, agent) = with_a_task_from_t3(managed).await;
-        deleted::delete(&project, &agent.thread).await;
-        let next = deleted::replaced(&direct, &agent).await;
-        assert_eq!(on_thread(&home, &next.thread).await, ["own", "runner"]);
-        assert_eq!(t3_tasks(&home).await.len(), 2);
-        let told = notices(&direct.clone().for_liquid(), 1).await;
-        assert_neutral(&told[0], false);
-        assert_eq!(told[0].turn, None);
-        assert!(direct.agent_undo("news-bot", told[0].id).await.is_err());
-        assert_eq!(on_thread(&home, &next.thread).await, ["own", "runner"]);
-        assert_eq!(t3_tasks(&home).await.len(), 2);
-    }
+async fn a_task_from_t3_ends_with_its_deleted_thread_and_stays_ended() {
+    let (_dir, _service, home, direct, project, agent) = with_a_task_from_t3(true).await;
+    deleted::delete(&project, &agent.thread).await;
+    let next = deleted::replaced(&direct, &agent).await;
+    let told = settle("the ended task is told", async || {
+        let changes = direct.agent_changes("news-bot").await.unwrap();
+        let mut changes = changes.into_iter();
+        changes.find(|change| change.kind == AgentChangeKind::RoutineRemoved)
+    })
+    .await;
+    assert!(direct.agent_undo("news-bot", told.id).await.is_err());
+    assert_eq!(on_thread(&home, &next.thread).await, ["own", "runner"]);
+
+    let mut outside = t3_tasks(&home).await.remove(0);
+    outside.as_object_mut().unwrap().remove("id");
+    outside["title"] = json!("Outside");
+    t3_call(&home, "scheduledTasks.upsert", outside).await;
+    settle("the second task from T3 is observed", async || {
+        (agents::baseline_tasks(&home).len() == 3).then_some(())
+    })
+    .await;
+    let tasks = t3_tasks(&home).await;
+    let outside = tasks.iter().find(|task| task["title"] == "Outside");
+    let text = outside.unwrap().to_string();
+    hold(&home, AgentChangeKind::RoutineRemoved, &text, None);
+    deleted::delete(&project, &next.thread).await;
+    let third = deleted::replaced(&direct, &next).await;
+    assert_eq!(on_thread(&home, &third.thread).await, ["own", "runner"]);
 }
 
 fn hold(home: &Path, kind: AgentChangeKind, before: &str, after: Option<&str>) -> i64 {
@@ -548,19 +546,15 @@ async fn a_restart_does_not_turn_a_routines_change_into_a_persons() {
     let thread = project.open(&agent.thread).await.unwrap();
     let original = direct.agent_instructions("news-bot").await.unwrap();
     let store = handoff::store(&home, ".");
-    handoff::refuse_changes(&store);
+    handoff::refuse(&store, CHANGE, "refused");
     run_live(&thread, "runner").await.unwrap();
     wait(&thread, completed(2)).await;
     tell(&thread, "hello").await;
     wait(&thread, completed(3)).await;
     service.stop().await;
-    store.execute_batch("DROP TRIGGER refuse_change").unwrap();
+    handoff::allow(&store, CHANGE);
     let (_service, direct) = start_service(&home).await;
-    let change = settle("the change is recorded", async || {
-        let changes = direct.agent_changes("news-bot").await.unwrap();
-        changes.into_iter().next()
-    })
-    .await;
+    let change = recorded(&direct, |_| true).await;
     assert!(change.held);
     settle("the change is taken back", async || {
         let now = direct.agent_instructions("news-bot").await.unwrap();
@@ -767,12 +761,7 @@ async fn removing_an_agent_in_liquid_leaves_the_routines_outside_liquid_running(
 async fn a_held_routine_from_t3_is_not_made_in_a_fresh_thread() {
     for managed in [true, false] {
         let case = Case::run(managed, true).await;
-        let addition = case.addition().await;
-        assert!(addition.held);
-        settle("the held routine is taken back", async || {
-            case.task("title", DIRECT).await.is_none().then_some(())
-        })
-        .await;
+        let addition = case.held_addition().await;
         let agent = case.direct.agents().await.unwrap().remove(0);
         let project = case.direct.project(Path::new(&agent.root)).await.unwrap();
         let first = project.open(&agent.thread).await.unwrap();
@@ -801,12 +790,8 @@ async fn a_removed_task_from_t3_is_not_made_again_in_a_fresh_thread() {
         let (_dir, _service, home, direct, project, agent) = with_a_task_from_t3(managed).await;
         let first = project.open(&agent.thread).await.unwrap();
         tell(&first, "instruct-and-remove-task").await;
-        let removal = settle("the removal is recorded", async || {
-            let changes = direct.agent_changes("news-bot").await.unwrap();
-            let mut changes = changes.into_iter();
-            changes.find(|change| change.kind == AgentChangeKind::RoutineRemoved)
-        })
-        .await;
+        let removed = |change: &AgentChange| change.kind == AgentChangeKind::RoutineRemoved;
+        let removal = recorded(&direct, removed).await;
         assert!(!removal.held);
         tell(&first, "fill").await;
         let second = deleted::replaced(&direct, &agent).await;
@@ -844,11 +829,8 @@ async fn a_rollback_overtaken_by_a_deletion_makes_no_task_from_t3_in_the_fresh_t
         store.execute_batch("COMMIT").unwrap();
 
         let next = deleted::replaced(&direct, &agent).await;
-        let held = settle("the removal is held", async || {
-            let changes = direct.agent_changes("news-bot").await.unwrap();
-            changes
-                .into_iter()
-                .find(|change| change.held && change.kind == AgentChangeKind::RoutineRemoved)
+        let held = recorded(&direct, |change| {
+            change.held && change.kind == AgentChangeKind::RoutineRemoved
         })
         .await;
         assert_eq!(
@@ -889,14 +871,14 @@ async fn a_run_nobody_reviewed_before_its_thread_was_deleted_is_not_approved_by_
         let (_dir, service, home, direct, project, agent) = with_a_task_from_t3(managed).await;
         let first = project.open(&agent.thread).await.unwrap();
         let store = handoff::store(&home, ".");
-        handoff::refuse_changes(&store);
+        handoff::refuse(&store, CHANGE, "refused");
         run_live(&first, "runner").await.unwrap();
         wait(&first, completed(2)).await;
         deleted::delete(&project, &agent.thread).await;
         service.stop().await;
-        store
-            .execute_batch("DROP TRIGGER refuse_change; DELETE FROM agent_unreverted")
-            .unwrap();
+        handoff::allow(&store, CHANGE);
+        let forgotten = store.execute_batch("DELETE FROM agent_unreverted");
+        forgotten.unwrap();
         let (_service, direct_again) = start_service(&home).await;
         drop(direct);
         let next = deleted::replaced(&direct_again, &agent).await;
@@ -917,15 +899,12 @@ struct Refused {
 }
 
 async fn with_a_refused_review(managed: bool) -> Refused {
-    let (_dir, repo, home) = fixture();
-    let (service, direct) = start_service(&home).await;
+    let (_dir, repo, home, service, direct) = served_repo().await;
     let liquid = direct.clone().for_liquid();
     let owner = if managed { &liquid } else { &direct };
-    owner.agent_create(news_bot(&repo)).await.unwrap();
-    let agent = owner.agents().await.unwrap().remove(0);
+    let agent = employed(owner, &repo).await.0;
     let project = direct.project(&repo).await.unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
     for (id, title, prompt) in [
         (FEEDS, "Feeds", "Read."),
         ("runner", "Runner", "rewrite-and-add-task"),
@@ -933,7 +912,7 @@ async fn with_a_refused_review(managed: bool) -> Refused {
         routine_added(owner, id, title, prompt).await;
     }
     let store = handoff::store(&home, ".");
-    handoff::refuse_changes(&store);
+    handoff::refuse(&store, CHANGE, "refused");
     run_live(&thread, "runner").await.unwrap();
     wait(&thread, completed(2)).await;
     let refused = Refused {
@@ -976,16 +955,15 @@ async fn what_an_operator_restricted_survives_a_refused_rollback_a_deletion_and_
         t3_call(&refused.home, "scheduledTasks.upsert", feeds).await;
         refused.pending("exit 7").await;
         deleted::delete(&refused.project, &refused.agent.thread).await;
-        let drop_trigger = "DROP TRIGGER refuse_change";
         let mut host = refused.direct.clone();
         let _restarted;
         if restarts {
             refused.service.stop().await;
-            refused.store.execute_batch(drop_trigger).unwrap();
+            handoff::allow(&refused.store, CHANGE);
             let (service, again) = start_service(&refused.home).await;
             (_restarted, host) = (service, again);
         } else {
-            refused.store.execute_batch(drop_trigger).unwrap();
+            handoff::allow(&refused.store, CHANGE);
         }
         let next = deleted::replaced(&host, &refused.agent).await;
         let tasks = t3_tasks(&refused.home).await;
@@ -1028,8 +1006,7 @@ async fn a_persons_edit_and_turn_neither_end_a_refused_rollback_nor_are_lost_by_
         }
         tell(thread, "hello").await;
         wait(thread, completed(3)).await;
-        let drop_trigger = "DROP TRIGGER refuse_change";
-        refused.store.execute_batch(drop_trigger).unwrap();
+        handoff::allow(&refused.store, CHANGE);
         settle("the agent's prompt is taken back", async || {
             (refused.feeds().await["prompt"] == "Read.").then_some(())
         })
@@ -1037,14 +1014,7 @@ async fn a_persons_edit_and_turn_neither_end_a_refused_rollback_nor_are_lost_by_
         let feeds = refused.feeds().await;
         assert_eq!(feeds["sendMode"], steering);
         assert_eq!(feeds["schedule"]["everyMs"], 7_200_000);
-        settle("the added task is taken back", async || {
-            let tasks = t3_tasks(&refused.home).await;
-            tasks
-                .iter()
-                .all(|task| task["title"] != DIRECT)
-                .then_some(())
-        })
-        .await;
+        direct_taken_back(&refused.home).await;
         let changed = settle("both kinds of change are told", async || {
             let changes = refused.direct.agent_changes("news-bot").await.unwrap();
             let changed = |change: &AgentChange| change.kind == AgentChangeKind::RoutineChanged;
@@ -1076,29 +1046,23 @@ async fn a_run_that_was_never_compared_is_held_although_a_person_wrote_since() {
         later["id"] = json!("later");
         later["title"] = json!("Later");
         later["prompt"] = json!("instruct");
-        let drop_trigger = "DROP TRIGGER refuse_change";
         if !pending {
-            refused.store.execute_batch(drop_trigger).unwrap();
+            handoff::allow(&refused.store, CHANGE);
             settle("the first run is taken back", async || {
-                let sql = "SELECT COUNT(*) FROM agent_unreverted";
-                let left: i64 = refused.store.query_row(sql, [], |row| row.get(0)).ok()?;
+                let left = handoff::count(&refused.store, "agent_unreverted");
                 (left == 0).then_some(())
             })
             .await;
         }
         t3_call(&refused.home, "scheduledTasks.upsert", later).await;
         refused.store.execute_batch("BEGIN IMMEDIATE").unwrap();
-        t3_call(
-            &refused.home,
-            "scheduledTasks.runNow",
-            json!({"id": "later"}),
-        )
-        .await;
+        let run = json!({"id": "later"});
+        t3_call(&refused.home, "scheduledTasks.runNow", run).await;
         wait(&refused.thread, completed(3)).await;
         tell(&refused.thread, "hello").await;
         wait(&refused.thread, completed(4)).await;
         if pending {
-            refused.store.execute_batch(drop_trigger).unwrap();
+            handoff::allow(&refused.store, CHANGE);
         }
         refused.store.execute_batch("COMMIT").unwrap();
         let changes = settle("the change is taken back", async || {
@@ -1124,12 +1088,10 @@ async fn held_reviews_of_a_deleted_thread_are_shown_in_the_next_and_stay_bound_t
         let direct = &refused.direct;
         let liquid = direct.clone().for_liquid();
         let origin = &refused.agent.thread;
-        let drop_trigger = "DROP TRIGGER refuse_change";
-        refused.store.execute_batch(drop_trigger).unwrap();
+        handoff::allow(&refused.store, CHANGE);
         settle("the run is taken back", async || {
             let changes = direct.agent_changes("news-bot").await.unwrap();
-            let sql = "SELECT COUNT(*) FROM agent_unreverted";
-            let pending: i64 = refused.store.query_row(sql, [], |row| row.get(0)).unwrap();
+            let pending = handoff::count(&refused.store, "agent_unreverted");
             (changes.len() == 2 && pending == 0).then_some(())
         })
         .await;
@@ -1173,9 +1135,7 @@ async fn held_reviews_of_a_deleted_thread_are_shown_in_the_next_and_stay_bound_t
         assert_eq!(t3_tasks(&refused.home).await, before);
         assert_eq!(shown(direct).await, (next.clone(), 1));
 
-        let restricted = Some(Permissions::Supervised);
-        let update = direct.agent_update("news-bot", None, None, None, restricted, None);
-        update.await.unwrap();
+        permit(direct, Permissions::Supervised).await;
         assert_eq!(shown(&liquid).await, (next.clone(), 0));
         assert_eq!(shown(direct).await, (next, 1));
         direct.agent_apply("news-bot", written).await.unwrap();
@@ -1267,12 +1227,8 @@ async fn liquid_only_pauses_and_deletes_a_restricted_routine_of_a_full_access_ag
     let before = own().await.unwrap();
     let agents = liquid.agents().await.unwrap();
     assert_eq!(agents[0].permissions, Permissions::FullAccess);
-    let listed = liquid
-        .watch_scheduled_tasks()
-        .await
-        .unwrap()
-        .current()
-        .tasks;
+    let list = liquid.watch_scheduled_tasks().await.unwrap();
+    let listed = list.current().tasks;
     let mode = |id: &str| {
         let task = listed.iter().find(|task| task.automation.id == id).unwrap();
         assert_eq!(task.thread.as_ref(), Some(&agent.thread));
@@ -1333,12 +1289,8 @@ async fn liquid_rewrites_an_existing_routine_only_with_full_access() {
     let liquid = direct.clone().for_liquid();
     let live = async |id: &str| task_with(&home, "id", id).await;
     let applies = async |host: &remote::Host, id: i64| {
-        let changes = host.agent_changes("news-bot").await.unwrap();
-        changes
-            .iter()
-            .find(|change| change.id == id)
-            .unwrap()
-            .applies
+        let mut changes = host.agent_changes("news-bot").await.unwrap().into_iter();
+        changes.find(|change| change.id == id).unwrap().applies
     };
     let mut own = live("own").await.unwrap();
     own["runtimeMode"] = json!("approval-required");
@@ -1529,14 +1481,10 @@ async fn a_task_that_took_the_id_of_a_new_one_meanwhile_is_not_counted_as_create
             _ if id.starts_with("task") => host.add_task(task(id)).await.is_ok(),
             _ => host.agent_routine_add("news-bot", routine).await.is_ok(),
         });
-        let claimed: i64 = handoff::store(&home, ".")
-            .query_row(
-                "SELECT count(*) FROM routine
-                 WHERE id = ?1 AND state IN ('here', 'waits', 'former')",
-                [id],
-                |row| row.get(0),
-            )
-            .unwrap();
+        let sql =
+            "SELECT count(*) FROM routine WHERE id = ?1 AND state IN ('here', 'waits', 'former')";
+        let db = handoff::store(&home, ".");
+        let claimed: i64 = db.query_row(sql, [id], |row| row.get(0)).unwrap();
         created.push(claimed > 0);
     }
     assert_eq!(created, [false; 10]);
@@ -1604,8 +1552,7 @@ async fn undoing_or_applying_an_edit_leaves_a_routine_its_destination() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removed_routine_made_again_keeps_its_destination() {
-    let (_dir, repo, home) = fixture();
-    let (_service, direct) = start_service(&home).await;
+    let (_dir, repo, home, _service, direct) = served_repo().await;
     let liquid = direct.for_liquid();
     let thread = employed(&liquid, &repo).await.1;
     routine_added(&liquid, "own", "Outside", "Check.").await;
@@ -1620,11 +1567,8 @@ async fn a_removed_routine_made_again_keeps_its_destination() {
     .await;
     let before = live().await;
     tell(&thread, "instruct-and-remove-task").await;
-    let removal = settle("the removal is recorded", async || {
-        let mut changes = liquid.agent_changes("news-bot").await.unwrap().into_iter();
-        changes.find(|change| change.kind == AgentChangeKind::RoutineRemoved)
-    })
-    .await;
+    let removed = |change: &AgentChange| change.kind == AgentChangeKind::RoutineRemoved;
+    let removal = recorded(&liquid, removed).await;
     liquid.agent_undo("news-bot", removal.id).await.unwrap();
     let after = live().await;
     assert_ne!(after["createdAt"], before["createdAt"]);

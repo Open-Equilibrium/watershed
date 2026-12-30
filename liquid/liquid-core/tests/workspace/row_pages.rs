@@ -1,8 +1,7 @@
 use liquid_core::{
     ActionId, AgentProfileId, AreaId, BlockId, Cell, ChartSource, ChartValue, Dependent, Document,
-    EntryQuery, Error, FieldId, FieldKind, Filter, Found, Grant, Match, MemoryStore, Mutation,
-    Origin, PageId, Permission, Place, Purge, Request, RowId, RowPlace, RowVersion, Store, Target,
-    Template, Write,
+    EntryQuery, Error, FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, Origin,
+    PageId, Permission, Purge, RowId, RowPlace, RowVersion, Store, Target, Template, Write,
 };
 
 use super::entries;
@@ -21,11 +20,9 @@ fn tickets() -> Tickets {
     let (mut w, area, board) = private_page("Ticket board");
     let (tickets, _) = table(&mut w, &board, "Tickets");
     let name = w.database(&tickets).unwrap().unwrap().fields[0].id.clone();
-    let bug = row(&mut w, &tickets);
-    set_cell(
+    let bug = filled_row(
         &mut w,
         &tickets,
-        &bug,
         &name,
         Cell::Text("CSV export breaks".into()),
     );
@@ -113,11 +110,7 @@ fn an_emptied_row_page_counts_as_not_written_until_undo() {
     assert_eq!(marked(&mut t.w, &t.table), [false]);
     t.w.redo(&owner()).unwrap().unwrap();
     assert_eq!(marked(&mut t.w, &t.table), [true]);
-    let empty = Mutation::RemoveView {
-        page: page.clone(),
-        view,
-    };
-    apply(&mut t.w, empty).unwrap();
+    apply(&mut t.w, remove_view(&page, &view)).unwrap();
     assert_eq!(marked(&mut t.w, &t.table), [false]);
     t.w.undo(&owner()).unwrap().unwrap();
     assert_eq!(marked(&mut t.w, &t.table), [true]);
@@ -131,20 +124,11 @@ fn deleting_a_row_takes_its_page_and_undo_brings_both_back() {
     section(&mut t.w, &page, None, "Fields with commas break.");
     let (shown, view) = table_view(&mut t.w, &page, &t.table);
     assert_eq!(shown, t.table);
-    let remove = Mutation::RemoveRow {
-        block: t.table.clone(),
-        row: t.row.clone(),
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, row_removal(&t.table, &t.row)).unwrap();
     assert_eq!(found(&mut t.w, "commas"), 0);
     let views = t.w.table_views(&t.table).unwrap();
     assert!(views.iter().all(|(_, shown)| *shown != view));
-    let gone = Mutation::AddSection {
-        id: None,
-        page: page.clone(),
-        after: None,
-        text: "late".into(),
-    };
+    let gone = new_section(&page, "late");
     assert_eq!(apply(&mut t.w, gone.clone()), Err(Error::NotFound));
     assert_eq!(t.w.row_page(&t.table, &t.row), Err(Error::NotFound));
 
@@ -153,10 +137,7 @@ fn deleting_a_row_takes_its_page_and_undo_brings_both_back() {
     assert_eq!(marked(&mut t.w, &t.table), [true]);
     apply(&mut t.w, gone).unwrap();
 
-    let delete = Mutation::DeleteTable {
-        block: t.table.clone(),
-    };
-    apply(&mut t.w, delete).unwrap();
+    apply(&mut t.w, table_deletion(&t.table)).unwrap();
     assert_eq!(found(&mut t.w, "commas"), 0);
     t.w.undo(&owner()).unwrap().unwrap();
     assert_eq!(found(&mut t.w, "commas"), 1);
@@ -179,10 +160,7 @@ fn a_row_page_cannot_be_treated_as_a_page_of_the_explorer() {
     section(&mut t.w, &page, None, "Steps");
     let board = t.board.clone();
     for mutation in [
-        Mutation::RenamePage {
-            page: page.clone(),
-            title: "Other".into(),
-        },
+        rename_page(&page, "Other"),
         Mutation::SetPageIcon {
             page: page.clone(),
             icon: "bug".into(),
@@ -198,11 +176,7 @@ fn a_row_page_cannot_be_treated_as_a_page_of_the_explorer() {
             place: liquid_core::Place::Last,
         },
         Mutation::DeletePage { page: page.clone() },
-        Mutation::DuplicatePage {
-            id: None,
-            page: page.clone(),
-            template: false,
-        },
+        duplicate_page(&page, false),
         Mutation::ProtectPage {
             page: page.clone(),
             roles: Vec::new(),
@@ -235,28 +209,13 @@ fn an_id_an_ordinary_page_holds_is_never_a_row_page() {
 }
 
 fn table_view(w: &mut Workspace, page: &PageId, table: &BlockId) -> (BlockId, liquid_core::ViewId) {
-    block(
-        w,
-        Mutation::AddTableView {
-            page: page.clone(),
-            after: None,
-            table: table.clone(),
-            title: String::new(),
-            tabs: Vec::new(),
-        },
-    )
+    block(w, show_table(page, table))
 }
 
 fn titles(w: &mut Workspace, page: &PageId) -> Vec<String> {
     let query = EntryQuery {
         page: Some(page.clone()),
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit: 50,
+        ..newest(50)
     };
     let entries = w.entries(&query).unwrap().entries;
     entries.into_iter().map(|entry| entry.title).collect()
@@ -265,14 +224,7 @@ fn titles(w: &mut Workspace, page: &PageId) -> Vec<String> {
 #[test]
 fn the_history_of_a_row_page_lists_the_row_and_its_text() {
     let mut t = tickets();
-    let other = row(&mut t.w, &t.table);
-    set_cell(
-        &mut t.w,
-        &t.table,
-        &other,
-        &t.name,
-        Cell::Text("Other".into()),
-    );
+    filled_row(&mut t.w, &t.table, &t.name, Cell::Text("Other".into()));
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     assert_eq!(
         titles(&mut t.w, &page),
@@ -313,8 +265,7 @@ fn the_history_of_a_row_page_lists_the_row_and_its_text() {
 #[test]
 fn an_earlier_version_still_shows_the_rows_its_tables_link_to() {
     let mut t = tickets();
-    let epics = table_in_area(&mut t.w, &t.area.clone(), "Epics");
-    let title = t.w.database(&epics).unwrap().unwrap().fields[0].id.clone();
+    let (epics, title) = titled_table(&mut t.w, &t.area.clone(), "Epics");
     let exports = row(&mut t.w, &epics);
     let named = Cell::Text("Reliable exports".into());
     set_cell(&mut t.w, &epics, &exports, &title, named);
@@ -369,11 +320,7 @@ fn deleting_a_table_or_its_versions_for_good_takes_the_pages_of_the_rows_that_ar
     section(&mut t.w, &goes, None, "hunter2");
     let stays_file = attached(&mut t.w, &stays, b"kept");
     let goes_file = attached(&mut t.w, &goes, b"gone");
-    let remove = Mutation::RemoveRow {
-        block: t.table.clone(),
-        row: other,
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, row_removal(&t.table, &other)).unwrap();
     let mut w = Workspace::open(t.w.into_store()).unwrap();
     w.purge(&owner(), &Purge::Page(t.board.clone())).unwrap();
     assert_eq!(kept(&mut w, &goes, &goes_file), (true, true));
@@ -385,10 +332,7 @@ fn deleting_a_table_or_its_versions_for_good_takes_the_pages_of_the_rows_that_ar
     let listed = format!("{:?}", w.history(None, 100).unwrap());
     assert!(!listed.contains("hunter2"));
 
-    let delete = Mutation::DeleteTable {
-        block: t.table.clone(),
-    };
-    apply(&mut w, delete).unwrap();
+    apply(&mut w, table_deletion(&t.table)).unwrap();
     w.purge(&owner(), &Purge::Table(t.table.clone())).unwrap();
     assert_eq!(kept(&mut w, &stays, &stays_file), (false, false));
 
@@ -406,11 +350,7 @@ fn deleting_the_versions_of_a_row_page_keeps_what_it_shows() {
     assert_eq!(nothing.unwrap_err(), Error::NoChange);
     let (_, view) = section(&mut t.w, &page, None, "hunter2");
     section(&mut t.w, &page, None, "Steps");
-    let remove = Mutation::RemoveView {
-        page: page.clone(),
-        view,
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, remove_view(&page, &view)).unwrap();
     t.w.purge(&owner(), &Purge::Page(page.clone())).unwrap();
     let mut w = Workspace::open(t.w.into_store()).unwrap();
     assert_eq!(w.row_of(&page).unwrap(), Some((t.table.clone(), t.row)));
@@ -446,14 +386,7 @@ fn a_duplicated_table_has_copies_of_the_pages() {
     row(&mut t.w, &t.table);
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     section(&mut t.w, &page, None, "Steps");
-    let copy = Mutation::DuplicateTable {
-        page: t.board.clone(),
-        after: None,
-        table: t.table.clone(),
-        name: "Tickets copy".into(),
-        tabs: Vec::new(),
-        id: None,
-    };
+    let copy = duplicate_table(&t.board, &t.table, "Tickets copy");
     let (copy, _) = block(&mut t.w, copy);
     assert_eq!(marked(&mut t.w, &copy), [true, false]);
     let copied = t.w.row_page(&copy, &t.row).unwrap();
@@ -602,11 +535,7 @@ fn a_row_tells_where_its_page_is_and_what_else_reads_it() {
         page: t.board.clone(),
         block: sums,
         after: None,
-        line: liquid_core::LineSetup {
-            label: "Total".into(),
-            formula: format!("SUM({{{page}.{chart}}})"),
-            style: liquid_core::LineStyle::Plain,
-        },
+        line: plain_line("Total", &format!("SUM({{{page}.{chart}}})")),
     };
     apply(&mut t.w, line).unwrap();
     assert_eq!(
@@ -628,11 +557,7 @@ fn a_row_tells_where_its_page_is_and_what_else_reads_it() {
     let sums = [Dependent::Calculation("Sums".into())];
     assert_eq!(t.w.rows_dependents(&range(&both)).unwrap(), sums);
     assert!(t.w.rows_dependents(&range(&both[..1])).unwrap().is_empty());
-    let remove = Mutation::RemoveRow {
-        block: t.table.clone(),
-        row: t.row.clone(),
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, row_removal(&t.table, &t.row)).unwrap();
     assert_eq!(t.w.row_place(&page).unwrap(), None);
 }
 
@@ -652,10 +577,8 @@ fn latest(w: &mut Workspace) -> ActionId {
 #[test]
 fn restoring_the_text_of_a_row_page_leaves_every_table_it_shows_alone() {
     let mut t = tickets();
-    let other = row(&mut t.w, &t.table);
-    set_cell(&mut t.w, &t.table, &other, &t.name, text_cell("Other"));
-    let tasks = table_in_area(&mut t.w, &t.area, "Tasks");
-    let title = t.w.database(&tasks).unwrap().unwrap().fields[0].id.clone();
+    let other = filled_row(&mut t.w, &t.table, &t.name, text_cell("Other"));
+    let (tasks, title) = titled_table(&mut t.w, &t.area, "Tasks");
     let task = row(&mut t.w, &tasks);
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     for shown in [&t.table, &tasks] {
@@ -683,8 +606,7 @@ fn restoring_the_text_of_a_row_page_leaves_every_table_it_shows_alone() {
 fn a_version_from_before_a_page_or_its_row_existed_restores_nothing() {
     let mut t = tickets();
     let before = latest(&mut t.w);
-    let added = row(&mut t.w, &t.table);
-    set_cell(&mut t.w, &t.table, &added, &t.name, text_cell("Late"));
+    let added = filled_row(&mut t.w, &t.table, &t.name, text_cell("Late"));
     let own = t.w.row_page(&t.table, &added).unwrap();
     section(&mut t.w, &own, None, "Steps");
     let ordinary = page(&mut t.w, &t.area, "Later");
@@ -721,11 +643,7 @@ fn a_link_to_a_deleted_row_does_not_keep_the_other_fields_from_coming_back() {
     let then = latest(&mut t.w);
     set_cell(&mut t.w, &t.table, &t.row, &t.name, text_cell("Renamed"));
     set_cell(&mut t.w, &t.table, &t.row, &link, to_row(&export));
-    let remove = Mutation::RemoveRow {
-        block: epics,
-        row: billing,
-    };
-    apply(&mut t.w, remove).unwrap();
+    apply(&mut t.w, row_removal(&epics, &billing)).unwrap();
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     t.w.restore_fields(&owner(), &page, &then).unwrap();
     let cells = t.w.rows(&t.table, &all()).unwrap().rows.remove(0).cells;
@@ -739,10 +657,7 @@ fn a_link_to_a_deleted_row_does_not_keep_the_other_fields_from_coming_back() {
 fn review_marks_of_a_row_page_are_about_its_own_row() {
     let mut t = tickets();
     let [other, gone] = [(); 2].map(|()| row(&mut t.w, &t.table));
-    let on_area = Grant {
-        target: Target::Area(t.area.clone()),
-        allows: EDIT,
-    };
+    let on_area = grant(Target::Area(t.area.clone()), EDIT);
     let role = role(&mut t.w, vec![on_area], Vec::new());
     allow_role(&mut t.w, role);
     let profile = AgentProfileId::new("scribe");
@@ -750,32 +665,15 @@ fn review_marks_of_a_row_page_are_about_its_own_row() {
         t.w.agent_actor("desk", "t", Some(&profile), &mut vec![])
             .unwrap();
     let page = t.w.row_page(&t.table, &t.row).unwrap();
-    let set = |row: &RowId| Mutation::SetCell {
-        block: t.table.clone(),
-        row: row.clone(),
-        field: t.name.clone(),
-        value: text_cell("By the agent"),
-    };
+    let set = |row: &RowId| cell_change(&t.table, row, &t.name, text_cell("By the agent"));
     let changes = [
         set(&t.row),
         set(&other),
-        Mutation::AddRow {
-            block: t.table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        },
-        Mutation::RemoveRow {
-            block: t.table.clone(),
-            row: gone,
-        },
+        new_row(&t.table, Vec::new()),
+        row_removal(&t.table, &gone),
     ];
     for mutation in changes {
-        let request = Request {
-            actor: scribe.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        t.w.apply(request).unwrap();
+        apply_as(&mut t.w, &scribe, mutation).unwrap();
     }
     let marks = t.w.review_marks(&page).unwrap();
     let rows: Vec<&RowId> = marks.cells.iter().map(|(_, row, _, _)| row).collect();
@@ -809,16 +707,8 @@ fn exported_files_and_folders_never_share_a_name_and_links_name_their_page() {
         name: "Tasks.md".into(),
     };
     apply(&mut t.w, table).unwrap();
-    let under = Mutation::CreatePage {
-        table: None,
-        id: None,
-        area: t.area.clone(),
-        parent: Some(t.board.clone()),
-        title: "Tasks".into(),
-    };
-    created(&mut t.w, under);
-    let second = row(&mut t.w, &t.table);
-    set_cell(&mut t.w, &t.table, &second, &t.name, text_cell("Login"));
+    created(&mut t.w, new_page(&t.area, Some(&t.board), "Tasks"));
+    let second = filled_row(&mut t.w, &t.table, &t.name, text_cell("Login"));
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     let login = t.w.row_page(&t.table, &second).unwrap();
     section(&mut t.w, &login, None, "Steps");
@@ -896,20 +786,8 @@ fn the_versions_of_a_row_page_that_shows_its_own_table_begin_with_the_row() {
     let (mut w, area, _) = private_page("Ticket board");
     let table = table_in_area(&mut w, &area, "Tickets");
     let scribe = scribe(&mut w, Template::CanEdit);
-    let add = Mutation::AddRow {
-        block: table.clone(),
-        place: Place::Last,
-        cells: Vec::new(),
-    };
-    let added = w.apply(Request {
-        actor: scribe,
-        origin: Origin::Cli,
-        mutation: add,
-    });
-    let added = added.unwrap();
-    let Some(liquid_core::Created::Row(bug)) = added.created else {
-        panic!("a row")
-    };
+    let added = apply_as(&mut w, &scribe, new_row(&table, Vec::new())).unwrap();
+    let bug = id_of!(Row, added.created.unwrap());
     let page = w.row_page(&table, &bug).unwrap();
     table_view(&mut w, &page, &table);
     let versions = w.versions(&page).unwrap();
@@ -921,21 +799,14 @@ fn a_row_page_offers_no_version_from_while_its_row_was_deleted() {
     let mut t = tickets();
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     let scribe = scribe(&mut t.w, Template::CanEdit);
-    let by_scribe = |mutation| Request {
-        actor: scribe.clone(),
-        origin: Origin::Cli,
-        mutation,
-    };
+    let by_scribe = |mutation| request_by(&scribe, Origin::Cli, mutation);
     let rename = Mutation::SetCells {
         block: t.table.clone(),
         row: t.row.clone(),
         cells: vec![(t.name.clone(), Cell::Text("CSV export fails".into()))],
     };
     let before = t.w.apply(by_scribe(rename)).unwrap().action;
-    let remove = Mutation::RemoveRow {
-        block: t.table.clone(),
-        row: t.row.clone(),
-    };
+    let remove = row_removal(&t.table, &t.row);
     t.w.apply(by_scribe(remove)).unwrap();
     let asked = t.w.proposals().unwrap().remove(0).id;
     let approved = t.w.approve(&owner(), &Permission::Owner, &asked);
@@ -962,16 +833,7 @@ fn a_row_page_written_before_its_row_was_deleted_offers_no_version_from_then() {
     let page = t.w.row_page(&t.table, &t.row).unwrap();
     table_view(&mut t.w, &page, &t.table);
     let scribe = scribe(&mut t.w, Template::CanEdit);
-    let remove = Mutation::RemoveRow {
-        block: t.table.clone(),
-        row: t.row.clone(),
-    };
-    let removed = Request {
-        actor: scribe,
-        origin: Origin::Cli,
-        mutation: remove,
-    };
-    t.w.apply(removed).unwrap();
+    apply_as(&mut t.w, &scribe, row_removal(&t.table, &t.row)).unwrap();
     let asked = t.w.proposals().unwrap().remove(0).id;
     let approved = t.w.approve(&owner(), &Permission::Owner, &asked);
     let removed = approved.unwrap().action;

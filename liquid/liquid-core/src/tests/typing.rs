@@ -1,18 +1,10 @@
 use super::typing_rows::Mover;
 use super::*;
-use crate::SectionEdit::{Insert, Splice};
+use crate::SectionEdit::Insert;
 use crate::{Changed, KeptKind, Operation, SectionEdit, TextMark};
 
 fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
-}
-
-pub(super) fn letters(at: usize, delete: usize, insert: &str) -> SectionEdit {
-    Splice {
-        at,
-        delete,
-        insert: insert.into(),
-    }
 }
 
 struct Desk {
@@ -24,8 +16,7 @@ struct Desk {
 
 impl Desk {
     fn with(text: &str) -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut w);
+        let (mut w, _, page) = started::<Flaky>();
         let (block, _) = add_text(&mut w, &page, None, text);
         Self {
             w,
@@ -46,11 +37,7 @@ impl Desk {
             block: self.block.clone(),
             edits,
         };
-        let request = Request {
-            actor: owner(),
-            origin: Origin::Ui,
-            mutation,
-        };
+        let request = request_by(&owner(), Origin::Ui, mutation);
         self.w.type_at(request, self.now)
     }
 
@@ -104,11 +91,7 @@ fn forty_keys_are_one_action_and_forty_drafts() {
     assert_eq!(typed.len(), 1);
     assert_eq!((&typed[0].id, typed[0].at), (&id, desk.now));
     assert_eq!(typed[0].began, Some(1_000_100));
-    let whole = Mutation::EditSection {
-        page: desk.page.clone(),
-        block: desk.block.clone(),
-        edits: vec![letters(1, 0, &format!("{text}!"))],
-    };
+    let whole = section_edit(&desk.page, &desk.block, letters(1, 0, &format!("{text}!")));
     assert_eq!(typed[0].operation, Operation::Mutation(whole));
     assert_eq!(desk.draft(), None);
     let mut desk = desk.reopened();
@@ -339,13 +322,7 @@ fn a_draft_that_cannot_be_read_or_committed_stays_and_every_read_works() {
             let full = apply(&mut desk.w, rename.clone());
             assert_eq!(full.is_ok(), unread, "{full:?}");
             assert_eq!(desk.w.name_and_icon().unwrap().0 == "Home", unread);
-            let add = Mutation::AddSection {
-                id: None,
-                page: desk.page.clone(),
-                after: None,
-                text: "more".into(),
-            };
-            let refused = apply(&mut desk.w, add);
+            let refused = apply(&mut desk.w, new_section(&desk.page, "more"));
             assert!(matches!(refused, Err(Error::Storage(_))), "{refused:?}");
             desk.w.store.device_failing = false;
             desk.w.store.writes_left = None;
@@ -584,11 +561,7 @@ impl Model {
         }
         self.mover.check(self.w.as_mut().unwrap(), held, step);
         assert_eq!(self.w().name_and_icon().unwrap().0, self.name, "{step}");
-        let all = crate::EntryQuery {
-            limit: 20,
-            ..query()
-        };
-        self.w().entries(&all).unwrap();
+        self.w().entries(&newest(20)).unwrap();
         let found = recovered(self.w());
         let mut texts: Vec<_> = found.into_iter().map(|one| one.2).collect();
         let mut wanted = self.recovered.clone();
@@ -640,32 +613,11 @@ impl Model {
 }
 
 pub(super) fn typed_on((page, block): (PageId, BlockId), edit: SectionEdit) -> Request {
-    Request {
-        actor: owner(),
-        origin: Origin::Ui,
-        mutation: Mutation::EditSection {
-            page,
-            block,
-            edits: vec![edit],
-        },
-    }
+    request_by(&owner(), Origin::Ui, section_edit(&page, &block, edit))
 }
 
 fn name(to: &str) -> Mutation {
     Mutation::RenameWorkspace { name: to.into() }
-}
-
-fn query() -> crate::EntryQuery {
-    crate::EntryQuery {
-        page: None,
-        actor: None,
-        origin: None,
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit: 1_000,
-    }
 }
 
 #[test]
@@ -765,16 +717,8 @@ fn a_refused_key_answers_at_once_and_the_typing_goes_on() {
     assert_eq!(desk.text(), "abc");
     assert_eq!(desk.typed().len(), 1);
     let agent = commands::agent(&mut desk.w, Template::CanView.id());
-    let mutation = Mutation::EditSection {
-        page: desk.page.clone(),
-        block: desk.block.clone(),
-        edits: vec![letters(1, 0, "x")],
-    };
-    let request = Request {
-        actor: agent,
-        origin: Origin::Ui,
-        mutation,
-    };
+    let mutation = section_edit(&desk.page, &desk.block, letters(1, 0, "x"));
+    let request = request_by(&agent, Origin::Ui, mutation);
     let applied = desk.w.type_into(request);
     assert!(desk.w.typing.is_none(), "only the owner's typing is joined");
     drop(applied);
@@ -926,11 +870,7 @@ fn joined_typing_reads_and_undoes_like_one_action_per_key() {
                 4 => {
                     pair.both(|desk, agent| {
                         desk.w.finish_typing().unwrap();
-                        let edit = Mutation::EditSection {
-                            page: desk.page.clone(),
-                            block: desk.block.clone(),
-                            edits: vec![letters(1, 0, "agent ")],
-                        };
+                        let edit = section_edit(&desk.page, &desk.block, letters(1, 0, "agent "));
                         apply_as(&mut desk.w, agent, edit).is_ok()
                     });
                 }
@@ -969,7 +909,7 @@ fn joined_typing_reads_and_undoes_like_one_action_per_key() {
         pair.shown();
         pair.both(|desk, _| desk.w.finish_typing().unwrap());
         let entries = |desk: &mut Desk| {
-            let entries = desk.w.entries(&query()).unwrap().entries;
+            let entries = desk.w.entries(&newest(1_000)).unwrap().entries;
             let line = |entry: &crate::Entry| (entry.title.clone(), entry.undone, entry.revertable);
             entries.iter().map(line).collect::<Vec<_>>()
         };

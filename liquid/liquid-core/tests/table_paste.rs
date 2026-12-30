@@ -121,10 +121,7 @@ impl Sheet {
 
     fn customers(&mut self, names: &[&str]) -> (BlockId, FieldId, Vec<RowId>) {
         let area = self.area.clone();
-        let table = table_in_area(&mut self.w, &area, "Customers");
-        let name = self.w.database(&table).unwrap().unwrap().fields[0]
-            .id
-            .clone();
+        let (table, name) = titled_table(&mut self.w, &area, "Customers");
         let rows = names.iter().map(|text| {
             let added = row(&mut self.w, &table);
             let text = Cell::Text((*text).into());
@@ -273,10 +270,7 @@ fn only_the_named_rows_change_however_many_lie_between_them() {
     target.range.rows.insert(1, target.range.rows[0].clone());
     s.written(target, "a\nb");
     assert_eq!(s.texts(), [["a"], ["old"], ["b"], ["old"]]);
-    let gone = Mutation::RemoveRow {
-        block: s.table.clone(),
-        row: s.rows[3].clone(),
-    };
+    let gone = row_removal(&s.table, &s.rows[3]);
     let target = s.target(2, 0);
     apply(&mut s.w, gone).unwrap();
     let paste = Paste {
@@ -375,12 +369,7 @@ fn an_answer_counts_only_for_what_was_asked() {
     let text = "a\topen";
     let changes: [fn(&mut Sheet); 3] = [
         |s| {
-            let rename = Mutation::RenameField {
-                block: s.table.clone(),
-                field: s.fields[1].clone(),
-                name: "Sum".into(),
-            };
-            apply(&mut s.w, rename).unwrap();
+            apply(&mut s.w, rename_field(&s.table, &s.fields[1], "Sum")).unwrap();
         },
         |s| {
             field(&mut s.w, &s.table, "Sum (text)", FieldKind::Text);
@@ -478,13 +467,7 @@ fn a_field_with_several_values_splits_at_commas_and_a_single_one_keeps_the_text(
         &[("Labels", FieldKind::Select), ("City", FieldKind::Select)],
         1,
     );
-    let several = Mutation::SetFieldSeveral {
-        block: s.table.clone(),
-        field: s.fields[1].clone(),
-        several: true,
-        rest: None,
-    };
-    apply(&mut s.w, several).unwrap();
+    apply(&mut s.w, several_change(&s.table, &s.fields[1], true)).unwrap();
     let report = s.written(
         s.target(0, 0),
         "a\tRed, blue, red\tGraz, Austria\nb\tBLUE\t\n",
@@ -506,13 +489,7 @@ fn options_over_the_limit_are_asked_about() {
     assert_eq!(questions[0].problem, PasteMisfit::TooManyOptions);
     assert_eq!(questions[0].count, 1);
 
-    let several = Mutation::SetFieldSeveral {
-        block: s.table.clone(),
-        field: s.fields[1].clone(),
-        several: true,
-        rest: None,
-    };
-    apply(&mut s.w, several).unwrap();
+    apply(&mut s.w, several_change(&s.table, &s.fields[1], true)).unwrap();
     let mut texts = texts[..liquid_core::MAX_OPTIONS - 1].to_vec();
     texts.push("one, two".into());
     texts.push("three".into());
@@ -556,11 +533,7 @@ fn a_target_that_cannot_grow_leaves_the_rest_out_and_says_so() {
 fn a_row_below_the_pasted_ones_may_be_gone_already() {
     let mut s = sheet(&[], 3);
     let target = s.target(0, 0);
-    let remove = Mutation::RemoveRow {
-        block: s.table.clone(),
-        row: s.rows[2].clone(),
-    };
-    apply(&mut s.w, remove).unwrap();
+    apply(&mut s.w, row_removal(&s.table, &s.rows[2])).unwrap();
     let report = s.written(target.clone(), "a\tb\nc\td\n");
     assert_eq!((report.rows, report.columns), (2, 2));
     let paste = Paste {
@@ -1137,13 +1110,7 @@ fn a_copied_number_with_a_decimal_comma_is_one_option() {
         &[("Amount", FieldKind::Number), ("Tags", FieldKind::Select)],
         1,
     );
-    let several = Mutation::SetFieldSeveral {
-        block: s.table.clone(),
-        field: s.fields[2].clone(),
-        several: true,
-        rest: None,
-    };
-    apply(&mut s.w, several).unwrap();
+    apply(&mut s.w, several_change(&s.table, &s.fields[2], true)).unwrap();
     s.set(0, 1, Cell::Number(3.46));
     let german = Region {
         decimal: ',',

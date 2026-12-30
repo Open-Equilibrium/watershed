@@ -15,11 +15,7 @@ fn made_page(w: &mut Workspace, make: Mutation) -> PageId {
 }
 
 fn copied(w: &mut Workspace, page: &PageId, template: bool) -> PageId {
-    let copy = Mutation::DuplicatePage {
-        id: None,
-        page: page.clone(),
-        template,
-    };
+    let copy = duplicate_page(page, template);
     made_page(w, copy)
 }
 
@@ -30,25 +26,12 @@ fn save(w: &mut Workspace, page: &PageId) -> PageId {
 fn share(w: &mut Workspace, table: &BlockId) {
     let area = w.areas().unwrap()[0].id.clone();
     let other = super::common::page(w, &area, "Also here");
-    let show = Mutation::AddTableView {
-        page: other,
-        after: None,
-        table: table.clone(),
-        title: String::new(),
-        tabs: Vec::new(),
-    };
-    apply(w, show).unwrap();
+    apply(w, show_table(&other, table)).unwrap();
 }
 
 fn from(w: &mut Workspace, template: &PageId) -> PageId {
     let area = w.areas().unwrap()[0].id.clone();
-    let make = Mutation::CreatePageFrom {
-        title: None,
-        id: None,
-        area,
-        parent: None,
-        template: template.clone(),
-    };
+    let make = page_from(&area, template);
     made_page(w, make)
 }
 
@@ -74,14 +57,7 @@ impl Desk {
             let rows: Vec<_> = rows.map(|row| row.cells).collect();
             let mut made = Vec::new();
             for cells in rows {
-                let add = Mutation::AddRow {
-                    block: own.clone(),
-                    place: Place::Last,
-                    cells,
-                };
-                let Created::Row(row) = created(&mut desk.w, add) else {
-                    panic!("a row")
-                };
+                let row = id_of!(Row, created(&mut desk.w, new_row(own, cells)));
                 made.push(row);
             }
             match at {
@@ -204,10 +180,7 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
         assert!(![&first[at], &second[at]].contains(&table));
     }
 
-    let gone = Mutation::DeleteTable {
-        block: third[1].clone(),
-    };
-    apply(&mut desk.w, gone).unwrap();
+    apply(&mut desk.w, table_deletion(&third[1])).unwrap();
     assert_eq!(only_view(&mut desk.w, &page).tables(), [third[0].clone()]);
 }
 
@@ -336,13 +309,7 @@ fn a_view_over_several_tables_elsewhere_keeps_every_table_of_it_shared() {
     let tables = vec![desk.tickets.id.clone(), desk.requests.id.clone()];
     let home = desk.home();
     let notes = super::common::page(&mut desk.w, &home, "Notes");
-    let copy = Mutation::CopyBlock {
-        page: notes,
-        after: None,
-        source: desk.page.clone(),
-        view: desk.view.clone(),
-    };
-    apply(&mut desk.w, copy).unwrap();
+    apply(&mut desk.w, copy_block(&notes, &desk.page, &desk.view)).unwrap();
     let template = save(&mut desk.w, &page);
     assert_eq!(desk.look_at(&template), tables);
 }
@@ -351,13 +318,7 @@ fn a_view_over_several_tables_elsewhere_keeps_every_table_of_it_shared() {
 fn ids_of_a_template_name_only_the_rows_of_its_pages() {
     let (mut w, _, page) = private_page("Requests");
     let (requests, _) = table(&mut w, &page, "Requests");
-    let ids = Mutation::AddIdField {
-        block: requests.clone(),
-        place: Place::First,
-        name: "ID".into(),
-        prefix: "REQ".into(),
-        numbers: None,
-    };
+    let ids = id_field(&requests, "REQ");
     row(&mut w, &requests);
     apply(&mut w, ids).unwrap();
     let kept = save(&mut w, &page);

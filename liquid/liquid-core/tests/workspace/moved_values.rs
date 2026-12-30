@@ -2,8 +2,8 @@ use std::slice::from_ref;
 
 use liquid_core::{
     Actor, Allows, BlockId, Cell, Created, Error, FieldId, FieldKind, FieldMove, Filter, Found,
-    Grant, Match, Media, MovedSince, Mutation, Origin, Permission, Place, Request, RowId, RowQuery,
-    Since, Target, Template,
+    Match, Media, MovedSince, Mutation, Permission, Place, RowId, RowQuery, Since, Target,
+    Template,
 };
 
 use crate::common::*;
@@ -16,10 +16,7 @@ fn first_field(w: &mut Workspace, table: &BlockId, name: &str, kind: FieldKind) 
         name: name.into(),
         kind,
     };
-    let Created::Field(field) = created(w, first) else {
-        panic!("a field")
-    };
-    field
+    id_of!(Field, created(w, first))
 }
 
 fn cell(w: &mut Workspace, table: &BlockId, row: &RowId, field: &FieldId) -> Option<Cell> {
@@ -59,13 +56,7 @@ fn a_value_its_field_could_not_convert_goes_into_the_page_and_is_counted() {
             for (row, text) in rows.iter().zip([known, "soon"]) {
                 set_cell(&mut s.w, &s.tickets, row, &due, Cell::Text(text.into()));
             }
-            let convert = Mutation::SetFieldKind {
-                block: s.tickets.clone(),
-                field: due.clone(),
-                kind,
-                several: false,
-            };
-            apply(&mut s.w, convert).unwrap();
+            apply(&mut s.w, kind_change(&s.tickets, &due, kind)).unwrap();
             let page = s.w.row_page(&s.tickets, &rows[1]).unwrap();
             let offer = s.w.move_offer(&s.tickets, &rows, &s.requests).unwrap();
             assert_eq!(offer.fields[0].into[0].lost, 1, "{kind:?}");
@@ -257,20 +248,12 @@ fn this_row_of_a_joined_view_finds_links_to_where_the_row_was() {
     let shown = s.w.joined_tables(&Permission::Owner, &s.page, &view);
     let mut columns = shown.unwrap().columns.into_iter();
     let column = columns.find(|column| column.field.name == "Ticket");
-    let copied = Mutation::CopyBlock {
-        page: page.clone(),
-        source: s.page.clone(),
-        view,
-        after: None,
-    };
+    let copied = copy_block(&page, &s.page, &view);
     let Created::Block { view, .. } = created(&mut s.w, copied) else {
         panic!("a View")
     };
     let query = RowQuery {
-        filters: vec![Filter {
-            field: column.unwrap().field.id,
-            matches: Match::ThisRow,
-        }],
+        filters: vec![filter(&column.unwrap().field.id, Match::ThisRow)],
         ..all()
     };
     let read = s.w.joined_rows(&Permission::Owner, &page, &view, &query);
@@ -288,12 +271,8 @@ fn a_filter_by_an_id_a_row_brought_along_finds_it() {
     }
     let moved = move_rows(&mut s.w, &s.tickets, &[ticket], &s.requests, Vec::new());
     let found = |w: &mut Workspace, matches| {
-        let filter = Filter {
-            field: ids.clone(),
-            matches,
-        };
         let query = RowQuery {
-            filters: vec![filter],
+            filters: vec![filter(&ids, matches)],
             ..all()
         };
         let rows = w.rows(&s.requests, &query).unwrap().rows;
@@ -425,10 +404,8 @@ fn told(first: bool) -> Told {
 
 impl Told {
     fn allow(&mut self, tables: &[&BlockId]) {
-        let grants = tables.iter().map(|table| Grant {
-            target: Target::Table((*table).clone()),
-            allows: WRITES,
-        });
+        let tables = tables.iter().map(|table| Target::Table((*table).clone()));
+        let grants = tables.map(|table| grant(table, WRITES));
         let narrow = role(&mut self.s.w, grants.collect(), Vec::new());
         allow_role(&mut self.s.w, narrow);
     }
@@ -436,12 +413,7 @@ impl Told {
     fn ask(&mut self, fields: Vec<(FieldId, FieldMove)>) -> Result<(), Error> {
         let (from, to) = (&self.s.tickets, &self.s.requests);
         let mutation = moving(from, from_ref(&self.ticket), to, fields);
-        let asked = Request {
-            actor: self.agent.clone(),
-            origin: Origin::Cli,
-            mutation,
-        };
-        self.s.w.apply(asked).map(drop)
+        apply_as(&mut self.s.w, &self.agent, mutation).map(drop)
     }
 }
 
@@ -494,11 +466,7 @@ fn a_proposed_move_never_tells_a_hidden_moved_row_from_a_deleted_one() {
             let gone = from_ref(&t.acme);
             move_rows(&mut t.s.w, &clients, gone, &archive, Vec::new());
         } else {
-            let gone = Mutation::RemoveRow {
-                block: clients,
-                row: t.acme.clone(),
-            };
-            apply(&mut t.s.w, gone).unwrap();
+            apply(&mut t.s.w, row_removal(&clients, &t.acme)).unwrap();
         }
         let fields = vec![(t.client.clone(), FieldMove::Page)];
         answers.push(t.ask(fields).unwrap_err());

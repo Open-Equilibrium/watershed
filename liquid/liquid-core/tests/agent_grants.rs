@@ -4,9 +4,8 @@ use Template::{CanComment, CanEdit, CanManage, CanSuggest, CanView};
 use common::*;
 use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, Allows, BlockId, Capability, Created, Error, Grant, GrantState, Lister,
-    Mutation, OTHER_AGENTS, Origin, Permission, ProposalId, Purge, RoleId, Sensitive, Target,
-    Template, actor_label,
+    AgentProfileId, Allows, BlockId, Error, Grant, GrantState, Lister, Mutation, OTHER_AGENTS,
+    Origin, Permission, ProposalId, Purge, RoleId, Sensitive, Target, Template, actor_label,
 };
 use serde_json::{Value, json};
 
@@ -183,34 +182,12 @@ fn a_thread_is_offered_only_roles_that_do_not_exceed_its_agents_own() {
     let (mut w, lisbon, budget) = private_page("Budget");
     let expenses = table(&mut w, &budget, "Expenses").0;
     let porto = area(&mut w, "Porto");
-    let grant = |target: Target, capability: Capability| Grant {
-        target,
-        allows: Allows {
-            read: true,
-            propose: capability == Capability::Propose,
-            apply: capability == Capability::Apply,
-            ..Allows::default()
-        },
-    };
-    let held = |w: &mut Workspace, grants| role(w, grants, Sensitive::ALL.into());
-    let edits = held(
-        &mut w,
-        vec![grant(Target::Area(lisbon.clone()), Capability::Apply)],
-    );
-    let suggests = held(
-        &mut w,
-        vec![grant(Target::Area(lisbon.clone()), Capability::Propose)],
-    );
-    let one = held(
-        &mut w,
-        vec![grant(Target::Table(expenses.clone()), Capability::Apply)],
-    );
-    let elsewhere = held(&mut w, vec![grant(Target::Area(porto), Capability::Read)]);
-    let free = role(
-        &mut w,
-        vec![grant(Target::Area(lisbon), Capability::Apply)],
-        vec![],
-    );
+    let held = |w: &mut Workspace, grant| role(w, vec![grant], Sensitive::ALL.into());
+    let edits = held(&mut w, grant(Target::Area(lisbon.clone()), EDIT));
+    let suggests = held(&mut w, grant(Target::Area(lisbon.clone()), SUGGEST));
+    let one = held(&mut w, grant(Target::Table(expenses.clone()), EDIT));
+    let elsewhere = held(&mut w, grant(Target::Area(porto), READ));
+    let free = role(&mut w, vec![grant(Target::Area(lisbon), EDIT)], vec![]);
     let [manage, edit, suggest, comment, view] =
         [CanManage, CanEdit, CanSuggest, CanComment, CanView].map(|template| template.id());
     let narrow = [&edits, &suggests, &one, &elsewhere, &free];
@@ -459,14 +436,8 @@ fn a_thread_learns_what_became_of_its_own_proposal_and_of_no_other() {
         let page = page(&mut w, &private, title);
         let delete = Mutation::DeletePage { page: page.clone() };
         let actor = w.agent_actor("desk", thread, Some(&scribe), &mut vec![]);
-        let request = liquid_core::Request {
-            actor: actor.unwrap(),
-            origin: Origin::Cli,
-            mutation: delete,
-        };
-        let Some(Created::Proposal(proposal)) = w.apply(request).unwrap().created else {
-            panic!("a Proposal")
-        };
+        let asked = apply_as(&mut w, &actor.unwrap(), delete).unwrap();
+        let proposal = id_of!(Proposal, asked.created.unwrap());
         (proposal, page)
     };
     let (allowed, _) = proposed("t", "Porto");

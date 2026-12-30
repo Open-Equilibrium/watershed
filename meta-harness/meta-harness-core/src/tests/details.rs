@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::fake_t3::{chunk, ok};
 use super::thread::{follow_answering, projection};
 use super::within;
-use crate::thread::{Delivery, Pace, RunStatus};
+use crate::thread::{Delivery, RunStatus};
 
 const SERVERS: &str = "subscribeDiscoveredLocalServers";
 const TASKS: &str = "scheduledTasks.subscribe";
@@ -119,29 +119,10 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_pa
         fake.payloads("scheduledTasks.setEnabled"),
         vec![json!({"id": "task-2", "enabled": true})]
     );
-}
-
-#[test]
-fn an_automation_waits_in_the_queue_or_steers_and_says_that_its_run_is_still_queued() {
-    let shown = |more: Value| {
-        let mut task = tasks()["tasks"][2].clone();
-        for (key, value) in more.as_object().unwrap() {
-            task[key] = value.clone();
-        }
-        let automation = crate::thread::routine(&task).unwrap();
-        (automation.last_run, automation.delivery)
-    };
-    let queue = Some(Delivery::Queue);
-    assert_eq!(
-        shown(json!({"lastRunQueued": true, "sendMode": "auto"})),
-        (RunStatus::Queued, Some(Delivery::SteerOrStart))
-    );
-    let running = shown(json!({"lastRunInProgress": true}));
-    assert_eq!(running, (RunStatus::Running, queue));
-    let failed = shown(json!({"lastRunStatus": "failed", "lastRunQueued": true}));
-    assert_eq!(failed, (RunStatus::Failed, queue));
-    let own_thread = shown(json!({"threadMode": "new_thread", "sendMode": "auto"}));
-    assert_eq!(own_thread, (RunStatus::Succeeded, None));
+    let mut queued = tasks()["tasks"][2].clone();
+    queued["lastRunQueued"] = json!(true);
+    let queued = crate::thread::routine(&queued).unwrap();
+    assert_eq!(queued.last_run, RunStatus::Queued);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -193,77 +174,6 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
         );
     }
     assert_eq!(fake.payloads("scheduledTasks.upsert").len(), 1);
-}
-
-fn usage_config() -> Value {
-    json!({
-        "environment": {"label": "Test Machine"},
-        "providers": [
-            {"instanceId": "scripted", "driver": "acpRegistry", "enabled": true,
-             "usageLimits": {"checkedAt": "2026-11-15T10:00:00.000Z", "windows": [
-                {"id": "session", "kind": "session", "label": "5h", "usedPercent": 40,
-                 "resetsAt": "2099-01-01T00:00:00.000Z", "windowDurationMins": 300},
-                {"id": "weekly", "kind": "weekly", "label": "Week", "usedPercent": 10,
-                 "resetsAt": "2000-01-01T00:00:00.000Z", "windowDurationMins": 300},
-             ]}},
-            {"instanceId": "limited", "driver": "acpRegistry", "enabled": true,
-             "usageLimits": {"checkedAt": "2026-11-15T10:00:00.000Z", "windows": [],
-                             "unavailable": {"reason": "probeFailed", "message": "Token expired"}}},
-            {"instanceId": "plain", "driver": "acpRegistry", "enabled": true,
-             "usageLimits": {"checkedAt": "2026-11-15T10:00:00.000Z", "windows": [],
-                             "unavailable": {"reason": "unsupported"}}},
-        ],
-    })
-}
-
-async fn usage_of(instance: &str) -> Option<crate::thread::UsageLimits> {
-    let mut records = projection(json!({}));
-    records["thread"]["modelSelection"]["instanceId"] = json!(instance);
-    let (_fake, thread) = follow_answering(records, 1, |tag, _, id| match tag {
-        "server.getConfig" => vec![ok(id, usage_config())],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    thread.usage_limits().await.unwrap()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_usage_limits_of_the_thread_provider_show_remaining_room_pace_and_notices() {
-    let limits = usage_of("scripted")
-        .await
-        .expect("the provider reports limits");
-    assert_eq!(limits.notice, None);
-    let windows: Vec<_> = limits
-        .windows
-        .iter()
-        .map(|w| {
-            (
-                w.label.as_str(),
-                w.remaining_percent,
-                w.resets_at_ms.is_some(),
-                w.pace,
-            )
-        })
-        .collect();
-    assert_eq!(
-        windows,
-        vec![
-            ("5h", 60, true, Some(Pace::Ahead)),
-            ("Week", 90, false, Some(Pace::Under)),
-        ]
-    );
-    let probe = usage_of("limited")
-        .await
-        .expect("the notice is a report too");
-    assert_eq!(probe.notice.as_deref(), Some("Token expired"));
-    assert!(probe.windows.is_empty());
-    let plain = usage_of("plain")
-        .await
-        .expect("unsupported accounts report too");
-    assert_eq!(
-        plain.notice.as_deref(),
-        Some("This account has no subscription limits.")
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

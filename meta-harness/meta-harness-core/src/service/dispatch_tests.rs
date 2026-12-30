@@ -417,12 +417,6 @@ async fn only_the_very_routine_a_move_carried_counts_as_moved() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_thread_deleted_right_before_t3_lists_its_tasks_leaves_its_request_open() {
-    let (_home, _fake, session, _) = asked_while(|_| false).await;
-    assert_eq!(withdrawn(&session).await, "unknown");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_routine_an_agent_can_still_bring_back_leaves_its_request_open() {
     let (home, _fake, session, agent) = asked_while(|_| true).await;
     let store = &session.shared.store;
@@ -442,6 +436,8 @@ async fn a_routine_an_agent_can_still_bring_back_leaves_its_request_open() {
     }
     seen(&desk.id, Some(LATER));
     assert_eq!(withdrawn(&session).await, "removed", "another routine");
+    let (_home, _fake, session, _) = asked_while(|_| false).await;
+    assert_eq!(withdrawn(&session).await, "unknown", "its thread is gone");
 }
 
 #[tokio::test(flavor = "multi_thread")]

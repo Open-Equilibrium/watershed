@@ -246,11 +246,7 @@ impl Desk {
             let setup = when(clicked, &table, Some(&button), vec![assign]);
             let made = space.make(mutation!(CreateAutomation, automation_setup = setup));
             let automation = made.automation.unwrap();
-            space.make(mutation!(
-                SetAutomationOn,
-                automation = &automation,
-                on = true
-            ));
+            space.turn_on(&automation);
             (button, automation)
         });
         let (buttons, automations) = made.into_iter().unzip();
@@ -270,6 +266,25 @@ impl Desk {
             buttons,
             automations,
         }
+    }
+
+    fn paired(name: &str, token: &str) -> (Self, Pairing) {
+        let desk = Self::new(name);
+        let pair = Pairing::new(&desk.tokens, "wss://a", token);
+        desk.answers(&pair);
+        (desk, pair)
+    }
+
+    fn answers(&self, pair: &Pairing) {
+        let access = pair.answered(self.open(), &self.tokens, IDS[0]);
+        assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    }
+
+    fn revokes(&self, id: usize, thread: &str) {
+        let revoked = self
+            .open()
+            .revoke_agent_grant(IDS[id].into(), thread.into());
+        revoked.unwrap();
     }
 
     fn open(&self) -> &LiquidWorkspace {
@@ -673,11 +688,7 @@ impl World {
     fn revoke(&mut self, id: usize) {
         let thread = self.thread();
         if self.grants.remove(&(id, thread)).is_some() {
-            let revoked = self
-                .desk
-                .open()
-                .revoke_agent_grant(IDS[id].into(), thread.into());
-            revoked.unwrap();
+            self.desk.revokes(id, thread);
         }
     }
 
@@ -734,28 +745,8 @@ fn only_a_live_grant_over_an_answering_pairing_ever_writes() {
 }
 
 #[test]
-fn an_import_over_a_pairing_adds_its_page() {
-    let desk = Desk::new("linked-import");
-    let pair = Pairing::new(&desk.tokens, "wss://a", "an import token");
-    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-    assert_eq!(access, Ok(BridgeHostAccess::Ready));
-    desk.started(0, pair.link(), "t1");
-    let (rows, pages) = desk.content();
-    let mut liq = pair.fake.call("t1").unwrap();
-    liq.sends_a_page();
-    assert_eq!(liq.hear(), Some(json!({"wants": []})));
-    assert_eq!(desk.content(), (rows, pages));
-    liq.say(&json!({"kind": "end"}));
-    liq.answer().unwrap();
-    assert_eq!(desk.content(), (rows, pages + 1));
-}
-
-#[test]
 fn a_linked_thread_hears_of_its_own_proposal_and_raises_no_request() {
-    let desk = Desk::new("linked-waits");
-    let pair = Pairing::new(&desk.tokens, "wss://a", "a waiting token");
-    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    let (desk, pair) = Desk::paired("linked-waits", "a waiting token");
     for thread in ["t1", "t2"] {
         desk.started(0, pair.link(), thread);
     }
@@ -780,8 +771,7 @@ fn a_linked_thread_hears_of_its_own_proposal_and_raises_no_request() {
 
     let bare = ask("t3", "status", &Value::Null, "grant").unwrap_err();
     assert_eq!((&*bare.code, bare.again), ("no_access", None));
-    let revoked = desk.open().revoke_agent_grant(IDS[0].into(), "t1".into());
-    revoked.unwrap();
+    desk.revokes(0, "t1");
     assert_eq!(wait("t1").unwrap_err(), bare);
     let grants = desk.open().find(query!(AgentGrants)).agent_grants;
     assert_eq!(grants.len(), 2, "nothing was asked for");
@@ -789,10 +779,7 @@ fn a_linked_thread_hears_of_its_own_proposal_and_raises_no_request() {
 
 #[test]
 fn a_linked_thread_asks_for_a_routine_only_while_its_host_lists_it() {
-    let desk = Desk::new("linked-routine");
-    let pair = Pairing::new(&desk.tokens, "wss://a", "a routine token");
-    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    let (desk, pair) = Desk::paired("linked-routine", "a routine token");
     desk.started(0, pair.link(), "t1");
     let ask = |claimed: &str| {
         let mut liq = pair.fake.call("t1").unwrap();
@@ -812,17 +799,13 @@ fn a_linked_thread_asks_for_a_routine_only_while_its_host_lists_it() {
 fn a_call_ends_with_its_thread_its_listener_and_its_workspace() {
     let mut desk = Desk::new("calls-end");
     let pair = Pairing::new(&desk.tokens, "wss://a", "a token");
-    let answers = |desk: &Desk| {
-        let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-        assert_eq!(access, Ok(BridgeHostAccess::Ready));
-    };
     let hanging = |waiting: usize| -> Vec<Liq> {
         let calls = (0..8 + waiting).map(|_| pair.fake.call("t1").unwrap());
         let calls: Vec<_> = calls.collect();
         until(|| pair.fake.ends().lines.len() == waiting);
         calls
     };
-    answers(&desk);
+    desk.answers(&pair);
     desk.started(0, pair.link(), "t1");
     let calls = hanging(0);
     pair.lists(&[]);
@@ -835,7 +818,7 @@ fn a_call_ends_with_its_thread_its_listener_and_its_workspace() {
     }
     desk.started(0, pair.link(), "t1");
     let calls = hanging(4);
-    answers(&desk);
+    desk.answers(&pair);
     let mut call = pair.fake.call("t1").unwrap();
     call.sends("row add", &json!({"table": "Tickets"}));
     call.answer().unwrap();
@@ -861,8 +844,7 @@ fn a_long_call_answers_only_with_the_access_it_has_at_its_end() {
     let pair = Pairing::new(&desk.tokens, "wss://a", "a long token");
     let (app, held) = held_app(desk.open(), &desk.area, &desk.folder.0);
     let begun = |desk: &Desk| {
-        let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-        assert_eq!(access, Ok(BridgeHostAccess::Ready));
+        desk.answers(&pair);
         desk.started(0, pair.link(), "t1");
         let liq = pair.fake.call("t1").unwrap();
         held.holds();
@@ -883,8 +865,7 @@ fn a_long_call_answers_only_with_the_access_it_has_at_its_end() {
         .unwrap();
     let mut revoked = begun(&desk);
     let content = desk.content();
-    let revoke = desk.open().revoke_agent_grant(IDS[0].into(), "t1".into());
-    revoke.unwrap();
+    desk.revokes(0, "t1");
     held.goes_on();
     assert_eq!(revoked.answer().unwrap_err().code, "no_access");
     assert_eq!(desk.content(), content);
@@ -896,8 +877,7 @@ fn a_linked_thread_keeps_a_picture_only_with_the_access_it_has_once_all_of_it_ca
     let pair = Pairing::new(&desk.tokens, "wss://a", "a picture token");
     let (app, held) = held_app(desk.open(), &desk.area, &desk.folder.0);
     drop(held);
-    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    desk.answers(&pair);
     let picture = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x28\0\0\0\x1e and more";
     let (first, rest) = picture.split_at(20);
     let writes = |path: &str| {
@@ -920,8 +900,7 @@ fn a_linked_thread_keeps_a_picture_only_with_the_access_it_has_once_all_of_it_ca
     assert_eq!(reads("kept.png").unwrap()["size"], picture.len());
 
     let mut late = writes("late.png");
-    let revoke = desk.open().revoke_agent_grant(IDS[0].into(), "t1".into());
-    revoke.unwrap();
+    desk.revokes(0, "t1");
     let _ = late.say.try_send(rest.to_vec());
     assert_eq!(late.answer().unwrap_err().code, "no_access");
     desk.started(0, pair.link(), "t1");
@@ -935,8 +914,7 @@ fn a_silent_linked_picture_keeps_no_other_from_being_drawn() {
     let pair = Pairing::new(&desk.tokens, "wss://a", "a silent token");
     let (app, held) = held_app(desk.open(), &desk.area, &desk.folder.0);
     drop(held);
-    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    desk.answers(&pair);
     desk.started(0, pair.link(), "t1");
     let mut silent = pair.fake.call("t1").unwrap();
     let file = json!({"app": app, "do": ["file:Bill>a.csv"], "files": [9]});
@@ -953,10 +931,7 @@ fn a_silent_linked_picture_keeps_no_other_from_being_drawn() {
 
 #[test]
 fn a_pairing_that_turns_out_to_be_this_computer_answers_no_more() {
-    let desk = Desk::new("claimed");
-    let pair = Pairing::new(&desk.tokens, "wss://a", "a claimed token");
-    let access = pair.answered(desk.open(), &desk.tokens, IDS[0]);
-    assert_eq!(access, Ok(BridgeHostAccess::Ready));
+    let (desk, pair) = Desk::paired("claimed", "a claimed token");
     desk.started(0, pair.link(), "t1");
     let mut call = pair.fake.call("t1").unwrap();
     until(|| pair.fake.ends().lines.is_empty());

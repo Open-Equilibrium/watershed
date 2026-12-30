@@ -6,7 +6,7 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AreaId, BlockId, Capability, CapabilityRef, CapabilityTree, Changed, Created, Error,
-    Grant, ImportPlace, McpConnects, Mutation, Origin, PageId, Request, Target, Template,
+    ImportPlace, McpConnects, Mutation, PageId, Target, Template,
 };
 use serde_json::{Value, json};
 
@@ -16,9 +16,8 @@ const LEAK: &str = "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cr
 
 fn capabilities() -> (Workspace, AreaId) {
     let mut w = workspace();
-    let Created::Area(area) = created(&mut w, Mutation::CreateCapabilities { id: None }) else {
-        panic!("an Area")
-    };
+    let start = Mutation::CreateCapabilities { id: None };
+    let area = id_of!(Area, created(&mut w, start));
     (w, area)
 }
 
@@ -164,13 +163,7 @@ fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
             area: fixed.clone(),
             name: "Mine".into(),
         },
-        Mutation::CreatePage {
-            table: None,
-            area: fixed.clone(),
-            parent: None,
-            title: "Loose".into(),
-            id: None,
-        },
+        new_page(&fixed, None, "Loose"),
         Mutation::ImportTables {
             file: "costs.csv".into(),
             place: Some(ImportPlace::Area {
@@ -181,10 +174,7 @@ fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
             tables: Vec::new(),
         },
         Mutation::DeletePage { page: page.clone() },
-        Mutation::RenamePage {
-            page: page.clone(),
-            title: "Elsewhere".into(),
-        },
+        rename_page(&page, "Elsewhere"),
     ] {
         assert_eq!(apply(&mut w, refused), Err(Error::NotAllowed));
     }
@@ -330,10 +320,7 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
         assert!(!format!("{refused:?}").contains("s3cr"), "{refused:?}");
         assert!(matches!(refused, Error::Refused(_)), "{leaking}");
     }
-    let suggest = Grant {
-        target: Target::Workspace,
-        allows: SUGGEST,
-    };
+    let suggest = grant(Target::Workspace, SUGGEST);
     let actor = scribe(&mut w, Template::CanEdit);
     let suggest = role(&mut w, vec![suggest], Vec::new());
     for proposes in [false, true] {
@@ -643,13 +630,6 @@ fn an_agent_changes_only_code_it_may_apply_to() {
     let library = area(&mut w, "Library");
     let item = CapabilityRef::Code(code.clone());
     let editor = scribe(&mut w, Template::CanEdit);
-    let act = |w: &mut Workspace, actor: &Actor, mutation| {
-        w.apply(Request {
-            actor: actor.clone(),
-            origin: Origin::Cli,
-            mutation,
-        })
-    };
     for mutation in [
         Mutation::NewInstruction { id: None },
         new_server("github", McpConnects::Url),
@@ -661,7 +641,7 @@ fn an_agent_changes_only_code_it_may_apply_to() {
         Mutation::DeleteCapability { item },
         take_over("This Mac", &[("General", Some("Be brief.\n"))], &[], &[]),
     ] {
-        assert_eq!(act(&mut w, &editor, mutation), Err(Error::NotAllowed));
+        assert_eq!(apply_as(&mut w, &editor, mutation), Err(Error::NotAllowed));
     }
     for (template, area) in [
         (Template::CanEdit, Some(library)),
@@ -673,7 +653,8 @@ fn an_agent_changes_only_code_it_may_apply_to() {
             capability: Capability::Apply,
             table: if readable { "Capabilities" } else { "" }.into(),
         });
-        assert_eq!(act(&mut w, &editor, set_text(&code, FIXED)), refused);
+        let set = set_text(&code, FIXED);
+        assert_eq!(apply_as(&mut w, &editor, set), refused);
         let read = code_cli(&mut w, &editor, code.as_str(), None);
         let set = code_cli(&mut w, &editor, code.as_str(), Some(FIXED)).unwrap_err();
         if readable {

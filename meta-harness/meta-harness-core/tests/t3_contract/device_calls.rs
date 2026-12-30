@@ -291,8 +291,7 @@ fn link_leads_to(dir: &Path, address: &str) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_arrived_thread_reaches_the_workspace_there_only_once_its_source_said_it_is_free() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = super::handoff::linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = super::handoff::linked_repos_in_new_dir().await;
     let _ = link.b.1.project(&repo_b).await.unwrap();
     let url = format!("ws://127.0.0.1:{}", remote_on_free(&link.a.1).await);
     let (phone, _) = paired(&link.a.1, &url, "phone").await;
@@ -345,8 +344,7 @@ async fn peer_of(version: u32) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tied_thread_moves_only_to_a_host_with_the_same_meta_harness_version() {
-    let dir = tempdir::Dir::new();
-    let (repo_a, repo_b, link) = super::handoff::linked_repos(dir.path()).await;
+    let (dir, repo_a, repo_b, link) = super::handoff::linked_repos_in_new_dir().await;
     let _ = link.b.1.project(&repo_b).await.unwrap();
     let url = format!("ws://127.0.0.1:{}", remote_on_free(&link.a.1).await);
     let (phone, _) = paired(&link.a.1, &url, "phone").await;

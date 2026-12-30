@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
-use super::thread::{SUBSCRIBE, event, follow_answering, projection, run};
+use super::thread::{event, follow_answering, projection, run};
 use super::within;
 use crate::Thread;
 
@@ -68,7 +68,7 @@ impl Host {
 
     fn abort(&self) {
         let aborted = event(1, "run.updated", run("r1", 1, "failed", "m"));
-        self.fake.push(SUBSCRIBE, vec![aborted]);
+        self.fake.send_events(vec![aborted]);
     }
 
     fn tell(&self) {

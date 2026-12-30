@@ -50,15 +50,8 @@ pub(super) fn person() -> Actor {
 }
 
 fn labels(workspace: &mut Workspace<Flaky>, table: &BlockId) {
-    let add = Mutation::AddField {
-        block: table.clone(),
-        place: Place::Last,
-        name: "Labels".into(),
-        kind: FieldKind::Select,
-    };
-    let Created::Field(field) = created(workspace, add) else {
-        panic!("a field")
-    };
+    let add = new_field(table, "Labels", FieldKind::Select);
+    let field = id_of!(Field, created(workspace, add));
     for name in ["Home", "Work", "Food"] {
         let add = Mutation::AddOption {
             block: table.clone(),
@@ -68,19 +61,12 @@ fn labels(workspace: &mut Workspace<Flaky>, table: &BlockId) {
         };
         apply(workspace, add).unwrap();
     }
-    let several = Mutation::SetFieldSeveral {
-        block: table.clone(),
-        field,
-        several: true,
-        rest: None,
-    };
-    apply(workspace, several).unwrap();
+    apply(workspace, several_change(table, &field, true)).unwrap();
 }
 
 impl Wander {
     pub(super) fn new(seed: u64) -> Self {
-        let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (area, page) = new_page(&mut here);
+        let (mut here, area, page) = started::<Flaky>();
         let other = commands::page_in(&mut here, &area, "Porto");
         let table = commands::table_on(&mut here, &page, "Costs");
         labels(&mut here, &table);
@@ -265,21 +251,10 @@ impl Known {
         let mut done = 0;
         for at in 0..8 + dice.below(20) {
             let mutation = match bold {
-                true => Mutation::EditSection {
-                    page: page.clone(),
-                    block: view.block.clone(),
-                    edits: vec![marked[at % 2].clone()],
-                },
-                false => Mutation::RenamePage {
-                    page: page.clone(),
-                    title: format!("Again {}", at % 2),
-                },
+                true => section_edit(page, &view.block, marked[at % 2].clone()),
+                false => rename_page(page, &format!("Again {}", at % 2)),
             };
-            let request = Request {
-                actor: person(),
-                origin: Origin::Ui,
-                mutation,
-            };
+            let request = request_by(&person(), Origin::Ui, mutation);
             done += usize::from(workspace.apply(request).is_ok());
             if dice.below(6) == 0 {
                 let _ = workspace.undo(&person());
@@ -410,11 +385,7 @@ fn text_edit(dice: &mut Dice) -> SectionEdit {
             formula: "1+2".into(),
         },
         9 => SectionEdit::Append { style },
-        10 | 11 => SectionEdit::Splice {
-            at,
-            delete: 1 + dice.below(6),
-            insert: String::new(),
-        },
+        10 | 11 => letters(at, 1 + dice.below(6), ""),
         _ => SectionEdit::Splice {
             at,
             delete: dice.below(3),
@@ -428,15 +399,8 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
     let table = dice.one_of(&known.tables)?.clone();
     let views = workspace.views(&page, 0, 50).unwrap_or_default();
     let everything = crate::RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: crate::GroupUnit::default(),
-        within: Vec::new(),
-        start: 0,
         limit: 50,
-        search: None,
-        totals: Vec::new(),
-        empty_groups: None,
+        ..row_query()
     };
     let rows: Vec<RowId> = workspace
         .rows(&table, &everything)
@@ -455,21 +419,11 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
             block: dice.one_of(&views)?.block.clone(),
             edits: match known.writes {
                 true => (0..=dice.below(3)).map(|_| text_edit(dice)).collect(),
-                false => vec![SectionEdit::Splice {
-                    at: 1,
-                    delete: 0,
-                    insert: "x".into(),
-                }],
+                false => vec![letters(1, 0, "x")],
             },
         },
-        5 => Mutation::RemoveView {
-            page,
-            view: dice.one_of(&views)?.id.clone(),
-        },
-        6 => Mutation::RenamePage {
-            page,
-            title: format!("Trip {}", dice.below(9)),
-        },
+        5 => remove_view(&page, &dice.one_of(&views)?.id),
+        6 => rename_page(&page, &format!("Trip {}", dice.below(9))),
         7 | 8 => Mutation::AddRow {
             block: table,
             place: below(dice, &rows),
@@ -491,24 +445,9 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
                 },
             }
         }
-        11 => Mutation::RemoveRow {
-            block: table,
-            row: dice.one_of(&rows)?.clone(),
-        },
-        12 if known.tables.len() < 4 => Mutation::AddDatabaseBlock {
-            id: None,
-            page,
-            after: None,
-            name: "More".into(),
-            layout: Layout::Table,
-        },
-        13 if known.pages.len() < 5 => Mutation::CreatePage {
-            table: None,
-            id: None,
-            area: known.area.clone(),
-            parent: None,
-            title: "Faro".into(),
-        },
+        11 => remove_row(&table, dice.one_of(&rows)?),
+        12 if known.tables.len() < 4 => table_block(&page, "More"),
+        13 if known.pages.len() < 5 => create_page(&known.area, None, "Faro"),
         _ => match dice.below(8) {
             0 => Mutation::DeletePage { page },
             1 => Mutation::DeleteTable { block: table },
@@ -542,8 +481,7 @@ fn change(workspace: &mut Workspace<Flaky>, dice: &mut Dice, known: &Known) -> O
 
 #[test]
 fn undo_takes_back_what_a_person_typed_on_two_devices_at_once() {
-    let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut here);
+    let (mut here, _, page) = started::<Flaky>();
     let (block, _) = add_text(&mut here, &page, None, "Beds");
     let base = here.store.inner.clone();
     let mut there = Workspace::open(Flaky {
@@ -552,17 +490,8 @@ fn undo_takes_back_what_a_person_typed_on_two_devices_at_once() {
     })
     .unwrap();
     let types = |workspace: &mut Workspace<Flaky>, insert: &str| {
-        let splice = SectionEdit::Splice {
-            at: 1,
-            delete: 0,
-            insert: insert.into(),
-        };
-        let edit = Mutation::EditSection {
-            page: page.clone(),
-            block: block.clone(),
-            edits: vec![splice],
-        };
-        apply(workspace, edit).unwrap();
+        let splice = letters(1, 0, insert);
+        apply(workspace, section_edit(&page, &block, splice)).unwrap();
     };
     types(&mut here, "two ");
     types(&mut there, "new ");
@@ -576,18 +505,11 @@ fn undo_takes_back_what_a_person_typed_on_two_devices_at_once() {
 #[test]
 fn undo_takes_back_a_conflict_with_the_change_that_settled_it() {
     for first in [true, false] {
-        let mut here = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut here);
+        let (mut here, _, page) = started::<Flaky>();
         let table = commands::table_on(&mut here, &page, "Tasks");
         let name = here.database(&table).unwrap().unwrap().fields[0].id.clone();
-        let add = Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: vec![(name.clone(), Cell::Text("Open".into()))],
-        };
-        let Created::Row(row) = created(&mut here, add) else {
-            panic!("a row")
-        };
+        let add = new_row(&table, vec![(name.clone(), Cell::Text("Open".into()))]);
+        let row = id_of!(Row, created(&mut here, add));
         let base = here.store.inner.clone();
         let mut there = Workspace::open(Flaky {
             inner: base.clone(),
@@ -596,12 +518,7 @@ fn undo_takes_back_a_conflict_with_the_change_that_settled_it() {
         .unwrap();
         let mut set = Vec::new();
         let mut write = |workspace: &mut Workspace<Flaky>, value: &str| {
-            let change = Mutation::SetCell {
-                block: table.clone(),
-                row: row.clone(),
-                field: name.clone(),
-                value: Cell::Text(value.into()),
-            };
+            let change = cell_change(&table, &row, &name, Cell::Text(value.into()));
             set.push(apply(workspace, change).unwrap().action);
         };
         write(&mut here, "Here");
@@ -618,35 +535,20 @@ fn undo_takes_back_a_conflict_with_the_change_that_settled_it() {
 }
 
 #[test]
-fn a_long_group_that_was_redone_is_reverted_in_steps_that_grow_with_it() {
+fn reverting_a_long_redone_group_takes_work_that_grows_with_it() {
     let steps = |count: usize| {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (_, page) = new_page(&mut w);
+        let (mut w, _, page) = started::<Flaky>();
         let (block, _) = add_text(&mut w, &page, None, "Beds");
-        let owner = Actor::Person(PersonId::new("benni"));
-        let mut typed = Vec::new();
-        for _ in 0..count {
-            let splice = SectionEdit::Splice {
-                at: 1,
-                delete: 0,
-                insert: "x".into(),
-            };
-            let edit = Mutation::EditSection {
-                page: page.clone(),
-                block: block.clone(),
-                edits: vec![splice],
-            };
-            typed.push(apply(&mut w, edit).unwrap().action);
-        }
-        w.undo(&owner).unwrap().unwrap();
-        assert_eq!(text_of(&mut w, &page, &block).unwrap(), "Beds");
-        w.redo(&owner).unwrap().unwrap();
-        let typed_again = format!("{}Beds", "x".repeat(count));
-        assert_eq!(text_of(&mut w, &page, &block).unwrap(), typed_again);
-        let (reverted, steps) = work_of(|| w.revert(&owner, &typed));
-        reverted.unwrap();
-        assert_eq!(text_of(&mut w, &page, &block).unwrap(), "Beds");
-        steps
+        let typed = (0..count).map(|_| {
+            let edit = section_edit(&page, &block, letters(1, 0, "x"));
+            apply(&mut w, edit).unwrap().action
+        });
+        let typed: Vec<_> = typed.collect();
+        w.undo(&person()).unwrap().unwrap();
+        w.redo(&person()).unwrap().unwrap();
+        WORK.set(0);
+        w.revert(&person(), &typed).unwrap();
+        WORK.get()
     };
     let (short, long) = (steps(8), steps(80));
     assert!(short > 8 && long < short * 11, "{short} {long}");

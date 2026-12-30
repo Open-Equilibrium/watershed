@@ -1,12 +1,13 @@
-use super::{Flaky, apply, created, new_page};
+use super::changes::{create_table, moved_rows, new_field, new_row, request_by};
+use super::{Flaky, apply, created, new_page, newest, started};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     AgentsAnswer, Allows, AskState, Assign, Assignee, AutomationId, AutomationSetup, BlockId,
-    Created, Document, EntryQuery, Error, FieldKind, Fill, Grant, ModelPick, Mutation, NewThread,
-    Origin, OutsideState, Permission, PersonId, Place, RoleId, RoleSetup, RowId, RowsDeed,
-    RowsShown, StartState, Step, Store, Target, ThreadPermissions, Trigger, Unsure, Workspace,
-    database, model,
+    Document, EntryQuery, Error, FieldKind, Fill, Grant, ModelPick, Mutation, NewThread, Origin,
+    OutsideState, Permission, PersonId, Place, RoleId, RoleSetup, RowId, RowsDeed, RowsShown,
+    StartState, Step, Store, Target, ThreadPermissions, Trigger, Unsure, Workspace, database,
+    model,
 };
 
 struct Shop {
@@ -43,33 +44,11 @@ fn assign() -> Assign {
 
 impl Shop {
     fn sending() -> Self {
-        let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-        let (area, _) = new_page(&mut w);
-        let table = Mutation::CreateTable {
-            area: area.clone(),
-            name: "Tickets".into(),
-            id: None,
-        };
-        let Created::Table(table) = created(&mut w, table) else {
-            panic!("a Table")
-        };
-        let field = Mutation::AddField {
-            block: table.clone(),
-            place: Place::Last,
-            name: "Assign".into(),
-            kind: FieldKind::Button,
-        };
-        let Created::Field(button) = created(&mut w, field) else {
-            panic!("a field")
-        };
-        let row = Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
-        let Created::Row(row) = created(&mut w, row) else {
-            panic!("a row")
-        };
+        let (mut w, area, _) = started::<Flaky>();
+        let table = id_of!(Table, created(&mut w, create_table(&area, "Tickets")));
+        let add = new_field(&table, "Assign", FieldKind::Button);
+        let button = id_of!(Field, created(&mut w, add));
+        let row = id_of!(Row, created(&mut w, new_row(&table, Vec::new())));
         let setup = AutomationSetup {
             name: "Assign".into(),
             trigger: Some(Trigger::Clicked(table.clone(), button.clone())),
@@ -85,10 +64,8 @@ impl Shop {
             outside: false,
         };
         let setup = Box::new(setup);
-        let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
-        else {
-            panic!("an Automation")
-        };
+        let create = Mutation::CreateAutomation { setup };
+        let automation = id_of!(Automation, created(&mut w, create));
         let setup = RoleSetup {
             name: "Narrow".into(),
             grants: vec![Grant {
@@ -101,9 +78,7 @@ impl Shop {
             }],
             sensitive: Vec::new(),
         };
-        let Created::Role(role) = created(&mut w, Mutation::CreateRole { setup }) else {
-            panic!("a Role")
-        };
+        let role = id_of!(Role, created(&mut w, Mutation::CreateRole { setup }));
         let set = Mutation::SetAutomationRole {
             automation: automation.clone(),
             role: role.clone(),
@@ -311,21 +286,8 @@ fn a_row_moves_once_its_agent_has_started_and_takes_the_agent_along() {
     let mut shop = Shop::sending();
     let (_, page) = new_page(&mut shop.w);
     let area = shop.w.area_of(&page).unwrap();
-    let done = Mutation::CreateTable {
-        area,
-        name: "Done".into(),
-        id: None,
-    };
-    let Created::Table(done) = created(&mut shop.w, done) else {
-        panic!("a Table")
-    };
-    let moving = Mutation::MoveRows {
-        from: shop.table.clone(),
-        rows: vec![shop.row.clone()],
-        to: done.clone(),
-        fields: Vec::new(),
-        apart: false,
-    };
+    let done = id_of!(Table, created(&mut shop.w, create_table(&area, "Done")));
+    let moving = moved_rows(&shop.table, vec![shop.row.clone()], &done);
     let refused = apply(&mut shop.w, moving.clone()).unwrap_err();
     let Error::Refused(reason) = refused else {
         panic!("{refused:?}")
@@ -334,9 +296,7 @@ fn a_row_moves_once_its_agent_has_started_and_takes_the_agent_along() {
     let start = shop.start.clone();
     shop.w.accept_start(&start, None, None).unwrap().unwrap();
 
-    let Created::Rows(moved) = created(&mut shop.w, moving) else {
-        panic!("rows")
-    };
+    let moved = id_of!(Rows, created(&mut shop.w, moving));
     let at = |shop: &mut Shop| {
         let row = shop.w.row_of_thread("desk", "t1").unwrap();
         row.map(|row| (row.table, row.row))
@@ -364,15 +324,8 @@ fn a_row_moves_once_its_agent_has_started_and_takes_the_agent_along() {
 fn a_button_the_disk_stopped_halfway_changes_no_row() {
     let mut shop = Shop::sending();
     let table = shop.table.clone();
-    let add = Mutation::AddField {
-        block: table.clone(),
-        place: Place::Last,
-        name: "Follow up".into(),
-        kind: FieldKind::Button,
-    };
-    let Created::Field(button) = created(&mut shop.w, add) else {
-        panic!("a field")
-    };
+    let add = new_field(&table, "Follow up", FieldKind::Button);
+    let button = id_of!(Field, created(&mut shop.w, add));
     let follow = Step::AddRow {
         table: table.clone(),
         cells: Vec::new(),
@@ -387,14 +340,7 @@ fn a_button_the_disk_stopped_halfway_changes_no_row() {
     created(&mut shop.w, Mutation::CreateAutomation { setup });
     let mut rows = vec![shop.row.clone()];
     for _ in 0..2 {
-        let add = Mutation::AddRow {
-            block: table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
-        let Created::Row(row) = created(&mut shop.w, add) else {
-            panic!("a row")
-        };
+        let row = id_of!(Row, created(&mut shop.w, new_row(&table, Vec::new())));
         rows.push(row);
     }
     let press = RowsDeed::Press {
@@ -441,19 +387,13 @@ fn an_approval_that_fails_leaves_the_proposal_open() {
         }],
         sensitive: Vec::new(),
     };
-    let Created::Role(role) = created(&mut shop.w, Mutation::CreateRole { setup }) else {
-        panic!("a Role")
-    };
+    let role = id_of!(Role, created(&mut shop.w, Mutation::CreateRole { setup }));
     let actor = super::commands::agent(&mut shop.w, role);
     let automation = shop.automation.clone();
     let mut setup = Box::new(shop.w.automations().unwrap().remove(0).setup);
     setup.name = "Renamed".into();
     let mutation = Mutation::SetAutomation { automation, setup };
-    let request = crate::Request {
-        actor,
-        origin: Origin::Cli,
-        mutation,
-    };
+    let request = request_by(&actor, Origin::Cli, mutation);
     shop.w.apply(request).unwrap();
     let proposal = shop.w.proposals().unwrap().remove(0).id;
     shop.w.store.device_failing = true;
@@ -475,15 +415,8 @@ fn an_approval_that_fails_leaves_the_proposal_open() {
 fn a_confirmation_that_fails_confirms_nothing() {
     for writes in 0..9 {
         let mut shop = Shop::sending();
-        let button = Mutation::AddField {
-            block: shop.table.clone(),
-            place: Place::Last,
-            name: "Urgent".into(),
-            kind: FieldKind::Checkbox,
-        };
-        let Created::Field(urgent) = created(&mut shop.w, button) else {
-            panic!("a field")
-        };
+        let button = new_field(&shop.table, "Urgent", FieldKind::Checkbox);
+        let urgent = id_of!(Field, created(&mut shop.w, button));
         let name = shop.w.database(&shop.table).unwrap().unwrap().fields[0]
             .id
             .clone();
@@ -503,21 +436,14 @@ fn a_confirmation_that_fails_confirms_nothing() {
                 outside: false,
             });
             let made = created(&mut shop.w, Mutation::CreateAutomation { setup });
-            let Created::Automation(automation) = made else {
-                panic!("an Automation")
-            };
+            let automation = id_of!(Automation, made);
             let on = Mutation::SetAutomationOn {
                 automation,
                 on: true,
             };
             apply(&mut shop.w, on).unwrap();
         }
-        let row = Mutation::AddRow {
-            block: shop.table.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
-        created(&mut shop.w, row);
+        created(&mut shop.w, new_row(&shop.table, Vec::new()));
         let asks = shop.w.asks().unwrap();
         let [confirmed, declined] = &asks[..] else {
             panic!("two runs wait, not {asks:?}")
@@ -553,22 +479,12 @@ fn a_page_of_history_looks_the_parts_of_its_runs_up_together() {
     });
     created(&mut shop.w, Mutation::CreateAutomation { setup });
     for _ in 0..6 {
-        let row = Mutation::AddRow {
-            block: log.clone(),
-            place: Place::Last,
-            cells: Vec::new(),
-        };
+        let row = new_row(&log, Vec::new());
         assert_eq!(apply(&mut shop.w, row).unwrap().ran.len(), 1);
     }
     let mut query = EntryQuery {
-        page: None,
-        actor: None,
         origin: Some(Origin::Automation),
-        before: None,
-        block: None,
-        agents: false,
-        to_review: false,
-        limit: 1,
+        ..newest(1)
     };
     query.before = Some(shop.w.entries(&query).unwrap().entries[0].cursor.clone());
     query.limit = 5;

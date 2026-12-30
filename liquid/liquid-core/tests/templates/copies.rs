@@ -24,8 +24,7 @@ fn a_page_from_a_template_has_its_own_tables_and_everything_on_it_points_at_them
         (Layout::Board, Some(b.status.clone()))
     );
 
-    let added = common::row(&mut b.w, &tickets);
-    set_cell(&mut b.w, &tickets, &added, &title, Cell::Text("New".into()));
+    common::filled_row(&mut b.w, &tickets, &title, Cell::Text("New".into()));
     let calculation = b.shown(&page, BlockKind::Calculation);
     let lines = b.w.calculation(&page, &calculation).unwrap().unwrap().lines;
     assert_eq!(lines[0].value.to_string(), "2");

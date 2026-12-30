@@ -23,11 +23,7 @@ fn add(desk: &mut Desk, after: Option<&ViewId>, text: &str) -> Added {
 }
 
 fn edit(desk: &Desk, block: &BlockId, edit: SectionEdit) -> Mutation {
-    Mutation::EditSection {
-        page: desk.page.clone(),
-        block: block.clone(),
-        edits: vec![edit],
-    }
+    section_edit(&desk.page, block, edit)
 }
 
 fn join(desk: &mut Desk, view: &ViewId) -> ActionId {
@@ -87,11 +83,7 @@ fn rewrite(desk: &mut Desk, passages: &[(&str, &str)]) -> ActionId {
 fn words_a_person_typed_in_an_added_section_stay() {
     let mut desk = Desk::new();
     let added = add(&mut desk, None, "Flights\nHotels");
-    let typed = SectionEdit::Splice {
-        at: 7,
-        delete: 0,
-        insert: " and trains".into(),
-    };
+    let typed = letters(7, 0, " and trains");
     let typed = edit(&desk, &added.block, typed);
     desk.person(typed);
     desk.w.revert(&owner(), &[added.action]).unwrap();
@@ -145,11 +137,7 @@ fn a_join_taken_back_alone_returns_the_words_beside_words_an_agent_wrote_since()
     let added = add(&mut desk, None, "Else");
     let both = [added.action.clone(), joined.clone()];
     desk.w.revert(&owner(), &both).unwrap();
-    let soon = SectionEdit::Splice {
-        at: 1,
-        delete: 0,
-        insert: "Soon ".into(),
-    };
+    let soon = letters(1, 0, "Soon ");
     let soon = edit(&desk, &lower, soon);
     desk.act(soon);
     let undone = desk.w.undo(&owner()).unwrap().unwrap();
@@ -170,12 +158,7 @@ fn a_moved_line_is_told_though_a_line_that_stays_holds_its_words() {
         let mut desk = Desk::new();
         let page = desk.page.clone();
         let from = "From the agent";
-        let add = Mutation::AddSection {
-            page: page.clone(),
-            after: None,
-            text: from.into(),
-            id: None,
-        };
+        let add = new_section(&page, from);
         let (added, Some(Created::Block { view, .. })) = desk.act(add) else {
             panic!("a section")
         };

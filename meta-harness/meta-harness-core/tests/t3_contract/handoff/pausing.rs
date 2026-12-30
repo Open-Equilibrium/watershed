@@ -6,8 +6,7 @@ async fn paused_and_running(dir: &Path) -> (Hosts, remote::Thread, PathBuf) {
     let a = &link.a.1;
     routine_added(&a.clone().for_liquid(), "Owned", "Owned", "Read.").await;
     for title in ["Direct", "Off"] {
-        let routine = every_hour(title, "Read.");
-        a.agent_routine_add("news-bot", routine).await.unwrap();
+        added_hourly(a, title, "Read.").await;
     }
     let home = dir.join("a");
     let off = in_t3(&home, "Off").await.unwrap();
@@ -17,7 +16,7 @@ async fn paused_and_running(dir: &Path) -> (Hosts, remote::Thread, PathBuf) {
     (link, thread, home)
 }
 
-async fn on(home: &Path) -> Vec<String> {
+pub(crate) async fn on(home: &Path) -> Vec<String> {
     let tasks = t3_tasks(home).await.into_iter();
     let on = tasks.filter(|task| task["enabled"] == true);
     let mut on: Vec<_> = on

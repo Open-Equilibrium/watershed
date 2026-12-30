@@ -3,7 +3,7 @@ use meta_harness_core::{IssueRef, UsageRead};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use super::t3::{Home, new_session, scripted, start, stop, until};
+use super::t3::{Home, assert_refused, new_session, scripted, start, stop, until};
 use crate::api::browser::{BridgeBrowserUpload, BridgeBrowserViewport, BridgeBrowserViewportKind};
 use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind};
 use crate::api::git::{
@@ -127,11 +127,9 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     );
     blocked(current.recover_from_limit(Some(true), None));
     for (resume, snooze) in [(Some(false), None), (None, Some(true)), (None, Some(false))] {
-        assert!(
-            current
-                .recover_from_limit(resume, snooze)
-                .unwrap_err()
-                .contains("not stopped at a usage limit")
+        assert_refused(
+            current.recover_from_limit(resume, snooze),
+            "not stopped at a usage limit",
         );
     }
     blocked(host.set_scheduled_task_delivery(task(), made(), BridgeDelivery::SteerOrStart));
@@ -536,11 +534,9 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     assert_eq!(input("{}"), Err(closed));
 
     let missing = session.browser_download_save("t".into(), "d".into(), "a.txt".into());
-    let missing = missing.unwrap_err();
-    assert!(missing.contains("404"), "{missing}");
+    assert_refused(missing, "404");
     let nobody = session.browser_upload("t".into(), "c".into(), Vec::new());
-    let nobody = nobody.unwrap_err();
-    assert!(nobody.contains("no longer open"), "{nobody}");
+    assert_refused(nobody, "no longer open");
 
     let reorder = |pinned| project.reorder_thread(THREAD.into(), pinned, None, None);
     assert!(reorder(true).unwrap_err().contains("is not pinned"));
@@ -636,11 +632,7 @@ fn a_restricted_task_setup_needs_fresh_settings() {
             permissions: BridgePermissions::Auto,
         },
     };
-    assert!(
-        host.add_scheduled_task(task.clone())
-            .unwrap_err()
-            .contains("new configuration")
-    );
+    assert_refused(host.add_scheduled_task(task.clone()), "new configuration");
     task.setup.permissions = BridgePermissions::FullAccess;
     let added = host.add_scheduled_task(task.clone()).unwrap();
     let made = run(host.host.watch_scheduled_tasks())

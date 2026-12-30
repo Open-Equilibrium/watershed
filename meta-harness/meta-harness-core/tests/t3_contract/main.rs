@@ -64,9 +64,7 @@ async fn a_host_runs_threads_of_two_projects_at_once_and_keeps_them_apart() {
     let begin = async |repo: &Path, word: &str| {
         let project = host.project(repo).await.unwrap();
         let text = format!("append {word}");
-        let first = start(&text, Workspace::Checkout, Permissions::FullAccess);
-        let thread = project.start(first).await.unwrap();
-        wait(&thread, completed(1)).await;
+        let thread = ran_with_full_access(&project, &text, Workspace::Checkout).await;
         tell(&thread, "wait").await;
         until_running(&thread).await;
         (project, thread)

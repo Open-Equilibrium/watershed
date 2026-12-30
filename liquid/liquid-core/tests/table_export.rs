@@ -3,7 +3,7 @@ use crate::common;
 use common::*;
 use liquid_core::{
     AreaId, BlockId, Cell, Error, FieldId, FieldKind, ImportPlace, ImportedFile, Mutation,
-    NumberFormat, NumberStyle, Origin, Permission, Region, TableExport, TableImport, read_csv,
+    NumberFormat, NumberStyle, Origin, Permission, TableExport, TableImport, read_csv,
 };
 
 struct Desk {
@@ -65,17 +65,6 @@ fn text(text: &str) -> Cell {
     Cell::Text(text.into())
 }
 
-fn region() -> Region {
-    Region {
-        decimal: ',',
-        group: '.',
-        day_first: true,
-        currency: "EUR".into(),
-        language: "de".into(),
-        months: Vec::new(),
-    }
-}
-
 #[test]
 fn values_are_written_the_same_way_in_every_language() {
     let mut desk = desk();
@@ -89,11 +78,7 @@ fn values_are_written_the_same_way_in_every_language() {
     let due = desk.field("Due", FieldKind::Date);
     let paid = desk.field("Paid", FieldKind::Checkbox);
     let double = desk.field("Double", FieldKind::Formula);
-    let formula = Mutation::SetFieldFormula {
-        block: desk.table.clone(),
-        field: double,
-        formula: format!("{{{euro}}} * 3"),
-    };
+    let formula = formula_change(&desk.table, &double, &format!("{{{euro}}} * 3"));
     apply(&mut desk.w, formula).unwrap();
     desk.field("Do it", FieldKind::Button);
     desk.row(&[
@@ -204,7 +189,7 @@ fn an_export_that_comes_back_changes_nothing() {
     let import = TableImport::of(vec![file()]).unwrap();
     let mut choices = import.by_name(Some(desk.table.clone()));
     choices.sheets[0].same = None;
-    let check = desk.w.check_import(&import, None, &choices, &region());
+    let check = desk.w.check_import(&import, None, &choices, &german());
     let sheet = check.unwrap().sheets.remove(0);
     assert_eq!(
         (sheet.new, sheet.changed, sheet.same),
@@ -221,7 +206,7 @@ fn an_export_that_comes_back_changes_nothing() {
         (owner(), Origin::Ui),
         &import,
         (Some(&place), &import.by_name(None)),
-        &region(),
+        &german(),
         None,
     );
     let tables = done.unwrap().tables;

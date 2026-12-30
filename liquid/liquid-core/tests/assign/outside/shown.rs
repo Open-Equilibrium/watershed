@@ -8,32 +8,19 @@ type Way = (&'static str, &'static str, Showing);
 impl Desk {
     pub(super) fn link(&mut self, table: &BlockId, name: &str, to: &BlockId) -> FieldId {
         let field = field(&mut self.w, table, name, Kind::Link);
-        let to = SetFieldLink {
-            block: table.clone(),
-            field: field.clone(),
-            table: Some(to.clone()),
-        };
-        apply(&mut self.w, to).unwrap();
+        set_field_link(&mut self.w, table, &field, to);
         field
     }
 
     pub(super) fn formula(&mut self, table: &BlockId, name: &str, formula: String) -> FieldId {
         let field = field(&mut self.w, table, name, Kind::Formula);
-        let set = SetFieldFormula {
-            block: table.clone(),
-            field: field.clone(),
-            formula,
-        };
-        apply(&mut self.w, set).unwrap();
+        apply(&mut self.w, formula_change(table, &field, &formula)).unwrap();
         field
     }
 
     fn sources(&mut self, name: &str) -> (Spot, FieldId) {
         let area = self.area.clone();
-        let table = table_in_area(&mut self.w, &area, name);
-        let title = self.w.database(&table).unwrap().unwrap().fields[0]
-            .id
-            .clone();
+        let (table, title) = titled_table(&mut self.w, &area, name);
         let notes = field(&mut self.w, &table, "Notes", Kind::Text);
         let row = row(&mut self.w, &table);
         ((table, row, title), notes)
@@ -81,19 +68,13 @@ impl Desk {
     }
 
     fn here(&self) -> Grant {
-        Grant {
-            target: Target::Area(self.area.clone()),
-            allows: EDIT,
-        }
+        grant(Target::Area(self.area.clone()), EDIT)
     }
 
     fn reporter_access(&mut self, private: Option<AreaId>) -> RoleId {
         let mut grants = vec![self.here()];
         if let Some(area) = private {
-            grants.push(Grant {
-                target: Target::Area(area),
-                allows: READ,
-            });
+            grants.push(grant(Target::Area(area), READ));
         }
         let role = role(&mut self.w, grants, vec![]);
         let trigger = Trigger::Clicked(self.table.clone(), self.assign.clone());
@@ -105,14 +86,7 @@ impl Desk {
             .find(|a| a.setup.trigger.as_ref() == Some(&trigger))
             .unwrap()
             .id;
-        apply(
-            &mut self.w,
-            SetAutomationRole {
-                automation,
-                role: role.clone(),
-            },
-        )
-        .unwrap();
+        apply(&mut self.w, role_change(&automation, role.clone())).unwrap();
         role
     }
 
@@ -244,9 +218,7 @@ fn prices(
     std::fs::write(path, "Name,Price\nBolt,3\n").unwrap();
     let added =
         d.w.add_source(&owner(), &d.area, None, path.to_str().unwrap());
-    let Some(Created::Source(source)) = added.unwrap().created else {
-        panic!("a Source")
-    };
+    let source = id_of!(Source, added.unwrap().created.unwrap());
     let Shown::Table(csv) = d.w.source_file(&source, "").unwrap().shown else {
         panic!("a table")
     };
@@ -380,8 +352,7 @@ fn text_hidden_from_the_role_neither_enters_the_message_nor_splits_the_group() {
     let mut d = Desk::new(true, false);
     let rows = d.three();
     let private = area(&mut d.w, "Private");
-    let other = table_in_area(&mut d.w, &private, "People");
-    let title = d.w.database(&other).unwrap().unwrap().fields[0].id.clone();
+    let (other, title) = titled_table(&mut d.w, &private, "People");
     let person = row(&mut d.w, &other);
     d.comes_from_outside(&(other.clone(), person.clone(), title.clone()));
     let table = d.table.clone();
@@ -449,16 +420,8 @@ fn losing_access_to_a_link_between_message_and_send_invalidates_the_message() {
     let mut d = Desk::new(true, false);
     let rows = d.three();
     let private = area(&mut d.w, "Private");
-    let other = table_in_area(&mut d.w, &private, "People");
-    let title = d.w.database(&other).unwrap().unwrap().fields[0].id.clone();
-    let person = row(&mut d.w, &other);
-    set_cell(
-        &mut d.w,
-        &other,
-        &person,
-        &title,
-        Text("Reporter name".into()),
-    );
+    let (other, title) = titled_table(&mut d.w, &private, "People");
+    let person = filled_row(&mut d.w, &other, &title, Text("Reporter name".into()));
     let table = d.table.clone();
     let link = d.link(&table, "Reporter", &other);
     set_cell(&mut d.w, &table, &rows[0], &link, Links(vec![person]));

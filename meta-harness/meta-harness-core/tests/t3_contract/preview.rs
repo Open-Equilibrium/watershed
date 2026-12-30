@@ -3,20 +3,16 @@ use meta_harness_core::BrowserViewItem;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_paired_device_reaches_the_browser_of_the_host() {
-    let (_dir, repo, home) = fixture();
-    let (_, local) = &start_service(&home).await;
+    let (_dir, ref repo, _home, _service, ref local) = served_repo().await;
     let port = remote_on_free(local).await;
     let url = format!("ws://127.0.0.1:{port}");
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
+    let code = invite(local, ClientKind::Device, Access::Auto).await;
     let token = remote::pair(&url, &code, "laptop").await.unwrap().token;
     let device = remote::Host::connect_to(&url, &token, "laptop")
         .await
         .unwrap();
     let thread = device
-        .project(&repo)
+        .project(repo)
         .await
         .unwrap()
         .start(start(

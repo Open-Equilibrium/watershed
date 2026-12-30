@@ -3,8 +3,8 @@ use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Document, EmptyGroups, Error, FieldId,
-    FieldKind, FieldTotal, Filter, Grant, Group, GroupLimit, GroupUnit, HiddenGroup, Layout, Match,
+    ActionId, Actor, AgentProfileId, BlockId, Cell, Document, EmptyGroups, Error, FieldId,
+    FieldKind, FieldTotal, Filter, Group, GroupLimit, GroupUnit, HiddenGroup, Layout, Match,
     MemoryStore, Mutation, OptionId, PageId, Permission, Place, Regroup, RowId, RowQuery, Sort,
     Store, SubGrouping, SubGroups, TabChange, TabId, TabSetup, Target, Total, Used, ViewId, Write,
 };
@@ -60,13 +60,7 @@ fn board() -> Board {
     let states = states.map(|name| option(&mut w, &table, &status, name));
     let labels = field(&mut w, &table, "Labels", FieldKind::Select);
     let names = ["Export", "Safari"].map(|name| option(&mut w, &table, &labels, name));
-    let several = Mutation::SetFieldSeveral {
-        block: table.clone(),
-        field: labels.clone(),
-        several: true,
-        rest: None,
-    };
-    apply(&mut w, several).unwrap();
+    apply(&mut w, several_change(&table, &labels, true)).unwrap();
     let epics = table_in_area(&mut w, &area, "Epics");
     let themes = ["Import and export", "Sign-in", "Unused"];
     let themes = themes.map(|title| titled(&mut w, &epics, title)).to_vec();
@@ -498,11 +492,7 @@ fn rows_group_by_the_rows_they_link_to_in_the_order_of_that_table() {
     ];
     assert_eq!(shown(&mut b), expected);
     let (epics, gone) = (b.epics.clone(), b.themes[0].clone());
-    let gone = Mutation::RemoveRow {
-        block: epics,
-        row: gone,
-    };
-    apply(&mut b.w, gone).unwrap();
+    apply(&mut b.w, row_removal(&epics, &gone)).unwrap();
     let expected = [(Empty, None, 2, 2), (sign_in, Some("Sign-in".into()), 1, 1)];
     assert_eq!(shown(&mut b), expected);
 }
@@ -538,11 +528,7 @@ fn a_group_shows_without_rows_when_asked_for() {
     assert_eq!(heads, names([1, 1, 0, 0]));
     assert_eq!(split.subs.len(), 1);
 
-    let gone = Mutation::RemoveRow {
-        block: b.epics.clone(),
-        row: b.themes[2].clone(),
-    };
-    apply(&mut b.w, gone).unwrap();
+    apply(&mut b.w, row_removal(&b.epics, &b.themes[2])).unwrap();
     assert_eq!(b.counted(&epic, Some(true)), names([1, 1, 0, 0])[..3]);
 }
 
@@ -552,13 +538,7 @@ fn a_linked_row_that_moved_to_another_table_is_a_group_without_rows_while_it_is_
     let ticket = b.add(Some(0), &[0], &[]);
     let area = b.w.areas().unwrap().remove(0).id;
     let later = table_in_area(&mut b.w, &area, "Later");
-    let moved = Mutation::MoveRows {
-        from: b.epics.clone(),
-        rows: vec![b.themes[0].clone()],
-        to: later,
-        fields: Vec::new(),
-        apart: false,
-    };
+    let moved = moved_rows(&b.epics, vec![b.themes[0].clone()], &later);
     apply(&mut b.w, moved).unwrap();
     let epic = b.epic.clone();
     let shown = |b: &mut Board, linked: usize| {
@@ -700,11 +680,7 @@ fn a_group_field_that_is_deleted_takes_its_empty_groups_along() {
     let phase = field(&mut b.w, &table, "Phase", FieldKind::Select);
     b.group(&phase).unwrap();
     b.empty_groups(&phase, false);
-    let gone = Mutation::RemoveField {
-        block: table.clone(),
-        field: phase,
-    };
-    apply(&mut b.w, gone).unwrap();
+    apply(&mut b.w, remove_field(&table, &phase)).unwrap();
     let asked = json!({"table": table.to_string()});
     let read = b.w.cli(owner(), "table read", asked).unwrap().0;
     assert_eq!(read["boards"][0]["group"], json!("Status"));
@@ -925,10 +901,7 @@ impl Model {
             }
             5 if self.deleted.is_none() => {
                 let at = dice.below(self.themes.len());
-                let gone = Mutation::RemoveRow {
-                    block: b.epics.clone(),
-                    row: b.themes[at].clone(),
-                };
+                let gone = row_removal(&b.epics, &b.themes[at]);
                 assert_eq!(apply(&mut b.w, gone).is_ok(), self.themes[at].1);
                 self.themes[at].1 = false;
             }
@@ -960,10 +933,7 @@ impl Model {
             );
         }
         let every: Vec<usize> = (0..self.rows.len()).collect();
-        let nothing = Filter {
-            field: b.status.clone(),
-            matches: Match::Is(b.state(0)),
-        };
+        let nothing = filter(&b.status, Match::Is(b.state(0)));
         let first = every.iter().copied();
         let first = first.filter(|at| self.rows[*at].0 == Some(0)).collect();
         for (filters, rows) in [(vec![], every), (vec![nothing], first)] {
@@ -1118,10 +1088,7 @@ fn asks_for(field: &FieldId, value: &Cell) -> Filter {
         Empty => Match::Empty,
         value => Match::Is(value.clone()),
     };
-    Filter {
-        field: field.clone(),
-        matches,
-    }
+    filter(field, matches)
 }
 
 #[test]
@@ -1257,13 +1224,7 @@ fn liq_tells_what_each_column_of_a_board_holds_and_its_limit() {
     assert_eq!(listed["rows"][0]["group"], json!("In progress"));
     assert_eq!(listed["rows"][0]["subGroup"], json!([theme_id]));
     let grants = [Target::Page(b.page.clone()), Target::Table(b.table.clone())];
-    let grants = grants.map(|target| Grant {
-        target,
-        allows: Allows {
-            read: true,
-            ..Allows::default()
-        },
-    });
+    let grants = grants.map(|target| grant(target, READ));
     let narrow = role(&mut b.w, grants.into(), Vec::new());
     allow_role(&mut b.w, narrow);
     let scribe = AgentProfileId::new("scribe");

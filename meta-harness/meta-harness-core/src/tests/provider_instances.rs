@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use super::assert_refused;
 use super::fake_t3::{Fake, ok};
 use crate::host::provider_instances::{InstanceChange, NewInstance, change};
 
@@ -118,12 +119,7 @@ async fn the_switch_keeps_the_instance_and_its_settings() {
         other["providerInstanceMutation"]["instance"],
         json!({"driver": "codex", "enabled": false})
     );
-    assert!(
-        written("gone", InstanceChange::Enable(true))
-            .await
-            .unwrap_err()
-            .contains("gone")
-    );
+    assert_refused(written("gone", InstanceChange::Enable(true)).await, "gone");
     assert!(written("agent", InstanceChange::Remove).await.is_err());
 }
 
