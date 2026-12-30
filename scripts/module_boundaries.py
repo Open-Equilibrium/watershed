@@ -288,7 +288,7 @@ def crate_edges(root: Path) -> tuple[set[tuple[str, str]], dict[str, set[str]], 
         for dependency in package["dependencies"]:
             if dependency["kind"] == "dev":
                 continue
-            if dependency["name"] in names:
+            if dependency["name"] in names and dependency["source"] is None:
                 edges.add((package["name"], dependency["name"]))
             users.setdefault(dependency["name"], set()).add(package["name"])
     return edges, users, []

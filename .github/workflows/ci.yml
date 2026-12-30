@@ -20,7 +20,7 @@ permissions:
 
 env:
   # Generated, FFI and CLI-argument glue (TESTING.md coverage gate).
-  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$|liquid[\\/]third-party[\\/])'
+  COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)'
   ZIG_VERSION: 0.16.0
   # The Ghostty commit that libghostty 0.0.13's ghostty.version pins.
   GHOSTTY_COMMIT: e3ac62001ef2a6c9c4b4bb4231535c1c3c3e4ae3
@@ -127,7 +127,7 @@ jobs:
 
       - name: Check RustSec advisories
         if: needs.scope.outputs.rust == 'true'
-        run: cargo audit && cargo audit --file liquid/third-party/Cargo.lock
+        run: cargo audit
 
       - name: Check dependency policy
         if: needs.scope.outputs.rust == 'true'
@@ -162,7 +162,7 @@ jobs:
         env: &own-links
           OWN_LINKS: '^https://github\.com/Open-Equilibrium/watershed/blob/main/(.*)$ file://${{ github.workspace }}/$1'
         run: |
-          $docsJson = node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
+          $docsJson = node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**'
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
@@ -203,7 +203,7 @@ jobs:
         shell: bash
         env: *own-links
         run: >-
-          node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**' ':(top,exclude)liquid/third-party/**'
+          node scripts/list-tracked-files.mjs '*.md' '*.html' ':(top,exclude)AGENTS.md' ':(top,exclude).agents/**' ':(top,exclude).codex/**'
           | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).join("\0"))'
           | xargs -0 lychee --no-progress --max-retries 3 --scheme https --scheme http --remap "$OWN_LINKS" --
 
