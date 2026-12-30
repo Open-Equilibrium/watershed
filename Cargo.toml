@@ -4,6 +4,7 @@ members = [
     "liquid/liquid-app-layout",
     "liquid/liquid-app-runtime",
     "liquid/liquid-bridge",
+    "liquid/liquid-bridge-library",
     "liquid/liquid-channel",
     "liquid/liquid-cli",
     "liquid/liquid-core",

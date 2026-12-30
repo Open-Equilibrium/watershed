@@ -11,6 +11,7 @@ flowchart TD
   MC[meta-harness-cli] --> M[meta-harness-core]
   MC --> ML[meta-harness-launcher]
   L[liquid_bridge] --> M
+  LB[liquid-bridge-library] --> L
   M --> V[visible-text]
   L --> LS[liquid-storage]
   L --> LC[liquid-core]

@@ -198,7 +198,7 @@ class CiWorkflowContractTest(unittest.TestCase):
         self.assertIn("engines.node", step_run(workflow, "Select minimum Node"))
         self.assertIn("packageManager", step_run(workflow, "Enable Corepack"))
         toolchains = []
-        for path in ("rust-toolchain.toml", "liquid/liquid-bridge/rust-toolchain.toml"):
+        for path in ("rust-toolchain.toml", "liquid/liquid-bridge-library/rust-toolchain.toml"):
             with (ROOT / path).open("rb") as file:
                 toolchains.append({k: v for k, v in tomllib.load(file)["toolchain"].items() if k != "targets"})
         self.assertEqual(toolchains[0], toolchains[1])

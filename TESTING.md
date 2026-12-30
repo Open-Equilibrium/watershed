@@ -33,7 +33,7 @@ The files in `liquid/liquid-core/tests` form one test program, which builds and 
 
 Build Flutter desktops on their [target OS](PLATFORMS.md), after `node scripts/install-viewers.mjs` has put the pinned [Office viewer and pele](liquid/viewers.lock) into the app's assets; the macOS build fails without it. macOS needs full Xcode (free Apple ID) except for Rust core tests, Flutter tests and analysis. Windows needs Visual Studio's Desktop development with C++. Linux needs clang, CMake, Ninja, pkg-config and GTK 3 headers. Android needs its SDK on any of these systems. SQLCipher uses CommonCrypto on macOS and builds OpenSSL elsewhere with Perl and make (Windows nmake). After key storage changes run `cargo --config .cargo/test-isolation.toml test -p liquid_bridge -- --ignored keychain` on each desktop target. CI lacks a keychain.
 
-Flutter builds including tests compile the bridge via native_toolchain_rust and rustup, hence the duplicate [Rust pin](liquid/liquid-bridge/rust-toolchain.toml). The hook builds into the root `target`, which the macOS app's worker build shares: without optimization for `flutter test`, as release for every app. Hooks record forwarded variables in `.dart_tool/hooks_runner` and verbose output. Keep `PATH`, `HOME`, proxy settings and `CCACHE_`, `DOTNET_`, `NIX_`, `NUGET_` and `CONAN_` variables credential-free. Check flutter_rust_bridge maintenance (one main maintainer, releases and issues) on each Rust or Flutter pin change.
+Flutter builds including tests compile the bridge via native_toolchain_rust and rustup, hence the duplicate [Rust pin](liquid/liquid-bridge-library/rust-toolchain.toml). The hook builds into the root `target`, which the macOS app's worker build shares: without optimization for `flutter test`, as release for every app with cross-crate optimization off for Debug. Hooks record forwarded variables in `.dart_tool/hooks_runner` and verbose output. Keep `PATH`, `HOME`, proxy settings and `CCACHE_`, `DOTNET_`, `NIX_`, `NUGET_` and `CONAN_` variables credential-free. Check flutter_rust_bridge maintenance (one main maintainer, releases and issues) on each Rust or Flutter pin change.
 
 ### App tests on the real core
 
@@ -59,12 +59,13 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 
 ### Symbols of released programs
 
-Released programs carry no function names. Each build keeps them in files beside the program, to be stored with the release: whoever reads a crash report needs the files of exactly that build.
+Release packaging strips local symbols where supported. Each build keeps them in files beside the program, to be stored with the release: whoever reads a crash report needs the files of exactly that build.
 
 | Program | Names lie in | Read an address with |
 |---|---|---|
 | Liquid on macOS | `*.dSYM` in `liquid/app/build/macos/Build/Products/Release` | `atos -o <file in the .dSYM> -l <load address> <address>` |
 | Meta-Harness on macOS | `symbols/*.dSYM` beside the archive | the same |
+| Liquid on Linux | `<package>.symbols/*.debug` beside the `.deb` | `addr2line -fe <file> <image-relative address>` |
 | Meta-Harness on Linux | `symbols/*.debug` beside the archive | `gdb`, or `addr2line -fe <file> <address>` |
 | Meta-Harness on Windows | `symbols/*.pdb` beside the archive | WinDbg or Visual Studio |
 
