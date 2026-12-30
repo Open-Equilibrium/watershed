@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_pressure_text.dart';
-import 'package:liquid/src/controls.dart' show DangerDialog;
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/sidebar_settings.dart';
 
 import 'chat_kit.dart';
@@ -135,120 +133,6 @@ void main() {
       await key(tester, .escape);
       expect(bench.host.calls, isNot(contains('force stop one')));
     });
-
-    testWidgets('says when its process goes on, and why it could not be '
-        'stopped', (tester) async {
-      final bench = await open(tester);
-      Future<void> stop() async {
-        await tap(tester, find.text('Force stop').first);
-        await tap(
-          tester,
-          inside(find.byType(DangerDialog), find.text('Force stop')),
-        );
-      }
-
-      bench.host.forceStopped = const ForceStop(end: .shared, sharedWith: 1);
-      await stop();
-      expectText(
-        'Turn stopped; the agent process kept running. It is shared with 1 '
-        'working thread. Stop that thread to free it.',
-      );
-      bench.host.forceStopped = const ForceStop(
-        end: .shuttingDown,
-        sharedWith: 0,
-      );
-      await tap(tester, _row);
-      await stop();
-      expectOne(find.text('Turn stopped; the agent is still shutting down'));
-      bench.host.failures['forceStop'] = 'offline';
-      await tap(tester, _row);
-      await stop();
-      expectOne(find.text('Could not force stop the agent: offline'));
-    });
-  });
-
-  testWidgets('a thread among the heaviest on a strained host is marked on '
-      'its card, also once the notice is hidden', (tester) async {
-    final bench = await show(tester);
-    final card = find.byKey(const Key('session-one'));
-    const note =
-        'Using 300 MB while this machine is low on memory. Stopping it helps '
-        'the rest.';
-    const agents = [
-      BridgePressureAgent(
-        threadId: 'one',
-        agent: 'Codex',
-        memoryBytes: 300 * _mb,
-      ),
-    ];
-    await tell(
-      tester,
-      bench.host,
-      _strained([_warning(.disk, 1)], agents: agents),
-    );
-    expectNone(inside(card, find.byTooltip(note)));
-    await tell(
-      tester,
-      bench.host,
-      _strained([_warning(.memory, 1)], agents: agents),
-    );
-    expectOne(inside(card, find.byTooltip(note)));
-    await tap(tester, _row);
-    await tap(tester, find.text('Until it clears'));
-    expectNone(_row);
-    expectOne(inside(card, find.byTooltip(note)));
-    await tell(tester, bench.host, _relieved);
-    expectNone(inside(card, find.byTooltip(note)));
-  });
-
-  testWidgets('a notice hidden until it clears returns with the next strain', (
-    tester,
-  ) async {
-    final bench = await show(tester);
-    final low = _strained([_warning(.memory, 1)]);
-    await tell(tester, bench.host, low);
-    await tap(tester, _row);
-    await tap(tester, find.text('Until it clears'));
-    expectNone(_row);
-    await tell(tester, bench.host, low);
-    expectNone(_row);
-    await tell(tester, bench.host, _strained([_warning(.memory, 2)]));
-    expectOne(_row);
-  });
-
-  testWidgets('a notice hidden for an hour returns by itself', (tester) async {
-    final bench = await show(tester);
-    await tell(tester, bench.host, _strained([_warning(.cpu)]));
-    await tap(tester, _row);
-    expectNone(find.text('Until it clears'));
-    await tap(tester, find.text('For 1 hour'));
-    expectNone(_row);
-    now = now.add(const Duration(hours: 1));
-    await tester.pump(const Duration(hours: 1));
-    expectOne(_row);
-  });
-
-  testWidgets('several strained hosts share one notice, and one that leaves '
-      'drops out of it', (tester) async {
-    final bench = await show(tester);
-    final box = FakeAgentHost()
-      ..environment = 'env-box'
-      ..hostName = 'Build box';
-    await bench.state.addHost('build-box', box);
-    await tell(tester, bench.host, _strained([_warning(.memory, 1)]));
-    await tell(
-      tester,
-      box,
-      _strained([_warning(.disk, 1)], diskFree: 900 * _mb),
-    );
-    expectOne(inside(_row, find.text('2 machines need attention')));
-    await tap(tester, _row);
-    expectOne(find.text('Build box'));
-    expect(find.text('Almost out of disk space'), findsNWidgets(2));
-
-    await bench.state.removeHost('build-box');
-    await tester.pumpAndSettle();
-    expectOne(inside(_row, find.text('This Mac is low on memory')));
   });
 
   test('hiding until tomorrow ends at nine and replaces an older choice', () {

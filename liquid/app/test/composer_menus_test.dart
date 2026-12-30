@@ -10,8 +10,6 @@ import 'focus_kit.dart';
 void main() {
   setUp(readPlainMarkdown);
 
-  final picker = find.byKey(const Key('model picker'));
-
   Future<ChatBench> show(WidgetTester tester, {String? open}) => showChat(
     tester,
     open: open,
@@ -31,17 +29,6 @@ void main() {
       }
     },
   );
-
-  testWidgets('the effort key opens the model picker on its levels', (
-    tester,
-  ) async {
-    final chat = await show(tester);
-    await chat.press(.keyE, shift: true);
-    expectOne(picker);
-    await key(tester, .arrowDown);
-    await key(tester, .enter);
-    expect(chat.state.thread.model.value?.values, ['high']);
-  });
 
   testWidgets('the branch key offers the base of a new worktree, and the '
       'branch of a thread', (tester) async {

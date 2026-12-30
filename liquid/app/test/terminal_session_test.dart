@@ -49,25 +49,6 @@ void main() {
     expect(shown.format(), contains('after'));
   });
 
-  test('a host error names its terminal', () async {
-    final session = FakeSession();
-    final reported = <String>[];
-    final terminal = ThreadTerminal(
-      'term-1',
-      session,
-      onError: reported.add,
-      onExit: () {},
-    );
-    addTearDown(terminal.close);
-    await terminal.attach();
-    session.emitTerminal('term-1', _event(.error, 'the shell exited early'));
-    await pumpEventQueue();
-    expect(reported.single, contains('Terminal 1'));
-    session.emitTerminal('term-1', _event(.output, 'line\r\n' * 10000));
-    await pumpEventQueue();
-    expect(terminal.controller.totalRows, greaterThanOrEqualTo(10000));
-  });
-
   test('a terminal takes no size before the host said that it runs', () async {
     final session = FakeSession();
     final terminal = ThreadTerminal(

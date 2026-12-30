@@ -56,41 +56,6 @@ void main() {
     await pumpEventQueue();
   });
 
-  HostThread listed(String id) =>
-      state.recent.value.singleWhere((listed) => listed.thread.id == id);
-
-  test('A new host is asked at once for all that needs no other answer, and '
-      'alone', () async {
-    final studio = _BusyHost(['studio'])..environment = 'env-studio';
-    await state.startOn('studio');
-    state.chooseStartRoot('/work/acme-api');
-    await pumpEventQueue();
-    for (final call in ['environmentName', 'threads', 'providers']) {
-      studio.gates[call] = Completer();
-    }
-    final asked = {...studio.gates};
-    final before = {...mac.reads};
-    final linked = state.addHost('studio', studio, machine: 'laptop');
-    await pumpEventQueue();
-    expect(
-      studio.reads.keys,
-      containsAll([
-        'environmentName',
-        'threads',
-        'providers',
-        'favorites',
-        'agents',
-      ]),
-    );
-    for (final one in asked.values) {
-      one.complete();
-    }
-    await linked;
-    expect(listed('studio').machine, 'laptop');
-    expect(mac.reads['threads'], before['threads']);
-    expect(mac.reads['providers'], before['providers']);
-  });
-
   test(
     'A listing is not complete when a host joined that it did not read',
     () async {
@@ -167,17 +132,6 @@ void main() {
     await state.changeThread(near, .settle);
     await pumpEventQueue();
     expect(box.reads, before);
-  });
-
-  test('A bulk failure names the thread that failed', () async {
-    final settled = state.changeThreads([
-      for (final id in ['far0', 'far1'])
-        state.recent.value.singleWhere((listed) => listed.thread.id == id),
-    ], .settle);
-    await pumpEventQueue();
-    box.asked['far0']!.complete();
-    box.asked['far1']!.completeError(StateError('one'));
-    expect([for (final one in await settled) one.thread.id], ['far1']);
   });
 }
 

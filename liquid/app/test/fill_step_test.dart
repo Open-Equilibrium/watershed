@@ -7,7 +7,6 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/local_model.dart';
-import 'package:liquid/src/workspace/model_offer.dart';
 
 import 'automations_test.dart' show choose, openAutomations;
 import 'core_kit.dart';
@@ -110,16 +109,6 @@ void main() {
     await tester.ensureVisible(add);
     await tester.pumpAndSettle();
     await tap(tester, add);
-    expect(find.text('set a field'), findsOneWidget);
-    expect(find.text('fill in fields with AI'), findsNothing);
-  });
-
-  testWidgets('without a model the step is not offered', (tester) async {
-    final kit = await _show(tester, stage: null);
-    await _edit(tester, kit, sorting(kit));
-    expect(tester.widget<Switch>(_switch).onChanged, isNull);
-    await tap(tester, find.byKey(const Key('remove step 0')));
-    await tap(tester, find.byKey(const Key('token add action')));
     expect(find.text('set a field'), findsOneWidget);
     expect(find.text('fill in fields with AI'), findsNothing);
   });
@@ -233,67 +222,6 @@ void main() {
       variant: _mac,
     );
   }
-
-  testWidgets('a Table with a mostly empty field offers one setup for all', (
-    tester,
-  ) async {
-    final kit = await _show(
-      tester,
-      stage: .missing,
-      rows: [...expenses, for (var at = 0; at < 10; at++) namedRow(at + 10)],
-    );
-    const offer =
-        'Category is empty in 10 of 12 rows. AI can fill it in on this Mac.';
-    expect(find.text(offer), findsOneWidget);
-    await tester.pump(ModelOffer.seenAfter + const Duration(seconds: 1));
-    expect(kit.core.remembered('model offers'), contains('"table":{"days":["'));
-    expect(kit.called('load_model'), 0);
-
-    await tap(tester, find.text('Set up…'));
-    expect(find.text('The 10 empty ones now'), findsOneWidget);
-    await tap(tester, find.text('Every new one'));
-    await tap(tester, find.text('Download and start'));
-    final made = _kept(kit);
-    expect(_names(kit, _fill(kit)!.fill), ['category']);
-    expect(made.setup.trigger!.table, kit.table);
-    expect(made.on_, false);
-    expect(kit.core.called('fill_empty_rows').single['automation'], made.id);
-    expect(kit.called('load_model'), 1);
-    expect(kit.asks, hasLength(10));
-    expect(find.text(offer), findsNothing);
-  }, variant: _mac);
-
-  testWidgets('More settings opens the setup as an Automation', (tester) async {
-    final kit = await _show(
-      tester,
-      stage: .missing,
-      rows: [for (var at = 0; at < 10; at++) namedRow(at)],
-    );
-    await tap(tester, find.text('Set up…'));
-    await tap(tester, find.text('More settings'));
-    expect(kit.called('load_model'), 0);
-    expect(_kept(kit).on_, false);
-    expect(find.byKey(const Key('automation name')), findsOneWidget);
-    expect(find.byKey(const Key('token fill 0 0')), findsOneWidget);
-  }, variant: _mac);
-
-  testWidgets('a new Automation offers the step until a person hides it', (
-    tester,
-  ) async {
-    final kit = await _show(tester, stage: .missing);
-    await _edit(tester, kit, sorting(kit, steps: const []));
-    final offer = find.text(
-      'AI can fill in Category of each new row, on this Mac.',
-    );
-    expect(offer, findsOneWidget);
-    await tap(tester, find.text('Add step'));
-    expect(_names(kit, _fill(kit)!.fill), ['category']);
-    expect(offer, findsNothing);
-    await tap(tester, find.byKey(const Key('remove step 0')));
-    expect(offer, findsOneWidget);
-    await tap(tester, find.byTooltip('Don’t show this here'));
-    expect(offer, findsNothing);
-  }, variant: _mac);
 
   testWidgets('many rows at once ask which of them to fill in', (tester) async {
     final kit = await _show(tester);

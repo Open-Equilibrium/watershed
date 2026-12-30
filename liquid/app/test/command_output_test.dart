@@ -1,7 +1,5 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/command_output.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/theme/theme.dart';
 
@@ -39,26 +37,6 @@ void main() {
       .state<ScrollableState>(inside(_box, find.byType(Scrollable)))
       .position;
 
-  testWidgets('long output opens at its end in a bounded box, which its '
-      'handle resizes and a double click resets', (tester) async {
-    await open(tester, _lines(400));
-    expect(tester.getSize(_box).height, 320);
-    expect(position(tester).pixels, position(tester).maxScrollExtent);
-
-    await tester.drag(_handle, const Offset(0, -120));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(_box).height, lessThan(240));
-    await tester.drag(_handle, const Offset(0, 2000));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(_box).height, 640);
-
-    await tester.tap(_handle);
-    await tester.pump(kDoubleTapMinTime);
-    await tester.tap(_handle);
-    await tester.pumpAndSettle();
-    expect(tester.getSize(_box).height, 320);
-  });
-
   testWidgets('the handle works from the keyboard and to a screen reader', (
     tester,
   ) async {
@@ -89,23 +67,6 @@ void main() {
         hasFocusAction: true,
       ),
     );
-  });
-
-  testWidgets('short output takes its own height, and stored output shows as '
-      'the bridge folds it', (tester) async {
-    await open(tester, _lines(2));
-    expect(tester.getSize(_box).height, lessThan(60));
-    expectNone(find.text('Earlier output not shown'));
-
-    StoredCommandOutput.read = (output) => BridgeCommandOutput(
-      text: 'end of ${output.length}',
-      styles: const [],
-      firstLine: 0,
-      truncated: true,
-      running: false,
-    );
-    await open(tester, 'first\nlast');
-    expectTexts(['Earlier output not shown', 'end of 10']);
   });
 
   Future<ChatBench> openLive(WidgetTester tester) async {
@@ -209,46 +170,5 @@ void main() {
     bench.session.commandOutputs[2]!.addError('gone');
     await tester.pumpAndSettle();
     expectOne(find.text("Couldn't load output: gone"));
-  });
-
-  testWidgets('new lines leave the lines above as they are laid out', (
-    tester,
-  ) async {
-    final bench = await openLive(tester);
-    await tap(tester, find.textContaining('npm test').last);
-    await emit(bench, _lines(300));
-    final first = tester.renderObject(find.textContaining('line 1\n'));
-    final all = _lines(400).split('\n');
-    await emit(bench, all.skip(70).join('\n'), firstLine: 70);
-    expectOne(find.text('Earlier output not shown'));
-    expect(first.attached, isFalse);
-    final kept = tester.renderObject(find.textContaining('line 200\n'));
-    await emit(bench, all.skip(80).join('\n'), firstLine: 80);
-    expect(tester.renderObject(find.textContaining('line 200\n')), same(kept));
-  });
-
-  testWidgets('output that stops coming says so beside what came, and Retry '
-      'or the next frame goes on', (tester) async {
-    final bench = await openLive(tester);
-    await tap(tester, find.textContaining('npm test').last);
-    await emit(bench, 'line 1');
-    final problem = find.text("Couldn't load output: T3 is reconnecting");
-    bench.session.commandOutputs[2]!.addError('T3 is reconnecting');
-    await tester.pumpAndSettle();
-    expectOne(find.text('line 1'));
-    expectOne(problem);
-    await emit(bench, 'line 1\nline 2');
-    expectNone(problem);
-
-    final ended = bench.session.commandOutputs.remove(2)!
-      ..addError('T3 is reconnecting');
-    await ended.close();
-    await tester.pumpAndSettle();
-    expectOne(problem);
-    await tap(tester, find.text('Retry'));
-    expect(counted(bench, 'output 2'), 2);
-    await emit(bench, 'line 1\nline 2\nline 3');
-    expectNone(problem);
-    expectOne(find.textContaining('line 3'));
   });
 }

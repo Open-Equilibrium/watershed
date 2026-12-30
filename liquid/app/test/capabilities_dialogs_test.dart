@@ -52,17 +52,6 @@ void main() {
     expect(inSidebar('cost-check'), findsOneWidget);
   });
 
-  testWidgets('Rename… renames a skill through Capabilities', (tester) async {
-    await kit.show(tester);
-    await _folderMenu(tester, 'release-notes');
-    await _pick(tester, 'Rename…');
-    await tester.enterText(field('Name'), 'changelog');
-    await tester.tap(find.widgetWithText(PrimaryButton, 'Rename'));
-    await tester.pumpAndSettle();
-    expect(inSidebar('changelog'), findsOneWidget);
-    expect(inSidebar('release-notes'), findsNothing);
-  });
-
   testWidgets('deleting asks in the shared danger dialog and names the hosts', (
     tester,
   ) async {

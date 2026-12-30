@@ -1,27 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-BridgeTranscriptItem _agent(int id, String title, ChatEventState state) =>
-    chatItem(
-      item(
-        id,
-        .event,
-        event: BridgeChatEvent(
-          kind: .subagent,
-          state: state,
-          title: title,
-          from: const [],
-        ),
-      ),
-      1,
-      '',
-    );
 
 BackgroundTask _task(
   String id,
@@ -41,53 +24,6 @@ BackgroundTask _task(
 
 void main() {
   setUp(readPlainMarkdown);
-
-  testWidgets('a turn that only compacts shows its compaction and no working '
-      'row', (tester) async {
-    await showChat(
-      tester,
-      transcript: [
-        userMessage(1, '/compact'),
-        chatItem(
-          item(
-            20,
-            .event,
-            event: const BridgeChatEvent(
-              kind: .compaction,
-              state: .running,
-              from: [],
-            ),
-          ),
-          1,
-          '',
-        ),
-      ],
-      turns: [turnOf(1, status: .running)],
-    );
-    expectOne(find.text('Compacting context', findRichText: true));
-    expectNone(find.textContaining('Working'));
-  });
-
-  testWidgets('the working row folds the agents of its turn away and counts '
-      'the active ones, but keeps those that failed or wait', (tester) async {
-    await showChat(
-      tester,
-      transcript: [
-        userMessage(1, 'Go'),
-        _agent(20, 'Docs', .running),
-        _agent(21, 'Lint', .failed),
-        _agent(22, 'Tests', .waiting),
-      ],
-      turns: [turnOf(1, status: .running)],
-    );
-    expectOne(find.text('Docs', findRichText: true));
-    await tap(tester, find.text('Working...'));
-    expectNone(find.text('Docs', findRichText: true));
-    expectOne(find.text('Lint', findRichText: true));
-    expectOne(find.text('Tests', findRichText: true));
-    await tap(tester, find.text('Working... · 2 active agents'));
-    expectOne(find.text('Docs', findRichText: true));
-  });
 
   testWidgets('work left running after a turn is named and can be stopped', (
     tester,

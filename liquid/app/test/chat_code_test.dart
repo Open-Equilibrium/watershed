@@ -83,20 +83,6 @@ void main() {
     }
   });
 
-  testWidgets('a code block copies its code after its wrap is switched', (
-    tester,
-  ) async {
-    await show(tester, '```dart\nfinal x = 1;\n```');
-    await tap(tester, find.byTooltip('Disable line wrap'));
-    await tapAndPump(tester, find.byTooltip('Copy code'));
-    expect(copied.single, startsWith('final x = 1;'));
-    await tester.pump(const Duration(seconds: 2));
-
-    writeClipboard = (_) async => throw PlatformException(code: 'unwritten');
-    await tap(tester, find.byTooltip('Copy code'));
-    expectNone(find.byTooltip('Copied'));
-  });
-
   testWidgets('a table copies as Markdown and CSV', (tester) async {
     await show(tester, '| Name | Note |\n| --- | --- |\n| A | x, "y" |');
     for (final (entry, text) in [

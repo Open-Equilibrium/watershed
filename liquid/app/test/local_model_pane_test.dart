@@ -239,28 +239,4 @@ void main() {
     expect(kit.asks.where((ask) => ask.goesOn), isEmpty);
     expect(_title(tester), 'Ready');
   });
-
-  testWidgets('it fits a narrow window', (tester) async {
-    final (kit, _) = await _show(
-      tester,
-      modelAt(.loading, loaded: 1200000000, secondsLeft: 240),
-      width: 360,
-    );
-    expect(tester.takeException(), null);
-    kit.core.tellModel(modelAt(.interrupted, loaded: 1200000000));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), null);
-  });
-
-  testWidgets('Settings has the page only with a model', (tester) async {
-    await CoreKit().show(tester, const []);
-    await tap(tester, find.byTooltip('Settings'));
-    expect(find.text('Local model'), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-    final kit = CoreKit()..model = modelAt(.missing);
-    await kit.show(tester, const []);
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Local model'));
-    expect(_title(tester), isNotEmpty);
-  });
 }

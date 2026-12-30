@@ -20,8 +20,6 @@ void expectTexts(List<String> shown, {List<String> none = const []}) {
 
 void expectTextWith(Pattern part) => expectOne(find.textContaining(part));
 
-void expectNoTextWith(Pattern part) => expectNone(find.textContaining(part));
-
 Future<void> tapText(WidgetTester tester, String text) =>
     tap(tester, find.text(text));
 

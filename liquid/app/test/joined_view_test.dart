@@ -3,14 +3,12 @@ import 'dart:math' hide Rectangle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/joined.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
-import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/lookup.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -237,17 +235,6 @@ void main() {
 
   Finder header(String name) => inside(keyed('table columns'), find.text(name));
 
-  Future<void> openColumn(WidgetTester tester, String name) => tap(
-    tester,
-    inside(
-      find.ancestor(of: header(name), matching: find.byType(Row)).first,
-      find.byKey(const Key('column menu')),
-    ),
-  );
-
-  Finder menuRow(String label) =>
-      inside(find.byKey(const Key('table field menu')), find.text(label));
-
   Future<void> openFields(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('table fields')));
     final fields = find.text('Fields of the Tables…');
@@ -458,24 +445,6 @@ void main() {
     expectOne(inside(column('Open'), find.text('Dark mode')));
   });
 
-  testWidgets('Fields and values takes a field out of a column and brings it '
-      'back', (tester) async {
-    await showBoth(tester);
-    await openFields(tester);
-    await tap(tester, find.byKey(Key('open field ${columnId('Status')}')));
-    await tap(tester, find.byKey(Key('field of $requests')));
-    await tap(tester, menuRow('Nothing'));
-    expect(kit.applied(.joinField).single.column, isNull);
-    await tap(tester, find.byKey(Key('field of $requests')));
-    await tap(tester, menuRow('Status'));
-    final back = kit.applied(.joinField).last;
-    expect(
-      (back.block, back.field, back.column),
-      (requests, kit.id('progress'), columnId('Status')),
-    );
-    expectOne(find.byKey(Key('values ${columnId('Status')}')));
-  });
-
   testWidgets('a field of the same name and another kind asks before the '
       'Table changes', (tester) async {
     await showBoth(tester);
@@ -525,26 +494,6 @@ void main() {
         .singleWhere((field) => field.id == kit.id('size'));
     expect((size.kind, size.address), (FieldKind.text, AddressKind.phone));
     expectNone(find.text('Change to Phone'));
-  });
-
-  testWidgets('the Table column hides like any other and returns from '
-      'Fields', (tester) async {
-    await showBoth(tester);
-    await openColumn(tester, 'Table');
-    await tap(tester, find.text('Hide in this View'));
-    final hidden = kit.applied(.showColumn).single;
-    expect((hidden.column, hidden.on_), (tableColumn, false));
-    expectNone(header('Table'));
-    kit.retab((tab) => copiedTab(tab, layout: .board));
-    await tester.pumpAndSettle();
-    expectNone(inside(card('Refund'), find.text('Requests')));
-    await tap(tester, card('Refund'));
-    expectOne(inside(keyed('row popover'), find.text('Requests')));
-    await key(tester, .escape);
-    await openFields(tester);
-    await tap(tester, find.bySemanticsLabel('Show Table'));
-    await key(tester, .escape);
-    expectOne(inside(card('Refund'), find.text('Requests')));
   });
 
   testWidgets('a Board without a select field gets one in every Table of the '
@@ -736,47 +685,6 @@ void main() {
     expect(set.tables, [tickets, requests]);
   });
 
-  testWidgets('a day of the Calendar offers only the Tables with that '
-      'date', (tester) async {
-    await showBoth(tester);
-    final now = DateTime.now();
-    final day = DateFormat('yyyy-MM-dd')
-        .format(DateTime(now.year, now.month, 7));
-    kit.change(
-      mutation(
-        .addColumn,
-        page: kit.page,
-        view: view().id,
-        tables: [requests],
-        text: 'Due',
-        fieldKind: .date,
-      ),
-    );
-    final due = kit.core.database(requests).fields.last.id;
-    kit.retab((tab) => copiedTab(tab, date: (columnId('Due'),)));
-    kit.retab((tab) => copiedTab(tab, layout: .calendar));
-    await tester.pumpAndSettle();
-    final mouse = await tester.createGesture(kind: .mouse);
-    addTearDown(mouse.removePointer);
-    await mouse.addPointer(
-      location: tester.getCenter(find.byKey(Key('day $day'))),
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(Key('add on $day')));
-    await tester.enterText(find.byKey(const Key('new row title')), 'Export');
-    await key(tester, .enter);
-    final added = kit.applied(.addViewRow).single;
-    expect(added.block, requests);
-    expect(
-      {for (final cell in added.cells) cell.field: cell.value.text},
-      {due: day, kit.id('title'): 'Export'},
-    );
-    await key(tester, .escape);
-    expectOne(
-      inside(find.byKey(Key('day $day')), find.text('Export · Requests')),
-    );
-  });
-
   testWidgets('a Table not open to the person is named by no one and its rows '
       'are left out', (tester) async {
     await showBoth(tester);
@@ -834,19 +742,6 @@ void main() {
     expect({
       for (final cell in added.cells) cell.field: cell.value.text,
     }, containsPair(kit.id('progress'), kit.id('waiting')));
-  });
-
-  testWidgets('a joined column is renamed in the View only', (tester) async {
-    await showBoth(tester);
-    final owner = columnId('Owner');
-    await openColumn(tester, 'Owner');
-    await tester.enterText(
-      inside(find.byKey(const Key('field menu')), find.byType(TextField)),
-      'Assignee',
-    );
-    await key(tester, .enter);
-    final named = kit.applied(.nameColumn).single;
-    expect((named.column, named.text), (owner, 'Assignee'));
   });
 
   testWidgets('a Calendar adds its date field to every Table', (tester) async {

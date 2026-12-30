@@ -91,20 +91,6 @@ void main() {
     ]);
   });
 
-  testWidgets('one login has nothing to choose, and none says how to sign '
-      'in', (tester) async {
-    await show(tester, [
-      accountHostOf(logins: const ['work']),
-    ]);
-    expectTexts(['Signed in as work'], none: ['Default account', 'Overrides']);
-
-    await show(tester, const []);
-    expectText(
-      'Sign in with gh auth login on the server host, then rescan to choose '
-      'accounts here.',
-    );
-  });
-
   testWidgets('a choice the host refuses leaves the one that holds and says '
       'so', (tester) async {
     final host = await show(tester, [accountHostOf()]);

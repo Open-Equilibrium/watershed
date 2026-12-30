@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart' show Axis;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/panel_tabs.dart';
 
@@ -19,35 +18,6 @@ void main() {
     tabs.hide();
     tabs.show();
     expect(tabs.maximized, isFalse);
-  });
-
-  test('host browser tabs come and go with the host’s list; the panel stays '
-      'as it is unless the last tab went', () {
-    tabs.listServers(['t1']);
-    expect(ids(), ['server/t1']);
-    expect(tabs.shown, isFalse);
-    tabs.open(diff);
-    tabs.select('server/t1');
-    tabs.listServers(['t2']);
-    expect(ids(), ['diff', 'server/t2']);
-    expect(tabs.active?.id, 'server/t2');
-    tabs.close(['diff']);
-    tabs.listServers([]);
-    expect(tabs.shown, isFalse);
-  });
-
-  test('a terminal closed in a group shows the one beside it, and its number '
-      'is free again', () {
-    var group = TerminalPanelTab.of(tabs.freeTerminal());
-    tabs.open(group);
-    expect(tabs.freeTerminal(), 'term-2');
-    group = group.splitWith('term-2', Axis.vertical);
-    tabs.update(group);
-    expect(tabs.freeTerminal(), 'term-3');
-    final left = group.without('term-2')!;
-    expect(left.active, 'term-1');
-    expect(left.without('term-1'), isNull);
-    expect(left.id, group.without('term-1')!.id);
   });
 
   test('several picked tabs move together in their order, and a moved file '

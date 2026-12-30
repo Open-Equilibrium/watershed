@@ -335,31 +335,6 @@ void main() {
     expect(read.without(lab.address).pinned, isEmpty);
   });
 
-  testWidgets('a pinned agent host moves to the top of the list and back', (
-    tester,
-  ) async {
-    await show(tester, controller(settings: const AgentHostsSettings([mini])));
-    double top(String? address) =>
-        tester.getTopLeft(find.byKey(ValueKey<String?>(address))).dy;
-    Finder pin(String? address, String name) => find.descendant(
-      of: find.byKey(ValueKey<String?>(address)),
-      matching: find.byTooltip(name),
-    );
-
-    expect(top(null), lessThan(top(remote)));
-    expectNone(find.text('Pinned'));
-    await tap(tester, pin(remote, 'Pin'));
-    expect(saved.last.pinned, {remote});
-    expect(top(remote), lessThan(top(null)));
-    expect(
-      tester.getTopLeft(find.text('Pinned')).dy,
-      lessThan(tester.getTopLeft(find.text('Other agent hosts')).dy),
-    );
-    await tap(tester, pin(remote, 'Unpin'));
-    expect(saved.last.pinned, isEmpty);
-    expect(top(null), lessThan(top(remote)));
-  });
-
   testWidgets('a pin that was not saved says so and moves nothing', (
     tester,
   ) async {

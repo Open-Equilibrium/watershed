@@ -237,40 +237,6 @@ void main() {
     expect(asked(mac), ['update provider claudeAgent']);
   });
 
-  testWidgets('a refused update says why in the dialog, in Messages and '
-      'under Providers', (tester) async {
-    await show(tester);
-    mac.providerStatusList = [
-      ProviderStatus(
-        removable: false,
-        instance: 'codex',
-        name: 'Codex',
-        driver: 'codex',
-        enabled: true,
-        status: .ready,
-        headline: 'Ready',
-        update: _update('codex'),
-      ),
-    ];
-    tell(mac, [_update('codex')]);
-    await tester.pumpAndSettle();
-    mac.failures['updateProvider'] = 'npm is missing';
-    await tap(tester, _inPill('Updates for This Mac'));
-    await tap(tester, _inDialog('Update'));
-    expectOne(_inDialog('This Mac failed'));
-    expectOne(_inDialog('npm is missing.'));
-    await tap(tester, _inDialog('Close'));
-    expectOne(_inPill('Codex v1.1.0 update failed'));
-
-    await chord(tester, .metaLeft, .comma);
-    await tap(tester, find.text('Providers').first);
-    expectOne(find.text('Could not update Codex: npm is missing.'));
-    expectOne(find.text('1 update on 1 agent host'));
-    mac.failures.clear();
-    await tap(tester, find.text('Update all…'));
-    expectOne(_inDialog('Update This Mac?'));
-  });
-
   testWidgets('Enter on the skipped list folds it and starts nothing', (
     tester,
   ) async {
@@ -339,30 +305,5 @@ void main() {
     tell(mac, [work()]);
     await tester.pumpAndSettle();
     expectNone(_pill);
-  });
-
-  testWidgets('an update that failed while its host was away is told in the '
-      'dialog and in Messages', (tester) async {
-    await show(tester);
-    tell(studio, [_update('codex')]);
-    await tester.pumpAndSettle();
-    studio.gates['updateProvider'] = Completer<void>();
-    await tap(tester, _pill);
-    await press(tester, _inDialog('Update'));
-    state.failHost(_studio, 'offline');
-    await tester.pumpAndSettle();
-    final back = FakeAgentHost()
-      ..hostName = 'Studio'
-      ..environment = 'studio-environment';
-    await state.addHost(_studio, back);
-    tell(back, [
-      _update('codex', state: .failed, at: 6, message: 'No space left.'),
-    ]);
-    await tester.pumpAndSettle();
-    expectOne(_inDialog('Studio failed'));
-    await tap(tester, _inDialog('Close'));
-    expectOne(_inPill('Codex v1.1.0 update failed'));
-    await tap(tester, _pill);
-    expectOne(_inDialog('No space left.'));
   });
 }

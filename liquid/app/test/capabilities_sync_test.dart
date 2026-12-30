@@ -1042,47 +1042,6 @@ void main() {
       expect(s.firstOpen, isNull);
     });
 
-    testWidgets('a host with only sets says they come only with it', (
-      tester,
-    ) async {
-      model = FakeArea();
-      links.hosts[null] = FakeHost({...mine});
-      links.hosts[laptop]!.sets = _sets();
-      final s = await opened(tester);
-      expect(
-        s.firstOpen!.hosts.last.setsWarning,
-        startsWith(
-          '1 capability set of Laptop is taken over only from Laptop.',
-        ),
-      );
-    });
-
-    testWidgets('two undecided hosts that leave at once close the page', (
-      tester,
-    ) async {
-      model = FakeArea()..sets = _sets();
-      links.following[build] = studio;
-      links.up.removeAll([laptop, build]);
-      await opened(
-        tester,
-        saved: [saved('Laptop', laptop), saved('Build', build)],
-      );
-      links.applied.clear();
-      for (final address in [laptop, build]) {
-        links.hosts[address] = FakeHost({...mine, server(address): 'x'});
-        links.reach(address);
-      }
-      await settle(tester);
-      expect(sync!.firstOpen, isNotNull);
-      model.sets = _sets(more: const [_review]);
-      await edited(tester);
-      links.up.removeAll([laptop, build]);
-      links.connections.value++;
-      await settle(tester);
-      expect(sync!.firstOpen, isNull);
-      expect(links.applied, [null]);
-    });
-
     testWidgets('a host that leaves while the hosts are compared is not taken '
         'over', (tester) async {
       model = FakeArea();

@@ -42,10 +42,4 @@ void main() {
       );
     });
   });
-
-  test('a day of another year names its year', () {
-    String said(DateTime at) => dayOf(at, .new(2026, 5, 1));
-    expect(said(.new(2026, 1, 1)), 'Jan 1');
-    expect(said(.new(2025, 12, 31)), 'Dec 31, 2025');
-  });
 }

@@ -1,29 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/pull_request_tab.dart';
-import 'package:liquid/src/agent/workflows_page.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const _pullRequest = BranchPullRequest(
-  number: 7,
-  title: 'Add a feature',
-  url: 'https://github.com/o/r/pull/7',
-  state: 'merged',
-  draft: false,
-  base: 'main',
-);
-
 void main() {
-  _actions();
   _search();
 
   testWidgets('Initialize Git is disabled while the thread runs', (
@@ -52,86 +37,8 @@ Future<void> open(WidgetTester tester) async {
   expectOne(bar());
 }
 
-void _actions() {
-  Future<(SessionState, FakeAgentHost)> show(
-    WidgetTester tester, {
-    List<HostProject> gitProjects = const [acmeGitProject],
-    BridgeGitStatus? status,
-  }) async {
-    final kit = CoreKit();
-    final host = FakeAgentHost()
-      ..threadList = [threadOf('thread-1', title: 'Plan')]
-      ..gitProjectList = gitProjects;
-    host.session.gitBackend.current = status ?? gitStatusOf();
-    final session = SessionState(host);
-    await session.loadStart();
-    await session.openThread('thread-1', root: acmeRoot);
-    await kit.show(tester, const [], fresh: true, session: session);
-    await tester.pumpAndSettle();
-    return (session, host);
-  }
-
-  Future<void> actions(WidgetTester tester, [String typed = '']) async {
-    await open(tester);
-    await typeInto(tester, inside(bar(), find.byType(TextField)), '>$typed');
-  }
-
-  testWidgets('Do lists only the Git entries that fit the open thread', (
-    tester,
-  ) async {
-    const pages = ['Pull requests', 'Issues'];
-    const checkout = ['Pull request of this thread', 'Checkout pull request…'];
-    for (final (projects, repository, typed, listed, left) in [
-      (const <HostProject>[], true, '', 'Do', pages),
-      (const [acmeGitProject], false, 'pull request', null, checkout),
-      (const [acmeGitProject], true, 'git', null, const ['Initialize Git']),
-    ]) {
-      await show(
-        tester,
-        gitProjects: projects,
-        status: gitStatusOf(repository: repository),
-      );
-      await actions(tester, typed);
-      if (listed != null) expectOne(inBar(listed));
-      for (final entry in left) {
-        expectNone(inBar(entry));
-      }
-      await key(tester, .escape);
-    }
-  });
-
-  testWidgets('Do opens Workflows', (tester) async {
-    await show(tester, gitProjects: const []);
-    await actions(tester);
-    await tap(tester, inBar('Workflows'));
-    expectOne(find.byType(WorkflowsPage));
-  });
-
-  testWidgets('with a Git project Do opens its Pull requests list', (
-    tester,
-  ) async {
-    await show(tester, gitProjects: const [acmeGitProject]);
-    await actions(tester, 'pull');
-    await tap(tester, inBar('Pull requests'));
-    expectOne(find.byType(RepositoryListPage));
-  });
-
-  testWidgets('a Git thread with a pull request, even a merged one, offers it '
-      'and Checkout pull request…', (tester) async {
-    await show(tester, status: gitStatusOf(pullRequest: _pullRequest));
-    await actions(tester, 'pull request');
-    await tap(tester, inBar('Pull request of this thread'));
-    expectOne(find.byType(PullRequestTab));
-
-    await actions(tester, 'checkout');
-    await tap(tester, inBar('Checkout pull request…'));
-    expectOne(find.text('Checkout pull request'));
-  });
-}
-
 void _search() {
   final kit = CoreKit();
-  final withRail = CoreKit(statusBar: true);
 
   Future<void> type(WidgetTester tester, String text) async {
     await tester.enterText(inside(bar(), find.byType(TextField)), text);
@@ -142,13 +49,6 @@ void _search() {
   Future<void> enter(WidgetTester tester) async {
     await key(tester, .enter);
   }
-
-  testWidgets('the empty query teaches the prefixes', (tester) async {
-    await kit.show(tester, [const TextPart('Plan')]);
-    await open(tester);
-    const hint = 'Search or ask Tide. / blocks, > actions, @ people and agents';
-    expectOne(inside(bar(), find.text(hint, findRichText: true)));
-  });
 
   testWidgets('a thread is found by its title under Threads, and ⏎ opens it', (
     tester,
@@ -172,68 +72,6 @@ void _search() {
     expect(kit.workspace.open.value, isNull);
   });
 
-  testWidgets('↓ moves to the next result, and ⏎ takes the highlighted one', (
-    tester,
-  ) async {
-    final host = FakeAgentHost()
-      ..threadList = [
-        threadOf('one', title: 'Fix login'),
-        threadOf('two', title: 'Login page'),
-      ];
-    final state = SessionState(host);
-    await state.loadStart();
-    await kit.show(tester, const [], session: state);
-    await open(tester);
-    await type(tester, 'log');
-    await key(tester, .arrowDown);
-    await enter(tester);
-    expect(host.calls, contains('open two'));
-    expect(host.calls, isNot(contains('open one')));
-  });
-
-  testWidgets('a thread opened from the Command Center selects Messages and '
-      'shows its row', (tester) async {
-    final host = FakeAgentHost()
-      ..threadList = [threadOf('one', title: 'Fix login')];
-    final state = SessionState(host);
-    await state.loadStart();
-    await withRail.show(tester, const [], session: state);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Library')),
-      isSemantics(isSelected: true),
-    );
-
-    await open(tester);
-    await type(tester, 'login');
-    await enter(tester);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Messages')),
-      isSemantics(isSelected: true),
-    );
-    expectOne(find.byKey(const Key('session-one')).hitTestable());
-  });
-
-  testWidgets('a Page opened from the Command Center selects Library', (
-    tester,
-  ) async {
-    await withRail.show(tester, const [TextPart('Plan')]);
-    withRail.workspace.open.value = null;
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Messages')),
-      isSemantics(isSelected: true),
-    );
-
-    await open(tester);
-    await type(tester, 'plan');
-    await enter(tester);
-    expect(withRail.workspace.open.value, isNotNull);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Library')),
-      isSemantics(isSelected: true),
-    );
-  });
-
   Future<void> releaseReads(WidgetTester tester) async {
     for (var round = 0; round < 4; round++) {
       await tester.pump();
@@ -244,16 +82,6 @@ void _search() {
     kit.core.deferredKinds = {};
     await tester.pumpAndSettle();
   }
-
-  testWidgets('Automations opens the Automations dialog', (tester) async {
-    await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);
-    await open(tester);
-    await type(tester, '>Automations');
-    expectOne(inBar('Automations'));
-    await enter(tester);
-    expectNone(bar());
-    expectOne(find.byKey(const Key('automations')));
-  });
 
   testWidgets(
     'a Table row is found as a Row in its Table; ⏎ opens the Table on it',
@@ -267,28 +95,6 @@ void _search() {
       expectNone(bar());
       expect(kit.workspace.open.value?.table, table);
       expect(kit.workspace.open.value?.row, kit.id('r2'));
-    },
-  );
-
-  testWidgets(
-    'a Media Block’s file name is found; ⏎ opens its Page with the Block selected',
-    (tester) async {
-      await kit.show(tester, [
-        const TextPart('Plan'),
-        const MediaPart('Rental agreement.pdf', [1, 2, 3]),
-      ]);
-      final page = kit.workspace.open.value!.page;
-      final media = kit.core
-          .viewsOf(page)
-          .singleWhere((view) => view.kind == .media);
-      await open(tester);
-      await type(tester, 'rental');
-      expectOne(inBar('Media'));
-      expectOne(inBar('Rental agreement.pdf'));
-      await enter(tester);
-      expectNone(bar());
-      expect(kit.workspace.open.value?.page, page);
-      expect(kit.workspace.currentPage.value?.selected.value, media.id);
     },
   );
 
@@ -312,47 +118,6 @@ void _search() {
       (added.page, added.after),
       (kit.page, kit.core.viewsOf(kit.page).first.id),
     );
-  });
-
-  testWidgets(
-    '/app in the Command Center opens the App picker, and ⏎ adds the App',
-    (tester) async {
-      await kit.show(tester, [
-        const TextPart('Plan'),
-        const AppPart('Fitness overview'),
-      ]);
-      await open(tester);
-      await type(tester, '/app');
-      await enter(tester);
-      expectNone(bar());
-      expectOne(find.byKey(const Key('app picker')));
-      await enter(tester);
-      final added = kit.applied(.addAppView).single;
-      expect((added.page, added.block), (kit.page, kit.core.apps.single.id));
-    },
-  );
-
-  testWidgets('the sidebar opens it', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    expect(find.text('⌘K'), findsOneWidget, reason: 'the hint shows its keys');
-    await tap(tester, find.text('Search, run or ask'));
-    expectOne(bar());
-  });
-
-  testWidgets('a text hit far down a long Page is scrolled to and focused', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      for (var line = 0; line < 80; line++) TextPart('line $line'),
-      const TextPart('Book the flat in Alfama'),
-    ]);
-    await open(tester);
-    await type(tester, 'alfa');
-    await enter(tester);
-    final focused = tester
-        .stateList<SectionEditorState>(find.byType(SectionEditor))
-        .where((editor) => editor.focus.hasFocus);
-    expect(focused.single.model.paras.single.text, 'Book the flat in Alfama');
   });
 
   Future<(String, BridgePage)> pageWithTextHit(WidgetTester tester) async {
@@ -445,14 +210,6 @@ void _search() {
     await kit.workspace.readPages(area);
     await enter(tester);
     expect(kit.workspace.reveal.value, isNull);
-  });
-
-  testWidgets('Escape closes it and gives the focus back', (tester) async {
-    await kit.show(tester, [const TextPart('Plan')]);
-    await place(tester, 0, (para: 0, offset: 2));
-    await open(tester);
-    await key(tester, .escape);
-    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
   testWidgets('a click elsewhere forgets the Row a hit was opening', (

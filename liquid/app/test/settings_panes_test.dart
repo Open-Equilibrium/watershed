@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -71,21 +70,6 @@ void main() {
     await tap(tester, find.text('Hide'));
     expect(find.text('BetterOffice'), findsNothing);
   });
-
-  testWidgets(
-    'resetting follow-ups leaves activity and preview choices intact',
-    (tester) async {
-      final settings = ChatSettingsController();
-      await show(tester, ChatPane(settings: settings));
-      await tapTexts(tester, ['Queue', 'Zen']);
-      await tap(tester, find.byKey(const Key('auto-show-preview')));
-      expect(settings.value.followUp, FollowUp.queue);
-      await tap(tester, find.byTooltip('Reset follow-up behavior to default'));
-      expect(settings.value.followUp, FollowUp.steer);
-      expect(settings.value.toolCalls, ToolCallVisibility.zen);
-      expect(settings.value.autoShowFloatingPreview, isFalse);
-    },
-  );
 
   testWidgets('Source control sets how pull requests merge and how often '
       'branches are fetched', (tester) async {

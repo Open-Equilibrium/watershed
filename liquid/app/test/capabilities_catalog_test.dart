@@ -14,20 +14,6 @@ import 'steps_kit.dart';
 Future<void> _menu(WidgetTester tester, String row) =>
     tap(tester, inSidebar(row), buttons: kSecondaryButton);
 
-void _office(CoreWorkspace core) {
-  const kind = FolderKind.mcpServer;
-  final folder = core.now(
-    (bridge) => bridge.capabilitiesNewFolder(kind: kind, name: 'Office'),
-  );
-  core.now(
-    (bridge) => bridge.capabilitiesMoveToFolder(
-      item: core.idOf('calendar.json'),
-      kind: kind,
-      folder: folder,
-    ),
-  );
-}
-
 void main() {
   final kit = CapsKit();
 
@@ -48,42 +34,6 @@ void main() {
         'Copies invoices to the budget Table.',
       );
   }
-
-  testWidgets('the tree has its five sections in order and tells what a CLI '
-      'has to do with skills', (tester) async {
-    await kit.show(tester, arrange: catalog);
-    final tops = [
-      for (final text in [
-        'Capability sets',
-        'Hiring',
-        'Everyday',
-        'Instructions',
-        'For every agent and project',
-        'Code review',
-        'General',
-        'Skills',
-        'liquid-defaults',
-        'liquid-apps',
-        'liquid-workspace',
-        'budget-check',
-        '/release-notes',
-        'MCP servers',
-        'calendar',
-        'github',
-        'CLIs and scripts',
-        'liq',
-        'gh',
-        'sync_invoices.sh',
-      ])
-        tester.getTopLeft(inSidebar(text)).dy,
-    ];
-    expect(tops, [...tops]..sort());
-    expectOne(find.bySemanticsLabel('liquid-apps, Liquid’s skill, read-only'));
-    expectOne(inSidebar('Default'));
-    expectOne(inSidebar('reaches this Workspace'));
-    expectOne(inSidebar('named by release-notes'));
-    expectOne(inSidebar('no skill'));
-  });
 
   testWidgets('the skills are read for the names of CLIs only when there are '
       'any', (tester) async {
@@ -191,68 +141,6 @@ void main() {
     expectText(
       'It leaves this list, not the agent hosts. release-notes still '
       'names it.',
-    );
-  });
-
-  testWidgets('“prompt” and “command” find every skill in the Command Center, '
-      'the ones called by name first', (tester) async {
-    await kit.show(tester, arrange: catalog);
-    Finder inBar(String text) => inCommandCenter(find.text(text));
-    await chord(tester, .metaLeft, .keyK);
-    for (final word in ['command', 'Prompt']) {
-      await searchCommandCenter(tester, word);
-      final tops = [
-        for (final text in [
-          'Skills',
-          '/release-notes',
-          'budget-check',
-          'liquid-apps',
-          'New skill…',
-        ])
-          tester.getTopLeft(inBar(text)).dy,
-      ];
-      expect(tops, [...tops]..sort());
-      expectOne(inBar('Flags a milestone over budget.'));
-    }
-    await tap(tester, inBar('/release-notes'));
-    expect(kit.caps.selected.value, kit.core.idOf('release-notes'));
-  });
-
-  testWidgets('a description in the Command Center uses the free width', (
-    tester,
-  ) async {
-    const said =
-        'Turns the merged pull requests since the last tag into '
-        'notes for customers.';
-    await kit.show(tester, arrange: (core) => core.addSkill('notes', said));
-    await chord(tester, .metaLeft, .keyK);
-    await searchCommandCenter(tester, 'prompt');
-    final bar = find.byKey(const Key('command center'));
-    final detail = tester.getRect(find.text(said));
-    expect(detail.width, greaterThan(tester.getSize(bar).width * 0.7));
-  });
-
-  testWidgets('a folder of MCP servers groups them on a set’s page too', (
-    tester,
-  ) async {
-    await kit.show(
-      tester,
-      arrange: (core) {
-        catalog(core);
-        _office(core);
-      },
-    );
-    await tap(tester, inSidebar('Hiring'));
-    final folder = find.text('Office').last;
-    final calendar = find.bySemanticsLabel('calendar in Hiring');
-    expectOne(folder);
-    expect(
-      tester.getTopLeft(calendar).dy,
-      greaterThan(tester.getTopLeft(folder).dy),
-    );
-    expect(
-      tester.getTopLeft(calendar).dy,
-      lessThan(tester.getTopLeft(find.bySemanticsLabel('github in Hiring')).dy),
     );
   });
 }

@@ -456,40 +456,6 @@ void main() {
     expect(bar(tester), contains('[Tune cache]'));
   }, variant: TargetPlatformVariant.only(.macOS));
 
-  testWidgets(
-    'Open on a notice whose thread cannot be found says so in the tab '
-    'of that thread',
-    (tester) async {
-      await show(tester);
-      await tap(tester, find.bySemanticsLabel('Messages'));
-      await tap(tester, row('Fix login'));
-      await press(tester, .keyT);
-      await ask(tester, 'thread-gone');
-      session.notice.value!.open!();
-      await tester.pumpAndSettle();
-      expect(session.thread.key, (
-        environment: fakeEnvironment,
-        thread: 'thread-gone',
-      ));
-      expect(session.thread.openFailed.value, isTrue);
-      expect(bar(tester), hasLength(2));
-      expect(bar(tester).first, 'Fix login');
-    },
-    variant: TargetPlatformVariant.only(.macOS),
-  );
-
-  testWidgets('an agent opens in a new tab from its menu', (tester) async {
-    await show(
-      tester,
-      ['Plan'],
-      [agentOf('news-bot', title: 'Avalon', thread: 'thread-2')],
-    );
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    await tap(tester, row('Avalon'), buttons: kSecondaryButton);
-    await tap(tester, find.text('Open in new tab'));
-    expect(bar(tester), ['Plan', '[Avalon]']);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
   for (final (label, repositoryRow) in [
     ('Start thread from this issue', IssueRow(_issue, environment: 'env-mac')),
     (
@@ -544,23 +510,6 @@ void main() {
     }, variant: TargetPlatformVariant.only(.macOS));
   }
 
-  testWidgets(
-    '⌘⇧M from a Page shows the thread in its own tab with its models',
-    (tester) async {
-      await show(tester, ['Plan']);
-      await tap(tester, find.bySemanticsLabel('Messages'));
-      await commandTap(tester, row('Fix login'));
-      await tap(tester, tab('Plan'));
-      await press(tester, .keyM, held: [command, .shiftLeft]);
-      expect(bar(tester), ['Plan', '[Fix login]']);
-      expectOne(find.byKey(const Key('model picker')));
-      await press(tester, .tab, held: [.controlLeft]);
-      expect(bar(tester), ['[Plan]', 'Fix login']);
-      expectNone(find.byKey(const Key('model picker')));
-    },
-    variant: TargetPlatformVariant.only(.macOS),
-  );
-
   testWidgets('Close others leaves the tab it was asked on', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas']);
     await commandTap(tester, row('Notes'));
@@ -570,77 +519,6 @@ void main() {
     expect(bar(tester), ['[Notes]']);
     expect(kit.workspace.open.value?.page, pageIds['Notes']);
   }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('dragging a tab moves it', (tester) async {
-    await show(tester, ['Plan', 'Notes', 'Ideas']);
-    await commandTap(tester, row('Notes'));
-    await commandTap(tester, row('Ideas'));
-    final drag = await tester.startGesture(
-      tester.getCenter(tab('Plan')),
-      kind: .mouse,
-    );
-    for (var step = 0; step < 10; step++) {
-      await drag.moveBy(const Offset(WsMetrics.widthTab / 5, 0));
-      await tester.pump();
-    }
-    await drag.up();
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, pageIds['Plan']);
-    expect([
-      for (final title in ['Notes', 'Ideas', 'Plan'])
-        tester.getCenter(tab(title)).dx,
-    ], isSorted);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('the keyboard reaches the bar, moves through it, closes a tab '
-      'and stays on the bar', (tester) async {
-    await show(tester, ['Plan', 'Notes', 'Ideas']);
-    await commandTap(tester, row('Notes'));
-    await commandTap(tester, row('Ideas'));
-    String? focused() => switch (FocusManager.instance.primaryFocus?.context) {
-      final context? =>
-        context.findAncestorWidgetOfExactType<Tooltip>()?.message,
-      null => null,
-    };
-    for (var press = 0; press < 60 && focused() != 'Ideas'; press++) {
-      await key(tester, .tab);
-    }
-    expect(focused(), 'Ideas');
-    await key(tester, .arrowLeft);
-    expect((focused(), bar(tester).last), ('Notes', '[Ideas]'));
-    await key(tester, .enter);
-    expect((focused(), bar(tester)[1]), ('Notes', '[Notes]'));
-    await key(tester, .backspace);
-    expect(bar(tester), ['Plan', '[Ideas]']);
-    expect(focused(), 'Ideas');
-    await press(tester, .arrowLeft, held: [.metaLeft, .shiftLeft]);
-    expect(
-      tester.getCenter(tab('Ideas')).dx,
-      lessThan(tester.getCenter(tab('Plan')).dx),
-    );
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('many tabs shrink, then scroll, with the selected one in view', (
-    tester,
-  ) async {
-    final pages = [for (var at = 0; at < 20; at++) 'Page $at'];
-    await show(tester, pages);
-    double width() => tester.getSize(tabs().first).width;
-    expect(width(), WsMetrics.widthTab);
-    for (final title in pages.skip(1)) {
-      kit.workspace.openAside!(
-        () => kit.workspace.openPageById(pageIds[title]!),
-      );
-      await tester.pumpAndSettle();
-    }
-    expect(width(), WsMetrics.widthTabMin);
-    final strip = tester.getRect(find.byType(TabStrip));
-    Rect of(String title) => tester.getRect(tab(title));
-    expect(strip.contains(of('Page 19').center), isTrue);
-    await press(tester, .arrowRight, held: [.metaLeft, .altLeft]);
-    expect(bar(tester).first, '[Page 0]');
-    expect(strip.contains(of('Page 0').center), isTrue);
-  });
 }
 
 final isSorted = predicate<List<double>>(

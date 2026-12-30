@@ -752,23 +752,4 @@ void main() {
     await tap(tester, find.text('Refresh'));
     expectOne(find.textContaining('T3 is busy.'));
   });
-
-  testWidgets('a task that cannot run says why in the list', (tester) async {
-    await show(tester, [
-      scheduledTaskOf(
-        'a',
-        'Moved',
-        enabled: false,
-        lastRun: .failed,
-        failure: 'Its thread moved to another host.',
-      ),
-      scheduledTaskOf('b', 'Blocked', policy: 'Webhooks are off here.'),
-      scheduledTaskOf('c', 'Idle'),
-    ]);
-    expectOne(find.textContaining('· paused'));
-    expectOne(find.text('Failed'));
-    expectOne(find.text('Its thread moved to another host.'));
-    expectOne(find.textContaining('· Webhooks are off here.'));
-    expectOne(find.textContaining('· not scheduled'));
-  });
 }

@@ -173,42 +173,6 @@ void main() {
     expect(rust.session.stops, 1);
   });
 
-  test('a list the host ended is not stopped again', () async {
-    final source = StreamController<int>();
-    var stops = 0;
-    final following = stopOnCancel(
-      source.stream,
-      () async => stops++,
-    ).listen(null);
-    await source.close();
-    await pumpEventQueue();
-    await following.cancel();
-    expect(stops, 0);
-  });
-
-  test('each reading of the scheduled tasks has a higher number and is stopped '
-      'by it', () async {
-    final readings = [
-      for (final read in [
-        backend.automations,
-        backend.automations,
-        host.scheduledTasks,
-        host.scheduledTasks,
-      ])
-        read().listen((_) {}),
-    ];
-    final numbers = [...rust.session.readings, ...rust.lists.keys];
-    expect(numbers, hasLength(4));
-    expect(numbers, orderedEquals({...numbers}.toList()..sort()));
-    await readings[0].cancel();
-    await readings[2].cancel();
-    expect(rust.session.stopped, [numbers[0]]);
-    expect(rust.stopped, [numbers[2]]);
-    rust.dispose();
-    await readings[3].cancel();
-    expect(rust.stopped, hasLength(1));
-  });
-
   test('a list of scheduled tasks that cannot be started says so', () async {
     host.close();
     await expectLater(

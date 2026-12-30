@@ -96,24 +96,6 @@ BridgeWaiting asked(String row) => BridgeWaiting(
   confirmed: false,
 );
 
-BridgeAiMark markOf(
-  BridgeMarkState state, {
-  String? computer,
-  bool here = false,
-}) => BridgeAiMark(
-  id: 'mark',
-  field: 'category',
-  at: 0,
-  automation: 'a1',
-  state: state,
-  computer: computer,
-  here: here,
-  chances: const [
-    BridgeChance(option: 'food', checked: false, percent: 71),
-    BridgeChance(option: 'home', checked: false, percent: 29),
-  ],
-);
-
 Map<String, Object?> modelAt(
   BridgeModelStage stage, {
   int loaded = 0,

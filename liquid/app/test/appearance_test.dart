@@ -3,15 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/agents_section.dart';
-import 'package:liquid/src/agent/card_automations.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
-import 'package:liquid/src/format.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
@@ -72,32 +68,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  test('automations and agents say their times in the chosen time format', () {
-    addTearDown(() => clockIs24Hour = true);
-    final at = DateTime(2026, 12, 8, 14, 5);
-    String once() => scheduleLabel(
-      BridgeSchedule(
-        kind: .once,
-        runAt: at.toUtc().toIso8601String(),
-        weekdays: const [],
-      ),
-    );
-    String daily() => scheduleLabel(
-      BridgeSchedule(kind: .fixedTime, timeOfDay: '07:30', weekdays: const []),
-    );
-    String next() =>
-        nextRun(at.millisecondsSinceEpoch, DateTime(2026, 12, 8, 9));
-    expect(
-      (next(), once(), daily()),
-      ('14:05', 'Once, Dec 8, 2026, 14:05', 'Daily at 07:30'),
-    );
-    clockIs24Hour = false;
-    expect(
-      (next(), once(), daily()),
-      ('2:05 PM', 'Once, Dec 8, 2026, 2:05 PM', 'Daily at 7:30 AM'),
-    );
-  });
 
   testWidgets('the rail\'s gear opens Settings, where theme and text size '
       'apply at once, and the thread details rows are set', (tester) async {

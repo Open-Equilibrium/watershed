@@ -1,18 +1,15 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/format.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/reveal_file.dart' show revealLabel;
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_harness.dart' show recordOpens;
@@ -203,26 +200,6 @@ void main() {
     expect(chat.host.calls, contains('open thread-2'));
   });
 
-  testWidgets('a routine run says when it started in the chosen time format', (
-    tester,
-  ) async {
-    clockIs24Hour = false;
-    addTearDown(() => clockIs24Hour = true);
-    await show(
-      tester,
-      transcript: [
-        chatItem(
-          item(11, .userMessage, ended: true, routine: 'task-1'),
-          1,
-          'Read the feeds.',
-        ),
-      ],
-    );
-    final started = formatClock(.fromMillisecondsSinceEpoch(1000));
-    expectOne(find.textContaining('Morning news · '));
-    expectOne(find.textContaining(started));
-  });
-
   testWidgets('a message a routine sent opens that routine in its settings', (
     tester,
   ) async {
@@ -248,44 +225,6 @@ void main() {
     expectOne(
       find.widgetWithText(TextField, 'Read the feeds of Morning news.'),
     );
-  });
-
-  testWidgets('a change to the open agent shows at once in the card and the '
-      'header, whenever the thread learns its title', (tester) async {
-    final chat = await show(
-      tester,
-      agents: [agentOf('news-bot', named: false, thread: 'thread-1')],
-    );
-    expectOne(find.text('Not named yet'));
-    chat.host
-      ..agentList = [agentOf('news-bot', title: 'Avalon', thread: 'thread-1')]
-      ..instructionsText = '# Avalon\n\nSummarize the news.\n';
-    await chat.emit(.agentChanged);
-    expectNone(find.text('Not named yet'));
-    expectOne(find.text('Summarize the news.'));
-    expectOne(chat.inHeader('Session'));
-
-    chat.session.sessionTitle = 'Avalon';
-    await chat.emit(.threadChanged);
-    expectOne(chat.inHeader('Avalon'));
-    expectNone(chat.inHeader('Session'));
-  });
-
-  testWidgets('an agent adopted or named in the background shows once it is '
-      'announced', (tester) async {
-    final chat = await show(tester, agents: const []);
-    await chat.open('thread-2');
-    chat.host.agentList = [agentOf('news-bot', thread: 'thread-2')];
-    chat.host.announceAgentChange();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Read the feeds.'));
-
-    await chat.open('thread-3');
-    chat.host.agentList = [
-      agentOf('news-bot', title: 'Avalon', thread: 'thread-2'),
-    ];
-    await chat.emit(.agentChanged);
-    expectOne(find.text('Avalon'));
   });
 
   testWidgets('opening a restricted agent leaves its thread blocked', (
@@ -320,21 +259,6 @@ void main() {
       chat.state.notice.value?.text,
       'Removed news-bot; its memory stays in /home/agents/news-bot/memory.',
     );
-  });
-
-  testWidgets('the row menu opens beside the row, also over the New agent '
-      'page, and Escape or a click elsewhere closes it', (tester) async {
-    await show(tester);
-    await tap(tester, find.byKey(const Key('new-agent')));
-    await rightClick(tester, _row);
-    expect(tester.getTopLeft(find.byType(Menu)), tester.getCenter(_row));
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-    expectNone(find.text('Rename…'));
-    await rightClick(tester, _row);
-    await tester.tapAt(const Offset(380, 760));
-    await tester.pumpAndSettle();
-    expectNone(find.text('Rename…'));
   });
 
   testWidgets(

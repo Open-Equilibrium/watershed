@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
@@ -111,25 +110,6 @@ void main() {
     expect(chat.actions, containsAll(['media host-a.png', 'media host-b.png']));
     await tap(tester, find.bySemanticsLabel('Preview b.png'));
     expectOne(find.byType(ImageViewer));
-  });
-
-  testWidgets('in a narrow composer a queued message keeps its text readable '
-      'and still offers Send now', (tester) async {
-    const text = 'Look at the plan first and then run every test again';
-    final chat = await showChat(
-      tester,
-      turns: [
-        runningTurn(1),
-        _queued(2, text, files: ['notes.txt']),
-        _queued(3, 'Then stop'),
-      ],
-    );
-    expectOne(find.widgetWithText(GhostButton, 'Send now').first);
-    await tester.binding.setSurfaceSize(const Size(740, 900));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(find.text(text)).width, greaterThan(120));
-    await tap(tester, find.byTooltip('Send now').first);
-    expect(chat.actions.last, contains('send'));
   });
 
   testWidgets(

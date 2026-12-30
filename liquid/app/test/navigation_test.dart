@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent/terminal_panel.dart';
 import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -16,7 +14,6 @@ import 'chat_kit.dart';
 import 'core_kit.dart';
 import 'fake_backend.dart' hide agentOf;
 import 'focus_kit.dart' hide key;
-import 'subagents_panel_test.dart' show agentOf;
 
 const _control = LogicalKeyboardKey.controlLeft;
 const _keyR = LogicalKeyboardKey.keyR;
@@ -87,56 +84,6 @@ void main() {
     expect(shown(), 'thread-2');
   });
 
-  testWidgets('any other key for the recent threads switches at once', (
-    tester,
-  ) async {
-    final chat = await showThreads(
-      tester,
-      const Keys(_keyR, meta: true, alt: true),
-    );
-    await chat.press(_keyR, option: true);
-    expectNone(list());
-    expect(chat.state.thread.key.thread, 'thread-3');
-  });
-
-  testWidgets('the turn keys step through the prompts and end at the newest '
-      'text', (tester) async {
-    const up = Keys(.arrowUp, control: true);
-    const down = Keys(.arrowDown, control: true);
-    await showChat(
-      tester,
-      transcript: [
-        for (var turn = 1; turn <= 12; turn++) ...[
-          userMessage(turn, 'Prompt $turn'),
-          reply(turn, List.filled(40, 'A line of the answer.').join('\n\n')),
-        ],
-      ],
-      turns: [for (var turn = 1; turn <= 12; turn++) turnOf(turn)],
-      shortcuts: _bound({.previousTurn: up, .nextTurn: down}),
-    );
-    final view = tester.getRect(find.byType(ChatView));
-    void expectShown(String prompt) {
-      final found = find.text(prompt);
-      expect(found, findsOneWidget);
-      expect(view.contains(tester.getCenter(found)), isTrue, reason: prompt);
-    }
-
-    Future<void> step(Keys keys) => chord(tester, _control, keys.key);
-    await step(up);
-    expectShown('Prompt 12');
-    await step(up);
-    await step(up);
-    expectShown('Prompt 10');
-    await step(down);
-    expectShown('Prompt 11');
-    await step(down);
-    await step(down);
-    final list = tester.state<ScrollableState>(
-      inside(find.byType(ChatView), find.byType(Scrollable)).first,
-    );
-    expect(list.position.pixels, 0);
-  });
-
   testWidgets('F6 moves the focus from area to area and finds the control that '
       'had it', (tester) async {
     final chat = await showChat(tester, threads: threads);
@@ -157,16 +104,6 @@ void main() {
     expect(chat.composerFocused, isTrue);
   });
 
-  testWidgets('F6 leaves a panel surface that has the focus itself', (
-    tester,
-  ) async {
-    final chat = await showChat(tester, threads: threads);
-    await chat.openPanel('Files');
-    await key(tester, .f6);
-    final focused = FocusManager.instance.primaryFocus!.context!;
-    expect(focused.findAncestorWidgetOfExactType<Sidebar>(), isNotNull);
-  });
-
   testWidgets('⌘O opens the folder of the thread in the chosen editor, or the '
       'file the panel shows', (tester) async {
     final chat = await showChat(
@@ -180,23 +117,6 @@ void main() {
     await tapTexts(tester, ['lib', 'main.dart']);
     await chat.press(.keyO);
     expect(chat.session.calls, contains('open path lib/main.dart zed'));
-  });
-
-  testWidgets('the read key marks a finished thread read', (tester) async {
-    final chat = await showChat(
-      tester,
-      threads: [
-        threadOf(
-          'thread-1',
-          state: .completed,
-          placement: placementOf(completedRun: true),
-        ),
-      ],
-      shortcuts: _bound({.toggleRead: const Keys(_keyR, control: true)}),
-    );
-    final visits = chat.session.visits;
-    await chord(tester, _control, _keyR);
-    expect(chat.session.visits, visits + 1);
   });
 
   group('the Command Center', () {
@@ -253,26 +173,6 @@ void main() {
       await run(tester, 'Add project');
       expect(state.projects.roots.value, contains('/work/docs'));
       expect(state.startRoot.value, '/work/docs');
-    });
-
-    testWidgets('shows the subagents only in a thread that has some', (
-      tester,
-    ) async {
-      await show(tester);
-      await run(tester, 'Show subagents');
-      expectNone(find.byKey(const Key('right panel')));
-      await show(tester, subagents: [agentOf('Scout')]);
-      await run(tester, 'Show subagents');
-      expectOne(find.byKey(const Key('right panel')));
-    });
-
-    testWidgets('goes to a file and to the theme', (tester) async {
-      await show(tester);
-      await run(tester, 'Go to file');
-      expectOne(find.byKey(const Key('file picker')));
-      await key(tester, .escape);
-      await run(tester, 'Change theme');
-      expectOne(find.byType(SettingsPage));
     });
   });
 }

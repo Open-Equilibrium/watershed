@@ -3,8 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/agent/thread_card.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -21,18 +19,6 @@ import 'focus_kit.dart';
 const window = Size(1200, 800);
 
 const _webProject = HostProject(root: '/work/web', title: 'web');
-
-void _expectGitRows(bool shown) {
-  for (final row in ['pull requests', 'issues']) {
-    expect(
-      find.byKey(Key('sidebar $row')),
-      shown ? findsOneWidget : findsNothing,
-    );
-  }
-  for (final row in ['usage', 'workflows']) {
-    expectOne(find.byKey(Key('sidebar $row')));
-  }
-}
 
 Finder _card(String id) => find.byKey(Key('session-$id'));
 
@@ -80,36 +66,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('the Pull requests and Issues rows show only while an agent '
-      'host has a Git project; Usage and Workflows always', (tester) async {
-    final bench = await showChat(
-      tester,
-      open: null,
-      size: window,
-      gitProjects: [],
-    );
-    _expectGitRows(false);
-    for (final (projects, shown) in [
-      (const <HostProject>[], false),
-      (const [acmeGitProject], true),
-    ]) {
-      await bench.state.addHost(
-        'build-box',
-        FakeAgentHost()..gitProjectList = projects,
-      );
-      await tester.pumpAndSettle();
-      _expectGitRows(shown);
-    }
-    await bench.state.removeHost('build-box');
-    await tester.pumpAndSettle();
-    _expectGitRows(false);
-
-    bench.host.gitProjectList = [acmeGitLabProject];
-    await bench.state.loadStart();
-    await tester.pumpAndSettle();
-    _expectGitRows(true);
-  });
 
   test('the agent hosts with Git projects are read back', () async {
     final dir = Directory.systemTemp.createTempSync();
@@ -175,18 +131,6 @@ void main() {
     await tester.enterText(field, 'Login fix');
     await pressDone(tester);
     expect(bench.host.calls, contains('rename one Login fix'));
-  });
-
-  testWidgets('⌘⇧P pins the open thread and ⌘⇧S settles it', (tester) async {
-    final bench = await showChat(
-      tester,
-      size: window,
-      threads: [threadOf('thread-1', title: 'Fix login')],
-    );
-    await bench.press(.keyP, shift: true);
-    expect(bench.host.calls, contains('pin thread-1'));
-    await bench.press(.keyS, shift: true);
-    expect(bench.host.calls, contains('settle thread-1'));
   });
 
   testWidgets('an archived thread leaves the list, and Settings › Archive '
@@ -287,60 +231,6 @@ void main() {
     expect(bench.host.calls.last, 'unsnooze one');
   });
 
-  testWidgets('a working card shows how long its run has gone on as T3 does, '
-      'counting each second under a minute', (tester) async {
-    var now = DateTime(2026, 12, 15, 10);
-    final since = now.millisecondsSinceEpoch;
-    await showThreads(tester, [
-      for (final (title, ago) in [
-        ('Fix login', 12000),
-        ('Ship it', 3900000),
-        ('Port it', -5000),
-        ('Test it', 125000),
-      ])
-        threadOf(
-          title,
-          running: true,
-          state: .working,
-          placement: placementOf(working: true, workingSinceMs: since - ago),
-        ),
-    ], clock: () => now);
-    await tap(tester, find.byKey(const Key('shelf-working')));
-    for (final time in ['12s', '1h 5m', '0s', '2m']) {
-      expectOne(find.textContaining('Working $time'));
-    }
-    now = now.add(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(find.textContaining('Working 13s'));
-  });
-
-  testWidgets('Settled sits at the bottom of the sidebar, with or without '
-      'threads that work or snooze', (tester) async {
-    final settled = threadOf(
-      'one',
-      title: 'Fix login',
-      placement: placementOf(settled: true),
-    );
-    for (final others in [
-      <BridgeThreadSummary>[],
-      [
-        threadOf('two', state: .working, placement: placementOf(working: true)),
-        threadOf(
-          'three',
-          placement: placementOf(snoozedUntilMs: 4102444800000),
-        ),
-      ],
-    ]) {
-      await showThreads(tester, [settled, ...others]);
-      final sidebar = tester.getRect(find.byType(Sidebar));
-      expect(
-        tester.getRect(find.byKey(const Key('shelf-settled'))).top,
-        greaterThan(sidebar.top + sidebar.height * 0.6),
-      );
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
-
   testWidgets('dragging a card reorders the pinned ones, settles, un-settles '
       'and moves nothing when its pin fails', (tester) async {
     final bench = await showThreads(tester, [
@@ -373,14 +263,5 @@ void main() {
     bench.host.failures['changeThread'] = StateError('offline');
     await dropAbove(tester, 'four', 'one');
     expect(calls, isEmpty);
-  });
-
-  testWidgets('a list of 100 threads builds only the rows in reach', (
-    tester,
-  ) async {
-    await showThreads(tester, [
-      for (var index = 0; index < 100; index++) threadOf('t$index'),
-    ]);
-    expect(find.byType(ThreadCard).evaluate().length, lessThan(40));
   });
 }

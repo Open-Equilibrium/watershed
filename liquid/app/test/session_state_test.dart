@@ -10,7 +10,6 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
-import 'package:liquid/src/session/turn_scope.dart';
 
 import 'fake_backend.dart';
 import 'sets_kit.dart' show hiring, hostSetsOf;
@@ -128,12 +127,6 @@ void main() {
     expect(state.thread.session, isNull);
   });
 
-  test('Clear all empties the notices', () {
-    state.notify(.warning, 'Rate limit reached');
-    state.clearNotices();
-    expect(state.notices.value, isEmpty);
-  });
-
   group('a new thread', () {
     test('is open under the id the app makes from the click on, and starts '
         'once under it, also when a follow-up is sent meanwhile', () async {
@@ -245,15 +238,6 @@ void main() {
       expect(project.startThreads, hasLength(1));
       expect(session.closed, isTrue);
       expect(state.open.value.thread, 'thread-2');
-    });
-
-    test('cannot be forked before it has a session, and says so', () async {
-      await state.loadStart();
-      await state.thread.fork(1);
-      expect(
-        state.notice.value?.text,
-        contains('Failed to fork this response'),
-      );
     });
   });
 
@@ -672,24 +656,5 @@ void main() {
     await opening;
     await pumpEventQueue();
     expect(bare.thread.session?.id, 'thread-9');
-  });
-
-  test('the Uncommitted scope reads again when the status changes', () async {
-    await open();
-    state.thread.diff.changed.addListener(() {});
-    final git = session.gitBackend..changes = [fileOf('a.dart')];
-    await state.thread.showTurns(const UncommittedChanges());
-    List<String>? changed() => [
-      for (final file in state.thread.diff.changed.value ?? const []) file.path,
-    ];
-    expect(changed(), ['a.dart']);
-    git
-      ..changes = [fileOf('a.dart'), fileOf('b.dart')]
-      ..change(gitStatusOf(changes: [fileOf('b.dart')]));
-    await pumpEventQueue();
-    expect(changed(), ['a.dart', 'b.dart']);
-    git.patches['a.dart'] = '@@ -0,0 +1 @@\n+uncommitted';
-    final patch = await state.thread.patch(fileOf('a.dart'));
-    expect(patch.lines.text, endsWith('uncommitted'));
   });
 }

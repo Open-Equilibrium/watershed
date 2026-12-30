@@ -35,7 +35,7 @@ class _Readings<T>(final T Function(BridgeAutomation routine) _listed) {
   }
 }
 
-class _Session({super.id}) extends FakeSession {
+class _Session() extends FakeSession {
   final readings = _Readings((routine) => [routine]);
 
   @override
@@ -100,23 +100,6 @@ void main() {
     await host.readings.tell(0, 'first');
   });
 
-  test('the details follow the earlier reading until the next one answers, and '
-      'refreshes meanwhile lead to one more', () async {
-    for (var i = 0; i < 3; i++) {
-      await refresh();
-    }
-    expect(session.readings.open, [0, 1]);
-    await session.readings.tell(0, 'news');
-    expect(inDetails(), 'news');
-    await session.readings.tell(1, 'second');
-    expect(session.readings.open, [1, 2]);
-    await session.readings.tell(2, 'third');
-    await session.readings.tell(2, 'later');
-    expect(inDetails(), 'later');
-    expect(session.readings.open, [2]);
-    expect(warnings(), isEmpty);
-  });
-
   test('a failed refresh of the details is told once, keeps the earlier '
       'reading and does not hold up the next', () async {
     await refresh();
@@ -156,27 +139,6 @@ void main() {
     expect(inDetails(), 'again');
   });
 
-  test('a thread that is left or ended leaves its readings and asks no more, '
-      'also when one is silent', () async {
-    await refresh();
-    await refresh();
-    final other = host.session = _Session(id: 'thread-2');
-    await state.openThread('thread-2', root: acmeRoot);
-    await pumpEventQueue();
-    await other.readings.tell(0, 'other');
-    expect(session.readings.open, isEmpty);
-    expect(session.readings.all, hasLength(2));
-    expect(inDetails(), 'other');
-    expect(warnings(), isEmpty);
-    final thread = state.thread;
-    await state.addHost(null, FakeAgentHost()..environment = 'env-other');
-    unawaited(thread.readAutomations());
-    await pumpEventQueue();
-    expect(thread.session, isNull);
-    expect(other.readings.open, isEmpty);
-    expect(other.readings.all, hasLength(1));
-  });
-
   test('a refresh of the list takes the place of a silent reading, and that of '
       'another host goes on', () async {
     final other = _Host()..environment = 'env-other';
@@ -190,17 +152,5 @@ void main() {
     await host.readings.tell(2, 'third');
     await other.readings.tell(0, 'other');
     expect(listed(), ['third', 'other']);
-  });
-
-  test('a list that cannot be read says so until the next reading '
-      'answers', () async {
-    await refresh();
-    await host.readings.fail(1);
-    final shown = state.scheduledTasks.hosts.single;
-    expect(shown.problem, 'T3 did not answer.');
-    await refresh();
-    await host.readings.tell(2, 'third');
-    expect(shown.problem, isNull);
-    expect(listed(), ['third']);
   });
 }

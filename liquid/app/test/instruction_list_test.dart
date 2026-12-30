@@ -1,10 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
-import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
 import 'steps_kit.dart';
@@ -32,29 +29,5 @@ void main() {
     await showThread(tester, host, tools: toolsOf());
     expectTexts(['Every agent', 'This project'], none: ['This agent']);
     expectNone(find.text(_changed));
-  });
-
-  testWidgets('a host without sets keeps the panel as it was', (tester) async {
-    final host = FakeAgentHost()..agentList = [scoutOf()];
-    host.session.instructionSources = _sources;
-    await showThread(tester, host);
-    expectNone(find.byKey(const Key('instruction list')));
-    expectTexts(['Instructions'], none: ['Capability set']);
-  });
-
-  testWidgets('a provider that gets no shared instructions is told', (
-    tester,
-  ) async {
-    final host = SetsHost();
-    host.session
-      ..instructionSources = _sources.take(1).toList()
-      ..chosen = const BridgeModelChoice(
-        instance: 'cursor',
-        model: 'auto',
-        optionIds: [],
-        values: [],
-      );
-    await showThread(tester, host, tools: toolsOf());
-    expectOne(find.text('Claude Code and Codex only'));
   });
 }

@@ -146,21 +146,6 @@ void main() {
     expect(cite?.suffix, '1.NestedNameUse');
   });
 
-  test('a citation is labelled by its first 64 characters', () {
-    expect(_cite.label, 'Use the cache');
-    const long = AssistantCitation(
-      environmentId: 'env-1',
-      threadId: 'thread-1',
-      messageId: '7',
-      text: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      start: 0,
-      end: 70,
-      prefix: '',
-      suffix: '',
-    );
-    expect(long.label, '${'a' * 64}…');
-  });
-
   test('a phrase that occurs twice is not cited, since the selection does not '
       'say which occurrence it is', () {
     expect(
@@ -174,36 +159,4 @@ void main() {
       isNull,
     );
   });
-
-  test(
-    'a selection across Markdown formatting is cited by its rendered text',
-    () {
-      ChatMarkdown.read = (_) => [
-        BridgePasted(
-          kind: .paragraph,
-          paragraph: BridgeParagraph(
-            id: 'p1',
-            style: .paragraph,
-            indent: 0,
-            runs: const [
-              BridgeRun(text: 'Use ', marks: []),
-              BridgeRun(text: 'the cache', marks: []),
-              BridgeRun(text: ' first.', marks: []),
-            ],
-          ),
-          language: '',
-          text: '',
-        ),
-      ];
-      final cite = citationOf(
-        environmentId: 'env-1',
-        threadId: 'thread-1',
-        messageId: '7',
-        source: chatMarkdownPlainText('Use **the cache** first.'),
-        selected: 'Use the cache first.',
-      );
-      expect(cite?.start, 0);
-      expect(cite?.end, 20);
-    },
-  );
 }

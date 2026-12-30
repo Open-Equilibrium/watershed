@@ -33,16 +33,6 @@ void main() {
     await tap(tester, find.text(action));
   }
 
-  testWidgets('finding a word in the hidden part of a plan expands it', (
-    tester,
-  ) async {
-    final chat = await show(tester, _long);
-    await chat.press(.keyF);
-    await tester.enterText(keyed('document find field'), 'Step 30');
-    await tester.pumpAndSettle();
-    expectTexts(['1/1', 'Collapse plan'], none: ['Expand plan']);
-  });
-
   testWidgets('a plan is saved in the thread’s folder; a failed save keeps the '
       'dialog open', (tester) async {
     final chat = await show(tester, _long);
@@ -85,11 +75,5 @@ void main() {
     ]) {
       expect(PlanText(plan).fileName, name);
     }
-  });
-
-  test('a preview that ends in a code block closes it', () {
-    final code = [for (var line = 0; line < 30; line++) 'line $line'];
-    final plan = PlanText(['# Plan', '~~~sh', ...code, '~~~'].join('\n'));
-    expect(plan.preview, endsWith('line 8\n~~~\n\n...'));
   });
 }

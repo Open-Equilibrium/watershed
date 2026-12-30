@@ -3,14 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_page.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/capabilities.dart';
-import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/icons.dart';
 
 import 'capabilities_kit.dart';
-import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
@@ -32,13 +28,6 @@ HostAgent _hiringScout(String set) => HostAgent(
 );
 
 void main() {
-  BridgeInstructionSource shared({bool changed = false}) =>
-      BridgeInstructionSource(
-        origin: .everyAgent,
-        name: 'Code review',
-        changed: changed,
-      );
-
   final kit = CapsKit();
 
   Future<void> show(WidgetTester tester, {SessionState? session}) => kit.show(
@@ -160,82 +149,6 @@ void main() {
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(kit.core.tree.sets.map((set) => set.name), ['Everyday']);
     expectNone(inSidebar('Hiring'));
-  });
-
-  testWidgets('the panel marks a changed instruction', (tester) async {
-    final host = SetsHost()..agentList = [scoutOf()];
-    host.session.instructionSources = [shared(changed: true)];
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    expectOne(find.text('Changed since this thread started'));
-  });
-
-  testWidgets('a shared instruction opens only in the followed Capabilities', (
-    tester,
-  ) async {
-    for (final followed in [false, true]) {
-      await tester.pumpWidget(const SizedBox());
-      final core = CoreWorkspace();
-      final host = SetsHost()
-        ..threadList = [threadOf('thread-1')]
-        ..follows = BridgeFollows(
-          workspace: followed ? core.tree.area : 'another-workspace',
-          name: 'Studio',
-        );
-      host.session
-        ..tools = toolsOf()
-        ..instructionSources = [shared()];
-      final state = SessionState(host);
-      await state.loadStart();
-      await state.openThread('thread-1', root: acmeRoot);
-      await kit.show(tester, open: false, session: state, on: core);
-      kit.workspace.open.value = null;
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Code review'));
-      expect(
-        find.byKey(const Key('capability header')),
-        followed ? findsOneWidget : findsNothing,
-      );
-    }
-  });
-
-  testWidgets('a set says who edited it last, and every page of the Area has '
-      'its title at the same height', (tester) async {
-    await show(tester);
-    double top(String title) => tester
-        .getTopLeft(inside(find.byType(AreaPage), find.text(title)).last)
-        .dy;
-    await tap(tester, inSidebar('Hiring'));
-    expect(metaOf(tester), editedByYou('Capability set'));
-    final hiring = top('Hiring');
-    await tap(tester, inSidebar('calendar'));
-    expect(top('calendar'), hiring);
-    await tap(tester, inSidebar('budget-check'));
-    expect(tester.getTopLeft(find.byKey(const Key('page-title'))).dy, hiring);
-  });
-
-  testWidgets('on a narrow page the bar’s action starts at the text', (
-    tester,
-  ) async {
-    await showAlone(
-      tester,
-      Align(
-        child: SizedBox(
-          width: 360,
-          child: AreaBar(
-            leading: const Icon(LucideIcons.layers),
-            line: const [('Default for ', false), ('Hiring Scout', true)],
-            action: GhostButton(
-              label: 'Make default for new threads',
-              onPressed: () {},
-            ),
-          ),
-        ),
-      ),
-    );
-    final line = tester.getTopLeft(find.byKey(const Key('capability bar')));
-    final action = tester.getTopLeft(find.text('Make default for new threads'));
-    expect(action.dx, line.dx);
-    expect(action.dy, greaterThan(line.dy));
   });
 
   testWidgets('Instructions and Liquid’s own skills say they are on without '

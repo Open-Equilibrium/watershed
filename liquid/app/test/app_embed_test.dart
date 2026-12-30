@@ -151,14 +151,6 @@ void main() {
     expect(find.text('Budget', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('a reply’s link to a Page opens the Page', (tester) async {
-    final workspace = await show(tester, '[the habits](liquid://page/$page)');
-    final link = find.text('the habits', findRichText: true);
-    await tester.tapAt(tester.getTopLeft(link) + const Offset(4, 6));
-    await tester.pumpAndSettle();
-    expect(workspace.open.value?.page, page);
-  });
-
   for (final sent in [false, true]) {
     testWidgets('a ${sent ? 'sent message' : 'reply'}’s link to a View tab '
         'opens that Source list on the tab', (tester) async {

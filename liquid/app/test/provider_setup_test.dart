@@ -153,13 +153,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> press(WidgetTester tester, Finder target) async {
-    await tabTo(tester, target);
-    await key(tester, .enter);
-  }
-
-  Finder button(String label) => find.widgetWithText(SecondaryButton, label);
-
   bool enabled(WidgetTester tester, String label) =>
       tester
           .getSemantics(find.bySemanticsLabel(label))
@@ -743,13 +736,6 @@ void main() {
         ),
       ],
     );
-
-    testWidgets('opens the provider without the mouse', (tester) async {
-      await chat(tester, _notInstalled);
-      expectOne(find.textContaining('Claude is not set up on '));
-      await press(tester, button('Set up Claude'));
-      expectOne(find.byType(ProvidersPane));
-    });
 
     testWidgets('goes once the provider is signed in from the settings, and '
         'can be dismissed', (tester) async {

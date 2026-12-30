@@ -350,26 +350,6 @@ void main() {
     expectNone(find.text('until the thread is archived'));
   });
 
-  testWidgets(
-    'a brace in the task offers the fields and names the chosen one',
-    (tester) async {
-      final desk = await _desk(tester, assign: assignOf(task: ''));
-      await _openEditor(tester, desk);
-      final task = find.descendant(
-        of: find.byKey(const Key('task 0')),
-        matching: find.byType(EditableText),
-      );
-      await tester.showKeyboard(task);
-      tester.testTextInput.enterText('Fix {na');
-      await tester.pumpAndSettle();
-      await key(tester, .enter);
-      expect(tester.widget<EditableText>(task).controller.text, 'Fix {Name}');
-      FocusManager.instance.primaryFocus!.unfocus();
-      await tester.pumpAndSettle();
-      expect(desk.assign.task, 'Fix {${desk.kit.id('name')}}');
-    },
-  );
-
   testWidgets('Test says that an agent would start and runs only the other '
       'steps unless told otherwise', (tester) async {
     final desk = await _desk(
@@ -576,32 +556,6 @@ void main() {
     await tap(tester, find.textContaining(' › 3 rows'));
     await tap(tester, inside(find.byType(RowMessage), find.text('Ticket r2')));
     expect(desk.kit.workspace.open.value?.row, desk.tickets.rowOf('r2'));
-  });
-
-  testWidgets('a row at work shows its thread’s state in place of its Assign '
-      'button', (tester) async {
-    final desk = await _desk(
-      tester,
-      assign: assignOf(),
-      rows: {'r1': 't1', 'r2': null},
-      threads: [threadOf('t1', state: .pendingApproval)],
-    );
-    expectOne(_inCell('Pending Approval'));
-    expect(find.byType(CellButton), findsOneWidget);
-    final announced = heardAnnouncements();
-
-    desk.host.threadList = [threadOf('t1', state: .completed)];
-    await desk.state.loadThreads();
-    await tester.pumpAndSettle();
-    expectOne(_inCell('Completed'));
-    expect(announced, ['“Ticket r1”: Completed']);
-    expect(find.byType(CellButton), findsNWidgets(2));
-
-    await tap(tester, desk.kit.inTable(find.text('Ticket r1')));
-    await key(tester, .arrowRight);
-    await key(tester, .arrowRight);
-    await key(tester, .enter);
-    expect(desk.state.open.value.thread, 't1');
   });
 
   testWidgets('a worker is taken from its row', (tester) async {

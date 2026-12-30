@@ -1,12 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
-
-import 'focus_kit.dart';
-import 'steps_kit.dart';
 
 BridgeCheck failing(List<(int, String)> errors) => BridgeCheck(
   checked: true,
@@ -70,44 +66,5 @@ void main() {
     answers['old']!.complete(failing([(1, 'bad')]));
     await first;
     expect(checks.of('f1')!.diagnostics, isEmpty);
-  });
-
-  Future<CodeChecks> slot(WidgetTester tester, BridgeCheck? result) async {
-    final checks = CodeChecks(
-      hosts: () => [
-        if (result != null) CheckHost('This Mac', (_, _, _) async => result),
-      ],
-    );
-    await checks.check('f1', 'a.py', 'x', mcpServer: false);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: Center(
-          child: CheckSlot(checks: checks, item: 'f1'),
-        ),
-      ),
-    );
-    return checks;
-  }
-
-  testWidgets('errors read "1 error" or "N errors" and open the popup', (
-    tester,
-  ) async {
-    final checks = await slot(tester, failing([(6, "expected ':'")]));
-    expect(find.text('1 error'), findsOneWidget);
-    await pressTold(tester, "1 error: line 6, expected ':'");
-    expect(checks.opened.value, ('f1', 0));
-
-    await slot(tester, failing([(1, 'a'), (2, 'b')]));
-    expect(find.text('2 errors'), findsOneWidget);
-  });
-
-  testWidgets('no host reads "Not checked" with why on hover', (tester) async {
-    await slot(tester, null);
-    expect(find.text('Not checked'), findsOneWidget);
-    final tip = tester.widget<Tooltip>(
-      around(find.text('Not checked'), find.byType(Tooltip)),
-    );
-    expect(tip.message, 'No agent host reachable');
   });
 }

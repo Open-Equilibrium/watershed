@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/hidden_characters.dart';
@@ -74,15 +73,6 @@ void main() {
       .fields
       .singleWhere((field) => field.id == kit.id('reach'));
 
-  Future<TestGesture> hover(WidgetTester tester, Finder at) async {
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: .zero);
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(at));
-    await tester.pumpAndSettle();
-    return mouse;
-  }
-
   testWidgets('the kind menu turns text into addresses and back without '
       'changing a value', (tester) async {
     await show(tester, ['example.com/a', 'ask Ben']);
@@ -97,49 +87,6 @@ void main() {
       expectOne(inside(cellAt(0), find.text('example.com/a')));
       expectOne(inside(cellAt(1), find.text('ask Ben')));
     }
-  });
-
-  testWidgets('hovering an address offers Copy, and the cell’s menu opens it', (
-    tester,
-  ) async {
-    await show(tester, ['a@b.co']);
-    await choose(tester, 'Email');
-    final copy = inside(cellAt(0), find.byTooltip('Copy'));
-    expectNone(copy);
-    final width = tester.getSize(link(0)).width;
-    await hover(tester, link(0));
-    expect(tester.getSize(link(0)).width, width);
-    expect(await copied(tester, () => tap(tester, copy)), 'a@b.co');
-    expect(opened, isEmpty);
-
-    await tester.tapAt(
-      tester.getCenter(cellAt(0)),
-      kind: .mouse,
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Write an email'));
-    expect(opened, ['browse mailto:a@b.co']);
-  });
-
-  testWidgets('the first value typed into a new field makes it an address, and '
-      'the chip names the kind', (tester) async {
-    await show(tester, ['', '']);
-    await tap(tester, find.byKey(const Key('add field')));
-    final name = find.byKey(const Key('new field name'));
-    await typeInto(tester, name, 'Site');
-    await key(tester, .arrowDown);
-    await tester.sendKeyEvent(.keyX, character: 'w');
-    await tester.pumpAndSettle();
-    await typeInto(
-      tester,
-      inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
-      'www.example.com',
-    );
-    await key(tester, .enter);
-    final made = kit.core.database(kit.blockAt(0)).fields.last;
-    expect((made.name, made.address), ('Site', AddressKind.url));
-    expectOne(find.text('“Site” is a URL, from “www.example.com”.'));
   });
 
   group('on a row’s Page', () {

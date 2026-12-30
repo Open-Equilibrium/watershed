@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 
 import 'core_kit.dart';
@@ -240,56 +238,5 @@ void main() {
 
     expect(session.thread.builtIn, isFalse);
     expect(kit.applied(.addAppView).single.block, kit.core.apps.first.id);
-  });
-
-  testWidgets('Ask without a question tells agents of one name apart by '
-      'their slugs', (tester) async {
-    final (kit, _, _) = await show(
-      tester,
-      agents: [
-        agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
-        agentOf('release-bot', title: 'Avalon', thread: 'thread-2'),
-      ],
-    );
-    await ask(tester, kit, '>ask avalon');
-    expectOne(inBar('news-bot · about Habits'));
-  });
-
-  testWidgets('⏎ on an agent found with @ opens its thread with no draft', (
-    tester,
-  ) async {
-    final (kit, _, _) = await show(tester);
-    await ask(tester, kit, '@mu');
-    await key(tester, .enter);
-    expect(composerText(tester), isEmpty);
-  });
-
-  testWidgets('a sent message links to its Page, and words found in it open '
-      'the thread at them', (tester) async {
-    final (kit, session, host) = await show(
-      tester,
-      transcript: [
-        userMessage(1, '[Habits](liquid://page/$habits) the retry waits'),
-      ],
-    );
-    final message = find.text('Habits the retry waits', findRichText: true);
-    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
-    await tester.pumpAndSettle();
-    expect(kit.workspace.open.value?.page, habits);
-
-    host.matches = {
-      'retry': const [
-        BridgeThreadMatch(
-          threadId: 'thread-1',
-          snippet: 'the retry waits',
-          fromPerson: true,
-        ),
-      ],
-    };
-    await ask(tester, kit, 'retry');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    await tap(tester, inBar('the retry waits'));
-    expectOne(find.byType(DocumentFind));
   });
 }

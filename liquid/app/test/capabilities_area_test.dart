@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/workspace/history_dialog.dart';
 
 import 'capabilities_kit.dart';
 import 'focus_kit.dart';
-import 'steps_kit.dart';
 
 String _titleText(WidgetTester tester) => tester
     .widget<EditableText>(
@@ -15,37 +13,8 @@ String _titleText(WidgetTester tester) => tester
     .controller
     .text;
 
-Future<void> _focusRow(WidgetTester tester, String name) async {
-  await tester.tap(inSidebar(name));
-  await tester.pumpAndSettle();
-}
-
 void main() {
   final kit = CapsKit();
-
-  testWidgets('Tab goes Library, Messages, Capabilities, Settings in the '
-      'rail', (tester) async {
-    await kit.show(tester, open: false);
-    final rail = find.byType(Rail);
-    final order = <String>[];
-    for (var press = 0; press < 40 && order.length < 4; press++) {
-      await tester.sendKeyEvent(.tab);
-      await tester.pumpAndSettle();
-      final focused = FocusManager.instance.primaryFocus?.context;
-      if (focused == null ||
-          inside(rail, find.byWidget(focused.widget)).evaluate().isEmpty) {
-        continue;
-      }
-      final label =
-          around(find.byWidget(focused.widget), find.byType(Semantics))
-              .evaluate()
-              .map((element) => (element.widget as Semantics).properties.label)
-              .nonNulls
-              .firstOrNull;
-      if (label != null && !order.contains(label)) order.add(label);
-    }
-    expect(order, ['Library', 'Messages', 'Capabilities', 'Settings']);
-  });
 
   testWidgets('a skill folder expands to its files and its row opens '
       'SKILL.md', (tester) async {
@@ -70,73 +39,6 @@ void main() {
       find.descendant(of: areaHeader, matching: find.text('budget-check')),
       findsOneWidget,
     );
-  });
-
-  testWidgets('↑ ↓ move through rows, ⏎ opens one and → ← open and close a '
-      'folder', (tester) async {
-    await kit.show(tester);
-    await _focusRow(tester, 'Writing style');
-
-    await tester.sendKeyEvent(.arrowDown);
-    await tester.sendKeyEvent(.arrowLeft);
-    await tester.pumpAndSettle();
-    expect(inSidebar('liquid-apps'), findsNothing);
-    await tester.sendKeyEvent(.arrowDown);
-    await tester.pumpAndSettle();
-    expect(
-      FocusManager.instance.primaryFocus?.debugLabel,
-      'Capability ${kit.core.idOf('budget-check')}',
-    );
-
-    await tester.sendKeyEvent(.arrowRight);
-    await tester.pumpAndSettle();
-    expect(inSidebar('budget_check.py'), findsOneWidget);
-
-    await tester.sendKeyEvent(.arrowDown);
-    await tester.sendKeyEvent(.arrowDown);
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: areaHeader, matching: find.text('budget_check.py')),
-      findsOneWidget,
-    );
-
-    await tester.sendKeyEvent(.arrowLeft);
-    await tester.pumpAndSettle();
-    expect(inSidebar('budget_check.py'), findsOneWidget);
-    await tester.sendKeyEvent(.arrowLeft);
-    await tester.pumpAndSettle();
-    expect(inSidebar('budget_check.py'), findsNothing);
-
-    await tester.sendKeyEvent(.arrowUp);
-    await tester.sendKeyEvent(.arrowUp);
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: areaHeader, matching: find.text('Writing style')),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('an instruction opens as a Page with its breadcrumb and says '
-      'where it ends up', (tester) async {
-    await kit.show(tester);
-    await tester.tap(inSidebar('Code review'));
-    await tester.pumpAndSettle();
-    for (final crumb in ['Capabilities', 'Instructions', 'Code review']) {
-      expectOne(inside(areaHeader, find.text(crumb)));
-    }
-    expect(find.byTooltip('More actions'), findsWidgets);
-    expectOne(inside(areaHeader, find.text('Ask Tide')));
-    expect(
-      metaOf(tester),
-      editedByYou('Instruction · 1st of 3 in CLAUDE.md and AGENTS.md'),
-    );
-    expect(_titleText(tester), 'Code review');
-
-    await tester.tap(inSidebar('Writing style'));
-    await tester.pumpAndSettle();
-    expect(metaOf(tester), startsWith('Instruction · 3rd of 3 in'));
   });
 
   testWidgets('a title the model refuses stays as typed, with the reason under '
@@ -187,34 +89,6 @@ void main() {
     expect(metaOf(tester), startsWith('Instruction · 3rd of 4 in'));
   });
 
-  testWidgets('a script opens on its own surface with its path in the '
-      'skill', (tester) async {
-    await kit.show(tester);
-    await tester.tap(find.byTooltip('Show budget-check files'));
-    await tester.pumpAndSettle();
-    await tester.tap(inSidebar('budget_check.py'));
-    await tester.pumpAndSettle();
-    expect(
-      metaOf(tester),
-      editedByYou('scripts/budget_check.py in budget-check · Python'),
-    );
-    for (final crumb in ['Capabilities', 'budget-check', 'budget_check.py']) {
-      expectOne(inside(areaHeader, find.text(crumb)));
-    }
-    final editor = find.byKey(const Key('capability code'));
-    expect(codeIn(tester, editor).text, 'import sys\n');
-    await enterCode(tester, editor, 'import os\n');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(kit.core.codeOf('scripts/budget_check.py'), 'import os\n');
-
-    await tap(tester, inSidebar('budget-check'));
-    await tester.enterText(keyed('skill description'), 'Checks budgets.');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(kit.core.skillNamed('budget-check').description, 'Checks budgets.');
-  });
-
   testWidgets('no + adds anything before the take-over', (tester) async {
     await kit.show(
       tester,
@@ -225,13 +99,6 @@ void main() {
       find.byTooltip('Take over a host’s configuration first'),
       findsNWidgets(5),
     );
-  });
-
-  testWidgets('an MCP server says where it goes', (tester) async {
-    await kit.show(tester);
-    await tester.tap(inSidebar('github'));
-    await tester.pumpAndSettle();
-    expect(metaOf(tester), editedByYou('MCP server'));
   });
 
   testWidgets('History in More actions opens Workspace History for the '

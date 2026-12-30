@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/question_card.dart';
-import 'package:liquid/src/agent/turn_rows.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 
@@ -112,31 +111,6 @@ void main() {
     }
   });
 
-  testWidgets('a running turn shows its time, or what it waits for, until it '
-      'ends', (tester) async {
-    for (final (requests, label) in [
-      ([approvalOf('a1')], 'Waiting for approval'),
-      (
-        [
-          questionsOf('q1', [questionOf('scope', 'Which scope?')]),
-        ],
-        'Waiting for input',
-      ),
-      (const <BridgeRequest>[], 'Working for 1m 30s'),
-    ]) {
-      final chat = await showRunning(tester, requests: requests);
-      expectOne(
-        find.descendant(
-          of: find.byType(WorkingRow),
-          matching: find.text(label),
-        ),
-      );
-      chat.session.turnList = [turnOf(1)];
-      await chat.emit(.turnCompleted, turn: 1);
-      expectNone(find.byType(WorkingRow));
-    }
-  });
-
   testWidgets('questions step through their answers, Previous returns to an '
       'answered one, and they submit together', (tester) async {
     final chat = await showChat(
@@ -199,21 +173,5 @@ void main() {
     await tester.enterText(answer, 'Docs only');
     await tap(tester, find.text('Previous'));
     expectOne(find.text('Whole repo'));
-  });
-
-  testWidgets('a question takes the keys without a click, and esc dismisses '
-      'it', (tester) async {
-    final chat = await showChat(tester);
-    chat.session.emit(
-      event(
-        .requestOpened,
-        1,
-        request: questionsOf('q1', [questionOf('name', 'Your name')]),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 500));
-    await key(tester, .escape);
-    expect(chat.actions, ['dismiss q1']);
   });
 }

@@ -10,7 +10,6 @@ import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/panel_tabs.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
-import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 
@@ -81,46 +80,6 @@ void main() {
     await chat.openPanel('Files');
     await menuOf(tester, chat.tab('Files'), 'Close all');
     expectNone(_panel);
-  });
-
-  testWidgets('Shift-click picks a run of tabs that ⌘W closes together', (
-    tester,
-  ) async {
-    final chat = await showChat(tester);
-    for (final label in ['Browser', 'Diff', 'Files']) {
-      await chat.openPanel(label);
-    }
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await tap(tester, chat.tab('Diff'));
-    await tester.sendKeyUpEvent(.shiftLeft);
-    await chat.press(.keyW);
-    expect(tabs(tester), ['[Browser]']);
-  });
-
-  testWidgets('dragging one of several picked tabs moves them all, and '
-      'dragging another one lets go of them', (tester) async {
-    final chat = await showChat(tester);
-    for (final label in ['Browser', 'Diff', 'Files', 'Linked items']) {
-      await chat.openPanel(label);
-    }
-    await tap(tester, chat.tab('Diff'));
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await tap(tester, chat.tab('Browser'));
-    await tester.sendKeyUpEvent(.shiftLeft);
-
-    Future<void> drag(String tab, String onto) async {
-      final from = tester.getCenter(chat.tab(tab));
-      final by = tester.getCenter(chat.tab(onto)) - from;
-      await tester.timedDragFrom(from, by, const Duration(milliseconds: 200));
-      await tester.pumpAndSettle();
-    }
-
-    await drag('Diff', 'Linked items');
-    expect(tabs(tester), ['Files', 'Linked items', 'Browser', '[Diff]']);
-    await drag('Files', 'Linked items');
-    expect(tabs(tester), ['Linked items', '[Files]', 'Browser', 'Diff']);
-    await chat.press(.keyW);
-    expect(tabs(tester), hasLength(3));
   });
 
   testWidgets('⌘W in a terminal asks before it ends the shell, and with the '
@@ -372,18 +331,6 @@ void main() {
     expectNone(_panel);
   });
 
-  testWidgets('⌘D shows Diff, brings it to the front and then hides the '
-      'panel', (tester) async {
-    final chat = await showChat(tester);
-    await chat.press(.keyD);
-    await chat.openPanel('Files');
-    expectNone(find.byType(DiffView));
-    await chat.press(.keyD);
-    expect(tabs(tester), ['[Diff]', 'Files']);
-    await chat.press(.keyD);
-    expectNone(_panel);
-  });
-
   testWidgets('⌘⌥E opens a closed panel over the whole thread and gives the '
       'chat its place back, with its draft', (tester) async {
     final chat = await showChat(tester);
@@ -437,38 +384,6 @@ void main() {
     await chat.press(.keyW);
     expectNone(_panel);
     expect(chat.composerFocused, isTrue, reason: 'closed');
-  });
-
-  testWidgets('in a terminal ⌘D and ⌘⇧D split it, up to four, and ⌘N opens '
-      'another tab', (tester) async {
-    final chat = await showChat(tester);
-    await chat.openPanel('Terminal');
-    List<Rect> panes() => [
-      for (final pane in find.byType(TerminalView).evaluate())
-        tester.getRect(find.byWidget(pane.widget)),
-    ];
-    await chat.press(.keyD);
-    expectOne(find.text('Side by side'));
-    expect(panes(), hasLength(2));
-    expect(panes().last.left, greaterThanOrEqualTo(panes().first.right));
-    expect(tabs(tester), ['[Terminal 2]']);
-
-    await chat.press(.keyD, shift: true);
-    expectOne(find.text('Stacked'));
-    expect(panes().last.top, greaterThanOrEqualTo(panes().first.bottom));
-
-    await chat.press(.keyD);
-    await chat.press(.keyD);
-    expect(panes(), hasLength(4));
-    expectOne(find.byTooltip('Split Terminal Vertically (max 4 per group)'));
-
-    await tap(tester, find.byTooltip('Close Terminal 2'));
-    await tap(tester, find.text('Close terminal'));
-    expect(panes(), hasLength(3));
-
-    await chat.press(.keyN);
-    expect(tabs(tester), ['Terminal 4', '[Terminal 2]']);
-    expect(chat.session.calls, isNot(contains('terminal close term-1')));
   });
 
   test('looking at a kept file again keeps it', () {

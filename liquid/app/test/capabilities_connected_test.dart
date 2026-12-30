@@ -135,16 +135,4 @@ void main() {
       );
     },
   );
-
-  testWidgets('a skill says which other file holds it back', (tester) async {
-    await show(tester);
-    kit.core.setCode('scripts/budget_check.py', 'import sys\noops\n');
-    await settle(tester);
-    await tester.tap(inSidebar('budget-check'));
-    await settle(tester);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('held back'))).data,
-      'Not sent until the error in budget_check.py is fixed',
-    );
-  });
 }

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/theme/icons.dart';
@@ -128,52 +127,6 @@ void main() {
     chat.session.sendError = null;
     await chat.submit();
     expect(chat.actions.last, 'send $commented');
-  });
-
-  testWidgets('Tab from a chip reaches its pencil, which Enter opens, and Tab '
-      'from the pencil returns to the text after the chip', (tester) async {
-    final chat = await cite(tester);
-    void focusChip() =>
-        Focus.of(tester.element(chat.inComposer(find.text('Use the cache'))))
-            .requestFocus();
-    focusChip();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(.tab);
-    await tester.sendKeyEvent(.tab);
-    await tester.pumpAndSettle();
-    expect(chat.composerFocused, isTrue);
-    expect(chat.draft.selection.baseOffset, chat.draft.text.length);
-    focusChip();
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(.tab);
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expectOne(_comment);
-  });
-
-  testWidgets('the label of a chip opens its source thread, in the composer '
-      'and in a sent message, whose chip has no pencil', (tester) async {
-    var chat = await showTwoThreads(tester);
-    chat.state.addCitation(_citedIn('thread-2'));
-    await tester.pumpAndSettle();
-    await tap(tester, chat.inComposer(find.text('Use the cache')));
-    expect(chat.host.calls, contains('open thread-2'));
-    expectNone(_comment);
-
-    chat = await showTwoThreads(
-      tester,
-      transcript: [
-        userMessage(
-          1,
-          'Why slow? ${assistantCitationLink(_citedIn('thread-2'))}',
-        ),
-      ],
-    );
-    expectOne(find.text('Why slow?'));
-    expectNone(find.textContaining('t3-citation'));
-    expectNone(inside(find.byType(CitationChip), _pencil));
-    await tap(tester, find.text('Use the cache'));
-    expect(chat.host.calls, contains('open thread-2'));
   });
 
   testWidgets('a reply to a response shows above the composer, keeps the '

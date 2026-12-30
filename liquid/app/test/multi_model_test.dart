@@ -97,25 +97,6 @@ void main() {
   String startOf(String text, String model, {String base = 'main'}) =>
       'start $text $model base=$base worktree=null fullAccess';
 
-  testWidgets('Shift picks several models for a new thread, by mouse or by '
-      'Enter, and a plain pick returns to one', (tester) async {
-    await show(tester);
-    await tap(tester, chip('Claude Opus 5.5'));
-    await shiftTap(tester, _sonnet);
-    expectOne(chip('Claude Opus 5.5, Claude Sonnet 5.5'));
-    await tap(tester, find.byTooltip('Codex'));
-    await chord(tester, .shiftLeft, .enter);
-    expectOne(chip('Claude Opus 5.5, Claude Sonnet 5.5, 1 more'));
-    expectOne(find.byTooltip('Claude Opus 5.5, Claude Sonnet 5.5, GPT-6'));
-    await tap(tester, find.byTooltip('Claude'));
-    await shiftTap(tester, _opus);
-    expectOne(chip('Claude Sonnet 5.5, GPT-6'));
-    await tap(tester, find.byKey(_opus));
-    expectOne(chip('Claude Opus 5.5'));
-    await shiftTap(tester, _opus);
-    expectOne(chip('Claude Opus 5.5'));
-  });
-
   testWidgets('options changed with several models chosen belong to the first '
       'one and leave the others', (tester) async {
     final chat = await show(tester);

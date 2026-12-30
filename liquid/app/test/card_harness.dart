@@ -14,23 +14,6 @@ import 'package:liquid/src/system_open.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-FakeSession dirtySession() {
-  final git = FakeGit(
-    status: gitStatusOf(
-      branch: 'feature',
-      defaultBranch: false,
-      changes: [
-        fileOf('a.dart', added: 2),
-        fileOf('b.dart', added: 1, removed: 1),
-      ],
-      workingAdded: 3,
-      workingRemoved: 1,
-      pullRequest: pullRequestOf(),
-    ),
-  );
-  return FakeSession()..gitBackend = git;
-}
-
 Future<SessionState> pumpCard(
   WidgetTester tester, {
   required FakeSession session,

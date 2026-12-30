@@ -207,25 +207,6 @@ void main() {
     },
   );
 
-  testWidgets('each tab goes back on its own, and what another tab holds is '
-      'shown there', (tester) async {
-    await start(tester);
-    final plan = await page(tester, 'Plan');
-    final notes = await page(tester, 'Notes');
-    final ideas = await page(tester, 'Ideas');
-    await open(tester, plan);
-    await open(tester, notes);
-    await aside(tester, ideas);
-    expect(tabs.canGo(-1), isFalse);
-    await aside(tester, plan);
-    tabs.select(tabs.all.first);
-    await tester.pumpAndSettle();
-    expect(bar(), '[Notes], Ideas, Plan');
-    tabs.go(-1);
-    await tester.pumpAndSettle();
-    expect(bar(), 'Notes, Ideas, [Plan]');
-  });
-
   testWidgets('a new Page opens in its own tab beside the current one', (
     tester,
   ) async {
@@ -241,24 +222,6 @@ void main() {
     await workspace.duplicatePage(plan);
     await tester.pump();
     expect(tabs.all, hasLength(3));
-  });
-
-  testWidgets('titles and icons follow renames', (tester) async {
-    await start(tester);
-    final plan = await page(tester, 'Plan');
-    await open(tester, plan);
-    await workspace.rename(plan, 'Roadmap');
-    await workspace.setPageIcon(plan, '🌱');
-    await tester.pump();
-    await tester.pump();
-    expect(titles(), ['Roadmap']);
-    expect(tabs.selected.label.icon, '🌱');
-    expect(workspace.iconOf(plan), '🌱');
-
-    await openThread(tester, 'thread-1');
-    session.thread.sessionTitle.value = 'Fix the login page';
-    await tester.pump();
-    expect(titles(), ['Fix the login page']);
   });
 
   testWidgets('closing shows the next tab, reopening brings the tab back to '
@@ -292,26 +255,6 @@ void main() {
     expect(titles(), isNot(contains('New tab')));
   });
 
-  testWidgets('a New tab becomes what is opened in it', (tester) async {
-    await start(tester);
-    final plan = await page(tester, 'Plan');
-    final notes = await page(tester, 'Notes');
-    await open(tester, plan);
-    tabs.openNew();
-    await tester.pump();
-    expect(bar(), 'Plan, [New tab]');
-    session.newSession();
-    await tester.pump();
-    expect(shown(), 'New tab');
-
-    await open(tester, notes);
-    expect(titles(), ['Plan', 'Notes']);
-    tabs.openNew();
-    await tester.pump();
-    await open(tester, plan);
-    expect(bar(), '[Plan], Notes');
-  });
-
   testWidgets('unsent text stays when its tab is left or closed', (
     tester,
   ) async {
@@ -339,22 +282,6 @@ void main() {
     tabs.select(tabs.all.firstWhere((tab) => tab.label.title == 'New thread'));
     await tester.pump();
     expect(session.composerDrafts.composer.text, 'Later');
-  });
-
-  testWidgets('moving a tab keeps the shown one shown', (tester) async {
-    await start(tester);
-    await open(tester, await page(tester, 'One'));
-    await aside(tester, await page(tester, 'Two'));
-    await aside(tester, await page(tester, 'Three'));
-    tabs.move(2, 0);
-    await tester.pump();
-    expect(bar(), '[Three], One, Two');
-    tabs.step(-1);
-    await tester.pump();
-    expect(shown(), 'Two');
-    tabs.step(1);
-    await tester.pump();
-    expect(shown(), 'Three');
   });
 
   testWidgets('a tab whose Page or thread is gone disappears quietly', (

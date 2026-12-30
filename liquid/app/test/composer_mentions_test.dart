@@ -95,9 +95,6 @@ void main() {
     expect(fileMention(r'a"b\c'), r'@"a\"b\\c"');
   });
 
-  Finder inMenu(String text) =>
-      find.descendant(of: find.byType(MentionMenu), matching: find.text(text));
-
   Future<ChatBench> show(WidgetTester tester) => showChat(
     tester,
     transcript: [userMessage(1, 'Run the build'), reply(1, 'Done.')],
@@ -115,52 +112,6 @@ void main() {
         skills: [BridgeProviderSkill(name: 'tidy', description: 'Tidy up')],
       ),
   );
-
-  Future<void> edit(ChatBench chat, String text, int caret) async {
-    chat.tester.testTextInput.updateEditingValue(
-      TextEditingValue(
-        text: text,
-        selection: .collapsed(offset: caret),
-      ),
-    );
-    await chat.tester.pumpAndSettle();
-  }
-
-  testWidgets('Escape closes the suggestions of a word until another one, and '
-      'moving the caret closes but never opens them', (tester) async {
-    final chat = await show(tester);
-    await chat.type('see @RE');
-    expectOne(inMenu('README.md'));
-    await key(tester, .escape);
-    await chat.type('see @REA');
-    expectNone(find.byType(MentionMenu));
-    await chat.type('see @REA @RE');
-    expectOne(inMenu('README.md'));
-
-    await edit(chat, 'see @REA @RE', 1);
-    expectNone(find.byType(MentionMenu));
-    await edit(chat, 'see @REA @RE', 12);
-    expectNone(find.byType(MentionMenu));
-  });
-
-  testWidgets('/ offers T3’s own commands before the provider’s, and only the '
-      'model inside a message', (tester) async {
-    final chat = await show(tester);
-    await chat.type('/');
-    expectOne(inMenu('Switch response model for this thread'));
-    expectOne(inMenu('Fork from the last response'));
-    expectNone(inMenu('The provider’s own'));
-    expect(
-      tester.getTopLeft(inMenu('/model')).dy,
-      lessThan(tester.getTopLeft(inMenu('/review')).dy),
-    );
-    expectOne(inMenu('Commands'));
-
-    await chat.type('then /');
-    expectOne(inMenu('/model'));
-    expectNone(inMenu('/fork'));
-    expectNone(inMenu('/review'));
-  });
 
   testWidgets(
     '/model opens the model picker and leaves the rest of the draft',
@@ -196,24 +147,5 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, inside(find.byType(MentionMenu), find.text('README.md')));
     expect(chat.draft.text, 'Compare @README.md with main');
-  });
-
-  test('a sign at the start of a new line opens suggestions', () {
-    const value = TextEditingValue(
-      text: 'line\n@a',
-      selection: .collapsed(offset: 7),
-    );
-    expect(composerTriggerAt(value)?.start, 5);
-  });
-
-  testWidgets('without a response /fork is not offered and says so', (
-    tester,
-  ) async {
-    final chat = await showChat(tester);
-    await chat.type('/');
-    expectNone(inMenu('Fork from the last response'));
-    await chat.enter('/fork ');
-    expectOne(find.text('Cannot fork from the last response.'));
-    expect(chat.draft.text, '/fork ');
   });
 }

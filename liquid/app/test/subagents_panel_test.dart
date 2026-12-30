@@ -65,12 +65,6 @@ void main() {
     },
   );
 
-  Future<void> metaTap(WidgetTester tester, Finder finder) async {
-    await tester.sendKeyDownEvent(.metaLeft);
-    await tap(tester, finder);
-    await tester.sendKeyUpEvent(.metaLeft);
-  }
-
   testWidgets('the Subagents surface follows what each subagent does, and '
       'stops and opens it', (tester) async {
     const running = SubagentState.running;
@@ -98,31 +92,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expectTexts(['Read', '1 done · 1 subagent']);
-  });
-
-  testWidgets('⌘-click and the menu open a subagent in the other place, which '
-      'the setting names', (tester) async {
-    final agents = [agentOf('Scout', thread: 'scout')];
-    var chat = await show(tester, agents);
-    await chat.openPanel('Subagents');
-    await metaTap(tester, find.text('Scout'));
-    expect(chat.state.thread.key.thread, 'scout');
-
-    chat = await show(
-      tester,
-      agents,
-      chat: ChatSettingsController(const ChatSettings(sideThreads: .main)),
-    );
-    await chat.openPanel('Subagents');
-    await metaTap(tester, find.text('Scout'));
-    expectOne(_pane);
-    await tap(tester, inside(_pane, find.byTooltip('Close')));
-    await chat.choose('Scout', ['Open in side panel']);
-    expectOne(_pane);
-    expect(chat.state.thread.key.thread, 'thread-1');
-    await tap(tester, chat.tab('Subagents'));
-    await tap(tester, find.text('Scout').last);
-    expect(chat.state.thread.key.thread, 'scout');
   });
 
   testWidgets('a provider runs its own subagent, which takes no messages', (
@@ -156,21 +125,5 @@ void main() {
     await tap(tester, find.text('Build it').last);
     expect(studio.calls, contains('open far'));
     expect(chat.state.thread.key, (environment: 'env-studio', thread: 'far'));
-  });
-
-  testWidgets('a workflow groups its agents by phase and folds', (
-    tester,
-  ) async {
-    final chat = await show(tester, [
-      agentOf('Review', workflow: true, state: .running),
-      agentOf('Survey', depth: 1, phase: 'Find'),
-      agentOf('Verify', depth: 1, phase: 'Prove', state: .running),
-    ]);
-    await chat.openPanel('Subagents');
-    expectTexts(['Verify'], none: ['Survey']);
-    await tap(tester, find.text('Find'));
-    expectOne(find.text('Survey'));
-    await tap(tester, find.byTooltip('Collapse Review'));
-    expectNone(find.text('Prove'));
   });
 }

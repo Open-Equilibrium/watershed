@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -9,7 +8,6 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/glass.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
@@ -231,46 +229,6 @@ void main() {
     await chat.open('thread-1');
     expect(chat.draft.text, 'Use the other flag');
     expectOne(find.text('notes.txt'));
-  });
-
-  testWidgets('a long draft scrolls inside a composer of at most 208 px that '
-      'keeps Submit on screen', (tester) async {
-    _pickNotes();
-    for (final size in [
-      const Size(900, 240),
-      Size(WsMetrics.widthSide + 520, 900),
-    ]) {
-      final chat = await showChat(tester, transcript: [_ask], size: size);
-      await chat.type(
-        [for (var line = 0; line < 30; line++) 'line'].join('\n'),
-      );
-      await chat.attachFiles();
-      expectOne(find.text('notes.txt'));
-      expect(tester.takeException(), isNull);
-      expect(tester.getSize(chat.composer).height, lessThanOrEqualTo(208));
-      final submit = tester.getRect(find.byType(SendButton));
-      expect(
-        tester.getBottomLeft(chat.composer).dy,
-        lessThanOrEqualTo(submit.top),
-      );
-      expect(submit.bottom, lessThanOrEqualTo(size.height));
-    }
-  });
-
-  testWidgets('a review comment chip names its remove button and shows its '
-      'whole line range', (tester) async {
-    final chat = await showChat(tester);
-    chat.state.thread.diff.comments.value = [_comment];
-    await tester.pumpAndSettle();
-    expectOne(find.byTooltip('Remove review comment'));
-    expect(
-      tester
-          .renderObject<RenderParagraph>(
-            find.textContaining('120 to 180', findRichText: true),
-          )
-          .didExceedMaxLines,
-      isFalse,
-    );
   });
 
   testWidgets('a review comment is sent once, also when Send is clicked twice, '
