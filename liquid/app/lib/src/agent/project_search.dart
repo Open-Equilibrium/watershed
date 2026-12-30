@@ -12,8 +12,11 @@ import '../theme/tokens.g.dart';
 
 const _debounce = Duration(milliseconds: 150);
 
-int _within(int value, int low, int high) =>
-    value < low ? low : (value > high ? high : value);
+enum _Match(final String label, final String tooltip) {
+  caseSensitive('Aa', 'Match case'),
+  wholeWord('ab', 'Match whole word'),
+  regex('.*', 'Use regular expression'),
+}
 
 class const ProjectSearch({
   super.key,
@@ -27,9 +30,7 @@ class const ProjectSearch({
 
 class _ProjectSearchState() extends State<ProjectSearch> {
   final _text = TextEditingController();
-  bool _caseSensitive = false;
-  bool _wholeWord = false;
-  bool _regex = false;
+  final _on = <_Match>{};
   ContentSearch? _result;
   bool _searching = false;
   Timer? _pending;
@@ -52,55 +53,41 @@ class _ProjectSearchState() extends State<ProjectSearch> {
   Future<void> _run() async {
     final query = _text.text;
     final request = ++_request;
-    if (query.isEmpty) {
-      setState(() {
-        _result = null;
-        _searching = false;
-      });
-      return;
-    }
-    setState(() => _searching = true);
-    final ContentSearch result;
-    try {
-      result = await widget.session.searchContents(
-        query,
-        caseSensitive: _caseSensitive,
-        wholeWord: _wholeWord,
-        regex: _regex,
-      );
-    } on Object {
-      if (mounted && request == _request) {
-        setState(() {
-          _result = null;
-          _searching = false;
-        });
+    ContentSearch? result;
+    if (query.isNotEmpty) {
+      setState(() => _searching = true);
+      try {
+        result = await widget.session.searchContents(
+          query,
+          caseSensitive: _on.contains(_Match.caseSensitive),
+          wholeWord: _on.contains(_Match.wholeWord),
+          regex: _on.contains(_Match.regex),
+        );
+      } on Object {
+        result = null;
       }
-      return;
     }
     if (!mounted || request != _request) return;
     setState(() {
       _result = result;
       _searching = false;
-      _chosen = 0;
+      if (result != null) _chosen = 0;
     });
   }
 
-  void _toggle(void Function() flip) {
-    flip();
-    _changed();
-  }
-
-  Picker _choices(List<ContentMatch> matches, Map<int, MenuEntry> before) =>
-      Picker(
-        count: matches.length,
-        chosen: _chosen,
-        onChoose: (index) => setState(() => _chosen = index),
-        onTake: (index) =>
-            widget.onOpen(matches[index].path, matches[index].line.toInt()),
-        before: before,
-        field: _text,
-        onEscape: widget.onClose,
-      );
+  Picker _choices(
+    List<ContentMatch> matches,
+    Map<int, MenuEntry> before,
+  ) => Picker(
+    count: matches.length,
+    chosen: _chosen,
+    onChoose: (index) => setState(() => _chosen = index),
+    onTake: (index) =>
+        widget.onOpen(matches[index].path, matches[index].line.toInt()),
+    before: before,
+    field: _text,
+    onEscape: widget.onClose,
+  );
 
   TextSpan _line(BuildContext context, ContentMatch match) {
     final ws = context.ws;
@@ -108,8 +95,8 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     final children = <TextSpan>[];
     var at = 0;
     for (final span in match.spans) {
-      final start = _within(span.start.toInt(), at, text.length);
-      final end = _within(span.end.toInt(), start, text.length);
+      final start = span.start.toInt().clamp(at, text.length);
+      final end = span.end.toInt().clamp(start, text.length);
       if (start > at) children.add(TextSpan(text: text.substring(at, start)));
       children.add(
         TextSpan(
@@ -123,26 +110,24 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     return TextSpan(style: monoStyle(context), children: children);
   }
 
-  Widget _option(
-    BuildContext context, {
-    required String label,
-    required String tooltip,
-    required bool on,
-    required VoidCallback onTap,
-  }) {
+  Widget _option(BuildContext context, _Match match) {
     final ws = context.ws;
+    final on = _on.contains(match);
     return Tooltip(
-      message: tooltip,
+      message: match.tooltip,
       child: InkButton(
         selected: on,
-        onTap: () => _toggle(onTap),
+        onTap: () {
+          if (!_on.remove(match)) _on.add(match);
+          _changed();
+        },
         child: Container(
           width: WsMetrics.rowMenu,
           height: WsMetrics.rowMenu,
           alignment: .center,
           decoration: roundedBox(on ? ws.accentSubtle : null),
           child: Text(
-            label,
+            match.label,
             style: monoStyle(context, color: on ? ws.accent : ws.textMuted),
           ),
         ),
@@ -237,33 +222,8 @@ class _ProjectSearchState() extends State<ProjectSearch> {
                             ),
                           ),
                         ),
-                        _option(
-                          context,
-                          label: 'Aa',
-                          tooltip: 'Match case',
-                          on: _caseSensitive,
-                          onTap: () {
-                            _caseSensitive = !_caseSensitive;
-                          },
-                        ),
-                        _option(
-                          context,
-                          label: 'ab',
-                          tooltip: 'Match whole word',
-                          on: _wholeWord,
-                          onTap: () {
-                            _wholeWord = !_wholeWord;
-                          },
-                        ),
-                        _option(
-                          context,
-                          label: '.*',
-                          tooltip: 'Use regular expression',
-                          on: _regex,
-                          onTap: () {
-                            _regex = !_regex;
-                          },
-                        ),
+                        for (final match in _Match.values)
+                          _option(context, match),
                       ],
                     ),
                   ),

@@ -49,7 +49,11 @@ void main() {
     'its line',
     (tester) async {
       final session = FakeSession()
-        ..files.addAll({'a.txt': 'alpha\nbeta alpha\n', 'b.txt': 'gamma\n'});
+        ..files.addAll({
+          'a.txt': 'alpha\nbeta alpha\n',
+          'b.txt': 'gamma\n',
+          'c.txt': 'Alpha\nalphabet\n',
+        });
       String? openedPath;
       int? openedLine;
       await _pump(
@@ -67,6 +71,16 @@ void main() {
       await tester.pumpAndSettle();
       expectOne(find.text('a.txt'));
       expectNone(find.text('b.txt'));
+      expectOne(find.text('beta alpha'));
+      expectOne(find.text('Alpha'));
+      expectOne(find.text('alphabet'));
+      await tester.tap(find.byTooltip('Match case'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+      expectNone(find.text('Alpha'));
+      expectOne(find.text('alphabet'));
+      await tester.tap(find.byTooltip('Match whole word'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 200));
+      expectNone(find.text('alphabet'));
       expectOne(find.text('beta alpha'));
 
       await tester.tap(find.text('beta alpha'));
