@@ -13,6 +13,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/format.dart';
 import 'package:liquid/src/menu.dart' show touchTarget;
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/agent_cell.dart';
 import 'package:liquid/src/workspace/row_agents.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
@@ -934,16 +935,11 @@ void main() {
           view: shown.id,
           tables: [first.table, second.table],
         ),
-        if (layout != .table)
-          mutation(
-            .setTabLayout,
-            page: kit.page,
-            view: shown.id,
-            tab: shown.tabs.first.id,
-            layout: layout,
-          ),
       ]) {
         kit.change(change);
+      }
+      if (layout != .table) {
+        kit.retab((tab) => copiedTab(tab, layout: layout));
       }
       await tester.pumpAndSettle();
       expectOne(find.text('“Assign a ticket” came along switched off.'));

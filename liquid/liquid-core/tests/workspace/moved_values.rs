@@ -448,11 +448,11 @@ fn a_filter_by_an_id_a_row_brought_along_finds_it() {
         field: ids.clone(),
         matches: Match::Is(brought("app-1")),
     };
-    let set = Mutation::SetTabFilter {
+    let set = Mutation::SetTab {
         page: s.page.clone(),
         view: view.id.clone(),
         tab: kept(&mut s.w).id,
-        filters: vec![filter],
+        change: tab_change(|it| it.filters = Some(vec![filter])),
     };
     apply(&mut s.w, set).unwrap();
     let setup = kept(&mut s.w).setup;

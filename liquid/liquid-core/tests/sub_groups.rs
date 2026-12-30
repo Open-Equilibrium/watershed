@@ -3,10 +3,11 @@ use crate::common;
 use automerge::AutoCommit;
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, FieldId,
-    FieldKind, Filter, Grant, Group, GroupLimit, HiddenGroup, Layout, Match, MemoryStore, Mutation,
-    OptionId, PageId, Permission, Place, Regroup, RowId, RowQuery, Store, SubGrouping, SubGroups,
-    TabId, TabSetup, Target, Used, ViewId, Write,
+    ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, EmptyGroups, Error,
+    FieldId, FieldKind, FieldTotal, Filter, Grant, Group, GroupLimit, GroupUnit, HiddenGroup,
+    Layout, Match, MemoryStore, Mutation, OptionId, PageId, Permission, Place, Regroup, RowId,
+    RowQuery, Sort, Store, SubGrouping, SubGroups, TabChange, TabId, TabSetup, Target, Total, Used,
+    ViewId, Write,
 };
 use serde_json::{Value, json};
 
@@ -88,20 +89,22 @@ fn board() -> Board {
         themes,
         rows: Vec::new(),
     };
-    b.set(|page, view, tab| Mutation::SetTabLayout {
-        page,
-        view,
-        tab,
-        layout: Layout::Board,
-    })
-    .unwrap();
+    b.set(|tab| tab.layout = Layout::Board).unwrap();
     b
 }
 
 impl Board {
-    fn set(&mut self, change: impl Fn(PageId, ViewId, TabId) -> Mutation) -> Result<(), Error> {
-        let change = change(self.page.clone(), self.view.clone(), self.tab.clone());
-        apply(&mut self.w, change).map(|_| ())
+    fn set(&mut self, change: impl FnOnce(&mut TabSetup)) -> Result<(), Error> {
+        let was = self.setup();
+        let mut now = was.clone();
+        change(&mut now);
+        let set = Mutation::SetTab {
+            page: self.page.clone(),
+            view: self.view.clone(),
+            tab: self.tab.clone(),
+            change: Box::new(TabChange::between(&was, &now)),
+        };
+        apply(&mut self.w, set).map(|_| ())
     }
 
     fn setup(&mut self) -> TabSetup {
@@ -110,21 +113,14 @@ impl Board {
     }
 
     fn group(&mut self, field: &FieldId) -> Result<(), Error> {
-        self.set(|page, view, tab| Mutation::SetTabGroup {
-            page,
-            view,
-            tab,
-            group: Some(field.clone()),
+        self.set(|tab| {
+            tab.sub_group = tab.sub_group.take().filter(|sub| sub != field);
+            tab.group = Some(field.clone());
         })
     }
 
     fn sub_group(&mut self, field: &FieldId) -> Result<(), Error> {
-        self.set(|page, view, tab| Mutation::SetTabSubGroup {
-            page,
-            view,
-            tab,
-            group: Some(field.clone()),
-        })
+        self.set(|tab| tab.sub_group = Some(field.clone()))
     }
 
     fn limit(&mut self, value: &Cell, rows: Option<u32>) -> Result<(), Error> {
@@ -133,13 +129,12 @@ impl Board {
     }
 
     fn limit_of(&mut self, field: &FieldId, value: &Cell, rows: Option<u32>) -> Result<(), Error> {
-        self.set(|page, view, tab| Mutation::SetTabLimit {
-            page,
-            view,
-            tab,
-            field: field.clone(),
-            value: value.clone(),
-            rows,
+        let (field, value) = (field.clone(), value.clone());
+        self.set(|tab| {
+            tab.limits
+                .retain(|known| (&known.field, &known.value) != (&field, &value));
+            tab.limits
+                .extend(rows.map(|rows| GroupLimit { field, value, rows }));
         })
     }
 
@@ -148,36 +143,27 @@ impl Board {
     }
 
     fn empty_groups(&mut self, field: &FieldId, shown: bool) {
-        self.set(|page, view, tab| Mutation::SetTabEmptyGroups {
-            page,
-            view,
-            tab,
-            field: field.clone(),
-            shown,
+        self.set(|tab| {
+            tab.empty_groups.retain(|known| known.field != *field);
+            let field = field.clone();
+            tab.empty_groups.push(EmptyGroups { field, shown });
         })
         .unwrap();
     }
 
     fn hide(&mut self, field: &FieldId, value: &Cell, hidden: bool) -> Result<(), Error> {
-        self.set(|page, view, tab| Mutation::SetTabHidden {
-            page,
-            view,
-            tab,
-            field: field.clone(),
-            value: value.clone(),
-            hidden,
+        let (field, value) = (field.clone(), value.clone());
+        self.set(|tab| {
+            let group = HiddenGroup { field, value };
+            tab.hidden.retain(|known| *known != group);
+            tab.hidden.extend(hidden.then_some(group));
         })
     }
 
     fn fold(&mut self, value: &Cell, folded: bool) {
-        let mut held = self.setup().folded;
-        held.retain(|known| known != value);
-        held.extend(folded.then(|| value.clone()));
-        let _ = self.set(|page, view, tab| Mutation::SetTabFolded {
-            page,
-            view,
-            tab,
-            folded: held.clone(),
+        let _ = self.set(|tab| {
+            tab.folded.retain(|known| known != value);
+            tab.folded.extend(folded.then(|| value.clone()));
         });
     }
 
@@ -336,9 +322,6 @@ fn a_tab_keeps_its_sub_group_which_is_never_its_group() {
     assert_eq!(b.sub_group(&file), Err(Error::WrongKind));
     b.sub_group(&title).unwrap();
     b.sub_group(&labels).unwrap();
-    b.group(&labels).unwrap();
-    let setup = b.setup();
-    assert_eq!((setup.group, setup.sub_group), (Some(labels), None));
     b.group(&epic).unwrap();
     assert_eq!(b.setup().group, Some(epic));
 }
@@ -349,20 +332,8 @@ fn every_kind_of_group_folds_and_a_sub_group_folds_by_itself() {
     let (epic, folded) = (b.epic.clone(), vec![b.state(0)]);
     let apart = vec![b.theme(1), Empty];
     b.sub_group(&epic).unwrap();
-    b.set(|page, view, tab| Mutation::SetTabFolded {
-        page,
-        view,
-        tab,
-        folded: folded.clone(),
-    })
-    .unwrap();
-    b.set(|page, view, tab| Mutation::SetTabSubFolded {
-        page,
-        view,
-        tab,
-        folded: apart.clone(),
-    })
-    .unwrap();
+    b.set(|tab| tab.folded.clone_from(&folded)).unwrap();
+    b.set(|tab| tab.sub_folded.clone_from(&apart)).unwrap();
     let setup = b.setup();
     assert_eq!((setup.folded, setup.sub_folded.len()), (folded, 2));
     assert!(apart.iter().all(|value| setup.sub_folded.contains(value)));
@@ -371,13 +342,7 @@ fn every_kind_of_group_folds_and_a_sub_group_folds_by_itself() {
         Cell::Number(4.0),
         Cell::Date("2026-12-01".into()),
     ] {
-        b.set(|page, view, tab| Mutation::SetTabFolded {
-            page,
-            view,
-            tab,
-            folded: vec![value.clone()],
-        })
-        .unwrap();
+        b.set(|tab| tab.folded = vec![value.clone()]).unwrap();
         assert_eq!(b.setup().folded, [value]);
     }
 }
@@ -408,6 +373,108 @@ fn a_limit_stays_with_its_value_and_two_people_set_two_at_once() {
     assert_eq!(held, [limit(&doing, 2), limit(&todo, 5)]);
     b.limit(&doing, None).unwrap();
     assert_eq!(b.setup().limits, [limit(&todo, 5)]);
+}
+
+#[test]
+fn two_devices_that_change_two_things_of_a_tab_at_once_keep_both() {
+    type Edit = Box<dyn Fn(&mut TabSetup)>;
+    let mut b = board();
+    let table = b.table.clone();
+    let due = field(&mut b.w, &table, "Due", FieldKind::Date);
+    let (status, epic, value) = (b.status.clone(), b.epic.clone(), b.theme(0));
+    let kept = Filter {
+        field: epic.clone(),
+        matches: Match::NotEmpty,
+    };
+    b.set(|tab| (tab.group, tab.filters) = (Some(status.clone()), vec![kept.clone()]))
+        .unwrap();
+    let by_day = Sort {
+        field: due.clone(),
+        descending: true,
+    };
+    let edits: [(&str, Edit); 16] = [
+        ("name", Box::new(|tab| tab.name = "Plan".into())),
+        ("layout", Box::new(|tab| tab.layout = Layout::Calendar)),
+        ("group", Box::new(|tab| tab.group = None)),
+        (
+            "group_unit",
+            Box::new(|tab| tab.group_unit = GroupUnit::Week),
+        ),
+        ("date", {
+            let due = due.clone();
+            Box::new(move |tab| tab.date = Some(due.clone()))
+        }),
+        ("week", Box::new(|tab| tab.week = true)),
+        ("cards", Box::new(|tab| tab.cards = Some(Vec::new()))),
+        (
+            "sorts",
+            Box::new(move |tab| tab.sorts = vec![by_day.clone()]),
+        ),
+        ("filters", Box::new(|tab| tab.filters = Vec::new())),
+        ("sub_group", {
+            let epic = epic.clone();
+            Box::new(move |tab| tab.sub_group = Some(epic.clone()))
+        }),
+        ("folded", Box::new(|tab| tab.folded = vec![Empty])),
+        ("totals", {
+            let field = due;
+            Box::new(move |tab| {
+                tab.totals = vec![FieldTotal {
+                    field: field.clone(),
+                    total: Total::Filled,
+                }]
+            })
+        }),
+        ("sub_folded", {
+            let value = value.clone();
+            Box::new(move |tab| tab.sub_folded = vec![value.clone()])
+        }),
+        ("limits", {
+            let (field, value) = (status.clone(), b.state(0));
+            Box::new(move |tab| {
+                tab.limits = vec![GroupLimit {
+                    field: field.clone(),
+                    value: value.clone(),
+                    rows: 2,
+                }]
+            })
+        }),
+        ("empty_groups", {
+            let field = epic.clone();
+            Box::new(move |tab| {
+                tab.empty_groups = vec![EmptyGroups {
+                    field: field.clone(),
+                    shown: true,
+                }]
+            })
+        }),
+        ("hidden", {
+            let field = epic;
+            Box::new(move |tab| {
+                tab.hidden = vec![HiddenGroup {
+                    field: field.clone(),
+                    value: value.clone(),
+                }]
+            })
+        }),
+    ];
+    let was = b.setup();
+    for (at, (part, edit)) in edits.iter().enumerate() {
+        let (_, beside) = &edits[(at + 5) % edits.len()];
+        let mut both = was.clone();
+        edit(&mut both);
+        let change = json!(TabChange::between(&was, &both));
+        let named: Vec<&String> = change.as_object().unwrap().keys().collect();
+        assert_eq!(named, [part], "a change names nothing else of the tab");
+        beside(&mut both);
+        let (mut one, mut other) = b.apart();
+        one.set(edit).unwrap();
+        other.set(beside).unwrap();
+        b = one.joined(other);
+        assert_eq!(b.setup(), both, "{part}");
+        b.set(|tab| tab.clone_from(&was)).unwrap();
+        assert_eq!(b.setup(), was, "{part}");
+    }
 }
 
 #[test]
@@ -561,13 +628,7 @@ fn groups_two_devices_hid_above_the_limit_can_be_shown_again_one_by_one() {
             b.hide(&person, &value, true).unwrap();
         }
         let folded: Vec<Cell> = names(from).collect();
-        let fold = |page, view, tab| Mutation::SetTabFolded {
-            page,
-            view,
-            tab,
-            folded: folded.clone(),
-        };
-        b.set(fold).unwrap();
+        b.set(|tab| tab.folded = folded).unwrap();
         b.limit_of(&person, &names(from).next().unwrap(), Some(1))
             .unwrap();
     }
@@ -578,9 +639,9 @@ fn groups_two_devices_hid_above_the_limit_can_be_shown_again_one_by_one() {
     assert_eq!(b.hide(&person, &more, true), Err(Error::TooMany));
     let first = names(0).next().unwrap();
     b.hide(&person, &first, false).unwrap();
-    assert_eq!(held(&mut b), (599, 599));
+    assert_eq!(held(&mut b), (599, 600));
     b.fold(&names(1).next().unwrap(), false);
-    assert_eq!(held(&mut b), (599, 598));
+    assert_eq!(held(&mut b), (599, 599));
 }
 
 #[test]
@@ -613,23 +674,6 @@ fn a_hidden_group_belongs_to_its_field_and_two_people_hide_two_at_once() {
         b.hide(&epic, value, false).unwrap();
     }
     assert_eq!(b.setup().hidden, []);
-}
-
-#[test]
-fn a_group_shown_again_is_no_longer_folded() {
-    let mut b = board();
-    let (status, doing) = (b.status.clone(), b.state(1));
-    let folded = [b.state(0), doing.clone()];
-    for value in &folded {
-        b.fold(value, true);
-    }
-    b.hide(&status, &doing, true).unwrap();
-    assert_eq!((b.setup().hidden.len(), b.setup().folded.len()), (1, 2));
-    b.hide(&status, &doing, false).unwrap();
-    assert_eq!(
-        (b.setup().hidden, b.setup().folded),
-        (vec![], folded[..1].to_vec())
-    );
 }
 
 #[test]
@@ -681,15 +725,7 @@ fn liq_lists_the_columns_with_rows_or_a_limit_before_empty_ones() {
     let (epic, limited) = (b.epic.clone(), b.theme(120));
     b.group(&epic).unwrap();
     b.empty_groups(&epic, true);
-    b.set(|page, view, tab| Mutation::SetTabLimit {
-        page,
-        view,
-        tab,
-        field: epic.clone(),
-        value: limited.clone(),
-        rows: Some(2),
-    })
-    .unwrap();
+    b.limit_of(&epic, &limited, Some(2)).unwrap();
     let asked = json!({"table": b.table.to_string()});
     let read = b.w.cli(owner(), "table read", asked).unwrap().0;
     let board = &read["boards"][0];
@@ -815,8 +851,12 @@ impl Model {
             setup: Box::new(setup),
         };
         apply(&mut b.w, add).unwrap();
-        b.set(|page, view, tab| Mutation::RemoveTab { page, view, tab })
-            .unwrap();
+        let old = Mutation::RemoveTab {
+            page: b.page.clone(),
+            view: b.view.clone(),
+            tab: b.tab.clone(),
+        };
+        apply(&mut b.w, old).unwrap();
         let views = b.w.views(&b.page, 0, 9).unwrap();
         b.tab = views[0].tabs[0].id.clone();
     }
@@ -864,11 +904,7 @@ impl Model {
             return;
         }
         self.hidden.retain(|known| *known != group);
-        if on {
-            self.hidden.push(group);
-        } else {
-            self.folded.retain(|known| *known != group.value);
-        }
+        self.hidden.extend(on.then_some(group));
     }
 
     fn change(&mut self, b: &mut Board, dice: &mut Random) {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
@@ -61,15 +62,7 @@ void main() {
       TablePart(rows ?? _tickets, fields: [expenseFields.first, labels]),
     ]);
     if (layout == .table) return;
-    await kit.workspace.apply(
-      mutation(
-        .setTabLayout,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        layout: layout,
-      ),
-    );
+    kit.retab((tab) => copiedTab(tab, layout: layout));
     await tester.pumpAndSettle();
   }
 
@@ -237,15 +230,7 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    await kit.workspace.apply(
-      mutation(
-        .setTabGroup,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        field: kit.id('labels'),
-      ),
-    );
+    kit.retab((tab) => copiedTab(tab, group: (kit.id('labels'),)));
     await tester.pumpAndSettle();
     final line = cellOf('t1', 'name', under: 'export');
     await tap(tester, line);

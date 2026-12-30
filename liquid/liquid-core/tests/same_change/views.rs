@@ -60,92 +60,38 @@ pub fn views(repeated: &mut Repeated) {
             || new_tab(None),
             |tab| on("RemoveTab", &view, json!({ "tab": tab })),
         ),
-        same("the same Tab renamed", |at| {
-            of_tab("RenameTab", json!({ "name": format!("Tab {at}") }))
-        }),
-        same("the same Tab changed at once", |at| {
-            let layout = one_of(at, ["Board", "Table"]);
-            let group = one_of(at, [Some(&status), None]);
-            let change = json!({ "name": format!("Tab {at}"), "layout": layout, "group": group });
-            of_tab("SetTab", json!({ "change": change }))
-        }),
-        same("the same Tab laid out", |at| {
-            of_tab(
-                "SetTabLayout",
-                json!({ "layout": one_of(at, ["Board", "Table"]) }),
-            )
-        }),
-        same("the same Tab grouped", |at| {
-            of_tab(
-                "SetTabGroup",
-                json!({ "group": one_of(at, [Some(&status), None]) }),
-            )
-        }),
-        same("the same Tab grouped twice", |at| {
-            of_tab(
-                "SetTabSubGroup",
-                json!({ "group": one_of(at, [Some(&date), None]) }),
-            )
-        }),
-        same("the same Tab by week", |at| {
-            of_tab(
-                "SetTabGroupUnit",
-                json!({ "unit": one_of(at, ["Week", "Month"]) }),
-            )
-        }),
-        same("the same Tab showing a week", |at| {
-            of_tab("SetTabWeek", json!({ "week": even(at) }))
-        }),
-        same("the same Fields on cards", |at| {
-            of_tab(
-                "SetTabCards",
-                json!({ "cards": one_of(at, [Some([&number]), None]) }),
-            )
-        }),
-        same("the same day of a Tab", |at| {
-            of_tab(
-                "SetTabDate",
-                json!({ "date": one_of(at, [Some(&date), None]) }),
-            )
-        }),
-        same("the same Tab sorted", |at| {
-            of_tab(
-                "SetTabSort",
-                json!({ "sorts": [{ "field": number, "descending": even(at) }] }),
-            )
-        }),
-        same("the same Tab filtered", |at| {
-            let above = json!({ "Above": { "Number": at as f64 } });
-            of_tab(
-                "SetTabFilter",
-                json!({ "filters": [{ "field": number, "matches": above }] }),
-            )
-        }),
-        same("the same total of a Tab", |at| {
-            of_tab(
-                "SetTabTotal",
-                json!({ "field": number, "total": one_of(at, ["Sum", "Max"]) }),
-            )
-        }),
-        same("the same group folded", |at| {
-            of_tab("SetTabFolded", json!({ "folded": [chosen(at)] }))
-        }),
-        same("the same inner group folded", |at| {
-            of_tab("SetTabSubFolded", json!({ "folded": [chosen(at)] }))
-        }),
-        same("the same limit of a group", |at| {
+        same("the same Tab changed", |at| {
             let limit = json!({ "field": status, "value": chosen(0), "rows": at % 5 + 1 });
-            of_tab("SetTabLimit", limit)
-        }),
-        same("the same empty groups shown", |at| {
-            of_tab(
-                "SetTabEmptyGroups",
-                json!({ "field": status, "shown": even(at) }),
-            )
-        }),
-        same("the same group hidden", |at| {
-            let hidden = json!({ "field": status, "value": chosen(0), "hidden": even(at) });
-            of_tab("SetTabHidden", hidden)
+            let above = json!({ "Above": { "Number": at as f64 } });
+            let total = json!({ "field": number, "total": one_of(at, ["Sum", "Max"]) });
+            let hidden = json!([{ "field": status, "value": chosen(0) }]);
+            let hidden = one_of(
+                at,
+                [
+                    json!({ "set": hidden }),
+                    json!({ "gone": [[status, chosen(0)]] }),
+                ],
+            );
+            let folds = json!({ "set": [chosen(at)], "gone": [chosen(at + 1)] });
+            let change = json!({
+                "name": format!("Tab {at}"),
+                "layout": one_of(at, ["Board", "Table"]),
+                "group": one_of(at, [Some(&status), None]),
+                "sub_group": one_of(at, [Some(&date), None]),
+                "group_unit": one_of(at, ["Week", "Month"]),
+                "week": even(at),
+                "cards": one_of(at, [Some([&number]), None]),
+                "date": one_of(at, [Some(&date), None]),
+                "sorts": [{ "field": number, "descending": even(at) }],
+                "filters": [{ "field": number, "matches": above }],
+                "totals": { "set": [total] },
+                "folded": folds,
+                "sub_folded": folds,
+                "limits": { "set": [limit] },
+                "empty_groups": { "set": [{ "field": status, "shown": even(at) }] },
+                "hidden": hidden,
+            });
+            of_tab("SetTab", json!({ "change": change }))
         }),
         same("the same Table shown elsewhere", |at| {
             let tables = one_of(at, [[&projects, &table], [&table, &projects]]);

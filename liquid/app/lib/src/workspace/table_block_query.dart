@@ -31,10 +31,7 @@ extension _TableBlockQuery on _TableBlockState {
       unawaited(_rows.reread());
       return;
     }
-    _edit(
-      .setTabSort,
-      (now) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))),
-    );
+    _edit((now) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))));
   }
 
   void _setSort(String field, bool? descending) => _setSorts(
@@ -50,7 +47,6 @@ extension _TableBlockQuery on _TableBlockState {
   );
 
   void _setFilter(int of, int at, BridgeFilter? filter) => _edit(
-    .setTabFilter,
     (now) => copiedTab(
       now,
       filters: changed(
@@ -63,7 +59,6 @@ extension _TableBlockQuery on _TableBlockState {
   );
 
   void _setGroup(String? field) => _edit(
-    .setTabGroup,
     (now) => copiedTab(
       now,
       group: (field,),
@@ -72,14 +67,14 @@ extension _TableBlockQuery on _TableBlockState {
   );
 
   void _setSubGroup(String? field) =>
-      _edit(.setTabSubGroup, (now) => copiedTab(now, subGroup: (field,)));
+      _edit((now) => copiedTab(now, subGroup: (field,)));
 
   void _setCard(
     List<BridgeField> fields,
     Set<String> excluded,
     String? field,
     bool on,
-  ) => _edit(.setTabCards, (now) {
+  ) => _edit((now) {
     final shown = cardFieldsOf(now, fields, excluded);
     final cards = [
       for (final each in fields.besideTitle)
@@ -88,23 +83,17 @@ extension _TableBlockQuery on _TableBlockState {
     return copiedTab(now, cards: (field == null ? null : cards,));
   });
 
-  void _setWeek(bool week) =>
-      _edit(.setTabWeek, (now) => copiedTab(now, week: week));
+  void _setWeek(bool week) => _edit((now) => copiedTab(now, week: week));
 
   void _setGroupUnit(BridgeGroupUnit unit) => _edit(
-    .setTabGroupUnit,
     (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
   );
 
-  void _setEmptyGroups(String field, bool shown) => _edit(
-    .setTabEmptyGroups,
-    (now) => showingEmptyGroups(now, field, shown),
-    field: field,
-    on: shown,
-  );
+  void _setEmptyGroups(String field, bool shown) =>
+      _edit((now) => showingEmptyGroups(now, field, shown));
 
   void _setDate(String? field) =>
-      _edit(.setTabDate, (now) => copiedTab(now, date: (field,)));
+      _edit((now) => copiedTab(now, date: (field,)));
 
   bool _isField(String id) =>
       _database?.fields.any((field) => field.id == id) ?? false;

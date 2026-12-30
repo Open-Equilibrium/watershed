@@ -1113,11 +1113,11 @@ fn a_filter_by_id_keeps_its_row_when_the_view_takes_or_leaves_a_table() {
     let field = desk.w.database(&both[0]).unwrap().unwrap().fields[0]
         .id
         .clone();
-    let filter = |desk: &mut Desk, field: &FieldId, text: &str| Mutation::SetTabFilter {
+    let filter = |desk: &mut Desk, field: &FieldId, text: &str| Mutation::SetTab {
         page: desk.page.clone(),
         view: desk.view.clone(),
         tab: tab(desk).id,
-        filters: by_id(field, Match::Is(typed(text))).filters,
+        change: tab_change(|it| it.filters = Some(by_id(field, Match::Is(typed(text))).filters)),
     };
     let two = filter(&mut desk, &field, "APP-2");
     apply(&mut desk.w, two).unwrap();

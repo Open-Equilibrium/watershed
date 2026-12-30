@@ -524,28 +524,32 @@ fn tab_sorts_and_filters_must_match_the_view_and_field() {
         (other, amount.clone(), Default::default()),
         (view.clone(), files.clone(), tab.clone()),
     ] {
-        let sort = SetTabSort {
+        let sort = SetTab {
             page: page.clone(),
             view,
             tab,
-            sorts: vec![Sort {
-                field,
-                descending: false,
-            }],
+            change: tab_change(|it| {
+                it.sorts = Some(vec![Sort {
+                    field,
+                    descending: false,
+                }])
+            }),
         };
         assert_eq!(apply(&mut w, sort), Err(Error::WrongKind));
     }
     let mut filter = |field: &FieldId, matches| {
         apply(
             &mut w,
-            SetTabFilter {
+            SetTab {
                 page: page.clone(),
                 view: view.clone(),
                 tab: tab.clone(),
-                filters: vec![Filter {
-                    field: field.clone(),
-                    matches,
-                }],
+                change: tab_change(|it| {
+                    it.filters = Some(vec![Filter {
+                        field: field.clone(),
+                        matches,
+                    }])
+                }),
             },
         )
         .map(|_| ())

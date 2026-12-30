@@ -370,7 +370,10 @@ pub use store::{
     Commit, KeptKind, LOOSE_CHUNKS, MAX_ARMED, MAX_KEPT_ROWS, MAX_LOOSE_BYTES, MemoryStore, Store,
     Write, check_kept,
 };
-pub use tab::{EmptyGroups, GroupLimit, HiddenGroup, Layout, MAX_TABS, Tab, TabChange, TabSetup};
+pub use tab::{
+    EmptyGroups, GroupLimit, HiddenGroup, ItemsChange, Keyed, Layout, MAX_TABS, Tab, TabChange,
+    TabSetup,
+};
 pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange};
 pub use table_export::TableExport;
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};

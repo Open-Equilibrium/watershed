@@ -4,8 +4,9 @@ use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
     Actor, AddressKind, Allows, AreaId, AutomationSetup, BlockId, Capability, Cell, ChartSource,
-    ChartValue, Error, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId,
-    Permission, Proposal, Purge, Request, SectionEdit, Sensitive, Step, Target, Template, Trigger,
+    ChartValue, Error, FieldId, FieldKind, Filter, Grant, Layout, Match, Mutation, Origin, PageId,
+    Permission, Proposal, Purge, Request, SectionEdit, Sensitive, Sort, Step, Target, Template,
+    Trigger,
 };
 use serde_json::{Value, json};
 
@@ -603,27 +604,27 @@ fn a_waiting_view_change_leaves_what_a_person_changed_since() {
     let tab = desk.w.views(&page, 0, 9).unwrap()[0].tabs[0].id.clone();
     let set = json!({"view": view.to_string(), "sort": ["Due"]});
     desk.liq("view set", set).unwrap();
-    let rename = Mutation::RenameTab {
+    let rename = Mutation::SetTab {
         page: page.clone(),
         view: view.clone(),
         tab: tab.clone(),
-        name: "Mine".into(),
+        change: tab_change(|it| it.name = Some("Mine".into())),
     };
     let open = Filter {
         field: state.clone(),
         matches: Match::IsNot(Cell::Select(done)),
     };
-    let filter = Mutation::SetTabFilter {
+    let filter = Mutation::SetTab {
         page: page.clone(),
         view: view.clone(),
         tab: tab.clone(),
-        filters: vec![open.clone()],
+        change: tab_change(|it| it.filters = Some(vec![open.clone()])),
     };
-    let group = Mutation::SetTabGroup {
+    let group = Mutation::SetTab {
         page: page.clone(),
         view,
         tab,
-        group: Some(state.clone()),
+        change: tab_change(|it| it.group = Some(Some(state.clone()))),
     };
     for change in [rename, filter, group] {
         apply(&mut desk.w, change).unwrap();
@@ -636,6 +637,52 @@ fn a_waiting_view_change_leaves_what_a_person_changed_since() {
     assert_eq!(setup.filters, [open]);
     let sorts: Vec<_> = setup.sorts.into_iter().map(|sort| sort.field).collect();
     assert_eq!(sorts, [due]);
+}
+
+#[test]
+fn a_waiting_view_change_gives_every_part_it_names() {
+    for regrouped in [true, false] {
+        let mut desk = Desk::new(Template::CanSuggest);
+        let page = desk.page.clone();
+        let (tasks, view) = table(&mut desk.w, &page, "Tasks");
+        let mut field = |name, kind| field(&mut desk.w, &tasks, name, kind);
+        let (state, phase) = (
+            field("State", FieldKind::Select),
+            field("Phase", FieldKind::Select),
+        );
+        let due = field("Due", FieldKind::Date);
+        let sorts = vec![Sort {
+            field: due,
+            descending: false,
+        }];
+        let tab = desk.w.views(&page, 0, 9).unwrap()[0].tabs[0].id.clone();
+        let set = |desk: &mut Desk, group: Option<&FieldId>, sorts: &[Sort]| {
+            let set = Mutation::SetTab {
+                page: page.clone(),
+                view: view.clone(),
+                tab: tab.clone(),
+                change: tab_change(|it| {
+                    it.group = Some(group.cloned());
+                    it.sorts = Some(sorts.to_vec());
+                }),
+            };
+            apply(&mut desk.w, set).unwrap();
+        };
+        set(&mut desk, Some(&state), &sorts);
+        let asked =
+            json!({"view": view.to_string(), "layout": "board", "group": "State", "sort": ["Due"]});
+        desk.liq("view set", asked).unwrap();
+        set(&mut desk, regrouped.then_some(&phase), &[]);
+        let waiting = desk.w.proposals().unwrap().pop().unwrap().id;
+        desk.w
+            .approve(&owner(), &Permission::Owner, &waiting)
+            .unwrap();
+        let setup = desk.w.views(&page, 0, 9).unwrap()[0].tabs[0].setup.clone();
+        assert_eq!(
+            (setup.layout, setup.group, setup.sorts),
+            (Layout::Board, Some(state), sorts)
+        );
+    }
 }
 
 #[test]

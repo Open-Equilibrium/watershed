@@ -1008,9 +1008,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeToolUse dco_decode_box_autoadd_bridge_tool_use(dynamic raw);
 
   @protected
-  BridgeTotal dco_decode_box_autoadd_bridge_total(dynamic raw);
-
-  @protected
   BridgeTrigger dco_decode_box_autoadd_bridge_trigger(dynamic raw);
 
   @protected
@@ -4519,9 +4516,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeToolUse? dco_decode_opt_box_autoadd_bridge_tool_use(dynamic raw);
 
   @protected
-  BridgeTotal? dco_decode_opt_box_autoadd_bridge_total(dynamic raw);
-
-  @protected
   BridgeTrigger? dco_decode_opt_box_autoadd_bridge_trigger(dynamic raw);
 
   @protected
@@ -6003,9 +5997,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeToolUse sse_decode_box_autoadd_bridge_tool_use(
     SseDeserializer deserializer,
   );
-
-  @protected
-  BridgeTotal sse_decode_box_autoadd_bridge_total(SseDeserializer deserializer);
 
   @protected
   BridgeTrigger sse_decode_box_autoadd_bridge_trigger(
@@ -10682,11 +10673,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeTotal? sse_decode_opt_box_autoadd_bridge_total(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeTrigger? sse_decode_opt_box_autoadd_bridge_trigger(
     SseDeserializer deserializer,
   );
@@ -12512,12 +12498,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_tool_use(
     BridgeToolUse self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_total(
-    BridgeTotal self,
     SseSerializer serializer,
   );
 
@@ -18659,12 +18639,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_tool_use(
     BridgeToolUse? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_total(
-    BridgeTotal? self,
     SseSerializer serializer,
   );
 

@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/row_picks.dart';
@@ -77,16 +77,7 @@ void main() {
       ], fields: fields),
     ]);
     if (layout != null) {
-      final view = kit.views.single;
-      kit.change(
-        mutation(
-          .setTabLayout,
-          page: kit.page,
-          view: view.id,
-          tab: view.tabs.first.id,
-          layout: layout,
-        ),
-      );
+      kit.retab((tab) => copiedTab(tab, layout: layout));
       await tester.pumpAndSettle();
     }
     mouse = await tester.createGesture(kind: .mouse);
@@ -373,36 +364,24 @@ void main() {
 
   Future<void> setTab(
     WidgetTester tester,
-    BridgeMutationKind kind, {
-    BridgeLayout layout = .table,
-    String? field,
-    List<BridgeFilter> filters = const [],
-  }) async {
-    final view = kit.views.first;
-    kit.change(
-      mutation(
-        kind,
-        page: kit.page,
-        view: view.id,
-        tab: view.tabs.first.id,
-        layout: layout,
-        field: field,
-        filters: filters,
-      ),
-    );
+    BridgeTab Function(BridgeTab now) edit,
+  ) async {
+    kit.retab(edit);
     await tester.pumpAndSettle();
   }
 
   Future<void> showOnly(WidgetTester tester, String category) => setTab(
     tester,
-    .setTabFilter,
-    filters: [
-      BridgeFilter(
-        field: kit.id('category'),
-        matches: .is_,
-        value: textValue(.select, kit.id(category)),
-      ),
-    ],
+    (tab) => copiedTab(
+      tab,
+      filters: [
+        BridgeFilter(
+          field: kit.id('category'),
+          matches: .is_,
+          value: textValue(.select, kit.id(category)),
+        ),
+      ],
+    ),
   );
 
   testWidgets('a row the View hides while the question is open stays', (
@@ -433,7 +412,7 @@ void main() {
     tester,
   ) async {
     await show(tester, layout: .board);
-    await setTab(tester, .setTabLayout, layout: .table);
+    await setTab(tester, (tab) => copiedTab(tab, layout: .table));
     await showOnly(tester, 'home');
     await tick(tester, 'r2');
     await tap(tester, find.byKey(const Key('pick all')));
@@ -518,7 +497,7 @@ void main() {
         cell: optionsValue([kit.id('web'), kit.id('app')]),
       ),
     );
-    await setTab(tester, .setTabGroup, field: kit.id('tags'));
+    await setTab(tester, (tab) => copiedTab(tab, group: (kit.id('tags'),)));
     final all = find.byKey(const Key('pick all'));
     await tick(tester, 'r2');
     await tap(tester, all);

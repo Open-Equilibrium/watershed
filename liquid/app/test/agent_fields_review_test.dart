@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/section/section_model.dart';
 
 import 'core_kit.dart';
@@ -70,16 +71,7 @@ void main() {
     await tester.pumpAndSettle();
     final stage = field('Stage');
     fill(stage, 0);
-    final shown = kit.views.firstWhere((view) => view.kind == .database);
-    kit.change(
-      mutation(
-        .setTabGroup,
-        page: kit.page,
-        view: shown.id,
-        tab: shown.tabs.first.id,
-        field: stage,
-      ),
-    );
+    kit.retab((tab) => copiedTab(tab, group: (stage,)));
     await tester.pumpAndSettle();
     final told = find.textContaining('Reverted. Gone with it: Set “Stage” ');
     await tap(tester, find.byKey(const Key('review revert')));

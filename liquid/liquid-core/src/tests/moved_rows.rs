@@ -9,7 +9,7 @@ use crate::database::Index;
 use crate::{
     ActionId, Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Error, Field,
     FieldId, FieldKind, FieldMove, Filter, Grant, Layout, Match, Mutation, Operation, PageId,
-    PersonId, Place, Purge, RoleSetup, Row, RowId, Target, ViewId, Workspace, row_move,
+    PersonId, Place, Purge, RoleSetup, Row, RowId, TabChange, Target, ViewId, Workspace, row_move,
 };
 
 const TABLES: [&str; 3] = ["Tickets", "Requests", "Ideas"];
@@ -910,23 +910,32 @@ impl World {
             matches,
         });
         for step in [
-            Mutation::SetTabLayout {
+            Mutation::SetTab {
                 page: page.clone(),
                 view: view.clone(),
                 tab: tab.clone(),
-                layout: Layout::Board,
+                change: Box::new(TabChange {
+                    layout: Some(Layout::Board),
+                    ..TabChange::default()
+                }),
             },
-            Mutation::SetTabGroup {
+            Mutation::SetTab {
                 page: page.clone(),
                 view: view.clone(),
                 tab: tab.clone(),
-                group: Some(field),
+                change: Box::new(TabChange {
+                    group: Some(Some(field)),
+                    ..TabChange::default()
+                }),
             },
-            Mutation::SetTabFilter {
+            Mutation::SetTab {
                 page,
                 view,
                 tab,
-                filters: filter.into_iter().collect(),
+                change: Box::new(TabChange {
+                    filters: Some(filter.into_iter().collect()),
+                    ..TabChange::default()
+                }),
             },
         ] {
             let done = apply(&mut self.w, step);

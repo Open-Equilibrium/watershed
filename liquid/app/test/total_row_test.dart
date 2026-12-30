@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
@@ -12,6 +14,22 @@ void main() {
       find.byKey(ValueKey('total ${kit.id(field)}'));
   Finder inMenu(Finder finder) => inside(menu, finder);
 
+  testWidgets('None taken before the total it ends is shown leaves no total', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final gate = kit.core.gate = Completer();
+    for (final total in ['Sum', 'None']) {
+      await tap(tester, totalOf('amount'));
+      await tap(tester, inMenu(find.text(total)));
+    }
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(kit.applied(.setTab), hasLength(2));
+    expect(kit.views.first.tabs.single.totals, isEmpty);
+  });
+
   testWidgets('a field\'s footer cell picks a total that the View counts', (
     tester,
   ) async {
@@ -25,14 +43,14 @@ void main() {
 
     await tap(tester, totalOf('amount'));
     await tap(tester, inMenu(find.text('Sum')));
-    final set = kit.applied(.setTabTotal).single;
+    final set = kit.applied(.setTab).single.tabs.last.totals.single;
     expect((kit.nameOf(set.field), set.total), ('amount', BridgeTotal.sum));
     expectNone(kit.inTable(find.text('Sum ')));
     expectOne(kit.inTable(find.textContaining('180.2')));
 
     await tap(tester, totalOf('amount'));
     await tap(tester, inMenu(find.text('None')));
-    expect(kit.applied(.setTabTotal).last.total, isNull);
+    expect(kit.applied(.setTab).last.tabs.last.totals, isEmpty);
     expectNone(kit.inTable(find.textContaining('180.2')));
 
     await tap(tester, totalOf('amount'));
@@ -59,6 +77,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await key(tester, .enter);
-    expect(kit.applied(.setTabTotal).last.text, 'SUM({${kit.id('amount')}})');
+    final total = kit.applied(.setTab).last.tabs.last.totals.single;
+    expect(total.formula, 'SUM({${kit.id('amount')}})');
   });
 }

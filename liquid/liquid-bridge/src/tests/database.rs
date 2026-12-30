@@ -514,50 +514,6 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         text: Some("2026-12-01".into()),
         ..cell(BridgeCellKind::Date)
     };
-    let folding = BridgeTab {
-        folded: folded.clone(),
-        sub_folded: vec![day.clone()],
-        ..first.clone()
-    };
-    for write in [
-        mutation!(RenameTab, text = "Open"),
-        mutation!(SetTabLayout, layout = BridgeLayout::Board),
-        mutation!(SetTabCards, card_fields = vec![due.clone()]),
-        mutation!(SetTabWeek, on = true),
-        mutation!(SetTabGroup, field = &due),
-        mutation!(SetTabGroupUnit, group_unit = BridgeGroupUnit::Week),
-        mutation!(SetTabGroup, field = &paid),
-        mutation!(SetTabDate, field = &due),
-        mutation!(SetTabSort, sorts = sorts.clone()),
-        mutation!(SetTabFilter, filters = filters.clone()),
-        mutation!(SetTabTotal, field = &name, total = BridgeTotal::Filled),
-        mutation!(SetTabFolded, tabs = vec![folding.clone()]),
-        mutation!(SetTabSubGroup, field = &due),
-        mutation!(SetTabSubFolded, tabs = vec![folding]),
-        mutation!(
-            SetTabLimit,
-            field = &paid,
-            cell = folded[0].clone(),
-            limit = 3
-        ),
-        mutation!(SetTabEmptyGroups, field = &paid, on = true),
-        mutation!(
-            SetTabHidden,
-            field = &paid,
-            cell = folded[0].clone(),
-            on = true
-        ),
-        mutation!(MoveTab),
-    ] {
-        space.make(crate::api::workspace::BridgeMutation {
-            page: Some(page.clone()),
-            view: Some(view.id.clone()),
-            tab: Some(tab.clone()),
-            ..write
-        });
-    }
-    let tabs = shown(&space, &table).tabs;
-    assert_eq!(tabs.len(), 2);
     let limits = vec![BridgeGroupLimit {
         field: paid.clone(),
         value: folded[0].clone(),
@@ -567,12 +523,12 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
         field: paid.clone(),
         value: folded[0].clone(),
     }];
-    let expected = BridgeTab {
+    let now = BridgeTab {
         id: tab.clone(),
         name: "Open".into(),
         layout: BridgeLayout::Board,
         group: Some(paid.clone()),
-        group_unit: tabs[0].group_unit,
+        group_unit: Some(BridgeGroupUnit::Week),
         cards: Some(vec![due.clone()]),
         sub_group: Some(due.clone()),
         sub_folded: vec![day],
@@ -593,7 +549,21 @@ fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
             formula: None,
         }],
     };
-    assert_eq!(tabs[0], expected);
+    let made = shown(&space, &table).tabs;
+    let was = made.into_iter().find(|made| made.id == tab).unwrap();
+    for write in [
+        mutation!(SetTab, tabs = vec![was, now.clone()]),
+        mutation!(MoveTab),
+    ] {
+        space.make(crate::api::workspace::BridgeMutation {
+            page: Some(page.clone()),
+            view: Some(view.id.clone()),
+            tab: Some(tab.clone()),
+            ..write
+        });
+    }
+    let tabs = shown(&space, &table).tabs;
+    assert_eq!((tabs.len(), &tabs[0]), (2, &now));
     let key = format!("tab/{}", view.id);
     space.remember(key.clone(), Some(tab.clone())).unwrap();
     assert_eq!(space.remembered(key).unwrap().as_ref(), Some(&tab));

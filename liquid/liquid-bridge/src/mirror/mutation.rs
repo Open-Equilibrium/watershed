@@ -1,10 +1,9 @@
 use liquid_core::{
-    Cell, FieldId, FieldKind, Mutation, OutsideState, Place, Regroup, RowId, TabSetup, ValueChange,
-    ViewRow,
+    Cell, FieldId, FieldKind, Mutation, OutsideState, Place, Regroup, RowId, TabChange, TabSetup,
+    ValueChange, ViewRow,
 };
 
 use super::Mirror;
-use super::database::{filters, limited, optional_fields, sorts};
 use crate::api::database::{BridgeCell, BridgeRegroup, BridgeTab};
 use crate::api::moving::BridgeFieldMove;
 use crate::api::section::BridgeSectionEdit;
@@ -58,6 +57,12 @@ impl BridgeMutation {
         let tabs = || each(&self.tabs, BridgeTab::to_core);
         let tab =
             || -> Result<TabSetup, String> { self.tabs.first().ok_or("tabs is empty")?.to_core() };
+        let tab_change = || -> Result<TabChange, String> {
+            let [was, now] = self.tabs.as_slice() else {
+                return Err("tabs are not the tab before and after".into());
+            };
+            Ok(TabChange::between(&was.to_core()?, &now.to_core()?))
+        };
         let kind = || -> Result<FieldKind, String> {
             Ok(needed(&self.field_kind, "field kind")?.mirror())
         };
@@ -120,30 +125,7 @@ impl BridgeMutation {
             RenameView { page, view, title = text }
             SetTile { page, view, tile: self.tile.mirror() }
             AddTab { page, view, after, setup: Box::new(tab()?) }
-            RenameTab { page, view, tab, name = text }
-            SetTabLayout { page, view, tab, layout: self.layout.mirror() }
-            SetTabCards { page, view, tab, cards: optional_fields(&self.card_fields)? }
-            SetTabWeek { page, view, tab, week: self.on }
-            SetTabGroup { page, view, tab, group = field }
-            SetTabGroupUnit {
-                page, view, tab, unit: needed(&self.group_unit, "the group unit")?.mirror()
-            }
-            SetTabDate { page, view, tab, date = field }
-            SetTabSort { page, view, tab, sorts: sorts(&self.sorts)? }
-            SetTabFilter { page, view, tab, filters: filters(&self.filters)? }
-            SetTabTotal {
-                page, view, tab, field,
-                total: self.total.map(|total| total.to_core(self.text.as_deref()))
-            }
-            SetTabFolded { page, view, tab, folded: tab()?.folded }
-            SetTabSubGroup { page, view, tab, group = field }
-            SetTabSubFolded { page, view, tab, folded: tab()?.sub_folded }
-            SetTabLimit {
-                page, view, tab, field, value: cell()?,
-                rows: self.limit.map(limited).transpose()?
-            }
-            SetTabEmptyGroups { page, view, tab, field, shown: self.on }
-            SetTabHidden { page, view, tab, field, value: cell()?, hidden: self.on }
+            SetTab { page, view, tab, change: Box::new(tab_change()?) }
             MoveTab { page, view, tab, after }
             RemoveTab { page, view, tab }
             TurnIntoCode { page, view, at: at()?, id }

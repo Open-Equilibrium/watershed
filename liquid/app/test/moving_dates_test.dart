@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/app_locale.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 import 'package:liquid/src/workspace/section_block.dart';
@@ -67,25 +67,10 @@ void main() {
 
   Future<void> setTab(
     WidgetTester tester,
-    BridgeMutationKind kind, {
+    BridgeTab Function(BridgeTab now) edit, {
     CoreKit? of,
-    List<BridgeFilter> filters = const [],
-    BridgeLayout layout = .table,
-    bool on = false,
   }) async {
-    final shown = of ?? kit;
-    final view = shown.views.first;
-    shown.change(
-      mutation(
-        kind,
-        page: shown.page,
-        view: view.id,
-        tab: view.tabs.first.id,
-        filters: filters,
-        layout: layout,
-        on: on,
-      ),
-    );
+    (of ?? kit).retab(edit);
     await tester.pumpAndSettle();
   }
 
@@ -151,7 +136,7 @@ void main() {
       ([next, onDate(.above, day: 3)], 4),
       ([onDate(.above, day: 3), onDate(.below, day: 0)], null),
     ]) {
-      await setTab(tester, .setTabFilter, filters: filters);
+      await setTab(tester, (tab) => copiedTab(tab, filters: filters));
       await tap(tester, find.text('New'));
       expect(newest()['date'], day == null ? null : dayAt(day));
     }
@@ -167,13 +152,15 @@ void main() {
     ]);
     await setTab(
       tester,
-      .setTabFilter,
-      filters: [
-        onDate(.moving, moving: .nextSevenDays),
-        onDate(.above, day: 0),
-      ],
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          onDate(.moving, moving: .nextSevenDays),
+          onDate(.above, day: 0),
+        ],
+      ),
     );
-    await setTab(tester, .setTabLayout, layout: .board);
+    await setTab(tester, (tab) => copiedTab(tab, layout: .board));
     final home = find.ancestor(
       of: inside(find.byKey(const Key('column header')), find.text('Home')),
       matching: find.byKey(const Key('board column')),
@@ -182,7 +169,7 @@ void main() {
     expect(newest(), {'category': 'home', 'date': dayAt(1)});
     await key(tester, .escape);
 
-    await setTab(tester, .setTabLayout, layout: .calendar);
+    await setTab(tester, (tab) => copiedTab(tab, layout: .calendar));
     final mouse = await tester.createGesture(kind: .mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(
@@ -229,8 +216,11 @@ void main() {
     final kit = CoreKit(weekBegins: 6);
     final sunday = -(DateTime.now().weekday % 7);
     await kit.show(tester, [TablePart(around())]);
-    await setTab(tester, .setTabLayout, of: kit, layout: .calendar);
-    await setTab(tester, .setTabWeek, of: kit, on: true);
+    await setTab(
+      tester,
+      (tab) => copiedTab(tab, layout: .calendar, week: true),
+      of: kit,
+    );
     await tap(tester, find.byKey(const Key('this month')));
     expectOne(find.byKey(Key('day ${dayAt(sunday)}')));
     expectOne(find.byKey(Key('day ${dayAt(sunday + 6)}')));
