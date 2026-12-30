@@ -13,6 +13,7 @@ void main() {
   });
 
   test('a flood of languages keeps the first ones working', () {
+    system.of('hyphenation', 'en');
     for (var at = 0; at < 200; at++) {
       system.of('understanding', 'x$at');
     }
