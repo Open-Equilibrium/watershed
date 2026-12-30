@@ -192,6 +192,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
           state: widget.state!,
           workspace: widget.workspace!,
           showsThread: _threadShows,
+          openScheduledTasks: () => _settings.value = .scheduledTasks,
         );
   late final _areas = FocusAreas(
     shared: {.details: _card.card, .panel: ?_panels?.focus},
@@ -1715,6 +1716,7 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                     widget.state,
                     (state) => ScheduledTasksPane(
                       state: state,
+                      cards: _cards,
                       onLeave: _toggleSettings,
                     ),
                   ),

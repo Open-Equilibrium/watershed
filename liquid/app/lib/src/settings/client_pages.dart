@@ -5,11 +5,9 @@ import 'package:flutter/material.dart';
 import '../agent/browser_rows.dart';
 import '../agent/chat_settings.dart';
 import '../agent/model_picker.dart' show ModelMenu;
-import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../notifications/notification_settings.dart';
-import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import 'host_settings_pane.dart';
 
@@ -82,20 +80,6 @@ class const ChatPane({
                   onFavorite: (model) =>
                       unawaited(threads.thread.toggleFavorite(model)),
                 ),
-              ),
-            ),
-            _choice(
-              newThreadPermissionsText,
-              value: chat.newThreadPermissions,
-              defaultValue: null,
-              resetLabel: 'Reset permissions for new threads to default',
-              options: <(BridgePermissions?, String)>[
-                (null, 'Default'),
-                for (final mode in BridgePermissions.values)
-                  (mode, permissionsText(mode).$1),
-              ],
-              onChanged: (mode) => settings.change(
-                chat.copyWith(newThreadPermissions: () => mode),
               ),
             ),
           ],
@@ -356,10 +340,6 @@ const newThreadModelText = SettingText(
   'Model',
   'The model new threads start with. Unset keeps the model you last chose.',
 );
-const newThreadPermissionsText = SettingText(
-  'Permissions',
-  'The permissions new threads start with. Unset uses Full access in a project and Supervised without one.',
-);
 
 const richTextComposerText = SettingText(
   'Rich text composer',
@@ -397,7 +377,6 @@ const autoShowFloatingPreviewText = SettingText(
 
 const chatTexts = [
   newThreadModelText,
-  newThreadPermissionsText,
   richTextComposerText,
   resizeImagesText,
   followUpBehaviorText,

@@ -180,7 +180,7 @@ void main() {
     chat.host.scheduledTaskList = [scheduledTaskOf('other', 'Digest')];
     await tap(tester, find.byTooltip('Open automation'));
     expectNone(find.text('Edit task'));
-    expectOne(find.text('Task unavailable. This task was deleted.'));
+    expectOne(find.text('This task is unavailable in Liquid.'));
   });
 
   testWidgets('queued messages move one place, one move at a time', (

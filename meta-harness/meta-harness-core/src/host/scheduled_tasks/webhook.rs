@@ -200,7 +200,11 @@ impl Host {
 
     pub async fn task_webhook(&self, id: &str) -> Result<Secret, String> {
         let task = super::find(&self.scheduled_tasks().await?, id)?;
-        self.webhook_address(&task)
+        self.webhook_for(&task).await
+    }
+
+    pub(crate) async fn webhook_for(&self, task: &Value) -> Result<Secret, String> {
+        self.webhook_address(task)
             .await
             .ok_or_else(|| NO_ADDRESS.to_owned())
     }
@@ -210,9 +214,7 @@ impl Host {
             .client
             .call("scheduledTasks.rotateWebhookToken", json!({"id": id}))
             .await?;
-        self.webhook_address(&renewed["task"])
-            .await
-            .ok_or_else(|| NO_ADDRESS.to_owned())
+        self.webhook_for(&renewed["task"]).await
     }
 
     pub async fn task_deliveries(&self, id: &str) -> Result<Vec<WebhookDelivery>, String> {

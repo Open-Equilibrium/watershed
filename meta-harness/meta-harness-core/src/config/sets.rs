@@ -12,7 +12,7 @@ use super::{
 use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS capability_sets (
+CREATE TABLE capability_sets (
     only INTEGER PRIMARY KEY CHECK (only = 0), sets TEXT NOT NULL);
 ";
 
@@ -22,9 +22,7 @@ const MAX_SETS: usize = 64;
 pub struct Sets {
     pub default: Option<String>,
     pub sets: Vec<CapabilitySet>,
-    #[serde(default)]
     pub skill_ids: BTreeMap<String, String>,
-    #[serde(default)]
     pub server_ids: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent: Option<Sent>,
@@ -95,7 +93,6 @@ pub struct CapabilitySet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
-    #[serde(default)]
     pub tools: BTreeMap<String, ToolChoice>,
 }
 

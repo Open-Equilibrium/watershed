@@ -69,13 +69,21 @@ extension ThreadHandoff on ThreadSession {
     'decline the link',
   );
 
+  void _restoreHandoff(BridgeHandoff? move) {
+    _handoffReads++;
+    final last = handoff.value;
+    if (last?.state != move?.state) unawaited(readArrivedRoutines());
+    handoff.value = move;
+  }
+
   Future<void> readHandoff() async {
     final session = _session;
     if (session == null) return;
+    final read = ++_handoffReads;
     try {
       final snapshot = await session.snapshot();
-      if (_left) return;
-      handoff.value = snapshot.handoff;
+      if (_left || read != _handoffReads) return;
+      _restoreHandoff(snapshot.handoff);
       tools.restore(snapshot);
     } on Object catch (_) {}
   }

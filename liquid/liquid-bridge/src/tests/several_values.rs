@@ -1,9 +1,11 @@
 use super::automation::{step, when};
+use super::several_rows::every;
 use super::space::{Space, cell, mutation, query, written};
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
 use crate::api::database::{
     BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeMatch,
 };
+use crate::api::several_rows::BridgeGroupsShown;
 
 struct Labelled {
     space: Space,
@@ -65,14 +67,18 @@ impl Labelled {
         held.map(|held| held.value)
     }
 
-    fn count(&self, matches: BridgeMatch, options: &[&String]) -> i64 {
-        let filter = BridgeFilter {
+    fn filter(&self, matches: BridgeMatch, options: &[&String]) -> BridgeFilter {
+        BridgeFilter {
             field: self.labels.clone(),
             matches,
             value: Some(these(options)),
             until: None,
             moving: None,
-        };
+        }
+    }
+
+    fn count(&self, matches: BridgeMatch, options: &[&String]) -> i64 {
+        let filter = self.filter(matches, options);
         let asked = query!(Rows, block = &self.table, filters = vec![filter]);
         self.space.find(asked).count
     }
@@ -208,4 +214,33 @@ fn an_automation_adds_and_removes_values_as_it_was_set() {
     sheet.space.make(create);
     let read = sheet.space.find(query!(Automations)).automations.remove(0);
     assert_eq!(read.setup.steps, setup.steps);
+}
+
+#[test]
+fn remove_picked_rechecks_group_visibility_without_picking_new_rows() {
+    let sheet = labelled("remove-picked");
+    let [export, customer, _] = &sheet.options;
+    let mut shown = every(&sheet.table);
+    shown.groups.push(BridgeGroupsShown {
+        shown: vec![sheet.filter(BridgeMatch::AnyOf, &[export])],
+        hidden: vec![sheet.filter(BridgeMatch::AnyOf, &[customer])],
+    });
+    let space = &sheet.space;
+    let picked = space.rows_shown(shown.clone()).unwrap();
+    assert_eq!(picked, sheet.rows);
+    for row in &picked {
+        sheet.change(row, &[customer], &[]);
+    }
+    assert_eq!(
+        space.rows_shown(shown.clone()).unwrap(),
+        [sheet.rows[0].clone()]
+    );
+    let new = space.row(&sheet.table);
+    let done = space
+        .remove_picked(sheet.table.clone(), picked, shown)
+        .unwrap();
+    assert_eq!((done.applied.is_some(), done.left_out), (true, 1));
+    let left = space.rows_shown(every(&sheet.table)).unwrap();
+    assert_eq!(left, [sheet.rows[1].clone(), new]);
+    assert_eq!(sheet.held(&sheet.rows[1]), Some(these(&[customer])));
 }

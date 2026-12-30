@@ -134,6 +134,7 @@ mod revision_undo;
 mod revision_went;
 mod role;
 mod root_map;
+mod routine_request;
 mod row_json;
 mod row_message;
 mod row_move;
@@ -338,6 +339,7 @@ pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,
 };
+pub use routine_request::{RoutineBar, RoutineRequest, RoutineState, RoutineTimes};
 pub use row_move::{FieldMove, MAX_MOVED_ROWS};
 pub use row_move_offer::{Landing, MoveOffer, OfferedField, OfferedTitle, StaysBehind};
 pub use row_move_undo::{MoveBack, MovedSince, Since};

@@ -33,8 +33,9 @@ use crate::api::git::{
 };
 use crate::api::session::{
     BridgeChecksState, BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider,
-    BridgePullRequestState, BridgeThreadChange, BridgeThreadPlacement, BridgeThreadPullRequest,
-    BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary, BridgeThreadUndo,
+    BridgePullRequestState, BridgeThreadAgent, BridgeThreadChange, BridgeThreadPlacement,
+    BridgeThreadPullRequest, BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary,
+    BridgeThreadUndo,
 };
 use crate::api::thread::{
     BridgeContext, BridgeEarlierItems, BridgeQueuedMessage, BridgeQueuedSource, BridgeRevertible,
@@ -681,6 +682,11 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
             .map(|earlier| visible_name(earlier))
             .collect(),
         reaches_lost: thread.reaches_lost,
+        agent: thread.agent.map(|agent| BridgeThreadAgent {
+            id: agent.id,
+            title: visible_name(&agent.title),
+            current: agent.current,
+        }),
     }
 }
 
@@ -1126,6 +1132,7 @@ pub(crate) fn automations(tasks: Vec<Automation>) -> Vec<BridgeAutomation> {
 pub(crate) fn automation(task: Automation) -> BridgeAutomation {
     BridgeAutomation {
         id: task.id,
+        created_at: task.created_at,
         title: visible_name(&task.title),
         schedule: BridgeSchedule {
             kind: match task.schedule.kind {

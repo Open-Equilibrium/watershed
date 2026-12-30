@@ -33,10 +33,8 @@ impl Calls {
 #[derive(Serialize, Deserialize, Default)]
 struct Kept {
     meta: PathBuf,
-    #[serde(default)]
     linked: bool,
     threads: BTreeMap<String, Calls>,
-    #[serde(default)]
     told: BTreeMap<String, String>,
 }
 

@@ -185,7 +185,7 @@ class const ThreadMenu({
       enabled: !thread.running,
     ),
     RowAction(
-      asksBeforeDelete(state) ? 'Delete…' : 'Delete',
+      asksBeforeDelete(state, [listed]) ? 'Delete…' : 'Delete',
       () => unawaited(confirmDeleteSession(context, state, listed)),
       danger: true,
     ),

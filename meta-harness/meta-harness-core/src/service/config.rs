@@ -102,7 +102,7 @@ impl Tools {
                 let placed = self.place_homes(store, homes, t3, &settings).await;
                 pushed.homes = placed.err();
                 if asked {
-                    match place(store, homes, t3, &self.relay, &settings).await {
+                    match place(store, t3, &self.relay, &settings).await {
                         Ok(refused) => {
                             pushed.failure = None;
                             pushed.refused = refused;
@@ -195,7 +195,6 @@ impl Tools {
 
 async fn place(
     store: &Store,
-    homes: &Homes,
     t3: &Client,
     relay: &Relay,
     settings: &Value,
@@ -209,7 +208,6 @@ async fn place(
             .map_err(|error| catalog.values.hide_in(error))?;
     }
     store.hold(&placement.managed)?;
-    homes.retire_servers()?;
     Ok(placement.refused)
 }
 

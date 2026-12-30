@@ -11,6 +11,20 @@ import 'package:liquid/src/settings_file.dart';
 import 'focus_kit.dart';
 
 void main() {
+  test('saving display choices drops unsupported permission settings', () {
+    final settings = ChatSettings.fromJson({
+      'newThreadPermissions': 'supervised',
+      'resizeImages': true,
+    });
+    final saved = settings.copyWith(resizeImages: false).toJson();
+    expect(saved['resizeImages'], isFalse);
+    expect(saved, isNot(contains('newThreadPermissions')));
+    expect(
+      const ChatSettings().toJson(),
+      isNot(contains('newThreadPermissions')),
+    );
+  });
+
   test('new-thread defaults survive a chat.json round trip', () {
     final restored = ChatSettings.fromJson(
       const ChatSettings(
@@ -21,7 +35,6 @@ void main() {
           values: ['high', 'true'],
           toggleIds: ['fastMode'],
         ),
-        newThreadPermissions: .auto,
       ).toJson(),
     );
     final model = restored.newThreadModel!;
@@ -29,7 +42,6 @@ void main() {
     expect(model.optionIds, ['effort', 'fastMode']);
     expect(model.values, ['high', 'true']);
     expect(model.toggleIds, ['fastMode']);
-    expect(restored.newThreadPermissions, BridgePermissions.auto);
   });
 
   test('the profiles of the former own Browser leave chat.json at the first '

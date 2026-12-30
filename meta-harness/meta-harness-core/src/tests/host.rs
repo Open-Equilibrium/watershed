@@ -557,6 +557,17 @@ async fn many_threads_are_looked_up_with_one_question() {
     }
 }
 
+#[tokio::test]
+async fn a_lookup_of_threads_t3_never_answers_ends_in_time() {
+    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    let client = fake.client().await;
+    tokio::time::pause();
+    let known = crate::host::thread_known(&client, "a").await;
+    assert!(known.is_err_and(|error| error.contains("in time")));
+    let there = crate::host::thread_exists(&client, "a").await;
+    assert!(there.is_err_and(|error| error.contains("in time")));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_lists_the_running_terminals_of_its_threads() {
     use super::fake_t3::chunk;
@@ -627,4 +638,100 @@ async fn a_host_tells_each_change_of_its_threads_and_terminals_also_after_one_st
         fake.push(tag, vec![json!({"sequence": 2})]);
         told(tag).await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn retrying_a_full_access_start_never_raises_an_unused_thread() {
+    use super::thread::{follow_answering, projection};
+    for mode in [
+        "approval-required",
+        "auto",
+        "auto-accept-edits",
+        "unknown",
+        "full-access",
+    ] {
+        let mut snapshot = projection(json!({}));
+        snapshot["thread"]["runtimeMode"] = json!(mode);
+        let (fake, left) = follow_answering(snapshot, 1, |_, _, id| vec![ok(id, json!({}))]).await;
+        let project = crate::Project {
+            client: left.client.clone(),
+            id: "p".into(),
+            root: "/repo".into(),
+        };
+        let using = project.client.using("scripted").await.unwrap();
+        let launch = project
+            .prepare(
+                &using,
+                "thread-1",
+                Some(left),
+                StartThread {
+                    permissions: Permissions::FullAccess,
+                    ..start()
+                },
+                &ToolChanges::default(),
+            )
+            .await;
+        assert_eq!(launch.is_ok(), mode == "full-access");
+        let commands = fake.payloads("orchestration.dispatchCommand");
+        assert!(
+            commands
+                .iter()
+                .all(|c| c["type"] != "thread.runtime-mode.set")
+        );
+        if mode != "full-access" {
+            assert!(commands.is_empty());
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reused_launch_rechecks_after_preparation() {
+    use super::fake_t3::chunk;
+    use super::thread::{SUBSCRIBE, projection};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    let restricted = Arc::new(AtomicBool::new(false));
+    let mode = restricted.clone();
+    let fake = Fake::start(move |tag, _, id| {
+        if tag != SUBSCRIBE {
+            return vec![ok(id, json!({}))];
+        }
+        let mut snapshot = projection(json!({}));
+        snapshot["thread"]["runtimeMode"] = json!(if mode.load(Ordering::SeqCst) {
+            "auto"
+        } else {
+            "full-access"
+        });
+        vec![chunk(
+            id,
+            vec![json!({"kind":"snapshot","snapshotSequence":1,"projection":snapshot})],
+        )]
+    })
+    .await;
+    let project = crate::Project {
+        client: fake.client().await,
+        id: "p".into(),
+        root: "/repo".into(),
+    };
+    let using = project.client.using("scripted").await.unwrap();
+    let left = project.open("thread-1").await.unwrap();
+    let start = StartThread {
+        permissions: Permissions::FullAccess,
+        ..start()
+    };
+    let launch = project
+        .prepare(
+            &using,
+            "thread-1",
+            Some(left),
+            start,
+            &ToolChanges::default(),
+        )
+        .await
+        .unwrap();
+    restricted.store(true, Ordering::SeqCst);
+    assert!(project.launch(using, "thread-1", launch).await.is_err());
+    assert!(fake.payloads("orchestration.launchThread").is_empty());
 }

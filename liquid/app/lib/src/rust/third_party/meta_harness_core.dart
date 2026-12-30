@@ -7,6 +7,32 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+enum AgentChangeOutcome { dismissed, discarded }
+
+class ArrivedChoice {
+  final String id;
+  final String createdAt;
+  final String version;
+
+  const ArrivedChoice({
+    required this.id,
+    required this.createdAt,
+    required this.version,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ createdAt.hashCode ^ version.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ArrivedChoice &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          createdAt == other.createdAt &&
+          version == other.version;
+}
+
 class ArtifactPage {
   final int number;
   final String? head;
@@ -142,6 +168,8 @@ class CategoryCost {
 }
 
 enum DefaultMergeMethod { lastSelected, merge, squash, rebase }
+
+enum ElsewhereStanding { silent, unlinked, unclear, forgotten, arrived }
 
 class ExternalUsage {
   final String label;

@@ -857,7 +857,7 @@ final class CssStyle(final Json map) {
       code == 0x20e3 ||
       code == 0x200d;
 
-  Matrix4 transform(Rect box, {Offset usual = .zero}) {
+  Matrix4 transform(Rect box, {Offset usual = .zero, Matrix4? own}) {
     final size = box.size;
     final origin = switch (map['transform-origin']) {
       null => usual,
@@ -870,7 +870,7 @@ final class CssStyle(final Json map) {
     final turned = matrixOf(list('translate'), size)
       ..multiply(matrixOf(list('rotate'), size))
       ..multiply(matrixOf(list('scale'), size))
-      ..multiply(matrixOf(list('transform'), size));
+      ..multiply(own ?? matrixOf(list('transform'), size));
     evened(turned);
     return finite(
       .translationValues(origin.dx, origin.dy, near)

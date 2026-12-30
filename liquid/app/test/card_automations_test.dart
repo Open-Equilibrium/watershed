@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/card_automations.dart';
+import 'package:liquid/src/format.dart';
 import 'package:liquid/src/rust/api/details.dart';
 
 import 'card_harness.dart';
@@ -31,6 +33,7 @@ BridgeAutomation taskOf({
   BridgeDelivery? delivery,
 }) => BridgeAutomation(
   id: id,
+  createdAt: '$id was made',
   title: title,
   schedule: schedule ?? daily('09:30'),
   enabled: true,
@@ -40,6 +43,30 @@ BridgeAutomation taskOf({
 );
 
 void main() {
+  test('one-time schedules that differ never look the same', () {
+    Duration berlin(DateTime at) =>
+        Duration(hours: at.isBefore(DateTime.utc(2030, 10, 27, 1)) ? 2 : 1);
+    for (final (asked, shown) in const [
+      ('2030-10-26T07:00:00.000Z', 'Oct 26, 2030, 09:00'),
+      ('2030-10-26T07:00:01Z', 'Oct 26, 2030, 09:00:01'),
+      ('2030-10-26T07:00:59.1234567890Z', '2030-10-26T07:00:59.1234567890Z'),
+      ('2030-10-26T07:00:00.000000500Z', 'Oct 26, 2030, 09:00:00.0000005'),
+      ('2030-10-27T02:30:00+02:00', 'Oct 27, 2030, 02:30 UTC+02:00'),
+      ('2030-10-27T02:30:00+01:00', 'Oct 27, 2030, 02:30 UTC+01:00'),
+      ('2030-10-27T04:30:00+01:00', 'Oct 27, 2030, 04:30'),
+      ('2030-10-26T07:00:60Z', '2030-10-26T07:00:60Z'),
+      ('tomorrow', 'tomorrow'),
+    ]) {
+      expect(onceLabel(asked, berlin), shown);
+    }
+    clockIs24Hour = false;
+    addTearDown(() => clockIs24Hour = true);
+    expect(
+      onceLabel('2030-10-26T07:00:01Z', berlin),
+      'Oct 26, 2030, 9:00:01 AM',
+    );
+  });
+
   testWidgets('a task shows its next run and runs or pauses', (tester) async {
     final session = FakeSession()
       ..automationList = [
@@ -51,17 +78,18 @@ void main() {
       ];
     await pumpCard(tester, session: session);
     expect(find.text('Automations'), findsOneWidget);
+    expect(find.text('Only routines managed by Liquid'), findsOneWidget);
     expect(find.text('Nightly check'), findsOneWidget);
     expect(find.text('Daily at 09:30 · next in 3d'), findsOneWidget);
 
     expect(find.bySemanticsLabel('Run Nightly check now'), findsOneWidget);
     await tester.tap(find.byTooltip('Run now'));
     await tester.pumpAndSettle();
-    expect(session.calls, contains('run automation a1'));
+    expect(session.calls, contains('run automation a1 a1 was made'));
 
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
-    expect(session.calls, contains('automation a1 enabled=false'));
+    expect(session.calls, contains('automation a1 a1 was made enabled=false'));
   });
 
   testWidgets('a task says it is queued and how its message is delivered', (
@@ -89,7 +117,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Steer or start'));
     await tester.pumpAndSettle();
-    expect(session.calls, contains('automation a1 delivery=steerOrStart'));
+    expect(
+      session.calls,
+      contains('automation a1 a1 was made delivery=steerOrStart'),
+    );
   });
 
   testWidgets('a long automation list that shrinks regains full density', (

@@ -1,5 +1,5 @@
 mod activity;
-mod agents;
+pub(crate) mod agents;
 mod apply;
 mod archive;
 mod arrival;
@@ -52,6 +52,7 @@ mod repositories;
 mod repository;
 mod requests;
 mod revert;
+mod routines;
 mod scheduled_tasks;
 mod secrets;
 mod setup_retry;

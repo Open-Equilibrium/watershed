@@ -8,6 +8,7 @@ import '../listening.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
 import '../theme/tokens.g.dart';
+import 'agent_switch_notice.dart';
 import 'chat_settings.dart';
 import 'composer.dart';
 import 'handoff_dialog.dart';
@@ -16,6 +17,7 @@ import 'model_stand_in_notice.dart';
 import 'provider_subagent_bar.dart';
 import 'question_card.dart';
 import 'reply_chip.dart';
+import 'restricted_notice.dart';
 import 'unfinished_move_notice.dart';
 
 bool asksQuestions(BridgeRequest? request) =>
@@ -62,6 +64,7 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
         _HostReconnecting(state: state),
         ModelStandInNotice(state: state),
         _ArrivedWithout(state: state),
+        AgentSwitchNotice(state: state),
         ReplyChip(
           state: state,
           focus: widget.composerFocus,
@@ -70,6 +73,7 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
         Flexible(
           child: ListenableBuilder(
             listenable: .merge([
+              state.thread.restricted,
               state.thread.request,
               state.thread.handoff,
               (state.main ?? state).recent,
@@ -106,23 +110,27 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
                 return ProviderSubagentBar(state: state);
               }
               final request = state.thread.request.value;
-              return request != null && request.approval == null
-                  ? SizedBox(
-                      height: actionAreaHeight,
-                      child: QuestionCard(
-                        key: ValueKey(request.id),
-                        request: request,
-                        thread: state.thread,
-                      ),
-                    )
-                  : Composer(
-                      state: state,
-                      controller: widget.composer,
-                      focusNode: widget.composerFocus,
-                      chatSettings: widget.chatSettings,
-                      shown: widget.shown,
-                      openFile: widget.openFile,
-                    );
+              if (request != null && request.approval == null) {
+                return SizedBox(
+                  height: actionAreaHeight,
+                  child: QuestionCard(
+                    key: ValueKey(request.id),
+                    request: request,
+                    thread: state.thread,
+                  ),
+                );
+              }
+              if (state.thread.restricted.value) {
+                return RestrictedNotice(state: state);
+              }
+              return Composer(
+                state: state,
+                controller: widget.composer,
+                focusNode: widget.composerFocus,
+                chatSettings: widget.chatSettings,
+                shown: widget.shown,
+                openFile: widget.openFile,
+              );
             },
           ),
         ),

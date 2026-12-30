@@ -72,6 +72,7 @@ class const AgentHostsSettings([
   final List<SavedAgentHost> hosts = const [],
   final Map<String, String> areas = const {},
   final Set<String?> pinned = const {},
+  final bool isolationShown = false,
 ]) {
   factory AgentHostsSettings.fromJson(Map<String, Object?> json) {
     final hosts = json['hosts'];
@@ -91,6 +92,7 @@ class const AgentHostsSettings([
           for (final address in pinned)
             if (address is String?) address,
       },
+      json['isolationShown'] == true,
     );
   }
 
@@ -101,7 +103,7 @@ class const AgentHostsSettings([
       hosts.where((host) => host.active).firstOrNull?.address;
 
   AgentHostsSettings added(SavedAgentHost host) =>
-      AgentHostsSettings([...hosts, host], areas, pinned);
+      AgentHostsSettings([...hosts, host], areas, pinned, isolationShown);
 
   AgentHostsSettings without(String address) => AgentHostsSettings(
     [
@@ -110,6 +112,7 @@ class const AgentHostsSettings([
     ],
     areas,
     {...pinned}..remove(address),
+    isolationShown,
   );
 
   AgentHostsSettings withPin(String? address, {required bool pinned}) =>
@@ -117,12 +120,13 @@ class const AgentHostsSettings([
         for (final other in this.pinned)
           if (other != address) other,
         if (pinned) address,
-      });
+      }, isolationShown);
 
   AgentHostsSettings withActive(String? address) => AgentHostsSettings(
     [for (final host in hosts) host.copyWith(active: host.address == address)],
     areas,
     pinned,
+    isolationShown,
   );
 
   AgentHostsSettings withFollows(String address, BridgeFollows follows) =>
@@ -133,15 +137,17 @@ class const AgentHostsSettings([
         ],
         areas,
         pinned,
+        isolationShown,
       );
 
   AgentHostsSettings withArea(String dir, String area) =>
-      AgentHostsSettings(hosts, {...areas, dir: area}, pinned);
+      AgentHostsSettings(hosts, {...areas, dir: area}, pinned, isolationShown);
 
   Map<String, Object?> toJson() => {
     'hosts': [for (final host in hosts) host.toJson()],
     if (areas.isNotEmpty) 'areas': areas,
     if (pinned.isNotEmpty) 'pinned': [...pinned],
+    if (isolationShown) 'isolationShown': true,
   };
 }
 
@@ -288,6 +294,11 @@ class AgentHostsController({
     await save(next);
     value = next;
   });
+
+  Future<void> noteIsolation() => _write(
+    (current) =>
+        AgentHostsSettings(current.hosts, current.areas, current.pinned, true),
+  );
 
   Future<SavedAgentHost> pair(String address, String code) async {
     const failed = 'Could not add the agent host; nothing changed in Liquid.';

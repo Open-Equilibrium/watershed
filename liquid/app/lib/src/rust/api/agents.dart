@@ -4,14 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These functions are ignored because they are not marked as `pub`: `agent_start_in`, `bridge_permissions`, `permissions_of`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `agent_start_in`, `bridge_permissions`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAddedRoutine {
   final String id;
@@ -45,6 +46,7 @@ class BridgeAgent {
   final List<String> threads;
   final int? nextRunMs;
   final String? setId;
+  final BridgeElsewhere? elsewhere;
 
   const BridgeAgent({
     required this.id,
@@ -60,6 +62,7 @@ class BridgeAgent {
     required this.threads,
     this.nextRunMs,
     this.setId,
+    this.elsewhere,
   });
 
   @override
@@ -76,7 +79,8 @@ class BridgeAgent {
       thread.hashCode ^
       threads.hashCode ^
       nextRunMs.hashCode ^
-      setId.hashCode;
+      setId.hashCode ^
+      elsewhere.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -95,7 +99,8 @@ class BridgeAgent {
           thread == other.thread &&
           threads == other.threads &&
           nextRunMs == other.nextRunMs &&
-          setId == other.setId;
+          setId == other.setId &&
+          elsewhere == other.elsewhere;
 }
 
 class BridgeAgentChange {
@@ -107,7 +112,12 @@ class BridgeAgentChange {
   final String? after;
   final BridgeAutomation? routine;
   final bool undone;
+  final AgentChangeOutcome? outcome;
   final bool held;
+  final bool outsideLiquid;
+  final String shownIn;
+  final bool applies;
+  final int createdMs;
 
   const BridgeAgentChange({
     required this.id,
@@ -118,7 +128,12 @@ class BridgeAgentChange {
     this.after,
     this.routine,
     required this.undone,
+    this.outcome,
     required this.held,
+    required this.outsideLiquid,
+    required this.shownIn,
+    required this.applies,
+    required this.createdMs,
   });
 
   @override
@@ -131,7 +146,12 @@ class BridgeAgentChange {
       after.hashCode ^
       routine.hashCode ^
       undone.hashCode ^
-      held.hashCode;
+      outcome.hashCode ^
+      held.hashCode ^
+      outsideLiquid.hashCode ^
+      shownIn.hashCode ^
+      applies.hashCode ^
+      createdMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -146,7 +166,12 @@ class BridgeAgentChange {
           after == other.after &&
           routine == other.routine &&
           undone == other.undone &&
-          held == other.held;
+          outcome == other.outcome &&
+          held == other.held &&
+          outsideLiquid == other.outsideLiquid &&
+          shownIn == other.shownIn &&
+          applies == other.applies &&
+          createdMs == other.createdMs;
 }
 
 enum BridgeAgentChangeKind {
@@ -155,6 +180,77 @@ enum BridgeAgentChangeKind {
   routineAdded,
   routineRemoved,
   routineChanged,
+}
+
+class BridgeArrivedRoutine {
+  final BridgeAutomation routine;
+  final String prompt;
+  final BridgeModelChoice? model;
+  final BridgePermissions permissions;
+  final bool came;
+  final bool starts;
+  final bool proposed;
+  final String version;
+
+  const BridgeArrivedRoutine({
+    required this.routine,
+    required this.prompt,
+    this.model,
+    required this.permissions,
+    required this.came,
+    required this.starts,
+    required this.proposed,
+    required this.version,
+  });
+
+  @override
+  int get hashCode =>
+      routine.hashCode ^
+      prompt.hashCode ^
+      model.hashCode ^
+      permissions.hashCode ^
+      came.hashCode ^
+      starts.hashCode ^
+      proposed.hashCode ^
+      version.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeArrivedRoutine &&
+          runtimeType == other.runtimeType &&
+          routine == other.routine &&
+          prompt == other.prompt &&
+          model == other.model &&
+          permissions == other.permissions &&
+          came == other.came &&
+          starts == other.starts &&
+          proposed == other.proposed &&
+          version == other.version;
+}
+
+class BridgeElsewhere {
+  final String host;
+  final String job;
+  final ElsewhereStanding standing;
+
+  const BridgeElsewhere({
+    required this.host,
+    required this.job,
+    required this.standing,
+  });
+
+  @override
+  int get hashCode => host.hashCode ^ job.hashCode ^ standing.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeElsewhere &&
+          runtimeType == other.runtimeType &&
+          host == other.host &&
+          job == other.job &&
+          standing == other.standing;
 }
 
 class BridgeMention {

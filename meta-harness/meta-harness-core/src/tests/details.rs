@@ -63,17 +63,17 @@ async fn the_servers_of_a_thread_are_watched_and_one_can_be_stopped() {
 
 fn tasks() -> Value {
     json!({"tasks": [
-        {"id": "task-1", "title": "Nightly\u{202e}check", "prompt": "check", "enabled": true,
+        {"id": "task-1", "createdAt": "2026-01-01T00:00:00.000Z", "title": "Nightly\u{202e}check", "prompt": "check", "enabled": true,
          "schedule": {"type": "fixed_time", "timeOfDay": "09:30", "weekdays": [1, 3]},
          "projectId": "project-1", "threadId": "thread-1", "threadMode": "continue",
          "runtimeMode": "full-access", "nextRunAt": "2099-01-01T09:30:00.000Z", "lastRunAt": null, "lastRunStatus": "never",
          "lastRunError": null, "runCount": 0, "blockedByPolicy": null},
-        {"id": "task-2", "title": "Poll", "prompt": "poll", "enabled": false,
+        {"id": "task-2", "createdAt": "2026-01-02T00:00:00.000Z", "title": "Poll", "prompt": "poll", "enabled": false,
          "schedule": {"type": "interval", "everyMs": 300000}, "projectId": "project-1",
          "threadId": "thread-1", "threadMode": "continue", "runtimeMode": "approval-required", "nextRunAt": null,
          "lastRunAt": "2026-11-15T10:00:00.000Z", "lastRunStatus": "failed", "lastRunError": "boom",
          "runCount": 2, "blockedByPolicy": "Webhooks are disabled by policy."},
-        {"id": "task-3", "title": "Elsewhere", "prompt": "x", "enabled": true,
+        {"id": "task-3", "createdAt": "2026-01-02T00:00:00.000Z", "title": "Elsewhere", "prompt": "x", "enabled": true,
          "schedule": {"type": "once", "runAt": "2099-02-02T10:00:00+01:00"}, "projectId": "project-1",
          "threadId": "thread-2", "threadMode": "continue", "nextRunAt": null, "lastRunAt": null,
          "lastRunStatus": "succeeded", "lastRunError": null, "runCount": 1},
@@ -81,42 +81,43 @@ fn tasks() -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_run_or_paused() {
+async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_paused() {
     let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
         TASKS => vec![chunk(id, vec![tasks()])],
-        _ => vec![ok(id, json!({"task": {}}))],
+        _ => vec![ok(id, json!({"task": tasks()["tasks"][1]}))],
     })
     .await;
     let automations = thread.automations().await.unwrap().current();
     assert_eq!(
         json!(automations),
         json!([
-            {"id":"task-1","title":"Nightly\u{202e}check","enabled":true,"runtime_mode":"full-access",
+            {"id":"task-1","created_at":"2026-01-01T00:00:00.000Z","title":"Nightly\u{202e}check","enabled":true,"runtime_mode":"full-access",
              "schedule":{"kind":"FixedTime","every_ms":null,"time_of_day":"09:30","weekdays":[1,3],"run_at":null},
              "next_run_ms":4070943000000_u64,"last_run":"Never","blocked_by_policy":null,"delivery":"queue"},
-            {"id":"task-2","title":"Poll","enabled":false,"runtime_mode":"approval-required",
+            {"id":"task-2","created_at":"2026-01-02T00:00:00.000Z","title":"Poll","enabled":false,"runtime_mode":"approval-required",
              "schedule":{"kind":"Interval","every_ms":300000,"time_of_day":null,"weekdays":[],"run_at":null},
              "next_run_ms":null,"last_run":"Failed","blocked_by_policy":"Webhooks are disabled by policy.","delivery":"queue"}
         ])
     );
-    thread
-        .forward(&SetAutomationEnabled {
-            id: "task-2".into(),
-            enabled: true,
-        })
-        .await
-        .unwrap();
-    thread
-        .forward(&RunAutomationNow("task-1".into()))
-        .await
-        .unwrap();
+    let enable = |id: &str, created_at: &str| SetAutomationEnabled {
+        id: id.into(),
+        created_at: created_at.into(),
+        enabled: true,
+    };
+    let made = "2026-01-02T00:00:00.000Z";
+    for (id, stale) in [
+        ("task-2", "2026-01-01T00:00:00.000Z"),
+        ("task-2", ""),
+        ("task-3", made),
+        ("gone", made),
+    ] {
+        let refused = thread.forward(&enable(id, stale)).await;
+        assert_eq!(refused.unwrap_err(), crate::TASK_CHANGED);
+    }
+    thread.forward(&enable("task-2", made)).await.unwrap();
     assert_eq!(
         fake.payloads("scheduledTasks.setEnabled"),
         vec![json!({"id": "task-2", "enabled": true})]
-    );
-    assert_eq!(
-        fake.payloads("scheduledTasks.runNow"),
-        vec![json!({"id": "task-1"})]
     );
 }
 
@@ -155,11 +156,12 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
             listed["tasks"].as_array_mut().unwrap().push(own);
             vec![chunk(id, vec![listed])]
         }
-        _ => vec![ok(id, json!({"task": {}}))],
+        _ => vec![ok(id, json!({"task": tasks()["tasks"][1]}))],
     })
     .await;
     let deliver = |id: &str| SetAutomationDelivery {
         id: id.into(),
+        created_at: "2026-01-02T00:00:00.000Z".into(),
         delivery: Delivery::SteerOrStart,
     };
     thread.forward(&deliver("task-2")).await.unwrap();
@@ -182,7 +184,7 @@ async fn a_new_delivery_is_saved_with_the_automation_as_it_stands_and_only_on_it
     assert_eq!(
         json!(kept),
         json!(["task-2", "Poll", "poll", false, {"type": "interval", "everyMs": 300000},
-            "approval-required", "project-1", "thread-1", "continue", "mcp", "auto", true])
+            "approval-required", "project-1", "thread-1", "continue", null, "auto", true])
     );
     for refused in ["task-3", "task-4"] {
         assert!(
@@ -342,4 +344,26 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
             json!({"cwd":target,"editor":"file-manager","reveal":true}),
         ]
     );
+}
+
+#[tokio::test]
+async fn an_incomplete_task_list_cannot_authorize_a_delivery_edit() {
+    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
+        TASKS => {
+            let mut list = tasks();
+            let duplicate = list["tasks"][1].clone();
+            list["tasks"].as_array_mut().unwrap().push(duplicate);
+            vec![chunk(id, vec![list])]
+        }
+        _ => vec![ok(id, json!({"task": {}}))],
+    })
+    .await;
+    let edit = SetAutomationDelivery {
+        id: "task-2".into(),
+        created_at: "2026-01-02T00:00:00.000Z".into(),
+        delivery: Delivery::SteerOrStart,
+    };
+    let result = thread.forward(&edit).await;
+    assert!(fake.payloads("scheduledTasks.upsert").is_empty());
+    assert!(result.is_err());
 }

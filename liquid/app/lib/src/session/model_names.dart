@@ -11,3 +11,10 @@ BridgeModel? modelOf(
 
 String modelNameOf(List<BridgeProvider> providers, BridgeModelChoice choice) =>
     modelOf(providers, choice)?.name ?? choice.model;
+
+String permissionName(BridgePermissions mode) => switch (mode) {
+  .supervised => 'Supervised',
+  .autoAcceptEdits => 'Auto-accept edits',
+  .auto => 'Auto',
+  .fullAccess => 'Full Access',
+};

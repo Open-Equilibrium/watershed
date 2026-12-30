@@ -431,8 +431,8 @@ object-view-box | - | only | none | use object-fit and object-position
 offset | - | only | none auto | use @keyframes with transform
 offset-path | - | only | none | use @keyframes with transform
 initial-letter | - | only | normal | wrap the letter in a span
-text-emphasis | p | only | none | draw the marks yourself
-text-emphasis-style | p | only | none | draw the marks yourself
+text-emphasis | p | only | none | put each mark over its letter with <ruby> and <rt>
+text-emphasis-style | p | only | none | put each mark over its letter with <ruby> and <rt>
 text-decoration-inset | - | only | 0 auto | leave it out
 font-size-adjust | - | only | none | set font-size
 animation-composition | - | only | replace | put one of the animations on a wrapper

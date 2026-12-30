@@ -14,15 +14,18 @@ final class Upright {
   factory Upright(Float64List matrix, [double outer = 1]) {
     final [a, b, _, _, c, d, ...] = matrix;
     final area = a * d - b * c;
-    if (b.abs() + c.abs() < 1e-6 || area.abs() < 1e-9) {
+    if (!_deep(matrix) && b.abs() + c.abs() < 1e-6 || area.abs() < 1e-9) {
       final most = math.sqrt(math.max(a * a + b * b, c * c + d * d));
       return .plain(outer * most);
     }
     final (undo, redo) = (Matrix4.identity(), Matrix4.identity());
     redo.setValues(a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
     undo.copyInverse(redo);
-    return ._(outer, math.sqrt(area.abs()), undo, redo);
+    final near = _deep(matrix) ? matrix[15].abs() : 1;
+    return ._(outer, math.sqrt(area.abs()) / near, undo, redo);
   }
+
+  static bool _deep(Float64List matrix) => matrix[3] != 0 || matrix[7] != 0;
 
   final double scale;
   final double grow;
@@ -33,12 +36,15 @@ final class Upright {
       scale == other.scale && grow == other.grow && redo == other.redo;
 
   void layer(Canvas canvas, Paint paint, void Function() draw, {Rect? bounds}) {
+    final here = Matrix4.fromFloat64List(canvas.getTransform());
+    final back = _deep(here.storage) ? Matrix4.tryInvert(here) : null;
+    final (undo, redo) = back == null ? (this.undo, this.redo) : (back, here);
     canvas.save();
-    if (undo case final undo?) canvas.transform(undo.storage);
+    if (undo != null) canvas.transform(undo.storage);
     canvas
       ..saveLayer(redo == null ? bounds : null, paint)
       ..save();
-    if (redo case final redo?) canvas.transform(redo.storage);
+    if (redo != null) canvas.transform(redo.storage);
     draw();
     canvas
       ..restore()

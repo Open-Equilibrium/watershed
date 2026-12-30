@@ -27,6 +27,7 @@ import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/provider_setup.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/routine_requests.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
@@ -45,6 +46,7 @@ import 'package:liquid/src/settings/snooze_options.dart';
 
 import 'core_library.dart';
 import 'usage_kit.dart';
+import 'scheduled_tasks_kit.dart';
 
 const fakeEnvironment = 'env-fake';
 const acmeRoot = '/work/acme-api';
@@ -185,6 +187,56 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     return access;
   }
 
+  var routineStandingNow = BridgeRoutineStanding.ready;
+  final routineOutcomes = <String, BridgeRoutineOutcome>{};
+  List<String> expiredRoutines = [];
+
+  Future<BridgeRoutineOutcome> _routine(String call, String id) async {
+    calls.add('$call routine');
+    final outcome = routineOutcomes[call];
+    await hook('$call routine');
+    return outcome!;
+  }
+
+  @override
+  Future<List<String>> expireRoutines(LiquidWorkspace workspace) async {
+    await hook('expire routines');
+    return expiredRoutines;
+  }
+
+  @override
+  Future<BridgeRoutineStanding> routineStanding(
+    LiquidWorkspace workspace,
+    String id,
+  ) async {
+    await hook('routine standing');
+    return routineStandingNow;
+  }
+
+  @override
+  Future<BridgeRoutineOutcome> addRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => _routine('add', id);
+
+  @override
+  Future<BridgeRoutineOutcome> checkRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => _routine('check', id);
+
+  @override
+  Future<BridgeRoutineOutcome> declineRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => _routine('decline', id);
+
+  @override
+  Future<BridgeRoutineOutcome> leaveRoutine(
+    LiquidWorkspace workspace,
+    String id,
+  ) => _routine('leave', id);
+
   final startReviewComments = <BridgeReviewComment>[];
   Object? cloneError;
   List<BridgeHostProject> projectList = [];
@@ -206,12 +258,29 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   String instructionsText = '';
   String? instructionsError;
 
+  BridgeThreadAgent? _agentOf(String thread) => switch (agentList
+      .where((agent) => agent.threads.contains(thread))
+      .firstOrNull) {
+    final agent? => .new(
+      id: agent.id,
+      title: agent.title,
+      current: agent.thread == thread,
+    ),
+    null => null,
+  };
+
   @override
   Future<List<BridgeHostThread>> threads() async {
     await hook('threads');
     return [
       for (final thread in threadList)
-        BridgeHostThread(root: threadRoots[thread.id] ?? root, thread: thread),
+        BridgeHostThread(
+          root: threadRoots[thread.id] ?? root,
+          thread: switch (_agentOf(thread.id)) {
+            final agent? => copyThread(thread, agent: agent),
+            null => thread,
+          },
+        ),
     ];
   }
 
@@ -912,43 +981,72 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Stream<BridgeHostNotices> notices() => noticeNews.stream;
 
-  List<BridgeScheduledTask> scheduledTaskList = [];
+  List<BridgeScheduledTask>? scheduledTaskList;
   final taskNews = StreamController<List<BridgeScheduledTask>>.broadcast(
     sync: true,
   );
 
+  List<BridgeMissingRoutines> mayMiss = const [];
+
+  BridgeScheduledTasks _listed(List<BridgeScheduledTask> tasks) =>
+      BridgeScheduledTasks(tasks: tasks, mayMiss: mayMiss);
+
+  static const changed = 'The routine is another one now.';
+
   @override
-  Stream<List<BridgeScheduledTask>> scheduledTasks() async* {
+  bool routineChanged(Object error) => '$error' == changed;
+
+  @override
+  Stream<BridgeScheduledTasks> scheduledTasks() async* {
     await hook('scheduledTasks');
-    yield scheduledTaskList;
-    yield* taskNews.stream;
+    yield _listed(
+      scheduledTaskList ??
+          [
+            for (final task in session.automationList)
+              BridgeScheduledTask(
+                automation: task,
+                prompt: '',
+                setup: setupOf(.fullAccess),
+              ),
+          ],
+    );
+    yield* taskNews.stream.map(_listed);
   }
 
   @override
-  Future<void> runScheduledTask(String id) async {
-    calls.add('run $id');
+  Future<void> runScheduledTask(BridgeAutomation task) async {
+    calls.add('run ${task.id} ${task.createdAt}');
     await hook('runScheduledTask');
   }
 
   @override
   Future<void> setScheduledTaskEnabled(
-    String id, {
+    BridgeAutomation task, {
     required bool enabled,
-  }) async => calls.add('${enabled ? 'resume' : 'pause'} $id');
+  }) async {
+    calls.add('${enabled ? 'resume' : 'pause'} ${task.id} ${task.createdAt}');
+    await hook('setScheduledTaskEnabled');
+  }
 
   @override
   Future<void> setScheduledTaskDelivery(
-    String id,
+    BridgeAutomation task,
     BridgeDelivery delivery,
-  ) async => calls.add('deliver $id ${delivery.name}');
+  ) async {
+    calls.add('deliver ${task.id} ${task.createdAt} ${delivery.name}');
+    await hook('setScheduledTaskDelivery');
+  }
 
   @override
-  Future<String?> editScheduledTask(String id, BridgeTaskEdit edit) async {
-    calls.add('edit $id');
+  Future<String?> editScheduledTask(
+    BridgeAutomation task,
+    BridgeTaskEdit edit,
+  ) async {
+    calls.add('edit ${task.id} ${task.createdAt}');
     taskEdits.add(edit);
     await hook('editScheduledTask');
     return edit.schedule?.kind == .webhook
-        ? 'http://127.0.0.1:3773/api/hooks/$id/secret'
+        ? 'http://127.0.0.1:3773/api/hooks/${task.id}/secret'
         : null;
   }
 
@@ -1005,7 +1103,10 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
       requestList.firstWhere((request) => request.delivery.id == delivery);
 
   @override
-  Future<void> deleteScheduledTask(String id) async => calls.add('delete $id');
+  Future<void> deleteScheduledTask(BridgeAutomation task) async {
+    calls.add('delete ${task.id} ${task.createdAt}');
+    await hook('deleteScheduledTask');
+  }
 
   @override
   Future<void> updateProvider(String instance) async {
@@ -1402,12 +1503,59 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   Future<List<BridgeAgentChange>> agentChanges(String name) async => changeList;
 
   @override
-  Future<void> agentUndo(String name, int change) async =>
-      calls.add('agent undo $name $change');
+  Future<void> agentUndo(String name, int change) async {
+    await hook('agentUndo');
+    calls.add('agent undo $name $change');
+  }
 
   @override
   Future<void> agentApply(String name, int change) async =>
       calls.add('agent apply $name $change');
+
+  @override
+  Future<void> agentGoOnWithout(String name, String job) async {
+    calls.add('go on without $name $job');
+    await hook('agentGoOnWithout');
+  }
+
+  List<BridgeArrivedRoutine> arrivedList = [];
+  List<BridgeArrivedRoutine> outsideList = [];
+  void Function()? onManaged;
+
+  String _chosen(List<ArrivedChoice> routines) => [
+    for (final ArrivedChoice(:id, :createdAt, :version) in routines)
+      '$id|$createdAt|$version',
+  ].join(', ');
+
+  @override
+  Future<List<BridgeArrivedRoutine>> agentArrivedRoutines(
+    String name, {
+    bool outside = false,
+  }) async {
+    await hook('agentArrivedRoutines');
+    return outside ? outsideList : arrivedList;
+  }
+
+  @override
+  Future<void> agentConfirmRoutines(
+    String name,
+    List<ArrivedChoice> routines, {
+    bool outside = false,
+  }) async {
+    calls.add('${outside ? 'take over' : 'manage'} $name ${_chosen(routines)}');
+    await hook('agentConfirmRoutines');
+    onManaged?.call();
+  }
+
+  @override
+  Future<void> agentStartRoutines(
+    String name,
+    List<ArrivedChoice> routines,
+  ) async {
+    calls.add('start $name ${_chosen(routines)}');
+    onManaged?.call();
+    await hook('agentStartRoutines');
+  }
 
   @override
   Future<BridgeAddedRoutine> agentRoutineAdd(
@@ -1460,7 +1608,8 @@ BridgeAgent agentOf(
   List<String>? threads,
   int? nextRunMs,
   String? set,
-  BridgePermissions permissions = .supervised,
+  BridgePermissions permissions = .fullAccess,
+  BridgeElsewhere? elsewhere,
 }) => BridgeAgent(
   id: id ?? 'agent-$name',
   setId: set,
@@ -1480,6 +1629,7 @@ BridgeAgent agentOf(
   thread: thread ?? 'thread-$name',
   threads: threads ?? [thread ?? 'thread-$name'],
   nextRunMs: nextRunMs,
+  elsewhere: elsewhere,
 );
 
 class FakeSession({@override var String id = 'thread-1'})
@@ -1506,7 +1656,6 @@ class FakeSession({@override var String id = 'thread-1'})
   FakeGit gitBackend = FakeGit();
   String revertedPrompt = '';
   Object? sendError;
-  Object? permissionsError;
   Object? modelError;
   final confirmed = <int>[];
   final _firstRead = <String>{};
@@ -1618,6 +1767,7 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   void dropEarlier() => calls.add('drop earlier');
 
+  final sentModels = <BridgeModelChoice?>[];
   final reviewComments = <BridgeReviewComment>[];
   final threads = <BridgeThreadReference>[];
 
@@ -1630,11 +1780,13 @@ class FakeSession({@override var String id = 'thread-1'})
     List<BridgeThreadReference> threads = const [],
     bool fresh = false,
     bool compact = false,
+    BridgeModelChoice? model,
   }) async {
     calls.add(
       '${steer ? 'steer' : 'send'}${fresh ? ' fresh' : ''}'
       '${compact ? ' compact' : ''} $text${_attached(attachments)}',
     );
+    sentModels.add(model);
     await hook('send');
     if (sendError case final error?) throw error;
     this.reviewComments.addAll(reviewComments);
@@ -1797,7 +1949,7 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<BridgeModelChoice?> model() async => chosen;
 
-  BridgePermissions? mode;
+  BridgePermissions? mode = .fullAccess;
 
   @override
   Future<BridgePermissions?> permissions() async {
@@ -1828,14 +1980,6 @@ class FakeSession({@override var String id = 'thread-1'})
       changes: changes,
       pending: false,
     );
-  }
-
-  @override
-  Future<void> setPermissions(BridgePermissions permissions) async {
-    await hook('setPermissions');
-    calls.add('permissions ${permissions.name}');
-    if (permissionsError case final error?) throw error;
-    mode = permissions;
   }
 
   @override
@@ -2049,28 +2193,37 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<List<BridgeAutomation>> automations() async {
-    _firstRead.add('automations');
-    return automationList;
+  Stream<List<BridgeAutomation>> automations() => Stream.multi((heard) {
+    heard
+      ..add(automationList)
+      ..onCancel = automationUpdates.stream.listen(heard.add).cancel;
+  });
+
+  @override
+  Future<void> setAutomationEnabled(
+    BridgeAutomation task, {
+    required bool enabled,
+  }) async {
+    calls.add('automation ${task.id} ${task.createdAt} enabled=$enabled');
+    await hook('setAutomationEnabled');
   }
 
   @override
-  Stream<List<BridgeAutomation>> automationChanges() =>
-      _changes('automations', () => automationUpdates.stream);
-
-  @override
-  Future<void> setAutomationEnabled(String id, {required bool enabled}) async =>
-      calls.add('automation $id enabled=$enabled');
-
-  @override
   Future<void> setAutomationDelivery(
-    String id,
+    BridgeAutomation task,
     BridgeDelivery delivery,
-  ) async => calls.add('automation $id delivery=${delivery.name}');
+  ) async {
+    calls.add(
+      'automation ${task.id} ${task.createdAt} delivery=${delivery.name}',
+    );
+    await hook('setAutomationDelivery');
+  }
 
   @override
-  Future<void> runAutomationNow(String id) async =>
-      calls.add('run automation $id');
+  Future<void> runAutomationNow(BridgeAutomation task) async {
+    calls.add('run automation ${task.id} ${task.createdAt}');
+    await hook('runAutomationNow');
+  }
 
   @override
   Future<void> visit() async => visits++;
@@ -3140,8 +3293,10 @@ BridgeThreadSummary threadOf(
   String? model,
   List<String> earlierProviders = const [],
   bool reachesLost = false,
+  BridgeThreadAgent? agent,
 }) => BridgeThreadSummary(
   id: id,
+  agent: agent,
   reachesLost: reachesLost,
   provider: provider,
   model: model,
@@ -3166,8 +3321,10 @@ BridgeThreadSummary copyThread(
   BridgeThreadSummary thread, {
   bool? archived,
   BridgeThreadPlacement? placement,
+  BridgeThreadAgent? agent,
 }) => BridgeThreadSummary(
   id: thread.id,
+  agent: agent ?? thread.agent,
   provider: thread.provider,
   model: thread.model,
   earlierProviders: thread.earlierProviders,

@@ -15,7 +15,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 import 'checkout_pull_request.dart';
-import 'confirm_action.dart';
+import '../workspace/confirm_danger.dart';
 import 'failures.dart';
 import 'session_card_rows.dart';
 import 'pull_request_lookup.dart';

@@ -2,6 +2,8 @@ use std::fs;
 
 use super::*;
 
+const NEXT_STEP: &str = "and changed nothing: move the folder";
+
 #[test]
 fn isolated_children_remain_visible_to_the_test_runner() {
     let dir = tempdir::Dir::new();
@@ -33,49 +35,6 @@ async fn retry_opens_the_verified_meta_store_without_reinitializing_it() {
         )
         .unwrap();
     Service::start(config).await.unwrap().stop().await;
-}
-
-#[tokio::test]
-async fn ordinary_start_refuses_a_legacy_meta_schema_even_without_t3() {
-    let dir = tempdir::Dir::new();
-    let home = dir.path();
-    let mut config = service_config(home);
-    config.t3 = home.join("missing");
-    assert!(Service::start(config.clone()).await.is_err());
-    let meta = home.join("meta-harness.sqlite");
-    assert!(!home.join("t3/userdata/statev2.sqlite").exists());
-    meta_harness_core::check_databases(home).unwrap();
-    sqlite(&meta)
-        .execute_batch("ALTER TABLE agent_profile ADD COLUMN move_failed TEXT")
-        .unwrap();
-    let before = fs::read(&meta).unwrap();
-    let denied = Service::start(config).await;
-    assert!(
-        fs::read(&meta).unwrap() == before,
-        "the legacy column was dropped"
-    );
-    assert!(denied.err().unwrap().contains("backup and trial"));
-    assert!(meta_harness_core::check_databases(home).is_err());
-}
-
-#[tokio::test]
-async fn invoking_try_directly_cannot_migrate_retained_data() {
-    let dir = tempdir::Dir::new();
-    let home = dir.path();
-    let mut config = service_config(home);
-    config.t3 = home.join("missing");
-    assert!(Service::start(config).await.is_err());
-    let meta = home.join("meta-harness.sqlite");
-    sqlite(&meta)
-        .execute_batch("ALTER TABLE baseline DROP COLUMN deleted")
-        .unwrap();
-    let before = fs::read(&meta).unwrap();
-    let reply = direct_trial(home, Path::new("/usr/bin/false")).await;
-    assert!(
-        fs::read(&meta).unwrap() == before,
-        "the missing column was added"
-    );
-    assert!(reply.contains("backup and trial"), "{reply}");
 }
 
 #[tokio::test]
@@ -123,7 +82,7 @@ async fn an_unfinished_t3_database_is_resumed_only_until_t3_has_served() {
     let started = Service::start(service_config(home)).await.unwrap();
     started.stop().await;
     assert!(!marker.exists());
-    assert!(unfinished().unwrap_err().contains("backup and trial"));
+    assert!(unfinished().unwrap_err().contains("cannot open"));
 }
 
 async fn direct_trial(home: &Path, binary: &Path) -> String {
@@ -216,7 +175,12 @@ async fn launcher_trials_with_the_current_t3_pin() {
         String::from_utf8(output.stdout).unwrap().trim(),
         format!("t3 v{}", meta_harness_core::t3_version())
     );
-    for outcome in [Outcome::Success, Outcome::BeforeWork, Outcome::AfterWork] {
+    for outcome in [
+        Outcome::Success,
+        Outcome::BeforeWork,
+        Outcome::AfterWork,
+        Outcome::Incompatible,
+    ] {
         trial(outcome).await;
     }
 }
@@ -235,6 +199,7 @@ enum Outcome {
     Success,
     BeforeWork,
     AfterWork,
+    Incompatible,
 }
 
 async fn trial(outcome: Outcome) {
@@ -270,16 +235,16 @@ async fn trial(outcome: Outcome) {
     let contents = || [&meta, &database].map(|file| fs::read(file).unwrap());
     meta_harness_core::check_databases(&home).unwrap();
 
-    sqlite(&meta)
-        .execute_batch(
-            "ALTER TABLE agent_profile ADD COLUMN move_failed TEXT;
-             ALTER TABLE baseline DROP COLUMN deleted;",
-        )
-        .unwrap();
+    if outcome == Outcome::Incompatible {
+        sqlite(&meta)
+            .pragma_update(None, "user_version", 2)
+            .unwrap();
+        let before = contents();
+        let denied = Service::start(config.clone()).await;
+        assert!(denied.err().unwrap().contains(NEXT_STEP));
+        assert!(contents() == before);
+    }
     let before = contents();
-    let denied = Service::start(config.clone()).await;
-    assert!(denied.err().unwrap().contains("backup and trial"));
-    assert!(contents() == before);
 
     let installation = Installation::at(dir.path().join("prefix"));
     let old = "1.0.0_1";
@@ -308,6 +273,7 @@ async fn trial(outcome: Outcome) {
     .unwrap();
     fs::set_permissions(&broken, fs::Permissions::from_mode(0o755)).unwrap();
     let requested = Cell::new(false);
+    let tried = Cell::new(false);
     let undo = Cell::new(false);
     let launcher = Launcher {
         installation: installation.clone(),
@@ -320,6 +286,9 @@ async fn trial(outcome: Outcome) {
                     driver.args(["-c", "echo \"$0\"; cat", &request.to_string()]);
                 }
                 return Ok(driver);
+            }
+            if verb == "try" {
+                tried.set(true);
             }
             if verb == "undo" {
                 undo.set(true);
@@ -347,7 +316,7 @@ async fn trial(outcome: Outcome) {
                 &installation.program(folder, "meta")?,
                 dir.path(),
             ));
-            let fail = verb == "try" && outcome != Outcome::Success;
+            let fail = verb == "try" && matches!(outcome, Outcome::BeforeWork | Outcome::AfterWork);
             command
                 .args(["launch", verb])
                 .env("META_HARNESS_HOME", &home)
@@ -372,11 +341,19 @@ async fn trial(outcome: Outcome) {
     assert_eq!(ended.unwrap(), Ok(0));
     let state = installation.state().unwrap().unwrap();
     let last = state.last.unwrap();
+    assert!(tried.get(), "{last:?}");
     assert_eq!(
         last.failed.is_some(),
         outcome != Outcome::Success,
         "{last:?}"
     );
+    if outcome == Outcome::Incompatible {
+        assert!(!undo.get(), "the trial reached T3 startup");
+        assert!(!last.kept);
+        assert_eq!(state.current, old);
+        assert!(contents() == before);
+        return;
+    }
     assert_eq!(undo.get(), outcome != Outcome::Success);
     assert_eq!(last.kept, outcome != Outcome::BeforeWork);
     if outcome == Outcome::BeforeWork {
@@ -389,14 +366,6 @@ async fn trial(outcome: Outcome) {
     } else {
         assert_eq!(state.current, new);
         assert_eq!(migration(&database), 185);
-        assert!(
-            sqlite(&meta)
-                .prepare("SELECT move_failed FROM agent_profile")
-                .is_err()
-        );
-        sqlite(&meta)
-            .prepare("SELECT deleted FROM baseline")
-            .unwrap();
         meta_harness_core::check_databases(&home).unwrap();
         for (file, bytes) in [&meta, &database].iter().zip(before) {
             let backup = file

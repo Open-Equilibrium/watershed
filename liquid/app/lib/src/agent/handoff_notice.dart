@@ -16,7 +16,17 @@ class const HandoffNotice({
   required final VoidCallback onRetry,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: .merge([
+      state.agents.list,
+      state.recent,
+      state.thread.automations,
+      state.thread.arrived,
+    ]),
+    builder: (context, _) => _notice(context),
+  );
+
+  Widget _notice(BuildContext context) {
     final machine = handoff.label;
     final thread = state.thread;
     final String title;
@@ -26,14 +36,24 @@ class const HandoffNotice({
     switch (handoff.state) {
       case .pending:
         title = 'Moving to $machine when this turn ends';
-        description = 'Sending a message keeps it here instead.';
+        description = [
+          'Sending a message keeps it here instead.',
+          if (thread.arrived.value.any((arrived) => arrived.starts))
+            'Its routines stay paused until you start them.',
+        ].join(' ');
         actionLabel = 'Keep it here';
         action = () => unawaited(thread.cancelHandoff());
       case .departing:
         title = 'Moving to $machine…';
       case .departed:
         title = 'This thread continues on $machine';
-        description = 'This copy is read-only.';
+        description = [
+          'This copy is read-only.',
+          if (state.agents.movedWith(thread))
+            'Its routines managed by Liquid are paused here; start them on '
+                '$machine. Tasks created directly in T3 Code may still run '
+                'here.',
+        ].join(' ');
         actionLabel = 'Open on $machine';
         action = () => unawaited(state.openHandoffTarget(handoff));
       case .failed:

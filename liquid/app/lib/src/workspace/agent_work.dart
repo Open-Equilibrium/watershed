@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../rust/api/hosts.dart';
+import '../rust/api/routine_requests.dart';
 import '../rust/api/workspace.dart';
 import 'follow.dart';
 import 'workspace_state.dart';
@@ -11,6 +12,7 @@ class AgentWork(final WorkspaceState _state) {
   final grants = ValueNotifier<List<BridgeAgentGrant>>(const []);
   final knownHosts = ValueNotifier(const BridgeKnownHosts(linked: []));
   final proposals = ValueNotifier<List<BridgeProposal>>(const []);
+  final routines = ValueNotifier<List<BridgeRoutineRequest>>(const []);
   final drafts = ValueNotifier<Map<String, BridgeApp>>(const {});
 
   final _subscriptions = <StreamSubscription<BridgeChange>>[];
@@ -21,10 +23,12 @@ class AgentWork(final WorkspaceState _state) {
   Future<void> start() {
     _subscriptions
       ..add(_watch(const BridgeResource(kind: .workspace), _readGrants))
+      ..add(_watch(const BridgeResource(kind: .workspace), readRoutines))
       ..add(_watch(const BridgeResource(kind: .proposals), readProposals));
     return Future.wait([
       _readGrants().catchError(_state.readFailed),
       readProposals().catchError(_state.readFailed),
+      readRoutines().catchError(_state.readFailed),
       _state.readApps().catchError(_state.readFailed),
     ]);
   }
@@ -69,6 +73,12 @@ class AgentWork(final WorkspaceState _state) {
         !listEquals(known.linked, before.linked)) {
       knownHosts.value = known;
     }
+  }
+
+  Future<void> readRoutines() async {
+    final open = await _state.workspace.routineRequests();
+    if (_closed || open.isEmpty && routines.value.isEmpty) return;
+    routines.value = open;
   }
 
   Future<void> readProposals() async {
@@ -125,6 +135,7 @@ class AgentWork(final WorkspaceState _state) {
     grants.dispose();
     knownHosts.dispose();
     proposals.dispose();
+    routines.dispose();
     drafts.dispose();
   }
 }

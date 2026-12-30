@@ -5,10 +5,10 @@ use crate::database::Database;
 use crate::handoff::Handoff;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS thread_move (
+CREATE TABLE liquid_move (thread TEXT PRIMARY KEY, handoff TEXT);
+CREATE TABLE thread_move (
     thread TEXT PRIMARY KEY, handoff TEXT NOT NULL, environment TEXT NOT NULL,
     label TEXT NOT NULL, arrived_as TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS departed_seen (once INTEGER PRIMARY KEY);
 ";
 
 const COLUMNS: &str = "thread, handoff, environment, label, arrived_as, state, reason";
@@ -96,11 +96,6 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Left> {
     })
 }
 
-pub(crate) fn first_look(db: &Connection) -> Result<bool, String> {
-    db.changed("INSERT OR IGNORE INTO departed_seen (once) VALUES (1)", [])
-        .map(|noted| noted == 1)
-}
-
 pub(crate) fn note(db: &Connection, departed: &Departed, state: State) -> Result<(), String> {
     db.run(
         &format!(
@@ -129,7 +124,35 @@ pub(crate) fn tell(
     )
 }
 
+pub(crate) fn scope_move(
+    db: &Connection,
+    thread: &str,
+    scope: Option<Option<&str>>,
+) -> Result<(), String> {
+    match scope {
+        Some(handoff) => db.run(
+            "INSERT OR REPLACE INTO liquid_move (thread, handoff) VALUES (?1, ?2)",
+            params![thread, handoff],
+        ),
+        None => db.run("DELETE FROM liquid_move WHERE thread = ?1", [thread]),
+    }
+}
+
+pub(crate) fn scope(db: &Connection, thread: &str) -> Result<Option<Option<String>>, String> {
+    let sql = "SELECT handoff FROM liquid_move WHERE thread = ?1";
+    db.found(sql, [thread], |row| row.get(0))
+}
+
+pub(crate) fn liquid(db: &Connection, departed: &Departed) -> Result<bool, String> {
+    db.one(
+        "SELECT EXISTS(SELECT 1 FROM liquid_move WHERE thread=?1 AND (handoff IS NULL OR handoff=?2))",
+        [&departed.thread, &departed.handoff],
+        |row| row.get(0),
+    )
+}
+
 pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
+    scope_move(db, thread, None)?;
     db.run("DELETE FROM thread_move WHERE thread = ?1", [thread])
 }
 

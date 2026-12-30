@@ -278,3 +278,20 @@ pub(crate) fn listening_origin(text: &str, pid: Option<u32>) -> Result<Option<St
         None => Ok(None),
     }
 }
+
+#[cfg(test)]
+impl Server {
+    pub(crate) fn stopped(binary: super::Verified) -> Self {
+        Self {
+            process: Process {
+                pid: 0,
+                held: Arc::default(),
+                stage: watch::channel(Stage::Cleared).1,
+                keeper: None,
+            },
+            origin: String::new(),
+            home: PathBuf::new(),
+            binary,
+        }
+    }
+}

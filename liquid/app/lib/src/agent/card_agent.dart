@@ -19,7 +19,6 @@ import 'agents_section.dart' show AgentIcon;
 import 'instruction_list.dart';
 import 'session_card_rows.dart';
 import 'session_menus.dart' show openInFileManager;
-import 'permissions_menu.dart' show permissionsText;
 import 'set_picker.dart';
 
 class const AgentSection({
@@ -174,21 +173,6 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
               ),
             ),
           ),
-        CardChoice<BridgePermissions>(
-          label: 'Permissions',
-          value: permissionsText(agent.permissions).$1,
-          options: [
-            for (final mode in BridgePermissions.values)
-              (mode, permissionsText(mode).$1),
-          ],
-          onSelect: (permissions) => unawaited(
-            agents.update(
-              widget.hosted,
-              'change the permissions',
-              permissions: permissions,
-            ),
-          ),
-        ),
         if (grouped) AgentSetRow(state: widget.state, hosted: widget.hosted),
         if (!grouped) ...[instructionsRow, instructionsText],
         CardRow(

@@ -36,6 +36,9 @@ pub const MAX_ROWS_PER_CHANGE: usize = 200;
 pub const MAX_CHANGE_BYTES: usize = 1 << 20;
 pub const COMMENTS_DEFAULT: usize = 50;
 pub const COMMENTS_MAX: usize = 200;
+pub const MAX_ROUTINE_REQUESTS: usize = 10;
+pub const MAX_ROUTINE_TITLE: usize = 200;
+pub const MAX_ROUTINE_PROMPT: usize = 20_000;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 

@@ -24,7 +24,14 @@ const RETRY_DELAYS: [Duration; 3] = [
 const PAUSE: Duration = Duration::from_secs(1);
 pub(super) const PAUSE_MOST: Duration = Duration::from_secs(60);
 
-pub(super) const FIRST_WAIT: Duration = Duration::from_secs(10);
+pub const FIRST_WAIT: Duration = Duration::from_secs(10);
+
+pub async fn in_time<T>(answer: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+    let late = |_| Err("No answer came in time.".to_owned());
+    tokio::time::timeout(FIRST_WAIT, answer)
+        .await
+        .unwrap_or_else(late)
+}
 
 const CLOSED: &str = "T3 closed the connection";
 pub(crate) const LOST_CALL: &str =
@@ -232,6 +239,14 @@ impl Client {
     }
 
     pub(super) async fn send(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        #[cfg(feature = "test-harness")]
+        if let Some(loss) = crate::harness::mutation::lost(tag, &payload) {
+            return Box::pin(crate::harness::mutation::deliver(self, loss, tag, payload)).await;
+        }
+        self.deliver(tag, payload).await
+    }
+
+    pub(crate) async fn deliver(&self, tag: &str, payload: Value) -> Result<Value, String> {
         let _write = self.shell.writes(tag);
         let id = self.next_id();
         let (reply, answer) = oneshot::channel();

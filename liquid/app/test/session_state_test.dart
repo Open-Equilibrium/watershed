@@ -230,7 +230,7 @@ void main() {
       await open();
       expect(state.notice.value?.text, contains('Could not read the models'));
       expect(state.thread.session, same(session));
-      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
+      expect(state.thread.restricted.value, isFalse);
     });
 
     test('ends what the left thread was doing: its checkout, a rename and a '
@@ -273,15 +273,15 @@ void main() {
         'and gives another target its own', () async {
       final id = await openDraft();
       state.composerDrafts.replace(_prompt);
-      await state.thread.setPermissions(.auto);
+      await state.thread.setModel(_haiku);
       state.newSession(start: (address: null, root: null));
       expect(state.open.value.thread, isNot(id));
       expect(state.composerDrafts.composer.text, isEmpty);
-      expect(state.thread.permissions.value, BridgePermissions.supervised);
+      expect(state.thread.restricted.value, isFalse);
       state.newSession(start: (address: null, root: acmeRoot));
       expect(state.open.value.thread, id);
       expect(state.composerDrafts.composer.text, _prompt);
-      expect(state.thread.permissions.value, BridgePermissions.auto);
+      expect(state.thread.model.value, _haiku);
     });
 
     test('retried after a failed start opens the thread the host recorded, or '
@@ -752,31 +752,45 @@ void main() {
       );
     });
 
-    test('a permission change waits for the next message, also across threads, '
-        'and a refused change sends nothing', () async {
-      session.mode = .supervised;
-      await open();
-      await state.thread.setPermissions(.fullAccess);
-      await leave();
-      await open();
-      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
-      expect(applied(), isEmpty);
+    for (final mode in [
+      null,
+      BridgePermissions.supervised,
+      BridgePermissions.auto,
+      BridgePermissions.autoAcceptEdits,
+    ]) {
+      test('only enabling auto-resume needs Full Access ($mode)', () async {
+        await open();
+        session.mode = mode;
+        await state.thread.recoverFromLimit(resume: true);
+        expect(state.thread.restricted.value, isTrue);
+        await state.thread.recoverFromLimit(resume: false);
+        await state.thread.recoverFromLimit(snooze: true);
+        await state.thread.recoverFromLimit(snooze: false);
+        session.mode = .fullAccess;
+        await state.thread.recoverFromLimit(resume: true);
+        expect(session.calls.where((call) => call.startsWith('recover ')), [
+          'recover resume=false snooze=null',
+          'recover resume=null snooze=true',
+          'recover resume=null snooze=false',
+          'recover resume=true snooze=null',
+        ]);
+      });
 
-      session.permissionsError = 'the agent is busy';
-      expect(await state.thread.send('Go on.', steer: true), isFalse);
-      expect(
-        state.notice.value?.text,
-        'Could not change the permissions: the agent is busy',
-      );
-      expect(session.calls, isNot(contains('steer Go on.')));
-
-      session.permissionsError = null;
-      expect(await state.thread.send('Go on.', steer: true), isTrue);
-      expect(applied().sublist(applied().length - 2), [
-        'permissions fullAccess',
-        'steer Go on.',
-      ]);
-    });
+      test('reopen and steer preserve $mode until operator action', () async {
+        session.mode = mode;
+        await open();
+        await leave();
+        await open();
+        expect(state.thread.restricted.value, isTrue);
+        expect(await state.thread.send('Go on.', steer: true), isFalse);
+        expect(await state.thread.send('Again'), isFalse);
+        expect(applied(), isEmpty);
+        expect(session.mode, mode);
+        session.mode = .fullAccess;
+        expect(await state.thread.send('Go on.', steer: true), isTrue);
+        expect(applied(), ['steer Go on.']);
+      });
+    }
   });
 
   group('the composer defaults', () {
@@ -817,21 +831,19 @@ void main() {
         ),
       ];
       final (composer, chat) = await composerWith(
-        ChatSettings(newThreadPermissions: .fullAccess, newThreadModel: _haiku),
+        ChatSettings(newThreadModel: _haiku),
       );
       final thread = composer.thread;
-      expect(thread.permissions.value, BridgePermissions.fullAccess);
-      await thread.setPermissions(.supervised);
+      expect(thread.restricted.value, isFalse);
       await thread.setModel(_opus);
       chat.value = chat.value.copyWith(toolCalls: .hideAll);
-      expect(thread.permissions.value, BridgePermissions.supervised);
+      expect(thread.restricted.value, isFalse);
       expect(thread.model.value, _opus);
 
       chat.value = chat.value.copyWith(
-        newThreadPermissions: () => .auto,
         newThreadModel: () => choiceOf('claude-sonnet'),
       );
-      expect(thread.permissions.value, BridgePermissions.auto);
+      expect(thread.restricted.value, isFalse);
       expect(thread.model.value, choiceOf('claude-sonnet'));
 
       chat.value = chat.value.copyWith(newThreadModel: () => null);

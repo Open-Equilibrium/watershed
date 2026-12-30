@@ -7,7 +7,6 @@ use serde_json::{Value, json};
 use super::fake_t3::{Fake, chunk, ok};
 use super::thread::{COMMAND, SUBSCRIBE, command, run};
 use super::within;
-use crate::api::ThreadCall;
 use crate::host::scheduled_tasks;
 use crate::t3::{Client, SHELL};
 use crate::{Outgoing, Thread};
@@ -129,13 +128,17 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
     projection["turnItems"] = json!([{"id": "e7", "runId": "r7", "type": "error",
         "status": "failed", "failure": {"code": "workspace_preparation_failed", "message": "no"}}]);
     let snapshot = json!({"kind": "snapshot", "snapshotSequence": 1, "projection": projection});
+    let task = json!({"id": "task", "createdAt": "2026-01-01T00:00:00.000Z",
+        "modelSelection": {"instanceId": "work"}});
+    let (tasks, answer) = (json!({"tasks": [task]}), json!({"task": task}));
     let fake = Fake::start(move |tag, _, id| match tag {
+        "scheduledTasks.subscribe" => vec![chunk(id, vec![tasks.clone()])],
         SHELL => vec![chunk(
             id,
             vec![json!({"snapshot": {"projects": [], "threads": []}})],
         )],
         SUBSCRIBE => vec![chunk(id, vec![snapshot.clone()])],
-        _ => vec![ok(id, json!({}))],
+        _ => vec![ok(id, answer.clone())],
     })
     .await;
     let client = fake.client().await;
@@ -146,10 +149,8 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
         model: "n".to_owned(),
         options: vec![],
     };
-    let task = json!({"id": "task", "modelSelection": {"instanceId": "work"}});
     let plain = Outgoing::default();
-    let run_now = ThreadCall::RunAutomationNow("task".to_owned());
-    let calls: [(_, BoxFuture<Result<(), String>>); 7] = [
+    let calls: [(_, BoxFuture<Result<(), String>>); 6] = [
         (
             "message.dispatch",
             thread.send_with("hello", false, &plain).boxed(),
@@ -164,10 +165,9 @@ async fn a_thread_starts_nothing_on_its_instance_while_the_home_moves() {
             thread.revert(4, true).map(|done| done.map(drop)).boxed(),
         ),
         ("prepared-run.retry", thread.retry_setup(7).boxed()),
-        (RUN_NOW, scheduled_tasks::run_now(&client, &task).boxed()),
         (
             RUN_NOW,
-            thread.forward(&run_now).map(|done| done.map(drop)).boxed(),
+            scheduled_tasks::run_now(&client, &task, &|_| Ok(())).boxed(),
         ),
     ];
     let mut runs = 0;

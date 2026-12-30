@@ -12,7 +12,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'confirm_action.dart';
+import '../workspace/confirm_danger.dart';
 import 'checkout_pull_request.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';

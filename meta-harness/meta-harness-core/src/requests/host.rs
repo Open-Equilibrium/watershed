@@ -54,17 +54,15 @@ requests! {
         [Nothing] SignOut(instance: String) => sign_out -> (), by_service;
         [Nothing] ForceStop(thread: String) => force_stop -> ForceStop;
         [match change {
-            TaskChange::RunNow => Checked,
-            TaskChange::Enabled(_)
-            | TaskChange::Delivery(_)
-            | TaskChange::Edit(_)
-            | TaskChange::Delete => Nothing,
+            TaskChange::Enabled(false) | TaskChange::Delete => Nothing,
+            _ => Checked,
         }]
-        ChangeTask { id: String, change: TaskChange } => change_task -> Option<Secret>, by_service;
-        [Nothing] AddTask(task: NewTask) => add_task -> AddedRoutine, by_service;
+        ChangeTask { id: String, created_at: String, change: TaskChange }
+            => change_task -> Option<Secret>, by_service;
+        [New(task.setup.permissions)] AddTask(task: NewTask) => add_task -> AddedRoutine, by_service;
         [Nothing] TaskProjects => task_projects -> Vec<TaskProject>;
         [Nothing] TaskWebhook(id: String) => task_webhook -> Secret;
-        [Nothing] RenewTaskWebhook(id: String) => renew_task_webhook -> Secret;
+        [Checked] RenewTaskWebhook(id: String) => renew_task_webhook -> Secret;
         [Nothing] TaskDeliveries(id: String) => task_deliveries -> Vec<WebhookDelivery>;
         [Nothing] TaskRequest { id: String, delivery: String } => task_request -> WebhookRequest;
         [Nothing] ToolApprovals => tool_approvals -> Vec<ToolApproval>;

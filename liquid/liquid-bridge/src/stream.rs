@@ -236,6 +236,32 @@ impl Generation {
     }
 }
 
+pub(crate) struct Readings(watch::Sender<i64>);
+
+impl Default for Readings {
+    fn default() -> Self {
+        Self(watch::channel(0).0)
+    }
+}
+
+impl Readings {
+    pub(crate) fn start(&self, reading: i64, following: impl Future<Output = ()> + Send + 'static) {
+        let mut stopped = self.0.subscribe();
+        RUNTIME.spawn(async move {
+            tokio::select! {
+                biased;
+                _ = stopped.wait_for(|stopped| *stopped >= reading) => {}
+                () = following => {}
+            }
+        });
+    }
+
+    pub(crate) fn stop(&self, reading: i64) {
+        self.0
+            .send_modify(|stopped| *stopped = reading.max(*stopped));
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct View {
     pub(crate) generation: Generation,
@@ -268,16 +294,49 @@ const RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub(crate) async fn reconnect<S, T, Fut: Future<Output = Result<T, String>>>(
     ended: &mut watch::Receiver<S>,
-    mut attempt: impl FnMut() -> Fut,
+    attempt: impl FnMut() -> Fut,
 ) -> Option<Result<T, String>> {
+    until_ended(ended, connected(attempt)).await
+}
+
+pub(crate) async fn connected<T, Fut: Future<Output = Result<T, String>>>(
+    mut attempt: impl FnMut() -> Fut,
+) -> Result<T, String> {
     let mut pause = RETRY_FIRST;
     loop {
-        match until_ended(ended, attempt()).await? {
+        match attempt().await {
             Err(error) if connection_lost(&error) => {}
-            answer => return Some(answer),
+            answer => return answer,
         }
-        until_ended(ended, tokio::time::sleep(pause)).await?;
+        tokio::time::sleep(pause).await;
         pause = (pause * 2).min(RETRY_MAX);
+    }
+}
+
+pub(crate) async fn follow_list<T, Fut>(
+    mut opened: Result<Watch<T>, String>,
+    mut open: impl FnMut() -> Fut,
+    mut deliver: impl FnMut(Result<T, String>) -> bool,
+) where
+    T: Clone + Send + Sync + 'static,
+    Fut: Future<Output = Result<Watch<T>, String>>,
+{
+    loop {
+        let mut watch = match opened {
+            Ok(watch) => watch,
+            Err(error) => {
+                deliver(Err(error));
+                return;
+            }
+        };
+        let mut shown = Some(watch.current());
+        while let Some(value) = shown {
+            if !deliver(Ok(value)) {
+                return;
+            }
+            shown = watch.changed().await;
+        }
+        opened = connected(&mut open).await;
     }
 }
 

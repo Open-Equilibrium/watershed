@@ -22,7 +22,6 @@ typedef TaskSetupChanges = ({
   TaskDestination? destination,
   BridgeTaskWorkspace? workspace,
   BridgeModelChoice? model,
-  BridgePermissions? permissions,
 });
 
 class TaskSetupDraft(
@@ -36,7 +35,6 @@ class TaskSetupDraft(
       _projectId = saved.project;
       _destination = saved.destination;
       _model = saved.model;
-      _permissions = saved.permissions;
       final workspace = saved.workspace;
       _base = workspace.base;
       _fromOrigin = workspace.fromOrigin;
@@ -64,7 +62,6 @@ class TaskSetupDraft(
   var _fromOrigin = true;
   final path = TextEditingController();
   BridgeModelChoice? _model;
-  BridgePermissions? _permissions;
   var _modelPicked = false;
   var _placePicked = false;
   var _reads = 0;
@@ -81,8 +78,6 @@ class TaskSetupDraft(
   List<BridgeRef> get refs => _refs;
   List<BridgeModelFavorite> get favorites => _favorites;
   BridgeModelChoice? get model => _model;
-  BridgePermissions get permissions =>
-      _permissions ?? _state.defaultPermissionsFor(project?.root);
 
   TaskProject? get project =>
       _projects?.where((project) => project.id == _projectId).firstOrNull;
@@ -236,11 +231,6 @@ class TaskSetupDraft(
     _changed();
   }
 
-  void choosePermissions(BridgePermissions permissions) {
-    _permissions = permissions;
-    _changed();
-  }
-
   void toggleFavorite(BridgeModelFavorite model) {
     _favorites = toggleModelFavorite(_favorites, model);
     _changed();
@@ -284,7 +274,6 @@ class TaskSetupDraft(
       destination: changed(_destination, saved?.destination),
       workspace: bound ? null : changed(workspace, saved?.workspace),
       model: bound ? null : changed(_model, saved?.model),
-      permissions: bound ? null : changed(permissions, saved?.permissions),
     );
   }
 

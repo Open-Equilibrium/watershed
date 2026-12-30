@@ -7,12 +7,12 @@ use meta_harness_core::{
 use crate::api::agents::BridgeAddedRoutine;
 use crate::api::details::{BridgeAutomation, BridgeDelivery, BridgeSchedule};
 use crate::api::session::{
-    AgentHost, BridgeModelChoice, BridgePermissions, BridgeSecretValue, RUNTIME, run,
+    AgentHost, BridgeModelChoice, BridgePermissions, BridgeSecretValue, run,
 };
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
-use crate::stream::{attach_results, reconnect, until_ended};
+use crate::stream::{attach_results, connected, follow_list};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeScheduledTask {
@@ -22,6 +22,19 @@ pub struct BridgeScheduledTask {
     pub failure: Option<String>,
     pub setup: Option<BridgeTaskSetup>,
     pub webhook: Option<BridgeWebhookSettings>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeScheduledTasks {
+    pub tasks: Vec<BridgeScheduledTask>,
+    pub may_miss: Vec<BridgeMissingRoutines>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeMissingRoutines {
+    pub agent: String,
+    pub title: String,
+    pub unfinished: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,7 +224,7 @@ impl BridgeTaskEdit {
                 .clone()
                 .map(convert::to_model_choice)
                 .transpose()?,
-            permissions: self.permissions.mirror(),
+            permissions: None,
         })
     }
 }
@@ -219,76 +232,60 @@ impl BridgeTaskEdit {
 impl AgentHost {
     pub fn scheduled_tasks(
         &self,
-        sink: StreamSink<Vec<BridgeScheduledTask>>,
+        reading: i64,
+        sink: StreamSink<BridgeScheduledTasks>,
     ) -> Result<(), String> {
-        attach_results(sink, |deliver| self.scheduled_tasks_with(deliver))
+        attach_results(sink, |mut deliver| {
+            let host = self.host.clone();
+            let show = move |tasks: Result<_, _>| deliver(tasks.map(Mirror::mirror));
+            self.scheduled_tasks.start(reading, async move {
+                let open = || host.watch_scheduled_tasks();
+                follow_list(connected(open).await, open, show).await
+            });
+            Ok(())
+        })
     }
 
-    #[flutter_rust_bridge::frb(ignore)]
-    pub fn scheduled_tasks_with(
+    pub fn scheduled_tasks_stop(&self, reading: i64) {
+        self.scheduled_tasks.stop(reading);
+    }
+
+    pub fn run_scheduled_task(&self, id: String, created_at: String) -> Result<(), String> {
+        self.change_task(&id, &created_at, TaskChange::RunNow)
+    }
+
+    pub fn set_scheduled_task_enabled(
         &self,
-        mut deliver: impl FnMut(Result<Vec<BridgeScheduledTask>, String>) -> bool + Send + 'static,
+        id: String,
+        created_at: String,
+        enabled: bool,
     ) -> Result<(), String> {
-        let host = self.host.clone();
-        let mut ended = self.scheduled_tasks.replace();
-        RUNTIME.spawn(async move {
-            while let Some(opened) = reconnect(&mut ended, || host.watch_scheduled_tasks()).await {
-                let mut watch = match opened {
-                    Ok(watch) => watch,
-                    Err(error) => {
-                        deliver(Err(error));
-                        return;
-                    }
-                };
-                let mut shown = Some(watch.current());
-                while let Some(tasks) = shown {
-                    if !deliver(Ok(tasks.mirror())) {
-                        return;
-                    }
-                    let Some(next) = until_ended(&mut ended, watch.changed()).await else {
-                        return;
-                    };
-                    shown = next;
-                }
-            }
-        });
-        Ok(())
-    }
-
-    pub fn scheduled_tasks_stop(&self) {
-        self.scheduled_tasks.stop();
-    }
-
-    pub fn run_scheduled_task(&self, id: String) -> Result<(), String> {
-        self.change_task(&id, TaskChange::RunNow)
-    }
-
-    pub fn set_scheduled_task_enabled(&self, id: String, enabled: bool) -> Result<(), String> {
-        self.change_task(&id, TaskChange::Enabled(enabled))
+        self.change_task(&id, &created_at, TaskChange::Enabled(enabled))
     }
 
     pub fn set_scheduled_task_delivery(
         &self,
         id: String,
+        created_at: String,
         delivery: BridgeDelivery,
     ) -> Result<(), String> {
-        self.change_task(&id, TaskChange::Delivery(delivery.mirror()))
+        self.change_task(&id, &created_at, TaskChange::Delivery(delivery.mirror()))
     }
 
-    pub fn delete_scheduled_task(&self, id: String) -> Result<(), String> {
-        self.change_task(&id, TaskChange::Delete)
+    pub fn delete_scheduled_task(&self, id: String, created_at: String) -> Result<(), String> {
+        self.change_task(&id, &created_at, TaskChange::Delete)
     }
 
     pub fn edit_scheduled_task(
         &self,
         id: String,
+        created_at: String,
         edit: BridgeTaskEdit,
     ) -> Result<Option<String>, String> {
-        run(self
-            .host
-            .change_task(&id, TaskChange::Edit(Box::new(edit.to_core()?))))
-        .map(Mirror::mirror)
-        .map_err(|error| told_if_lost(error, enters_secret(&edit.signature)))
+        let change = TaskChange::Edit(Box::new(edit.to_core()?));
+        run(self.host.change_task(&id, &created_at, change))
+            .map(Mirror::mirror)
+            .map_err(|error| told_if_lost(error, enters_secret(&edit.signature)))
     }
 
     pub fn add_scheduled_task(&self, task: BridgeNewTask) -> Result<BridgeAddedRoutine, String> {
@@ -322,7 +319,12 @@ impl AgentHost {
         run(self.host.task_request(&id, &delivery)).map(Mirror::mirror)
     }
 
-    fn change_task(&self, id: &str, change: TaskChange) -> Result<(), String> {
-        run(self.host.change_task(id, change)).map(|_| ())
+    fn change_task(&self, id: &str, created_at: &str, change: TaskChange) -> Result<(), String> {
+        run(self.host.change_task(id, created_at, change)).map(|_| ())
     }
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn task_unavailable() -> String {
+    meta_harness_core::TASK_UNAVAILABLE.into()
 }

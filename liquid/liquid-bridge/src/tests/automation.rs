@@ -523,6 +523,9 @@ fn a_row_is_assigned_once_the_host_took_it() {
     let last = space.find(query!(Automations)).automations.remove(0).last;
     assert_eq!(last.unwrap().assigned, 1);
     assert_eq!(space.accept_start(start.id.clone(), None), Ok(None));
+    let before = starts.lock().unwrap().len();
+    assert_eq!(space.start_order(id(), None), Ok(None));
+    assert_eq!(starts.lock().unwrap().len(), before + 1);
     assert_eq!(
         space.send_starts(vec![start.id], "thread-8".into(), None, None),
         Ok(false)

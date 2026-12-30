@@ -175,8 +175,9 @@ impl Held {
             let pin = bundled_t3(&version)?;
             if pin != incoming {
                 return Err(
-                    "Reinstall cannot change T3 without a database backup and trial. \
-                     Keep the installed version."
+                    "This download has another T3 than the installed Meta-Harness, and \
+                     reinstalling cannot change T3. Nothing was changed. Keep using the \
+                     installed version."
                         .to_owned(),
                 );
             }

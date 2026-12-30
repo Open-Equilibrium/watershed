@@ -102,7 +102,7 @@ class _AgentRow extends StatelessWidget {
   final void Function(HostThread listed)? onMove;
   final bool composing;
 
-  (String, Color)? _label(
+  (String, Color, {bool next})? _label(
     BuildContext context,
     BridgeThreadSummary? thread,
     bool selected,
@@ -112,9 +112,16 @@ class _AgentRow extends StatelessWidget {
         : thread?.running == true
         ? RunStatus.running
         : RunStatus.idle;
-    if (status != RunStatus.idle) return statusLabel(context, status);
+    if (status != RunStatus.idle) {
+      final (text, color) = statusLabel(context, status);
+      return (text, color, next: false);
+    }
     if (hosted!.agent.nextRunMs case final next?) {
-      return ('next ${nextRun(next, .now())}', context.ws.textFaint);
+      return (
+        'Liquid ${nextRun(next, .now())}',
+        context.ws.textFaint,
+        next: true,
+      );
     }
     return null;
   }
@@ -200,10 +207,17 @@ class _AgentRow extends StatelessWidget {
                           size: 7,
                           key: const Key('agent-unread'),
                         )
-                      : Text(
-                          label?.$1 ?? '',
-                          style: smallStyle(label?.$2 ?? ws.textFaint),
-                        ),
+                      : switch (label) {
+                          null => const SizedBox.shrink(),
+                          (final text, final color, next: true) => _NextRun(
+                            text,
+                            smallStyle(color),
+                          ),
+                          (final text, final color, next: _) => Text(
+                            text,
+                            style: smallStyle(color),
+                          ),
+                        },
                 ),
                 menu,
               ],
@@ -249,6 +263,36 @@ class const _Row({
       ),
     );
   }
+}
+
+class const _NextRun(final String text, final TextStyle style)
+    extends StatefulWidget {
+  @override
+  State<_NextRun> createState() => _NextRunState();
+}
+
+class _NextRunState() extends State<_NextRun> {
+  final _tip = GlobalKey<TooltipState>();
+  var _focused = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final focused = Focus.maybeOf(context)?.hasPrimaryFocus ?? false;
+    if (focused && !_focused) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _focused) _tip.currentState?.ensureTooltipVisible();
+      });
+    }
+    _focused = focused;
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    key: _tip,
+    message: 'Next task created in Liquid. Others may run sooner.',
+    child: Text(widget.text, style: widget.style),
+  );
 }
 
 AgentIcon? agentFace(List<HostAgent> agents, String id, {double size = 20}) {
@@ -319,8 +363,9 @@ Future<void> confirmRemoveAgent(
     onConfirm: () => unawaited(state.agents.remove(hosted)),
     children: [
       Text(
-        'Its routines end. Its memory folder stays on the agent host, '
-        'and its threads stay in the list of threads.',
+        'Only its scheduled tasks managed by Liquid end. Tasks created '
+        'directly in T3 Code may continue. Its memory folder stays on the '
+        'agent host, and its threads stay in the list of threads.',
         style: DangerDialog.text(context),
       ),
     ],

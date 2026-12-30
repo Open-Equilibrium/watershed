@@ -33,7 +33,7 @@ impl ThreadPermissions {
             Self::Supervised => "Supervised",
             Self::AutoAcceptEdits => "Auto-accept edits",
             Self::Auto => "Auto",
-            Self::FullAccess => "Full access",
+            Self::FullAccess => "Full Access",
         }
     }
 }
@@ -378,7 +378,8 @@ impl<S: Store> Workspace<S> {
 
 pub(crate) fn assign_told(assign: &Assign) -> String {
     if assign.host.is_empty() {
-        return "a person still chooses the agent, project and access".into();
+        return "Full Access, a person still chooses the agent, project and Workspace access"
+            .into();
     }
     let host = told_name::quoted(&assign.host_name);
     let thread = match &assign.to {
@@ -400,11 +401,15 @@ pub(crate) fn assign_told(assign: &Assign) -> String {
         true => ", one thread for the rows one change brings together",
         false => "",
     };
+    let mode = thread.permissions.label();
+    let mode = match thread.permissions {
+        ThreadPermissions::FullAccess => mode.to_owned(),
+        _ => format!("{mode} (cannot start until configured anew with Full Access)"),
+    };
     format!(
-        "in {} on {host} with {}, permissions {}, {access}{rows}",
+        "in {} on {host} with {}, {mode}, {access}{rows}",
         told_name::quoted(&thread.project),
         told_name::quoted(&thread.model.model),
-        thread.permissions.label(),
     )
 }
 

@@ -60,7 +60,6 @@ extension MultiModelSend on ThreadSession {
       }
     }
     final picked = issue.value;
-    final mode = permissions.value;
     final (:choice, :changes) = tools.given;
     final prompt = picked == null ? text : _issuePrompt(picked.detail, text);
     final at = _startHost;
@@ -68,7 +67,6 @@ extension MultiModelSend on ThreadSession {
       at,
       root,
       from,
-      mode,
       choice,
       ...changes.skills,
       null,
@@ -98,7 +96,7 @@ extension MultiModelSend on ThreadSession {
               thread: thread,
               title: picked?.detail.summary.title,
               base: from,
-              permissions: mode,
+              permissions: .fullAccess,
               attachments: attachments,
               reviewComments: reviewComments,
               threads: threads,

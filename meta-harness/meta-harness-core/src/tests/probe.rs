@@ -4,11 +4,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::SinkExt;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
 use tokio::time::{Instant, sleep, timeout};
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::AttachmentKind;
 use crate::remote::traffic::{Counted, Heard, Line};
 use crate::remote::{Host, connection_lost};
 
@@ -35,6 +36,14 @@ async fn carry(
 }
 
 async fn linked(up: usize, down: usize, answer: String) -> (Host, Arc<AtomicBool>) {
+    answering(up, down, move |_| vec![answer.clone()]).await
+}
+
+async fn answering(
+    up: usize,
+    down: usize,
+    answers: impl Fn(&str) -> Vec<String> + Send + 'static,
+) -> (Host, Arc<AtomicBool>) {
     let (client, near) = duplex(256 * 1024);
     let (far, server) = duplex(64 * 1024);
     let (near_out, near_in) = tokio::io::split(near);
@@ -55,10 +64,12 @@ async fn linked(up: usize, down: usize, answer: String) -> (Host, Arc<AtomicBool
         });
         while let Some(heard) = line.next().await {
             let sent = match heard {
-                Heard::Text(_) => Message::Text(answer.clone().into()),
-                Heard::Beat => Message::Ping(Vec::new().into()),
+                Heard::Text(asked) => answers(&asked).into_iter().map(Message::from).collect(),
+                Heard::Beat => vec![Message::Ping(Vec::new().into())],
             };
-            let _ = out.try_send(sent);
+            for message in sent {
+                let _ = out.try_send(message);
+            }
         }
         writer.abort();
     });
@@ -237,4 +248,42 @@ async fn a_client_that_says_nothing_is_let_go() {
     let took = asked.elapsed();
     assert!(took >= SECOND * 90 && took < SECOND * 92, "{took:?}");
     drop(silent);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_tasks_of_a_thread_that_are_read_again_behind_a_slow_upload_arrive_after_it() {
+    let (host, _) = answering(256 * 1024, MANY, |asked| {
+        let id = serde_json::from_str::<Value>(asked).unwrap()["id"].clone();
+        let tasks = |title: &str| {
+            json!({"id": id, "ok": [{
+                "id": "r1", "created_at": "made", "title": title, "enabled": true,
+                "schedule": {"kind": "Webhook", "weekdays": []},
+                "runtime_mode": "full-access", "last_run": "Never",
+            }]})
+        };
+        let answers = match id.as_u64() {
+            Some(3) => vec![tasks("before"), json!({"id": id, "end": null})],
+            Some(5) => vec![tasks("now")],
+            _ => vec![json!({"id": id, "ok": null})],
+        };
+        answers.iter().map(Value::to_string).collect()
+    })
+    .await;
+    let host = host.for_liquid();
+    let project = host.project("/work".as_ref()).await.unwrap();
+    let thread = project.open("thread-1").await.unwrap();
+    let mut before = thread.automations().await.unwrap();
+    assert_eq!(before.current()[0].title, "before");
+    assert!(before.changed().await.is_none());
+    let (bytes, asked) = (vec![0; 3 * 1024 * 1024], Instant::now());
+    let upload = host.upload_attachment(AttachmentKind::File, "a", "text/plain", &bytes);
+    let again = async {
+        sleep(SECOND).await;
+        thread.automations().await
+    };
+    let (_, again) = timeout(GUARD, async { tokio::join!(upload, again) })
+        .await
+        .unwrap();
+    assert_eq!(again.unwrap().current()[0].title, "now");
+    assert!(asked.elapsed() > SECOND * 15, "{:?}", asked.elapsed());
 }

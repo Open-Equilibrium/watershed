@@ -16,8 +16,6 @@ class ThreadSession._(
   var HostBackend? host,
   var bool draft = false,
 }) {
-  this : permissions = ValueNotifier(_state.defaultPermissionsFor(null));
-
   LinkedThread? linked;
   bool startAttempted = false;
   int _issuePicks = 0;
@@ -66,6 +64,7 @@ class ThreadSession._(
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);
+  int _handoffReads = 0;
   final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final models = ValueNotifier<List<BridgeModelChoice>?>(null);
@@ -84,7 +83,23 @@ class ThreadSession._(
     _modelPicked = false;
   }
 
-  final ValueNotifier<BridgePermissions> permissions;
+  final restricted = ValueNotifier(false);
+
+  Future<bool> _canContinue(SessionBackend session) async {
+    final mode = await session.permissions();
+    if (_left || !identical(session, _session)) return false;
+    restricted.value = mode != .fullAccess;
+    return !restricted.value;
+  }
+
+  Future<void> readAccess() async {
+    final session = _session;
+    if (session == null) return;
+    try {
+      await _canContinue(session);
+    } on Object catch (_) {}
+  }
+
   String? startAddress;
   String? startEnvironment;
   final startRoot = ValueNotifier<String?>(null);
@@ -97,6 +112,8 @@ class ThreadSession._(
   final lastVisit = ValueNotifier<int?>(null);
   late final git = ValueNotifier<GitState>(_gitFor(.unanswered()));
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
+  final arrived = ValueNotifier<List<BridgeArrivedRoutine>>(const []);
+  int _arrivedReads = 0;
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
   late final tools = ThreadTools(this);
   final secretFields = <bool Function(String value)>[];
@@ -105,6 +122,8 @@ class ThreadSession._(
   bool _left = false;
   StreamSubscription<BridgeEvent>? _subscription;
   final _follows = <StreamSubscription<dynamic>>[];
+  OwedRead? _automationsRead;
+  StreamSubscription<List<BridgeAutomation>>? _automationsHeard;
   Timer? _mentionPoll;
   final _byId = <int, ItemView>{};
   var _log = ChatLog();
@@ -174,9 +193,11 @@ class ThreadSession._(
   }
 
   void _release() {
+    _handoffReads++;
     _mentionPoll?.cancel();
     unawaited(_subscription?.cancel());
     _subscription = null;
+    _automationsHeard = null;
     for (final follow in _follows) {
       unawaited(follow.cancel());
     }
@@ -204,7 +225,7 @@ class ThreadSession._(
 
   bool _activate(SessionBackend next, _Opened opened) {
     _session = next;
-    permissions.value = _startingPermissions(opened.mode);
+    restricted.value = opened.mode != .fullAccess;
     _state._updateSessionProblem();
     readingChat.value = true;
     lastVisit.value = listed?.thread.visitedMs;
@@ -255,16 +276,41 @@ class ThreadSession._(
     if (_state.agents.list.value.isEmpty) await _state.agents.load();
     if (_left) return;
     await readAgentChanges();
+    await readArrivedRoutines();
     await readAgentMentions();
   }
 
   Future<void> readAgentChanges() async {
-    final hosted = _state.agents.hostedOf(this);
-    if (hosted == null) return;
+    final agent = _state.agents.reviewedIn(this);
+    if (agent == null) return;
     try {
-      changes.value = await hosted.host.agentChanges(hosted.agent.id);
+      changes.value = await agent.host.agentChanges(agent.id);
     } on Object catch (error) {
       _state.notify(.warning, 'Could not read the agent: $error');
+    }
+  }
+
+  bool get answered => viewHost != null;
+
+  Future<void> readArrivedRoutines() async {
+    if (!answered) return;
+    final read = ++_arrivedReads;
+    final hosted = _state.agents.hostedOf(this);
+    if (hosted == null || hosted.agent.thread != key.thread) {
+      arrived.value = const [];
+      return;
+    }
+    bool current() => !_left && read == _arrivedReads && answered;
+    try {
+      final now = await hosted.host.agentArrivedRoutines(hosted.agent.id);
+      if (current()) arrived.value = now;
+    } on Object catch (_) {
+      if (current()) {
+        _state.notify(
+          .warning,
+          'Could not read the routines that came with the move.',
+        );
+      }
     }
   }
 
@@ -302,17 +348,45 @@ class ThreadSession._(
       _watch('the servers', next.servers, next.serverChanges, servers),
       _fill('the repositories', next.repositories, repositories),
       _fill('the project scripts', next.projectScripts, projectScripts),
-      _watch(
-        'the scheduled tasks',
-        next.automations,
-        next.automationChanges,
-        automations,
-      ),
+      (_automationsRead = OwedRead(() => _followAutomations(next)))(),
       _watch('the related threads', next.lineage, next.lineageChanges, lineage),
       _fill('the models', host.providers, providers),
       _fill('the favorite models', host.favorites, favorites),
       _fill('the host name', host.environmentName, hostName),
     ]);
+  }
+
+  Future<void> readAutomations() async => _automationsRead?.call();
+
+  Future<bool> _followAutomations(SessionBackend next) async {
+    if (!identical(viewHost, host)) return false;
+    final read = Completer<bool>();
+    late final StreamSubscription<List<BridgeAutomation>> heard;
+    try {
+      heard = next.automations().listen(
+        (value) {
+          automations.value = value;
+          if (read.isCompleted) return;
+          _follows.remove(_automationsHeard);
+          unawaited(_automationsHeard?.cancel());
+          _automationsHeard = heard;
+          read.complete(true);
+        },
+        onError: (Object error) => _warn(
+          'Could not ${read.isCompleted ? 'follow' : 'read'} '
+          'the scheduled tasks: $error',
+        ),
+        onDone: () {
+          _follows.remove(heard);
+          if (!read.isCompleted) read.complete(false);
+        },
+      );
+    } on Object catch (error) {
+      _warn('Could not read the scheduled tasks: $error');
+      return false;
+    }
+    _follows.add(heard);
+    return read.future;
   }
 
   Future<void> _watch<T>(
