@@ -117,13 +117,16 @@ extension _TableBlockFill on _TableBlockState {
     });
     if (done == null || !mounted) return null;
     final (fill, whole) = prepared!;
-    final wrote = done.report?.applied != null;
+    final applied = done.report?.applied;
     final fields = _fields.sublist(whole.left, whole.right + 1);
     final wide = fields.where((field) => _fills(field.kind)).length;
     final cells = (fill.onto.length + fill.added) * wide;
-    _undoable('Filled ${counted(cells, 'cell')}', wrote: wrote);
+    _state.inform(
+      'Filled ${counted(cells, 'cell')}',
+      undo: _state.undoFor(applied),
+    );
     await _selectWritten(whole, seen ?? _range.range);
-    return (wrote: wrote, continues: done.continues);
+    return (wrote: applied != null, continues: done.continues);
   }
 
   static bool _fills(BridgeFieldKind kind) => switch (kind) {
