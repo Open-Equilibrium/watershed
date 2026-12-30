@@ -10,14 +10,12 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/section/section_links.dart';
-import 'file_password.dart';
 import 'file_preview.dart';
 import 'file_tree.dart' show baseName;
 import 'preview_failure.dart';
 import 'sealed_engine.dart';
 import 'sealed_preview.dart';
 
-const _openLimit = Duration(seconds: 30);
 const _pageLimit = Duration(seconds: 15);
 const _policy =
     "img-src blob: data:; font-src blob: data:; media-src blob:; "
@@ -40,7 +38,6 @@ class _EpubPreviewState()
     extends State<EpubPreview>
     with SealedPreview, DressedPreview {
   int _size = 0;
-  bool? _incorrect;
   Object? _chapterFailure;
   var _rightToLeft = false;
   var _chapters = const <({String? title, bool linear})>[];
@@ -54,23 +51,18 @@ class _EpubPreviewState()
 
   @override
   Future<void> open() async {
-    try {
-      final file = await widget.session.readAsset(widget.path);
-      _size = file.bytes.length;
-      await begin(
-        sealedEngineDocument(
-          scripts: ['unpack', 'image_size', 'epub_media', 'epub', 'reader'],
-          start: 'startReader',
-          options: {'name': baseName(widget.path), 'look': look},
-          bytes: file.bytes,
-          policy: _policy,
-          style: await previewPart('reader.css'),
-        ),
-        within: _openLimit,
-      );
-    } on Object catch (error) {
-      fail(error);
-    }
+    final file = await widget.session.readAsset(widget.path);
+    _size = file.bytes.length;
+    await begin(
+      sealedEngineDocument(
+        scripts: ['unpack', 'image_size', 'epub_media', 'epub', 'reader'],
+        start: 'startReader',
+        options: {'name': baseName(widget.path), 'look': look},
+        bytes: file.bytes,
+        policy: _policy,
+        style: await previewPart('reader.css'),
+      ),
+    );
   }
 
   @override
@@ -80,8 +72,7 @@ class _EpubPreviewState()
       case 'link':
         unawaited(Links.open(message['url']! as String));
       case 'password':
-        arrived();
-        setState(() => _incorrect = message['incorrect']! as bool);
+        locked(message);
       case 'failed' when message['index'] == null:
         fail(previewFailure(message['code']! as String));
       case 'failed':
@@ -133,12 +124,6 @@ class _EpubPreviewState()
     }
   }
 
-  void _unlock(String password) {
-    setState(() => _incorrect = null);
-    within(_openLimit);
-    engine?.call('open', [password]);
-  }
-
   void _show(int index, [String? anchor]) {
     within(_pageLimit);
     engine?.call('show', [index, anchor]);
@@ -170,9 +155,7 @@ class _EpubPreviewState()
     if (failure case final failure?) return UnpreviewedFile(failure);
     final engine = this.engine;
     if (engine == null) return const Center(child: LoadingRow());
-    if (_incorrect case final incorrect?) {
-      return FilePassword(incorrect: incorrect, onUnlock: _unlock);
-    }
+    if (password(resetOnError: false) case final prompt?) return prompt;
     final reader = engine.view(widget.path);
     return Column(
       crossAxisAlignment: .stretch,

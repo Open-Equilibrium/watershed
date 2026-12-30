@@ -22,7 +22,6 @@ import 'sealed_preview.dart';
 
 const _kinds = ['.zip', '.jar', '.tar', '.gz', '.tgz'];
 const _textBytes = 1024 * 1024;
-const _openLimit = Duration(seconds: 30);
 const _entryLimit = Duration(seconds: 15);
 const _policy = "img-src blob:; style-src 'unsafe-inline'; ";
 const _style = 'main{padding:12px}img{display:block;max-width:100%}';
@@ -107,27 +106,22 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
   @override
   void initState() {
     super.initState();
-    _open();
+    unawaited(_open().catchError(fail));
   }
 
   Future<void> _open() async {
-    try {
-      final FileAsset(:bytes) = await widget.session.readAsset(widget.path);
-      _size = bytes.length;
-      await begin(
-        sealedEngineDocument(
-          scripts: ['unpack', 'image_size', 'archive'],
-          start: 'startArchive',
-          options: {'name': baseName(widget.path)},
-          bytes: bytes,
-          policy: _policy,
-          style: _style,
-        ),
-        within: _openLimit,
-      );
-    } on Object catch (error) {
-      fail(error);
-    }
+    final FileAsset(:bytes) = await widget.session.readAsset(widget.path);
+    _size = bytes.length;
+    await begin(
+      sealedEngineDocument(
+        scripts: ['unpack', 'image_size', 'archive'],
+        start: 'startArchive',
+        options: {'name': baseName(widget.path)},
+        bytes: bytes,
+        policy: _policy,
+        style: _style,
+      ),
+    );
   }
 
   @override

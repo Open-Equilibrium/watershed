@@ -8,7 +8,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'file_find.dart';
-import 'file_password.dart';
 import 'file_preview.dart';
 import 'file_tree.dart' show baseName;
 import 'preview_failure.dart';
@@ -16,7 +15,6 @@ import 'rows_table.dart';
 import 'sealed_engine.dart';
 import 'sealed_preview.dart';
 
-const _openLimit = Duration(seconds: 30);
 const _pageLimit = Duration(seconds: 15);
 const _documentBytes = 50 * 1024 * 1024;
 const _policy = "img-src data:; style-src 'unsafe-inline'; ";
@@ -57,7 +55,6 @@ class _DocumentPreviewState()
     extends State<DocumentPreview>
     with SealedPreview, DressedPreview {
   var _size = 0;
-  bool? _incorrect;
   var _slides = false;
   int? _pages;
   List<_Sheet>? _sheets;
@@ -65,27 +62,22 @@ class _DocumentPreviewState()
 
   @override
   Future<void> open() async {
-    try {
-      final file = await widget.session.readAsset(widget.path);
-      _size = file.bytes.length;
-      final kind = _documentName.firstMatch(widget.path)![1]!.toLowerCase();
-      if (_size > _documentBytes) {
-        return fail(previewFailure('document-too-large'));
-      }
-      await begin(
-        sealedEngineDocument(
-          scripts: _scripts,
-          start: 'startDocument',
-          options: {'name': baseName(widget.path), 'kind': kind, 'look': look},
-          bytes: file.bytes,
-          policy: _policy,
-          style: await previewPart('reader.css'),
-        ),
-        within: _openLimit,
-      );
-    } on Object catch (error) {
-      fail(error);
+    final file = await widget.session.readAsset(widget.path);
+    _size = file.bytes.length;
+    final kind = _documentName.firstMatch(widget.path)![1]!.toLowerCase();
+    if (_size > _documentBytes) {
+      return fail(previewFailure('document-too-large'));
     }
+    await begin(
+      sealedEngineDocument(
+        scripts: _scripts,
+        start: 'startDocument',
+        options: {'name': baseName(widget.path), 'kind': kind, 'look': look},
+        bytes: file.bytes,
+        policy: _policy,
+        style: await previewPart('reader.css'),
+      ),
+    );
   }
 
   @override
@@ -95,7 +87,7 @@ class _DocumentPreviewState()
       case 'failed':
         fail(previewFailure(message['code']! as String));
       case 'password':
-        setState(() => _incorrect = message['incorrect']! as bool);
+        locked(message);
       case 'document':
         within(_pageLimit);
         setState(() {
@@ -129,12 +121,6 @@ class _DocumentPreviewState()
       ),
   ];
 
-  void _unlock(String password) {
-    setState(() => _incorrect = null);
-    within(_openLimit);
-    engine?.call('open', [password]);
-  }
-
   void _show(int index) {
     setState(() => _index = index);
     if (_sheets case final sheets?) {
@@ -148,13 +134,7 @@ class _DocumentPreviewState()
   @override
   Widget build(BuildContext context) {
     if (failure case final failure?) return UnpreviewedFile(failure);
-    if (_incorrect case final incorrect?) {
-      return FilePassword(
-        key: ValueKey(incorrect),
-        incorrect: incorrect,
-        onUnlock: _unlock,
-      );
-    }
+    if (password() case final prompt?) return prompt;
     if (_sheets case final sheets?) return _workbook(sheets);
     final pages = _pages;
     if (pages == null) return const Center(child: LoadingRow());
