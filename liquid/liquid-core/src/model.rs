@@ -129,6 +129,7 @@ pub enum BlockKind {
     Math,
     App,
     Conversation,
+    Embed,
     Unknown(String),
 }
 
@@ -145,6 +146,7 @@ impl BlockKind {
             Some("math") => Self::Math,
             Some("app") => Self::App,
             Some("conversation") => Self::Conversation,
+            Some("embed") => Self::Embed,
             other => Self::Unknown(other.unwrap_or_default().into()),
         }
     }
@@ -161,6 +163,7 @@ impl BlockKind {
             Self::Math => "math",
             Self::App => "app",
             Self::Conversation => "conversation",
+            Self::Embed => "embed",
             Self::Unknown(name) => name,
         }
     }

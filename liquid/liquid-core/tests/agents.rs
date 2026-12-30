@@ -1055,6 +1055,7 @@ fn every_change_of_a_row_page_needs_the_rights_of_its_table() {
     });
     let more = json!({
         "language": "rust", "media_type": "image/png", "attachment": "0".repeat(64), "height": 200,
+        "embed": {"name": "W", "address": "https://w.example"},
         "conversation": {"environment": "e", "thread": "t", "title": "T"}, "roles": [],
         "line": {"label": "L", "formula": "1", "style": "Plain"}, "style": "Clean", "add": [],
         "change": [], "remove": [], "entry": "app.ts", "files": {"app.ts": source},

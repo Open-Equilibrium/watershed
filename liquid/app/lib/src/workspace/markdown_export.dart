@@ -30,6 +30,7 @@ IconData _icon(BridgeBlockKind kind) => switch (kind) {
   .chart => LucideIcons.barChart3,
   .calculation => LucideIcons.calculator,
   .conversation => LucideIcons.messagesSquare,
+  .embed => LucideIcons.globe,
   _ => LucideIcons.puzzle,
 };
 
@@ -39,6 +40,7 @@ String _kind(BridgeBlockKind kind) => switch (kind) {
   .chart => 'Chart',
   .calculation => 'Calculation',
   .conversation => 'Conversation',
+  .embed => 'Embed',
   _ => 'Block',
 };
 

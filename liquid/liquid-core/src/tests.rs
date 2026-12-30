@@ -101,6 +101,7 @@ mod commands;
 mod comments;
 mod damaged;
 mod denied_files;
+mod embeds;
 mod file_reads;
 mod fill_model;
 mod forked_undo;

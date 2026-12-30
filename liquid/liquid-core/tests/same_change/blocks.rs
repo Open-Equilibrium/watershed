@@ -38,6 +38,9 @@ pub fn blocks(repeated: &mut Repeated) {
     };
     let conversation = on_page("AddConversationBlock", json!({ "conversation": thread(0) }));
     let (chat, _) = block(&mut w, conversation);
+    let site =
+        |at: usize| json!({ "name": "CRM", "address": format!("https://{}.example", at % 2) });
+    let (web, _) = block(&mut w, on_page("AddEmbed", json!({ "embed": site(0) })));
     let setup = |at: usize| {
         let style = LineStyle::default();
         json!({ "label": format!("Line {at}"), "formula": "1 + 1", "style": style })
@@ -125,6 +128,9 @@ pub fn blocks(repeated: &mut Repeated) {
                 &chat,
                 json!({ "conversation": thread(at + 1) }),
             )
+        }),
+        same("the same Block with another web page", |at| {
+            on("SetEmbed", &web, json!({ "embed": site(at + 1) }))
         }),
         same("the same height of a conversation", |at| {
             on(

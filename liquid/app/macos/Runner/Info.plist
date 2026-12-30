@@ -43,7 +43,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Liquid connects to agent hosts on your local network.</string>
+	<string>Liquid connects to agent hosts on your local network, and to a website there when you load it.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

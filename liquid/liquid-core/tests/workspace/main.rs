@@ -1,6 +1,7 @@
 mod charts;
 mod comments;
 mod conversations;
+mod embeds;
 mod history;
 mod joined;
 mod joined_changes;

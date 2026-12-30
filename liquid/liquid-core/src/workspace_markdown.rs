@@ -944,6 +944,15 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Math(text));
                 }
             }
+            BlockKind::Embed => {
+                if let Some((embed, _)) = self.embed(page, &view.block)? {
+                    items.push(Item::Line(Line {
+                        style: crate::TextStyle::Paragraph,
+                        indent: 0,
+                        runs: vec![(embed.name, vec![TextMark::Link(embed.address)])],
+                    }));
+                }
+            }
             BlockKind::Database if view.joined.is_some() => {
                 let (rows, incomplete) = self.joined_table_rows(page, view, reader.by)?;
                 if !rows.is_empty() {

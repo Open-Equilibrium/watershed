@@ -113,6 +113,8 @@ class BridgeAnswer {
   final List<BridgeComputed> totals;
   final BridgeChart? chart;
   final BridgeConversation? conversation;
+  final BridgeEmbed? embed;
+  final bool enteredHere;
   final List<BridgeResource> follows;
   final List<BridgeChange> drawnFrom;
   final BridgeChartMoves? moves;
@@ -158,6 +160,8 @@ class BridgeAnswer {
     required this.totals,
     this.chart,
     this.conversation,
+    this.embed,
+    required this.enteredHere,
     required this.follows,
     this.drawnFrom = const [],
     this.moves,
@@ -205,6 +209,8 @@ class BridgeAnswer {
       totals.hashCode ^
       chart.hashCode ^
       conversation.hashCode ^
+      embed.hashCode ^
+      enteredHere.hashCode ^
       follows.hashCode ^
       drawnFrom.hashCode ^
       moves.hashCode ^
@@ -254,6 +260,8 @@ class BridgeAnswer {
           totals == other.totals &&
           chart == other.chart &&
           conversation == other.conversation &&
+          embed == other.embed &&
+          enteredHere == other.enteredHere &&
           follows == other.follows &&
           drawnFrom == other.drawnFrom &&
           moves == other.moves &&
@@ -635,6 +643,7 @@ enum BridgeBlockKind {
   math,
   app,
   conversation,
+  embed,
   unknown,
 }
 
@@ -905,6 +914,7 @@ class BridgeMutation {
   final BridgeTotal? total;
   final BridgeChartSetup? chart;
   final BridgeConversationThread? conversation;
+  final BridgeEmbed? embed;
   final int? height;
   final String? automation;
   final BridgeAutomationSetup? automationSetup;
@@ -974,6 +984,7 @@ class BridgeMutation {
     this.total,
     this.chart,
     this.conversation,
+    this.embed,
     this.height,
     this.automation,
     this.automationSetup,
@@ -1045,6 +1056,7 @@ class BridgeMutation {
       total.hashCode ^
       chart.hashCode ^
       conversation.hashCode ^
+      embed.hashCode ^
       height.hashCode ^
       automation.hashCode ^
       automationSetup.hashCode ^
@@ -1118,6 +1130,7 @@ class BridgeMutation {
           total == other.total &&
           chart == other.chart &&
           conversation == other.conversation &&
+          embed == other.embed &&
           height == other.height &&
           automation == other.automation &&
           automationSetup == other.automationSetup &&
@@ -1195,6 +1208,8 @@ enum BridgeMutationKind {
   setConversation,
   followConversationTitle,
   setConversationHeight,
+  addEmbed,
+  setEmbed,
   addLine,
   setLine,
   removeLine,
@@ -1498,6 +1513,7 @@ enum BridgeQueryKind {
   calculation,
   chart,
   conversation,
+  embed,
   database,
   joinedTables,
   surplus,

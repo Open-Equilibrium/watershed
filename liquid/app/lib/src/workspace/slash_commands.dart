@@ -84,6 +84,13 @@ const slashCommands = [
     also: ['chat', 'messages', 'mail', 'thread'],
   ),
   SlashCommand(
+    'Embed',
+    LucideIcons.globe,
+    block: .embed,
+    description: 'A web page',
+    also: ['web', 'website', 'page', 'browser', 'iframe'],
+  ),
+  SlashCommand(
     'Math',
     LucideIcons.sigma,
     block: .math,

@@ -10,7 +10,7 @@ use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
     BlockKind, Changed, ChartSource, Content, Created, Document, Error, Mutation, Used,
-    calculation, chart, conversation, database, drawing, tab,
+    calculation, chart, conversation, database, drawing, embed, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -327,6 +327,30 @@ impl<S: Store> Workspace<S> {
                 height,
             } => {
                 conversation::set_height(self.page_doc(page)?, block, *height)?;
+                Ok(block_changed(page, block, None))
+            }
+            Mutation::AddEmbed {
+                page,
+                after,
+                id,
+                embed: shown,
+            } => {
+                let person = by_person.then(|| self.owner().clone());
+                self.add_block(
+                    page,
+                    after.as_ref(),
+                    BlockKind::Embed,
+                    id.as_ref(),
+                    |doc, block| embed::create(doc, block, shown, person.as_ref()),
+                )
+            }
+            Mutation::SetEmbed {
+                page,
+                block,
+                embed: shown,
+            } => {
+                let person = by_person.then(|| self.owner().clone());
+                embed::set(self.page_doc(page)?, block, shown, person.as_ref())?;
                 Ok(block_changed(page, block, None))
             }
             Mutation::AddLine {

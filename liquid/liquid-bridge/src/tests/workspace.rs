@@ -94,6 +94,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         total: None,
         chart: None,
         conversation: None,
+        embed: None,
         height: None,
         automation: None,
         automation_setup: None,

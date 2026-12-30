@@ -67,6 +67,7 @@ mod database_query;
 mod distinct;
 mod drawing;
 mod dry_run;
+mod embed;
 mod fill;
 mod fill_queue;
 mod fill_run;
@@ -276,6 +277,7 @@ pub use drawing::{
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
+pub use embed::{Embed, MAX_EMBED_TEXT};
 pub use fill::{Fill, Filled, MAX_LIKE, Unsure};
 pub use fill_queue::{Decided, Task, Work};
 pub use fill_run::{Asking, MAX_FAILURES, MAX_FILLED_AT_ONCE};

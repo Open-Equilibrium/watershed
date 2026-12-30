@@ -4,7 +4,7 @@ use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomat
 use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
 use super::comment::BridgeComments;
-use super::conversation::{BridgeConversation, BridgeConversationThread};
+use super::conversation::{BridgeConversation, BridgeConversationThread, BridgeEmbed};
 use super::database::{
     BridgeAddressKind, BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell,
     BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout,
@@ -74,6 +74,8 @@ pub enum BridgeMutationKind {
     SetConversation,
     FollowConversationTitle,
     SetConversationHeight,
+    AddEmbed,
+    SetEmbed,
     AddLine,
     SetLine,
     RemoveLine,
@@ -222,6 +224,7 @@ pub struct BridgeMutation {
     pub total: Option<BridgeTotal>,
     pub chart: Option<BridgeChartSetup>,
     pub conversation: Option<BridgeConversationThread>,
+    pub embed: Option<BridgeEmbed>,
     pub height: Option<i64>,
     pub automation: Option<String>,
     pub automation_setup: Option<BridgeAutomationSetup>,
@@ -287,6 +290,7 @@ pub enum BridgeQueryKind {
     Calculation,
     Chart,
     Conversation,
+    Embed,
     Database,
     JoinedTables,
     Surplus,
@@ -471,6 +475,7 @@ pub enum BridgeBlockKind {
     Math,
     App,
     Conversation,
+    Embed,
     Unknown,
 }
 
@@ -657,6 +662,8 @@ pub struct BridgeAnswer {
     pub totals: Vec<BridgeComputed>,
     pub chart: Option<BridgeChart>,
     pub conversation: Option<BridgeConversation>,
+    pub embed: Option<BridgeEmbed>,
+    pub entered_here: bool,
     pub follows: Vec<BridgeResource>,
     #[frb(default = "const []")]
     pub drawn_from: Vec<BridgeChange>,

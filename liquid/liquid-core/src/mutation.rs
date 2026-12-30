@@ -491,6 +491,12 @@ mutations! {
             #[serde(default, skip_serializing_if = "Option::is_none")]
             conversation: Option<crate::ConversationThread>,
         }
+        AddEmbed {
+            after: Option<ViewId>,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            id: Option<ViewId>,
+            embed: crate::Embed,
+        }
         AddAppView {
             after: Option<ViewId>,
             app: BlockId,
@@ -578,6 +584,9 @@ mutations! {
         }
         SetConversationHeight {
             height: u16,
+        }
+        SetEmbed {
+            embed: crate::Embed,
         }
         AddLine {
             after: Option<crate::LineId>,
