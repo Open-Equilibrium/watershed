@@ -14,6 +14,9 @@ class _State(final int sending, var _Part part) {
   var over = false;
 }
 
+bool get plainInsertions =>
+    defaultTargetPlatform == .linux || defaultTargetPlatform == .windows;
+
 class LineInput({
   required final TextEditingValue Function() read,
   required final void Function(TextEditingValue value, TextChange? change)
@@ -348,14 +351,11 @@ class LineInput({
       ? text
       : text.replaceRange(edit.start, edit.end, edit.inserted);
 
-  static bool get _plainInsertions =>
-      defaultTargetPlatform == .linux || defaultTargetPlatform == .windows;
-
   static bool _dropsSelection(
     TextEditingValue before,
     TextEditingDelta delta,
   ) =>
-      _plainInsertions &&
+      plainInsertions &&
       delta is TextEditingDeltaNonTextUpdate &&
       !delta.composing.isValid &&
       _filled(before.selection) &&
@@ -387,7 +387,7 @@ class LineInput({
     }
     return switch (delta) {
       TextEditingDeltaInsertion(:final insertionOffset, :final textInserted)
-          when _plainInsertions &&
+          when plainInsertions &&
               !_filled(marked) &&
               _filled(selection) &&
               insertionOffset == selection.start =>

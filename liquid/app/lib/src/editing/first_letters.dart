@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../shortcuts/keymap.dart';
+import 'line_input.dart' show plainInsertions;
 
 class FirstLetters({
   required final FocusNode focus,
@@ -17,7 +17,8 @@ class FirstLetters({
   bool get composing => _value.composing.isValid && _value.text.isNotEmpty;
 
   void _listen() {
-    if (!controlLeads || focus.hasPrimaryFocus == (_connection != null)) return;
+    if (!plainInsertions || focus.hasPrimaryFocus == (_connection != null))
+      return;
     if (_connection case final open?) {
       _connection = null;
       _value = .empty;
