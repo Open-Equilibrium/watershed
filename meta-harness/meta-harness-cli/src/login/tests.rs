@@ -66,6 +66,31 @@ fn the_service_gets_absolute_folders_and_the_person_s_harness_logins() {
 }
 
 #[test]
+fn a_login_folder_that_t3_or_meta_harness_gave_an_agent_is_not_taken_for_the_person_s() {
+    let dir = Dir::new();
+    let shadow = dir.join(".t3/userdata/providers/codex/work/shadow");
+    put(dir.join(".t3/userdata/statev2.sqlite"), "");
+    let passed = |codex: &Path, claude: &Path| {
+        let variables = |name: &str| match name {
+            "CODEX_HOME" => Some(codex.to_string_lossy().into_owned()),
+            "CLAUDE_CONFIG_DIR" => Some(claude.to_string_lossy().into_owned()),
+            _ => None,
+        };
+        let plan = Plan::new(dir.join("meta"), dir.join("data"), variables).unwrap();
+        let names = plan.environment.iter().map(|(name, _)| *name);
+        names
+            .filter(|name| PASSED.contains(name))
+            .collect::<Vec<_>>()
+    };
+    let own = dir.join("claude-work");
+    assert_eq!(passed(&shadow, &own), ["CLAUDE_CONFIG_DIR"]);
+    assert_eq!(
+        passed(&own, &dir.join("data/harness/claude")),
+        ["CODEX_HOME"]
+    );
+}
+
+#[test]
 fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     let dir = Dir::new();
     for (manager, odd) in [

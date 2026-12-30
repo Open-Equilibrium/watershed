@@ -52,7 +52,7 @@ impl Plan {
             ("META_HARNESS_HOME", utf8(&home)?),
         ];
         for name in PASSED {
-            if let Some(value) = var(name).filter(|v| Path::new(v).is_absolute()) {
+            if let Some(value) = var(name).filter(|v| belongs_to_the_person(Path::new(v), &home)) {
                 environment.push((name, value));
             }
         }
@@ -76,6 +76,11 @@ impl Plan {
     fn log(&self) -> PathBuf {
         self.home.join("service.log")
     }
+}
+
+fn belongs_to_the_person(login: &Path, home: &Path) -> bool {
+    let in_t3 = |folder: &Path| folder.join("userdata/statev2.sqlite").is_file();
+    login.is_absolute() && !login.starts_with(home.join("harness")) && !login.ancestors().any(in_t3)
 }
 
 pub fn split_environment<'a>(args: &[&'a str]) -> (Vec<(&'a str, &'a str)>, Vec<&'a str>) {
