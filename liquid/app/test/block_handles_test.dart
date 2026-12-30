@@ -14,13 +14,10 @@ void main() {
 
   List<BridgeView> views() => kit.views;
 
-  Future<void> section(
-    WidgetTester tester, [
-    Part last = const CodePart('x'),
-  ]) => kit.show(tester, [
+  Future<void> section(WidgetTester tester) => kit.show(tester, [
     const TextPart('Plan'),
     const TextPart('Five days in Lisbon'),
-    last,
+    const CodePart('x'),
     const TextPart('Ideas'),
   ]);
 

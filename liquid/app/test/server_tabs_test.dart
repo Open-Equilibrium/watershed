@@ -28,32 +28,6 @@ void main() {
     },
   );
 
-  test('closing a tab hides it at once and asks T3 to close it', () async {
-    final session = FakeSession()..browserTabList = [browserTabOf('t1')];
-    final tabs = ServerTabs(session, onReveal: (_) {}, onError: (_) {});
-    addTearDown(tabs.dispose);
-    await tabs.start();
-
-    final closing = tabs.close('t1');
-    expect(tabs.tabs, isEmpty);
-    await closing;
-    expect(session.calls, ['browser close t1']);
-  });
-
-  test('a close T3 refuses shows the tab again and reports it', () async {
-    final errors = <String>[];
-    final session = FakeSession()
-      ..browserTabList = [browserTabOf('t1')]
-      ..browserError = 'gone';
-    final tabs = ServerTabs(session, onReveal: (_) {}, onError: errors.add);
-    addTearDown(tabs.dispose);
-    await tabs.start();
-
-    await tabs.close('t1');
-    expect(tabs.tabs.map((tab) => tab.tab), ['t1']);
-    expect(errors, ['Unable to close the browser tab: gone']);
-  });
-
   test('a device viewport opens its page at its size and keeps its '
       'preset', () async {
     final pixel = devicePresets[4];

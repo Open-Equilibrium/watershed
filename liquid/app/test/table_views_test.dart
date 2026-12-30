@@ -327,30 +327,27 @@ void main() {
     expect(names(tester), ['Rent']);
   });
 
-  testWidgets('a number that is none is not written', (tester) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await openNewFilter(tester);
-    await tap(tester, filterField);
-    await tap(tester, menuText('Amount'));
-    await typeValue(tester, 'abc');
-    expect(view().tabs.first.filters, isEmpty);
-    await typeValue(tester, '96');
-    expect(names(tester), ['Electricity']);
-  });
+  testWidgets(
+    'a filter value that is none is not written, and an emptied one removes the filter',
+    (tester) async {
+      await kit.show(tester, [TablePart(rows)]);
+      await openNewFilter(tester);
+      await tester.testTextInput.receiveAction(.done);
+      await tester.pumpAndSettle();
+      expectNone(find.textContaining('This is not'));
+      await typeValue(tester, 'ren');
+      expect(view().tabs.first.filters, isNotEmpty);
+      await typeValue(tester, '');
+      expect(view().tabs.first.filters, isEmpty);
 
-  testWidgets('an emptied value removes the filter and refuses nothing', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await openNewFilter(tester);
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
-    expectNone(find.textContaining('This is not'));
-    await typeValue(tester, 'ren');
-    expect(view().tabs.first.filters, isNotEmpty);
-    await typeValue(tester, '');
-    expect(view().tabs.first.filters, isEmpty);
-  });
+      await tap(tester, filterField);
+      await tap(tester, menuText('Amount'));
+      await typeValue(tester, 'abc');
+      expect(view().tabs.first.filters, isEmpty);
+      await typeValue(tester, '96');
+      expect(names(tester), ['Electricity']);
+    },
+  );
 
   testWidgets('leaving a change unfinished keeps the filter', (tester) async {
     await kit.show(tester, [TablePart(rows)]);

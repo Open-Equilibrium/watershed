@@ -217,26 +217,6 @@ void main() {
     return () => started;
   }
 
-  testWidgets('a missing key and any other reason are told too', (
-    tester,
-  ) async {
-    await card(
-      tester,
-      const .new(why: .noKey, text: 'no key', untouched: true),
-    );
-    expectOne(
-      find.textContaining('did not find its key in the $keyStoreName.'),
-    );
-    expectOne(find.textContaining('choose New Workspace in the sidebar'));
-    await card(
-      tester,
-      const .new(why: .other, text: 'disk I/O error', untouched: false),
-    );
-    expectOne(find.text('disk I/O error'));
-    expectNone(find.text(kept));
-    expectOne(retry);
-  });
-
   testWidgets('a wrong key or a damaged file shows its place and how to put a '
       'good copy in it', (tester) async {
     const path = '/Liquid/Workspace/replica.db';

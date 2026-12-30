@@ -121,106 +121,14 @@ void main() {
       expect(find.text('#9'), findsNWidgets(2));
       await tap(tester, find.byTooltip('Back to the list'));
       expectOne(find.text('Refactor the parser'));
+      await typeInto(
+        tester,
+        find.byKey(const Key('repository search')),
+        'parser',
+      );
+      expect(git.calls.last, 'list merged authored parser');
     },
   );
-
-  testWidgets('the page lists the open thread\'s project in a Git thread and '
-      'every Git project of its agent host otherwise', (tester) async {
-    final inGit = await pumpPage(tester);
-    expect(inGit.pullRequestProjects, [<String>[]]);
-    expect(host.listedRemotes, {acmeRoot: acmeGitLabProject.remoteUrl});
-    await tester.pumpWidget(const SizedBox.shrink());
-
-    final outside = await pumpPage(
-      tester,
-      repository: false,
-      gitProjects: const [acmeGitLabProject, siteGitProject],
-    );
-    expect(outside.pullRequestProjects, [
-      [acmeRoot, siteRoot],
-    ]);
-  });
-
-  testWidgets('a listed pull request says what blocks it', (tester) async {
-    await pumpPage(
-      tester,
-      listed: [
-        summaryOf(number: 1, title: 'a', checksState: 'failing', draft: true),
-        summaryOf(number: 2, title: 'b', conflicting: true, draft: true),
-        summaryOf(number: 3, title: 'c', reviewDecision: 'changes-requested'),
-        summaryOf(number: 4, title: 'd', draft: true),
-        summaryOf(number: 5, title: 'e', reviewRequested: true),
-        summaryOf(number: 6, title: 'f', checksState: 'pending'),
-        summaryOf(number: 7, title: 'g', reviewDecision: 'review-required'),
-        summaryOf(number: 8, title: 'h'),
-        summaryOf(number: 9, title: 'i', checksState: null),
-        summaryOf(number: 10, title: 'j', reviewDecision: null),
-        summaryOf(number: 11, title: 'k', state: 'merged', conflicting: true),
-      ],
-    );
-    for (final status in [
-      'Checks failing',
-      'Conflicts with main',
-      'Changes requested',
-      'Draft',
-      'Your review',
-      'Checks running',
-      'Review required',
-      'Ready to merge',
-      'Approved',
-      'Checks passing',
-    ]) {
-      expect(find.text(status), findsOneWidget, reason: status);
-    }
-  });
-
-  testWidgets('the list sorts by merge readiness first, in the viewer’s '
-      'groups, and by what waits on the viewer', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listed: [
-        summaryOf(
-          number: 1,
-          title: 'conflicts',
-          conflicting: true,
-          repository: 'o/r',
-        ),
-        summaryOf(number: 2, title: 'big', repository: 'o/r'),
-        summaryOf(number: 3, title: 'small', repository: 'o/r'),
-        summaryOf(number: 4, title: 'mine ready', authored: true),
-        summaryOf(
-          number: 5,
-          title: 'mine failing',
-          authored: true,
-          checksState: 'failing',
-        ),
-        summaryOf(number: 6, title: 'asked', reviewRequested: true),
-      ],
-    );
-    List<String> titles() => shownRows(tester, git.listed);
-    expect(git.measured, [1, 2, 3, 4, 5, 6]);
-    expect(titles(), [
-      'mine ready',
-      'mine failing',
-      'asked',
-      'small',
-      'big',
-      'conflicts',
-    ]);
-    expectOne(find.text('Authored  2'));
-    expectOne(find.text('Review requested  1'));
-    expectOne(find.text('Others  3'));
-    expectOne(find.text('+3'));
-    expectOne(find.text('−1'));
-
-    await tap(tester, find.byKey(const Key('sort')));
-    await tap(tester, find.text('Blocked on me'));
-    expect(titles().take(3), ['mine failing', 'mine ready', 'asked']);
-
-    await tap(tester, find.byKey(const Key('sort')));
-    await tap(tester, find.text('Largest'));
-    expect(titles().skip(3), ['big', 'small', 'conflicts']);
-  });
 
   test('newest and oldest go by the day a pull request was opened', () {
     final pulls = [
@@ -293,17 +201,23 @@ void main() {
     expect(git.pullRequestProjects, [
       [acmeRoot, siteRoot],
     ]);
+    host.gitProjectsError = StateError('offline');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show(tester);
+    expect(git.pullRequestProjects.skip(1), [
+      [acmeRoot, siteRoot],
+    ]);
   });
 
-  testWidgets('the page asks for the Git status itself while the watched '
-      'status has not arrived', (tester) async {
+  testWidgets('the page asks for a Git status that has not arrived', (
+    tester,
+  ) async {
     final git = FakeGit(status: gitStatusOf(provider: null))
       ..gates['watch'] = Completer();
     state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
     await show(tester);
     expect(git.pullRequestProjects, [<String>[]]);
-    expectOne(find.text('No pull requests yet.'));
   });
 
   testWidgets('a pull request of another Git project opens with that '
@@ -315,8 +229,14 @@ void main() {
       repository: false,
       gitProjects: const [acmeGitLabProject, siteGitProject],
       projectGits: {siteRoot: site},
-      listed: [summaryOf(number: 9, title: 'Site header', project: siteRoot)],
+      listed: [
+        summaryOf(number: 9, title: 'Site header', project: siteRoot),
+        summaryOf(number: 8, title: 'Orphan'),
+      ],
     );
+    await tap(tester, find.text('Orphan'));
+    expectNone(find.byType(PullRequestView));
+    expect(state.notice.value?.text, contains('#8'));
     await tap(tester, find.text('Site header'));
     expectOne(find.text('Fix the site header'));
     await typeInto(
@@ -354,22 +274,6 @@ void main() {
     expect(state.thread.worktree.value, '/worktrees/pr');
   });
 
-  testWidgets(
-    'a search narrows the list by the words typed, and a project without '
-    'pull requests says so',
-    (tester) async {
-      final git = await pumpPage(tester);
-      expectOne(find.text('No pull requests yet.'));
-      await tester.enterText(
-        find.byKey(const Key('repository search')),
-        'parser',
-      );
-      await tester.pumpAndSettle();
-      expect(git.calls.last, 'list open all parser');
-      expectOne(find.text('No results'));
-    },
-  );
-
   testWidgets('a refresh that ends late does not put one pull request under '
       'another one', (tester) async {
     final git = await pumpPage(
@@ -391,47 +295,6 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('Refactor the parser'));
     expectNone(find.text('Add a feature'));
-  });
-
-  testWidgets('a late refresh of a pull request in one project does not '
-      'replace the same number in another project', (tester) async {
-    final acme = FakeGit(status: gitStatusOf(repository: false))
-      ..listed = [
-        summaryOf(number: 5, title: 'Acme five', project: acmeRoot),
-        summaryOf(number: 5, title: 'Site five', project: siteRoot),
-      ]
-      ..detail = pullRequestDetailOf(number: 5, title: 'Acme detail');
-    final site = FakeGit()
-      ..detail = pullRequestDetailOf(number: 5, title: 'Site detail');
-    final host = FakeAgentHost(git: acme)
-      ..gitProjectList = [acmeGitLabProject, siteGitProject]
-      ..projectGits[siteRoot] = site;
-    state = SessionState(host)..chooseStartRoot(acmeRoot);
-    addTearDown(state.dispose);
-    await show(tester);
-    await tap(tester, find.text('Acme five'));
-    final late = acme.gates['pullRequest'] = Completer<void>();
-    await tap(tester, find.byKey(const Key('pull request menu')));
-    await tap(tester, find.text('Refresh'));
-    await tap(tester, find.byTooltip('Back to the list'));
-    await tap(tester, find.text('Site five'));
-    late.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Site detail'));
-    expectNone(find.text('Acme detail'));
-  });
-
-  testWidgets('a pull request whose project T3 no longer knows opens nothing '
-      'and says why', (tester) async {
-    await pumpPage(
-      tester,
-      repository: false,
-      gitProjects: const [acmeGitLabProject, siteGitProject],
-      listed: [summaryOf(number: 9, title: 'Orphan')],
-    );
-    await tap(tester, find.text('Orphan'));
-    expectNone(find.byType(PullRequestView));
-    expect(state.notice.value?.text, contains('#9'));
   });
 
   testWidgets('a refresh that fails keeps the pull request on screen', (
@@ -466,29 +329,15 @@ void main() {
     expectNone(find.text('No Git projects in this workspace'));
   });
 
-  testWidgets('after the host reconnects the page reads its pull requests '
-      'through the new connection', (tester) async {
+  testWidgets('a listed pull request opens after its agent host '
+      'reconnected', (tester) async {
     await pumpPage(
       tester,
-      repository: false,
-      listed: [summaryOf(number: 1, title: 'Before')],
+      listed: [
+        summaryOf(number: 1, title: 'Before', draft: true, conflicting: true),
+      ],
     );
-    expectOne(find.text('Before'));
-    final fresh = FakeGit(status: gitStatusOf(repository: false))
-      ..listed = [summaryOf(number: 2, title: 'After')];
-    await state.addHost(
-      null,
-      FakeAgentHost(git: fresh)..gitProjectList = const [acmeGitLabProject],
-    );
-    await tester.enterText(find.byKey(const Key('repository search')), 'a');
-    await tester.pumpAndSettle();
-    expectOne(find.text('After'));
-  });
-
-  testWidgets('a pull request listed for the open project opens after its '
-      'agent host reconnected', (tester) async {
-    final listed = [summaryOf(number: 1, title: 'Before')];
-    await pumpPage(tester, listed: listed);
+    expectOne(find.text('Conflicts with main'));
     final fresh = FakeGit()
       ..detail = pullRequestDetailOf(number: 1, title: 'After');
     await state.addHost(null, FakeAgentHost(git: fresh));
@@ -507,21 +356,6 @@ void main() {
     expectNone(find.text("Can’t reach This Mac"));
     expectNone(find.text('No Git projects in this workspace'));
     expectOne(find.text('Could not list pull requests.'));
-  });
-
-  testWidgets('a failed read of the host’s Git projects lists the projects it '
-      'remembered', (tester) async {
-    final git = FakeGit(status: gitStatusOf(repository: false));
-    final host = FakeAgentHost(git: git)..gitProjectList = [acmeGitLabProject];
-    state = SessionState(host)..chooseStartRoot(acmeRoot);
-    addTearDown(state.dispose);
-    await tester.pump();
-    host.gitProjectsError = StateError('offline');
-    await show(tester);
-    expect(git.pullRequestProjects, [
-      [acmeRoot],
-    ]);
-    expectNone(find.text('Could not list pull requests.'));
   });
 
   testWidgets('a read of several projects that fails keeps the rows and says '

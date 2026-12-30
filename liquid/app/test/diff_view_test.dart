@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_lines.dart';
-import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/revert_dialog.dart';
@@ -30,10 +29,8 @@ void main() {
     List<BridgeFileChange> changes = const [],
     Map<String, String> patches = const {},
     FakeSession? session,
-    DiffSettingsController? diffSettings,
-    Size size = const Size(1600, 900),
   }) async {
-    await tester.binding.setSurfaceSize(size);
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
     project = FakeAgentHost(session: session);
     project.session
       ..turnList = turns
@@ -42,7 +39,7 @@ void main() {
     final state = SessionState(project);
     await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
-    await pumpApp(tester, AgentShell(state: state, diffSettings: diffSettings));
+    await pumpApp(tester, AgentShell(state: state));
     await tester.sendKeyDownEvent(.metaLeft);
     await tester.sendKeyEvent(.keyD);
     await tester.sendKeyUpEvent(.metaLeft);

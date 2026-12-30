@@ -46,7 +46,6 @@ class Section(List<BridgeParagraph> paragraphs) {
   final sent = <BridgeSectionEdit>[];
   var sends = 0;
   final broken = <int>[];
-  var joined = 0;
   final left = <int>[];
   final opened = <String>[];
   final reported = <String>[];
@@ -59,10 +58,7 @@ class Section(List<BridgeParagraph> paragraphs) {
         SectionEditor(
           model: model,
           onBreak: broken.add,
-          onJoinAbove: () {
-            joined++;
-            return true;
-          },
+          onJoinAbove: () => true,
           onLeave: left.add,
           onLink: opened.add,
           onReport: reported.add,
@@ -351,22 +347,19 @@ void main() {
   });
 
   group('a formula value in a Section', () {
-    BridgeParagraph withValue({String after = '', String shown = '1284.5'}) =>
-        BridgeParagraph(
-          indent: 0,
-          id: 'budget',
-          style: .paragraph,
-          runs: [
-            const BridgeRun(text: 'Spent: ', marks: []),
-            BridgeRun(
-              text: '\u{fffc}',
-              marks: [
-                BridgeMark(kind: .value, formula: 'SUM(x)', shown: shown),
-              ],
-            ),
-            if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
-          ],
-        );
+    BridgeParagraph withValue({String after = ''}) => BridgeParagraph(
+      indent: 0,
+      id: 'budget',
+      style: .paragraph,
+      runs: [
+        const BridgeRun(text: 'Spent: ', marks: []),
+        BridgeRun(
+          text: '\u{fffc}',
+          marks: [BridgeMark(kind: .value, formula: 'SUM(x)', shown: '1284.5')],
+        ),
+        if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
+      ],
+    );
 
     testWidgets('arrows step over a value, and ⌫ or ⌦ delete it whole', (
       tester,

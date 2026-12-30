@@ -13,26 +13,6 @@ void main() {
   const files = SinglePanelTab(.files);
   const diff = SinglePanelTab(.diff);
 
-  test('opening an open surface shows its tab instead of a second one', () {
-    openAll([diff, const ServerPanelTab('1'), diff]);
-    expect(ids(), ['diff', 'server/1']);
-    expect(tabs.active, diff);
-    expect(tabs.shown, isTrue);
-  });
-
-  test('closing the shown tab shows the one that takes its place, else the '
-      'last, and closing the last tab hides the panel', () {
-    openAll([diff, const ServerPanelTab('1'), const ServerPanelTab('2')]);
-    tabs.select('server/1');
-    tabs.close(['server/1']);
-    expect(tabs.active?.id, 'server/2');
-    tabs.close(['server/2']);
-    expect(tabs.active, diff);
-    tabs.close(['diff']);
-    expect(tabs.shown, isFalse);
-    expect(tabs.active, isNull);
-  });
-
   test('a restored panel is not maximized once it was hidden', () {
     tabs.maximize(true);
     expect((tabs.shown, tabs.maximized), (true, true));

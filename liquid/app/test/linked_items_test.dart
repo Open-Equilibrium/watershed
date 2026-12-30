@@ -24,7 +24,6 @@ LinkedPullRequest linkOf(
   String state = 'open',
   String? checks = 'passing',
   String? review,
-  bool read = true,
   bool watching = false,
 }) => LinkedPullRequest(
   watching: watching,
@@ -34,7 +33,7 @@ LinkedPullRequest linkOf(
     number: number,
   ),
   source: source,
-  read: read,
+  read: true,
   pullRequest: PullRequestSummary(
     authored: false,
     conflicting: false,
@@ -43,7 +42,7 @@ LinkedPullRequest linkOf(
     repository: 'owner/repo',
     reviewRequested: false,
     number: number,
-    title: read ? 'Change $number' : '',
+    title: 'Change $number',
     url: 'https://github.com/$repository/pull/$number',
     state: state,
     draft: false,

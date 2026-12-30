@@ -50,15 +50,13 @@ void main() {
   Future<void> discard(String? address, String id) async =>
       discards.add('$address $id');
 
-  ComposerAttachments attachments({
-    ImageFit fit = fitImage,
-    bool resizeImages = true,
-  }) => ComposerAttachments(
-    upload: upload,
-    discard: discard,
-    fit: fit,
-    resizeImages: () => resizeImages,
-  );
+  ComposerAttachments attachments({ImageFit fit = fitImage}) =>
+      ComposerAttachments(
+        upload: upload,
+        discard: discard,
+        fit: fit,
+        resizeImages: () => true,
+      );
 
   MediaSource file(String name, int size) => .bytes(name, Uint8List(size));
 

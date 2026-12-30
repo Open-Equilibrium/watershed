@@ -67,54 +67,49 @@ void main() {
   });
 
   test('a notebook the preview cannot show says why', () {
-    expect(
-      () => readNotebook(notebookJson(nbformat: 3)),
-      throwsA(
-        isA<NotebookError>().having(
-          (error) => error.message,
-          'message',
-          'Preview supports version 4 notebooks with up to 500 cells.',
-        ),
+    const wrong = 'Preview supports version 4 notebooks with up to 500 cells.';
+    Map<String, Object?> code(String source, List<Object> outputs) => {
+      'cell_type': 'code',
+      'source': source,
+      'outputs': outputs,
+    };
+    for (final (notebook, said) in [
+      (notebookJson(nbformat: 3), wrong),
+      (
+        notebookJson(cells: [for (var n = 0; n <= 500; n++) code('', [])]),
+        wrong,
       ),
-    );
-    expect(
-      () => readNotebook(
+      (
         notebookJson(
           cells: [
-            {'cell_type': 'raw', 'source': ''},
-            for (var i = 0; i < 500; i++) {'cell_type': 'raw', 'source': ''},
+            code('', [
+              for (var n = 0; n < 101; n++)
+                {
+                  'output_type': 'stream',
+                  'name': n.isEven ? 'stdout' : 'stderr',
+                  'text': 'x',
+                },
+            ]),
           ],
         ),
+        'A notebook cell has too many outputs to preview.',
       ),
-      throwsA(isA<NotebookError>()),
-    );
-    expect(
-      () => readNotebook(
-        notebookJson(
-          cells: [
-            {
-              'cell_type': 'code',
-              'source': '',
-              'outputs': [
-                for (var i = 0; i < 101; i++)
-                  {
-                    'output_type': 'stream',
-                    'name': i.isEven ? 'stdout' : 'stderr',
-                    'text': 'x',
-                  },
-              ],
-            },
-          ],
+      (
+        notebookJson(cells: [code('x' * 256001, [])]),
+        'A notebook cell is too large to preview.',
+      ),
+    ]) {
+      expect(
+        () => readNotebook(notebook),
+        throwsA(
+          isA<NotebookError>().having(
+            (error) => error.message,
+            'message',
+            said,
+          ),
         ),
-      ),
-      throwsA(
-        isA<NotebookError>().having(
-          (error) => error.message,
-          'message',
-          'A notebook cell has too many outputs to preview.',
-        ),
-      ),
-    );
+      );
+    }
   });
 
   test('outputs are read in T3\'s order of preference, with streams merged '
@@ -169,25 +164,6 @@ void main() {
       '**m**',
       'plain',
     ]);
-  });
-
-  test('a cell too large to show says so', () {
-    expect(
-      () => readNotebook(
-        notebookJson(
-          cells: [
-            {'cell_type': 'code', 'source': 'x' * 256001, 'outputs': []},
-          ],
-        ),
-      ),
-      throwsA(
-        isA<NotebookError>().having(
-          (error) => error.message,
-          'message',
-          'A notebook cell is too large to preview.',
-        ),
-      ),
-    );
   });
 
   test('HTML outputs keep only T3\'s allowed tags and attributes', () {

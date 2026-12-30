@@ -19,13 +19,12 @@ PressureWarning _warning(PressureKind kind, [int? since]) =>
 BridgeHostNotices _strained(
   List<PressureWarning> warnings, {
   List<BridgePressureAgent> agents = const [],
-  bool byCpu = false,
   int? diskFree,
 }) => BridgeHostNotices(
   pressure: BridgeHostPressure(
     warnings: warnings,
     agents: agents,
-    byCpu: byCpu,
+    byCpu: false,
     macMemory: false,
     diskFreeBytes: diskFree,
   ),

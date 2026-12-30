@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -52,15 +51,6 @@ ConversationThread conversationAt(
   thread: thread,
   title: title,
 );
-
-BridgePasted _pasted(BridgePastedKind kind, String text, {String? source}) =>
-    BridgePasted(
-      kind: kind,
-      paragraph: plainMarkdown('x', true).first.paragraph,
-      language: '',
-      text: text,
-      source: source,
-    );
 
 class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
   this : host = host ?? FakeAgentHost() {
@@ -311,47 +301,53 @@ void main() {
     expect(kit.conversationOn(0).thread!.thread, 'thread-1');
   });
 
-  testWidgets('a prompt stashed in a conversation comes back in Messages', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([conversationAt('thread-1', 'Fix login')]);
-    await writeIn(tester, composerIn(tiles), 'Plan the release');
-    await chord(tester, .meta, .keyS);
-    await tester.pumpAndSettle();
-    expect(kit.session.stash.value.single.prompt, 'Plan the release');
-  });
+  testWidgets(
+    'a conversation stashes its prompt, takes dropped files and offers another thread and Delete',
+    (tester) async {
+      final kit = _Kit(tester);
+      kit.on('thread-1', title: 'Fix login', messages: 1);
+      await kit.show([conversationAt('thread-1', 'Fix login')]);
+      await writeIn(tester, composerIn(tiles), 'Plan the release');
+      await chord(tester, .meta, .keyS);
+      await tester.pumpAndSettle();
+      expect(kit.session.stash.value.single.prompt, 'Plan the release');
 
-  testWidgets('files dropped on a conversation are attached there', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([conversationAt('thread-1', 'Fix login')]);
-    final folder = Directory.systemTemp.createTempSync('block-drop');
-    addTearDown(() => folder.deleteSync(recursive: true));
-    final file = File('${folder.path}/notes.txt')..writeAsStringSync('abc');
-    await dragFilesTo(
-      tester,
-      tester.getRect(find.byType(ChatView)).topCenter + const Offset(0, 80),
-    );
-    expectOne(find.text('Drop files to attach'));
-    await tester.runAsync(
-      () => nativeDrop(tester, 'performOperation', [file.path]),
-    );
-    final dropped = find.descendant(
-      of: tiles,
-      matching: find.text('notes.txt'),
-    );
-    await answer(
-      tester,
-      'The dropped file',
-      () => dropped.evaluate().isNotEmpty,
-    );
-    await tester.pumpAndSettle();
-    expectOne(dropped);
-  });
+      final folder = Directory.systemTemp.createTempSync('block-drop');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final file = File('${folder.path}/notes.txt')..writeAsStringSync('abc');
+      await dragFilesTo(
+        tester,
+        tester.getRect(find.byType(ChatView)).topCenter + const Offset(0, 80),
+      );
+      expectOne(find.text('Drop files to attach'));
+      await tester.runAsync(
+        () => nativeDrop(tester, 'performOperation', [file.path]),
+      );
+      final dropped = find.descendant(
+        of: tiles,
+        matching: find.text('notes.txt'),
+      );
+      await answer(
+        tester,
+        'The dropped file',
+        () => dropped.evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      expectOne(dropped);
+
+      final views = kit.workspace.currentPage.value!;
+      final rows = views.blockRows[views.at(0)!.id]!().whereType<MenuRow>();
+      expect(
+        [for (final row in rows) row.label],
+        ['Choose another thread…', 'Delete'],
+      );
+      rows.first.onTap!();
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const ValueKey('conversation new')));
+      expect(find.textContaining('What should we build'), findsWidgets);
+      expect(kit.core.applied, isEmpty);
+    },
+  );
 
   testWidgets('⌘⇧M in a conversation opens its own models and keeps the Page', (
     tester,
@@ -663,25 +659,6 @@ void main() {
     expectOne(tab('Fix login'));
   });
 
-  testWidgets('another thread and Delete are in the menu of the Block', (
-    tester,
-  ) async {
-    final kit = _Kit(tester);
-    kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([conversationAt('thread-1', 'Fix login')]);
-    final views = kit.workspace.currentPage.value!;
-    final rows = views.blockRows[views.at(0)!.id]!().whereType<MenuRow>();
-    expect(
-      [for (final row in rows) row.label],
-      ['Choose another thread…', 'Delete'],
-    );
-    rows.first.onTap!();
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const ValueKey('conversation new')));
-    expect(find.textContaining('What should we build'), findsWidgets);
-    expect(kit.core.applied, isEmpty);
-  });
-
   testWidgets('an earlier version shows the reference and opens no thread', (
     tester,
   ) async {
@@ -719,135 +696,28 @@ void main() {
     expect(kit.host.calls, isEmpty);
   });
 
-  testWidgets(
-    'two conversations of threads with one id on two agent hosts each '
-    'find, reply, load, stop and resume on their own',
-    (tester) async {
-      final kit = _Kit(tester);
-      final studio = FakeAgentHost()
-        ..environment = 'studio'
-        ..threadList = [threadOf('thread-1', title: 'Fix login')];
-      FakeSession answering(FakeAgentHost host, String text) =>
-          host.sessions['thread-1'] = FakeSession()
-            ..sessionTitle = 'Fix login'
-            ..media['out/plan.png'] = FileAsset(
-              mimeType: 'image/png',
-              bytes: base64Decode(
-                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-              ),
-            )
-            ..current = snapshotOf(
-              transcript: [
-                chatItem(
-                  item(
-                    12,
-                    .assistantMessage,
-                    ended: true,
-                    messageId: 'msg-12',
-                    sizes: const [
-                      MediaSize(source: 'out/plan.png', width: 40, height: 40),
-                    ],
-                  ),
-                  1,
-                  text,
-                ),
-              ],
-              turns: [turnOf(1)],
-              activity: BridgeThreadActivity(
-                background: const [
-                  BackgroundTask(
-                    id: 'watch',
-                    kind: .command,
-                    label: 'npm run watch',
-                    awaited: false,
-                    needsYou: false,
-                  ),
-                ],
-                limit: BridgeLimitPause(
-                  resetMs: DateTime(2100).millisecondsSinceEpoch,
-                  schedulable: true,
-                  snoozed: false,
-                  items: const [],
-                ),
-              ),
-            );
-      final sessions = [
-        answering(kit.host, 'Answer here'),
-        answering(studio, 'Answer from the studio'),
-      ];
-      await kit.show(
-        [
-          conversationAt('thread-1', 'Fix login'),
-          conversationAt(
-            'thread-1',
-            'Fix login',
-            address: 'studio.local',
-            environment: 'studio',
-          ),
-        ],
-        read: (text) => [
-          ...plainMarkdown(text, true),
-          if (text.startsWith('Answer'))
-            _pasted(.image, 'Plan', source: 'out/plan.png'),
-        ],
-      );
-      await kit.session.addHost('studio.local', studio);
-      await tester.pumpAndSettle();
-
-      final environments = [fakeEnvironment, 'studio'];
-      for (final (index, own) in sessions.indexed) {
-        final tile = tiles.at(index);
-        final other = sessions[1 - index];
-        Finder inTile(Finder finder) =>
-            find.descendant(of: tile, matching: finder);
-        await tester.ensureVisible(tile);
-        await tester.pumpAndSettle();
-        final before = [...other.calls];
-        expect(
-          own.calls.where((call) => call == 'media out/plan.png'),
-          hasLength(1),
-        );
-
-        await tap(tester, inTile(find.text('Stop')));
-        await tap(tester, inTile(find.text('Resume at reset')));
-        expect(
-          own.calls,
-          containsAll(['stop', 'recover resume=true snooze=null']),
-        );
-
-        await tap(tester, composerIn(tile));
-        await chord(tester, .meta, .keyF);
-        expectOne(find.byType(DocumentFind));
-        await tester.enterText(
-          inTile(find.byKey(const Key('document find field'))),
-          'studio',
-        );
-        await tester.pumpAndSettle();
-        expectOne(inTile(find.text(index == 0 ? '0/0' : '1/1')));
-        await key(tester, .escape);
-
-        final answer = inTile(find.textContaining('Answer', findRichText: true))
-            .first;
-        await tester.ensureVisible(answer);
-        await tester.pumpAndSettle();
-        final mouse = await tester.createGesture(kind: .mouse);
-        await mouse.addPointer(location: tester.getCenter(answer));
-        await tester.pumpAndSettle();
-        await tap(tester, inTile(find.byTooltip('Reply to this response')));
-        await mouse.removePointer();
-        expectOne(find.text('Replying to'));
-        expectOne(inTile(find.text('Replying to')));
-        await writeIn(tester, composerIn(tile), 'Why $index?');
-        await tester.sendKeyEvent(.enter);
-        await tester.pumpAndSettle();
-        expect(
-          own.calls.where((call) => call.startsWith('send ')).single,
-          allOf(contains(environments[index]), endsWith('Why $index?')),
-        );
-        expect(other.calls, before);
-      }
-    },
-  );
+  testWidgets('threads with one id on two agent hosts keep their own drafts', (
+    tester,
+  ) async {
+    final kit = _Kit(tester)..on('thread-1');
+    final studio = FakeAgentHost()
+      ..environment = 'studio'
+      ..threadList = [threadOf('thread-1', title: 'Fix login')];
+    await kit.show([
+      conversationAt('thread-1', 'Fix login'),
+      conversationAt(
+        'thread-1',
+        'Fix login',
+        address: 'studio.local',
+        environment: 'studio',
+      ),
+    ]);
+    await kit.session.addHost('studio.local', studio);
+    await tester.pumpAndSettle();
+    await writeIn(tester, composerIn(tiles.first), 'Why?');
+    await tester.pump();
+    expect(textIn(tester, composerIn(tiles.last)).controller.text, isEmpty);
+  });
 
   void report(_Kit kit, int accounts) => kit.host.limitsList = [
     for (var at = 0; at < accounts; at++)

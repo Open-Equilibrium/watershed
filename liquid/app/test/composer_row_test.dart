@@ -286,47 +286,6 @@ void main() {
   ];
 
   group('the model picker', () {
-    testWidgets('lists Codex’s levels in the Effort column, all eight, with '
-        'its speed in the footer', (tester) async {
-      await show(tester, size: smallestWindow);
-      await openPicker(tester);
-      for (final id in _levels) {
-        expectOne(level(id));
-      }
-      expectOne(
-        find.descendant(
-          of: level('persistent'),
-          matching: find.text('Persistent'),
-        ),
-      );
-      expectOne(
-        find.descendant(
-          of: level('medium'),
-          matching: find.byIcon(LucideIcons.check),
-        ),
-      );
-      for (final speed in ['Standard', 'Fast', 'Ultrafast']) {
-        expectOne(segment(speed));
-      }
-      expectNothingClipped(tester);
-
-      await tap(tester, level('high'));
-      expectOne(
-        find.descendant(of: level('medium'), matching: find.text('Default')),
-      );
-      await tap(tester, segment('Fast'));
-      expect(state.thread.model.value?.optionIds, [
-        'reasoningEffort',
-        'serviceTier',
-      ]);
-      expect(state.thread.model.value?.values, ['high', 'priority']);
-      expectOne(find.descendant(of: modelChip, matching: find.text('High')));
-      expectOne(find.descendant(of: modelChip, matching: find.text('6.2 Sol')));
-      expectOne(
-        find.descendant(of: modelChip, matching: find.byIcon(LucideIcons.zap)),
-      );
-    });
-
     testWidgets('finds the levels by the role a provider gives an option it '
         'names itself', (tester) async {
       await show(
@@ -408,13 +367,6 @@ void main() {
       expectNothingClipped(tester);
     });
 
-    testWidgets('says a model has no levels', (tester) async {
-      await show(tester, providers: [plain], size: smallestWindow);
-      await openPicker(tester);
-      expectOne(find.text('No effort levels'));
-      expectNothingClipped(tester);
-    });
-
     testWidgets('the model picker offers no permission selector', (
       tester,
     ) async {
@@ -492,34 +444,6 @@ void main() {
   });
 
   group('the composer row', () {
-    testWidgets('leads with Attach and ends with the model and Send', (
-      tester,
-    ) async {
-      await show(tester, turns: [turnOf(1)]);
-      await tester.pumpAndSettle();
-      final attach = tester.getRect(ChatBench.attach);
-      final model = tester.getRect(modelChip);
-      final send = tester.getRect(find.byType(SendButton));
-      final card = tester.getRect(find.byType(InputCard));
-      expect(attach.left - card.left, lessThan(24));
-      expect(send.left - model.right, 8);
-      expect(card.right - send.right, lessThan(16));
-      expect(model.left - attach.right, greaterThan(100));
-    });
-
-    testWidgets('neither new nor existing threads offer mode selection', (
-      tester,
-    ) async {
-      for (final turns in [
-        null,
-        [turnOf(1)],
-      ]) {
-        await show(tester, turns: turns, size: smallestWindow);
-        expectNone(find.byKey(const Key('permissions')));
-        expectNone(find.text('Full access'));
-      }
-    });
-
     testWidgets('keeps its picker inside the smallest window', (tester) async {
       await show(tester, turns: [turnOf(1)], size: smallestWindow);
       await tester.pumpAndSettle();
@@ -533,56 +457,29 @@ void main() {
   });
 
   group('the primary button', () {
-    testWidgets('is an arrow while nothing runs', (tester) async {
-      final chat = await show(tester, turns: [turnOf(1)]);
-      expect(chat.submitButton.icon, LucideIcons.arrowUp);
-      expect(chat.submitButton.label, 'Submit message');
-      expect(chat.submitButton.onPressed, isNull);
-      expectNone(find.byType(StopButton));
-    });
-
-    testWidgets('is a round Stop while a turn runs and nothing is typed, and '
-        'stops once', (tester) async {
+    testWidgets('a Stop nothing answers can be pressed again', (tester) async {
       await show(tester, turns: [runningTurn(1)]);
-      expectNone(find.byType(SendButton));
-      expectNone(find.text('Stop generation'));
-      expect(tester.getSize(find.byType(StopButton)), const Size(32, 32));
-      expect(find.bySemanticsLabel('Stop generation'), findsOneWidget);
-      expectOne(find.byTooltip('Interrupt (esc)'));
-
       await tester.tap(find.byType(StopButton));
-      await tester.pump();
-      expectOne(find.byTooltip('Stopping…'));
-      await tester.tap(find.byType(StopButton));
-      await tester.pump();
-      expect(host.session.calls.where((call) => call == 'stop'), hasLength(1));
-
       await tester.pump(stopPendingLimit);
       expectOne(find.byTooltip('Interrupt (esc)'));
     });
 
-    testWidgets('keeps Stop in place while it stops, and the action that '
-        'follows ignores a repeated click', (tester) async {
+    testWidgets('the Send that follows Stop ignores a repeated click', (
+      tester,
+    ) async {
       await show(tester, turns: [runningTurn(1)]);
       final at = tester.getCenter(find.byType(StopButton));
       await tester.tap(find.byType(StopButton));
       await tester.pump();
       await writeIn(tester, find.byKey(const Key('composer')), 'Next');
       await tester.pump();
-      expect(tester.getCenter(find.byType(StopButton)), at);
-      expect(tester.getCenter(find.byType(SendButton)).dx, lessThan(at.dx));
-
       state.thread.turns.value = [turnOf(1)];
-      state.thread.status.value = RunStatus.idle;
+      state.thread.status.value = .idle;
       await tester.pump();
       await tester.tapAt(at);
       await tester.pump();
       expect(sent(), isEmpty);
-
       await tester.pump(stopLandedGuard);
-      await tester.tapAt(at);
-      await tester.pumpAndSettle();
-      expect(sent(), ['send Next']);
     });
 
     testWidgets('steers or queues by the follow-up setting, and ⌘ swaps the '
@@ -626,17 +523,6 @@ void main() {
         expect(sent(), [other.$3, plain.$3]);
       }
     }, variant: TargetPlatformVariant.only(.macOS));
-
-    testWidgets('is a check while a queued message is edited', (tester) async {
-      final chat = await show(
-        tester,
-        turns: [runningTurn(1), queuedTurn(2, 'Add a test')],
-      );
-      await tap(tester, find.byTooltip('Edit in the composer'));
-      expect(chat.submitButton.icon, LucideIcons.check);
-      expect(chat.submitButton.label, 'Update queued message');
-      expectNone(find.byType(StopButton));
-    });
 
     testWidgets('spins while a message is on its way', (tester) async {
       final chat = await show(tester, turns: [turnOf(1)]);

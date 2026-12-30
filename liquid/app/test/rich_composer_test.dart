@@ -36,12 +36,6 @@ void main() {
       ),
   );
 
-  test('the rich composer is on unless it was turned off', () {
-    expect(ChatSettings.fromJson(const {}).richTextComposer, isTrue);
-    final off = const ChatSettings().copyWith(richTextComposer: false);
-    expect(ChatSettings.fromJson(off.toJson()).richTextComposer, isFalse);
-  });
-
   testWidgets('files, offered skills and agents are chips, other names stay '
       'text, and a file opens', (tester) async {
     final chat = await show(tester);

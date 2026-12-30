@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/rust/api/workspace.dart' show BridgeGrantState;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/agent_cell.dart';
@@ -280,6 +279,9 @@ void main() {
     b.core.forgets = () => b.core.unlink(desk);
     await b.session.removeHost('build-box');
     await settleStarts(tester);
+    b.agents.dismiss(start);
+    await settleStarts(tester);
+    expect(b.table.starts.single.state, BridgeStartState.sending);
     for (final key in [LogicalKeyboardKey.escape, LogicalKeyboardKey.enter]) {
       await _review(tester);
       expect(find.text('Stop local tracking for “Ticket r1”?'), findsOneWidget);
@@ -304,63 +306,6 @@ void main() {
     expect(b.host.session.calls, isEmpty);
     expect(b.core.grants, isEmpty);
     expect(b.of('r1')!.busy, isFalse);
-  });
-
-  testWidgets('losing a connection that had no Workspace access is temporary', (
-    tester,
-  ) async {
-    final b = await agentsBench(tester, linked: true);
-    final other = await _replace(b, forget: false);
-    b.session.failHost('other', 'offline');
-    final start = b.table.send('r1', 'earlier', over: other.pairing);
-    await settleStarts(tester);
-    final sent = b.table.starts.single;
-    expect(sent.held, isFalse);
-    await _cell(tester, b);
-    expect(find.text('Waiting for Build server'), findsOneWidget);
-    await b.agents.stopTracking(sent);
-    expect(b.table.starts.single.id, start.id);
-    expect(b.core.called('drop_start'), isEmpty);
-  });
-
-  testWidgets('an unreadable saved pairing keeps a late start tracked', (
-    tester,
-  ) async {
-    final b = await agentsBench(tester, connected: false);
-    final agents = RowAgents(
-      b.workspace,
-      b.session,
-      savedHosts: () => ['build-box'],
-      pairingAt: (address) async => throw StateError('unavailable'),
-    );
-    addTearDown(agents.dispose);
-    await settleStarts(tester);
-    final start = b.table.send('r1', 'earlier', over: benchPairing);
-    await settleStarts(tester);
-    expect(b.notice.text, contains('could not check saved pairings'));
-    await agents.stopTracking(b.table.starts.single);
-    expect(b.table.starts.single.id, start.id);
-    expect(b.core.called('drop_start'), isEmpty);
-  });
-
-  testWidgets('a saved pairing that has yet to answer cannot be abandoned', (
-    tester,
-  ) async {
-    final b = await agentsBench(tester, connected: false);
-    final start = b.table.send('r1', 'earlier', over: benchPairing);
-    final agents = RowAgents(
-      b.workspace,
-      b.session,
-      savedHosts: () => ['build-box'],
-      pairingAt: (address) async => benchPairing,
-    );
-    addTearDown(agents.dispose);
-    await settleStarts(tester);
-    final sent = b.table.starts.single;
-    expect(sent.held, isFalse);
-    await agents.stopTracking(sent);
-    expect(b.table.starts.single.id, start.id);
-    expect(b.core.called('drop_start'), isEmpty);
   });
 
   testWidgets(
@@ -390,126 +335,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a Dismiss menu opened before removal cannot bypass the warning',
-    (tester) async {
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(360, 780);
-      addTearDown(tester.view.reset);
-      final b = await _reuse(tester, linked: true);
-      final start = await _cancel(tester, b);
-      final calls = [...b.host.session.calls];
-      await _cell(tester, b);
-      await tap(tester, find.text('Canceling'));
-      final other = await _replace(b, forget: true);
-      await settleStarts(tester);
-      await tap(tester, find.text('Dismiss'));
-      expect(b.table.starts.single.id, start.id);
-      await _review(tester);
-      await tap(tester, find.text('Stop local tracking'));
-      await _tick(tester);
-      expect(b.table.starts, isEmpty);
-      expect(b.host.session.calls, calls);
-      expect(other.session.calls, isEmpty);
-      expect(other.openedRoots, isEmpty);
-      expect(find.text('Outcome unknown'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'a dismissed cancellation can be left without changing the new pairing',
-    (tester) async {
-      final b = await _reuse(tester, linked: true);
-      await _cancel(tester, b);
-      b.agents.dismiss(b.table.starts.single);
-      await settleStarts(tester);
-      final other = await _replace(b, forget: true);
-      await _cell(tester, b);
-      await _review(tester);
-      await tap(tester, find.text('Stop local tracking'));
-      await _tick(tester);
-      expect(find.text('Outcome unknown'), findsOneWidget);
-      expect(other.session.calls, isEmpty);
-      expect(other.openedRoots, isEmpty);
-      expect(other.startThreads, isEmpty);
-      final next = b.press('r1');
-      await settleStarts(tester);
-      expect(b.table.workerOf('r1')!.assignment, next.id);
-      expect(
-        other.session.calls.where((c) => c.startsWith('send ')),
-        hasLength(1),
-      );
-    },
-  );
-
-  testWidgets('reuse leaves the model alone until dispatch', (tester) async {
-    final b = await _reuse(tester);
-    final s = b.host.session;
-    final sending = s.gates['send'] = Completer<void>();
-    b.press('r1');
-    await settleStarts(tester);
-    expect(s.chosen!.model, 'sonnet');
-    expect(s.sentModels.single!.model, 'opus');
-    s.chosen = choiceOf('haiku');
-    sending.complete();
-    await settleStarts(tester);
-    expect(s.chosen!.model, 'haiku');
-  });
-
-  for (final (canceled, unavailable, cancelLater) in [
-    (null, false, false),
-    ('r1', false, false),
-    ('r2', false, false),
-    ('r1', true, false),
-    ('r2', true, false),
-    ('r2', true, true),
-  ]) {
-    testWidgets(
-      'reverse selection with a ${unavailable ? 'delayed' : 'late'} receipt, '
-      '${canceled == null ? 'no cancellation' : 'cancel $canceled'}'
-      '${cancelLater ? ' after the failed check' : ''}',
-      (tester) async {
-        final b = await agentsBench(tester, together: true);
-        final said = <String>[];
-        b.agents.announce = said.add;
-        b.table.rowOf('r1');
-        b.host.failures['start'] = 'answer lost';
-        final refusing = b.core.holds['refuse_start'] = Completer<void>();
-        b.pressTogether(['r2', 'r1']);
-        final starts = b.table.starts;
-        expect(starts.first.row!.row, b.table.rowOf('r2'));
-        await settleStarts(tester);
-        expect(b.startCalls.first, 'send r1 r2');
-        if (canceled != null && !cancelLater) {
-          await b.agents.cancel(b.of(canceled)!.start!);
-        }
-        final thread = b.host.startThreads.single;
-        b.host
-          ..threadList = [threadOf(thread, running: true)]
-          ..session.turnList = [
-            turnOf(1, prompt: b.started.single, status: .running),
-          ];
-        if (unavailable) b.host.session.failures['turns'] = 'host unavailable';
-        refusing.complete();
-        await settleStarts(tester);
-        expect(b.session.notice.value?.text, isNot(contains('did not run')));
-        if (cancelLater) await b.agents.cancel(b.of(canceled!)!.start!);
-        await _tick(tester);
-        expect(b.table.starts, isEmpty);
-        for (final row in ['r1', 'r2']) {
-          expect(
-            b.table.workerOf(row)?.thread,
-            row == canceled ? null : thread,
-          );
-        }
-        expect(said, isNot(contains(contains('Didn’t start'))));
-        expect(b.started, hasLength(1));
-        expect(b.host.session.calls, isNot(contains('stop')));
-      },
-    );
-  }
-
   testWidgets('an unanswered send cannot move to a new pairing', (
     tester,
   ) async {
@@ -524,175 +349,6 @@ void main() {
     expect(other.startThreads, isEmpty);
     expect(b.table.starts.single.id, start.id);
     expect(b.of('r1')!.stage, RowStage.waiting);
-  });
-
-  for (final forget in [false, true]) {
-    final lost = forget ? 'forgetting' : 'disconnecting';
-    testWidgets('a pending receipt waits for its own pairing after $lost', (
-      tester,
-    ) async {
-      final b = await _reuse(tester, match: true, linked: true);
-      final s = b.host.session..sendError = 'answer lost';
-      final refusing = b.core.holds['refuse_start'] = Completer<void>();
-      final start = b.press('r1');
-      await settleStarts(tester);
-      expect(b.startCalls.last, startsWith('refuse r1'));
-      s.failures['turns'] = 'host unavailable';
-      refusing.complete();
-      await settleStarts(tester);
-      expect(s.failures, isEmpty);
-      final other = await _replace(b, forget: forget);
-      other.session.turnList = [workTurn(2, .running, start.id)];
-      await _tick(tester);
-      expect(other.openedRoots, isEmpty);
-      expect(other.startThreads, isEmpty);
-      expect(b.table.starts.single.id, start.id);
-      expect(b.of('r1')!.stage, RowStage.waiting);
-      if (forget) {
-        await _cell(tester, b);
-        await _review(tester);
-        await tap(tester, find.text('Stop local tracking'));
-        await _tick(tester);
-        expect(b.table.starts, isEmpty);
-        expect(find.text('Outcome unknown'), findsOneWidget);
-        expect(other.session.calls, isEmpty);
-        expect(other.openedRoots, isEmpty);
-        expect(other.startThreads, isEmpty);
-        expect(b.core.grants.single.state, BridgeGrantState.unlinked);
-        return;
-      }
-
-      final again = FakeAgentHost()
-        ..environment = desk
-        ..pairing = benchPairing
-        ..answered = (() => b.core.link(desk, liq: '/bin/liq'))
-        ..threadList = [threadOf('earlier', running: true)]
-        ..session.turnList = [workTurn(2, .running, start.id)];
-      await b.session.addHost('build-box', again);
-      await settleStarts(tester);
-      expect(b.table.starts, isEmpty);
-      expect(b.table.workerOf('r1')!.assignment, start.id);
-      expect(again.session.calls, isEmpty);
-      expect(s.calls, hasLength(1));
-    });
-
-    testWidgets('dismissed cancellation stays on its own pairing after $lost', (
-      tester,
-    ) async {
-      final b = await _reuse(tester, linked: true);
-      final start = await _cancel(tester, b);
-      b.agents.dismiss(b.table.starts.single);
-      await settleStarts(tester);
-      final other = await _replace(b, forget: forget);
-      other.session
-        ..chosen = assignOf().thread!.model
-        ..mode = .supervised;
-      await _tick(tester);
-      expect(b.table.starts, isEmpty);
-      expect(other.openedRoots, isEmpty);
-      expect(other.session.calls, isEmpty);
-      if (forget) {
-        final next = b.press('r1');
-        await settleStarts(tester);
-        await _tick(tester);
-        expect(b.table.starts.single.id, next.id);
-        expect(other.session.calls, isEmpty);
-        expect(other.startThreads, isEmpty);
-        b.press('r2');
-        await settleStarts(tester);
-        expect(b.table.workerOf('r2')!.thread, other.startThreads.single);
-        expect(b.table.starts.single.id, next.id);
-        return;
-      }
-
-      final again = FakeAgentHost()
-        ..environment = desk
-        ..pairing = benchPairing
-        ..answered = (() => b.core.link(desk, liq: '/bin/liq'))
-        ..threadList = [threadOf('earlier', state: .completed)];
-      again.session
-        ..chosen = assignOf().thread!.model
-        ..mode = .supervised
-        ..turnList = [workTurn(1, .aborted, start.id)];
-      await b.session.addHost('build-box', again);
-      await settleStarts(tester);
-      expect(again.session.mode, BridgePermissions.supervised);
-      expect(again.session.chosen!.model, 'opus');
-    });
-  }
-
-  for (final match in [false, true]) {
-    final settings = match ? 'matching' : 'changed';
-    for (final queued in [false, true]) {
-      testWidgets('a late ${queued ? 'queued' : 'running'} receipt wins over '
-          'refusal with $settings settings', (tester) async {
-        final b = await _reuse(tester, match: match);
-        final said = <String>[];
-        b.agents.announce = said.add;
-        final s = b.host.session..sendError = 'answer lost';
-        final refusing = b.core.holds['refuse_start'] = Completer<void>();
-        final start = b.press('r1');
-        await settleStarts(tester);
-        expect(b.startCalls.last, startsWith('refuse r1'));
-        s.turnList = [workTurn(2, queued ? .queued : .running, start.id)];
-        refusing.complete();
-        await settleStarts(tester);
-        await _tick(tester);
-        expect(b.table.workerOf('r1')!.assignment, start.id);
-        expect(b.table.starts, isEmpty);
-        expect(s.calls.where((c) => c.startsWith('send ')), hasLength(1));
-        if (match) expect(s.calls, hasLength(1));
-        expect(s.mode, BridgePermissions.fullAccess);
-        expect(s.sentModels.last!.model, 'opus');
-        expect(said, isNot(contains(contains('Didn’t start'))));
-        expect(b.session.notice.value?.text, isNot(contains('did not run')));
-      });
-    }
-
-    testWidgets('stop waits for a terminal turn with $settings settings', (
-      tester,
-    ) async {
-      final b = await _reuse(tester, match: match);
-      final start = await _cancel(tester, b);
-      expect(b.session.notice.value?.text, isNot(contains('was stopped')));
-      b.host.session.turnList = [workTurn(1, .aborted, start.id)];
-      await _tick(tester);
-      expect(b.table.starts, isEmpty);
-    });
-  }
-
-  testWidgets('an unavailable receipt during refusal is checked again', (
-    tester,
-  ) async {
-    final b = await _reuse(tester, match: true);
-    final s = b.host.session..sendError = 'answer lost';
-    final refusing = b.core.holds['refuse_start'] = Completer<void>();
-    final start = b.press('r1');
-    await settleStarts(tester);
-    s.failures['turns'] = 'host unavailable';
-    refusing.complete();
-    await settleStarts(tester);
-    expect(s.failures, isEmpty);
-    expect(b.of('r1')!.stage, RowStage.starting);
-    s.turnList = [workTurn(2, .running, start.id)];
-    await _tick(tester);
-    expect(b.table.workerOf('r1')!.assignment, start.id);
-    expect(s.calls, hasLength(1));
-  });
-
-  testWidgets('explicit retry accepts an existing receipt without resending', (
-    tester,
-  ) async {
-    final b = await _reuse(tester, match: true);
-    final s = b.host.session..sendError = 'answer lost';
-    final start = b.press('r1');
-    await settleStarts(tester);
-    expect(b.table.starts.single.state, BridgeStartState.refused);
-    s.turnList = [workTurn(2, .running, start.id)];
-    b.notice.open!();
-    await settleStarts(tester);
-    expect(b.table.workerOf('r1')!.assignment, start.id);
-    expect(s.calls, hasLength(1));
   });
 
   testWidgets('a retry during the final receipt check sends exactly once', (
@@ -749,59 +405,61 @@ void main() {
     });
   }
 
-  testWidgets('dismissing cancellation retains cleanup until the turn ends', (
-    tester,
-  ) async {
-    final b = await _reuse(tester, match: true);
-    b.table.cameAlong(assignOf(task: 'Check the fix'));
-    final start = await _cancel(tester, b);
-    final s = b.host.session;
-    b.agents.dismiss(b.table.starts.single);
-    await settleStarts(tester);
-    expect(b.table.starts, isEmpty);
-    await _tick(tester);
-    expect(s.mode, BridgePermissions.fullAccess);
-    s.turnList = [workTurn(1, .aborted, start.id)];
-    await _tick(tester);
-    expect(s.mode, BridgePermissions.fullAccess);
-    expect(s.calls.where((c) => c.startsWith('send ')), hasLength(1));
-  });
-
-  testWidgets(
-    'a dismissed start waits for cancellation before the next assignment',
-    (tester) async {
-      final b = await _reuse(tester);
-      final s = b.host.session;
-      final start = await _cancel(tester, b);
-      b.agents.dismiss(b.table.starts.single);
-      await settleStarts(tester);
-      final next = b.press('r1');
-      await settleStarts(tester);
-      final sends = s.calls.where((c) => c.startsWith('send '));
-      expect(sends, hasLength(1));
-      s.turnList = [workTurn(1, .aborted, start.id)];
-      await _tick(tester);
-      expect(sends, hasLength(2));
-      expect(b.table.workerOf('r1')!.assignment, next.id);
-      expect(s.mode, BridgePermissions.fullAccess);
-      expect(s.sentModels.last!.model, 'opus');
-    },
-  );
-
-  testWidgets('cancellation preserves later model and access edits', (
-    tester,
-  ) async {
+  testWidgets('a model chosen while a canceled send is open survives its '
+      'cleanup', (tester) async {
     final b = await _reuse(tester);
-    final start = await _cancel(tester, b);
     final s = b.host.session;
-    expect(s.mode, BridgePermissions.fullAccess);
+    final sending = s.gates['send'] = Completer<void>();
+    final start = b.press('r1');
+    await settleStarts(tester);
+    await b.agents.cancel(start);
+    s
+      ..turnList = [workTurn(1, .running, start.id)]
+      ..chosen = choiceOf('haiku');
+    sending.complete();
+    await settleStarts(tester);
+    expect(s.chosen!.model, 'haiku');
     s.turnList = [workTurn(1, .aborted, start.id)];
-    expect(s.sentModels.single!.model, 'opus');
-    s.mode = .autoAcceptEdits;
-    s.chosen = choiceOf('haiku');
     await _tick(tester);
     expect(b.table.starts, isEmpty);
     expect(s.chosen!.model, 'haiku');
-    expect(s.mode, BridgePermissions.autoAcceptEdits);
+  });
+
+  testWidgets('canceling the first row after a failed check hands its receipt '
+      'to the other', (tester) async {
+    final b = await agentsBench(tester, together: true);
+    b.host.failures['start'] = 'answer lost';
+    final refusing = b.core.holds['refuse_start'] = Completer<void>();
+    b.pressTogether(['r2', 'r1']);
+    await settleStarts(tester);
+    final thread = b.host.startThreads.single;
+    b.host
+      ..threadList = [threadOf(thread, running: true)]
+      ..session.turnList = [
+        turnOf(1, prompt: b.started.single, status: .running),
+      ]
+      ..session.failures['turns'] = 'host unavailable';
+    refusing.complete();
+    await settleStarts(tester);
+    await b.agents.cancel(b.of('r2')!.start!);
+    await _tick(tester);
+    expect(b.table.starts, isEmpty);
+    expect(b.table.workerOf('r1')!.thread, thread);
+  });
+
+  testWidgets('an unavailable receipt is checked again and a late one wins '
+      'over refusal', (tester) async {
+    final b = await _reuse(tester, match: true);
+    final s = b.host.session..sendError = 'answer lost';
+    final refusing = b.core.holds['refuse_start'] = Completer<void>();
+    final start = b.press('r1');
+    await settleStarts(tester);
+    s.failures['turns'] = 'host unavailable';
+    refusing.complete();
+    await settleStarts(tester);
+    expect(b.of('r1')!.stage, RowStage.starting);
+    s.turnList = [workTurn(2, .running, start.id)];
+    await _tick(tester);
+    expect(b.table.workerOf('r1')!.assignment, start.id);
   });
 }

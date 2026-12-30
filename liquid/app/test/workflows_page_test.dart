@@ -40,13 +40,12 @@ WorkflowStepEntry stepOf(
 BridgeWorkflowDetail detailOf(
   WorkflowRunSummary run, {
   List<WorkflowStepEntry> steps = const [],
-  List<BridgeWorkflowQuestion> questions = const [],
   String? resumesAt,
   bool retired = false,
 }) => BridgeWorkflowDetail(
   run: run,
   steps: steps,
-  questions: questions,
+  questions: const [],
   resumesAt: resumesAt,
   retired: retired,
 );

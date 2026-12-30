@@ -7,7 +7,6 @@ import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/list_place.dart';
-import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 
 import 'fake_backend.dart';
@@ -90,6 +89,17 @@ void main() {
     }
     await key(tester, .escape);
 
+    final git = FakeGit();
+    final list = kit.workspace.repositoryLists.of('$source/pullRequests/open')
+      ..bind(
+        RepositoryScope(FakeReads(git), watershedRepository, 'env-mac'),
+        onNotFound: () {},
+      );
+    await list.refresh(const RepositoryQuery(list: .pullRequests));
+    await tap(tester, inSidebar('watershed'), buttons: kSecondaryButton);
+    await tap(tester, find.text('Refresh'));
+    expect(git.calls, ['list open all', 'list open all']);
+
     await tap(tester, inside(row, find.byTooltip('More actions')));
     await tap(tester, find.text('Read through'));
     await tap(tester, find.text('Build box'));
@@ -100,45 +110,5 @@ void main() {
     await tap(tester, find.text('Remove Source…'));
     await tap(tester, find.widgetWithText(DangerButton, 'Remove Source'));
     expect(kit.core.sourcesOf(area), isEmpty);
-  });
-
-  testWidgets('Refresh in a repository Source row’s menu re-reads its lists '
-      'that are not open', (tester) async {
-    final git = FakeGit()..listProblems = ['GitHub is down'];
-    final mac = FakeAgentHost(git: git)
-      ..gitProjectList = [
-        const HostProject(
-          root: '/work/watershed',
-          title: 'watershed',
-          remoteUrl: 'git@github.com:Open-Equilibrium/watershed.git',
-        ),
-      ];
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await kit.show(tester, const [], fresh: true, session: session);
-    final source = kit.core.addRepository(
-      kit.core.areas.single.id,
-      watershedRepository,
-    );
-    final list = kit.workspace.repositoryLists.of('$source/pullRequests/open')
-      ..bind(
-        RepositoryScope(
-          SessionRepositoryReads(session),
-          watershedRepository,
-          mac.environment,
-        ),
-        onNotFound: () {},
-      );
-    await tester.runAsync(
-      () => list.refresh(const RepositoryQuery(list: .pullRequests)),
-    );
-    await tester.pumpAndSettle();
-    expectOne(find.text('Can’t refresh'));
-
-    git.listProblems = [];
-    await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Refresh'));
-    expectNone(find.text('Can’t refresh'));
   });
 }

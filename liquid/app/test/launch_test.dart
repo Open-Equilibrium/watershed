@@ -21,11 +21,9 @@ const studio = 'ws://studio.local:3774';
   Map<String?, Object> answers = const {},
   Future<HostBackend> Function(String? address)? open,
   Random? random,
-  DateTime Function()? clock,
   Future<String> Function(HostBackend host)? machineOf,
-  ProjectList? projects,
 }) {
-  final launch = launchFromEnvironment(environment, projects: projects);
+  final launch = launchFromEnvironment(environment);
   final links = RustAgentHostLinks(
     launch.state,
     environment,
@@ -37,7 +35,6 @@ const studio = 'ws://studio.local:3774';
           throw answer ?? 'no answer';
         },
     random: random,
-    clock: clock,
     machineOf: machineOf,
   );
   return (launch: launch, links: links);

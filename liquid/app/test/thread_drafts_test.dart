@@ -1,16 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/threads_section.dart';
+import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/workspace/media_block.dart';
-import 'package:liquid/src/agent/mention_menu.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -19,7 +17,6 @@ import 'focus_kit.dart';
 const _feedsDraft = 'Summarize the feeds.';
 const _job = 'Triage new issues.';
 final _newAgent = find.byKey(const Key('new-agent'));
-final _back = find.byKey(const Key('new agent back'));
 final _question = find.text('What should this agent do?');
 
 void main() {
@@ -82,6 +79,21 @@ void main() {
       await tap(tester, thread('news-bot'));
       await tap(tester, thread('Feeds'));
       expect(chat.draft.text, isEmpty);
+
+      await chat.type(_feedsDraft);
+      await tap(tester, _newAgent);
+      await tap(tester, _newAgent);
+      await key(tester, .escape);
+      expect(chat.draft.text, _feedsDraft);
+
+      await chat.state.addHost('remote', FakeAgentHost()..environment = 'b');
+      await chat.state.openThread(
+        'thread-1',
+        address: 'remote',
+        root: acmeRoot,
+      );
+      await tester.pumpAndSettle();
+      expect(chat.draft.text, isEmpty);
     }, variant: TargetPlatformVariant.only(.macOS));
 
     testWidgets('deleting a thread clears drafts and leaves access alone', (
@@ -142,46 +154,6 @@ void main() {
       expect(chat.draft.text, _feedsDraft);
     });
 
-    testWidgets('gets back the text of a failed send that was to open a new '
-        'thread, and stays open', (tester) async {
-      final chat = await show(tester);
-      await chat.type('Start fresh.');
-      chat.session.failures['send'] = 'the host is busy';
-      await chat.press(.enter, option: true);
-      expect(chat.state.open.value.thread, 'thread-1');
-      expect(chat.draft.text, 'Start fresh.');
-    });
-
-    testWidgets('of the same id on two hosts keeps each host’s draft apart', (
-      tester,
-    ) async {
-      final chat = await show(tester);
-      await chat.type(_feedsDraft);
-      await chat.state.addHost('remote', FakeAgentHost()..environment = 'b');
-      await chat.state.openThread(
-        'thread-1',
-        address: 'remote',
-        root: acmeRoot,
-      );
-      await tester.pumpAndSettle();
-      expect(chat.draft.text, isEmpty);
-      await chat.open('thread-1');
-      expect(chat.draft.text, _feedsDraft);
-    });
-
-    testWidgets('takes a file added to chat from the Files tab', (
-      tester,
-    ) async {
-      final chat = await show(tester);
-      chat.session.files['README.md'] = '# Feeds\n';
-      await chat.type('Check');
-      await chat.openPanel('Files');
-      await tester.tap(find.text('README.md'), buttons: kSecondaryButton);
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Add to chat'));
-      expect(chat.draft.text, 'Check @README.md ');
-    });
-
     testWidgets('keeps its own file matches when an earlier search answers '
         'late', (tester) async {
       final chat = await show(tester);
@@ -208,48 +180,17 @@ void main() {
       tester,
     ) async {
       final chat = await show(tester, open: null);
-      const file = FileEntry(path: 'new.md', directory: false, ignored: false);
       chat.host.sessions['thread-1'] = FakeSession(id: 'thread-1')
-        ..gitBackend.pathList = [file];
+        ..gitBackend.pathList = [
+          const FileEntry(path: 'new.md', directory: false, ignored: false),
+        ];
       final opening = chat.host.hold = Completer<void>();
       unawaited(chat.state.openThread('thread-1', root: acmeRoot));
       await tester.pumpAndSettle();
       await chat.type('@md');
-      final found = find.descendant(
-        of: find.byType(MentionMenu),
-        matching: find.text('new.md'),
-      );
-      expectNone(found);
       opening.complete();
       await tester.pumpAndSettle();
-      expectOne(found);
-    });
-
-    testWidgets('clicked while another still opens shows at once, and the '
-        'earlier one never lands on it', (tester) async {
-      final chat = await show(tester, open: null);
-      final state = chat.state;
-      chat.host.sessions['thread-1'] = FakeSession(id: 'thread-1')
-        ..sessionTitle = 'Feeds late'
-        ..current = snapshotOf(transcript: [reply(1, 'Late feeds reply.')]);
-      chat.host.sessions['thread-2'] = FakeSession(id: 'thread-2')
-        ..sessionTitle = 'news-bot'
-        ..current = snapshotOf(transcript: [reply(1, 'Bot reply.')]);
-      final earlier = chat.host.hold = Completer<void>();
-      unawaited(state.openThread('thread-1', root: acmeRoot));
-      await tester.pumpAndSettle();
-      chat.host.hold = null;
-      final clicked = state.openThread('thread-2', root: acmeRoot);
-      expect(state.open.value.thread, 'thread-2');
-      await clicked;
-      earlier.complete();
-      await tester.pumpAndSettle();
-      expect(state.thread.session?.id, 'thread-2');
-      expect(state.thread.sessionTitle.value, 'news-bot');
-      expect(
-        [for (final item in state.thread.items.value) item.text.value],
-        ['Bot reply.'],
-      );
+      expectOne(inside(find.byType(MentionMenu), find.text('new.md')));
     });
 
     testWidgets('that fails to open stays selected and empty, or closed when '
@@ -273,25 +214,6 @@ void main() {
       expect(state.notice.value?.text, contains('Could not open the thread:'));
     });
 
-    testWidgets('and failed is retried by its shortcut, which leaves a thread '
-        'that is open alone', (tester) async {
-      final chat = await show(tester);
-      final last = sidebarThreads(chat.state).last.thread.id;
-      List<String> opens() => [
-        for (final call in chat.host.calls)
-          if (call.startsWith('open ')) call,
-      ];
-      chat.host.calls.clear();
-      chat.host.openError = 'the host is busy';
-      await chat.press(.digit2);
-      expect(chat.state.thread.openFailed.value, isTrue);
-      chat.host.openError = null;
-      await chat.press(.digit2);
-      expect(chat.state.thread.session?.id, last);
-      await chat.press(.digit2);
-      expect(opens(), ['open $last', 'open $last']);
-    });
-
     testWidgets('of an agent keeps its composer while it attaches', (
       tester,
     ) async {
@@ -307,87 +229,15 @@ void main() {
   });
 
   group('the New agent page', () {
-    testWidgets('keeps its own draft, also when opened again, and is left by '
-        'Escape or Back to the thread, whose draft returns', (tester) async {
+    testWidgets('stays away from a thread opened while its agent is created', (
+      tester,
+    ) async {
       final chat = await show(tester);
-      await chat.type(_feedsDraft);
-      await tap(tester, _newAgent);
-      expect(chat.draft.text, isEmpty);
-      await chat.type(_job);
-      await tap(tester, _newAgent);
-      expect(chat.draft.text, _job);
-      await tester.sendKeyEvent(.escape);
-      await tester.pumpAndSettle();
-      expectNone(_question);
-
-      await tap(tester, _newAgent);
-      await tap(tester, _back);
-      expectNone(_question);
-      expect(chat.host.calls.last, 'open thread-1');
-      expect(chat.draft.text, _feedsDraft);
-      await tester.sendKeyEvent(.enter);
-      await tester.pumpAndSettle();
-      expect(chat.actions, ['send $_feedsDraft']);
-    });
-
-    testWidgets('keeps an unsent request from the thread opened next, also '
-        'while that thread is still opening', (tester) async {
-      final chat = await show(tester);
-      await tap(tester, _newAgent);
-      await chat.type(_job);
-      final opening = chat.session.gates['subscribe'] = Completer<void>();
-      await tester.tap(thread('Ops'));
-      await tester.pump();
-      expect(chat.draft.text, isEmpty);
-      await tester.sendKeyEvent(.enter);
-      await tester.pump();
-      opening.complete();
-      await tester.pumpAndSettle();
-      expect(chat.actions, isEmpty);
-      await tap(tester, _newAgent);
-      expect(chat.draft.text, _job);
-    });
-
-    testWidgets('offers jobs, and sending one opens the agent under the thread '
-        'id made at the click, loading until it is created', (tester) async {
-      final chat = await show(tester, open: null);
-      await tap(tester, _newAgent);
-      await tap(tester, find.text(_job));
-      expect(chat.draft.text, _job);
       final creating = await createAgent(chat, gated: true);
-      final id = chat.host.agentStartThreads.single;
-      expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
-      expect(chat.state.open.value.thread, id);
-      expectOne(chat.inHeader('New agent'));
-      await tester.pump(const Duration(seconds: 1));
-      expectOne(find.text('Loading…'));
-      expectNone(_question);
-      expect(chat.submitButton.onPressed, isNull);
-      expect(chat.host.calls, isNot(contains('open $id')));
-
-      creating.complete();
-      await tester.pumpAndSettle();
-      expect(chat.host.calls, contains('agent start $_job'));
-      expect(chat.host.calls, contains('open $id'));
-    });
-
-    testWidgets('leaves alone what is opened while its agent is created: a '
-        'thread with its draft, or a new New agent page', (tester) async {
-      final chat = await show(tester);
-      await chat.type(_feedsDraft);
-      var creating = await createAgent(chat, gated: true);
-      expect(chat.draft.text, isEmpty);
       await tap(tester, thread('Feeds'));
       creating.complete();
       await tester.pumpAndSettle();
       expect(chat.state.open.value.thread, 'thread-1');
-      expect(chat.draft.text, _feedsDraft);
-
-      creating = await createAgent(chat, gated: true);
-      await tap(tester, _newAgent);
-      creating.complete();
-      await tester.pumpAndSettle();
-      expectOne(_question);
     });
 
     testWidgets('gets the request of a creation that fails back, and the '

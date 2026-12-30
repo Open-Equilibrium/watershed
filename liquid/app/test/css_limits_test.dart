@@ -257,22 +257,6 @@ void main() {
     });
   }
 
-  testWidgets('a number beyond every number is refused, a later tree draws', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    await kit.show(el('p', 0, 0), [_block]);
-    kit.arrive(
-      '{"type":"p","id":0,"s":0,"props":{},"children":[],"css":{"styles":'
-      '[{"display":"block","height":1e999}],"fonts":[],"turn":1,"opened":0}}',
-    );
-    await tester.pump();
-    expect(find.byKey(const Key('refused')), findsOneWidget);
-    kit.answer(el('p', 0, 0), [_block]);
-    await tester.pump();
-    expect(find.byType(CssView), findsOneWidget);
-  });
-
   for (final (name, commands) in <(String, List<Object?>)>[
     ('draws too often', .filled(maxDrawCommands + 1, 20)),
     ('ends inside a command', [25, 1, 2]),
@@ -355,5 +339,21 @@ void main() {
       for (var tile = 0; tile < 50; tile++) pixels(const Size(1e6, 1e6)),
     ].reduce((sum, pixels) => sum + pixels);
     expect(spent, lessThanOrEqualTo(maxTilePixels));
+  });
+
+  testWidgets('a number beyond every number is refused, a later tree draws', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('p', 0, 0), [_block]);
+    kit.arrive(
+      '{"type":"p","id":0,"s":0,"props":{},"children":[],"css":{"styles":'
+      '[{"display":"block","height":1e999}],"fonts":[],"turn":1,"opened":0}}',
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('refused')), findsOneWidget);
+    kit.answer(el('p', 0, 0), [_block]);
+    await tester.pump();
+    expect(find.byType(CssView), findsOneWidget);
   });
 }

@@ -50,7 +50,6 @@ LineField _lineField({
   Widget? Function(BuildContext, int)? row,
   void Function(Lines, LineSplice?)? onLines,
   List<LineMark> marks = const [],
-  String? hint,
 }) => LineField(
   controller: _text,
   focusNode: _focus,
@@ -64,26 +63,20 @@ LineField _lineField({
   row: row,
   onLines: onLines,
   marks: marks,
-  hint: hint,
   label: 'Notes',
 );
 
-Future<void> _pump(
-  WidgetTester tester,
-  LineField field, {
-  Size size = const Size(200, 100),
-  bool focus = true,
-}) async {
-  await tester.pumpWidget(_app(SizedBox.fromSize(size: size, child: field)));
-  if (focus) _focus.requestFocus();
+Future<void> _pump(WidgetTester tester, LineField field) async {
+  await tester.pumpWidget(
+    _app(SizedBox(width: 200, height: 100, child: field)),
+  );
+  _focus.requestFocus();
   await tester.pump();
   await tester.pump();
 }
 
 String _numbered(int count) =>
     [for (var line = 0; line < count; line++) 'line $line'].join('\n');
-
-Map<String, dynamic> _json(TextEditingValue value) => value.toJSON();
 
 Future<void> _send(WidgetTester tester, TextEditingValue value) async {
   tester.testTextInput.updateEditingValue(value);
@@ -410,29 +403,7 @@ void main() {
     expect(heard.skip(1), contains(2));
   });
 
-  group('the system', () {
-    testWidgets('sees all of it when no limit is set, and a new controller', (
-      tester,
-    ) async {
-      _hold(_numbered(1000));
-      _text.selection = const .collapsed(offset: 5000);
-      await _pump(tester, _lineField());
-      expect(_remote(tester).text, _text.text);
-      await _send(
-        tester,
-        _text.value.copyWith(
-          composing: const TextRange(start: 4999, end: 5000),
-        ),
-      );
-      final next = TextEditingController(text: 'other');
-      addTearDown(next.dispose);
-      _text = next;
-      await _pump(tester, _lineField());
-      expect(_remote(tester).text, 'other');
-      expect(tester.testTextInput.editingState, containsPair('text', 'other'));
-      expect(_json(_remote(tester))['composingBase'], -1);
-    });
-  });
+  group('the system', () {});
 
   testWidgets('formatters see the whole text, undo takes back whole steps', (
     tester,

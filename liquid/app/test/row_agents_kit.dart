@@ -197,12 +197,6 @@ class AssigningTable(final CoreWorkspace core, final String table) {
     return starts;
   }
 
-  List<BridgeStart> acceptTogether(Iterable<String> names, String thread) {
-    final sent = sendTogether(names, thread);
-    core.now((bridge) => bridge.acceptStart(start: sent.first.id));
-    return sent;
-  }
-
   void takeOut(String name) => _change(
     mutation(
       .setCell,

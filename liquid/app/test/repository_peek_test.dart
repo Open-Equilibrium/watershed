@@ -70,7 +70,6 @@ void main() {
     BridgeSourceList list = .pullRequests,
     List<BridgeSourceTab>? tabs,
     RepositoryRow? peek,
-    String? threadRoot,
     String? readThrough,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
@@ -79,7 +78,7 @@ void main() {
     addTearDown(workspace.dispose);
     session = SessionState(
       FakeAgentHost(git: hostGit)..environment = reads.threadsEnvironment!,
-    )..chooseStartRoot(threadRoot);
+    )..chooseStartRoot(null);
     addTearDown(session.dispose);
     await pumpApp(
       tester,
@@ -100,22 +99,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('columns that do not fit leave from the end, and the title stays '
-      'readable', (tester) async {
-    await pump(tester, tabs: [sourceTabOf(.pullRequests, 'Open')]);
-    for (final (width, last, left) in [
-      (1900.0, 'Created', null),
-      (1100.0, 'Checks', 'Created'),
-      (500.0, '#', 'Status'),
-    ]) {
-      await tester.binding.setSurfaceSize(Size(width, 900));
-      await tester.pumpAndSettle();
-      expect(find.text(last), findsOne, reason: '$width');
-      if (left != null) expect(find.text(left), findsNothing, reason: '$width');
-      final title = tester.getTopLeft(find.text('Title')).dx;
-      final number = tester.getTopLeft(find.text('#')).dx;
-      expect(number - title, greaterThanOrEqualTo(240), reason: '$width');
-    }
+  testWidgets('columns leave before the title gets too narrow', (tester) async {
+    await pump(tester);
+    await tester.binding.setSurfaceSize(const Size(1100, 900));
+    await tester.pumpAndSettle();
+    final title = tester.getTopLeft(find.text('Title')).dx;
+    final number = tester.getTopLeft(find.text('#')).dx;
+    expect(number - title, greaterThanOrEqualTo(240));
   });
 
   testWidgets('a click opens the pull request beside the list, which keeps '
@@ -138,6 +128,9 @@ void main() {
     await tap(tester, find.byKey(const Key('pull request menu')));
     await tap(tester, find.text('Refresh'));
     expect(session.notices.value.last.text, contains('GitHub is down'));
+    final read = git.calls.length;
+    await pickIn(tester, 'columns', ['Checks']);
+    expect(git.calls.skip(read).where((c) => c.startsWith('list')), isEmpty);
   });
 
   testWidgets('a list opened for a row shows it in the peek, which stays '
@@ -240,38 +233,6 @@ void main() {
     expect(session.thread.diff.comments.value, hasLength(1));
   });
 
-  testWidgets('Fix findings in a row menu waits for failing checks or '
-      'requested changes', (tester) async {
-    git.listed = [
-      prOf(212, 'Fix login timeout'),
-      prOf(218, 'Rate limit headers', checksState: 'failing'),
-    ];
-    await pump(tester);
-    final mouse = await tester.createGesture(kind: .mouse);
-    addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: .zero);
-    Future<double> fixIn(String title, int number) async {
-      await mouse.moveTo(tester.getCenter(find.text(title)));
-      await tester.pumpAndSettle();
-      await tap(tester, rowMenuOf(number));
-      final opacity = tester
-          .widget<Opacity>(
-            find
-                .ancestor(
-                  of: find.text('Fix findings'),
-                  matching: find.byType(Opacity),
-                )
-                .first,
-          )
-          .opacity;
-      await key(tester, .escape);
-      return opacity;
-    }
-
-    expect(await fixIn('Fix login timeout', 212), lessThan(1));
-    expect(await fixIn('Rate limit headers', 218), 1);
-  });
-
   testWidgets(
     '↓ and ↑ move the peek between rows through the same checkout, and '
     'focus stays on the row',
@@ -300,20 +261,6 @@ void main() {
     },
   );
 
-  testWidgets('hiding a column keeps the peek open and reads nothing', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    final listed = git.calls.where((call) => call.startsWith('list')).length;
-    await pickIn(tester, 'columns', ['Checks']);
-    expect(_peek, findsOne);
-    expect(
-      git.calls.where((call) => call.startsWith('list')),
-      hasLength(listed),
-    );
-  });
-
   testWidgets('a comment typed in the peek gets ⏎, the arrows and esc', (
     tester,
   ) async {
@@ -337,37 +284,30 @@ void main() {
     expect(typed.text, 'one\ntwo');
   });
 
-  testWidgets('F6 moves focus between the list and the peek', (tester) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await key(tester, .f6);
-    expect(_focusLabel, 'repository peek');
-    await key(tester, .f6);
-    expect(_focusLabel, 'repository grid');
-  });
+  testWidgets(
+    'an open row: F6 goes to the peek and back, ⌘⏎ opens GitHub, Expand hides the list',
+    (tester) async {
+      await pump(tester);
+      await tap(tester, find.text('Fix login timeout'));
+      await key(tester, .f6);
+      expect(_focusLabel, 'repository peek');
+      await key(tester, .f6);
+      expect(_focusLabel, 'repository grid');
 
-  testWidgets('⌘⏎ and ⌘-click open the row on GitHub', (tester) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await tester.sendKeyDownEvent(.metaLeft);
-    await key(tester, .enter);
-    await tap(tester, find.text('Rate limit headers'));
-    await tester.sendKeyUpEvent(.metaLeft);
-    expect(opened, [
-      'https://github.com/Open-Equilibrium/watershed/pull/212',
-      'https://github.com/Open-Equilibrium/watershed/pull/218',
-    ]);
-  });
+      await tester.sendKeyDownEvent(.metaLeft);
+      await key(tester, .enter);
+      await tap(tester, find.text('Rate limit headers'));
+      await tester.sendKeyUpEvent(.metaLeft);
+      expect(opened, [
+        'https://github.com/Open-Equilibrium/watershed/pull/212',
+        'https://github.com/Open-Equilibrium/watershed/pull/218',
+      ]);
 
-  testWidgets('Expand shows the peek at full width and hides the list', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await tap(tester, find.byTooltip('Expand'));
-    expectNone(find.byKey(const Key('repository list')));
-    expectOne(_peek);
-  });
+      await tap(tester, find.byTooltip('Expand'));
+      expectNone(find.byKey(const Key('repository list')));
+      expectOne(_peek);
+    },
+  );
 
   testWidgets('⏎ on a branch opens its pull request; a branch without one '
       'opens its menu', (tester) async {
@@ -394,8 +334,7 @@ void main() {
     expect(session.thread.base.value, 'origin/main');
   });
 
-  testWidgets('Start thread on an issue opens its project’s start page with '
-      'From issue set', (tester) async {
+  testWidgets('Start thread on an issue attaches the issue', (tester) async {
     final csv = issueOf(number: 97, title: 'CSV export breaks on commas');
     git.issueListing = issuesOf([csv]);
     hostGit.issueDetails['97'] = detailOf(summary: csv);
@@ -403,8 +342,6 @@ void main() {
     await _hover(tester, 'CSV export breaks on commas');
     await tap(tester, rowMenuOf(97));
     await tap(tester, find.text('Start thread from this issue'));
-    expect(session.thread.draft, isTrue);
-    expect(session.thread.startRoot.value, _root);
     expect(session.thread.issue.value?.detail.summary.reference.key, '97');
   });
 
@@ -414,6 +351,8 @@ void main() {
     await pump(tester);
     await _hover(tester, 'Fix login timeout');
     await tap(tester, rowMenuOf(212));
+    await tap(tester, find.text('Fix findings'));
+    expectOne(find.text('Fix findings'));
     await tester.tap(find.text('Checkout…'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();

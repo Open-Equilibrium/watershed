@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
-import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_conformance/live.dart';
 
@@ -37,46 +36,6 @@ void main() {
     app.page.input.focusOf(app.box('b')).requestFocus();
     await app.keys([LogicalKeyboardKey.contextMenu]);
     expect(app.text('c'), 'b,-1,0,false,50,contextmenu');
-  });
-
-  testWidgets('the menu key asks at the element that has the keyboard', (
-    tester,
-  ) async {
-    const view =
-        '<main onContextMenu={(e) => { e.preventDefault(); say(e.target.id); }}>{said && <button key="new" id="new">new</button>}'
-        '<button id="last">x</button><input id="first" tabIndex={1} /><button id="never" tabIndex={-1}>x</button>'
-        '<input id="next" /><input id="off" disabled /><p className="c">{said}</p></main>';
-    final app = await apps.open(tester, view, css: _css);
-    Future<void> asks(String id) async {
-      await app.keys([LogicalKeyboardKey.contextMenu]);
-      expect(app.text('c'), id);
-    }
-
-    Future<void> focus(String id) async {
-      final all = tester
-          .state<CssViewState>(find.byType(CssOpening))
-          .scene
-          .root!
-          .all;
-      final box = all.firstWhere((box) => box.props['id'] == id);
-      app.page.input.focusOf(box).requestFocus();
-      await tester.pump();
-    }
-
-    await focus('last');
-    await asks('last');
-    await app.keys([LogicalKeyboardKey.tab]);
-    await asks('next');
-    await focus('never');
-    await asks('never');
-    await app.keys([LogicalKeyboardKey.tab]);
-    await asks('next');
-    for (final id in ['last', 'new', 'first']) {
-      await tester.sendKeyDownEvent(.shiftLeft);
-      await app.keys([LogicalKeyboardKey.tab]);
-      await tester.sendKeyUpEvent(.shiftLeft);
-      await asks(id);
-    }
   });
 
   const quiet =

@@ -14,9 +14,6 @@ import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const readOnly = 'the replica is read-only';
-const refusal = 'Liquid did not save this change: the replica is read-only';
-
 void main() {
   final kit = CoreKit(statusBar: true);
 

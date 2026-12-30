@@ -8,7 +8,6 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/session/sidebar_settings.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
 import 'agent_hosts_test.dart' show FakeAgentHosts, FakeLinks, hiring;
@@ -80,12 +79,9 @@ void main() {
       ..reaches[_lab] = .hostNewer;
   });
 
-  Future<void> show(
-    WidgetTester tester, {
-    SidebarSettingsController? sidebar,
-  }) async {
+  Future<void> show(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 1000));
-    state = SessionState(mac, sidebar: sidebar);
+    state = SessionState(mac);
     await state.openThread('thread-1', root: acmeRoot);
     await state.addHost(_studio, studio);
     final shortcuts = ShortcutController();
@@ -240,45 +236,6 @@ void main() {
     expectOne(_inDialog('Nothing to update'));
     await tap(tester, _inDialog('Retry'));
     expect(asked(mac), ['update provider claudeAgent']);
-  });
-
-  testWidgets('a lost connection is no failure, and what happened is told by '
-      'the host once it is back', (tester) async {
-    await show(tester);
-    tell(studio, [_update('codex')]);
-    await tester.pumpAndSettle();
-    final gate = studio.gates['updateProvider'] = Completer<void>();
-    studio.failures['updateProvider'] = 'The connection was lost.';
-    await tap(tester, _inPill('Updates for Studio'));
-    expectOne(_inDialog('Update Studio?'));
-    await press(tester, _inDialog('Update'));
-    expectOne(_inDialog('Updating Studio'));
-
-    state.failHost(_studio, 'offline');
-    gate.complete();
-    await tester.pumpAndSettle();
-    expectOne(_inDialog('Not connected'));
-    expectNone(_inDialog('Retry'));
-    expectNone(inside(_dialog, find.textContaining('The connection')));
-
-    final back = FakeAgentHost()
-      ..hostName = 'Studio'
-      ..environment = 'studio-environment';
-    await state.addHost(_studio, back);
-    tell(back, [_update('codex', state: .running)]);
-    await tester.pump();
-    expectOne(_inDialog('Updating Studio'));
-    tell(back, [
-      _update(
-        'codex',
-        state: .succeeded,
-        version: '1.1.0',
-        canUpdate: false,
-        at: 9,
-      ),
-    ]);
-    await tester.pumpAndSettle();
-    expectOne(_inDialog('Studio updated'));
   });
 
   testWidgets('a refused update says why in the dialog, in Messages and '

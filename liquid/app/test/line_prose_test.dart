@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
-import 'package:liquid/src/editing/line_history.dart';
 import 'package:liquid/src/editing/line_look.dart';
-import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'line_kit.dart';
@@ -20,8 +18,6 @@ void main() {
     WidgetTester tester,
     LineKit kit, {
     LineLooks? look,
-    LineHistory? history,
-    void Function(TextChange, TextEditingValue)? onEdit,
     ValueChanged<Object?>? onHover,
     ValueChanged<Object>? onTag,
     bool Function(Offset)? onDrag,
@@ -37,8 +33,6 @@ void main() {
           height: .fill,
           prose: true,
           look: look,
-          history: history,
-          onEdit: onEdit,
           onHover: onHover,
           onTag: onTag,
           onDrag: onDrag,

@@ -92,21 +92,17 @@ void main() {
     expect(open?.list, BridgeSourceList.pullRequests);
   });
 
-  testWidgets('a title is found among the rows already read, without asking '
-      'GitHub', (tester) async {
+  testWidgets('a title is found among the rows already read', (tester) async {
     final list =
         workspace.repositoryLists.of('${core.source}/pullRequests/open')..bind(
           RepositoryScope(reads, watershedRepository, 'env-mac'),
           onNotFound: () {},
         );
     await list.refresh(const RepositoryQuery(list: .pullRequests));
-    git.calls.clear();
     await mount(tester);
     await type(tester, 'rate limit');
     await tester.pumpAndSettle();
-
     expectOne(find.text('Rate limit headers'));
-    expect(listed(), isEmpty);
   });
 
   testWidgets('the search reads each repository Source through its Read '

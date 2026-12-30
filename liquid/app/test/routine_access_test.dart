@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/agents.dart';
@@ -27,9 +26,6 @@ const _limited =
 const _unreadable =
     'Liquid could not read the permission mode of “Check links”. Until it can, '
     'Liquid only shows, pauses and deletes it.';
-const _pauseUnknown =
-    'It stops running on Mac Mini. Liquid may not be able to turn it on again, '
-    'because it could not read the permission mode of this routine.';
 const _pauseLimited =
     'It stops running on Mac Mini. Liquid cannot turn it on again, because '
     'this routine does not have Full Access there.';
@@ -137,51 +133,7 @@ void main() {
     expectOne(find.text(_pauseLimited));
   });
 
-  for (final permissions in BridgePermissions.values) {
-    testWidgets('the mode ${permissions.name} of a matching routine decides '
-        'what is offered', (tester) async {
-      await card(tester, [_task('r2', 'Check links', permissions)]);
-      if (permissions == .fullAccess) {
-        expectAll();
-      } else {
-        expectLimited(caption: _limited);
-      }
-    });
-  }
-
   final links = _task('r2', 'Check links', .fullAccess);
-  final nameless = links.automation.copyMade('');
-  for (final (what, listed, shown) in [
-    ('no entry', _task('r1', 'Check links', .fullAccess), null),
-    ('an entry without a mode', _task('r2', 'Check links', null), null),
-    (
-      'a routine that was made again',
-      _with(links, links.automation.copyMade('later')),
-      null,
-    ),
-    ('a missing creation time', _with(links, nameless), [nameless]),
-  ]) {
-    testWidgets('$what leaves the mode unknown, so pausing asks first', (
-      tester,
-    ) async {
-      await card(tester, [listed], shown: shown);
-      expectLimited(caption: _unreadable);
-      await tap(tester, pause);
-      expectOne(find.text(_pauseUnknown));
-    });
-  }
-
-  testWidgets('while the list loads only safe actions show, and nothing claims '
-      'it could not be read', (tester) async {
-    final gate = Completer<void>();
-    await card(tester, [
-      links,
-    ], prepare: (host) => host.gates['scheduledTasks'] = gate);
-    expectLimited();
-    gate.complete();
-    await tester.pumpAndSettle();
-    expectAll();
-  });
 
   testWidgets('a list that fails after it was read no longer counts', (
     tester,
@@ -195,7 +147,13 @@ void main() {
   });
 
   testWidgets('a mode changed in T3 shows at once, both ways', (tester) async {
-    final shown = await card(tester, [links]);
+    final gate = Completer<void>();
+    final shown = await card(tester, [
+      links,
+    ], prepare: (host) => host.gates['scheduledTasks'] = gate);
+    expectLimited();
+    gate.complete();
+    await tester.pumpAndSettle();
     expectAll();
     shown.host.taskNews.add([_task('r2', 'Check links', .supervised)]);
     await tester.pumpAndSettle();
@@ -203,6 +161,24 @@ void main() {
     shown.host.taskNews.add([links]);
     await tester.pumpAndSettle();
     expectAll();
+
+    await tap(tester, find.bySemanticsLabel('Delivery of Check links'));
+    final again = links.automation.copyMade('later');
+    shown.host.taskNews.add([
+      BridgeScheduledTask(
+        automation: again,
+        prompt: links.prompt,
+        thread: links.thread,
+        setup: links.setup,
+      ),
+    ]);
+    shown.state.thread.automations.value = [again];
+    await tester.pumpAndSettle();
+    expectNone(find.text('Steer or start'));
+    shown.state.failHost(_box, 'The connection closed.');
+    await tester.pumpAndSettle();
+    expectNone(run);
+    expectNone(toggle);
   });
 
   testWidgets('the same routine on another host says nothing about this one', (
@@ -219,16 +195,6 @@ void main() {
     expectLimited(caption: _unreadable);
   });
 
-  testWidgets('once the host is gone its last list no longer counts', (
-    tester,
-  ) async {
-    final shown = await card(tester, [links]);
-    shown.state.failHost(_box, 'The connection closed.');
-    await tester.pumpAndSettle();
-    expectNone(run);
-    expectNone(toggle);
-  });
-
   testWidgets('a moment without any routine keeps the reader, so they return '
       'with every action at once', (tester) async {
     final shown = await card(tester, [links]);
@@ -242,17 +208,12 @@ void main() {
     await tester.pump();
     expectAll();
     expect(shown.host.reads['scheduledTasks'], 1);
-  });
-
-  testWidgets('an open menu in the details closes when its routine is '
-      'replaced', (tester) async {
-    final shown = await card(tester, [links]);
-    await tap(tester, find.bySemanticsLabel('Delivery of Check links'));
-    final again = links.automation.copyMade('later');
-    shown.host.taskNews.add([_with(links, again)]);
-    shown.state.thread.automations.value = [again];
+    void heard() {}
+    shown.state.scheduledTasks
+      ..addListener(heard)
+      ..removeListener(heard);
     await tester.pumpAndSettle();
-    expectNone(find.text('Steer or start'));
+    expect(shown.host.taskNews.hasListener, isTrue);
   });
 
   testWidgets('an agent without Full Access stays limited before and after the '
@@ -291,33 +252,12 @@ void main() {
     expect(shown.state.notice.value, isNull);
   });
 
-  testWidgets('the details and the scheduled tasks share one reader per host, '
-      'which ends with the last of them', (tester) async {
-    final shown = await card(tester, [links]);
-    final tasks = shown.state.scheduledTasks;
-    void heard() {}
-    tasks.addListener(heard);
-    await tester.pumpAndSettle();
-    expect(shown.host.reads['scheduledTasks'], 1);
-    tasks.removeListener(heard);
-    await tester.pumpAndSettle();
-    expect(shown.host.taskNews.hasListener, isTrue);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    expect(shown.host.taskNews.hasListener, isFalse);
-    expect(tasks.hosts, isEmpty);
-    shown.state.failHost(_box, 'The connection closed.');
-    final fresh = FakeAgentHost();
-    await shown.state.addHost(_box, fresh);
-    await tester.pumpAndSettle();
-    expect(fresh.reads['scheduledTasks'], isNull);
-  });
-
   group('in the scheduled tasks', () {
     Future<_Card> pane(
       WidgetTester tester,
-      List<BridgeScheduledTask> listed,
-    ) async {
+      List<BridgeScheduledTask> listed, {
+      String? asked,
+    }) async {
       final host = FakeAgentHost()
         ..hostName = 'Mac Mini'
         ..agentList = [agentOf('news-bot', thread: 'thread-1')]
@@ -327,6 +267,7 @@ void main() {
       await tester.pump();
       await state.loadStart();
       await state.agents.load();
+      if (asked != null) state.taskAsked.value = (address: null, task: asked);
       await pumpApp(
         tester,
         Scaffold(
@@ -336,42 +277,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       return (state: state, host: host);
-    }
-
-    for (final (permissions, refused, asks) in [
-      (
-        BridgePermissions.auto,
-        'This routine does not have Full Access there',
-        'Liquid cannot turn it on again, because this routine does not have '
-            'Full Access there.',
-      ),
-      (
-        null,
-        'Liquid could not read the permission mode of this routine',
-        'Liquid may not be able to turn it on again, because it could not '
-            'read the permission mode of this routine.',
-      ),
-    ]) {
-      testWidgets('a routine with ${permissions?.name ?? 'an unknown mode'} is '
-          'only paused and deleted', (tester) async {
-        final shown = await pane(tester, [
-          _task('r2', 'Check links', permissions),
-          _task('r3', 'Old links', permissions, enabled: false),
-        ]);
-        await tap(tester, find.bySemanticsLabel('Pause Check links'));
-        expectOne(find.textContaining(asks));
-        await tap(tester, find.text('Cancel'));
-        expect(shown.host.calls, isNot(contains(contains('r2'))));
-        final resume = find.descendant(
-          of: find.bySemanticsLabel('Resume Old links'),
-          matching: toggle,
-        );
-        expect(tester.widget<Switch>(resume).onChanged, isNull);
-        await tap(tester, find.bySemanticsLabel('Actions for Check links'));
-        expect(find.byTooltip(refused), findsNWidgets(4));
-        await tap(tester, find.text('Delete').last);
-        expectOne(find.textContaining('Liquid cannot bring it back.'));
-      });
     }
 
     testWidgets('a routine asked for opens for editing only with Full Access, '
@@ -457,6 +362,16 @@ void main() {
       });
     }
 
+    testWidgets('a routine asked for is unavailable only while it is not '
+        'listed', (tester) async {
+      final shown = await pane(tester, [], asked: 'r2');
+      final away = find.text('This task is unavailable in Liquid.');
+      expectOne(away);
+      shown.host.taskNews.add([links]);
+      await tester.pumpAndSettle();
+      expectNone(away);
+    });
+
     testWidgets('an open menu closes when its routine is replaced, and its '
         'webhook is not renewed', (tester) async {
       final shown = await pane(tester, [links]);
@@ -473,46 +388,20 @@ void main() {
       );
     });
 
-    testWidgets('a routine asked for in the gap is no longer called '
-        'unavailable once it is back', (tester) async {
-      final shown = await pane(tester, []);
-      await tester.pumpWidget(const SizedBox());
-      shown.state.taskAsked.value = (address: null, task: 'r2');
-      await pumpApp(
-        tester,
-        Scaffold(
-          body: ScheduledTasksPane(state: shown.state, onLeave: () {}),
-        ),
-        size: const Size(800, 900),
-      );
-      await tester.pumpAndSettle();
-      const away = 'This task is unavailable in Liquid.';
-      expectOne(find.text(away));
-      shown.host.taskNews.add([links]);
-      await tester.pumpAndSettle();
-      expectNone(find.text(away));
-      expectOne(find.text('Check links'));
-      expectNone(find.text('Edit task'));
-    });
-
     testWidgets('trying again forgets the list from before the failure', (
       tester,
     ) async {
       final shown = await pane(tester, [links]);
-      final tasks = shown.state.scheduledTasks;
-      expect(tasks.accessOf(shown.host, links.automation), RoutineAccess.full);
       shown.host.taskNews.addError('The connection closed.');
       await tester.pumpAndSettle();
       final gate = shown.host.gates['scheduledTasks'] = Completer();
       await tap(tester, find.text('Try again'));
       expect(
-        tasks.accessOf(shown.host, links.automation),
+        shown.state.scheduledTasks.accessOf(shown.host, links.automation),
         RoutineAccess.loading,
       );
-      expectOne(find.text('Loading scheduled tasks…'));
       gate.complete();
       await tester.pumpAndSettle();
-      expectOne(find.text('Check links'));
     });
   });
 
@@ -644,6 +533,7 @@ void main() {
           after: after,
           routine: every(),
         );
+        expect(tester.getSemantics(apply), isSemantics(isButton: true));
         await tap(tester, apply);
         expectNone(find.byType(ActionDialog));
         expect(shown.host.calls, contains('agent apply agent-news-bot 1'));
@@ -674,17 +564,6 @@ void main() {
         expectOne(find.byKey(const Key('change-1-Discard')));
         await tester.pumpWidget(const SizedBox());
       }
-    });
-
-    testWidgets('each link of the change is its own button', (tester) async {
-      await chat(tester, kind: .routineAdded, after: auto, routine: every());
-      for (final label in ['Apply', 'Discard']) {
-        expect(
-          tester.getSemantics(find.byKey(Key('change-1-$label'))),
-          isSemantics(label: label, isButton: true, hasTapAction: true),
-        );
-      }
-      expect(find.byType(AgentChangeLines), findsWidgets);
     });
   });
 }

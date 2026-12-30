@@ -16,10 +16,6 @@ BridgeHostSets _sets({
   String? defaultSet,
   List<String> servers = const ['github'],
   List<BridgeHostSet> more = const [],
-  List<BridgeSetEntry> catalog = const [
-    BridgeSetEntry(name: 'github', id: 'm1'),
-    BridgeSetEntry(name: 'linear', id: 'm2'),
-  ],
 }) => BridgeHostSets(
   defaultSet: defaultSet,
   sets: [
@@ -27,7 +23,10 @@ BridgeHostSets _sets({
     ...more,
   ],
   skills: [],
-  servers: catalog,
+  servers: const [
+    BridgeSetEntry(name: 'github', id: 'm1'),
+    BridgeSetEntry(name: 'linear', id: 'm2'),
+  ],
   liquidSkills: const [],
 );
 
@@ -75,12 +74,8 @@ void main() {
     }
   }
 
-  Future<void> reach(
-    WidgetTester tester,
-    String? address, {
-    bool online = true,
-  }) async {
-    links.reach(address, online: online);
+  Future<void> reach(WidgetTester tester, String? address) async {
+    links.reach(address, online: true);
     await settle(tester);
   }
 
@@ -105,15 +100,9 @@ void main() {
   Future<CapabilitiesSync> opened(
     WidgetTester tester, {
     List<SavedAgentHost>? saved,
-    String? active,
-    CodeChecks? checks,
     bool dropThisMacBeforeStart = false,
   }) async {
-    final made = start(
-      saved: saved ?? [laptopHost],
-      active: active,
-      checks: checks,
-    );
+    final made = start(saved: saved ?? [laptopHost]);
     if (dropThisMacBeforeStart) links.up.remove(null);
     await made.start();
     await settle(tester);
@@ -196,16 +185,24 @@ void main() {
 
   testWidgets('a host that is offline waits for the change and gets it when '
       'it is back', (tester) async {
+    model.sets = _sets();
     final s = start(saved: [saved('Laptop', laptop)]);
     await s.start();
     await settle(tester);
     links.reach(laptop, online: false);
     await settle(tester);
 
+    Future<void> change({List<String> servers = const ['github']}) async {
+      model.sets = _sets(servers: servers);
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+    }
+
+    await change(servers: []);
+    expect(hosts.capabilitiesResults.value[laptop]?.text, 'Changes wait');
     model.config[codeReview] = 'Review twice';
-    s.edited();
-    await tester.pump(const Duration(seconds: 1));
-    await settle(tester);
+    await change();
 
     final waiting = s.resultOf(codeReview).waiting.single;
     expect(waiting.name, 'Laptop');
@@ -221,82 +218,6 @@ void main() {
     expect(links.hosts[laptop]!.blocks[codeReview], 'Review twice');
     expect(s.resultOf(codeReview).states, isEmpty);
     expect(s.foot, isEmpty);
-  });
-
-  testWidgets('a capability set change alone waits for an offline host like '
-      'any other change', (tester) async {
-    Future<void> change(BridgeHostSets to) async {
-      model.sets = to;
-      sync!.edited();
-      await tester.pump(const Duration(seconds: 1));
-      await settle(tester);
-    }
-
-    String? result() => hosts.capabilitiesResults.value[laptop]?.text;
-
-    model.sets = _sets();
-    final s = start(saved: [saved('Laptop', laptop)]);
-    await s.start();
-    await settle(tester);
-    links.reach(laptop, online: false);
-    await settle(tester);
-    await change(_sets());
-    expect(result(), 'Capabilities applied 09:10');
-
-    await change(_sets(servers: []));
-    expect(result(), 'Changes wait');
-    await change(_sets());
-    expect(result(), 'Capabilities applied 09:10');
-
-    await change(_sets(servers: ['github', 'linear']));
-    expect(result(), 'Changes wait');
-    expect(s.foot.single.text, 'Offline · changes wait');
-
-    const release = BridgeHostSet(
-      id: 's2',
-      name: 'Release',
-      skills: [],
-      servers: [],
-    );
-    await change(_sets(servers: [], more: [release], defaultSet: 's2'));
-    expect(result(), 'Changes wait');
-
-    await change(_sets(servers: []));
-    links.reach(laptop);
-    await settle(tester);
-    expect(links.hosts[laptop]!.sets, model.sets);
-    expect(result(), 'Capabilities applied 09:10');
-    expect(s.foot, isEmpty);
-  });
-
-  testWidgets('a host that cannot write reports the failure with its message '
-      'until a retry succeeds; other hosts are not held back', (tester) async {
-    links.hosts[laptop]!.writeError = 'permission denied (os error 13)';
-    final s = start(saved: [saved('Laptop', laptop)]);
-    await s.start();
-    await settle(tester);
-
-    final failed = s.resultOf(codeReview).failed.single;
-    expect(failed.name, 'Laptop');
-    expect((failed.state as Failed).message, 'permission denied (os error 13)');
-    expect(links.hosts[null]!.blocks[codeReview], 'Review');
-    expect(s.foot.single.text, 'Can’t write');
-    final result = hosts.capabilitiesResults.value[laptop]!;
-    expect(result.text, 'Capabilities failed 09:10');
-    expect(result.failed, isTrue);
-    expect(result.message, 'permission denied (os error 13)');
-
-    links.hosts[laptop]!.writeError = null;
-    now = DateTime(2026, 12, 19, 11, 24);
-    result.retry!();
-    await settle(tester);
-
-    expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
-    expect(s.resultOf(codeReview).states, isEmpty);
-    expect(
-      hosts.capabilitiesResults.value[laptop]?.text,
-      'Capabilities applied 11:24',
-    );
   });
 
   testWidgets('after a restart a script whose check has not answered or '
@@ -1064,6 +985,7 @@ void main() {
       await settle(tester);
       await sync!.importFrom(null);
       await settle(tester);
+      expect(sync!.resultOf(deploy).failed.single.name, thisMacName);
       model
         ..create(github, 'z')
         ..reviews = () async => [

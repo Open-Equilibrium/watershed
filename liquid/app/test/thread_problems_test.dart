@@ -28,15 +28,10 @@ const _signedOut = ProviderProblem(
   warning: false,
 );
 
-BridgeThreadActivity _failed(String source, {String? detail}) =>
-    BridgeThreadActivity(
-      background: const [],
-      failure: ThreadFailure(
-        message: 'The model is overloaded.',
-        detail: detail,
-        source: source,
-      ),
-    );
+BridgeThreadActivity _failed(String source) => BridgeThreadActivity(
+  background: const [],
+  failure: ThreadFailure(message: 'The model is overloaded.', source: source),
+);
 
 void main() {
   setUp(readPlainMarkdown);

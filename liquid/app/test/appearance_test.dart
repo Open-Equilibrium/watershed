@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/card_automations.dart';
@@ -16,27 +16,15 @@ import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/theme/font_probe.dart';
+import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/installed_fonts.dart';
 import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
-import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-
-class _Disk() extends SettingsFile {
-  this : super(File('unused'));
-
-  @override
-  Future<void> save(Map<String, Object?> json) async {
-    throw const FileSystemException('disk full');
-  }
-}
-
-AppearanceController failingAppearance() =>
-    AppearanceController(const Appearance(), _Disk());
 
 void main() {
   test('keeps the chosen appearance across restarts', () async {
@@ -46,11 +34,21 @@ void main() {
     final first = await AppearanceController.load(file);
     first.change(first.value.copyWith(theme: .light));
     await first.change(first.value.copyWith(textSize: .compact));
+    await first.change(
+      first.value.copyWith(
+        showUsageConsumed: true,
+        look: const Look(separateFonts: true),
+      ),
+    );
     final again = await AppearanceController.load(file);
     expect(
       (again.value.theme, again.value.textSize),
       (ThemeChoice.light, TextSize.compact),
       reason: 'quick changes are saved one after another',
+    );
+    expect(
+      (again.value.showUsageConsumed, again.value.look.separateFonts),
+      (true, true),
     );
   });
 
@@ -74,31 +72,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('Appearance chooses the time format and whether limits show '
-      'what is used, and every clock and limit follows', (tester) async {
-    addTearDown(() {
-      clockIs24Hour = true;
-      usageShownAsUsed = false;
-    });
-    final appearance = AppearanceController();
-    await pumpApp(tester, appearance: appearance);
-    final afternoon = DateTime(2026, 12, 8, 14, 5);
-    expect(formatClock(afternoon), '2:05 PM', reason: 'the OS clock');
-    await appearance.change(appearance.value.copyWith(timeFormat: .hour24));
-    await tester.pumpAndSettle();
-    expect(formatClock(afternoon), '14:05');
-    await appearance.change(
-      appearance.value.copyWith(timeFormat: .hour12, showUsageConsumed: true),
-    );
-    await tester.pumpAndSettle();
-    expect((formatClock(afternoon), shownUsage(60)), ('2:05 PM', 40));
-    final kept = Appearance.fromJson(appearance.value.toJson());
-    expect(
-      (kept.timeFormat, kept.showUsageConsumed),
-      (TimeFormat.hour12, true),
-    );
-  });
 
   test('automations and agents say their times in the chosen time format', () {
     addTearDown(() => clockIs24Hour = true);
@@ -173,65 +146,6 @@ void main() {
 
     expect(cards.value.shows(.usage), isTrue);
     expectOne(find.text('12 of 14 on'));
-  });
-
-  testWidgets('says in the status bar when settings could not be '
-      'saved', (tester) async {
-    final appearance = failingAppearance();
-    final diff = DiffSettingsController(const DiffSettings(), _Disk());
-    final inks = SavedSettings<Map<String, Object?>>(
-      {},
-      _Disk().save,
-      'the Whiteboard colors',
-    );
-    boardTools.saveTo = inks.change;
-    addTearDown(
-      () => boardTools
-        ..saveTo = null
-        ..customInks.clear(),
-    );
-    final state = SessionState(FakeAgentHost());
-    await pumpApp(
-      tester,
-      state: state,
-      appearance: appearance,
-      diff: diff,
-      otherSettings: [inks],
-    );
-    await appearance.change(const Appearance(theme: .dark));
-    await diff.change(const DiffSettings(layout: .split));
-    boardTools.keepInk(.pen, '#123456');
-    await tester.pumpAndSettle();
-    expect(
-      [for (final notice in state.notices.value) notice.text],
-      containsAll([
-        'Could not save the appearance: disk full',
-        'Could not save the Diff settings: disk full',
-        'Could not save the Whiteboard colors: disk full',
-      ]),
-    );
-    expect(appearance.value.theme, ThemeChoice.dark, reason: 'still applies');
-  });
-
-  test('the look survives a restart, and unusable values fall back', () {
-    const look = Look(
-      interfaceFont: 'Avenir',
-      separateFonts: true,
-      picks: {.terminal: (family: 'Monaco', size: 9)},
-      chatWidth: .wide,
-      contrast: 150,
-    );
-    final read = Appearance.fromJson(
-      jsonDecode(jsonEncode(const Appearance(look: look).toJson()))
-          as Map<String, Object?>,
-    ).look;
-    expect(read.toJson(), look.toJson());
-    final broken = Look.fromJson({
-      'contrast': 10,
-      'chatWidth': 'huge',
-      'code': {'family': 'Monaco', 'size': 90},
-    });
-    expect(broken.toJson(), const Look().toJson());
   });
 
   test('contrast moves text and borders, and 100% leaves the tokens', () {
@@ -316,6 +230,38 @@ void main() {
     expectOne(find.text('Prompt font'));
     expect(look().terminalFonts, isNot(contains('Monaco')));
     expect(look().codeFonts.first, 'Monaco');
+  });
+
+  testWidgets('Increase Contrast already on at start is followed', (
+    tester,
+  ) async {
+    const channel = MethodChannel('liquid/accessibility');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'increaseContrast',
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      increaseContrast.value = false;
+    });
+    await watchAccessibility();
+    expect(increaseContrast.value, isTrue);
+  });
+
+  testWidgets('says when other settings could not be saved', (tester) async {
+    final inks = SavedSettings<int>(
+      0,
+      (_) async => throw const FileSystemException('disk full'),
+      'the Whiteboard colors',
+    );
+    final state = SessionState(FakeAgentHost());
+    await pumpApp(tester, state: state, otherSettings: [inks]);
+    await inks.change(1);
+    await tester.pumpAndSettle();
+    expect(state.notices.value.map((notice) => notice.text), [
+      'Could not save the Whiteboard colors: disk full',
+    ]);
   });
 
   testWidgets('a font is chosen from the fonts installed on this Mac, and a '

@@ -10,8 +10,6 @@ import 'package:liquid/src/workspace/calculation_block.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
-const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-
 void main() {
   final kit = CoreKit();
 

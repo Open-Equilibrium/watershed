@@ -142,7 +142,7 @@ void main() {
 
   testWidgets('Threads sets the fallback model, continuing after restarts and '
       'keeping awake on the agent host', (tester) async {
-    final host = FakeAgentHost();
+    final host = twoModels();
     await show(tester, ThreadsPane(host: host));
     await tap(tester, find.text('None'));
     await tap(tester, find.text('Claude Opus 5.5').last);
@@ -153,6 +153,21 @@ void main() {
     await tap(tester, find.byKey(const Key('keep-awake')));
     expect(host.hostSettingsValue.continueAfterRestarts, isFalse);
     expect(host.hostSettingsValue.keepAwake, isFalse);
+
+    final gate = host.gates['setFallbackModel'] = Completer<void>();
+    host.failures['setFallbackModel'] = StateError('disk full');
+    await tap(tester, find.text('None'));
+    await tap(tester, find.text('Claude Opus 5.5').last);
+    await tap(tester, find.byTooltip('Model'));
+    await tap(tester, find.text('Claude Sonnet 5.5').last);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.textContaining('Could not save the fallback model'));
+    expect(host.fallback?.model, 'claude-sonnet-5-5');
+
+    await show(tester, LabsPane(host: host));
+    await tap(tester, find.byKey(const Key('workflows-enabled')));
+    expect(host.hostSettingsValue.workflows, isFalse);
   });
 
   testWidgets('Source control resets one setting at a time, sends the picked '

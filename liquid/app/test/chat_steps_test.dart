@@ -17,7 +17,6 @@ BridgeToolUse _use(
   List<String> files = const [],
   FileOperation? operation,
   String? label,
-  String? program,
   String? tool,
   String? act,
   String? source,
@@ -27,18 +26,15 @@ BridgeToolUse _use(
   files: files,
   operation: operation,
   label: label,
-  program: program,
   tool: tool,
   act: act,
   source: source,
   integration: integration,
 );
 
-BridgeToolUse _edits(String path, [FileOperation? operation]) =>
-    _use(.edit, files: [path], operation: operation);
+BridgeToolUse _edits(String path) => _use(.edit, files: [path]);
 
-BridgeToolUse _t3(String tool, {String? act}) =>
-    _use(.other, tool: 'mcp__t3-code__$tool', act: act);
+BridgeToolUse _t3(String tool) => _use(.other, tool: 'mcp__t3-code__$tool');
 
 const _command = BridgeToolUse(
   action: .command,
@@ -54,8 +50,6 @@ BridgeItem _step(
   int? id,
   bool ended = true,
   bool failed = false,
-  bool stopped = false,
-  bool declined = false,
 }) => item(
   id ?? _ids++,
   used.action == .command
@@ -68,8 +62,6 @@ BridgeItem _step(
   used: used,
   ended: ended,
   failed: failed,
-  stopped: stopped || declined,
-  declined: declined,
 );
 
 void main() {

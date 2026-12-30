@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -14,14 +13,10 @@ void main() {
   late FakeAgentHost project;
   var sequence = 0;
 
-  Future<void> show(
-    WidgetTester tester, {
-    List<BridgeThreadSummary> threads = const [],
-    WorkspaceState? workspace,
-  }) async {
+  Future<void> show(WidgetTester tester, {WorkspaceState? workspace}) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     sequence = 0;
-    project = FakeAgentHost()..threadList = threads;
+    project = FakeAgentHost();
     final state = SessionState(project);
     await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);

@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent/thread_card.dart';
 import 'package:liquid/src/controls.dart';
@@ -22,16 +21,6 @@ import 'focus_kit.dart';
 const window = Size(1200, 800);
 
 const _webProject = HostProject(root: '/work/web', title: 'web');
-
-class _Disk(var Map<String, Object?>? saved) extends SettingsFile {
-  this : super(File('unused'));
-
-  @override
-  Future<Map<String, Object?>?> load() async => saved;
-
-  @override
-  Future<void> save(Map<String, Object?> next) async => saved = next;
-}
 
 void _expectGitRows(bool shown) {
   for (final row in ['pull requests', 'issues']) {
@@ -63,7 +52,6 @@ void main() {
     List<BridgeThreadSummary> threads, {
     List<HostProject> projects = const [],
     DateTime Function()? clock,
-    void Function(FakeAgentHost host)? prepare,
   }) => showChat(
     tester,
     open: null,
@@ -72,7 +60,6 @@ void main() {
     clock: clock,
     prepare: (host) {
       if (projects.isNotEmpty) host.projectList = projects;
-      prepare?.call(host);
     },
   );
 
@@ -124,21 +111,13 @@ void main() {
     _expectGitRows(true);
   });
 
-  testWidgets('an agent host\'s Git projects are remembered on this device, '
-      'so an offline host still counts until it reconnects without one', (
-    tester,
-  ) async {
-    final disk = _Disk({
-      'hosts': ['build-box'],
-    });
-    final state = SessionState(null, gitHosts: await GitHosts.load(disk));
-    await pumpApp(tester, AgentShell(state: state), size: window);
-    _expectGitRows(true);
-
-    await state.addHost('build-box', FakeAgentHost()..gitProjectList = []);
-    await tester.pumpAndSettle();
-    _expectGitRows(false);
-    expect(disk.saved, {'hosts': <String>[]});
+  test('the agent hosts with Git projects are read back', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/hosts.json')
+      ..writeAsStringSync('{"hosts":["build-box"]}');
+    final read = await GitHosts.load(SettingsFile(file));
+    expect(read.value, {'build-box'});
   });
 
   testWidgets('a thread’s menu pins it to the top, renews its title and '
@@ -221,6 +200,10 @@ void main() {
     expectNone(find.text('Old plan'));
     await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Archive'));
+    final search = find.byKey(const Key('archive search'));
+    await tester.enterText(search, 'plan OLD');
+    await tester.pumpAndSettle();
+    expectOne(find.text('Old plan'));
     await tap(tester, find.text('Unarchive'));
     expect(bench.host.calls, ['archive old false']);
   });

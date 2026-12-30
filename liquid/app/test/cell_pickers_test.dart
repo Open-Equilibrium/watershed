@@ -21,12 +21,8 @@ void main() {
     for (var number = from; number <= to; number++) namedRow(number),
   ];
 
-  Future<void> showExpenses(
-    WidgetTester tester, {
-    int lastRow = 2,
-    List<BridgeField> fields = expenseFields,
-  }) => kit.show(tester, [
-    TablePart([...expenses, ...namedRows(3, lastRow)], fields: fields),
+  Future<void> showExpenses(WidgetTester tester) => kit.show(tester, [
+    TablePart([...expenses, ...namedRows(3, 2)], fields: expenseFields),
   ]);
 
   testWidgets('keys typed before the options still filter', (tester) async {

@@ -19,13 +19,12 @@ BridgeBrowserViewItem message(Map<String, Object?> json) =>
       code: 0,
     );
 
-BridgeBrowserViewItem closed(int code, [String reason = '']) =>
-    BridgeBrowserViewItem(
-      kind: .closed,
-      frame: Uint8List(0),
-      message: reason,
-      code: code,
-    );
+BridgeBrowserViewItem closed(int code) => BridgeBrowserViewItem(
+  kind: .closed,
+  frame: Uint8List(0),
+  message: '',
+  code: code,
+);
 
 BridgeBrowserViewItem frame(int byte) => BridgeBrowserViewItem(
   kind: .frame,
@@ -34,12 +33,12 @@ BridgeBrowserViewItem frame(int byte) => BridgeBrowserViewItem(
   code: 0,
 );
 
-Map<String, Object?> control(String controller, {Object? dialog}) => {
+Map<String, Object?> control(String controller) => {
   'type': 'control',
   'canOperate': true,
   'controller': controller,
   'generation': 1,
-  'dialog': dialog,
+  'dialog': null,
 };
 
 const box = Size(400, 300);

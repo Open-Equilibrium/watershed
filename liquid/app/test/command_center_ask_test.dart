@@ -165,22 +165,8 @@ void main() {
     expect(inBar('“ai” · about Habits'), findsNWidgets(2));
   });
 
-  testWidgets('an agent thread that fails to open keeps the Ask in its draft '
-      'and opens with it again', (tester) async {
-    final (kit, session, host) = await show(tester);
-    host.openError = 'the host is busy';
-    await ask(tester, kit, '>ask mu');
-    await key(tester, .enter);
-
-    host.openError = null;
-    await session.openThread('thread-muse', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expect(composerText(tester), '[Habits](liquid://page/$habits) ');
-  });
-
   testWidgets(
-    'a Command Center question whose agent thread does not open closes '
-    'the bar and reports the error',
+    'a question whose agent thread does not open closes the bar, reports the error and stays in the draft',
     (tester) async {
       final (kit, session, host) = await show(tester);
       host.openError = 'the host is busy';
@@ -190,6 +176,11 @@ void main() {
       expectNone(bar());
       expect(session.open.value.thread, 'thread-muse');
       expect(session.notice.value?.text, contains('the host is busy'));
+
+      host.openError = null;
+      await session.openThread('thread-muse', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(composerText(tester), '[Habits](liquid://page/$habits) ');
     },
   );
 
@@ -228,37 +219,22 @@ void main() {
     },
   );
 
-  testWidgets('New App… in the App picker starts a Tide thread with the '
-      'Page linked and the draft unsent', (tester) async {
-    final (kit, session, _) = await show(tester);
-    await ask(tester, kit, '/app');
-    await key(tester, .enter);
-    await tap(tester, find.byKey(const Key('new app')));
-    await tap(tester, find.byKey(const Key('project no project')));
-
-    expect(session.thread.builtIn, isTrue);
-    expect(
-      composerText(tester),
-      '[Habits](liquid://page/$habits) Build an App here: ',
-    );
-  });
-
-  testWidgets(
-    'New App… for a Page whose title is only brackets labels the link '
-    'with the untitled name',
-    (tester) async {
-      final (kit, _, _) = await show(tester, title: '[]');
+  for (final (title, label) in [('Habits', 'Habits'), ('[]', untitled)]) {
+    testWidgets('New App… in the App picker starts a Tide thread with the '
+        'Page “$title” linked and the draft unsent', (tester) async {
+      final (kit, session, _) = await show(tester, title: title);
       await ask(tester, kit, '/app');
       await key(tester, .enter);
       await tap(tester, find.byKey(const Key('new app')));
       await tap(tester, find.byKey(const Key('project no project')));
 
+      expect(session.thread.builtIn, isTrue);
       expect(
         composerText(tester),
-        '[$untitled](liquid://page/$habits) Build an App here: ',
+        '[$label](liquid://page/$habits) Build an App here: ',
       );
-    },
-  );
+    });
+  }
 
   testWidgets('⏎ on a search that matches Apps adds the first matching App, '
       'not New App…', (tester) async {

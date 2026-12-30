@@ -21,7 +21,6 @@ import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
-import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -38,8 +37,6 @@ Future<void> _pump(
   ValueChanged<String>? onSaved,
   ValueChanged<String>? onError,
   bool local = true,
-  HostBackend? localHost,
-  ValueChanged<String>? onAddToChat,
   ValueNotifier<List<BridgeReviewComment>>? comments,
   FocusNode? contentFocus,
   Widget? beside,
@@ -59,8 +56,6 @@ Future<void> _pump(
                 onSaved: onSaved ?? (_) {},
                 onError: onError ?? (_) {},
                 local: local,
-                localHost: localHost,
-                onAddToChat: onAddToChat,
                 comments: comments,
                 contentFocus: contentFocus,
                 project: 'acme',
@@ -950,15 +945,11 @@ void main() {
     late ValueNotifier<List<BridgeReviewComment>> comments;
     late TextEditingController text;
 
-    BridgeReviewComment comment(
-      int start,
-      int end,
-      String about, [
-      String? on,
-    ]) => fileReviewComment(on ?? 'a.dart', Lines(lines), (
-      start: start,
-      end: end,
-    ), about);
+    BridgeReviewComment comment(int start, int end, String about) =>
+        fileReviewComment('a.dart', Lines(lines), (
+          start: start,
+          end: end,
+        ), about);
 
     Future<void> show(
       WidgetTester tester,
@@ -1205,11 +1196,9 @@ Future<FilesController> _open(
   FakeSession session,
   String path, {
   int? line,
-  ValueChanged<String>? onSaved,
-  ValueChanged<String>? onError,
 }) async {
   final files = FilesController();
-  await _pump(tester, session, files, onSaved: onSaved, onError: onError);
+  await _pump(tester, session, files);
   files.open(path, line: line);
   await tester.pumpAndSettle();
   return files;

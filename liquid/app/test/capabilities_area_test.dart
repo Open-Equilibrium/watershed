@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
-import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/workspace/history_dialog.dart';
 
 import 'capabilities_kit.dart';
@@ -25,31 +24,6 @@ Future<void> _focusRow(WidgetTester tester, String name) async {
 
 void main() {
   final kit = CapsKit();
-
-  testWidgets('the hammer sits above the gear, opens the Area and marks '
-      'itself', (tester) async {
-    await kit.show(tester, open: false);
-    final hammer = find.byTooltip('Capabilities');
-    final gear = find.byTooltip('Settings');
-    expect(tester.getCenter(hammer).dy, lessThan(tester.getCenter(gear).dy));
-    expect(
-      tester.getCenter(hammer).dy,
-      greaterThan(tester.getCenter(find.bySemanticsLabel('Messages')).dy),
-    );
-    expect(find.byType(CapabilitiesSidebar), findsNothing);
-
-    await tester.tap(hammer);
-    await tester.pumpAndSettle();
-    expect(find.byType(CapabilitiesSidebar), findsOneWidget);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Capabilities').first),
-      isSemantics(isButton: true, isSelected: true),
-    );
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Library')),
-      isSemantics(isSelected: false),
-    );
-  });
 
   testWidgets('Tab goes Library, Messages, Capabilities, Settings in the '
       'rail', (tester) async {
@@ -210,6 +184,10 @@ void main() {
   testWidgets('New instruction adds Untitled in name order with its title '
       'selected', (tester) async {
     await kit.show(tester);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Capabilities').first),
+      isSemantics(isButton: true, isSelected: true),
+    );
     await tester.tap(find.byTooltip('New instruction'));
     await tester.pumpAndSettle();
     expect(kit.core.changes, ['capabilities_new_instruction']);

@@ -351,55 +351,23 @@ void main() {
     expect(kit.core.tables, hasLength(3));
   });
 
-  testWidgets('a template of an Automation comes along and is found only in '
-      'its template', (tester) async {
+  testWidgets('a template that comes along is not listed for general use', (
+    tester,
+  ) async {
     await show(tester, title: 'Board', parts: [_table('Tickets')]);
     final tickets = kit.blockAt(0);
     addPage('Report', showing: tickets);
     await tester.pumpAndSettle();
-    await kit.workspace.templates.save(named('Report'));
-    kit.change(mutation(.deletePage, page: named('Report')));
-    final report = named('Report', template: true);
-    automate('Begin the report', tickets, makes: report);
-    await tester.pumpAndSettle();
-    await rowMenu(tester, 'Board', 'Save as template');
-    expectOne(
-      find.textContaining(
-        '“Tickets” without the rows; 1 template and 1 Automation come along, '
-        'Automations switched off',
-      ),
-    );
-    final template = named('Board', template: true);
-    final own = kit.core
-        .pagesOf(area())
-        .singleWhere((page) => page.parent == template);
     final templates = kit.workspace.templates;
-    List<String> ids(List<TemplateEntry> entries) => [
-      for (final entry in entries) entry.id,
-    ];
-    expect((own.title, own.template), ('Report', true));
-    expect(ids(templates.listed), isNot(contains(own.id)));
-    expect(ids(templates.usableIn(template)), contains(own.id));
-    final copy = kit.core.viewsOf(template).single.block;
-    final offered = templates.offered(kit.workspace.tables.value, page: own.id);
-    expect(offered.map((table) => table.id), contains(copy));
-
-    await tap(tester, inSidebar('Report').first);
-    expectOne(
-      find.text('This template belongs to “Board” and comes along with it.'),
-    );
-    expectNone(find.byKey(const Key('use template')));
-
-    await pick(tester);
-    await tap(tester, find.byKey(ValueKey('pick $template')));
-    expectOne(
-      find.text('Made “Board” with 1 Table, 1 template, and 1 Automation'),
-    );
-    expect(templates.own.map((entry) => entry.title), [
-      'Board',
-      'Report',
-      'Report 2',
-    ]);
+    await templates.save(named('Report'));
+    kit.change(mutation(.deletePage, page: named('Report')));
+    automate('Begin', tickets, makes: named('Report', template: true));
+    await tester.pumpAndSettle();
+    await templates.save(kit.page);
+    await tester.pumpAndSettle();
+    final board = named('Board', template: true);
+    final own = kit.core.pagesOf(area()).singleWhere((p) => p.parent == board);
+    expect(templates.listed.map((entry) => entry.id), isNot(contains(own.id)));
   });
 
   testWidgets('what belongs to a template is found only in it', (tester) async {

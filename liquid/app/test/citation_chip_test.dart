@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
@@ -32,12 +31,8 @@ final _ask = userMessage(1, 'Why slow?');
 void main() {
   setUp(readPlainMarkdown);
 
-  Future<ChatBench> cite(
-    WidgetTester tester, {
-    bool comment = false,
-    ChatSettingsController? settings,
-  }) async {
-    final chat = await showChat(tester, transcript: [_ask], chat: settings);
+  Future<ChatBench> cite(WidgetTester tester, {bool comment = false}) async {
+    final chat = await showChat(tester, transcript: [_ask]);
     await chat.type('Why slow?  ');
     chat.state.addCitation(_quote);
     await tester.pumpAndSettle();

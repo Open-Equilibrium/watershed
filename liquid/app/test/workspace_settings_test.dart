@@ -4,9 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
-Finder inSettings(Finder finder) =>
-    inside(find.byKey(const Key('settings')), finder);
-
 void main() {
   final kit = CoreKit();
 

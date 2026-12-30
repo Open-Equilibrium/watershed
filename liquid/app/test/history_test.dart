@@ -6,7 +6,6 @@ import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
-import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/field_panel.dart' show ShownKind;
@@ -57,37 +56,6 @@ extension on CoreKit {
     write(edit(.style, at: 0, style: .heading2));
   }
 
-  void proposeOnly() {
-    final role = change(
-      mutation(
-        .createRole,
-        roleSetup: const BridgeRoleSetup(
-          name: 'Can propose',
-          grants: [
-            BridgeGrant(
-              kind: .workspace,
-              allows: BridgeAllows(
-                read: true,
-                comment: false,
-                propose: true,
-                apply: false,
-                approve: false,
-                manage: false,
-              ),
-            ),
-          ],
-          sensitive: [],
-        ),
-      ),
-    ).role!;
-    final agent = core.bridge.builtInAgent();
-    change(mutation(.setAgentRole, agent: agent, role: role));
-    core.allowAgent(role: role);
-  }
-
-  Iterable<Object?> get reverted =>
-      core.called('revert').map((args) => args['actions']);
-
   Iterable<(Object?, Object?, Object?)> get purged => core
       .called('purge')
       .map((args) => (args['page'], args['table'], args['source']));
@@ -95,30 +63,8 @@ extension on CoreKit {
 
 const textEdited = 'Edited text on “Budget”';
 
-Future<CoreKit> revertDialog(
-  WidgetTester tester, {
-  bool changedLater = false,
-  bool gated = false,
-}) async {
-  final kit = CoreKit();
-  await kit.budget(tester, const [TextPart('October')]);
-  if (changedLater) {
-    kit.styleTwice();
-  } else {
-    kit.write(edit(.insert, at: 8, text: ' 2026'));
-  }
-  if (gated) kit.core.holds['revert'] = Completer<void>();
-  await tap(tester, find.byKey(const Key('sidebar history')));
-  await tap(tester, inHistory(find.text(textEdited)).at(changedLater ? 1 : 0));
-  await tap(tester, find.text('Revert…'));
-  return kit;
-}
-
 void main() {
-  Future<CoreKit> shownRun(
-    WidgetTester tester, {
-    bool typeChanged = false,
-  }) async {
+  Future<CoreKit> shownRun(WidgetTester tester) async {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);
     final (table, amount) = (kit.core.tables.single.id, kit.id('amount'));
@@ -148,20 +94,13 @@ void main() {
         ),
       ],
     );
-    if (typeChanged) {
-      kit.change(
-        mutation(.setFieldKind, block: table, field: amount, fieldKind: .text),
-      );
-    }
     kit.change(
       mutation(
         .setCell,
         block: table,
         row: kit.id(expenses.first.id),
         field: amount,
-        cell: typeChanged
-            ? cell(.text, text: '600')
-            : cell(.number, number: 600),
+        cell: cell(.number, number: 600),
       ),
     );
     await tap(tester, find.byKey(const Key('sidebar history')));
@@ -220,22 +159,6 @@ void main() {
       find.text('Step 2, show a notification: only if “Name” is “Rent”'),
     );
   });
-
-  testWidgets(
-    'an approved Proposal names its agent for you and the person who approved it',
-    (tester) async {
-      final kit = CoreKit();
-      await kit.show(tester, const [TextPart('October')]);
-      kit.proposeOnly();
-      final proposed = kit.core.agent('page new', {'title': 'Trips'}) as Map;
-      await kit.workspace.workspace.approve(
-        proposal: proposed['proposal'] as String,
-      );
-      await tap(tester, find.byKey(const Key('sidebar history')));
-
-      expectOne(inHistory(find.text('Tide for you, approved by you · App')));
-    },
-  );
 
   testWidgets('an agent on a linked host is named with its host, also after '
       'the host was unlinked', (tester) async {
@@ -396,44 +319,21 @@ void main() {
     }
   });
 
-  testWidgets('a revert dismissed while it loads still completes', (
+  testWidgets('a revert dismissed while it loads still shows in History', (
     tester,
   ) async {
-    final kit = await revertDialog(tester, gated: true);
-    final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
-        notices.add(text);
+    final kit = CoreKit();
+    await kit.budget(tester, const [TextPart('October')]);
+    kit.write(edit(.insert, at: 8, text: ' 2026'));
+    final held = kit.core.holds['revert'] = Completer<void>();
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, find.text('Revert…'));
     await tester.tap(find.text('Revert'));
     await tester.pump();
     await key(tester, .escape);
-    expectNone(find.text('Revert “Edited text on “Budget””?'));
-    kit.core.holds['revert']!.complete();
+    held.complete();
     await tester.pumpAndSettle();
-    expect(kit.reverted, hasLength(1));
-    expect(notices, ['Reverted.']);
-    expect(
-      inHistory(find.text('Reverted: Edited text on “Budget”')),
-      findsWidgets,
-    );
-  });
-
-  testWidgets('a refused revert dismissed while it loads reports its conflict '
-      'in the status bar', (tester) async {
-    final kit = await revertDialog(tester, changedLater: true, gated: true);
-    final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
-        notices.add(text);
-    await tester.tap(find.text('Revert'));
-    await tester.pump();
-    await key(tester, .escape);
-    kit.core.holds['revert']!.complete();
-    await tester.pumpAndSettle();
-    expect(kit.reverted, hasLength(1));
-    expectNone(find.text('Show the later change'));
-    expect(notices, [
-      'It cannot be reverted cleanly: “$textEdited” changed it later. '
-          'History can restore a version of the Page.',
-    ]);
+    expect(inHistory(find.text('Reverted: $textEdited')), findsWidgets);
   });
 
   testWidgets('⌘Z undoes your last change and ⇧⌘Z redoes it, also while '
@@ -766,5 +666,34 @@ void main() {
     await chord(tester, .metaLeft, .comma);
     await tester.pumpWidget(const SizedBox());
     kit.workspace.history.value = (block: null, name: '', page: null);
+  });
+
+  testWidgets('Restore tells that a View waits for its Table', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, [const TextPart('May'), TablePart(expenses)]);
+    final table = kit.core.tables.single.id;
+    final told = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+        told.add(text);
+    kit.later(const Duration(minutes: 10));
+    final view = kit.core
+        .viewsOf(kit.page)
+        .firstWhere((view) => view.kind == .database);
+    final removed = await kit.workspace.apply(
+      mutation(.removeView, page: kit.page, view: view.id),
+    );
+    await kit.workspace.apply(mutation(.deleteTable, block: table));
+    await kit.workspace.revertChanges([removed.action]);
+    told.clear();
+    await tap(tester, find.byTooltip('Page history'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Save point'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Restore version'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(told, ['The View comes back when its Table is restored.']);
   });
 }

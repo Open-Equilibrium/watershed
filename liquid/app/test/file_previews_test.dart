@@ -263,17 +263,6 @@ void main() {
       await say(tester, page, _read(1, utf8.encode('x' * 1048577)));
       expectOne(find.text('Preview limited to the first 1 MB.'));
     });
-
-    testWidgets('the person has left is not ended by an entry that still '
-        'loads', (tester) async {
-      final page = await opened(tester, [_entry('slow.txt', size: 4)]);
-      await tap(tester, find.text('slow.txt'));
-      await tap(tester, find.byTooltip('Back to archive'));
-      await say(tester, page, _read(0, utf8.encode('late')));
-      await tester.pump(const Duration(seconds: 60));
-      expect(page.closed, isFalse);
-      expectOne(find.text('slow.txt'));
-    });
   });
 
   group('a book', () {

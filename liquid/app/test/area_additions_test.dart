@@ -45,63 +45,6 @@ void main() {
   Future<void> add(WidgetTester tester) =>
       tap(tester, inside(heading, find.byTooltip('New Page')));
 
-  testWidgets('Tab goes from the title into the choices, arrows move, ⏎ '
-      'chooses and esc goes back', (tester) async {
-    await show(tester);
-    await add(tester);
-    await key(tester, .tab);
-    expect(onChoice('From template…'), isTrue);
-    await key(tester, .arrowLeft);
-    expect(onChoice('Import…'), isTrue);
-    await key(tester, .escape);
-    expect(inTitle(tester), isTrue);
-    await key(tester, .tab);
-    expect(onChoice('Import…'), isTrue);
-    await key(tester, .tab);
-    expect(FocusManager.instance.primaryFocus!.debugLabel, 'Section');
-    await chord(tester, .shift, .tab);
-    expect(onChoice('Import…'), isTrue);
-    await key(tester, .tab);
-    await key(tester, .tab);
-    expect(
-      FocusManager.instance.primaryFocus!.debugLabel,
-      isNot(anyOf('Section', startsWith('Start with'))),
-    );
-    await tap(tester, title);
-    await key(tester, .tab);
-    await chord(tester, .shift, .tab);
-    expect(inTitle(tester), isTrue);
-
-    await key(tester, .tab);
-    await key(tester, .arrowRight);
-    await key(tester, .arrowRight);
-    expect(onChoice('Table'), isTrue);
-    await key(tester, .enter);
-    expect(kit.core.applied.single.kind, BridgeMutationKind.createPage);
-    expect(kit.core.viewsOf(kit.workspace.open.value!.page), hasLength(1));
-    expect(inTitle(tester), isTrue);
-    expectNone(choices);
-  });
-
-  testWidgets('a choice that is canceled leaves the empty Page with the cursor '
-      'in its title', (tester) async {
-    await show(tester);
-    await add(tester);
-    await tap(tester, find.text('Import…'));
-    expect(inTitle(tester), isTrue);
-    await tap(tester, find.text('Add Source'));
-    await tap(tester, find.byKey(const Key('add file source')));
-    expect(inTitle(tester), isTrue);
-    await key(tester, .tab);
-    await key(tester, .enter);
-    expectOne(find.byType(TemplatePicker));
-    await key(tester, .escape);
-    expectNone(find.byType(TemplatePicker));
-    expect(inTitle(tester), isTrue);
-    expectOne(choices);
-    expect(kit.core.applied, isEmpty);
-  });
-
   testWidgets('a Source takes over the tab of a stored Page that is empty, and '
       'the Page stays in the Area', (tester) async {
     await show(tester);
@@ -154,16 +97,65 @@ void main() {
     expect(pages().last.title, 'Lisbon');
   });
 
-  testWidgets('a screen reader hears the Area of a new Page and the choices as '
-      'one group', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester);
-    await add(tester);
-    final name = kit.core.areas.single.name;
-    expectOne(find.bySemanticsLabel(RegExp('^New Page in $name. Title')));
-    expectOne(find.bySemanticsLabel('Start with'));
-    semantics.dispose();
-  });
+  testWidgets(
+    'the choices of a new Page are one group, a canceled one leaves the Page empty, and Tab, arrows and ⏎ choose',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await show(tester);
+      await add(tester);
+      final name = kit.core.areas.single.name;
+      expectOne(find.bySemanticsLabel(RegExp('^New Page in $name. Title')));
+      expectOne(find.bySemanticsLabel('Start with'));
+      semantics.dispose();
+
+      await tap(tester, find.text('Import…'));
+      expect(inTitle(tester), isTrue);
+      await tap(tester, find.text('Add Source'));
+      await tap(tester, find.byKey(const Key('add file source')));
+      expect(inTitle(tester), isTrue);
+      await key(tester, .tab);
+      await key(tester, .enter);
+      expectOne(find.byType(TemplatePicker));
+      await key(tester, .escape);
+      expectNone(find.byType(TemplatePicker));
+      expect(inTitle(tester), isTrue);
+      expectOne(choices);
+      expect(kit.core.applied, isEmpty);
+
+      await key(tester, .tab);
+      expect(onChoice('From template…'), isTrue);
+      await key(tester, .arrowLeft);
+      expect(onChoice('Import…'), isTrue);
+      await key(tester, .escape);
+      expect(inTitle(tester), isTrue);
+      await key(tester, .tab);
+      expect(onChoice('Import…'), isTrue);
+      await key(tester, .tab);
+      expect(FocusManager.instance.primaryFocus!.debugLabel, 'Section');
+      await chord(tester, .shift, .tab);
+      expect(onChoice('Import…'), isTrue);
+      await key(tester, .tab);
+      await key(tester, .tab);
+      expect(
+        FocusManager.instance.primaryFocus!.debugLabel,
+        isNot(anyOf('Section', startsWith('Start with'))),
+      );
+      await tap(tester, title);
+      await key(tester, .tab);
+      await chord(tester, .shift, .tab);
+      expect(inTitle(tester), isTrue);
+
+      await key(tester, .tab);
+      await key(tester, .arrowRight);
+      await key(tester, .arrowRight);
+      expect(onChoice('Table'), isTrue);
+      await key(tester, .enter);
+      expect(kit.core.applied.single.kind, BridgeMutationKind.createPage);
+      expect(kit.core.viewsOf(kit.workspace.open.value!.page), hasLength(1));
+      expect(inTitle(tester), isTrue);
+      expectNone(choices);
+    },
+  );
 
   testWidgets('the name of an Area selects its heading and the rest folds at '
       'once, which its hover shows', (tester) async {

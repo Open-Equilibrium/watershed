@@ -24,9 +24,6 @@ BridgeField fieldOf(
   formula: formula,
 );
 
-const line =
-    '{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccc}';
-
 void main() {
   final kit = CoreKit();
   final menu = find.byKey(const Key('field menu'));

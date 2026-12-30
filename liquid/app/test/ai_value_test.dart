@@ -71,12 +71,8 @@ Future<CoreKit> _show(
   return kit;
 }
 
-Future<String> _fill(
-  WidgetTester tester,
-  CoreKit kit, [
-  List<BridgeStep> more = const [],
-]) async {
-  final automation = kit.automate(sorting(kit, more: more));
+Future<String> _fill(WidgetTester tester, CoreKit kit) async {
+  final automation = kit.automate(sorting(kit));
   kit.fillEmpty(automation);
   await tester.pumpAndSettle();
   return automation;

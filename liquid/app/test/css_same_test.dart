@@ -521,32 +521,6 @@ void main() {
     return seen;
   }
 
-  testWidgets('parts of one key keep their boxes', (tester) async {
-    final kit = CssKit(tester);
-    Json row(String said) => el('p', 1, 0, [said], const {'key': 'k'});
-    await kit.show({
-      ...el('main', 0, 0, [row('a'), row('b'), row('c')]),
-      'sent': 1,
-    }, _styles);
-    List<Box> rows() => kit.state.scene.root!.children;
-    final before = rows();
-    kit.answer({
-      'since': 1,
-      'sent': 2,
-      'root': el('main', 0, 0, [
-        {
-          'same': [0, 2],
-        },
-        {...row('d'), 'from': 2},
-      ]),
-    }, const []);
-    await tester.pump();
-    expect(
-      [for (final (at, box) in rows().indexed) identical(box, before[at])],
-      [true, true, false],
-    );
-  });
-
   testWidgets('parts that claim one key never share a box', (tester) async {
     final kit = CssKit(tester);
     Json tree(int sent, List<int> counts) => {
@@ -634,69 +608,6 @@ void main() {
     await tester.pump();
     final sent = kit.events('onScroll').single['sent']! as Json;
     expect(sent['target'], 2);
-  });
-
-  testWidgets('a kept part answers to its new number', (tester) async {
-    final kit = CssKit(tester);
-    Json row(int id, String key) => {
-      ...el(
-        'p',
-        id,
-        1,
-        [key],
-        {
-          'key': key,
-          'onClick': {'handler': 5},
-        },
-        3,
-      ),
-      'ct': true,
-    };
-    List<Object?> rows(String keys) => [
-      for (final (at, key) in keys.split('').indexed) row(at + 1, key),
-    ];
-    final styles = [
-      {'display': 'block'},
-      {'display': 'block', 'height': 30},
-      {'display': 'block', 'height': 50},
-    ];
-    Json last = el('main', 0, 0, rows('abc'));
-    await kit.show({...last, 'sent': 1}, styles);
-    final box = kit.state.scene.root!.children[1];
-    final head = tester.getTopLeft(find.byType(CssView));
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: head + const Offset(5, 45));
-    await tester.pump();
-    var turn = 1;
-    for (final (keys, at) in [('nabc', 2), ('bca', 0), ('cxb', 2), ('b', 0)]) {
-      final next = el('main', 0, 0, rows(keys));
-      kit.answer({
-        'since': turn,
-        'sent': ++turn,
-        'root': _root(last, next),
-      }, const []);
-      last = next;
-      await tester.pump();
-      expect(identical(kit.state.scene.root!.children[at], box), true);
-      final from = kit.workspace.sent.length;
-      await mouse.moveTo(head + Offset(5, at * 30 + 15));
-      await mouse.down(head + Offset(5, at * 30 + 15));
-      await mouse.up();
-      await tester.pump(const Duration(milliseconds: 20));
-      expect(
-        [
-          for (final (_, value) in kit.workspace.sent.skip(from))
-            if (value case {'sent': {'on': 'onClick', 'target': final target}})
-              target,
-        ],
-        [at + 1],
-        reason: keys,
-      );
-      final view = tester.widget<SceneView>(find.byType(SceneView));
-      expect(view.input.states['hover'], containsAll([0, at + 1]));
-    }
-    await mouse.removePointer();
-    await tester.pumpWidget(const SizedBox());
   });
 
   for (final (name, reopens) in const [

@@ -427,7 +427,9 @@ void main() {
     expect(chat.composerFocused, isTrue, reason: 'hidden');
 
     await maximize('Files');
+    chat.draft.text = 'Check';
     await menuOf(tester, find.text('a.dart'), 'Add to chat');
+    expect(chat.draft.text, startsWith('Check @'));
     expect(chat.composerFocused, isTrue, reason: 'added to the chat');
     expect(chat.draft.text, contains('a.dart'));
     expectOne(find.byTooltip('Maximize panel'));

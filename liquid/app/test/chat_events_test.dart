@@ -12,22 +12,13 @@ BridgeChatEvent _event(
   ChatEventKind kind, {
   ChatEventState state = .completed,
   String? title,
-  String? note,
   String? thread,
-  int? before,
-  int? after,
-  List<String> from = const [],
-  String? to,
 }) => BridgeChatEvent(
   kind: kind,
   state: state,
   title: title,
-  note: note,
   thread: thread,
-  tokensBefore: before,
-  tokensAfter: after,
-  from: from,
-  to: to,
+  from: const [],
 );
 
 BridgeTranscriptItem _row(int id, BridgeChatEvent event) =>

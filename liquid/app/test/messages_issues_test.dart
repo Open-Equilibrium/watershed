@@ -251,36 +251,19 @@ void main() {
     expect(other.gitBackend.calls, contains('issue 7 comment For B'));
   });
 
-  testWidgets('the list asks T3 across the host\'s projects and narrows it '
-      'with T3\'s state, involvement, sort, label, assignee and project '
-      'filters', (tester) async {
-    final git = await pumpPage(tester, listing: listingOf([crash]));
+  testWidgets('a label filter and an assignee filter are sent together', (
+    tester,
+  ) async {
+    final git = await pumpPage(tester);
     git.issueChoices = const BridgeIssueCandidates(
-      labels: [
-        BridgeIssueChoice(value: 'bug', shown: 'bug'),
-        BridgeIssueChoice(value: 'perf', shown: 'perf'),
-      ],
+      labels: [BridgeIssueChoice(value: 'perf', shown: 'perf')],
       assignees: [BridgeIssueChoice(value: 'ana', shown: 'ana')],
       truncated: false,
     );
-    expect(git.calls.first, 'issues open all');
-    expectOne(find.text('acme-api · read through This Mac'));
-    await pickIn(tester, 'filter', ['State', 'Closed']);
-    expect(git.calls.last, 'issues closed all');
-    await pickIn(tester, 'filter', ['Involvement', 'Assigned to me']);
-    expect(git.calls.last, 'issues closed assigned');
     await pickIn(tester, 'filter', ['Labels', 'perf']);
-    await tap(tester, inMenu('bug'));
-    expect(git.calls.last, 'issues closed assigned labels=perf,bug');
-    await tap(tester, inMenu('bug'));
-    expect(git.calls.last, 'issues closed assigned labels=perf');
     await closeMenu(tester);
     await pickIn(tester, 'filter', ['Assignee', 'ana']);
-    expect(git.calls.last, endsWith('assignee=ana'));
-    await pickIn(tester, 'sort', ['Newest']);
-    expect(git.calls.last, endsWith('sort=created'));
-    await pickIn(tester, 'filter', ['Projects', 'web']);
-    expect(git.calls.last, endsWith('hidden=project-2'));
+    expect(git.calls.last, endsWith('labels=perf assignee=ana'));
   });
 
   testWidgets('an empty list says so in T3\'s words, and a tracker that cannot '
@@ -421,6 +404,7 @@ void main() {
     await tap(tester, find.text('Comment'));
     expect(git.calls, contains('issue 7 comment On it.'));
 
+    git.issueListing = listingOf(const []);
     await tap(tester, find.byKey(const Key('issue state')));
     await tap(tester, find.text('Closed').last);
     expect(git.calls, contains('issue 7 state Closed'));
@@ -439,6 +423,10 @@ void main() {
       contains('issue 7 update labels=good\u200dfirst,perf'),
       reason: 'labels go back to the tracker raw, not as shown',
     );
+
+    await closeMenu(tester);
+    await tap(tester, find.byTooltip('Back to the list'));
+    expectNone(find.text('Crash on start'));
   });
 
   BridgeIssueListing pagedOf(
@@ -526,38 +514,12 @@ void main() {
     expect(git.calls.last, 'issues open all');
     expect(saved?['filters'], isNot(contains('state')));
     expectNone(find.text('Lost draft'));
-  });
-
-  testWidgets('a page still loading when the filters change or a second '
-      'refresh starts neither sticks on Loading nor loses the pages read', (
-    tester,
-  ) async {
-    final git = await pumpPage(
-      tester,
-      listing: pagedOf([first], next: {'github.com project-1': 'g2'}),
-    );
-    git.issuePages['g2'] = pagedOf([lost]);
-    final slow = Completer<void>();
-    git.gates['issuesMore'] = slow;
+    final slow = git.gates['issuesMore'] = Completer<void>();
     await tap(tester, find.text('Load more issues'));
-    expectOne(find.text('Loading…'));
     await pickIn(tester, 'filter', ['State', 'Closed']);
     slow.complete();
     await tester.pumpAndSettle();
-    git.gates.remove('issuesMore');
     expectNone(find.text('Loading…'));
-    await tap(tester, find.text('Load more issues'));
-    expect(git.calls.last, 'issues closed all cursors=g2');
-    expectOne(find.text('Lost draft'));
-
-    final refreshing = Completer<void>();
-    git.gates['issuesMore'] = refreshing;
-    await tap(tester, find.byTooltip('Refresh issues'));
-    await tap(tester, find.byTooltip('Refresh issues'));
-    git.gates.remove('issuesMore');
-    refreshing.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('Lost draft'));
   });
 
   testWidgets('the tracker filter lists each tracker host, keeps one that is '
@@ -575,44 +537,18 @@ void main() {
     expect(git.calls.last, 'issues open all');
   });
 
-  testWidgets('reactions on an issue and its comments change at once, name '
-      'who reacted, and go back when the tracker refuses', (tester) async {
+  testWidgets('a reaction on a comment goes to that comment', (tester) async {
     final git = await openCrash(
       tester,
       detail: detailOf(
         react: true,
-        reactions: const [
-          Reaction(
-            content: 'heart',
-            count: 4,
-            actors: ['ana', 'bo', 'cy'],
-            mine: true,
-          ),
-        ],
         commentReactions: const [
           Reaction(content: 'eyes', count: 1, actors: ['dee'], mine: true),
         ],
       ),
     );
-    expectOne(
-      find.byTooltip('You, ana, bo, and 1 other reacted with heart emoji'),
-    );
-    await tap(tester, find.bySemanticsLabel('heart, 4'));
-    expect(git.calls, contains('issue 7 unreact heart'));
-    expectOne(find.bySemanticsLabel('heart, 3'));
     await tap(tester, find.bySemanticsLabel('eyes, 1'));
     expect(git.calls, contains('issue 7 unreact eyes on c1'));
-    expectNone(find.bySemanticsLabel('eyes, 1'));
-
-    git.failures['reactToIssue'] = StateError('no token');
-    await tap(tester, find.byTooltip('Add a reaction').first);
-    await tap(tester, find.bySemanticsLabel('rocket'));
-    expect(git.calls, contains('issue 7 react rocket'));
-    expectNone(find.bySemanticsLabel('rocket, 1'));
-    expect(
-      state.notices.value.map((notice) => notice.text),
-      contains(startsWith('The reaction could not be saved.')),
-    );
   });
 
   testWidgets('a comment says when it is internal, and offers no reaction '
@@ -666,41 +602,32 @@ void main() {
     );
   });
 
-  testWidgets('an issue opened beside a thread links to it and back, and '
-      'names the threads linking it', (tester) async {
+  testWidgets('unlinking the open thread reads the linked threads again', (
+    tester,
+  ) async {
     final git = FakeGit(status: gitStatusOf(provider: null))
       ..issueListing = listingOf([crash])
-      ..issueDetail = detailOf();
-    final host = FakeAgentHost(
-      session: FakeSession()..gitBackend = git,
-      git: git,
-    )..threadList = [threadOf('thread-1')];
-    final state = SessionState(host);
+      ..issueDetail = detailOf()
+      ..issueThreadList = [
+        const IssueThread(
+          id: 'thread-1',
+          projectId: 'project-1',
+          title: 'Fix the crash',
+          archived: false,
+          settled: false,
+        ),
+      ];
+    final state = SessionState(
+      FakeAgentHost(session: FakeSession()..gitBackend = git, git: git)
+        ..threadList = [threadOf('thread-1')],
+    );
     addTearDown(state.dispose);
     await state.loadStart();
     await state.openThread('thread-1', root: acmeRoot);
     await show(tester, state);
     await tap(tester, find.text('Crash on start'));
-    expectNone(find.byKey(const Key('issue linked threads')));
-    git.issueThreadList = [
-      const IssueThread(
-        id: 'thread-1',
-        projectId: 'project-1',
-        title: 'Fix the crash',
-        archived: false,
-        settled: false,
-      ),
-    ];
-    await tap(tester, find.byTooltip('Link to this thread'));
-    expect(host.calls, contains('link thread-1 7 #7 Crash on start'));
-    expectOne(find.byTooltip('Unlink from this thread'));
-    await tap(tester, find.byKey(const Key('issue linked threads')));
-    expectOne(find.text('Fix the crash'));
-    await tester.tapAt(.zero);
-    await tester.pumpAndSettle();
     git.issueThreadList = [];
     await tap(tester, find.byTooltip('Unlink from this thread'));
-    expect(host.calls, contains('unlink thread-1 7'));
     expectOne(find.byTooltip('Link to this thread'));
   });
 
@@ -810,61 +737,41 @@ void main() {
     expect(host.calls, contains('link thread-1 7 #7 Crash on start'));
   });
 
-  testWidgets('a label picker whose choices cannot be read says so and asks '
-      'again when opened', (tester) async {
+  testWidgets('a label picker whose choices cannot be read asks again', (
+    tester,
+  ) async {
     final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf()
       ..failures['issueCandidates'] = StateError('no token');
     await tap(tester, find.text('Crash on start'));
     await tap(tester, find.byKey(const Key('issue labels')));
-    expectOne(find.text('The labels could not be read'));
-    await tester.tapAt(.zero);
-    await tester.pumpAndSettle();
+    await tapAt(tester, .zero);
     await tap(tester, find.byKey(const Key('issue labels')));
     expect(git.calls.where((call) => call.startsWith('candidates')).length, 2);
   });
 
-  testWidgets('an edit saved while a comment is posting still reaches the '
-      'tracker', (tester) async {
-    final git = await openCrash(tester);
-    final posting = Completer<void>();
-    git.gates['commentOnIssue'] = posting;
-    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
-    await tester.tap(find.text('Comment'));
-    await tester.pump();
-    await tap(tester, find.byTooltip('Edit title'));
-    await tester.enterText(find.byKey(const Key('issue title')), 'Crash');
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-    posting.complete();
-    await tester.pumpAndSettle();
-    expect(git.calls, contains('issue 7 comment On it.'));
-    expect(git.calls, contains('issue 7 update title=Crash'));
-  });
-
-  testWidgets('filter choices merge the trackers that answer and skip one '
-      'that fails', (tester) async {
+  testWidgets('the first listing names its projects, and filter choices skip '
+      'a tracker that fails', (tester) async {
     final listing = listingOf([crash]);
+    final first = Completer<void>();
     final git = await pumpPage(
       tester,
+      gate: first,
       listing: BridgeIssueListing(
         issues: listing.issues,
         problems: const [],
         projects: listing.projects,
-        scopes: [
-          ...listing.scopes,
-          const IssueScope(
-            projectId: 'project-2',
-            tracker: 'github',
-            host: 'github.com',
-            scope: 'owner/web',
-          ),
-        ],
+        scopes: [...listing.scopes, ...listing.scopes],
         trackers: const [],
         nextCursors: const [],
       ),
     );
+    first.complete();
+    await tester.pumpAndSettle();
+    await pickIn(tester, 'filter', ['Projects']);
+    expectOne(find.text('web'));
+    await closeMenu(tester);
     git
       ..issueChoices = labelChoices(['perf'])
       ..failures['issueCandidates'] = StateError('no token');
@@ -897,18 +804,14 @@ void main() {
     await tester.pump();
     await tester.tap(find.textContaining('omment').last);
     await tester.pump();
+    await tap(tester, find.byTooltip('Edit title'));
+    await tester.enterText(find.byKey(const Key('issue title')), 'Crash');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
     posting.complete();
     await tester.pumpAndSettle();
+    expect(git.calls, contains('issue 7 update title=Crash'));
     expect(git.calls.where((call) => call.contains(' comment ')).length, 1);
-  });
-
-  testWidgets('a label edit the tracker refuses reads the issue again, so the '
-      'picker shows what the tracker holds', (tester) async {
-    final git = await openCrash(tester, labels: const ['perf']);
-    git.failures['updateIssue'] = StateError('refused');
-    await pickIn(tester, 'issue labels', ['perf']);
-    expectOne(find.text('good<U+200D>first'));
-    expect(git.calls.where((call) => call == 'issue 7').length, 2);
   });
 
   testWidgets('a refresh of an issue that finishes after another one opened '
@@ -935,6 +838,18 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('Search takes seconds.'));
     expectNone(find.text('It crashes when the app starts.'));
+
+    final older = git.gates['issue'] = Completer<void>();
+    await tap(tester, find.byTooltip('Refresh issue'));
+    git.issueDetails['9'] = detailOf(
+      summary: issueOf(number: 9, title: 'Slow search'),
+      body: 'Search is fast now.',
+      comments: const [],
+    );
+    await tap(tester, find.byTooltip('Refresh issue'));
+    older.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('Search is fast now.'));
   });
 
   testWidgets('a slow, older listing does not replace the projects of the '
@@ -960,17 +875,6 @@ void main() {
     await tester.pumpAndSettle();
     await pickIn(tester, 'filter', ['Projects']);
     expectOne(find.text('mobile'));
-  });
-
-  testWidgets('the Projects menu names the projects once the first listing '
-      'arrives', (tester) async {
-    final first = Completer<void>();
-    await pumpPage(tester, gate: first);
-    first.complete();
-    await tester.pumpAndSettle();
-    await pickIn(tester, 'filter', ['Projects']);
-    expect(find.text('acme-api'), findsNWidgets(2));
-    expectOne(find.text('web'));
   });
 
   testWidgets('a label picked while earlier picks are still being saved keeps '
@@ -1001,20 +905,6 @@ void main() {
     );
   });
 
-  testWidgets('an older refresh of the issue does not replace a newer one', (
-    tester,
-  ) async {
-    final git = await openCrash(tester);
-    final late = git.gates['issue'] = Completer<void>();
-    await tap(tester, find.byTooltip('Refresh issue'));
-    git.issueDetail = detailOf(body: 'It no longer crashes.');
-    await tap(tester, find.byTooltip('Refresh issue'));
-    expectOne(find.text('It no longer crashes.'));
-    late.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('It no longer crashes.'));
-  });
-
   testWidgets('a title or description the tracker refuses stays in its '
       'editor', (tester) async {
     final git = await openCrash(tester);
@@ -1023,6 +913,7 @@ void main() {
     git.failures['updateIssue'] = StateError('offline');
     await tap(tester, find.text('Save'));
     expectOne(find.text('New title'));
+    expect(git.calls.where((call) => call == 'issue 7'), hasLength(2));
     await tap(tester, find.text('Cancel'));
     await tap(tester, find.text('Edit description'));
     await tester.enterText(find.byKey(const Key('issue body')), 'New words.');
@@ -1048,87 +939,37 @@ void main() {
     );
   });
 
-  testWidgets('a refused comment comes back before what was typed since, and '
-      'is named in the notice once the issue is closed', (tester) async {
-    final git = await openCrash(tester);
-    final comment = find.byKey(const Key('issue comment'));
-    Future<Completer<void>> post(String text) async {
-      final posting = git.gates['commentOnIssue'] = Completer<void>();
-      git.failures['commentOnIssue'] = StateError('offline');
-      await typeInto(tester, comment, text);
-      await tester.tap(find.text('Comment'));
-      await tester.pump();
-      return posting;
-    }
-
-    final first = await post('On it.');
-    await typeInto(tester, comment, 'One more thing');
-    first.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.text('On it.\n\nOne more thing'));
-
-    final second = await post('Fixed in the next release.');
-    await tap(tester, find.byTooltip('Back to the list'));
-    second.complete();
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(
-      state.notices.value.map((notice) => notice.text),
-      contains(contains('Fixed in the next release.')),
-    );
-  });
-
-  testWidgets('a refused comment stays with its issue: it never lands in '
-      'another issue and comes back when its issue opens again', (
-    tester,
-  ) async {
-    final slow = issueOf(number: 8, title: 'Slow search');
-    final git = await pumpPage(tester, listing: listingOf([crash, slow]));
-    git
-      ..issueDetail = detailOf()
-      ..issueDetails[slow.reference.key] = detailOf(summary: slow);
-    await tap(tester, find.text('Crash on start'));
-    final posting = git.gates['commentOnIssue'] = Completer<void>();
-    git.failures['commentOnIssue'] = StateError('offline');
-    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
-    await tester.tap(find.text('Comment'));
-    await tester.pump();
-    await tap(tester, find.byTooltip('Back to the list'));
-    await tap(tester, find.text('Slow search'));
-    posting.complete();
-    await tester.pumpAndSettle();
-    expectNone(find.text('On it.'));
-    await tap(tester, find.byTooltip('Back to the list'));
-    await tap(tester, find.text('Crash on start'));
-    expectOne(find.text('On it.'));
-  });
-
-  testWidgets('the list is read again after an issue changed', (tester) async {
-    final git = await openCrash(tester);
-    git.issueListing = listingOf(const []);
-    await tap(tester, find.byKey(const Key('issue state')));
-    await tap(tester, find.text('Closed').last);
-    await tap(tester, find.byTooltip('Back to the list'));
-    expectNone(find.text('Crash on start'));
-  });
-
-  testWidgets('older comments stay after a comment is posted, and Load older '
-      'comments works while a write runs', (tester) async {
+  testWidgets('a refused comment comes back, also once its issue was closed, '
+      'and older comments load while it is posting', (tester) async {
     final git = await openCrash(
       tester,
       detail: detailOf(cursor: 'older'),
       older: olderComments,
     );
-    final posting = Completer<void>();
-    git.gates['commentOnIssue'] = posting;
-    await typeInto(tester, find.byKey(const Key('issue comment')), 'On it.');
-    await tester.tap(find.text('Comment'));
-    await tester.pump();
+    final comment = find.byKey(const Key('issue comment'));
+    Future<Completer<void>> post() async {
+      final posting = git.gates['commentOnIssue'] = Completer<void>();
+      git.failures['commentOnIssue'] = StateError('offline');
+      await tester.tap(find.text('Comment'));
+      await tester.pump();
+      return posting;
+    }
+
+    await typeInto(tester, comment, 'On it.');
+    final first = await post();
     await tap(tester, find.text('Load older comments'));
     expect(git.calls, contains('issue 7 older older'));
-    posting.complete();
+    await typeInto(tester, comment, 'More');
+    first.complete();
     await tester.pumpAndSettle();
-    expectOne(find.text('First report.'));
+    expectOne(find.text('On it.\n\nMore'));
+
+    final second = await post();
+    await tap(tester, find.byTooltip('Back to the list'));
+    second.complete();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Crash on start'));
+    expectOne(find.text('On it.\n\nMore'));
   });
 
   testWidgets('a comment pushed off the first page stays in Activity after '

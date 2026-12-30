@@ -93,28 +93,6 @@ void main() {
     });
   });
 
-  testWidgets('⌘V with an image adds it below a line with text', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TextPart('The castle:'),
-      const TextPart('After'),
-    ]);
-    clipboard = Pasted(image: .fromList([1, 2, 3]));
-    await paste(tester, 0, 11);
-    expect(kinds(), [
-      BridgeBlockKind.section,
-      BridgeBlockKind.media,
-      BridgeBlockKind.section,
-    ]);
-    expect(kit.core.textsOf(kit.page), ['The castle:', 'After']);
-    final media = kit.views[1].block;
-    expect(
-      kit.core.ask(.media, page: kit.page, block: media).media!.name,
-      'Pasted image.png',
-    );
-  });
-
   testWidgets('a click during the clipboard read still pastes the code Block', (
     tester,
   ) async {

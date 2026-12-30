@@ -57,26 +57,21 @@ List<BridgePasted> _boldMarkdown(String text) => [
 void main() {
   setUp(readPlainMarkdown);
 
-  Future<ChatBench> showFinished(
-    WidgetTester tester, {
-    int files = 0,
-    int? endedMs,
-    List<BridgeTranscriptItem> after = const [],
-  }) => showChat(
-    tester,
-    clock: () => DateTime(2026, 12, 21),
-    transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.'), ...after],
-    turns: [
-      turnOf(
-        1,
-        prompt: 'Fix login',
-        files: files,
-        added: files * 2,
-        removed: files,
-        endedMs: endedMs,
-      ),
-    ],
-  );
+  Future<ChatBench> showFinished(WidgetTester tester, {int files = 0}) =>
+      showChat(
+        tester,
+        clock: () => DateTime(2026, 12, 21),
+        transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.')],
+        turns: [
+          turnOf(
+            1,
+            prompt: 'Fix login',
+            files: files,
+            added: files * 2,
+            removed: files,
+          ),
+        ],
+      );
 
   testWidgets('Edit from here rewinds the chat and returns the prompt, and '
       'Revert files too also undoes the turn’s files', (tester) async {

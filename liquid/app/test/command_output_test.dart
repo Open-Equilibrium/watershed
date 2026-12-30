@@ -110,21 +110,16 @@ void main() {
     expectOne(find.text('end of 10'));
   });
 
-  Future<ChatBench> openLive(WidgetTester tester, {bool ended = false}) async {
+  Future<ChatBench> openLive(WidgetTester tester) async {
     final bench = await showChat(
       tester,
       transcript: [
         userMessage(1, 'Go'),
-        chatItem(commandItem(2, 'npm test', ended: ended), 1, ''),
+        chatItem(commandItem(2, 'npm test', ended: false), 1, ''),
       ],
-      turns: [if (ended) turnOf(1) else runningTurn(1)],
+      turns: [runningTurn(1)],
     );
-    if (ended) {
-      await tap(tester, find.text('Worked'));
-      await tap(tester, find.textContaining('npm test'));
-    } else {
-      await tap(tester, find.byKey(const Key('tool group')));
-    }
+    await tap(tester, find.byKey(const Key('tool group')));
     return bench;
   }
 
@@ -133,7 +128,6 @@ void main() {
     String text, {
     List<BridgeOutputStyle> styles = const [],
     int firstLine = 0,
-    bool running = true,
   }) async {
     bench.session.commandOutputs[2]!.add(
       BridgeCommandOutput(
@@ -141,7 +135,7 @@ void main() {
         styles: styles,
         firstLine: firstLine,
         truncated: firstLine > 0,
-        running: running,
+        running: true,
       ),
     );
     await bench.tester.pumpAndSettle();

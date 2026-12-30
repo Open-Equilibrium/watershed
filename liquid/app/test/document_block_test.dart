@@ -44,11 +44,9 @@ void main() {
 
   Future<void> showPdf(
     WidgetTester tester, {
-    List<Size> sizes = const [Size(595, 842), Size(595, 842), Size(595, 842)],
     List<BridgeElement> ink = const [],
     void Function(String path, List<Map<String, Object?>> notes)? saved,
     Future<List<PdfMatch>> Function(String query)? found,
-    Future<PdfText> Function(int index, Offset from, Offset to)? selected,
     List<int> bytes = const [37, 80, 68, 70],
   }) async {
     page = (await tester.runAsync(() {
@@ -63,7 +61,7 @@ void main() {
       return drawn.future;
     }))!;
     PdfPages document({bool byRange = false}) => PdfPages(
-      sizes,
+      const [Size(595, 842), Size(595, 842), Size(595, 842)],
       (index, width) async {
         rendered.add((index, width));
         return page.clone();
@@ -73,7 +71,6 @@ void main() {
           ? null
           : (path, notes) async => saved(path, notes),
       find: found,
-      select: selected,
       pageByPage: byRange,
     );
     PdfPages.opener = (_) async => document();

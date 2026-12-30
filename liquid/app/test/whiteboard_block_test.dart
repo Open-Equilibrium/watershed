@@ -28,14 +28,13 @@ List<Offset> across(double y, {double step = 5}) => [
 
 BridgeElement stroke(
   List<Offset> points, {
-  Rect? frame,
   String color = InkName.data3,
   Pen pen = .ball,
 }) {
   final ink = [for (final at in points) InkPoint(at.dx, at.dy)];
   return newElement(
     .stroke,
-    frame: frame ?? pointsBounds(ink),
+    frame: pointsBounds(ink),
     color: color,
     width: 1,
     pen: pen,
@@ -45,9 +44,6 @@ BridgeElement stroke(
 
 BridgeElement box(Rect frame, String color) =>
     newElement(.shape, frame: frame, color: color, width: 1);
-
-Finder textSize(String label) =>
-    inside(find.byKey(const Key('whiteboard text sizes')), find.text(label));
 
 void main() {
   final kit = CoreKit();

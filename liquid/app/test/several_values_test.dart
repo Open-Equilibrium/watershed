@@ -55,11 +55,10 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     BridgeLayout layout = .table,
-    BridgeField labels = _labels,
     List<BridgeRow>? rows,
   }) async {
     await kit.show(tester, [
-      TablePart(rows ?? _tickets, fields: [expenseFields.first, labels]),
+      TablePart(rows ?? _tickets, fields: [expenseFields.first, _labels]),
     ]);
     if (layout == .table) return;
     kit.retab((tab) => copiedTab(tab, layout: layout));

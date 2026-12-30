@@ -12,10 +12,12 @@ import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/joined_data.dart';
 import 'package:liquid/src/workspace/lookup.dart';
+import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'row_agents_kit.dart';
 
 BridgeField field(
   String id,
@@ -148,17 +150,8 @@ void main() {
   BridgeApplied change(
     BridgeMutationKind kind, {
     List<String> tables = const [],
-    String? column,
-    bool on = false,
   }) => kit.change(
-    mutation(
-      kind,
-      page: kit.page,
-      view: view().id,
-      tables: tables,
-      column: column,
-      on: on,
-    ),
+    mutation(kind, page: kit.page, view: view().id, tables: tables),
   );
 
   Future<void> showBoth(
@@ -896,5 +889,18 @@ void main() {
     expectOne(find.text('Refund'));
     expectNone(find.text('Login fails'));
     expectOne(header('Size'));
+  });
+
+  testWidgets('a row button presses in the Table of its row', (tester) async {
+    await showBoth(
+      tester,
+      firstFields: assigningFields,
+      secondFields: assigningFields,
+    );
+    AssigningTable(kit.core, requests).automate(assignOf());
+    await tester.pumpAndSettle();
+    await tap(tester, find.byType(CellButton).last);
+    final pressed = kit.core.called('press').single;
+    expect((pressed['table'], pressed['row']), (requests, kit.id('q2')));
   });
 }

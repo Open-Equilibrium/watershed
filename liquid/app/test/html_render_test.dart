@@ -41,13 +41,11 @@ class _LoadedPage() implements WebViewController {
   @override
   final platform = _WebKitPage();
   String? html;
-  JavaScriptMode? scripts;
   final gate = Completer<void>();
 
   @override
   Future<void> setJavaScriptMode(JavaScriptMode mode) async {
     await gate.future;
-    scripts = mode;
   }
 
   @override

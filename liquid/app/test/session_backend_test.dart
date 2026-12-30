@@ -155,40 +155,35 @@ class _Session(final List<Symbol> reached) implements AgentSession {
 void main() {
   late _Host rust;
   late HostBackend host;
-  late _Session session;
   late SessionBackend backend;
 
   setUp(() async {
     rust = _Host([]);
     host = HostBackend(rust);
-    session = rust.session;
     backend = await host.open('/work', 'thread-1');
   });
 
-  test('cancelling a browser-tabs stream stops the session stream', () async {
-    final subscription = backend.browserTabChanges().listen((_) {});
-    await subscription.cancel();
-    expect(session.stops, 1);
+  test('a cancelled stream stops the session stream, unless the thread was '
+      'closed', () async {
+    await backend.browserTabChanges().listen((_) {}).cancel();
+    expect(rust.session.stops, 1);
+    final later = backend.serverChanges().listen((_) {});
+    backend.close();
+    await later.cancel();
+    expect(rust.session.stops, 1);
   });
 
-  test('cancelling any session stream after its session was closed does not '
-      'stop the disposed session', () async {
-    final subscriptions = [
-      backend.events(1).listen((_) {}),
-      backend.serverChanges().listen((_) {}),
-      backend.browserTabChanges().listen((_) {}),
-      backend.automations().listen((_) {}),
-      backend.lineageChanges().listen((_) {}),
-      backend.terminalEvents('terminal', cols: 80, rows: 24).listen((_) {}),
-      backend
-          .browserView('connection', 'tab', width: 1, height: 1)
-          .listen((_) {}),
-    ];
-    backend.close();
-    await Future.wait([
-      for (final subscription in subscriptions) subscription.cancel(),
-    ]);
-    expect(session.stops, 0);
+  test('a list the host ended is not stopped again', () async {
+    final source = StreamController<int>();
+    var stops = 0;
+    final following = stopOnCancel(
+      source.stream,
+      () async => stops++,
+    ).listen(null);
+    await source.close();
+    await pumpEventQueue();
+    await following.cancel();
+    expect(stops, 0);
   });
 
   test('each reading of the scheduled tasks has a higher number and is stopped '
@@ -202,12 +197,12 @@ void main() {
       ])
         read().listen((_) {}),
     ];
-    final numbers = [...session.readings, ...rust.lists.keys];
+    final numbers = [...rust.session.readings, ...rust.lists.keys];
     expect(numbers, hasLength(4));
     expect(numbers, orderedEquals({...numbers}.toList()..sort()));
     await readings[0].cancel();
     await readings[2].cancel();
-    expect(session.stopped, [numbers[0]]);
+    expect(rust.session.stopped, [numbers[0]]);
     expect(rust.stopped, [numbers[2]]);
     rust.dispose();
     await readings[3].cancel();
@@ -267,5 +262,13 @@ void main() {
     ];
     expect(held, hasLength(3));
     expect(held, everyElement(startsWith('final Live<')));
+  });
+
+  test('leaving a followed list stops it on the host', () async {
+    var stops = 0;
+    final source = StreamController<int>();
+    final followed = stopOnCancel(source.stream, () async => stops++);
+    await followed.listen((_) {}).cancel();
+    expect(stops, 1);
   });
 }

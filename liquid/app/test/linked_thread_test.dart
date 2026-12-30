@@ -26,12 +26,11 @@ BridgeLinkedThreadFrame _view(
   List<BridgeTurn>? turns,
   EarlierTurns earlier = .none,
   String? oldest,
-  int sequence = 1,
 }) => BridgeLinkedThreadFrame(
   view: BridgeLinkedThreadView(
     title: 'Build it',
     snapshot: snapshotOf(
-      sequence: sequence,
+      sequence: 1,
       transcript: transcript,
       turns: turns ?? [turnOf(1, files: 2)],
     ),

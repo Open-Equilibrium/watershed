@@ -54,7 +54,6 @@ BridgeReviewThread threadOf(
   String? more,
   bool resolved = false,
   bool canEdit = false,
-  List<ThreadComment> others = const [],
 }) => BridgeReviewThread(
   id: id,
   key: path,
@@ -63,10 +62,7 @@ BridgeReviewThread threadOf(
   side: 'right',
   resolved: resolved,
   outdated: false,
-  comments: [
-    commentOf('$id-1', body, canEdit: canEdit),
-    ...others,
-  ],
+  comments: [commentOf('$id-1', body, canEdit: canEdit)],
   commentCount: more == null ? 1 : 2,
   more: more,
   canResolve: true,
@@ -100,7 +96,6 @@ void main() {
     bool inThread = false,
     bool guides = true,
     FakeGit? git,
-    DiffSettings diff = const DiffSettings(),
   }) async {
     git ??= FakeGit();
     git
@@ -133,7 +128,7 @@ void main() {
           onRefresh: () async {},
           pr: _pr,
           detail: detail ?? pullRequestDetailOf(),
-          diffSettings: DiffSettingsController(diff),
+          diffSettings: DiffSettingsController(const DiffSettings()),
         ),
       ),
       size: const Size(800, 900),
@@ -172,13 +167,11 @@ void main() {
 
   Future<(SessionState, FakeGit)> pumpTab(
     WidgetTester tester, {
-    List<BridgeReviewThread> threads = const [],
     BridgePullRequestDetail? detail,
   }) async {
     final git = FakeGit(status: gitStatusOf(pullRequest: _pr))
       ..detail = detail
-      ..changedFiles = [aFile]
-      ..threads = [...threads];
+      ..changedFiles = [aFile];
     final state = SessionState(FakeAgentHost(git: git))
       ..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
@@ -236,19 +229,6 @@ void main() {
     expectOne(folded);
     expect(textIn(tester, reply).controller.selection.baseOffset, 3);
     await tap(tester, find.text('Hide file tree'));
-  });
-
-  testWidgets('a diff longer than the pages Liquid reads says so', (
-    tester,
-  ) async {
-    final git = FakeGit()..moreFiles = true;
-    await pump(tester, files: [aFile], git: git);
-    expectOne(
-      find.text(
-        'Only the first part of this diff was loaded. Open it in the browser '
-        'to see the rest.',
-      ),
-    );
   });
 
   testWidgets('Viewed ticks a file on the host and folds it, the count reads '
@@ -454,12 +434,15 @@ void main() {
     expect(more.top, lessThan(900));
   });
 
-  testWidgets('the guide quotes the whole change, whichever commit Code '
-      'shows, and stays readable when the diff fails', (tester) async {
+  testWidgets('a guide is read until it is written, quotes the whole change '
+      'whichever commit Code shows, and stays readable when the diff fails', (
+    tester,
+  ) async {
+    const at = '2026-12-01T10:00:00.000Z';
     final guide = BridgeReviewGuide(
       guide: BridgeGuide(
         headSha: 'abc1234',
-        generatedAt: '2026-12-01T10:00:00.000Z',
+        generatedAt: at,
         stops: [stopOf('Parsing')],
       ),
       currentHeadSha: 'abc1234',
@@ -467,7 +450,11 @@ void main() {
     final git = await pump(
       tester,
       files: [aFile],
-      git: FakeGit()..guide = guide,
+      git: FakeGit()
+        ..guide = const BridgeReviewGuide(
+          run: BridgeGuideRun(failed: false, headSha: 'abc1234', at: at),
+          currentHeadSha: 'abc1234',
+        ),
       timeline: const [
         TimelineEvent(
           reactions: [],
@@ -477,6 +464,13 @@ void main() {
           author: 'bo',
           text: 'First step',
         ),
+        TimelineEvent(
+          reactions: [],
+          at: at,
+          kind: 'comment',
+          author: 'ann',
+          text: 'Looks good',
+        ),
       ],
     );
     git.pullRequestCommitFiles = {
@@ -485,8 +479,23 @@ void main() {
     await tap(tester, find.text('All commits'));
     await tap(tester, find.text('First step'));
     await tap(tester, find.text('Guide'));
+    expectOne(find.text('Writing a review guide'));
+    git.guide = guide;
+    await tester.pump(guidePollEvery);
+    await tester.pump();
+    expect(
+      shown.notices.value.map((notice) => notice.text),
+      contains('Review guide ready'),
+    );
+    expectOne(find.text('Parsing'));
     expectOne(find.text('The new call'));
     expectNone(find.text('This file is not in the loaded diff.'));
+
+    await tap(tester, find.text('Timeline'));
+    expect(
+      tester.getTopLeft(find.text('First step')).dy,
+      lessThan(tester.getTopLeft(find.text('Looks good')).dy),
+    );
 
     await pump(
       tester,
@@ -499,37 +508,6 @@ void main() {
     expectOne(find.text('Parsing'));
     expectOne(
       find.text('The diff could not be loaded, so excerpts are missing.'),
-    );
-  });
-
-  testWidgets('a guide being written is read every five seconds until it is '
-      'ready', (tester) async {
-    final git = FakeGit()
-      ..guide = const BridgeReviewGuide(
-        run: BridgeGuideRun(
-          failed: false,
-          headSha: 'abc1234',
-          at: '2026-12-01T10:00:00.000Z',
-        ),
-        currentHeadSha: 'abc1234',
-      );
-    await pump(tester, files: [aFile], git: git);
-    await tap(tester, find.text('Guide'));
-    expectOne(find.text('Writing a review guide'));
-    git.guide = BridgeReviewGuide(
-      guide: BridgeGuide(
-        headSha: 'abc1234',
-        generatedAt: '2026-12-01T10:05:00.000Z',
-        stops: [stopOf('Parsing')],
-      ),
-      currentHeadSha: 'abc1234',
-    );
-    await tester.pump(guidePollEvery);
-    await tester.pump();
-    expectOne(find.text('Parsing'));
-    expect(
-      shown.notices.value.map((notice) => notice.text),
-      contains('Review guide ready'),
     );
   });
 
@@ -556,7 +534,12 @@ void main() {
   testWidgets('a line comment waits as pending and goes with the review', (
     tester,
   ) async {
-    final git = await pump(tester, files: [aFile]);
+    final git = await pump(
+      tester,
+      files: [aFile],
+      git: FakeGit()..moreFiles = true,
+    );
+    expectOne(find.textContaining('Only the first part of this diff'));
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
     await typeInto(
@@ -580,39 +563,6 @@ void main() {
       ('src/a.rs', BridgeLineSide.added, 2, 'Rename'),
     );
     expectNone(find.text('Pending. Sent when you submit the review'));
-  });
-
-  testWidgets('the Timeline tab lists commits, comments and reviews in order', (
-    tester,
-  ) async {
-    await pump(
-      tester,
-      timeline: const [
-        TimelineEvent(
-          reactions: [],
-          at: '2026-11-30T08:00:00.000Z',
-          kind: 'commit',
-          author: 'bo',
-          text: 'Fix tests',
-          state: null,
-        ),
-        TimelineEvent(
-          reactions: [],
-          at: '2026-12-01T10:00:00.000Z',
-          kind: 'comment',
-          author: 'ann',
-          text: 'Looks good',
-          state: null,
-        ),
-      ],
-    );
-    await tap(tester, find.text('Timeline'));
-    expectOne(find.text('Fix tests'));
-    expectOne(find.text('Looks good'));
-    expect(
-      tester.getTopLeft(find.text('Fix tests')).dy,
-      lessThan(tester.getTopLeft(find.text('Looks good')).dy),
-    );
   });
 
   testWidgets(

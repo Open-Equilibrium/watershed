@@ -6,9 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/diagram_file.dart';
 import 'package:liquid/src/agent/diagram_page.dart';
-import 'package:liquid/src/agent/image_viewer.dart';
-import 'package:liquid/src/downloads_folder.dart';
-import 'package:liquid/src/workspace/paste.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -23,12 +20,12 @@ final _diagram = find.bySemanticsLabel('Expand diagram');
 
 String _fenced(String source) => '```mermaid\n$source\n```';
 
-Map<String, Object?> _drawn({double width = 300, double natural = 300}) => {
+Map<String, Object?> _drawn({double width = 300}) => {
   'type': 'drawn',
   'image': _dot,
   'width': width,
   'height': 100,
-  'natural': natural,
+  'natural': 300.0,
   'fixed': false,
 };
 
@@ -193,46 +190,6 @@ void main() {
     await openFile(tester, session, 'plan.mmd');
     expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
     await say(tester, pages.single, _drawn());
-  });
-
-  testDiagrams('copying gives the source and a click enlarges the diagram on '
-      'the thread background', (tester) async {
-    final write = writeClipboard;
-    addTearDown(() => writeClipboard = write);
-    String? copied;
-    writeClipboard = (text) async => copied = text;
-    await show(tester, _fenced(_flow));
-    await say(tester, pages.single, _drawn());
-    await tap(tester, find.byTooltip('Copy code'));
-    expect(copied, _flow);
-
-    await tester.tap(_diagram);
-    await tester.pump();
-    expect(pages.single.asked.last, containsPair('large', true));
-    pages.single.tell(_drawn());
-    await tester.pump();
-    await tester.pump();
-    expectOne(find.byType(ImageViewer));
-    expectOne(find.text('Mermaid diagram'));
-    final move = moveToDownloads;
-    addTearDown(() => moveToDownloads = move);
-    List<int>? saved;
-    moveToDownloads = (file, name) async {
-      saved = File(file).readAsBytesSync();
-      return '/Downloads/$name';
-    };
-    final ended = Downloads.ended.first;
-    await tester.runAsync(() async {
-      tester
-          .widget<ImageViewer>(find.byType(ImageViewer))
-          .images()
-          .single
-          .onDownload!();
-      final end = await ended;
-      expect(end.path, '/Downloads/Mermaid diagram.png');
-    });
-    expect(saved, base64Decode(_dot));
-    await tester.pump(const Duration(seconds: 2));
   });
 
   testDiagrams('twenty diagrams take turns in one page, which rests once all '

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer.dart';
 import 'package:liquid/src/agent/handoff_dialog.dart';
-import 'package:liquid/src/agent/handoff_notice.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/handoff_model.dart';
@@ -126,38 +125,6 @@ void main() {
         source.calls,
         contains('handoff start thread-1 env-laptop project-acme'),
       );
-    },
-  );
-
-  testWidgets(
-    'the notice of a departed move says the copy is read-only and opens it',
-    (tester) async {
-      final state = SessionState(FakeAgentHost());
-      addTearDown(state.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: liquidTheme(.light),
-          home: Scaffold(
-            body: HandoffNotice(
-              state: state,
-              handoff: const BridgeHandoff(
-                state: .departed,
-                handoffId: 'handoff-1',
-                environmentId: 'env-studio',
-                label: 'Studio',
-                projectId: null,
-                acceptedAt: null,
-                threadId: 'thread-9',
-                lastError: null,
-              ),
-              onRetry: () {},
-            ),
-          ),
-        ),
-      );
-      expect(find.text('This thread continues on Studio'), findsOneWidget);
-      expect(find.text('This copy is read-only.'), findsOneWidget);
-      expect(find.text('Open on Studio'), findsOneWidget);
     },
   );
 

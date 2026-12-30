@@ -64,20 +64,15 @@ ProviderStatus _status(
   unusedHome: unused,
 );
 
-BridgeProviderSetup _installs(
-  InstallPhase phase, {
-  int done = 0,
-  int? total,
-  String? message,
-}) => BridgeProviderSetup(
-  install: ProviderInstall(
-    phase: phase,
-    operation: phase == .idle ? null : 'op-1',
-    downloadedBytes: done,
-    totalBytes: total,
-    message: message,
-  ),
-);
+BridgeProviderSetup _installs(InstallPhase phase, {int done = 0, int? total}) =>
+    BridgeProviderSetup(
+      install: ProviderInstall(
+        phase: phase,
+        operation: phase == .idle ? null : 'op-1',
+        downloadedBytes: done,
+        totalBytes: total,
+      ),
+    );
 
 BridgeProviderSetup _signs(
   SignInPhase phase, {
@@ -95,8 +90,8 @@ BridgeProviderSetup _signs(
   ),
 );
 
-BridgeProviderSetup _waits(BridgeSignInStep? step, {String? message}) =>
-    _signs(.waiting, step: step, message: message);
+BridgeProviderSetup _waits(BridgeSignInStep? step) =>
+    _signs(.waiting, step: step);
 
 BridgeSignInStep _browser({
   bool consent = false,

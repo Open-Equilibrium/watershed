@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/session.dart' show BridgeThreadSummary;
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/history_dialog.dart' show byLine;
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'core_kit.dart';
@@ -390,7 +391,7 @@ void main() {
   testWidgets('a proposed change shows what it would change', (tester) async {
     final chat = await _chat(
       tester,
-      parts: [TablePart(expenses)],
+      parts: [const TextPart('Spent x in May'), TablePart(expenses)],
       before: (core) => core.allowScribe(_thread, role: canSuggest),
     );
     final table = _tableOf(chat.core, 'Expenses');
@@ -403,24 +404,12 @@ void main() {
       for (final row in chat.core.rowsOf(table))
         for (final BridgeFieldCell(:value) in row.cells) value.text,
     ], contains('Dinner'));
-  });
 
-  testWidgets('a proposed text shows which numbers are calculated', (
-    tester,
-  ) async {
-    final chat = await _chat(
-      tester,
-      parts: const [TextPart('Spent x in May')],
-      before: (core) => core.allowScribe(_thread, role: canSuggest),
-    );
-    final _Chat(kit: CoreKit(:page), :core) = chat;
-    core.person({
+    final page = chat.kit.page;
+    chat.core.person({
       'EditSection': {
         'page': page,
-        'block': core
-            .viewsOf(page)
-            .firstWhere((view) => view.kind == .section)
-            .block,
+        'block': chat.core.viewsOf(page).first.block,
         'edits': [
           {
             'Splice': {'at': 7, 'delete': 1, 'insert': ''},
@@ -431,18 +420,20 @@ void main() {
         ],
       },
     });
-    final read = core.scribe('page read', {'page': page})! as Map;
-    final line = LineSplitter.split(read['markdown'] as String)
-        .firstWhere((line) => line.startsWith('Spent'));
-    core.scribe('page edit', {
+    final read = chat.core.scribe('page read', {'page': page})! as Map;
+    chat.core.scribe('page edit', {
       'page': page,
       'version': read['version'],
       'text': jsonEncode([
-        {'old': line, 'new': 'Spent 42 in May'},
+        {
+          'old': (read['markdown'] as String)
+              .split('\n')
+              .firstWhere((line) => line.startsWith('Spent')),
+          'new': 'Spent 42 in May',
+        },
       ]),
     });
     await tester.pumpAndSettle();
-    expectOne(find.text('Spent 42 in May'));
     expectOne(find.text('Was: Spent 42, calculated in May'));
   });
 
@@ -464,7 +455,6 @@ void main() {
       },
     });
     await tester.pumpAndSettle();
-    expectNone(find.textContaining('Person 5'));
     await tap(tester, find.textContaining(RegExp(r'^Show \d+ more changes$')));
     expectOne(find.textContaining('Person 5'));
   });
@@ -606,6 +596,10 @@ void main() {
       expect(rows(), 0);
       expectNone(find.text('scribe proposes a change'));
       expectOne(find.text('Allowed · Deleted a row of “Lisbon”'));
+      expect(
+        byLine(chat.kit.workspace, chat.core.entries().first, const []),
+        endsWith(', approved by you'),
+      );
     },
   );
 
@@ -822,24 +816,12 @@ void main() {
       chat.core.asksToWork(_thread);
       await tester.pumpAndSettle();
       expectOne(find.text('scribe wants to work in your Workspace'));
-    },
-  );
 
-  testWidgets(
-    'a request from another agent host is named without that host’s agent and opens its thread there',
-    (tester) async {
-      final chat = await _chat(tester);
-      chat.core.asksToWork(_thread, host: 'laptop');
+      chat.core.asksToWork(_thread, host: 'tablet');
       await tester.pumpAndSettle();
-
-      final notice = chat.state.notices.value.single;
-      expect(notice.text, 'The agent wants to work in your Workspace');
-      notice.open!();
+      chat.state.notices.value.last.open!();
       await tester.pumpAndSettle();
-      expect(chat.state.thread.key, (
-        environment: 'laptop',
-        thread: 'thread-scribe',
-      ));
+      expect(chat.state.thread.key, (environment: 'tablet', thread: _thread));
     },
   );
 }

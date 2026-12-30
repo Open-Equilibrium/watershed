@@ -11,14 +11,12 @@ final _theme = liquidTheme(.light);
 
 class _Device() {
   String? kept;
-  var writes = 0;
 
   Future<SeamLights> open() async {
     final lights = SeamLights(
       read: () async => kept,
       write: (value) async {
         kept = value;
-        writes++;
       },
     );
     await lights.load();
@@ -26,8 +24,7 @@ class _Device() {
   }
 }
 
-Widget _seam(SeamLights lights, SeamChange? change, {Key? key}) => Padding(
-  key: key,
+Widget _seam(SeamLights lights, SeamChange? change) => Padding(
   padding: const .all(20),
   child: LightSeam(
     lights: lights,
@@ -36,32 +33,27 @@ Widget _seam(SeamLights lights, SeamChange? change, {Key? key}) => Padding(
   ),
 );
 
-Future<void> _show(
-  WidgetTester tester,
-  List<Widget> seams, {
-  bool still = false,
-  ScrollController? scroll,
-}) => tester.pumpWidget(
-  MaterialApp(
-    theme: _theme,
-    home: MediaQuery(
-      data: MediaQueryData(disableAnimations: still),
-      child: Align(
-        alignment: .topLeft,
-        child: SizedBox(
-          width: 300,
-          height: 200,
-          child: ListView(controller: scroll, children: seams),
+Future<void> _show(WidgetTester tester, List<Widget> seams) =>
+    tester.pumpWidget(
+      MaterialApp(
+        theme: _theme,
+        home: Align(
+          alignment: .topLeft,
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: ListView(children: seams),
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
 
 bool _ticking() => SchedulerBinding.instance.transientCallbackCount > 0;
 
 void main() {
-  testWidgets('all new changes in view run together', (tester) async {
+  testWidgets('all new changes in view run together, a newer one alone', (
+    tester,
+  ) async {
     final lights = await _Device().open();
     await _show(tester, [
       _seam(lights, (id: 'a', at: 10)),
@@ -72,17 +64,7 @@ void main() {
     await tester.pump(WsMetrics.motionSeam ~/ 2);
     expect(SchedulerBinding.instance.transientCallbackCount, 1);
     await tester.pumpAndSettle();
-  });
 
-  testWidgets('a newer change of the same place is lit, another place is not', (
-    tester,
-  ) async {
-    final lights = await _Device().open();
-    await _show(tester, [
-      _seam(lights, (id: 'a', at: 10)),
-      _seam(lights, (id: 'b', at: 20)),
-    ]);
-    await tester.pumpAndSettle();
     await _show(tester, [
       _seam(lights, (id: 'c', at: 30)),
       _seam(lights, (id: 'b', at: 20)),

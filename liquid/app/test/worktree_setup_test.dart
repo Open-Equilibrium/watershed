@@ -12,7 +12,6 @@ SetupStage _stage(
   SetupStageKind kind,
   SetupStatus status, {
   int? percent,
-  String? detail,
   List<String> tail = const [],
 }) => SetupStage(
   kind: kind,
@@ -20,7 +19,6 @@ SetupStage _stage(
   startedMs: status == .pending ? null : 1000,
   endedMs: status == .done ? 3500 : null,
   percent: percent,
-  detail: detail,
   tail: tail,
 );
 

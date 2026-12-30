@@ -56,11 +56,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> ofExpenses(
-    WidgetTester tester, [
-    BridgeChartSetup setup = barCount,
-  ]) async {
-    await kit.show(tester, [TablePart(expenses), ChartPart(setup)]);
+  Future<void> ofExpenses(WidgetTester tester) async {
+    await kit.show(tester, [TablePart(expenses), ChartPart(barCount)]);
     await tap(tester, find.byKey(const Key('chart data')));
     await tap(tester, find.byKey(const Key('chart Rows from')));
     await tap(tester, find.text('Expenses · Table').last);

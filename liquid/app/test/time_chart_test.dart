@@ -20,17 +20,8 @@ BridgeChart _chart(
   usedBy: const [],
 );
 
-BridgeChartAxis _axis(
-  List<String> steps, {
-  BridgeGroupUnit unit = .day,
-  double? even,
-}) => BridgeChartAxis(
-  unit: unit,
-  steps: steps,
-  undated: 0,
-  cut: false,
-  even: even,
-);
+BridgeChartAxis _axis(List<String> steps, {BridgeGroupUnit unit = .day}) =>
+    BridgeChartAxis(unit: unit, steps: steps, undated: 0, cut: false);
 
 void main() {
   final numbers = NumberFormat.decimalPattern('en_US')

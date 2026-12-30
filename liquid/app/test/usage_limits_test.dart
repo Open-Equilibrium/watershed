@@ -15,14 +15,13 @@ UsageWindow window(
   double used = 0,
   int? resetsIn,
   int? minutes,
-  String? label,
 }) => UsageWindow(
   id: id,
   kind: kind,
   usedPercent: used,
   durationMins: minutes,
   windowEndMs: resetsIn == null ? null : _now + resetsIn,
-  label: label ?? id,
+  label: id,
   remainingPercent: (100 - used).round(),
 );
 

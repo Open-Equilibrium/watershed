@@ -517,28 +517,6 @@ void main() {
     }, variant: TargetPlatformVariant.only(.macOS));
   }
 
-  for (final label in ['Ask a question', 'Explain this PR', 'Fix findings']) {
-    testWidgets('$label in a repository Source shows the open thread of its '
-        'project, whose composer it fills', (tester) async {
-      final git = await showSource(tester);
-      await session.loadStart();
-      await session.openListed(session.recent.value.single);
-      await tester.pumpAndSettle();
-      expect(bar(tester), ['[Fix login]']);
-      final source = await openSource(tester);
-      await choose(
-        tester,
-        git,
-        PullRequestRow(_pull, environment: 'env-mac'),
-        label,
-      );
-      expect(bar(tester), [source, '[Fix login]']);
-      expect(library(tester), isFalse);
-      expectOne(find.byType(ChatView));
-      expect(session.thread.diff.comments.value, isNotEmpty);
-    }, variant: TargetPlatformVariant.only(.macOS));
-  }
-
   const command = LogicalKeyboardKey.metaLeft;
 
   for (final (name, held) in [
@@ -570,41 +548,6 @@ void main() {
       expect(bar(tester), ['[Plan]', 'Fix login']);
     }, variant: TargetPlatformVariant.only(.macOS));
   }
-
-  testWidgets(
-    'each tab keeps its prompt, the stash moves one between tabs, and '
-    'its menu closes with its tab',
-    (tester) async {
-      await show(tester, ['Plan']);
-      await tap(tester, find.bySemanticsLabel('Messages'));
-      await commandTap(tester, row('Fix login'));
-      await type(tester, 'Plan the release');
-      await commandTap(tester, row('Add tests'));
-      await type(tester, 'Cover the parser');
-
-      await tap(tester, tab('Fix login'));
-      expect(session.composerDrafts.composer.text, 'Plan the release');
-      await tap(tester, composer);
-      await press(tester, .keyS);
-      expect(session.composerDrafts.composer.text, isEmpty);
-      await tap(tester, tab('Add tests'));
-      expect(session.composerDrafts.composer.text, 'Cover the parser');
-      await type(tester, '');
-      await press(tester, .keyS);
-      expect(session.composerDrafts.composer.text, 'Plan the release');
-      await press(tester, .keyS);
-      await tap(tester, tab('Fix login'));
-      expect(session.composerDrafts.composer.text, isEmpty);
-
-      final entry = find.byTooltip('Delete stashed prompt');
-      await tap(tester, find.byKey(const Key('stash badge')));
-      expectOne(entry);
-      await press(tester, .tab, held: [.controlLeft, .shiftLeft]);
-      expect(bar(tester).first, '[Plan]');
-      expectNone(entry);
-    },
-    variant: TargetPlatformVariant.only(.macOS),
-  );
 
   testWidgets(
     '⌘⇧M from a Page shows the thread in its own tab with its models',

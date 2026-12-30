@@ -58,32 +58,25 @@ void main() {
   late _System system;
   setUp(() => system = _System());
 
-  BridgeThreadSummary done(String id, String title, {int? visitedMs}) =>
-      threadOf(
-        id,
-        title: title,
-        state: .completed,
-        visitedMs: visitedMs,
-        signals: signalsOf(run: 'run-1', finishedMs: _nowMs),
-      );
+  BridgeThreadSummary done(String id, String title) => threadOf(
+    id,
+    title: title,
+    state: .completed,
+    signals: signalsOf(run: 'run-1', finishedMs: _nowMs),
+  );
 
-  Future<ChatBench> show(
-    WidgetTester tester,
-    NotificationSettings settings, {
-    List<BridgeThreadSummary>? threads,
-  }) => showChat(
-    tester,
-    open: null,
-    size: const Size(1200, 900),
-    clock: () => _now,
-    notifications: NotificationSettingsController(system, settings),
-    threads:
-        threads ??
-        [
+  Future<ChatBench> show(WidgetTester tester, NotificationSettings settings) =>
+      showChat(
+        tester,
+        open: null,
+        size: const Size(1200, 900),
+        clock: () => _now,
+        notifications: NotificationSettingsController(system, settings),
+        threads: [
           threadOf('one', title: 'Fix login', running: true),
           threadOf('two', title: 'Write docs', running: true),
         ],
-  );
+      );
 
   void away(WidgetTester tester) {
     tester.binding.handleAppLifecycleStateChanged(.inactive);

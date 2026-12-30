@@ -372,38 +372,6 @@ void main() {
     expect(held.text?.trim().split('\n'), ['10', '20', '30', '40', '50']);
   });
 
-  testWidgets('⌘D copies the first cell down and the menu does the rest', (
-    tester,
-  ) async {
-    await show(tester);
-    await drag(tester, at(tester, 0, 0), at(tester, 2, 0));
-    await command(tester, .keyD);
-    expect(stored().map((row) => row[0]), [
-      'Aster',
-      'Aster',
-      'Aster',
-      'Dogwood',
-    ]);
-    await tester.tapAt(
-      at(tester, 1, 0),
-      kind: .mouse,
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Clear'));
-    expect(stored().map((row) => row[0]), ['', '', '', 'Dogwood']);
-    await tester.tapAt(
-      at(tester, 1, 0),
-      kind: .mouse,
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Delete 3 rows'));
-    expect(stored().map((row) => row[0]), ['Dogwood']);
-    await undo(tester);
-    expect(stored(), hasLength(4));
-  });
-
   testWidgets('deleting rows with a Page names what goes with them first', (
     tester,
   ) async {

@@ -41,17 +41,13 @@ void main() {
 
   final kit = CapsKit();
 
-  Future<void> show(
-    WidgetTester tester, {
-    SessionState? session,
-    int? threads,
-  }) => kit.show(
+  Future<void> show(WidgetTester tester, {SessionState? session}) => kit.show(
     tester,
     session: session,
     arrange: (core) => core.seedSets(),
     seams: CapabilitySeams(
       hosts: () => const ['This Mac', 'Build server'],
-      threadsWith: (_) async => threads,
+      threadsWith: (_) async => null,
     ),
   );
 

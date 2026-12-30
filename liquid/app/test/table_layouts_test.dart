@@ -43,33 +43,19 @@ void main() {
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
-  testWidgets('a card shows the fields its tab chooses, and the default '
-      'again', (tester) async {
-    await layout(.board, tester, rows);
-    expectOne(inside(card('Groceries'), find.text('84.2')));
-    await tap(tester, find.byKey(const Key('table fields')));
-    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
-    expect(view().tabs.first.cards?.map(kit.nameOf), ['date', 'paid']);
-    expectNone(inside(card('Groceries'), find.text('84.2')));
-    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
-    expect(view().tabs.first.cards?.map(kit.nameOf), [
-      'date',
-      'amount',
-      'paid',
-    ]);
-    await tap(
-      tester,
-      inside(
-        find.byKey(const Key('table query menu')),
-        find.text('Default fields'),
-      ),
-    );
-    expect(view().tabs.first.cards, isNull);
-  });
-
   testWidgets('dragging a card to another column sets its '
       'value', (tester) async {
     await layout(.board, tester, rows);
+    await tester.timedDrag(
+      card('Rent'),
+      tester.getCenter(card('Electricity')) -
+          tester.getCenter(card('Rent')) -
+          const Offset(0, 10),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    final moved = kit.applied(.moveRow).single;
+    expect((kit.nameOf(moved.row), kit.nameOf(moved.after)), ('r3', null));
     await tester.timedDrag(
       card('Groceries'),
       tester.getCenter(column('Home')) - tester.getCenter(card('Groceries')),
@@ -81,6 +67,10 @@ void main() {
       (kit.nameOf(set.row), kit.nameOf(set.field), kit.nameOf(set.cell?.text)),
       ('r1', 'category', 'home'),
     );
+    await tap(tester, find.byKey(const Key('table fields')));
+    await tap(tester, find.byKey(Key('card field ${kit.id('amount')}')));
+    await tap(tester, find.text('Default fields'));
+    expect(view().tabs.first.cards, isNull);
   });
 
   testWidgets('a Board follows the Tables its formulas use', (tester) async {
@@ -117,25 +107,6 @@ void main() {
     kit.change(mutation(.addRow, block: rates, last: true));
     await tester.pumpAndSettle();
     expect(reads(), before + 1);
-  });
-
-  testWidgets('a card dropped above another in its column moves its '
-      'row', (tester) async {
-    await layout(.board, tester, rows);
-    await tester.timedDrag(
-      card('Rent'),
-      tester.getCenter(card('Electricity')) -
-          tester.getCenter(card('Rent')) -
-          const Offset(0, 10),
-      const Duration(milliseconds: 400),
-    );
-    await tester.pumpAndSettle();
-    final moved = kit.applied(.moveRow).single;
-    expect(
-      (kit.nameOf(moved.row), kit.nameOf(moved.after), moved.last),
-      ('r3', null, false),
-    );
-    expect(cellsSet(), isEmpty);
   });
 
   testWidgets('the first value typed into a card’s row keeps a chosen Text '

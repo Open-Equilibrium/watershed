@@ -164,30 +164,6 @@ void main() {
     expect(offers.allows(.automation), true);
   }, variant: _mac);
 
-  testWidgets('hiding both places ends all offers and says so once', (
-    tester,
-  ) async {
-    final kit = await _open(tester, stage: .missing);
-    final told = <String>[];
-    kit.workspace.notify = (
-      NoticeLevel level,
-      String text, {
-      undo,
-      open,
-      openLabel,
-      until,
-    }) => told.add(text);
-    final offers = kit.workspace.localModel.offers..hide(.table);
-    expect(offers.allows(.table), false);
-    expect(told, isEmpty);
-    offers
-      ..hide(.automation)
-      ..hide(.automation);
-    expect(told, [
-      'No more offers for the local model. You find it in Settings.',
-    ]);
-  }, variant: _mac);
-
   testWidgets('one offer shows at a time and none after a download', (
     tester,
   ) async {

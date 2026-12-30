@@ -25,11 +25,7 @@ String _day(int ago) => DateFormat(
   'en_US',
 ).format(.now().subtract(Duration(days: ago)));
 
-BridgeUsageSummary _twoProviders({
-  bool refreshing = false,
-  String? accessProblem,
-}) => summaryOf(
-  accessProblem: accessProblem,
+BridgeUsageSummary _twoProviders({bool refreshing = false}) => summaryOf(
   sources: [
     sourceOf(sessions: 4, refreshing: refreshing),
     sourceOf(provider: 'codex', path: '/home/.codex'),

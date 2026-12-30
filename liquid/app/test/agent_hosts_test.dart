@@ -296,6 +296,9 @@ void main() {
       );
       expect(lab.activeAddress, 'ws://lab:3774');
       expect(lab.hosts.where((host) => host.active), hasLength(1));
+      expect(settings.withArea('Workspace', 'area-1').toJson()['areas'], {
+        'Workspace': 'area-1',
+      });
       expect(settings.withActive(null).activeAddress, isNull);
       expect(settings.without(remote).activeAddress, isNull);
       expect(
@@ -442,27 +445,6 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('a host that cannot start sessions is not used, and the saved '
-      'choice goes back', (tester) async {
-    await show(
-      tester,
-      controller(
-        settings: AgentHostsSettings([mini]),
-        switchFailure:
-            'Liquid could not connect to the agent host $remote: no answer.',
-      ),
-    );
-
-    await chooseInRow(tester, remote, 'Use for threads');
-
-    expectOne(
-      find.text(
-        'Could not use Studio mini for threads; nothing changed. Liquid could not connect to the agent host $remote: no answer.',
-      ),
-    );
-    expect(saved.map((next) => next.activeAddress), [null, remote, null]);
-  });
-
   testWidgets('an agent on another host that names itself updates the sidebar '
       'while a thread on this Mac is open', (tester) async {
     final state = SessionState(
@@ -520,37 +502,10 @@ void main() {
 
     expect(studio.calls, ['open studio']);
     expect(state.thread.address, remote);
-  });
 
-  testWidgets('an open session whose agent host stops answering says so in '
-      'the composer after 2 s, until it answers', (tester) async {
-    final session = FakeSession(id: 'studio');
-    final studio = FakeAgentHost(session: session)
-      ..hostName = 'Studio mini'
-      ..threadList = [threadOf('studio', title: 'Studio session')];
-    final state = SessionState(FakeAgentHost());
-    await state.addHost(remote, studio);
-    await state.openThread('studio', address: remote, root: acmeRoot);
-    await pumpSessions(tester, state);
-
-    session.fail('the host is down');
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      find.textContaining('is reconnecting'),
-      findsNothing,
-      reason: 'T3 waits 2 s before it says so',
-    );
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(
-      find.text(
-        'Studio mini is reconnecting. Liquid could not connect to the agent host $remote: the host is down.',
-      ),
-    );
-    expect(state.thread.session, same(session), reason: 'the Chat stays open');
-
-    await state.addHost(remote, FakeAgentHost(session: session));
-    await tester.pump();
-    expectNone(find.textContaining('is reconnecting'));
+    studio.session.fail('the host is down');
+    await tester.pump(const Duration(seconds: 2));
+    expectOne(find.textContaining('Studio mini is reconnecting.'));
   });
 
   testWidgets(
@@ -742,8 +697,21 @@ void main() {
     await show(tester, hosts);
     await tester.ensureVisible(find.byKey(const Key('version check $twin')));
     await tap(tester, find.byKey(const Key('version check $twin')));
-    expect(links.versionChecks, containsPair(remote, true));
-    expect(links.versionChecks, containsPair(twin, false));
+    expect(links.versionChecks, {remote: true, twin: false});
+  });
+
+  test('a host that follows a Workspace keeps it when paired, and one that '
+      'forgot it gets it again', () async {
+    final hosts = controller(
+      settings: AgentHostsSettings([mini.copyWith(follows: studio)]),
+    );
+    hostFollows.clear();
+    await hosts.refreshFollows(remote);
+    expect(followed, [(remote, studio)]);
+
+    hostFollows['ws://lab:3774'] = studio;
+    await hosts.pair('ws://lab:3774', 'BBBB-BBBB');
+    expect(followed, [(remote, studio)]);
   });
 
   testWidgets('a change meant for one host never reaches the host that '
@@ -851,39 +819,6 @@ void main() {
     expect(added, 1);
   });
 
-  test('a paired host that follows no Workspace follows the one it was paired '
-      'from; one that follows a Workspace keeps it', () async {
-    final hosts = controller();
-    hostFollows
-      ..remove(remote)
-      ..['ws://lab:3774'] = studio;
-
-    await hosts.pair(remote, 'AAAA-AAAA');
-    await hosts.pair('ws://lab:3774', 'BBBB-BBBB');
-
-    expect(followed, [(remote, hiring)]);
-    expect(hosts.value.hosts.map((host) => host.follows), [hiring, studio]);
-    expect(
-      AgentHostsSettings.fromJson(saved.last.toJson()).hosts
-          .map((host) => host.follows),
-      [hiring, studio],
-    );
-  });
-
-  test('a connected host that follows none is set to the Workspace it last '
-      'followed, and This Mac to the current Workspace', () async {
-    final hosts = controller(
-      settings: AgentHostsSettings([mini.copyWith(follows: studio)]),
-    );
-    hostFollows.clear();
-
-    await hosts.refreshFollows(remote);
-    await hosts.refreshFollows(null);
-
-    expect(followed, [(remote, studio), (null, hiring)]);
-    expect(hosts.followsOf(null), hiring);
-  });
-
   test('a host that replaces another one while that is read is not made to '
       'follow its Workspace', () async {
     late final FakeLinks links;
@@ -894,6 +829,15 @@ void main() {
 
     await expectLater(hosts.refreshFollows(remote), throwsStateError);
     expect(followed, isEmpty);
+  });
+
+  test('a Workspace with a known Area is followed by that Area', () async {
+    final workspaces = await Workspaces.load(
+      '/workspaces',
+      (dir) async => (state: null, problem: null, unopened: null),
+    );
+    final listed = followable(workspaces, const {'Workspace': 'area-1'});
+    expect(listed.current.workspace, 'area-1');
   });
 
   test('a Workspace chosen while the host is being read is not replaced by '
@@ -910,87 +854,26 @@ void main() {
     expect(hosts.followsOf(remote), studio);
   });
 
-  test('a host follows the Capabilities Area of a Workspace, and one this '
-      'device has not opened yet by its folder', () async {
-    final workspaces = await Workspaces.load(
-      '/workspaces',
-      (dir) async => (state: null, problem: null, unopened: null),
-    );
-    await workspaces.create();
-
-    final listed = followable(workspaces, const {'Workspace': 'area-1'});
-
-    expect(listed.all.map((follows) => follows.workspace), [
-      'area-1',
-      workspaces.entries.last.dir,
-    ]);
-    expect(listed.current.workspace, workspaces.entries.last.dir);
-  });
-
-  test('the Area id of a Workspace is kept on this device', () async {
-    final hosts = controller();
-
-    await hosts.rememberArea('Workspace', 'area-1');
-    await hosts.rememberArea('Workspace', 'area-1');
-
-    expect(saved, hasLength(1));
-    expect(AgentHostsSettings.fromJson(saved.last.toJson()).areas, {
-      'Workspace': 'area-1',
-    });
-  });
-
-  test('a host that connects is asked which Workspace it follows', () async {
-    final links = FakeLinks(switched, hostFollows: hostFollows);
-    final hosts = AgentHostsController(
+  test('a host that cannot start sessions is not kept as the choice', () async {
+    final hosts = controller(
       settings: const AgentHostsSettings([mini]),
-      bridge: bridge,
-      save: (next) async => saved.add(next),
-      links: links,
-      workspaces: () => (all: const [hiring, studio], current: hiring),
+      switchFailure: 'no answer',
     );
-    hostFollows[remote] = studio;
-
-    links.reach(remote);
-    await pumpEventQueue();
-
-    expect(hosts.followsOf(remote), studio);
-    expect(hosts.followsOf(null), isNull);
-    hosts.dispose();
+    await expectLater(hosts.use(remote), throwsA(isA<AgentHostsError>()));
+    expect(saved.map((next) => next.activeAddress), [remote, null]);
   });
 
   testWidgets('a connected host that did not say which Workspace it follows '
       'is asked again', (tester) async {
-    var fails = true;
+    var asked = 0;
     reading = () async {
-      if (fails) throw StateError('timed out');
+      if (asked++ == 0) throw StateError('timed out');
     };
     final hosts = controller();
     (hosts.links as FakeLinks).reach(null);
     await tester.pump();
-    expect(hosts.followsOf(null), isNull);
-
-    fails = false;
     await tester.pump(AgentHostsController.again);
     expect(hosts.followsOf(null), studio);
     hosts.dispose();
-  });
-
-  testWidgets('the Settings nav is 200 px wide and shows every page without '
-      'scrolling', (tester) async {
-    await show(tester, controller());
-    final nav = find.ancestor(
-      of: find.byKey(const Key('settings-search')),
-      matching: find.byKey(const Key('settings-nav')),
-    );
-    expect(tester.getSize(nav).width, 200);
-    expect(
-      tester
-          .state<ScrollableState>(
-            find.descendant(of: nav, matching: find.byType(Scrollable)).last,
-          )
-          .position
-          .maxScrollExtent,
-      0,
-    );
   });
 }

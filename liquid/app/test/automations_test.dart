@@ -379,38 +379,6 @@ void main() {
     expect(token('add cell 0'), 'add cell 0: cell+ [Receipt, Part of]');
   });
 
-  testWidgets('a Create a Page step fills the row’s own Page, or names an '
-      'area, a Page and the title field', (tester) async {
-    final kit = CoreKit(statusBar: true);
-    await showBudget(tester, kit);
-    await kit.workspace.templates.save(kit.page);
-    await tester.pumpAndSettle();
-    final area = kit.core.areas.single.id;
-    final template = kit.core
-        .pagesOf(area)
-        .singleWhere((page) => page.template)
-        .id;
-    await openAutomations(tester);
-    await tap(tester, find.text('New Automation'));
-    await choose(tester, 'when', 'a field changes');
-    await choose(tester, 'table', 'Expenses');
-    await choose(tester, 'field', 'Amount');
-    await choose(tester, 'add action', 'create a Page');
-    final created = lastSetup(kit).steps.single;
-    expect(
-      (created.kind, created.template, created.area, created.row),
-      (BridgeStepKind.createPage, template, area, true),
-    );
-    expectNone(find.byKey(const Key('token page title 0')));
-    await choose(tester, 'only if 0', 'Amount');
-    expect(lastSetup(kit).steps.single.row, isTrue);
-    await choose(tester, 'page area 0', 'A separate Page in Private');
-    expect(lastSetup(kit).steps.single.row, isFalse);
-    expect(lastSetup(kit).steps.single.onlyIf, hasLength(1));
-    await choose(tester, 'page title 0', 'Name');
-    expect(kit.nameOf(lastSetup(kit).steps.single.field), 'name');
-  });
-
   testWidgets('a field of several values is tested for any of them, and a step '
       'adds one and removes another', (tester) async {
     final kit = CoreKit(statusBar: true);

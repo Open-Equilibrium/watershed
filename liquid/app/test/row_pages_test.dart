@@ -123,22 +123,41 @@ void _opening() {
     expect(kit.workspace.open.value?.rowOf, isNull);
   });
 
-  testWidgets('the row menu opens the row here or in a new tab', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: const Offset(1300, 850));
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(kit.gridCell('t1', 'title')));
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('row menu button')));
-    final menu = find.byKey(const Key('row menu'));
-    expectOne(inside(menu, find.text('Open in new tab')));
-    await tap(tester, inside(menu, find.text('Open')));
-    expect(kit.titleShown(tester), 'CSV export breaks');
-  });
+  testWidgets(
+    'the row menu opens a row, ↓ leads through its fields into the text, and the sidebar counts what is to review in it',
+    (tester) async {
+      final kit = TicketKit();
+      await kit.showTickets(tester);
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: const Offset(1300, 850));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(kit.gridCell('t1', 'title')));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('row menu button')));
+      final menu = find.byKey(const Key('row menu'));
+      expectOne(inside(menu, find.text('Open in new tab')));
+      await tap(tester, inside(menu, find.text('Open')));
+      expect(kit.titleShown(tester), 'CSV export breaks');
+
+      await kit.openRow(tester, kit.epics, 'e1');
+      await tabTo(tester, find.byType(RowFields));
+      await key(tester, .arrowDown);
+      await typeIn(tester, 'Every export opens');
+      expect(kit.core.textsOf(kit.pageOf('e1')), ['Every export opens']);
+
+      final page = kit.pageOf('t1');
+      await kit.openRow(tester, kit.tickets, 't1');
+      kit.core
+        ..allowAgent()
+        ..agent('app new', {'page': page, 'name': 'Export'});
+      await tester.pumpAndSettle();
+      final explorer = find.byType(Explorer);
+      expectOne(
+        inside(explorer, find.byKey(ValueKey('review count ${kit.tickets}'))),
+      );
+      expectNone(inside(explorer, find.text('CSV export breaks')));
+    },
+  );
 }
 
 void _onThePage() {
@@ -164,18 +183,6 @@ void _onThePage() {
     expect(kit.workspace.open.value, isNull);
   });
 
-  testWidgets('↓ goes through the fields and from the last one into the text', (
-    tester,
-  ) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    await kit.openRow(tester, kit.epics, 'e1');
-    await tabTo(tester, find.byType(RowFields));
-    await key(tester, .arrowDown);
-    await typeIn(tester, 'Every export opens');
-    expect(kit.core.textsOf(kit.pageOf('e1')), ['Every export opens']);
-  });
-
   testWidgets('an unwritten Page starts from a template', (tester) async {
     final kit = TicketKit();
     await kit.showTickets(tester);
@@ -185,7 +192,8 @@ void _onThePage() {
     await kit.openRow(tester, kit.tickets, 't1');
     await tap(tester, find.byKey(ValueKey('start from ${template.id}')));
     expect(kit.core.viewsOf(kit.pageOf('t1')).map((view) => view.title), [
-      for (final view in kit.views) view.title,
+      'Tickets',
+      'Epics',
     ]);
   });
 
@@ -411,23 +419,6 @@ void _elsewhere() {
     final drawn = kit.core.now((bridge) => bridge.query(query: asked)).chart!;
     expect(drawn.setup.to?.field, kit.id('due'));
     expectOne(find.text('Due of this row'));
-  });
-
-  testWidgets('the sidebar selects the Table of an open row and counts what is '
-      'to review in it', (tester) async {
-    final kit = TicketKit();
-    await kit.showTickets(tester);
-    final page = kit.pageOf('t1');
-    await kit.openRow(tester, kit.tickets, 't1');
-    kit.core
-      ..allowAgent()
-      ..agent('app new', {'page': page, 'name': 'Export'});
-    await tester.pumpAndSettle();
-    final explorer = find.byType(Explorer);
-    expectOne(
-      inside(explorer, find.byKey(ValueKey('review count ${kit.tickets}'))),
-    );
-    expectNone(inside(explorer, find.text('CSV export breaks')));
   });
 
   testWidgets('deleting a Table says how many of its rows have a Page', (

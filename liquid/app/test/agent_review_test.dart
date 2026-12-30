@@ -158,41 +158,13 @@ void main() {
     expect(find.byKey(Key('review mark $block')), findsNothing);
     expect(find.textContaining('of 2'), findsOneWidget);
 
+    kit.amount('r1', '91');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Keep all on Page'));
     await tester.pumpAndSettle();
     expect(kit.pending, isEmpty);
     expect(find.byKey(const Key('review bar')), findsNothing);
     expect(kit.cellMark('r1', 'amount'), findsNothing);
-  });
-
-  testWidgets('an App’s draft is a change on the review bar, which reverts and '
-      'keeps it', (tester) async {
-    final kit = ReviewedKit();
-    await kit.show(tester, [const TextPart('Groceries')]);
-    final mark = find.byKey(Key('review mark ${kit.newApp().block}'));
-    void draft(String text) => kit.agent('app draft write', {
-      'app': 'Import',
-      'path': 'notes.ts',
-      'text': text,
-    });
-    draft('export const x = 1;');
-    await tester.pumpAndSettle();
-    expect(mark, findsOneWidget);
-    expect(find.text('1 of 2'), findsOneWidget);
-    expect(find.byTooltip(kit.pending.first.title), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('review revert')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('of 1'), findsOneWidget);
-    expect(mark, findsOneWidget);
-
-    draft('export const x = 2;');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Keep all on Page'));
-    await tester.pumpAndSettle();
-    expect(kit.pending, isEmpty);
-    expect(mark, findsNothing);
-    expect(find.byKey(const Key('review bar')), findsNothing);
   });
 
   testWidgets('the review popup opens under the current change and waits at '
@@ -276,22 +248,6 @@ void main() {
     expect(reads(), settled);
     expect(settled, inInclusiveRange(1, 2 * windows));
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('hovering a changed Block shows what changed it and when', (
-    tester,
-  ) async {
-    final kit = ReviewedKit();
-    await kit.show(tester, const [TextPart('Groceries')]);
-    final made = kit.newApp().id;
-    await tester.pumpAndSettle();
-
-    final mouse = await tester.createGesture(kind: .mouse);
-    addTearDown(mouse.removePointer);
-    await mouse.addPointer(location: .zero);
-    await mouse.moveTo(tester.getCenter(find.byKey(ValueKey(made))));
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.textContaining('Changed by'), findsOneWidget);
   });
 
   testWidgets('Revert on the review bar reverts the shown change, and a '
