@@ -9,7 +9,7 @@ mirrors! {
         thread: thread(&comment.author).map(|(_, thread)| thread.to_owned()),
         author: comment.author.mirror(),
         asked: Vec::new(),
-        id, at, text, edited, answers, resolved,
+        quote: comment.quote.filter(|q| !q.runs.is_empty()).map(|q| (q.view, q.mark, q.runs)), id, at, text, edited, answers, resolved,
     }
 }
 

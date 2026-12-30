@@ -925,6 +925,29 @@ class MenuButtonState<T>() extends State<MenuButton<T>> {
   );
 }
 
+Widget caretMenu(
+  Rect place,
+  Size window,
+  double width,
+  double height,
+  Widget menu,
+) {
+  final room = menuRoom(place, window, height);
+  return Positioned(
+    left: place.left.clamp(0.0, math.max(0.0, window.width - width)),
+    top: room.up ? null : place.bottom + 4,
+    bottom: room.up ? window.height - place.top + 4 : null,
+    child: TextFieldTapRegion(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: math.max(0, room.up ? room.above : room.below),
+        ),
+        child: menu,
+      ),
+    ),
+  );
+}
+
 class const AnchoredMenu({
   super.key,
   final OverlayPortalController? controller,

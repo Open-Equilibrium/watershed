@@ -1,35 +1,30 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../agent/composer_trigger.dart';
 import '../agent/mention_menu.dart';
-import '../menu.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/comment.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cell.dart';
 import 'known_agents.dart';
-import 'row_agents.dart';
+import 'section/section_links.dart';
 import 'workspace_state.dart';
+import 'writing_mentions.dart';
 
 class const MentionField({
   super.key,
-  required final RowAgents? agents,
+  required final WorkspaceState state,
   required final TextEditingController text,
   required final Widget child,
+  required final String group,
 }) extends StatefulWidget {
   @override
   State<MentionField> createState() => _MentionFieldState();
 }
 
 class _MentionFieldState() extends State<MentionField> {
-  final _menu = OverlayPortalController();
-  var _choices = const <MentionChoice>[];
-  var _chosen = 0;
-  ComposerTrigger? _trigger;
-  ComposerTrigger? _dismissed;
-  late var _seen = widget.text.text;
+  late final _mentions = WritingMentions(widget.state, widget.text.text);
 
   @override
   void initState() {
@@ -40,30 +35,26 @@ class _MentionFieldState() extends State<MentionField> {
   @override
   void dispose() {
     widget.text.removeListener(_follow);
+    _mentions.dispose();
     super.dispose();
   }
 
   void _follow() {
-    final value = widget.text.value;
-    final next = composerTriggerAt(value);
-    final edited = value.text != _seen;
-    _seen = value.text;
-    final dismissed = sameTrigger(_dismissed, next);
-    if (!dismissed) _dismissed = null;
-    _offer(
-      next?.sign == '@' && !dismissed && (edited || sameTrigger(_trigger, next))
-          ? next
-          : null,
-    );
-  }
-
-  void _offer(ComposerTrigger? trigger) {
-    final wanted = trigger?.query.toLowerCase();
-    final offered = [
+    if (!widget.text.value.composing.isCollapsed) {
+      return _mentions.clear(widget.text.text);
+    }
+    final trigger = _mentions.follow(widget.text.value, prose: true);
+    final query = trigger?.query.toLowerCase();
+    final known = widget.state.rowAgents?.known.value?.agents ?? const [];
+    final wanted = known.any((a) => query?.startsWith('${a.name} ') ?? false)
+        ? null
+        : query;
+    _mentions.offer(wanted, [
       if (wanted != null)
         for (final agent
-            in widget.agents?.known.value?.agents ?? const <BridgeNamedAgent>[])
-          if (agent.name.toLowerCase().contains(wanted))
+            in widget.state.rowAgents?.known.value?.agents ??
+                const <BridgeNamedAgent>[])
+          if (matchesMention(wanted, agent.name))
             (
               name: agent.name,
               label: null,
@@ -71,60 +62,117 @@ class _MentionFieldState() extends State<MentionField> {
               kind: MentionKind.agent,
               icon: '',
             ),
-    ];
-    if (offered.isEmpty && _choices.isEmpty) return;
-    setState(() {
-      _trigger = trigger;
-      if (offered.length != _choices.length) _chosen = 0;
-      _choices = offered;
-    });
-    offered.isEmpty ? _menu.hide() : _menu.show();
+    ]);
   }
 
-  void _take(MentionChoice choice) {
-    final trigger = _trigger;
+  Future<void> _take(MentionChoice choice) async {
+    final trigger = _mentions.trigger;
     if (trigger == null) return;
-    widget.text.value = withTriggerReplaced(
+    var target = choice.name;
+    final value = widget.text.value;
+    _mentions.clear(value.text);
+    if (target.isEmpty) {
+      final box = context.findRenderObject()! as RenderBox;
+      final date = await _mentions.pick(
+        context,
+        box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+        null,
+        widget.group,
+      );
+      if (!mounted ||
+          date == null ||
+          date.isEmpty ||
+          value.text != widget.text.text) {
+        return;
+      }
+      target = date;
+    }
+    final link = target.replaceFirst(':', '/');
+    final replaced = withTriggerReplaced(
       widget.text.value,
       trigger,
-      '@${choice.name} ',
+      choice.kind == .agent ? '@$target ' : 'liquid://$link ',
     );
-  }
-
-  KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (!_menu.isShowing || event is KeyUpEvent) return .ignored;
-    if (event.logicalKey == .tab) {
-      _take(_choices[_chosen]);
-      return .handled;
-    }
-    if (event.logicalKey == .escape) {
-      _dismissed = _trigger;
-      _offer(null);
-      return .handled;
-    }
-    return Picker(
-      count: _choices.length,
-      chosen: _chosen,
-      onChoose: (index) => setState(() => _chosen = index),
-      onTake: (index) => _take(_choices[index]),
-    ).key(event);
+    _mentions.ignore(replaced.text);
+    widget.text.value = replaced;
   }
 
   @override
   Widget build(BuildContext context) => Focus(
     canRequestFocus: false,
     skipTraversal: true,
-    onKeyEvent: _key,
-    child: AnchoredMenu(
-      controller: _menu,
-      height: MentionMenu.heightFor(_choices),
-      menu: (context) => MentionMenu(
-        choices: _choices,
-        chosen: _chosen,
-        onChoose: _take,
-        onHover: (index) => setState(() => _chosen = index),
-      ),
+    onKeyEvent: (_, event) => _mentions.handle(event, _take),
+    child: ListenableBuilder(
+      listenable: _mentions,
+      builder: (_, child) =>
+          _mentions.anchor(_take, within: widget.group, child: child!),
       child: widget.child,
+    ),
+  );
+}
+
+final _links = RegExp(
+  r'\[([^\]\n]+)\]\(([^\s)]+)\)|liquid://(?:page/[\w-]+|date/\d{4}-\d\d-\d\d)|https?://[^\s<>]+|@[\p{L}\p{M}\p{N}_-]+',
+  unicode: true,
+);
+
+Widget commentText(
+  BuildContext context,
+  WorkspaceState state,
+  String text,
+  TextStyle style,
+) {
+  final names = mentionedNames(text: text);
+  final parts = <InlineSpan>[];
+  var at = 0;
+  final ink = style.copyWith(color: context.ws.accent);
+  for (final match in _links.allMatches(text)) {
+    final url = match[2] ?? match[0]!;
+    if (url.startsWith('@') && !names.contains(url.substring(1))) continue;
+    if (at < match.start) {
+      parts.add(TextSpan(text: text.substring(at, match.start)));
+    }
+    at = match.end;
+    final page = liquidReference(url)?.page;
+    final day = url.startsWith('liquid://date/')
+        ? DateTime.tryParse(url.substring(14))
+        : null;
+    if (url.startsWith('@')) {
+      parts.add(TextSpan(text: url, style: ink));
+    } else {
+      final label = match[1];
+      final child = label == null && (page != null || day != null)
+          ? MentionChip(state, url.substring(9).replaceFirst('/', ':'), style)
+          : Text(label ?? url, style: ink);
+      parts.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: day != null
+              ? child
+              : InkWell(
+                  onTap: () async {
+                    if (page != null) {
+                      await state.openPageById(page);
+                    } else {
+                      await Links.open(url);
+                    }
+                  },
+                  child: child,
+                ),
+        ),
+      );
+    }
+  }
+  if (parts.isEmpty) return SelectableText(text, style: style);
+  return SelectionArea(
+    child: Text.rich(
+      TextSpan(
+        children: [
+          ...parts,
+          TextSpan(text: text.substring(at)),
+        ],
+      ),
+      style: style,
     ),
   );
 }

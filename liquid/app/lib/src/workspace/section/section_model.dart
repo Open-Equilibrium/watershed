@@ -5,6 +5,36 @@ import '../../editing/lines.dart';
 import '../../editing/text_change.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
+import '../../session/agents_state.dart' show HostAgent;
+import '../lookup.dart';
+import '../workspace_state.dart';
+
+typedef AgentName = ({String host, String id, String key, String title});
+
+String plainAgentName(String? title, String fallback) =>
+    title == null ||
+        title.trim().isEmpty ||
+        title.contains(RegExp(r'[@\n\r]')) ||
+        title.runes.length > 200
+    ? fallback
+    : title;
+
+AgentName agentName(String target) {
+  final parts = target.substring(6).split('/');
+  return (
+    host: parts[0],
+    id: parts[1],
+    key: parts[2],
+    title: parts.skip(3).join('/'),
+  );
+}
+
+HostAgent? localAgent(WorkspaceState state, String host, String id) {
+  final agents = state.rowAgents;
+  if (agents == null || agents.known.value?.host != host) return null;
+  final session = agents.session;
+  return session.agents.on(session.hostOf(null), (agent) => agent.id == id);
+}
 
 typedef Pos = ({int para, int offset});
 typedef Selection = ({Pos base, Pos extent});
@@ -95,15 +125,51 @@ class Para {
     return spans;
   }
 
-  BridgeParagraph slice(int from, int to) => BridgeParagraph(
-    id: id,
-    style: style,
-    indent: indent,
-    runs: [
-      for (final (:start, :end, :marks) in runs(from, to))
-        BridgeRun(text: text.substring(start, end), marks: [...marks.values]),
-    ],
-  );
+  BridgeMark _read(BridgeMark mark, WorkspaceState? workspace) {
+    if (mark.kind != BridgeMarkKind.mention || workspace == null) return mark;
+    final target = mark.url!;
+    if (target.startsWith('agent:')) {
+      final name = agentName(target);
+      final shown = plainAgentName(
+        localAgent(workspace, name.host, name.id)?.title,
+        name.title,
+      );
+      return BridgeMark(kind: .mention, url: target, shown: shown);
+    }
+    final id = target.substring(5);
+    return BridgeMark(
+      kind: .mention,
+      url: target,
+      shown: target.startsWith('date:')
+          ? id
+          : workspace.areaOfPage(id) == null
+          ? 'Deleted Page'
+          : titled(workspace.titleOf(id)),
+    );
+  }
+
+  String shown(WorkspaceState state) =>
+      slice(0, text.length, workspace: state).runs.map((run) {
+        final label = run.marks
+            .where((mark) => mark.kind == .mention || mark.kind == .value)
+            .firstOrNull
+            ?.shown;
+        return label == null ? run.text : run.text.replaceAll('\uFFFC', label);
+      }).join();
+
+  BridgeParagraph slice(int from, int to, {WorkspaceState? workspace}) =>
+      BridgeParagraph(
+        id: id,
+        style: style,
+        indent: indent,
+        runs: [
+          for (final (:start, :end, :marks) in runs(from, to))
+            BridgeRun(
+              text: text.substring(start, end),
+              marks: [for (final mark in marks.values) _read(mark, workspace)],
+            ),
+        ],
+      );
 
   bool same(Para other) {
     if (other.text != text || other.style != style || other.indent != indent) {
@@ -541,7 +607,7 @@ class SectionModel(
 
   void clear(Pos a, Pos b) => _mark(a, b, .clear, {
     for (final kind in BridgeMarkKind.values)
-      if (kind != BridgeMarkKind.value) kind,
+      if (kind != BridgeMarkKind.value && kind != BridgeMarkKind.mention) kind,
   });
 
   void _mark(

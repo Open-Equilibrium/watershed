@@ -28,6 +28,10 @@ fn short(text: &str) -> String {
     letters.collect()
 }
 
+pub(crate) fn opaque(id: &crate::ParagraphId, index: usize) -> String {
+    format!("{VALUE_LINK}{}", short(&format!("{}:{index}", id.as_str())))
+}
+
 fn own_id(doc: &AutoCommit, text: &ObjId, at: usize) -> Result<String, Error> {
     let (_, element) = doc.get(text, at)?.ok_or(Error::OutOfRange)?;
     Ok(short(&element.to_string()))
@@ -113,7 +117,9 @@ fn is_link(mark: &TextMark) -> bool {
 pub(crate) fn linked(line: Line, ids: &mut impl Iterator<Item = String>) -> Line {
     let mut runs: Runs = Vec::new();
     for (text, mut marks) in line.runs {
-        marks.retain(|mark| id_in(mark).is_none());
+        if crate::text_mention::in_marks(&marks).is_none() {
+            marks.retain(|mark| id_in(mark).is_none());
+        }
         let Some(value) = marks.iter().position(is_value) else {
             runs.push((text, marks));
             continue;
@@ -155,7 +161,10 @@ pub(crate) struct Place {
 }
 
 #[derive(Default)]
-pub(crate) struct Values(HashMap<String, Vec<TextMark>>);
+pub(crate) struct Values {
+    kept: HashMap<String, Vec<TextMark>>,
+    pub(crate) titles: HashMap<String, String>,
+}
 
 impl Values {
     pub(crate) fn add(
@@ -174,15 +183,29 @@ impl Values {
                     *named = Some(id.clone());
                 }
             }
-            self.0.insert(id.clone(), kept);
+            self.kept.insert(id.clone(), kept);
             id
         });
         known.collect()
     }
 
+    pub(crate) fn remember(&mut self, line: &Line) {
+        for (_, marks) in &line.runs {
+            if let Some(id) = marks.iter().find_map(id_in)
+                && let Some(mark) = marks.iter().find(|m| matches!(m, TextMark::Mention { .. }))
+            {
+                self.kept.insert(id.into(), vec![mark.clone()]);
+            }
+        }
+    }
+
     pub(crate) fn stored(&self, runs: Runs) -> Runs {
         let runs = runs.into_iter().map(|(text, mut marks)| {
-            if let Some(kept) = marks.iter().find_map(id_in).and_then(|id| self.0.get(id)) {
+            if let Some(kept) = marks
+                .iter()
+                .find_map(id_in)
+                .and_then(|id| self.kept.get(id))
+            {
                 let kept = kept.clone();
                 marks.retain(|mark| !is_link(mark));
                 marks.extend(kept);
@@ -196,7 +219,7 @@ impl Values {
         let links = markdown::value_links(text).into_iter();
         let links = links.filter(|link| link.in_text);
         let shown = links.filter_map(|link| {
-            let marks = self.0.get(&link.id)?;
+            let marks = self.kept.get(&link.id)?;
             Some(Place {
                 at: link.at,
                 shown: shown_text(VALUE, marks),
@@ -221,7 +244,7 @@ impl Values {
     pub(crate) fn check(&self, sheets: &[Sheet]) -> Result<(), Error> {
         let links: Vec<Links> = sheets.iter().filter_map(Links::of).collect();
         let standing = self.standing(sheets, &links);
-        if let Some(id) = standing.keys().find(|id| !self.0.contains_key(**id)) {
+        if let Some(id) = standing.keys().find(|id| !self.kept.contains_key(**id)) {
             return refused(&format!(
                 "This Page holds no calculated value “{id}”. Read the Page again."
             ));
@@ -232,7 +255,7 @@ impl Values {
                  the Page only once.",
             );
         }
-        let gone = |id: &str| self.0.contains_key(id) && !standing.contains_key(id);
+        let gone = |id: &str| self.kept.contains_key(id) && !standing.contains_key(id);
         for links in &links {
             if links.now.iter().any(|link| !link.in_text) || links.freezes(gone) {
                 return refused(
@@ -252,7 +275,7 @@ impl Values {
         let links: Vec<Links> = sheets.iter().filter_map(Links::of).collect();
         let standing = self.standing(sheets, &links);
         let gone = |id: &&String| !standing.contains_key(id.as_str());
-        self.0.keys().filter(gone).count()
+        self.kept.keys().filter(gone).count()
     }
 }
 

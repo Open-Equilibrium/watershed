@@ -307,6 +307,7 @@ fn pasted_markdown_keeps_its_own_look_and_the_section_the_block_people_link_to()
     };
     apply(&mut workspace, bold).unwrap();
     let paste = |at, text: &str| Mutation::PasteMarkdown {
+        ours: false,
         page: page.clone(),
         view: view.clone(),
         at,
@@ -372,6 +373,7 @@ fn markdown_pasted_over_marked_text_keeps_no_mark_of_it() {
             (0, "- Last"),
         ] {
             let paste = Mutation::PasteMarkdown {
+                ours: false,
                 page: page.clone(),
                 view: view.clone(),
                 at: starts,
@@ -404,6 +406,7 @@ struct Pasted {
 fn pasted_on(store: &MemoryStore, page: &PageId, view: &ViewId, pasted: &Pasted) -> MemoryStore {
     let mut workspace = Workspace::open(store.clone()).unwrap();
     let paste = Mutation::PasteMarkdown {
+        ours: false,
         page: page.clone(),
         view: view.clone(),
         at: pasted.at,
@@ -518,6 +521,7 @@ fn pasted_markdown_with_code_splits_the_section_it_lands_in() {
         let at = before.find('|').unwrap() + 1;
         let (_, view) = section(&mut workspace, &page, None, &before.replace('|', ""));
         let paste = Mutation::PasteMarkdown {
+            ours: false,
             page: page.clone(),
             view,
             at,

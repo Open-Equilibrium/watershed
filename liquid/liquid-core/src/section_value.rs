@@ -254,15 +254,6 @@ impl<S: Store> Workspace<S> {
         Ok(runs)
     }
 
-    pub(crate) fn value_formulas(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-    ) -> Result<BTreeSet<String>, Error> {
-        let runs = runs_of(self.page_doc(page)?, block)?.into_iter();
-        Ok(runs.map(|run| run.formula).collect())
-    }
-
     pub(crate) fn legible_section(
         &mut self,
         page: &PageId,
@@ -274,6 +265,7 @@ impl<S: Store> Workspace<S> {
             let hidden = hidden.iter().any(|known| known == formula);
             hidden.then(|| HIDDEN.to_owned())
         });
+        self.show_mentions(&mut paragraphs, hidden)?;
         Ok(paragraphs)
     }
 

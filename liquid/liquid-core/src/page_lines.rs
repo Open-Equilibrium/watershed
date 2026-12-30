@@ -89,11 +89,62 @@ impl<'a> Laid<'a> {
         let filled: Vec<usize> = (0..lines.len())
             .filter(|&at| !lines[at].text().trim().is_empty())
             .collect();
-        let read = markdown::text_items(sheet.read.as_deref().unwrap_or_default());
+        let mut links = lines
+            .iter()
+            .flat_map(|l| &l.runs)
+            .filter_map(|(text, marks)| {
+                let target = marks.iter().find_map(crate::text_mention::target)?;
+                Some((target, text == crate::section::VALUE, marks))
+            });
+        let mut custom = std::collections::HashMap::new();
+        let mut agents = std::collections::HashMap::new();
+        let original = sheet.read.as_deref().unwrap_or_default();
+        let read = markdown::text_with_mentions(original, |at, target, label| {
+            let follows = links.next().is_some_and(|(id, mention, marks)| {
+                if id != *target || !mention {
+                    return false;
+                }
+                if target.starts_with("agent:")
+                    && let Some((stored, _)) = crate::text_mention::in_marks(marks)
+                {
+                    agents.insert(at, stored);
+                    *target = stored.into();
+                }
+                true
+            });
+            if !follows {
+                custom.insert(at, label.to_owned());
+            }
+            follows
+        });
         if read.len() != filled.len() || !read.iter().all(|placed| line(placed).is_some()) {
             return inexact();
         }
-        let after = markdown::text_items(sheet.text.trim_end_matches('\n'));
+        let kept = sheet.kept();
+        let after =
+            markdown::text_with_mentions(sheet.text.trim_end_matches('\n'), |at, target, label| {
+                if let Some(path) = target.strip_prefix("agent:") {
+                    let old = kept
+                        .back(at)
+                        .and_then(|pos| agents.get(&pos))
+                        .filter(|given| crate::text_mention::agent(given) == Some((path, label)));
+                    let Some(name) = old
+                        .map(|t| (*t).to_string())
+                        .or_else(|| crate::text_mention::named(path, label))
+                    else {
+                        return false;
+                    };
+                    *target = name;
+                    return true;
+                }
+                kept.back(at)
+                    .and_then(|pos| custom.get(&pos))
+                    .is_none_or(|old| old != label)
+                    && values
+                        .titles
+                        .get(target)
+                        .is_some_and(|title| title == label)
+            });
         let mut laid = Self {
             sheet,
             values,
@@ -104,7 +155,7 @@ impl<'a> Laid<'a> {
             outside: vec![false; read.len()],
             read,
             after,
-            kept: sheet.kept(),
+            kept,
             moved: HashSet::new(),
             levels: Vec::new(),
         };

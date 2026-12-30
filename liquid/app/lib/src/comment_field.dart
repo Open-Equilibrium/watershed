@@ -19,6 +19,8 @@ class const CommentField({
   final String? label,
   required final String send,
   required final FutureOr<bool> Function(String text) onSend,
+  final bool Function(String text)? canSend,
+  final bool keepOnCancel = false,
   final bool sendsEmpty = false,
   final bool lockedWhileSending = false,
   final VoidCallback? onCancel,
@@ -74,9 +76,13 @@ class _CommentFieldState() extends State<CommentField> {
     if (widget.draft case (final drafts, final name)) drafts.remove(name);
   }
 
+  bool get _ready =>
+      (_said.isNotEmpty || widget.sendsEmpty) &&
+      (widget.canSend?.call(_said) ?? true);
+
   Future<void> _send() async {
     final said = _said;
-    if (_busy || (said.isEmpty && !widget.sendsEmpty)) return;
+    if (_busy || !_ready) return;
     setState(() => _busy = true);
     final sent = await widget.onSend(said);
     if (sent && _kept?.trim() == said) _drop();
@@ -86,7 +92,11 @@ class _CommentFieldState() extends State<CommentField> {
   }
 
   void _cancel() {
-    _drop();
+    if (!_text.value.composing.isCollapsed) {
+      _text.clearComposing();
+      return;
+    }
+    if (!widget.keepOnCancel) _drop();
     widget.onCancel!();
   }
 
@@ -94,9 +104,7 @@ class _CommentFieldState() extends State<CommentField> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final locked = _busy && widget.lockedWhileSending;
-    final onPressed = locked || (_said.isEmpty && !widget.sendsEmpty)
-        ? null
-        : _send;
+    final onPressed = locked || !_ready ? null : _send;
     final button = widget.lockedWhileSending
         ? SendButton(
             label: widget.send,

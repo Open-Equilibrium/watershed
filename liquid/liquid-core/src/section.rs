@@ -35,6 +35,11 @@ pub enum TextMark {
     Strike,
     Code,
     Link(String),
+    Mention {
+        target: String,
+        #[serde(skip)]
+        shown: String,
+    },
     Value {
         formula: String,
         shown: String,
@@ -44,6 +49,19 @@ pub enum TextMark {
 }
 
 impl TextMark {
+    fn atomic(&self) -> bool {
+        matches!(self, Self::Mention { .. } | Self::Value { .. })
+    }
+
+    pub(crate) fn mention(target: String) -> Self {
+        let shown = target
+            .strip_prefix("date:")
+            .or_else(|| crate::text_mention::agent(&target).map(|(_, name)| name))
+            .unwrap_or("Page")
+            .into();
+        Self::Mention { target, shown }
+    }
+
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Bold => "bold",
@@ -51,6 +69,7 @@ impl TextMark {
             Self::Strike => "strike",
             Self::Code => "code",
             Self::Link(_) => "link",
+            Self::Mention { .. } => "mention",
             Self::Value { .. } => VALUE_MARK,
         }
     }
@@ -58,6 +77,7 @@ impl TextMark {
     fn renamed(self, names: &Names) -> Self {
         match self {
             Self::Link(url) => Self::Link(names.within(&url)),
+            Self::Mention { target, .. } => Self::mention(names.within(&target)),
             Self::Value { formula, shown, .. } => Self::Value {
                 formula: names.within(&formula),
                 shown,
@@ -69,7 +89,9 @@ impl TextMark {
 
     pub(crate) fn value(&self) -> ScalarValue {
         match self {
-            Self::Link(url) => ScalarValue::Str(url.as_str().into()),
+            Self::Link(url) | Self::Mention { target: url, .. } => {
+                ScalarValue::Str(url.as_str().into())
+            }
             Self::Value { formula, shown, id } => {
                 let stored = Stored {
                     f: formula.clone(),
@@ -88,6 +110,9 @@ impl TextMark {
             ("italic", ScalarValue::Boolean(true)) => Some(Self::Italic),
             ("strike", ScalarValue::Boolean(true)) => Some(Self::Strike),
             ("code", ScalarValue::Boolean(true)) => Some(Self::Code),
+            ("mention", ScalarValue::Str(target)) if crate::text_mention::valid(target) => {
+                Some(Self::mention(target.to_string()))
+            }
             ("link", ScalarValue::Str(url)) => Some(Self::Link(url.to_string())),
             (VALUE_MARK, ScalarValue::Str(stored)) => serde_json::from_str::<Stored>(stored)
                 .ok()
@@ -157,7 +182,11 @@ pub enum SectionEdit {
 
 impl SectionEdit {
     pub(crate) fn typing(&self) -> bool {
-        matches!(self, Self::Splice { .. } | Self::Insert { .. })
+        match self {
+            Self::Splice { .. } => true,
+            Self::Insert { marks, .. } => !marks.iter().any(TextMark::atomic),
+            _ => false,
+        }
     }
 }
 
@@ -186,7 +215,7 @@ impl Paragraph {
 
 pub(crate) fn shown_text(text: &str, marks: &[TextMark]) -> String {
     match marks.iter().find_map(|mark| match mark {
-        TextMark::Value { shown, .. } => Some(shown),
+        TextMark::Value { shown, .. } | TextMark::Mention { shown, .. } => Some(shown),
         _ => None,
     }) {
         Some(shown) => text.replace(VALUE, section_value::or_dash(shown)),
@@ -298,7 +327,20 @@ pub(crate) fn paragraphs_in(spans: Spans) -> Vec<Paragraph> {
                 };
                 let mut marks = found(marks.as_deref());
                 marks.sort_by_key(TextMark::name);
-                paragraph.runs.push(Run { text, marks });
+                if text != VALUE && crate::text_mention::in_marks(&marks).is_some() {
+                    paragraph.runs.extend(text.chars().map(|ch| {
+                        let mut marks = marks.clone();
+                        if !VALUE.starts_with(ch) {
+                            marks.retain(|mark| !matches!(mark, TextMark::Mention { .. }));
+                        }
+                        Run {
+                            text: ch.into(),
+                            marks,
+                        }
+                    }));
+                } else {
+                    paragraph.runs.push(Run { text, marks });
+                }
             }
         }
     }
@@ -421,10 +463,7 @@ pub(crate) fn edit(doc: &mut AutoCommit, text: &ObjId, edit: &SectionEdit) -> Re
                         _ => {}
                     }
                 }
-                for found in marks
-                    .iter()
-                    .filter(|found| matches!(found, TextMark::Value { .. }))
-                {
+                for found in marks.iter().filter(|found| found.atomic()) {
                     mark(doc, text, *at, end, found)?;
                 }
             }
@@ -536,23 +575,11 @@ pub(crate) fn set_value(
 }
 
 pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
-    let mut values = value_runs(doc, text)?.into_iter().peekable();
-    let mut plain = String::new();
-    let mut at = 0;
-    for unit in doc.text(text)?.chars() {
-        while values.next_if(|value| value.end <= at).is_some() {}
-        if !VALUE.starts_with(unit) {
-            plain.push(unit);
-        } else if let Some(value) = values.peek().filter(|value| value.start <= at) {
-            plain.push_str(&value.stored);
-        } else if marker(doc, text, at).is_none() {
-            plain.push(unit);
-        } else if at > 0 {
-            plain.push('\n');
-        }
-        at += unit.len_utf16();
-    }
-    Ok(plain)
+    Ok(paragraphs(doc, text)?
+        .iter()
+        .map(Paragraph::text)
+        .collect::<Vec<_>>()
+        .join("\n"))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -827,10 +854,7 @@ pub(crate) fn exact(
             None => {}
         }
     }
-    for kept in marks
-        .iter()
-        .filter(|mark| matches!(mark, TextMark::Value { .. }))
-    {
+    for kept in marks.iter().filter(|mark| mark.atomic()) {
         mark(doc, text, start, end, kept)?;
     }
     Ok(())

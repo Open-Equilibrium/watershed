@@ -8,6 +8,7 @@ pub enum BridgeMarkKind {
     Code,
     Link,
     Value,
+    Mention,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,4 +57,9 @@ pub struct BridgeParagraph {
     pub style: BridgeTextStyle,
     pub indent: u8,
     pub runs: Vec<BridgeRun>,
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn mention_days(query: String, today: String) -> Vec<(String, String)> {
+    liquid_core::mention_days(&query, &today)
 }

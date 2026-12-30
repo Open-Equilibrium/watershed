@@ -62,6 +62,35 @@ void main() {
     readClipboard = () async => Pasted(text: copied, change: change);
   });
 
+  testWidgets('⌘X leaves a Block range with a Table intact', (tester) async {
+    await kit.show(tester, [
+      const TextPart('Plan'),
+      TablePart(expenses),
+      const CodePart('x'),
+      const TextPart('Later'),
+    ]);
+    final before = views().map((v) => v.id).toList();
+    final range = kit.workspace.currentPage.value!.blockRange;
+    await place(tester, 0, (para: 0, offset: 4));
+    await chord(tester, .shiftLeft, .arrowDown);
+    await chord(tester, .shiftLeft, .arrowDown);
+    final selected = (anchor: before.first, extent: before[2]);
+    expect(range.value, selected);
+    await chord(tester, .meta, .keyX);
+    expect(views().map((v) => v.id), before);
+    expect(range.value, selected);
+    expect(copied, isNull);
+  });
+
+  testWidgets('Copy in a Block menu gives other apps the day', (tester) async {
+    await kit.show(tester, const [TextPart('Due ')]);
+    await place(tester, 0, (para: 0, offset: 4));
+    await typeIn(tester, '@2027-01-01');
+    await key(tester, .enter);
+    await blockAction(tester, views().first, 'Copy');
+    expect(copied, 'Due 2027-01-01\n');
+  });
+
   testWidgets('a Block copied and deleted since pastes from the clipboard', (
     tester,
   ) async {

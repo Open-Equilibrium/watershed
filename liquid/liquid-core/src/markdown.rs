@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use crate::address_kind::on_the_web;
@@ -182,6 +183,16 @@ impl Reader {
             }
             return;
         }
+        if self.pasted
+            && !self.chat
+            && !self.literal
+            && let Event::Start(Tag::Link { dest_url, .. }) = &event
+            && let Some(target) = dest_url.strip_prefix(MENTION).and_then(pasted_mention)
+        {
+            self.push(VALUE, Some(TextMark::mention(target)));
+            self.skipping = 1;
+            return;
+        }
         if let Some(named) = &mut self.named {
             if named.take(&event)
                 && let Some(Named { mut marks, url, .. }) = self.named.take()
@@ -354,20 +365,31 @@ impl Placed {
     }
 }
 
-fn read_placed(text: &str) -> Reader {
+type TakeMention<'a> = dyn FnMut(usize, &mut String, &str) -> bool + 'a;
+
+fn read_placed(text: &str, take: Option<&mut TakeMention>) -> Reader {
     let reader = Reader {
         placed: true,
         ..Reader::default()
     };
-    read_from(text, 0, reader)
+    read_from(text, 0, reader, take)
 }
 
 pub(crate) fn value_links(text: &str) -> Vec<ValueLink> {
-    read_placed(text).links
+    read_placed(text, None).links
 }
 
+#[cfg(test)]
 pub(crate) fn text_items(text: &str) -> Vec<Placed> {
-    let Reader { items, spans, .. } = read_placed(text);
+    text_with_mentions(text, |_, _, _| false)
+}
+
+pub(crate) fn text_with_mentions(
+    text: &str,
+    mut take: impl FnMut(usize, &mut String, &str) -> bool,
+) -> Vec<Placed> {
+    let reader = read_placed(text, Some(&mut take));
+    let Reader { items, spans, .. } = reader;
     let items = items.into_iter().zip(spans);
     let items = items.map(|(item, (at, mut parts))| {
         let item = without_image(item);
@@ -407,6 +429,52 @@ fn without_image(item: Item) -> Item {
         Item::Image { path, alt } => Item::Line(Line::plain(&format!("![{alt}]({path})"))),
         item => item,
     }
+}
+
+const MENTION: &str = "liquid://mention/";
+
+fn pasted_mention(target: &str) -> Option<String> {
+    if let Some(raw) = target.strip_prefix("agent:") {
+        let target = String::from_utf8(URL_SAFE_NO_PAD.decode(raw).ok()?).ok()?;
+        let (path, name) = crate::text_mention::agent(&target)?;
+        return crate::text_mention::named(path, name);
+    }
+    crate::text_mention::valid(target).then(|| target.into())
+}
+
+pub fn clipboard(mut items: Vec<Item>) -> (String, String) {
+    let mut found = false;
+    for item in &mut items {
+        let Item::Line(line) = item else { continue };
+        for (text, mut marks) in std::mem::take(&mut line.runs) {
+            if let Some((target, _)) = crate::text_mention::in_marks(&marks) {
+                let link = TextMark::Link(if target.starts_with("agent:") {
+                    format!("{MENTION}agent:{}", URL_SAFE_NO_PAD.encode(target))
+                } else {
+                    format!("{MENTION}{target}")
+                });
+                marks.retain(|m| !matches!(m, TextMark::Link(_)));
+                marks.push(link);
+                line.runs
+                    .extend(text.chars().map(|ch| (ch.into(), marks.clone())));
+                found = true;
+            } else {
+                line.runs.push((text, marks));
+            }
+        }
+    }
+    let own = write(None, &items, &str::to_owned);
+    if !found {
+        return (own.clone(), own);
+    }
+    let public = write(None, &items, &|url| {
+        if url.starts_with(MENTION) {
+            String::new()
+        } else {
+            url.into()
+        }
+    });
+    (public, own)
 }
 
 pub fn paste(text: &str, ours: bool) -> Vec<Item> {
@@ -471,17 +539,45 @@ fn read_all(text: &str, mut reader: Reader) -> Reader {
     if start > 0 {
         reader.raw(&text[..start]);
     }
-    read_from(&text, start, reader)
+    read_from(&text, start, reader, None)
 }
 
-fn read_from(text: &str, start: usize, mut reader: Reader) -> Reader {
+fn read_from(
+    text: &str,
+    start: usize,
+    mut reader: Reader,
+    mut take: Option<&mut TakeMention>,
+) -> Reader {
     let body = &text[start..];
     for (event, range) in Parser::new_ext(body, options()).into_offset_iter() {
         reader.at = start + range.start..start + range.end;
         if reader.skipping == 0 && matches!(event, Event::TaskListMarker(_)) {
             reader.tasks.push(start + range.start);
         }
-        reader.take(body, event, range);
+        if let Some(take) = &mut take
+            && reader.skipping == 0
+            && reader.named.is_none()
+            && reader.cell.is_none()
+            && reader.image.is_none()
+            && let Event::Start(Tag::Link { dest_url, .. }) = &event
+            && let Some(mut target) = crate::text_mention::from_url(dest_url)
+            && let [Item::Line(line)] = parse(&text[range.clone()]).as_slice()
+            && let [(label, marks)] = line.runs.as_slice()
+            && take(range.start, &mut target, label)
+        {
+            let from = reader.marks.len();
+            reader.marks.extend(
+                marks
+                    .iter()
+                    .filter(|m| !matches!(m, TextMark::Link(_)))
+                    .cloned(),
+            );
+            reader.push(VALUE, Some(TextMark::mention(target)));
+            reader.marks.truncate(from);
+            reader.skipping = 1;
+        } else {
+            reader.take(body, event, range);
+        }
     }
     reader.close();
     reader
@@ -815,7 +911,7 @@ fn wrapped(
     out
 }
 
-fn link_of(marks: &[TextMark]) -> Option<&str> {
+pub(crate) fn link_of(marks: &[TextMark]) -> Option<&str> {
     marks.iter().find_map(|mark| match mark {
         TextMark::Link(url) => Some(url.as_str()),
         _ => None,
@@ -830,7 +926,10 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
         dollars(&crate::section::shown_text(text, marks)) + url
     };
     let mut left: usize = runs.iter().map(shown).sum();
-    for group in runs.chunk_by(|a, b| link_of(&a.1) == link_of(&b.1)) {
+    for group in runs.chunk_by(|a, b| {
+        let url = link_of(&a.1);
+        url == link_of(&b.1) && (url.is_none() || !(a.0.contains(VALUE) || b.0.contains(VALUE)))
+    }) {
         let url = link_of(&group[0].1);
         let first = out.is_empty() || out.ends_with('\n');
         let inner = wrapped(group, first && url.is_none(), &mut blank, &mut left);
@@ -841,7 +940,11 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
                     out.insert(out.len() - 1, '\\');
                 }
                 let url = escape_entities(&link(url).replace(' ', "%20"));
-                out.push_str(&format!("[{inner}]({url})"));
+                if url.is_empty() && group[0].0.contains(VALUE) {
+                    out.push_str(&inner);
+                } else {
+                    out.push_str(&format!("[{inner}]({url})"));
+                }
             }
             None => out.push_str(&inner),
         }

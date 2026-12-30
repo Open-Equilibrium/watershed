@@ -79,6 +79,7 @@ class SectionLook(
   final SectionModel model, {
   required final Pos? Function() caret,
   required final ValueChanged<int> onDone,
+  final Widget Function(String, TextStyle)? mention,
   required final ValueChanged<int> onFold,
 }) {
   late BuildContext _context;
@@ -199,6 +200,17 @@ class SectionLook(
         continue;
       }
       final marks = para.marksAt(from);
+      if (marks[BridgeMarkKind.mention]?.url case final target?
+          when mention != null) {
+        final style = markedStyle(base, marks, _context.ws, _context.look);
+        final chip = _chips[(target, style)] ??= mention!(target, style);
+        for (; from < cut; from++) {
+          pieces.add(
+            .chip(1, chip, tag: (para: line, offset: from), baseline: true),
+          );
+        }
+        continue;
+      }
       if (marks[BridgeMarkKind.value] case final value?) {
         for (; from < cut; from++) {
           pieces.add(

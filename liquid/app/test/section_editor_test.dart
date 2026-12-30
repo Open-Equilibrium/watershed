@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -117,7 +118,7 @@ void main() {
     final copied = <List<BridgeParagraph>>[];
     SectionMarkdown.write = (paragraphs) {
       copied.add(paragraphs);
-      return 'markdown';
+      return ('markdown', 'markdown');
     };
     final written = <String>[];
     writeClipboard = (text) async => written.add(text);
@@ -187,6 +188,118 @@ void main() {
     await tester.pump();
     expect(section.texts, ['Plan']);
     expect(section.sends, 0);
+  });
+
+  testWidgets('a callout is written as on GitHub, changes its kind by icon and '
+      'keyboard, and ends with ⏎ or ⌫', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final section = Section([paragraph('')]);
+    final editor = await section.pump(tester);
+    for (final char in '> [!Tip]Ask first'.split('')) {
+      await type(tester, char);
+    }
+    List<CalloutKind?> kinds() => [
+      for (final para in section.model.paras) para.callout?.kind,
+    ];
+    await tester.sendKeyEvent(.enter);
+    await type(tester, '- ');
+    await type(tester, 'then act');
+    expect(section.texts, ['Ask first', 'then act']);
+    expect(kinds(), [CalloutKind.tip, CalloutKind.tip]);
+    await tester.pump();
+    final icon = find.bySemanticsLabel('Tip, change kind');
+    expectOne(icon);
+    await tap(tester, icon);
+    await tap(tester, find.text('Warning'));
+    expect(kinds(), [CalloutKind.warning, CalloutKind.warning]);
+    expectOne(find.bySemanticsLabel('Warning, change kind'));
+
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await tester.sendKeyEvent(.f10);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    await tester.pumpAndSettle();
+    for (final key in <LogicalKeyboardKey>[
+      .end,
+      .arrowRight,
+      .arrowDown,
+      .enter,
+    ]) {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+    expect(kinds(), [CalloutKind.tip, CalloutKind.tip]);
+
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(.enter);
+    }
+    await type(tester, 'After');
+    expect(section.texts, ['Ask first', 'then act', 'After']);
+    expect(kinds(), [CalloutKind.tip, CalloutKind.tip, null]);
+    editor.select((para: 0, offset: 0));
+    await tester.sendKeyEvent(.backspace);
+    expect(section.texts, ['Ask first', 'then act', 'After']);
+    expect(kinds(), [null, null, null]);
+    expect(section.model.paras[1].style, BridgeTextStyle.bullet);
+    semantics.dispose();
+  });
+
+  test('choosing the current callout kind sends no edit', () {
+    final section = Section([paragraph('One')]);
+    section.model.callOut(0);
+    final before = section.sends;
+    section.model.turnCallout(0, .note);
+    expect(section.sends, before);
+  });
+
+  testWidgets('a whole callout is copied and pasted as a new one, a part of it '
+      'as plain text', (tester) async {
+    const note = BridgeCallout(kind: .note, id: 'a');
+    final section = Section([
+      for (final text in ['One', 'Two'])
+        BridgeParagraph(
+          id: text,
+          style: .paragraph,
+          indent: 0,
+          callout: note,
+          runs: [BridgeRun(text: text, marks: const [])],
+        ),
+      paragraph(''),
+    ]);
+    final editor = await section.pump(tester);
+    var copied = <BridgeParagraph>[];
+    SectionMarkdown.write = (paragraphs) {
+      copied = paragraphs;
+      return ('copied', 'copied');
+    };
+    SectionMarkdown.read = (_, _) => <BridgePasted>[
+      for (final paragraph in copied)
+        BridgePasted(
+          kind: .paragraph,
+          paragraph: paragraph,
+          text: '',
+          language: '',
+          closed: true,
+        ),
+    ];
+    writeClipboard = (_) async {};
+    Future<void> copy(Pos from, Pos to) async {
+      editor.select(from, to);
+      await chord(tester, .meta, .keyC);
+      await tester.pump();
+    }
+
+    await copy((para: 0, offset: 1), (para: 1, offset: 3));
+    expect(copied.map((paragraph) => paragraph.callout), [null, null]);
+    await copy((para: 0, offset: 0), (para: 1, offset: 3));
+    expect(copied.map((paragraph) => paragraph.callout), [note, note]);
+    editor
+      ..select((para: 2, offset: 0))
+      ..paste('copied');
+    final [_, _, third, fourth] = section.model.paras;
+    expect((third.text, fourth.text), ('One', 'Two'));
+    expect(third.callout?.kind, CalloutKind.note);
+    expect(third.callout?.id, isNot('a'));
+    expect(fourth.callout, third.callout);
   });
 
   group('toggles and indentation in a Section', () {

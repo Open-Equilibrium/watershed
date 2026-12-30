@@ -247,6 +247,11 @@ impl<S: Store> Workspace<S> {
                 hidden.extend(self.hidden_values(call.permission, &page, &view.block)?);
             }
         }
+        for passage in &passages {
+            for target in crate::text_mention::targets(&passage.new) {
+                self.hide_mention(call.permission, &target, &mut hidden)?;
+            }
+        }
         let newer = self.newer_than(&page, &read);
         let covered = newer.is_ok_and(|newer| newer.is_empty());
         let removed = self.values_removed(&page, &passages, &hidden).unwrap_or(0);

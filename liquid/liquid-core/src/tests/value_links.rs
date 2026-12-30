@@ -1,11 +1,11 @@
 use serde_json::{Value, json};
 
 use super::changes::{letters, remove_view};
-use super::{Chance, Flaky, apply, commands, created, started};
+use super::{Chance, Flaky, apply, commands, created, new_page, started};
 use crate::markdown::{self, Item, Line};
 use crate::{
-    ActionId, Actor, BlockId, BlockKind, Created, Mutation, PageId, Paragraph, PersonId,
-    SectionEdit, Template, TextMark, TextStyle, Workspace,
+    ActionId, Actor, BlockId, BlockKind, Created, Mutation, PageId, Paragraph, Permission,
+    PersonId, SectionEdit, Template, TextMark, TextStyle, Workspace,
 };
 
 const VALUE: char = '\u{fffc}';
@@ -293,4 +293,241 @@ fn a_value_is_known_by_the_id_an_agent_read_after_undo_and_revert() {
     assert_eq!(desk.read().1, read);
     let version = desk.read().0;
     assert!(desk.edit(&version, &moved).is_some());
+}
+
+#[test]
+fn page_and_date_mentions_follow_titles_but_custom_words_stay() {
+    let mut desk = Desk::new(&format!("Visit {VALUE}"), Template::CanEdit);
+    let (_, page) = new_page(&mut desk.w);
+    let url = format!("liquid://page/{page}");
+    let day = "[2027-01-01](liquid://date/2027-01-01)";
+    let text = format!("[Lisbon]({url}) and [home]({url}) on {day}");
+    let version = desk.read().0;
+    desk.edit(&version, &[("Visit", &text)]).unwrap();
+    let stored = desk.paragraphs().unwrap();
+    let raw: String = stored[0].runs.iter().map(|run| run.text.as_str()).collect();
+    assert_eq!(raw, format!("{VALUE} and home on {VALUE} {VALUE}"));
+    apply(
+        &mut desk.w,
+        Mutation::RenamePage {
+            page,
+            title: "Porto".into(),
+        },
+    )
+    .unwrap();
+    let (version, read) = desk.read();
+    assert!(read.contains(&text.replace("Lisbon", "Porto")), "{read}");
+    desk.edit(&version, &[(" and ", " or ")]).unwrap();
+    let export = desk.w.export_markdown(&desk.page, false).unwrap();
+    assert!(
+        export.files[0]
+            .text
+            .contains("[Porto](Porto.md) or [home](Porto.md) on 2027-01-01"),
+        "{:?}",
+        export.files[0].text
+    );
+    let role = commands::role(&mut desk.w, vec![crate::Target::Page(desk.page.clone())]);
+    desk.agent = commands::agent(&mut desk.w, role);
+    let read = desk.read().1;
+    assert!(
+        read.contains("[hidden](liquid://value/")
+            && read.contains(" or [home]")
+            && !read.contains("Porto"),
+        "{read}"
+    );
+}
+
+#[test]
+fn mention_undo_keeps_the_sentence() {
+    let mut desk = Desk::new(&format!("{VALUE}"), Template::CanEdit);
+    let block = desk.w.views(&desk.page, 0, 1).unwrap()[0].block.clone();
+    desk.edits(
+        &block,
+        vec![SectionEdit::Splice {
+            at: 2,
+            delete: 0,
+            insert: "meet ".into(),
+        }],
+    );
+    desk.edits(
+        &block,
+        vec![SectionEdit::Insert {
+            at: 7,
+            text: VALUE.into(),
+            marks: vec![TextMark::mention("date:2027-01-01".into())],
+        }],
+    );
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert!(desk.read().1.contains("meet"));
+}
+
+#[test]
+fn mention_excerpt_shows_the_day_and_no_private_title() {
+    let mut desk = Desk::new(&format!("Due {VALUE}"), Template::CanEdit);
+    let (_, page) = new_page(&mut desk.w);
+    let version = desk.read().0;
+    desk.edit(
+        &version,
+        &[(
+            "Due",
+            &format!("[Lisbon](liquid://page/{page}) on [2027-01-01](liquid://date/2027-01-01)"),
+        )],
+    )
+    .unwrap();
+    let excerpt = desk.w.page_excerpt(&desk.page).unwrap().unwrap();
+    assert!(excerpt.starts_with("Page on 2027-01-01"), "{excerpt}");
+    let version = desk.read().0;
+    let done = desk
+        .edit(
+            &version,
+            &[(
+                "[2027-01-01](liquid://date/2027-01-01)",
+                "[2027-01-02](liquid://date/2027-01-02)",
+            )],
+        )
+        .unwrap();
+    let action = ActionId::parse(done["action"].as_str().unwrap()).unwrap();
+    let changes = desk.w.changes(&[action]).unwrap();
+    assert!(
+        changes.iter().any(|change| change
+            .after
+            .as_deref()
+            .is_some_and(|text| text.contains("Page on 2027-01-02"))),
+        "{changes:?}"
+    );
+}
+
+#[test]
+fn mention_outside_a_role_survives_a_rewrite() {
+    let mut desk = Desk::new(&format!("See for prices {VALUE}"), Template::CanEdit);
+    let (_, page) = new_page(&mut desk.w);
+    let version = desk.read().0;
+    let link = format!("[Lisbon](liquid://page/{page})").repeat(2);
+    desk.edit(&version, &[("See", &format!("See {link}"))])
+        .unwrap();
+    let setup = crate::RoleSetup {
+        name: "Writer".into(),
+        grants: vec![crate::Grant {
+            target: crate::Target::Page(desk.page.clone()),
+            allows: crate::Allows {
+                read: true,
+                apply: true,
+                ..Default::default()
+            },
+        }],
+        sensitive: vec![],
+    };
+    let Created::Role(role) = created(&mut desk.w, Mutation::CreateRole { setup }) else {
+        panic!()
+    };
+    desk.agent = commands::agent_in(&mut desk.w, "limited", role);
+    let (version, read) = desk.read();
+    assert!(!read.contains("[Lisbon]") && !read.contains(page.as_str()));
+    let secret = read
+        .split_once("See ")
+        .unwrap()
+        .1
+        .split_once(" for prices")
+        .unwrap()
+        .0;
+    assert!(secret.contains("hidden"));
+    let done = desk
+        .edit(
+            &version,
+            &[(
+                &format!("See {secret} for prices"),
+                &format!("For prices see {secret}"),
+            )],
+        )
+        .unwrap();
+    let now = desk
+        .w
+        .page_markdown(&Permission::Owner, &desk.page)
+        .unwrap()
+        .0;
+    assert!(
+        now.contains(&format!("For prices see {link}")),
+        "{read} -> {now}, {done}"
+    );
+}
+
+#[test]
+fn mention_labels_can_be_repeated_or_edited_in_parts() {
+    let mut desk = Desk::new(&format!("See {VALUE}"), Template::CanEdit);
+    let (_, page) = new_page(&mut desk.w);
+    let link = format!("[Lisbon](liquid://page/{page})");
+    for (old, new) in [
+        ("See", format!("{link}{link}")),
+        (")[Lis", ")[Tris".into()),
+        ("[Tris", "[Lis".into()),
+    ] {
+        let version = desk.read().0;
+        desk.edit(&version, &[(old, &new)]).unwrap();
+    }
+    let raw: String = desk.paragraphs().unwrap()[0]
+        .runs
+        .iter()
+        .map(|r| r.text.as_str())
+        .collect();
+    assert_eq!(raw, format!("{VALUE}{VALUE} {VALUE}"));
+}
+
+#[test]
+fn mention_clipboard_keeps_adjacent_days() {
+    let line = Line {
+        style: TextStyle::Paragraph,
+        indent: 0,
+        runs: vec![(
+            format!("{VALUE}{VALUE}"),
+            vec![TextMark::mention("date:2027-01-01".into())],
+        )],
+    };
+    let (shown, own) = markdown::clipboard(vec![Item::Line(line)]);
+    assert_eq!(shown, "2027-01-012027-01-01\n");
+    let items = markdown::paste(&own, true);
+    let Item::Line(back) = &items[0] else {
+        panic!()
+    };
+    assert_eq!(back.text(), format!("{VALUE}{VALUE}"));
+}
+
+#[test]
+fn writing_an_agent_name_is_inert_and_exports_only_the_name() {
+    let mut desk = Desk::new(&format!("Visit {VALUE}"), Template::CanEdit);
+    let name = "[Price updater](liquid://agent/desk/builder)";
+    let version = desk.read().0;
+    desk.edit(&version, &[("Visit", name)]).unwrap();
+    assert_eq!(
+        desk.paragraphs().unwrap()[0].runs[0].text,
+        VALUE.to_string()
+    );
+    assert!(desk.w.starts().unwrap().is_empty());
+    let (version, read) = desk.read();
+    assert!(read.contains(name));
+    desk.edit(&version, &[(name, &format!("Ask {name}"))])
+        .unwrap();
+    assert!(desk.read().1.contains(&format!("Ask {name}")));
+    let run = desk.paragraphs().unwrap()[0].runs[1].clone();
+    let line = Line {
+        style: TextStyle::Paragraph,
+        indent: 0,
+        runs: vec![(run.text, run.marks.clone())],
+    };
+    let (shown, own) = markdown::clipboard(vec![Item::Line(line)]);
+    assert_eq!(shown, "Price updater\n");
+    let Item::Line(back) = &markdown::paste(&own, true)[0] else {
+        panic!()
+    };
+    assert_eq!(back.text(), VALUE.to_string());
+    assert_ne!(back.runs[0].1, run.marks);
+    assert_eq!(
+        crate::text_mention::in_marks(&back.runs[0].1).unwrap().1,
+        "Price updater"
+    );
+    let export = desk.w.export_markdown(&desk.page, false).unwrap();
+    let text = &export.files[0].text;
+    assert!(
+        text.contains("Price updater") && !text.contains("liquid://agent") && !text.contains('@'),
+        "{text}"
+    );
 }

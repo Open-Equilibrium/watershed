@@ -66,6 +66,8 @@ mod database_query;
 mod distinct;
 mod drawing;
 mod dry_run;
+mod due;
+mod editors;
 mod embed;
 mod fill;
 mod fill_queue;
@@ -147,6 +149,8 @@ mod rows_deed;
 mod run_history;
 mod search;
 mod section;
+mod text_mention;
+pub use text_mention::mention_days;
 mod section_value;
 mod several_rows;
 mod shared_start;
@@ -259,7 +263,7 @@ pub use clipboard_cells::{
     Clipboard, MAX_PASTED_BYTES, MAX_PASTED_CELLS, MAX_PASTED_ROWS, TableCells, cells_for_table,
     read_cells,
 };
-pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS};
+pub use comment::{Comment, MAX_COMMENT, MAX_COMMENTS, QuotedPassage};
 pub use conversation::{
     Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
     MIN_CONVERSATION_HEIGHT,
@@ -304,11 +308,11 @@ pub use local_model::{
 pub use loss::{FieldLoss, Loss, LostValue};
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
-    copy as markdown_of, images as markdown_images, parse as parse_markdown,
-    paste as pasted_markdown,
+    clipboard as clipboard_markdown, copy as markdown_of, images as markdown_images,
+    parse as parse_markdown, paste as pasted_markdown,
 };
 pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
-pub use mention::{KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
+pub use mention::{CommentQuote, KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
@@ -403,11 +407,12 @@ pub use workspace_table::Dependent;
 
 pub mod shared_types {
     pub use crate::{
-        AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
-        ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
-        DrawnAt, Embed, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle,
-        LinkedAgentHost, LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow,
-        OutsideState, Pen, RowTurn, SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
+        AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CalloutKind,
+        CapabilityFolder, ChartKind, ChartPoint, ChosenPairing, ColumnMember, Conversation,
+        ConversationThread, DrawingStyle, DrawnAt, Embed, FieldKind, FillLimit, FolderKind,
+        ImportMisfit, LineSetup, LineStyle, LinkKind, LinkedAgentHost, LostValue, MarkdownFile,
+        Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn, SourceUser, TakenOut,
+        TemplateEntry, Tile, ValueMember,
     };
 }
 

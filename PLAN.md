@@ -49,7 +49,6 @@ Core features before sync and further platforms, with a first Linux app early (m
 1. Finish the optimization round and what has been started. Deleting tests may lower coverage, but it stays above 85% (2026-12-28); that pull request also changes the baseline rule in [TESTING.md](TESTING.md).
 2. **First Linux app** ([what it has](liquid/README.md#linux)), tried on the maintainer's laptop. Judge every engine and dependency by Linux, Windows and Android first.
 3. **Everyday writing** (approved 2026-12-26), then **one tree in the Library**. Each mockup lists its decisions:
-   - [`@` in Page text](docs/design/mockups/liquid-mentions.html) for Pages, dates and agents, then in comments. Approved on 2026-12-28.
    - [Linked from](docs/design/mockups/liquid-linked-from.html), after `@`.
    - [Favorites](docs/design/mockups/liquid-favorites.html).
    - [Spelling](docs/design/mockups/liquid-spelling.html) on macOS, then one PR per system.

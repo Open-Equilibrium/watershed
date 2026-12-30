@@ -48,7 +48,7 @@ impl Asked {
     }
 
     fn answer(&mut self, text: &str, top: Option<&CommentId>, to: &[Mentioned]) -> CommentId {
-        let written = self.w.mention(&owner(), &self.page, text, top, to);
+        let written = self.w.mention(&owner(), &self.page, text, top, to, None);
         match written.unwrap().created {
             Some(Created::Comment(comment)) => comment,
             other => panic!("a comment, got {other:?}"),
@@ -221,7 +221,7 @@ fn only_a_person_starts_agents_and_only_those_the_comment_names() {
     let builder = [named("Builder")];
     let page = asked.page.clone();
     let mut by = |actor: &Actor, text: &str, to: &[Mentioned]| {
-        asked.w.mention(actor, &page, text, None, to).err()
+        asked.w.mention(actor, &page, text, None, to, None).err()
     };
     assert!(by(&agent("Reviewer"), "@Builder fix it", &builder).is_some());
     let names: Vec<String> = (0..=MAX_MENTIONS).map(|at| format!("B{at}")).collect();

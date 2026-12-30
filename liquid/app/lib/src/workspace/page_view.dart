@@ -18,6 +18,7 @@ import 'roles.dart' show pageProtected, setProtection;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../under_key.dart';
 import 'web/web_embed_view.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
@@ -171,6 +172,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     _views.addListener(() => _reveal(load: false));
     _views.addListener(_enterText);
     _views.addListener(_showComment);
+    _views.comments = _comments;
+    _comments?.onQuote = (view, mark) =>
+        _views.seekTo(Caret(view, 0, mention: mark));
     _comments?.addListener(_showComment);
     widget.state.commentReveal.addListener(_showComment);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -486,7 +490,12 @@ class _WorkspacePageState() extends State<WorkspacePage> {
       final embed = full?.page == _views.page ? full : null;
       return Listener(
         behavior: .translucent,
-        onPointerDown: (_) => _views.blockRange.value = null,
+        onPointerDown: (_) {
+          _views.blockRange.value = null;
+          _comments?.attend(pressed: true);
+        },
+        onPointerUp: (_) => _comments?.attend(pressed: false),
+        onPointerCancel: (_) => _comments?.attend(pressed: false),
         child: Stack(
           children: [
             Visibility(
@@ -1011,10 +1020,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                             padding: const .only(left: _contentStart),
                             child: _Floor(
                               floor: view.kind == .embed
-                                  ? 0
-                                  : _views.floorOf(view.id) ?? 0,
-                              onHeight: (height) =>
-                                  _views.measured(view.id, height),
+                                  ? null
+                                  : _views.floorOf(view.id),
+                              onSize: (size) => _views.measured(view.id, size),
                               onAttach: (box) => _views.placed(view.id, box),
                               onDetach: (box) => _views.unplaced(view.id, box),
                               child: ValueListenableBuilder(

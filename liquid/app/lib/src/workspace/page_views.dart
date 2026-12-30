@@ -9,6 +9,7 @@ import '../rust/api/workspace.dart';
 import '../whiteboard/board_controller.dart';
 import '../menu.dart';
 import 'follow.dart';
+import 'comments.dart';
 import 'section/section_model.dart' show SectionModel;
 import 'media_block.dart';
 import 'paste.dart';
@@ -25,6 +26,7 @@ class const Caret(
   final String view,
   final int offset, {
   final BridgeBlockKind kind = .section,
+  final String? mention,
 });
 
 abstract interface class CaretRect() {
@@ -78,6 +80,7 @@ class PageViews(final WorkspaceState state, final String page)
     _offerReveal();
   }
 
+  PageComments? comments;
   late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
       if (state.unsaved.holds(page)) return (0, false, const <BridgeView>[]);

@@ -265,6 +265,9 @@ impl<S: Store> Workspace<S> {
                 let mut ids = values.add(&paragraphs, ids).into_iter();
                 let shown = self.legible_section(page, &view.block, hidden)?.into_iter();
                 lines.extend(shown.map(|known| linked(line_of(known), &mut ids)));
+                for line in &lines {
+                    values.remember(line);
+                }
                 Some(markdown::copy(&lines))
             }
             BlockKind::Code => self.code(page, &view.block)?.map(|code| {
@@ -375,7 +378,7 @@ impl<S: Store> Workspace<S> {
         passages: &[Passage],
         hidden: &[String],
     ) -> Result<(Vec<Sheet>, Values), Error> {
-        let (mut sheets, values) = self.sheets(page, hidden)?;
+        let (mut sheets, mut values) = self.sheets(page, hidden)?;
         let mut above = markdown::write(Some(&self.title_as_read(page)?), &[], &|url| url.into());
         above.push_str(if self.row_of(page)?.is_some() {
             "\n\0\n\n"
@@ -396,6 +399,20 @@ impl<S: Store> Workspace<S> {
             }
             let (index, at) = place_of(&above, &sheets, &old)?;
             sheets[index].replace(at, &new);
+        }
+        let added = passages
+            .iter()
+            .flat_map(|passage| crate::text_mention::targets(&passage.new));
+        let present = sheets
+            .iter()
+            .filter(|s| !s.given.is_empty())
+            .flat_map(|s| &s.lines)
+            .flat_map(|l| &l.runs)
+            .filter_map(|(_, marks)| marks.iter().find_map(crate::text_mention::target));
+        for target in added.chain(present) {
+            if let Some(title) = self.mention_title(&target, hidden)? {
+                values.titles.insert(target, title);
+            }
         }
         Ok((sheets, values))
     }

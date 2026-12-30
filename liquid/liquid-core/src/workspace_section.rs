@@ -149,8 +149,9 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
         (at, delete): (usize, usize),
         text: &str,
+        ours: bool,
     ) -> Result<Written, Error> {
-        let mut items = markdown::paste(text, false);
+        let mut items = markdown::paste(text, ours);
         items.retain(|item| !matches!(item, Item::Break));
         let (doc, order) = self.page(page)?;
         let shown = shown_section(order, view)?;

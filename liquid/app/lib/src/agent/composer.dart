@@ -36,7 +36,6 @@ import 'composer_queue.dart';
 import 'composer_stash.dart';
 import 'file_tree.dart';
 import 'issue_picker.dart';
-import 'mention_menu.dart';
 import 'mention_offers.dart';
 import 'next_send.dart';
 import 'next_thread.dart';
@@ -929,17 +928,8 @@ class _ComposerState() extends State<Composer> with Listening {
                               crossAxisAlignment: .start,
                               children: [
                                 Expanded(
-                                  child: AnchoredMenu(
-                                    controller: _mentions.menu,
-                                    height: MentionMenu.heightFor(
-                                      _mentions.choices,
-                                    ),
-                                    menu: (context) => MentionMenu(
-                                      choices: _mentions.choices,
-                                      chosen: _mentions.chosen,
-                                      onChoose: _mentions.take,
-                                      onHover: _mentions.choose,
-                                    ),
+                                  child: _mentions.anchor(
+                                    _mentions.take,
                                     child: composingField(
                                       controller,
                                       ConstrainedBox(

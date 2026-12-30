@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../agent/mention_menu.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
@@ -557,10 +558,7 @@ class _CommandCenterState() extends State<CommandCenter> {
 
   List<CommandItem> _mentions(String needle) => [
     for (final agent in widget.agents)
-      if ([
-        agent.name,
-        ?agent.slug,
-      ].any((name) => name.toLowerCase().contains(needle)))
+      if (matchesMention(needle, agent.name, agent.slug))
         CommandItem(
           group: 'Agents',
           icon: agent.icon,
@@ -775,19 +773,6 @@ class _CommandCenterState() extends State<CommandCenter> {
     await item.run();
   }
 
-  Picker _picker(
-    List<CommandItem> items, {
-    Map<int, MenuEntry> before = const {},
-  }) => Picker(
-    count: items.length,
-    chosen: _chosen,
-    onChoose: (index) => setState(() => _chosen = index),
-    onTake: (index) => unawaited(_run(items[index])),
-    before: before,
-    field: _text,
-    onEscape: _close,
-  );
-
   Widget _icon(Object icon, Color color) => switch (icon) {
     final IconData icon => Icon(icon, size: WsMetrics.iconMd, color: color),
     final TumbledGlyph glyph => Tumbled(
@@ -839,16 +824,16 @@ class _CommandCenterState() extends State<CommandCenter> {
     final items = _items();
     final typed = _text.text;
     final loading = _searchable(typed) && _hits.$1 != typed;
-    final before = <int, MenuEntry>{};
-    String? group;
-    for (final (index, item) in items.indexed) {
-      if (item.group != group) {
-        group = item.group;
-        before[index] = MenuHeading(item.group);
-      }
-    }
-    if (loading) before[items.length] = const MenuWidget(LoadingRow());
-    final choices = _picker(items, before: before);
+    final choices = mentionPicker(
+      items,
+      _chosen,
+      (index) => setState(() => _chosen = index),
+      (item) => unawaited(_run(item)),
+      (item) => item.group,
+      field: _text,
+      close: _close,
+      loading: loading,
+    );
     return CallbackShortcuts(
       bindings: {const SingleActivator(.escape): _close},
       child: Stack(

@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../after_build.dart';
+import '../../agent/agents_section.dart' show AgentIcon;
+import '../../agent/mention_menu.dart';
+import '../../controls.dart';
 import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
 import '../../editing/lines.dart';
@@ -12,10 +17,20 @@ import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
 import '../../shortcuts/keymap.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens.g.dart';
+import '../assign_choices.dart';
+import '../comments.dart';
+import '../host_names.dart';
+import '../writing_mentions.dart';
 import '../paste.dart' show writeClipboard;
+import '../workspace_state.dart';
 import 'section_links.dart';
 import 'section_model.dart';
 import 'section_paragraph.dart';
+
+part 'page_mentions.dart';
+part 'agent_mention.dart';
 
 const shortcuts = {
   '# ': BridgeTextStyle.heading1,
@@ -36,7 +51,7 @@ const mathShortcut = r'$$';
 typedef _Anchor = ({Para from, int fromAt, Para to, int toAt, String text});
 
 abstract final class SectionMarkdown() {
-  static String Function(List<BridgeParagraph> paragraphs) write = (
+  static (String, String) Function(List<BridgeParagraph> paragraphs) write = (
     paragraphs,
   ) => markdownOf(paragraphs: paragraphs);
 
@@ -45,15 +60,28 @@ abstract final class SectionMarkdown() {
     ours,
   ) => pastedMarkdown(text: text, ours: ours);
 
-  static String? copied;
+  static (String, String)? _copied;
 
-  static List<BridgePasted> pasted(String text) => read(text, text == copied);
+  static Future<void> copy((String, String) pair) async {
+    await writeClipboard(pair.$1);
+    _copied = pair;
+  }
+
+  static String? own(String text) => _copied?.$1 == text ? _copied!.$2 : null;
+
+  static List<BridgePasted> pasted(String text) {
+    final copy = own(text);
+    return read(copy ?? text, copy != null);
+  }
 }
 
 class const SectionEditor({
   super.key,
   required final SectionModel model,
   final FocusNode? focusNode,
+  final WorkspaceState? workspace,
+  final PageComments? comments,
+  final String? Function()? view,
   final void Function(int by)? onLeave,
   final bool Function()? onJoinAbove,
   final void Function(int para)? onBreak,
@@ -83,11 +111,15 @@ class SectionEditorState() extends State<SectionEditor> {
   final _view = GlobalKey<LineFieldState>();
   final _history = NoLineHistory();
   final _card = OverlayPortalController();
+  late final _mentions = widget.workspace == null
+      ? null
+      : _PageMentions(this, widget.workspace!);
   late final _look = SectionLook(
     model,
     caret: () => focus.hasFocus && collapsed ? caret : null,
     onDone: _toggleDone,
     onFold: toggleFold,
+    mention: _mentions?.chip,
   );
   late TextEditingValue _last = model.field.value;
   var _inside = true;
@@ -123,6 +155,7 @@ class SectionEditorState() extends State<SectionEditor> {
       (base: model.at(math.max(0, _text.selection.baseOffset)), extent: caret);
   Pos get caret => model.at(math.max(0, _text.selection.extentOffset));
   bool get collapsed => _text.selection.isCollapsed;
+  bool get mentioning => _mentions?.trigger != null;
   bool get _composing =>
       _text.value.composing.isValid && !_text.value.composing.isCollapsed;
 
@@ -137,7 +170,7 @@ class SectionEditorState() extends State<SectionEditor> {
     model.addListener(_redraw);
     model.addListener(_relink);
     _text.addListener(_moved);
-    focus.addListener(_redraw);
+    focus.addListener(_focusChanged);
   }
 
   @override
@@ -153,10 +186,16 @@ class SectionEditorState() extends State<SectionEditor> {
       ..removeListener(_relink)
       ..settle();
     _text.removeListener(_moved);
-    focus.removeListener(_redraw);
+    focus.removeListener(_focusChanged);
+    _mentions?.dispose();
     _unhover?.cancel();
     if (widget.focusNode == null) focus.dispose();
     super.dispose();
+  }
+
+  void _focusChanged() {
+    if (!focus.hasFocus) _mentions?.close();
+    _redraw();
   }
 
   void _redraw() {
@@ -183,6 +222,13 @@ class SectionEditorState() extends State<SectionEditor> {
         at.offset.clamp(0, model.paras[para].text.length);
   }
 
+  void returnToName(String mark) {
+    if (_mentions?.locate(mark) case final pos?) {
+      place(pos);
+      focus.requestFocus();
+    }
+  }
+
   void place(Pos at) => select(at);
 
   void selectAll() =>
@@ -206,10 +252,12 @@ class SectionEditorState() extends State<SectionEditor> {
     if (model.holding && !_composing) {
       model.settle();
       _shortcut();
+      _mentions?.typed();
       widget.onTyped?.call();
       return;
     }
     if (now.selection == before.selection) return;
+    _mentions?.close();
     final drawn = before.selection.isCollapsed && focus.hasFocus
         ? before.selection.extentOffset
         : -1;
@@ -253,6 +301,7 @@ class SectionEditorState() extends State<SectionEditor> {
       for (final MapEntry(key: kind, value: mark)
           in model.paras[left.para].marksAt(left.offset - 1).entries)
         if (kind != .value &&
+            kind != .mention &&
             (growing.contains(kind)
                 ? _inside || after.containsKey(kind)
                 : after[kind] == mark))
@@ -291,6 +340,7 @@ class SectionEditorState() extends State<SectionEditor> {
     _last = _text.value;
     _settle();
     widget.onMove?.call();
+    if (!_composing) _mentions?.typed();
     if (inserted.isNotEmpty && !_composing) {
       _shortcut();
       widget.onTyped?.call();
@@ -409,6 +459,7 @@ class SectionEditorState() extends State<SectionEditor> {
         model.paras[i].slice(
           i == a.para ? a.offset : 0,
           i == b.para ? b.offset : model.paras[i].text.length,
+          workspace: widget.workspace,
         ),
     ];
   }
@@ -560,11 +611,21 @@ class SectionEditorState() extends State<SectionEditor> {
   }
 
   void _tapped(Object tag) {
+    if (tag is Pos) return _mentions?.open(tag);
     if (tag is LinkRun) return widget.onLink?.call(tag.url);
     if (tag is! ValueRun) return;
     if (_rectOf(tag.para, tag.start, tag.end) case final rect?) {
       widget.onValue?.call(tag, rect);
     }
+  }
+
+  Pos? get _mention {
+    if (!collapsed) return null;
+    final at = caret;
+    for (final pos in [at, (para: at.para, offset: at.offset - 1)]) {
+      if (_mentions?.targetAt(pos) != null) return pos;
+    }
+    return null;
   }
 
   Future<void> _menu(Offset at) async {
@@ -575,6 +636,15 @@ class SectionEditorState() extends State<SectionEditor> {
       context,
       at,
       (choose) => [
+        if (_mention case final pos?)
+          MenuRow(
+            label: _mentions!.targetAt(pos)!.startsWith('date:')
+                ? 'Change date…'
+                : _mentions.targetAt(pos)!.startsWith('agent:')
+                ? 'Agent…'
+                : 'Open Page',
+            onTap: () => choose(() => _mentions.open(pos)),
+          ),
         MenuRow(
           label: 'Cut',
           detail: shownKeys('⌘X'),
@@ -693,8 +763,7 @@ class SectionEditorState() extends State<SectionEditor> {
 
   Future<void> _copy({bool cut = false}) async {
     if (collapsed) return;
-    final markdown = SectionMarkdown.copied = SectionMarkdown.write(_selected);
-    await writeClipboard(markdown);
+    await SectionMarkdown.copy(SectionMarkdown.write(_selected));
     if (cut && mounted && !collapsed) typeText('');
   }
 
@@ -800,12 +869,23 @@ class SectionEditorState() extends State<SectionEditor> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent || _composing) return .ignored;
+    if (_mentions case final offers?
+        when offers.handle(event, offers.take) == .handled) {
+      return .handled;
+    }
     if (widget.onKey?.call(event) == .handled) {
       return .handled;
     }
     final keys = HardwareKeyboard.instance;
     final shift = keys.isShiftPressed;
     final key = event.logicalKey;
+    if ((defaultTargetPlatform == TargetPlatform.macOS
+            ? keys.isControlPressed && key == .enter
+            : key == .contextMenu || shift && key == .f10) &&
+        caretRect() != null) {
+      unawaited(_menu(caretRect()!.bottomLeft));
+      return .handled;
+    }
     if (keys.isAltPressed) return .ignored;
     if (keys.isMetaPressed || keys.isControlPressed) {
       switch (key) {
@@ -846,7 +926,7 @@ class SectionEditorState() extends State<SectionEditor> {
   @override
   Widget build(BuildContext context) {
     _look.prepare(context, inside: _inside, placeholder: widget.placeholder);
-    return OverlayPortal(
+    final field = OverlayPortal(
       controller: _card,
       overlayChildBuilder: (context) => switch (_hovered) {
         null => const SizedBox.shrink(),
@@ -872,31 +952,56 @@ class SectionEditorState() extends State<SectionEditor> {
           onKeyEvent: _onKey,
           child: Actions(
             actions: _actions,
-            child: LineField(
-              key: _view,
-              controller: _text,
-              focusNode: focus,
-              style: Theme.of(context).textTheme.bodyLarge!,
-              prose: true,
-              height: .whole,
-              history: _history,
-              look: _look.of,
-              box: _look.box,
-              row: (_, line) => line < model.paras.length
-                  ? widget.under?.call(model.paras[line].id)
-                  : null,
-              onEdit: _edited,
-              onHover: _pointed,
-              onTag: _tapped,
-              onDrag: widget.onDragOut,
-              onMenu: (at) => unawaited(_menu(at)),
-              label: 'Text',
-              semanticHint: _text.text.isEmpty ? widget.placeholder : null,
+            child: Spelling(
+              text: _text,
+              focus: focus,
+              lines: _view,
+              formatting: model,
+              menu: _menu,
+              pageIndex: widget.pageIndex,
+              exclude: (line) =>
+                  model.hidden[line] ? null : skipped(model.paras[line]),
+              correct: (range, word) => select(model.correct(range, word)),
+              builder: (spelling) => LineField(
+                marks: spelling.marks,
+                onLines: spelling.changed,
+                key: _view,
+                controller: _text,
+                focusNode: focus,
+                style: Theme.of(context).textTheme.bodyLarge!,
+                prose: true,
+                height: .whole,
+                history: _history,
+                look: _look.of,
+                box: _look.box,
+                row: (_, line) => line < model.paras.length
+                    ? widget.under?.call(model.paras[line].id)
+                    : null,
+                onEdit: _edited,
+                onHover: _pointed,
+                onTag: _tapped,
+                onDrag: widget.onDragOut,
+                onMenu: spelling.show,
+                label: 'Text',
+                semanticHint: _text.text.isEmpty ? widget.placeholder : null,
+              ),
             ),
           ),
         ),
       ),
     );
+    final mentions = _mentions;
+    return mentions == null
+        ? field
+        : OverlayPortal.overlayChildLayoutBuilder(
+            controller: mentions.menu,
+            overlayChildBuilder: mentions.overlay,
+            child: OverlayPortal.overlayChildLayoutBuilder(
+              controller: mentions.asking,
+              overlayChildBuilder: mentions.box,
+              child: field,
+            ),
+          );
   }
 }
 

@@ -19,6 +19,8 @@ import 'follow.dart';
 import 'history_dialog.dart' show actorName, agentName;
 import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
+import 'writing_mentions.dart';
+import 'lookup.dart';
 
 const _avatar = 28.0;
 const _answerIndent = 36.0;
@@ -46,6 +48,7 @@ class PageComments(
     unawaited(read());
   }
 
+  void Function(String view, String mark)? onQuote;
   final writing = FocusNode(debugLabel: 'Write a comment');
   final heading = GlobalKey(debugLabel: 'Comments');
 
@@ -149,13 +152,22 @@ class PageComments(
     return stored;
   }
 
-  Future<bool> add(String text, {String? to}) => _write(() async {
+  Future<bool> add(
+    String text, {
+    String? to,
+    (String, String, List<(String, bool)>)? quote,
+  }) => _write(() async {
     if (mentionedNames(text: text).isNotEmpty) {
       await state.rowAgents?.known.save();
     }
     if (state.unsaved.holds(page)) await state.unsaved.store(page);
     return state.edited(
-      state.workspace.mention(page: page, text: text, answers: to),
+      state.workspace.mention(
+        page: page,
+        text: text,
+        answers: to,
+        quote: quote,
+      ),
     );
   });
 
@@ -420,6 +432,24 @@ class _CommentViewState() extends State<_CommentView> {
     final BridgeComment(:id, :author, :answers, :text) = widget.comment;
     final comments = widget.comments;
     final state = comments.state;
+    Widget passage(List<(String, bool)> runs) {
+      String showPart((String, bool) run) {
+        final (text, page) = run;
+        if (!page) return text;
+        return state.areaOfPage(text) == null
+            ? 'deleted'
+            : titled(state.titleOf(text));
+      }
+
+      Widget show() {
+        final text = runs.map(showPart).join().characters.take(200);
+        return Text('“$text”', style: uiStyle(ws.textMuted));
+      }
+
+      if (!runs.any((r) => r.$2)) return show();
+      return withPageTitles(state, (_, _) => show());
+    }
+
     final (name, color, icon) = switch (author.kind) {
       .person => ('You', ws.person, LucideIcons.user),
       .agent => (
@@ -516,6 +546,15 @@ class _CommentViewState() extends State<_CommentView> {
                         ],
                       ),
                     ),
+                    if (widget.comment.quote case (
+                      final view,
+                      final mark,
+                      final quote,
+                    ))
+                      InkWell(
+                        onTap: () => comments.onQuote?.call(view, mark),
+                        child: passage(quote),
+                      ),
                     if (comments.edited == id)
                       CommentBox(
                         key: ValueKey('edit $id'),
@@ -536,9 +575,11 @@ class _CommentViewState() extends State<_CommentView> {
                         },
                       )
                     else
-                      SelectableText(
+                      commentText(
+                        context,
+                        state,
                         text,
-                        style: uiStyle(ws.text)
+                        uiStyle(ws.text)
                             .copyWith(height: WsMetrics.lhUi / WsMetrics.fsUi),
                       ),
                     AskedAgents(
@@ -646,6 +687,7 @@ class const CommentBox({
   final FocusNode? focusNode,
   final bool autofocus = false,
   final bool asks = true,
+  final bool Function(String)? canSend,
 }) extends StatefulWidget {
   @override
   State<CommentBox> createState() => _CommentBoxState();
@@ -673,6 +715,8 @@ class _CommentBoxState() extends State<CommentBox> {
       send: widget.send,
       onSend: widget.onSend,
       lockedWhileSending: true,
+      canSend: widget.canSend,
+      keepOnCancel: widget.canSend != null,
       onCancel: widget.onCancel,
       focusNode: _focus,
       autofocus: widget.autofocus,
@@ -708,11 +752,14 @@ class _CommentBoxState() extends State<CommentBox> {
                 Expanded(
                   child: Padding(
                     padding: const .symmetric(vertical: 9),
-                    child: MentionField(
-                      agents: agents,
-                      text: text,
-                      child: field,
-                    ),
+                    child: !widget.asks
+                        ? field
+                        : MentionField(
+                            state: widget.state,
+                            text: text,
+                            group: widget.draft,
+                            child: field,
+                          ),
                   ),
                 ),
                 const SizedBox(width: WsMetrics.space2),
@@ -720,6 +767,9 @@ class _CommentBoxState() extends State<CommentBox> {
               ],
             ),
           ),
+          if (widget.canSend != null &&
+              text.text.trim() == widget.initial.trim())
+            Text('esc   Back to the text', style: smallStyle(ws.textMuted)),
           if (agents != null) UnknownAgent(known: agents.known, text: text),
         ],
       ),

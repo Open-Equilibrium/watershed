@@ -360,6 +360,11 @@ class SectionBlockState()
     }
     final wanted = _wanted;
     if (wanted == null) return;
+    if (wanted.mention case final mark?) {
+      _wanted = null;
+      editor.returnToName(mark);
+      return;
+    }
     final held = wanted.offset > _length && wanted.offset < caretEnd;
     editor.focus.requestFocus();
     editor.place(
@@ -618,8 +623,7 @@ class SectionBlockState()
       first: ends.first,
       last: ends.last,
     );
-    SectionMarkdown.copied = markdown;
-    await writeClipboard(markdown);
+    await SectionMarkdown.copy(markdown);
   }
 
   void _offer() {
@@ -871,6 +875,7 @@ class SectionBlockState()
     final (a, b) = editor.ordered;
     final at = model.flat(a);
     final delete = model.flat(b) - at;
+    final own = SectionMarkdown.own(text);
     final kind = switch (items.last.kind) {
       .code => BridgeBlockKind.code,
       .math => BridgeBlockKind.math,
@@ -891,7 +896,8 @@ class SectionBlockState()
           view: view,
           at: at,
           delete: delete,
-          text: text,
+          text: own ?? text,
+          on: own != null,
         ),
         [block],
       );
@@ -1021,6 +1027,9 @@ class SectionBlockState()
     if (!_loaded) return const SizedBox(height: WsMetrics.lhProse);
     Widget editor = SectionEditor(
       key: _editor,
+      workspace: _state,
+      comments: widget.views.comments,
+      view: () => _view,
       model: model,
       focusNode: _focus,
       placeholder: widget.placeholder,
@@ -1093,7 +1102,7 @@ class SectionBlockState()
             Positioned(
               top: 0,
               right: 0,
-              child: SectionOutline(model: model, onJump: _jump),
+              child: SectionOutline(model: model, state: _state, onJump: _jump),
             ),
           ],
         ),

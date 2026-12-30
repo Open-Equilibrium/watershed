@@ -22,11 +22,38 @@ final _money = RegExp(
 );
 final _lineReference = RegExp(r'[^:]:\d+(?:-\d+)?[^\w/\\]*$', unicode: true);
 
-ComposerTrigger? composerTriggerAt(TextEditingValue value) {
+ComposerTrigger? composerTriggerAt(
+  TextEditingValue value, {
+  bool prose = false,
+}) {
   final selection = value.selection;
   if (!selection.isValid || !selection.isCollapsed) return null;
   final caret = selection.baseOffset;
   final text = value.text;
+  if (prose) {
+    for (var i = caret - 1; i >= 0 && i >= caret - 100; i--) {
+      final ch = text[i];
+      if (ch == '\n' || ch == '\uFFFC') break;
+      if (ch != '@') continue;
+      if (i > 0 &&
+          text[i - 1].trim().isNotEmpty &&
+          !'([{"“‘«\''.contains(text[i - 1])) {
+        return null;
+      }
+      if (i + 1 < caret &&
+          (text[i + 1].trim().isEmpty ||
+              '.,;:!?)]}”’»'.contains(text[caret - 1]))) {
+        return null;
+      }
+      return (
+        sign: '@',
+        query: text.substring(i + 1, caret),
+        start: i,
+        end: caret,
+      );
+    }
+    return null;
+  }
   final start = _wordStart(text, caret);
   final word = text.substring(start, caret);
   if (word.startsWith('/')) {

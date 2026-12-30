@@ -26,6 +26,7 @@ pub struct BridgeComment {
     pub thread: Option<String>,
     pub at: i64,
     pub text: String,
+    pub quote: Option<BridgeCommentQuote>,
     pub edited: bool,
     pub answers: Option<String>,
     pub resolved: bool,
@@ -45,6 +46,8 @@ pub fn mentioned_names(text: String) -> Vec<String> {
     names.into_iter().map(str::to_owned).collect()
 }
 
+pub type BridgeCommentQuote = (String, String, Vec<(String, bool)>);
+
 impl LiquidWorkspace {
     pub fn know_agents(&self, agents: BridgeKnownAgents) -> Result<(), String> {
         if threads::host().as_ref() != Some(&agents.host) {
@@ -62,18 +65,24 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
+    pub fn mention_denial(&self, page: String, agent: String) -> Result<Option<String>, String> {
+        let page: PageId = given(&page, "page")?;
+        self.ask(|workspace| workspace.mention_denial(&agent, &page))
+    }
+
     pub fn mention(
         &self,
         page: String,
         text: String,
         answers: Option<String>,
+        quote: Option<BridgeCommentQuote>,
     ) -> Result<BridgeApplied, String> {
         let page: PageId = given(&page, "page")?;
         let answers = answers.map(|top| given(&top, "comment")).transpose()?;
         self.change(|workspace, owner| {
             let known = workspace.known_agents()?;
             let offered = known.map(KnownAgents::offered).unwrap_or_default();
-            workspace.mention(owner, &page, &text, answers.as_ref(), &offered)
+            workspace.mention(owner, &page, &text, answers.as_ref(), &offered, quote)
         })
         .map(Mirror::mirror)
         .map_err(message)

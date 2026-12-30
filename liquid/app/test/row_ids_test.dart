@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -129,6 +130,26 @@ void _inTexts() {
     await place(tester, 0, (para: 0, offset: 7));
     return kit;
   }
+
+  testWidgets('a row chosen after @ keeps only its Page', (tester) async {
+    final kit = await show(tester);
+    await typeIn(tester, ' @app-2');
+    expectNone(offer);
+    await key(tester, .enter);
+    expectOne(inside(find.byType(SectionEditor), find.text('APP-2')));
+    final para = editorOf(tester, 0).model.paras.single;
+    expect(para.text, 'We wait \uFFFC');
+    expect(
+      para.marksAt(8)[BridgeMarkKind.mention]?.url,
+      'page:${kit.pageOf('t2')}',
+    );
+    kit.change(mutation(.removeRow, block: kit.tickets, row: kit.id('t2')));
+    await tester.pumpAndSettle();
+    expectOne(find.text('Deleted Page'));
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expectOne(inside(find.byType(SectionEditor), find.text('Quotes are lost')));
+  });
 
   testWidgets('an ID typed in a text becomes a link to its row', (
     tester,

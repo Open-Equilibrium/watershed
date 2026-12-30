@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/page_views.dart';
+import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 
@@ -19,7 +21,156 @@ void main() {
     await place(tester, 0, (para: 0, offset: offset));
   }
 
+  Finder outlineDashes() => find.byWidgetPredicate(
+    (widget) => '${widget.key}'.contains('outline dash'),
+  );
+
+  Future<void> outlined(WidgetTester tester) async {
+    await tester.pumpAndSettle();
+    await tester.pump(readBackPause);
+    await tester.pumpAndSettle();
+  }
+
   List<List<String>> sections() => kit.core.sectionsOf(kit.page);
+
+  testWidgets('mention boundaries leave ordinary prose intact', (tester) async {
+    await showAt(tester, 'meet ', 5);
+    for (final word in ['@ school', '@today.']) {
+      await typeIn(tester, word);
+      await key(tester, .enter);
+    }
+    expect(sections().single, ['meet @ school', '@today.', '']);
+    await typeIn(tester, '(@today');
+    await key(tester, .enter);
+    expect(sections().single.last, '(\uFFFC');
+  });
+
+  Future<String> transfer(WidgetTester tester, {bool blocks = false}) async {
+    final (read, write) = (readClipboard, writeClipboard);
+    addTearDown(() {
+      readClipboard = read;
+      writeClipboard = write;
+    });
+    var clip = '';
+    writeClipboard = (text) async => clip = text;
+    readClipboard = () async => Pasted(text: clip);
+    await chord(tester, .meta, blocks ? .keyC : .keyX);
+    return clip;
+  }
+
+  for (final blocks in [false, true]) {
+    testWidgets(
+      'a mention survives ${blocks ? "Block copy" : "text cut"} and paste',
+      (tester) async {
+        await kit.show(tester, const [
+          TextPart('Due '),
+          CodePart('x'),
+          TextPart('Later'),
+        ]);
+        await place(tester, 0, (para: 0, offset: 4));
+        await typeIn(tester, '@2027-01-01');
+        await key(tester, .enter);
+        final editor = editorOf(tester, 0);
+        if (blocks) {
+          await chord(tester, .shiftLeft, .arrowDown);
+        } else {
+          editor.select((para: 0, offset: 0), editor.caret);
+        }
+        final clip = await transfer(tester, blocks: blocks);
+        expect(clip, startsWith('Due 2027-01-01'));
+        if (blocks) {
+          await key(tester, .escape);
+        } else {
+          expect(kit.texts, isNot(contains('Due \uFFFC')));
+        }
+        final destination = blocks ? 1 : 0;
+        await place(tester, destination, (para: 0, offset: 0));
+        await chord(tester, .meta, .keyV);
+        expect(
+          editorOf(
+            tester,
+            destination,
+          ).model.paras.first.marksAt(4)[BridgeMarkKind.mention]?.url,
+          'date:2027-01-01',
+        );
+      },
+    );
+  }
+
+  testWidgets('a day in Page text is chosen by keyboard', (tester) async {
+    await showAt(tester, 'Due ', 4);
+    await typeIn(tester, '@next fri');
+    expectOne(find.text('Next Friday'));
+    await key(tester, .tab);
+    expect(sections().single.single, 'Due \uFFFC');
+    await key(tester, .backspace);
+    expect(sections().single.single, 'Due ');
+    await typeIn(tester, '@');
+    await key(tester, .escape);
+    await typeIn(tester, 'today');
+    expectNone(find.text('Choose a day…'));
+    await key(tester, .enter);
+    expect(sections().single, ['Due @today', '']);
+  });
+
+  testWidgets(
+    'the day picker replaces the typed word and reopens at the caret',
+    (tester) async {
+      await showAt(tester, 'On ', 3);
+      await typeIn(tester, '@');
+      await key(tester, .arrowDown);
+      await key(tester, .arrowDown);
+      await key(tester, .enter);
+      final picker = find.byType(DatePicker);
+      expectOne(picker);
+      await key(tester, .arrowDown);
+      await key(tester, .enter);
+      expect(sections().single.single, 'On \uFFFC');
+      await chord(tester, .control, .enter);
+      expectOne(find.text('Change date…'));
+      await key(tester, .arrowDown);
+      await key(tester, .enter);
+      expectOne(picker);
+      await tap(tester, inside(picker, find.text('Clear')));
+      expect(sections().single.single, 'On ');
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets('a Page mention follows a rename and a deletion', (tester) async {
+    await showAt(tester, 'See ', 4);
+    final state = kit.workspace;
+    final area = state.open.value!.area;
+    await state.apply(mutation(.createPage, area: area, text: 'Price list'));
+    await state.readPages(area);
+    final page = state
+        .pages(area)
+        .value
+        .firstWhere((p) => p.title == 'Price list')
+        .id;
+    await typeIn(tester, '@price li');
+    await key(tester, .enter);
+    expect(sections().single.single, 'See \uFFFC');
+    await state.apply(mutation(.renamePage, page: page, text: 'Costs'));
+    await tester.pumpAndSettle();
+    expectOne(
+      find.descendant(
+        of: find.byType(SectionBlock),
+        matching: find.text('Costs'),
+      ),
+    );
+    final editor = editorOf(tester, 0);
+    editor.select((para: 0, offset: 0), editor.caret);
+    expect((await transfer(tester)).trim(), 'See Costs');
+    await chord(tester, .meta, .keyV);
+    expect(
+      editor.model.paras.first.marksAt(4)[BridgeMarkKind.mention]?.url,
+      'page:$page',
+    );
+    await state.apply(mutation(.deletePage, page: page));
+    await tester.pumpAndSettle();
+    expectOne(find.text('Deleted Page'));
+  });
 
   testWidgets('--- breaks a Section and ⌫ at its start joins it again', (
     tester,
@@ -224,6 +375,19 @@ void main() {
     expect(sections(), [
       ['Hello', ''],
     ]);
+  });
+
+  testWidgets('⌘K adds a link to selected text and otherwise searches, also '
+      'in a link', (tester) async {
+    await showAt(tester, 'Read the plan', 9);
+    final editor = editorOf(tester, 0);
+    editor.select((para: 0, offset: 9), (para: 0, offset: 13));
+    editor.paste('https://plan.dev');
+    editor.place((para: 0, offset: 11));
+    await tester.pump();
+    await chord(tester, .meta, .keyK);
+    expectNone(find.byKey(const Key('link address')));
+    expectOne(find.byKey(const Key('command center')));
   });
 
   testWidgets('Save in the link dialog and in the Edit link dialog opened from '

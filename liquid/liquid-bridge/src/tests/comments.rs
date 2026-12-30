@@ -99,7 +99,7 @@ fn an_agent_named_in_a_comment_is_asked_only_on_this_computer() {
     };
     let ask = || {
         let text = "@Builder which zebra?".to_owned();
-        space.mention(page.clone(), text, None).unwrap()
+        space.mention(page.clone(), text, None, None).unwrap()
     };
     let refused = space.know_agents(of("studio")).unwrap_err();
     assert!(refused.contains("this computer"));

@@ -231,12 +231,13 @@ impl<S: Store> Workspace<S> {
                 id.as_ref(),
             ),
             Mutation::PasteMarkdown {
+                ours,
                 page,
                 view,
                 at,
                 delete,
                 text,
-            } => self.write_paste_markdown(page, view, (*at, *delete), text),
+            } => self.write_paste_markdown(page, view, (*at, *delete), text, *ours),
             Mutation::EditPage {
                 page,
                 read,

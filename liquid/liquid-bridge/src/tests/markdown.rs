@@ -40,7 +40,7 @@ fn a_chosen_folder_imports_with_its_images_and_leaves_out_ones_outside_it() {
     let escaped = r"!\[Out\](../secret.png)";
     let (first, last) = (views[1].id.clone(), views[1].id.clone());
     let copied = space.markdown_of_views(porto.clone(), first, last).unwrap();
-    assert_eq!(copied.trim(), escaped);
+    assert_eq!(copied.0.trim(), escaped);
     let export = space.export_markdown(trip, true).unwrap();
     let paths: Vec<_> = export.files.iter().map(|file| &*file.path).collect();
     assert_eq!(paths.len(), 2);
@@ -200,7 +200,7 @@ fn copied_text_comes_back_as_markdown_and_pasted_text_as_its_kinds() {
     );
     assert_eq!(pasted[0].kind, BridgePastedKind::Paragraph);
     let copied = markdown_of(vec![pasted[0].paragraph.clone()]);
-    assert_eq!(copied.unwrap(), "**Plan**\n");
+    assert_eq!(copied.unwrap().0, "**Plan**\n");
     let code = (pasted[1].kind, &*pasted[1].language, &*pasted[1].text);
     assert_eq!(code, (BridgePastedKind::Code, "sh", "meta serve"));
     assert_eq!(pasted[2].kind, BridgePastedKind::Math);
@@ -244,5 +244,5 @@ fn copied_text_comes_back_as_markdown_and_pasted_text_as_its_kinds() {
         indent: 0,
         runs: vec![run("Spent: ", vec![]), run("\u{fffc}", vec![value])],
     };
-    assert_eq!(markdown_of(vec![spent]).unwrap(), "Spent: 1284.5\n");
+    assert_eq!(markdown_of(vec![spent]).unwrap().0, "Spent: 1284.5\n");
 }

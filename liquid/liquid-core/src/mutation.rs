@@ -634,6 +634,8 @@ mutations! {
             id: Option<ViewId>,
         }
         PasteMarkdown {
+            #[serde(default)]
+            ours: bool,
             at: usize,
             delete: usize,
             text: String,
@@ -1207,6 +1209,7 @@ impl Mutation {
                 delete,
                 ..
             } => Self::PasteMarkdown {
+                ours: false,
                 page,
                 view,
                 at,

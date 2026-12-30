@@ -26,6 +26,11 @@ impl Mirror<BridgeMark> for TextMark {
             Self::Italic => plain(BridgeMarkKind::Italic),
             Self::Strike => plain(BridgeMarkKind::Strike),
             Self::Code => plain(BridgeMarkKind::Code),
+            Self::Mention { target, shown } => BridgeMark {
+                shown: Some(shown),
+                url: Some(target),
+                ..plain(BridgeMarkKind::Mention)
+            },
             Self::Link(url) => BridgeMark {
                 url: Some(url),
                 ..plain(BridgeMarkKind::Link)
@@ -47,6 +52,10 @@ impl BridgeMark {
             BridgeMarkKind::Italic => TextMark::Italic,
             BridgeMarkKind::Strike => TextMark::Strike,
             BridgeMarkKind::Code => TextMark::Code,
+            BridgeMarkKind::Mention => TextMark::Mention {
+                target: given(&self.url, "url")?,
+                shown: self.shown.clone().unwrap_or_default(),
+            },
             BridgeMarkKind::Link => TextMark::Link(given(&self.url, "url")?),
             BridgeMarkKind::Value => TextMark::Value {
                 formula: given(&self.formula, "formula")?,

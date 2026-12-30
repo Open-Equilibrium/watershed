@@ -11,7 +11,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_commit::{Stamp, Turn};
 use crate::{
     Action, ActionId, Applied, AreaId, BlockId, Changed, Created, Document, Error, Mutation,
-    Operation, Origin, PageId, Permission, Request, TextMark, clock,
+    Operation, Origin, PageId, Permission, Request, clock,
 };
 
 const REST_MS: i64 = 1_000;
@@ -141,13 +141,10 @@ impl Typing {
         let Mutation::EditSection { page, block, edits } = &request.mutation else {
             return Ok(None);
         };
-        let typed = |edit: &SectionEdit| match edit {
-            SectionEdit::Insert { marks, .. } => !marks
-                .iter()
-                .any(|mark| matches!(mark, TextMark::Value { .. })),
-            other => other.typing(),
-        };
-        if request.origin != Origin::Ui || edits.is_empty() || !edits.iter().all(typed) {
+        if request.origin != Origin::Ui
+            || edits.is_empty()
+            || !edits.iter().all(SectionEdit::typing)
+        {
             return Ok(None);
         }
         let mut typing = Self {

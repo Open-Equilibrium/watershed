@@ -21,6 +21,7 @@ pub const MAX_COMMENTS: usize = 5_000;
 pub(crate) const COMMENTS: &str = "comments";
 const AUTHOR: &str = "author";
 const AT: &str = "at";
+const QUOTE: &str = "quote";
 const EDITED: &str = "edited";
 const ANSWERS: &str = "answers";
 const RESOLVED: &str = "resolved";
@@ -28,12 +29,20 @@ const CLOSED: &str = "/resolved";
 const FOREIGN: &str = "Only who wrote a comment can change its text.";
 const BLANK: &str = "A comment needs a text.";
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct QuotedPassage {
+    pub view: String,
+    pub mark: String,
+    pub runs: Vec<(String, bool)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Comment {
     pub id: CommentId,
     pub author: Actor,
     pub at: i64,
     pub text: String,
+    pub quote: Option<QuotedPassage>,
     pub edited: bool,
     pub answers: Option<CommentId>,
     pub resolved: bool,
@@ -72,6 +81,7 @@ fn head(doc: &AutoCommit, id: &str, entry: &ObjId) -> Option<Comment> {
         author: serde_json::from_str(&model::string(doc, entry, AUTHOR)?).ok()?,
         at,
         text: String::new(),
+        quote: model::string(doc, entry, QUOTE).and_then(|json| serde_json::from_str(&json).ok()),
         edited: flag(doc, entry, EDITED),
         answers: model::string(doc, entry, ANSWERS).map(|top| CommentId::stored(&top)),
         resolved: is_resolved(doc, entry),
@@ -393,6 +403,7 @@ impl<S: Store> Workspace<S> {
         answers: Option<&CommentId>,
         id: Option<&CommentId>,
     ) -> Result<Written, Error> {
+        let quote = self.pending_quote.take();
         let text = checked(text)?;
         if let Some(id) = id
             && self.page_of_comment(id)?.is_some()
@@ -413,6 +424,9 @@ impl<S: Store> Workspace<S> {
         }
         let top = answers.map(|answered| thread(doc, answered)).transpose()?;
         let mut fields = vec![(TEXT, text)];
+        if let Some(quote) = quote.as_deref() {
+            fields.push((QUOTE, quote));
+        }
         if let Some((entry, top)) = &top {
             fields.push((ANSWERS, top.id.as_str()));
             if top.resolved {

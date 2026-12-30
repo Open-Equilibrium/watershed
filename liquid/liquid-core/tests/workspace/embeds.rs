@@ -1,7 +1,8 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, BlockId, Embed, Error, MAX_EMBED_TEXT, Mutation, Origin, PageId, Request, Template,
+    Actor, BlockId, Document, Embed, Error, MAX_EMBED_TEXT, Mutation, Origin, PageId, Purge,
+    Request, Store, Template,
 };
 
 use super::entries;
@@ -123,4 +124,49 @@ fn history_an_export_and_a_later_version_name_the_embed() {
     );
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(mine(&mut w, &page, &web).0, "https://crm.example/");
+}
+
+#[test]
+fn an_embed_between_callouts_goes_with_its_page_into_a_copy_and_out_of_history() {
+    let (mut w, area, page) = private_page("Sales");
+    let (_, view) = section(&mut w, &page, None, "Ours");
+    let note = Mutation::PasteMarkdown {
+        ours: false,
+        page: page.clone(),
+        view,
+        at: 5,
+        delete: 0,
+        text: "\n\n> [!NOTE]\n> Ask first\n\n> [!TIP]\n> Later".into(),
+    };
+    apply(&mut w, note).unwrap();
+    let after = w.views(&page, 0, usize::MAX).unwrap().pop();
+    let last = Mutation::AddEmbed {
+        page: page.clone(),
+        after: after.map(|view| view.id),
+        id: None,
+        embed: embed("https://old.example"),
+    };
+    let (old, _) = block(&mut w, last);
+    apply(&mut w, set(&page, &old, "https://crm.example")).unwrap();
+    let text = |w: &mut Workspace, page: &PageId| {
+        w.export_markdown(page, false).unwrap().files[0]
+            .text
+            .clone()
+    };
+    let before = text(&mut w, &page);
+    let end = "> [!TIP]\n> Later\n\n[CRM](https://crm.example/)\n";
+    assert!(before.ends_with(end), "{before}");
+    let copy = id_of!(Page, created(&mut w, page_from(&area, &page)));
+    assert_eq!(text(&mut w, &copy), before);
+
+    w.purge(&owner(), &Purge::Page(page.clone())).unwrap();
+    assert_eq!(text(&mut w, &page), before);
+    assert_eq!(
+        mine(&mut w, &page, &old),
+        ("https://crm.example/".into(), true)
+    );
+    let mut store = w.into_store();
+    for chunk in store.chunks(&Document::Page(page)).unwrap() {
+        assert!(!String::from_utf8_lossy(&chunk).contains("old.example"));
+    }
 }
