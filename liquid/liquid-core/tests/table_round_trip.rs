@@ -2,8 +2,8 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AreaId, BlockId, Cell, Error, FieldId, FieldKind, ImportChoices, ImportedFile, Mutation,
-    NumberFormat, NumberStyle, Permission, Region, RowId, SheetChoices, TableImport,
+    AreaId, BlockId, Cell, Error, FieldId, FieldKind, ImportedFile, Mutation, NumberFormat,
+    NumberStyle, Permission, Region, RowId, TableImport,
 };
 
 const TEXTS: [&str; 30] = [
@@ -280,20 +280,15 @@ fn an_exported_table_of_any_kind_comes_back_without_a_change() {
         for region in regions() {
             let name = "Things.csv".into();
             let bytes = bytes.clone();
-            let mut import = TableImport::of(vec![ImportedFile { name, bytes }]).unwrap();
-            let choices = ImportChoices {
-                sheets: vec![SheetChoices {
-                    into: Some(table.clone()),
-                    ..SheetChoices::default()
-                }],
-                starts: false,
-            };
-            let check = model.w.check_import(&mut import, None, &choices, &region);
+            let import = TableImport::of(vec![ImportedFile { name, bytes }]).unwrap();
+            let mut choices = import.by_name(Some(table.clone()));
+            choices.sheets[0].same = None;
+            let check = model.w.check_import(&import, None, &choices, &region);
             let check = check.unwrap();
             let sheet = &check.sheets[0];
             let told = format!("seed {seed}, {}: {text}\n{sheet:#?}", region.language);
-            let counts = (sheet.new, sheet.changed, sheet.same, check.rows);
-            assert_eq!(counts, (0, 0, rows, 0), "{told}");
+            let counts = (sheet.new, sheet.changed, sheet.same);
+            assert_eq!(counts, (0, 0, rows), "{told}");
             for column in &sheet.columns {
                 assert_eq!((&column.misfit, column.options.len()), (&None, 0), "{told}");
             }

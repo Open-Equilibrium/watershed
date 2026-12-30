@@ -373,9 +373,9 @@ pub use table_change::{FieldChange, NewOption, RowChange, RowCount, TableChange}
 pub use table_export::TableExport;
 pub use table_fill::{CellFill, CellsFilled, FilledCell, MAX_FILL_SHOWN};
 pub use table_import::{
-    ColumnCheck, ColumnChoice, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit,
-    ImportPlace, ImportProgress, Imported, ImportedCell, ImportedChange, ImportedFile,
-    ImportedTable, SameRows, SheetCheck, SheetChoices, TableImport, WouldStart,
+    ColumnCheck, ColumnMisfit, ColumnTo, ImportCheck, ImportChoices, ImportMisfit, ImportPlace,
+    ImportProgress, Imported, ImportedCell, ImportedChange, ImportedFile, ImportedTable, SameRows,
+    SheetCheck, SheetChoices, TableImport,
 };
 pub use table_new::FieldSetup;
 pub use table_paste::{

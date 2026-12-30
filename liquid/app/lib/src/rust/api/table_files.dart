@@ -12,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'workspace.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<BridgeTableImport> readTableFiles({required List<String> paths}) =>
     RustLib.instance.api.crateApiTableFilesReadTableFiles(paths: paths);
@@ -26,16 +26,12 @@ abstract class BridgeTableImport implements RustOpaqueInterface {
 
 class BridgeColumnCheck {
   final String name;
-  final List<String> samples;
+  final int filled;
+  final int alike;
+  final bool cut;
   final BridgeColumnTo to;
-  final String? into;
   final String field;
   final BridgeFieldKind kind;
-  final BridgeAddressKind? address;
-  final bool several;
-  final BridgeNumberFormat? format;
-  final String? table;
-  final String? linked;
   final bool unsure;
   final List<String> options;
   final bool dayFirst;
@@ -47,16 +43,12 @@ class BridgeColumnCheck {
 
   const BridgeColumnCheck({
     required this.name,
-    required this.samples,
+    required this.filled,
+    required this.alike,
+    required this.cut,
     required this.to,
-    this.into,
     required this.field,
     required this.kind,
-    this.address,
-    required this.several,
-    this.format,
-    this.table,
-    this.linked,
     required this.unsure,
     required this.options,
     required this.dayFirst,
@@ -70,16 +62,12 @@ class BridgeColumnCheck {
   @override
   int get hashCode =>
       name.hashCode ^
-      samples.hashCode ^
+      filled.hashCode ^
+      alike.hashCode ^
+      cut.hashCode ^
       to.hashCode ^
-      into.hashCode ^
       field.hashCode ^
       kind.hashCode ^
-      address.hashCode ^
-      several.hashCode ^
-      format.hashCode ^
-      table.hashCode ^
-      linked.hashCode ^
       unsure.hashCode ^
       options.hashCode ^
       dayFirst.hashCode ^
@@ -95,16 +83,12 @@ class BridgeColumnCheck {
       other is BridgeColumnCheck &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          samples == other.samples &&
+          filled == other.filled &&
+          alike == other.alike &&
+          cut == other.cut &&
           to == other.to &&
-          into == other.into &&
           field == other.field &&
           kind == other.kind &&
-          address == other.address &&
-          several == other.several &&
-          format == other.format &&
-          table == other.table &&
-          linked == other.linked &&
           unsure == other.unsure &&
           options == other.options &&
           dayFirst == other.dayFirst &&
@@ -115,61 +99,9 @@ class BridgeColumnCheck {
           fillsItself == other.fillsItself;
 }
 
-class BridgeColumnChoice {
-  final BridgeColumnTo? to;
-  final String? field;
-  final String? name;
-  final BridgeFieldKind? kind;
-  final BridgeAddressKind? address;
-  final bool several;
-  final String? table;
-  final bool turned;
-  final BridgeImportMisfit? misfits;
-
-  const BridgeColumnChoice({
-    this.to,
-    this.field,
-    this.name,
-    this.kind,
-    this.address,
-    this.several = false,
-    this.table,
-    this.turned = false,
-    this.misfits,
-  });
-
-  @override
-  int get hashCode =>
-      to.hashCode ^
-      field.hashCode ^
-      name.hashCode ^
-      kind.hashCode ^
-      address.hashCode ^
-      several.hashCode ^
-      table.hashCode ^
-      turned.hashCode ^
-      misfits.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeColumnChoice &&
-          runtimeType == other.runtimeType &&
-          to == other.to &&
-          field == other.field &&
-          name == other.name &&
-          kind == other.kind &&
-          address == other.address &&
-          several == other.several &&
-          table == other.table &&
-          turned == other.turned &&
-          misfits == other.misfits;
-}
-
 class BridgeColumnMisfit {
   final BridgePasteMisfit problem;
   final String? table;
-  final bool mayAdd;
   final int count;
   final List<String> examples;
   final String? asText;
@@ -178,7 +110,6 @@ class BridgeColumnMisfit {
   const BridgeColumnMisfit({
     required this.problem,
     this.table,
-    required this.mayAdd,
     required this.count,
     required this.examples,
     this.asText,
@@ -189,7 +120,6 @@ class BridgeColumnMisfit {
   int get hashCode =>
       problem.hashCode ^
       table.hashCode ^
-      mayAdd.hashCode ^
       count.hashCode ^
       examples.hashCode ^
       asText.hashCode ^
@@ -202,7 +132,6 @@ class BridgeColumnMisfit {
           runtimeType == other.runtimeType &&
           problem == other.problem &&
           table == other.table &&
-          mayAdd == other.mayAdd &&
           count == other.count &&
           examples == other.examples &&
           asText == other.asText &&
@@ -210,59 +139,6 @@ class BridgeColumnMisfit {
 }
 
 enum BridgeColumnTo { leaveOut, new_, field }
-
-class BridgeImportCheck {
-  final String digest;
-  final List<BridgeSheetCheck> sheets;
-  final int rows;
-  final bool fits;
-  final List<BridgeWouldStart> automations;
-
-  const BridgeImportCheck({
-    required this.digest,
-    required this.sheets,
-    required this.rows,
-    required this.fits,
-    required this.automations,
-  });
-
-  @override
-  int get hashCode =>
-      digest.hashCode ^
-      sheets.hashCode ^
-      rows.hashCode ^
-      fits.hashCode ^
-      automations.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeImportCheck &&
-          runtimeType == other.runtimeType &&
-          digest == other.digest &&
-          sheets == other.sheets &&
-          rows == other.rows &&
-          fits == other.fits &&
-          automations == other.automations;
-}
-
-class BridgeImportChoices {
-  final List<BridgeSheetChoices> sheets;
-  final bool starts;
-
-  const BridgeImportChoices({required this.sheets, required this.starts});
-
-  @override
-  int get hashCode => sheets.hashCode ^ starts.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeImportChoices &&
-          runtimeType == other.runtimeType &&
-          sheets == other.sheets &&
-          starts == other.starts;
-}
 
 enum BridgeImportMisfit { asText, empty, addRows }
 
@@ -304,50 +180,39 @@ class BridgeImportProgress {
           total == other.total;
 }
 
-class BridgeImportedCell {
-  final String field;
-  final BridgeFieldKind kind;
-  final String old;
-  final String newValue;
+class BridgeImported {
+  final BridgeApplied? applied;
+  final List<BridgeImportedTable> tables;
+  final List<BridgeSheetCheck> sheets;
+  final bool fits;
+  final List<String> automations;
 
-  const BridgeImportedCell({
-    required this.field,
-    required this.kind,
-    required this.old,
-    required this.newValue,
+  const BridgeImported({
+    this.applied,
+    required this.tables,
+    required this.sheets,
+    required this.fits,
+    required this.automations,
   });
 
   @override
   int get hashCode =>
-      field.hashCode ^ kind.hashCode ^ old.hashCode ^ newValue.hashCode;
+      applied.hashCode ^
+      tables.hashCode ^
+      sheets.hashCode ^
+      fits.hashCode ^
+      automations.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BridgeImportedCell &&
+      other is BridgeImported &&
           runtimeType == other.runtimeType &&
-          field == other.field &&
-          kind == other.kind &&
-          old == other.old &&
-          newValue == other.newValue;
-}
-
-class BridgeImportedChange {
-  final String row;
-  final List<BridgeImportedCell> cells;
-
-  const BridgeImportedChange({required this.row, required this.cells});
-
-  @override
-  int get hashCode => row.hashCode ^ cells.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeImportedChange &&
-          runtimeType == other.runtimeType &&
-          row == other.row &&
-          cells == other.cells;
+          applied == other.applied &&
+          tables == other.tables &&
+          sheets == other.sheets &&
+          fits == other.fits &&
+          automations == other.automations;
 }
 
 class BridgeImportedTable {
@@ -355,17 +220,23 @@ class BridgeImportedTable {
   final String name;
   final int added;
   final int changed;
+  final int values;
 
   const BridgeImportedTable({
     required this.table,
     required this.name,
     required this.added,
     required this.changed,
+    required this.values,
   });
 
   @override
   int get hashCode =>
-      table.hashCode ^ name.hashCode ^ added.hashCode ^ changed.hashCode;
+      table.hashCode ^
+      name.hashCode ^
+      added.hashCode ^
+      changed.hashCode ^
+      values.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -375,31 +246,8 @@ class BridgeImportedTable {
           table == other.table &&
           name == other.name &&
           added == other.added &&
-          changed == other.changed;
-}
-
-class BridgeImportedTables {
-  final BridgeImportCheck? changed;
-  final BridgeApplied? applied;
-  final List<BridgeImportedTable> tables;
-
-  const BridgeImportedTables({
-    this.changed,
-    this.applied,
-    required this.tables,
-  });
-
-  @override
-  int get hashCode => changed.hashCode ^ applied.hashCode ^ tables.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeImportedTables &&
-          runtimeType == other.runtimeType &&
           changed == other.changed &&
-          applied == other.applied &&
-          tables == other.tables;
+          values == other.values;
 }
 
 class BridgeNamedRange {
@@ -421,149 +269,102 @@ class BridgeNamedRange {
 }
 
 class BridgeSheetCheck {
-  final String name;
   final String file;
   final int total;
   final int rows;
-  final bool skip;
   final bool named;
   final String? separator;
   final List<String> others;
+  final int? unclosed;
   final String? into;
-  final String id;
-  final String table;
+  final bool unmatched;
   final List<BridgeColumnCheck> columns;
-  final String? sameBy;
   final int added;
   final int changed;
   final int same;
-  final int unnamed;
+  final int unknown;
+  final List<String> unknowns;
+  final int doubled;
+  final List<String> doubles;
   final int left;
   final List<String> twice;
   final List<String> several;
   final List<String> clashes;
-  final List<BridgeImportedChange> changes;
 
   const BridgeSheetCheck({
-    required this.name,
     required this.file,
     required this.total,
     required this.rows,
-    required this.skip,
     required this.named,
     this.separator,
     required this.others,
+    this.unclosed,
     this.into,
-    required this.id,
-    required this.table,
+    required this.unmatched,
     required this.columns,
-    this.sameBy,
     required this.added,
     required this.changed,
     required this.same,
-    required this.unnamed,
+    required this.unknown,
+    required this.unknowns,
+    required this.doubled,
+    required this.doubles,
     required this.left,
     required this.twice,
     required this.several,
     required this.clashes,
-    required this.changes,
   });
 
   @override
   int get hashCode =>
-      name.hashCode ^
       file.hashCode ^
       total.hashCode ^
       rows.hashCode ^
-      skip.hashCode ^
       named.hashCode ^
       separator.hashCode ^
       others.hashCode ^
+      unclosed.hashCode ^
       into.hashCode ^
-      id.hashCode ^
-      table.hashCode ^
+      unmatched.hashCode ^
       columns.hashCode ^
-      sameBy.hashCode ^
       added.hashCode ^
       changed.hashCode ^
       same.hashCode ^
-      unnamed.hashCode ^
+      unknown.hashCode ^
+      unknowns.hashCode ^
+      doubled.hashCode ^
+      doubles.hashCode ^
       left.hashCode ^
       twice.hashCode ^
       several.hashCode ^
-      clashes.hashCode ^
-      changes.hashCode;
+      clashes.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeSheetCheck &&
           runtimeType == other.runtimeType &&
-          name == other.name &&
           file == other.file &&
           total == other.total &&
           rows == other.rows &&
-          skip == other.skip &&
           named == other.named &&
           separator == other.separator &&
           others == other.others &&
+          unclosed == other.unclosed &&
           into == other.into &&
-          id == other.id &&
-          table == other.table &&
+          unmatched == other.unmatched &&
           columns == other.columns &&
-          sameBy == other.sameBy &&
           added == other.added &&
           changed == other.changed &&
           same == other.same &&
-          unnamed == other.unnamed &&
+          unknown == other.unknown &&
+          unknowns == other.unknowns &&
+          doubled == other.doubled &&
+          doubles == other.doubles &&
           left == other.left &&
           twice == other.twice &&
           several == other.several &&
-          clashes == other.clashes &&
-          changes == other.changes;
-}
-
-class BridgeSheetChoices {
-  final bool skip;
-  final String? separator;
-  final bool? named;
-  final String? into;
-  final bool addAll;
-  final String? sameBy;
-  final List<BridgeColumnChoice> columns;
-
-  const BridgeSheetChoices({
-    this.skip = false,
-    this.separator,
-    this.named,
-    this.into,
-    this.addAll = false,
-    this.sameBy,
-    this.columns = const [],
-  });
-
-  @override
-  int get hashCode =>
-      skip.hashCode ^
-      separator.hashCode ^
-      named.hashCode ^
-      into.hashCode ^
-      addAll.hashCode ^
-      sameBy.hashCode ^
-      columns.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSheetChoices &&
-          runtimeType == other.runtimeType &&
-          skip == other.skip &&
-          separator == other.separator &&
-          named == other.named &&
-          into == other.into &&
-          addAll == other.addAll &&
-          sameBy == other.sameBy &&
-          columns == other.columns;
+          clashes == other.clashes;
 }
 
 class BridgeTableExport {
@@ -599,28 +400,4 @@ class BridgeTableExport {
           fields == other.fields &&
           pages == other.pages &&
           files == other.files;
-}
-
-class BridgeWouldStart {
-  final String name;
-  final int rows;
-  final bool atMost;
-
-  const BridgeWouldStart({
-    required this.name,
-    required this.rows,
-    required this.atMost,
-  });
-
-  @override
-  int get hashCode => name.hashCode ^ rows.hashCode ^ atMost.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeWouldStart &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          rows == other.rows &&
-          atMost == other.atMost;
 }

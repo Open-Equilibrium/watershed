@@ -278,6 +278,7 @@ impl LiquidWorkspace {
             }
             Err(Error::MovedSince(since)) => answer.moved = Some((*since).mirror()),
             Err(Error::Purged) => answer.purged = true,
+            Err(Error::NoChange) => return Err("nothing of it is left".into()),
             Err(error) => return Err(message(error)),
         }
         Ok(answer)
