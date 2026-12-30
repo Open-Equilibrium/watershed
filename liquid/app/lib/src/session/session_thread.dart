@@ -64,12 +64,7 @@ class ThreadSession._(
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);
-  final automationTransfer = ValueNotifier<TransferObservation?>(null);
-  TransferObservation? _settledTransfer;
-  String? _arrivalId;
-  bool _readingHandoff = false;
   int _handoffReads = 0;
-  int _transferReads = 0;
   final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final models = ValueNotifier<List<BridgeModelChoice>?>(null);
@@ -95,6 +90,14 @@ class ThreadSession._(
     if (_left || !identical(session, _session)) return false;
     restricted.value = mode != .fullAccess;
     return !restricted.value;
+  }
+
+  Future<void> readAccess() async {
+    final session = _session;
+    if (session == null) return;
+    try {
+      await _canContinue(session);
+    } on Object catch (_) {}
   }
 
   String? startAddress;
@@ -191,11 +194,6 @@ class ThreadSession._(
 
   void _release() {
     _handoffReads++;
-    _transferReads++;
-    _readingHandoff = false;
-    _settledTransfer = null;
-    _arrivalId = null;
-    automationTransfer.value = null;
     _mentionPoll?.cancel();
     unawaited(_subscription?.cancel());
     _subscription = null;

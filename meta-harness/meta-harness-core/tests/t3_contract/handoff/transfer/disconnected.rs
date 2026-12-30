@@ -18,13 +18,8 @@ async fn disconnect(home: &Path, root: &Path, thread: &str, change: Change) -> o
             let project = host.project(&root).await.unwrap();
             match change {
                 Change::Delete => {
-                    let item = project
-                        .threads()
-                        .await
-                        .unwrap()
-                        .into_iter()
-                        .find(|t| t.id == thread)
-                        .unwrap();
+                    let mut listed = project.threads().await.unwrap().into_iter();
+                    let item = listed.find(|listed| listed.id == thread).unwrap();
                     project.delete(&item, true).await.unwrap();
                 }
                 Change::Conditional => {
@@ -97,16 +92,15 @@ async fn deletion_finishes_local_bookkeeping() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn relocation_keeps_admission_waiting_for_its_result() {
-    let dir = tempdir::Dir::new();
-    let (a, b, link) = linked_repos(dir.path()).await;
-    let thread = moved_from_a(&link, &a, &b).await;
-    let current = link.b.1.project(&b).await.unwrap();
-    wait(&current.open(&thread).await.unwrap(), completed(1)).await;
+    let pair = Pair::moved().await;
+    let (dir, thread, target) = (&pair.dir, &pair.thread, &pair.target);
+    let current = target.project(&pair.repo).await.unwrap();
+    wait(&current.open(thread).await.unwrap(), completed(1)).await;
     let destination = dir.path().join("intermediate");
     seed_repo(&destination);
-    link.b.1.project(&destination).await.unwrap();
+    target.project(&destination).await.unwrap();
     settle("the imported thread can move", async || {
-        match current.move_thread(&thread, destination.to_str()).await {
+        match current.move_thread(thread, destination.to_str()).await {
             Ok(()) => Some(()),
             Err(error) if error.contains("checkpoint") || error.contains("current work") => None,
             Err(error) => panic!("{error}"),
@@ -115,35 +109,19 @@ async fn relocation_keeps_admission_waiting_for_its_result() {
     .await;
     let other = dir.path().join("elsewhere");
     seed_repo(&other);
-    let project = link.b.1.project(&other).await.unwrap();
-    let release = disconnect(
-        &dir.path().join("b"),
-        &destination,
-        &thread,
-        Change::Move(other.clone()),
-    )
-    .await;
+    let project = target.project(&other).await.unwrap();
+    let moving = Change::Move(other.clone());
+    let release = disconnect(&pair.there, &destination, thread, moving).await;
     settle("T3 moved the thread", async || {
-        project
-            .threads()
-            .await
-            .unwrap()
-            .iter()
-            .any(|t| t.id == thread)
-            .then_some(())
+        let listed = project.threads().await.unwrap();
+        listed.iter().any(|t| t.id == *thread).then_some(())
     })
     .await;
-    let sender = linked_as(&dir.path().join("a")).await;
     let profile = news_carry();
-    let admission = sender.transfer_agent(&thread, "after-move", &profile);
+    let admission = pair.send("after-move", &profile);
     tokio::pin!(admission);
     let early = tokio::time::timeout(Duration::from_secs(3), &mut admission).await;
-    let state = link
-        .b
-        .1
-        .automation_transfer_status(&thread, "after-move")
-        .await
-        .unwrap();
+    let state = recorded(&pair.db, "after-move");
     release
         .send(())
         .expect("the service kept the dispatched operation");
@@ -152,7 +130,7 @@ async fn relocation_keeps_admission_waiting_for_its_result() {
     within("the move releases admission", admission)
         .await
         .unwrap();
-    assert_eq!(Path::new(&link.b.1.agents().await.unwrap()[0].root), other);
+    assert_eq!(Path::new(&target.agents().await.unwrap()[0].root), other);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -160,27 +138,20 @@ async fn conditional_deletion_keeps_recovery_waiting_for_its_result() {
     interrupted_job(Interrupt::ConditionalDelete).await;
 }
 
-pub(super) async fn recover_after_delete(
-    home: &Path,
-    root: &Path,
-    thread: &str,
-) -> (Service, remote::Host) {
-    let pair = lifecycle::pause_origin_check(home).await;
+pub(super) async fn recover_after_delete(pair: &Pair) -> (Service, remote::Host) {
+    let started = lifecycle::pause_origin_check(&pair.there).await;
     settle("recovery opened the destination", async || {
-        home.join("wait-for-delete.checking").exists().then_some(())
+        let checking = pair.there.join("wait-for-delete.checking");
+        checking.exists().then_some(())
     })
     .await;
-    let release = disconnect(home, root, thread, Change::Conditional).await;
-    std::fs::write(home.join("wait-for-delete.done"), []).unwrap();
+    let release = disconnect(&pair.there, &pair.repo, &pair.thread, Change::Conditional).await;
+    std::fs::write(pair.there.join("wait-for-delete.done"), []).unwrap();
     tokio::time::sleep(Duration::from_secs(3)).await;
-    let state = pair
-        .1
-        .automation_transfer_status(thread, "pending")
-        .await
-        .unwrap();
+    let state = recorded(&pair.db, "pending");
     release
         .send(())
         .expect("the service kept the dispatched operation");
-    assert_eq!(state, Some(Pending));
-    pair
+    assert_eq!(state.as_deref(), Some("pending"));
+    started
 }

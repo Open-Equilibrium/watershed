@@ -58,17 +58,8 @@ while True:
         tabs = request["id"]
         send(tabs, ok=[])
         continue
-    call = request["call"]
+    call = request["call"].get("liquid", request["call"])
     answer = [] if call.get("project", {}).get("call") == "threads" else None
-    host = call.get("host")
-    if isinstance(host, dict) and (query := host.get("automation_transfer_status")):
-        if query["thread"] == "moved":
-            answer = {
-                "job-1": "pending",
-                "job-2": "succeeded",
-                "job-3": "failed",
-                "job-4": "unconfirmed",
-            }.get(query["job"])
     git = call.get("git", {}).get("call", {})
     if "comment_on_issue" in git:
         posted = git["comment_on_issue"]

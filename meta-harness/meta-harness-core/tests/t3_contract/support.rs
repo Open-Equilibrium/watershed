@@ -53,6 +53,32 @@ pub(crate) fn worktree() -> Workspace {
     }
 }
 
+pub(crate) async fn employed(host: &remote::Host, repo: &Path) -> (Agent, remote::Thread) {
+    let agent = host.agent_create(news_bot(repo)).await.unwrap();
+    let project = host.project(repo).await.unwrap();
+    let thread = project.open(&agent.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    (agent, thread)
+}
+
+pub(crate) async fn routine_added(
+    host: &remote::Host,
+    id: &str,
+    title: &str,
+    prompt: &str,
+) -> meta_harness_core::AddedRoutine {
+    let routine = NewRoutine {
+        id: Some(id.into()),
+        ..every_hour(title, prompt)
+    };
+    host.agent_routine_add("news-bot", routine).await.unwrap()
+}
+
+pub(crate) async fn task_with(home: &Path, key: &str, value: &str) -> Option<serde_json::Value> {
+    let mut tasks = t3_tasks(home).await.into_iter();
+    tasks.find(|task| task[key] == value)
+}
+
 pub(crate) fn news_bot(root: &Path) -> NewAgent {
     NewAgent {
         name: Some("news-bot".to_owned()),
@@ -465,4 +491,17 @@ pub(crate) async fn run_live(thread: &remote::Thread, id: &str) -> Result<(), St
         routine.created_at
     });
     thread.run_automation_now(id, &created).await
+}
+
+pub(crate) trait Adopting {
+    async fn adopt_agent(&self, thread: &str, carry: &AgentCarry) -> Result<(), String>;
+}
+
+impl Adopting for remote::Host {
+    async fn adopt_agent(&self, thread: &str, carry: &AgentCarry) -> Result<(), String> {
+        static JOBS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let job = JOBS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.transfer_agent(thread, &format!("adopted-{job}"), carry)
+            .await
+    }
 }

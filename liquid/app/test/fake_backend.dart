@@ -1384,34 +1384,6 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     return unfinishedMoveList;
   }
 
-  String? lastArrival;
-  final jobs = <(String, String), String>{};
-  final transfers = <(String, String), BridgeAutomationTransferStatus>{};
-
-  @override
-  Future<String?> automationTransferHandoff(String thread) async {
-    final arrival = lastArrival;
-    await hook('transferHandoff');
-    return arrival;
-  }
-
-  @override
-  Future<String?> automationTransferJob(String thread, String arrival) async {
-    final job = jobs[(thread, arrival)];
-    await hook('transferJob $arrival');
-    return job;
-  }
-
-  @override
-  Future<BridgeAutomationTransferStatus?> automationTransferStatus(
-    String thread,
-    String job,
-  ) async {
-    final status = transfers[(thread, job)];
-    await hook('transferStatus $job');
-    return status;
-  }
-
   @override
   Future<void> finishMove(String thread) async {
     calls.add('finish move $thread');

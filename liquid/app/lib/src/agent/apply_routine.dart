@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
 import '../hidden_characters.dart';
-import '../owned_subtree.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../session/routine_access.dart';
+import '../workspace/confirm_danger.dart';
 import 'card_automations.dart';
 
 const _raise = 'until you give this routine Full Access in T3 Code.';
@@ -23,7 +22,7 @@ Future<bool> confirmApplyLimited(
   BuildContext context,
   BridgeAgentChange change, {
   required String host,
-}) async {
+}) {
   final routine = change.routine;
   final paused = routine?.enabled == false;
   final can = paused
@@ -39,21 +38,12 @@ Future<bool> confirmApplyLimited(
       'Liquid could not read its permission mode. If it does not have Full '
           'Access, $can',
   ].join(' ');
-  return await showOwnedDialog<bool>(
-        context: context,
-        builder: (dialog) => ActionDialog(
-          title: routine == null
-              ? 'Apply this routine?'
-              : 'Apply “${escapeHidden(routine.title)}”?',
-          cancelled: false,
-          actions: [
-            PrimaryButton(
-              label: 'Apply',
-              onPressed: () => Navigator.of(dialog).pop(true),
-            ),
-          ],
-          children: [Text(text, style: DangerDialog.text(dialog))],
-        ),
-      ) ??
-      false;
+  return confirmAction(
+    context,
+    title: routine == null
+        ? 'Apply this routine?'
+        : 'Apply “${escapeHidden(routine.title)}”?',
+    action: 'Apply',
+    text: text,
+  );
 }

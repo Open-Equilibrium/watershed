@@ -11,6 +11,7 @@ import '../theme/tokens.g.dart';
 import 'assign_dialogs.dart' show assignedTo;
 import 'automation_tokens.dart';
 import 'automations.dart' show tableName;
+import 'confirm_danger.dart';
 import 'lookup.dart';
 import 'local_model.dart';
 import 'workspace_state.dart';
@@ -173,23 +174,13 @@ String outsideRisk(BridgeAssign assign) =>
       final project => ' in $project',
     }}, and the check for suspicious text does not find everything.';
 
-Future<bool> askOutside(BuildContext context, BridgeAssign assign) async =>
-    await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: 'Agents may work on rows from outside?',
-        actions: [
-          PrimaryButton(
-            label: 'Allow',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: [
-          Text(outsideRisk(assign), style: DangerDialog.text(context)),
-        ],
-      ),
-    ) ??
-    false;
+Future<bool> askOutside(BuildContext context, BridgeAssign assign) =>
+    confirmAction(
+      context,
+      title: 'Agents may work on rows from outside?',
+      action: 'Allow',
+      text: outsideRisk(assign),
+    );
 
 Future<({bool outside})?> askSwitchOnFill(
   BuildContext context, {

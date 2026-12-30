@@ -529,6 +529,9 @@ fn incompatible_meta_stores_are_refused_without_rewriting_them() {
         "ALTER TABLE thread_set DROP COLUMN confined",
         "ALTER TABLE baseline DROP COLUMN deleted",
         "DROP TRIGGER revision_no_UPDATE",
+        "DROP TABLE routine; DROP TABLE agent_given_up",
+        "ALTER TABLE agent_change DROP COLUMN outcome",
+        "PRAGMA user_version = 3",
     ] {
         let home = Dir::new();
         let path = home.join("meta-harness.sqlite");
@@ -537,7 +540,8 @@ fn incompatible_meta_stores_are_refused_without_rewriting_them() {
         store.db().execute_batch(change).unwrap();
         drop(store);
         let before = std::fs::read(&path).unwrap();
-        assert!(crate::check_databases(&home).is_err(), "{change}");
+        let checked = crate::check_databases(&home).unwrap_err();
+        assert!(checked.contains("Nothing was changed."), "{checked}");
         assert!(std::fs::read(&path).unwrap() == before, "{change}");
         let refused = Store::open(&path).is_err();
         assert!(std::fs::read(&path).unwrap() == before, "{change}");

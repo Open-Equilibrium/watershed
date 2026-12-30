@@ -31,13 +31,9 @@ const _history = 'This permanently clears conversation history for';
 const _earlier =
     'Tasks created directly in T3 Code may still belong to this thread. '
     'Liquid does not move or recreate them.';
-const _bulkCurrent =
-    'This includes the current thread of News bot. It continues in a new '
-    'thread with its scheduled tasks managed by Liquid. Liquid does not move '
-    'or recreate tasks created directly in T3 Code.';
 const _bulkEarlier =
-    'This includes earlier threads of News bot. Tasks created directly in T3 '
-    'Code may still belong to them. Liquid does not move or recreate them.';
+    'Tasks created directly in T3 Code may still belong to earlier threads of '
+    'News bot. Liquid does not move or recreate them.';
 const _moves =
     'News bot’s scheduled tasks managed by Liquid move with it, as do those '
     'that came with an earlier move and still wait. They are '
@@ -178,195 +174,28 @@ void main() {
     expectOne(find.text('Delete 2 threads?'));
     expectOne(find.text('$_history these threads.'));
     expectOne(find.text(_bulkEarlier));
-    expectNone(find.text(_bulkCurrent));
+    expectNone(find.text(_current));
     expectOne(find.text('Cancel'));
     await tap(tester, find.text('Cancel'));
     expectNone(find.byType(DangerDialog));
     expect(deleted(bench), isEmpty);
 
     await choose(bench, tester, ['current', 'plain', 'a']);
-    expectOne(find.text(_bulkCurrent));
+    expectOne(find.text(_current));
     expectNone(find.text(_bulkEarlier));
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expectNone(find.byType(DangerDialog));
     expect(deleted(bench), hasLength(3));
   });
 
-  testWidgets('deleting the current threads of several agents names them', (
-    tester,
-  ) async {
+  testWidgets('deleting threads of several agents lists them, and tells those '
+      'of the same name apart by project and host', (tester) async {
     final bench = await show(
       tester,
       others: [
-        for (final id in ['a', 'b', 'c']) agentOf('$id-bot', thread: id),
+        agentOf('other', title: 'News bot', thread: 'b', threads: ['b', 'a']),
+        agentOf('release-bot', thread: 'c'),
       ],
-    );
-    for (final (ids, names) in [
-      (['current', 'a'], 'News bot and a-bot'),
-      (['current', 'a', 'b'], 'News bot, a-bot and b-bot'),
-      (['current', 'a', 'b', 'c'], 'News bot, a-bot and 2 more agents'),
-    ]) {
-      await choose(bench, tester, ids);
-      expectOne(
-        find.text(
-          'This includes the current threads of $names. They continue in new '
-          'threads with their scheduled tasks managed by Liquid. Liquid does '
-          'not move or recreate tasks created directly in T3 Code.',
-        ),
-      );
-      await tap(tester, find.text('Cancel'));
-    }
-    expect(deleted(bench), isEmpty);
-  });
-
-  final releaseBot = agentOf('release-bot', thread: 'b', threads: ['b', 'a']);
-  const alone =
-      'News bot continues in a new thread with its scheduled tasks managed by '
-      'Liquid. Liquid does not move or recreate tasks created directly in T3 '
-      'Code.';
-  const together =
-      'continue in new threads with their scheduled tasks managed by Liquid. '
-      'Liquid does not move or recreate tasks created directly in T3 Code.';
-
-  for (final (ids, warning) in [
-    (
-      ['current', 'before', 'plain'],
-      'This includes the current thread and earlier threads of News bot. '
-          '$alone',
-    ),
-    (
-      ['current', 'a', 'plain'],
-      'This includes the current thread of News bot and earlier threads of '
-          'release-bot. $alone',
-    ),
-    (
-      ['current', 'before', 'a'],
-      'This includes the current thread of News bot and earlier threads of '
-          'News bot and release-bot. $alone',
-    ),
-    (
-      ['current', 'b', 'a'],
-      'This includes the current threads of News bot and release-bot and '
-          'earlier threads of release-bot. News bot and release-bot $together',
-    ),
-    (
-      ['current', 'b', 'before', 'a'],
-      'This includes the current threads and earlier threads of News bot and '
-          'release-bot. News bot and release-bot $together',
-    ),
-  ]) {
-    testWidgets('deleting ${ids.join(', ')} tells current and earlier threads '
-        'in one warning', (tester) async {
-      final bench = await show(tester, others: [releaseBot]);
-      await choose(bench, tester, ids);
-      expectOne(find.text(warning));
-      expectOne(find.textContaining('This includes'));
-      await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-      expectNone(find.byType(DangerDialog));
-      expect(deleted(bench), hasLength(ids.length));
-    });
-  }
-
-  const goesOn =
-      'continues in a new thread with its scheduled tasks managed by Liquid. '
-      'Liquid does not move or recreate tasks created directly in T3 Code.';
-
-  for (final (what, others, root, ids, warning) in [
-    (
-      'in different projects by project',
-      [agentOf('other', title: 'News bot', thread: 'a')],
-      '/work/website',
-      ['current', 'a'],
-      'This includes the current threads of News bot in acme-api and News bot '
-          'in website. They $together',
-    ),
-    (
-      'in different projects by project, one with earlier threads,',
-      [agentOf('other', title: 'News bot', thread: 'a')],
-      '/work/website',
-      ['before', 'a'],
-      'This includes the current thread of News bot in website and earlier '
-          'threads of News bot in acme-api. News bot in website $goesOn',
-    ),
-    (
-      'in one project by number',
-      [agentOf('other', title: 'News bot', thread: 'a')],
-      null,
-      ['current', 'a'],
-      'This includes the current threads of 2 agents named News bot. They '
-          '$together',
-    ),
-    (
-      'in one project by thread',
-      [agentOf('other', title: 'News bot', thread: 'a')],
-      null,
-      ['before', 'a'],
-      'This includes the current thread of one agent named News bot and '
-          'earlier threads of another agent named News bot. The agent whose '
-          'current thread is deleted $goesOn',
-    ),
-    (
-      'in one project without calling the same agent another one',
-      [agentOf('other', title: 'News bot', thread: 'a')],
-      null,
-      ['current', 'before', 'a'],
-      'This includes the current threads of 2 agents named News bot and '
-          'earlier threads of one agent named News bot. The agents whose '
-          'current threads are deleted $together',
-    ),
-    (
-      'with no current thread by number',
-      [
-        agentOf('other', title: 'News bot', thread: 'c', threads: ['c', 'a']),
-      ],
-      null,
-      ['before', 'a'],
-      'This includes earlier threads of 2 agents named News bot. Tasks '
-          'created directly in T3 Code may still belong to them. Liquid does '
-          'not move or recreate them.',
-    ),
-    (
-      'beside another name without calling them others',
-      [
-        agentOf('other', title: 'News bot', thread: 'c', threads: ['c', 'a']),
-        agentOf('release-bot', thread: 'b'),
-      ],
-      null,
-      ['before', 'a', 'b'],
-      'This includes the current thread of release-bot and earlier threads of '
-          '2 agents named News bot. release-bot $goesOn',
-    ),
-    (
-      'beside more agents by number',
-      [
-        agentOf('other', title: 'News bot', thread: 'a'),
-        agentOf('release-bot', thread: 'b'),
-        agentOf('docs-bot', thread: 'c'),
-      ],
-      null,
-      ['current', 'a', 'b', 'c'],
-      'This includes the current threads of 2 agents named News bot, '
-          'release-bot and docs-bot. They $together',
-    ),
-  ]) {
-    testWidgets('agents with the same name $what are told apart', (
-      tester,
-    ) async {
-      final bench = await show(tester, others: others);
-      if (root != null) {
-        bench.host.threadRoots['a'] = root;
-        await bench.state.reread([listed(bench, 'a')]);
-      }
-      await choose(bench, tester, ids);
-      expectOne(find.text(warning));
-    });
-  }
-
-  testWidgets('agents with the same name on different hosts are told apart by '
-      'host, even with the same ID', (tester) async {
-    final bench = await show(
-      tester,
-      others: [agentOf('release-bot', thread: 'a')],
     );
     final studio = FakeAgentHost()
       ..environment = 'env-studio'
@@ -374,60 +203,55 @@ void main() {
       ..threadList = [threadOf('there', title: 'Thread there')];
     await bench.state.addHost('ws://studio:3774', studio);
     await tester.pumpAndSettle();
+    final [here, there] = [
+      for (final address in [null, 'ws://studio:3774'])
+        'News bot (acme-api on ${bench.state.hostNameOf(address)})',
+    ];
     confirmDeleteThreads(
       tester.element(find.byType(ActionArea).first),
       bench.state,
       [
-        listed(bench, 'before'),
-        listed(bench, 'a'),
+        for (final id in ['current', 'before', 'a', 'c']) listed(bench, id),
         bench.state.listedThread('there', studio)!,
       ],
     ).ignore();
     await tester.pumpAndSettle();
-    final [here, there] = [
-      for (final address in [null, 'ws://studio:3774'])
-        'News bot on ${bench.state.hostNameOf(address)}',
-    ];
     expectOne(
       find.text(
-        'This includes the current threads of release-bot and $there and '
-        'earlier threads of $here. release-bot and $there $together',
+        '$here, release-bot, $there continue in new threads with their '
+        'scheduled tasks managed by Liquid. Liquid does not move or recreate '
+        'tasks created directly in T3 Code.',
       ),
     );
-  });
-
-  testWidgets('a confirmation holds for the agent it named, not for another '
-      'with the same name', (tester) async {
-    final bench = await show(tester);
-    await choose(bench, tester, ['current', 'plain']);
-    expectOne(find.text(_bulkCurrent));
-    bench.host.agentList = [
-      agentOf('other', title: 'News bot', thread: 'current'),
-    ];
-    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expectOne(find.text(_bulkCurrent));
-    expect(deleted(bench), isEmpty);
-    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expect(deleted(bench), hasLength(2));
-  });
-
-  testWidgets('a confirmation holds when its agent is renamed meanwhile', (
-    tester,
-  ) async {
-    final bench = await show(tester);
-    await choose(bench, tester, ['current', 'plain']);
-    bench.host.agentList = [
-      agentOf(
-        'news-bot',
-        title: 'Morning bot',
-        thread: 'current',
-        threads: ['current', 'before'],
+    expectOne(
+      find.textContaining(
+        'may still belong to earlier threads of $here, $here',
       ),
-    ];
+    );
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expectNone(find.byType(DangerDialog));
-    expect(deleted(bench), hasLength(2));
+    expect(deleted(bench), hasLength(4));
   });
+
+  testWidgets(
+    'a confirmation holds for the agent it named, renamed or not, but '
+    'not for another with the same name',
+    (tester) async {
+      final bench = await show(tester);
+      await choose(bench, tester, ['current', 'plain']);
+      expectOne(find.text(_current));
+      bench.host.agentList = [
+        agentOf('other', title: 'News bot', thread: 'current'),
+      ];
+      await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
+      expectOne(find.text(_current));
+      expect(deleted(bench), isEmpty);
+      bench.host.agentList = [
+        agentOf('other', title: 'Morning bot', thread: 'current'),
+      ];
+      await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
+      expect(deleted(bench), hasLength(2));
+    },
+  );
 
   testWidgets('ownership is read from the host right before a deletion, and '
       'again once it is confirmed', (tester) async {
@@ -439,7 +263,7 @@ void main() {
       _bot(thread: 'before', threads: ['before', 'current']),
     ];
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expectOne(find.text(_bulkCurrent));
+    expectOne(find.text(_current));
     expect(deleted(bench), isEmpty);
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(deleted(bench), hasLength(2));

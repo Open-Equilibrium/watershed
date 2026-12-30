@@ -3,6 +3,7 @@ use super::*;
 use crate::agents::{self as records, AgentChangeKind, Unreverted};
 use crate::api::AgentsCall;
 use crate::harness::fake_t3::{Fake, chunk, fail, ok};
+use crate::harness::{SUBSCRIBE, projection};
 use crate::routines;
 use crate::tests::Dir;
 use crate::{Agent, AgentChange, ArrivedChoice, ArrivedRoutine, Permissions};
@@ -18,6 +19,7 @@ pub(super) struct Scene {
     pub(super) agent: Agent,
     pub(super) tasks: Arc<std::sync::Mutex<Vec<Value>>>,
     pub(super) there: Arc<std::sync::Mutex<Option<Value>>>,
+    pub(super) mode: Arc<std::sync::Mutex<&'static str>>,
     lost: Arc<std::sync::Mutex<Vec<bool>>>,
 }
 
@@ -38,6 +40,14 @@ pub(super) async fn scene(permissions: Permissions) -> Scene {
     let threads = there.clone();
     let lost = Arc::new(std::sync::Mutex::new(Vec::<bool>::new()));
     let (losing, switched) = (lost.clone(), tasks.clone());
+    let mode = Arc::new(std::sync::Mutex::new("full-access"));
+    let held = mode.clone();
+    let thread = move || {
+        let live = json!({"id":"live", "responseCapability":{"type":"live"}});
+        let mut projection = projection(json!({"runtimeRequests":[live]}));
+        projection["thread"]["runtimeMode"] = json!(*crate::util::lock(&held));
+        projection
+    };
     let fake = Fake::start(move |tag, _, id| match tag {
         "scheduledTasks.setEnabled" if !crate::util::lock(&losing).is_empty() => {
             if crate::util::lock(&losing).remove(0) {
@@ -47,6 +57,15 @@ pub(super) async fn scene(permissions: Permissions) -> Scene {
                 id,
                 json!([{"_tag":"Fail", "error":{"message":"lost"}}]),
             )]
+        }
+        "orchestration.getThreadProjection" => vec![ok(id, thread())],
+        SUBSCRIBE => {
+            let snapshot = json!({"kind":"snapshot", "snapshotSequence":1, "projection":thread()});
+            vec![chunk(id, vec![snapshot])]
+        }
+        "workflows.get" => {
+            let steps = json!([{"name":"Build", "threadId":"thread-1"}]);
+            vec![ok(id, json!({"run":{}, "steps":steps, "questions":[]}))]
         }
         "orchestration.subscribeShell" => {
             let threads = json!({"snapshot":{"projects":[],"threads":[]}});
@@ -65,20 +84,7 @@ pub(super) async fn scene(permissions: Permissions) -> Scene {
     })
     .await;
     let session = session(&home, &fake).await;
-    let new = crate::NewAgent {
-        name: Some("news-bot".into()),
-        root: "/repo".into(),
-        model: crate::ModelChoice {
-            instance: "codex".into(),
-            model: "gpt".into(),
-            options: Vec::new(),
-        },
-        permissions,
-        instructions: "Keep the news.".into(),
-        request: None,
-        thread: None,
-        set: Default::default(),
-    };
+    let new = crate::tests::agents::new_agent(permissions);
     let db = session.shared.store.db();
     let agent = records::create(&db, &home, &new, "thread-1").unwrap();
     drop(db);
@@ -89,6 +95,7 @@ pub(super) async fn scene(permissions: Permissions) -> Scene {
         agent,
         tasks,
         there,
+        mode,
         lost,
     }
 }
@@ -102,7 +109,12 @@ impl Scene {
         crate::util::lock(&self.tasks)[0][key] = value;
     }
 
-    fn hold(&self, kind: AgentChangeKind, before: Option<&str>, after: Option<&str>) -> i64 {
+    pub(super) fn hold(
+        &self,
+        kind: AgentChangeKind,
+        before: Option<&str>,
+        after: Option<&str>,
+    ) -> i64 {
         let change = (kind, before.map(Into::into), after.map(Into::into));
         let db = self.session.shared.store.db();
         records::record(&db, &self.agent.id, "thread-1", None, true, change).unwrap()
@@ -120,7 +132,7 @@ impl Scene {
         serde_json::from_value(changes).unwrap()
     }
 
-    fn came(&self, id: &str) {
+    pub(super) fn came(&self, id: &str) {
         self.sql(&format!(
             "INSERT INTO routine (agent, id, created, origin, state)
              VALUES ('{}', '{id}', '{CREATED}', 'move', 'here')",
@@ -128,7 +140,7 @@ impl Scene {
         ));
     }
 
-    async fn arrived(&self) -> Vec<ArrivedRoutine> {
+    pub(super) async fn arrived(&self) -> Vec<ArrivedRoutine> {
         let arrived = AgentsCall::ArrivedRoutines {
             name: "news-bot".into(),
             outside: false,
@@ -180,7 +192,7 @@ impl Scene {
     }
 }
 
-fn choice(routine: &ArrivedRoutine) -> ArrivedChoice {
+pub(super) fn choice(routine: &ArrivedRoutine) -> ArrivedChoice {
     ArrivedChoice {
         id: routine.routine.id.clone(),
         created_at: routine.routine.created_at.clone(),
@@ -322,6 +334,31 @@ async fn a_restriction_set_after_a_run_survives_the_rollback_of_that_run() {
         assert_eq!(routine["runtimeMode"], "approval-required");
         assert_eq!(routine["gateScript"], "exit 1");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_persons_edit_outlives_a_rollback_that_is_refused_twice() {
+    let scene = scene(Permissions::FullAccess).await;
+    let task = |prompt: &str, enabled: bool, every: u64| {
+        json!({"id": "feeds", "createdAt": CREATED, "title": "Feeds", "prompt": prompt,
+            "enabled": enabled, "schedule": {"type": "interval", "everyMs": every},
+            "runtimeMode": "full-access"})
+    };
+    let listing = |task: Value| records::Snapshot {
+        routines: vec![task],
+        ..Default::default()
+    };
+    let seen = listing(task("Read.", false, 3_600_000));
+    let by_run = listing(task("Read everything.", true, 3_600_000));
+    let edited = listing(task("Read everything.", true, 7_200_000));
+    let mut pending = Vec::new();
+    for (now, all) in [(&by_run, true), (&edited, false), (&edited, false)] {
+        let review = rollback::review(&scene.agent, &seen, now, &pending, all, Some(2));
+        pending = review.unwrap().held;
+    }
+    let (_, target, _) = rollback::undoing(&pending[0]);
+    let target: Value = serde_json::from_str(&target.unwrap()).unwrap();
+    assert_eq!(target, task("Read.", false, 7_200_000));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -530,10 +567,7 @@ async fn a_task_list_shows_each_step_of_a_thread_switch_without_a_task_from_outs
         assert_eq!(ids(&recovered), ["feeds"]);
         assert_eq!(recovered["tasks"][0]["thread"], "thread-2");
     };
-    tokio::select! {
-        ended = watching => panic!("{ended:?}"),
-        () = looking => {}
-    }
+    during(watching, looking).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -552,35 +586,7 @@ async fn liquid_sees_a_confirmed_routine_at_once() {
             scene.confirm(&[chosen]).await.unwrap();
             assert_eq!(ids(&next(&mut shown).await["item"]), ["feeds"]);
         };
-        tokio::select! {
-            ended = watching => panic!("{ended:?}"),
-            () = looking => {}
-        }
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquid_sees_an_added_task_once_it_is_recorded_without_an_announcement() {
-    let scene = scene(Permissions::FullAccess).await;
-    let shared = &scene.session.shared;
-    let (out, mut shown) = Outgoing::new();
-    let watching = liquid::watch(shared, None, &out, 7);
-    let looking = async {
-        assert!(ids(&next(&mut shown).await["ok"]).is_empty());
-        let adding = shared.agents.serial.lock().await;
-        let mut added = feeds();
-        added["id"] = json!("added");
-        let list = json!({"tasks":[feeds(), added.clone()]});
-        scene.fake.push("scheduledTasks.subscribe", vec![list]);
-        let early = std::time::Duration::from_millis(300);
-        assert!(tokio::time::timeout(early, shown.recv()).await.is_err());
-        liquid::record(&shared.store.db(), &added, &added).unwrap();
-        drop(adding);
-        assert_eq!(ids(&next(&mut shown).await["item"]), ["added"]);
-    };
-    tokio::select! {
-        ended = watching => panic!("{ended:?}"),
-        () = looking => {}
+        during(watching, looking).await;
     }
 }
 
@@ -610,15 +616,9 @@ async fn liquids_task_lists_go_on_while_an_added_task_waits_for_t3() {
             assert_eq!(ids(&next(&mut shown).await["item"]), ["added"]);
             assert_eq!(ids(&next(&mut shown_later).await["item"]), ["added"]);
         };
-        tokio::select! {
-            ended = watching => panic!("{ended:?}"),
-            () = looking => {}
-        }
+        during(watching, looking).await;
     };
-    tokio::select! {
-        ended = watching => panic!("{ended:?}"),
-        () = looking => {}
-    }
+    during(watching, looking).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -646,6 +646,13 @@ async fn frequent_task_lists_never_keep_back_an_added_task() {
         let again = shared.agents.serial.try_lock();
         assert!(again.is_ok(), "a list holds back no change");
     };
+    during(watching, looking).await;
+}
+
+async fn during(
+    watching: impl Future<Output = Result<(), String>>,
+    looking: impl Future<Output = ()>,
+) {
     tokio::select! {
         ended = watching => panic!("{ended:?}"),
         () = looking => {}

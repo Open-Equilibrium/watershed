@@ -475,12 +475,16 @@ impl Thread {
     }
 
     pub(crate) fn idle(&self) -> bool {
+        self.none_is(&[TurnStatus::Queued, TurnStatus::Running])
+    }
+
+    pub(crate) fn between_turns(&self) -> bool {
+        self.none_is(&[TurnStatus::Running])
+    }
+
+    fn none_is(&self, states: &[TurnStatus]) -> bool {
         self.state().projection.runs.iter().all(|run| {
-            run["status"] == "rolled_back"
-                || !matches!(
-                    record::turn_status(run),
-                    TurnStatus::Queued | TurnStatus::Running
-                )
+            run["status"] == "rolled_back" || !states.contains(&record::turn_status(run))
         })
     }
 
@@ -727,16 +731,16 @@ impl Thread {
     }
 
     pub(crate) fn started_by_routine(&self, turn: u64) -> bool {
-        let state = self.state();
-        let projection = &state.projection;
-        let Ok(run) = record::run_at(projection, turn) else {
-            return false;
-        };
-        let items = projection.turn_items.iter();
-        let items = items.filter(|item| item["type"] == "user_message");
-        items.chain(&projection.messages).any(|told| {
-            (told["runId"] == run["id"] || told["id"] == run["userMessageId"])
-                && told["scheduledTaskId"].is_string()
+        let projection = &self.state().projection;
+        record::run_at(projection, turn).is_ok_and(|run| record::by_routine(projection, run))
+    }
+
+    pub(crate) fn ran_a_routine_after(&self, turn: u64) -> bool {
+        let projection = &self.state().projection;
+        projection.runs.iter().any(|run| {
+            run["ordinal"].as_u64() > Some(turn)
+                && record::turn_status(run) != TurnStatus::Queued
+                && record::by_routine(projection, run)
         })
     }
 

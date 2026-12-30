@@ -136,12 +136,6 @@ extension SessionHosts on SessionState {
 
   void _threadsChanged(String? address) {
     unawaited(_rereadThreads(address));
-    final environment = environmentOf(address);
-    for (final SessionState(:thread) in together) {
-      if (environment != null && thread._transferEnvironment == environment) {
-        unawaited(thread._readTransfer());
-      }
-    }
   }
 
   void _agentsAnnounced(String? address) {
@@ -406,8 +400,6 @@ extension SessionHosts on SessionState {
       } else {
         current._end('Another agent host answers at this address now.');
       }
-    } else if (current._transferEnvironment == environment) {
-      unawaited(current._readTransfer());
     }
   }
 

@@ -4,8 +4,9 @@ use crate::store::Store;
 use crate::{AgentEvent, ModelChoice, Permissions, ThreadEvent};
 use base64::Engine as _;
 use futures_util::StreamExt as _;
+use serde_json::{Value, json};
 
-pub(super) fn new_agent(permissions: Permissions) -> NewAgent {
+pub(crate) fn new_agent(permissions: Permissions) -> NewAgent {
     NewAgent {
         name: Some("news-bot".to_owned()),
         root: "/repo".to_owned(),
@@ -117,7 +118,7 @@ fn an_agent_s_instructions_are_kept_private_whole_and_apart_from_its_other_files
 #[test]
 fn routine_changes_are_found_by_what_the_person_sees() {
     let task = |id: &str, title: &str, model: &str| {
-        agents::routine_copy(&serde_json::json!({
+        agents::routine_copy(&json!({
             "id": id, "title": title, "prompt": "Check.", "enabled": true,
             "modelSelection": {"model": model}, "nextRunAt": "later",
         }))
@@ -148,25 +149,21 @@ fn routine_changes_are_found_by_what_the_person_sees() {
 
 #[test]
 fn a_routine_deleted_with_its_thread_returns_unless_its_time_or_its_address_is_gone() {
-    let task = |enabled: bool, schedule: serde_json::Value| serde_json::json!({"enabled": enabled, "schedule": schedule});
-    let once = serde_json::json!({"type": "once", "runAt": "1970-01-01T00:00:10.000Z"});
-    let returns = |enabled, schedule: &serde_json::Value, now_ms| {
+    let task = |enabled: bool, schedule: Value| json!({"enabled": enabled, "schedule": schedule});
+    let once = json!({"type": "once", "runAt": "1970-01-01T00:00:10.000Z"});
+    let returns = |enabled, schedule: &Value, now_ms| {
         agents::can_return(&task(enabled, schedule.clone()), now_ms)
     };
     assert!(returns(true, &once, 9_999));
     assert!(!returns(true, &once, 10_000));
     assert!(returns(false, &once, 10_000));
-    assert!(returns(
-        true,
-        &serde_json::json!({"type": "interval", "everyMs": 1}),
-        0
-    ));
-    assert!(!returns(true, &serde_json::json!({"type": "webhook"}), 0));
+    assert!(returns(true, &json!({"type": "interval", "everyMs": 1}), 0));
+    assert!(!returns(true, &json!({"type": "webhook"}), 0));
 }
 
 #[test]
 fn a_routine_whose_last_state_is_not_known_or_not_the_person_s_returns_paused() {
-    let task = |id: &str, title: &str, enabled: bool| serde_json::json!({"id": id, "title": title, "enabled": enabled});
+    let task = |id: &str, title: &str, enabled: bool| json!({"id": id, "title": title, "enabled": enabled});
     let seen = agents::Snapshot {
         routines: vec![
             task("a", "A", true),
@@ -199,11 +196,7 @@ fn a_routine_whose_last_state_is_not_known_or_not_the_person_s_returns_paused() 
         .iter()
         .map(|(task, paused)| (&task["threadMode"], *paused))
         .collect();
-    let expected = [
-        "continue".into(),
-        "continue".into(),
-        serde_json::Value::Null,
-    ];
+    let expected = ["continue".into(), "continue".into(), Value::Null];
     assert_eq!(
         paused,
         expected
@@ -224,16 +217,15 @@ fn a_routine_whose_last_state_is_not_known_or_not_the_person_s_returns_paused() 
 
 #[test]
 fn an_unconfirmed_replacement_with_the_same_settings_returns_paused() {
-    let original =
-        serde_json::json!({"id":"same", "enabled":true, "createdAt":"2026-01-02T00:00:00.001Z"});
+    let original = json!({"id":"same", "enabled":true, "createdAt":"2026-01-02T00:00:00.001Z"});
     let mut replacement = original.clone();
-    replacement["createdAt"] = serde_json::json!("2026-01-02T00:00:00.002Z");
+    replacement["createdAt"] = json!("2026-01-02T00:00:00.002Z");
     let seen = agents::Snapshot {
         routines: vec![original],
         ..Default::default()
     };
     let listed = vec![replacement.clone()];
-    replacement["enabled"] = serde_json::json!(false);
+    replacement["enabled"] = json!(false);
     assert_eq!(
         agents::last_state(&seen, Some(&listed)),
         [(replacement, true)]
@@ -265,7 +257,7 @@ fn a_named_agent_is_asked_its_first_request_only_in_its_first_thread() {
 #[test]
 fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() {
     let carried = |mode: &str| {
-        serde_json::json!({"id": "foreign", "threadId": "other", "projectId": "other",
+        json!({"id": "foreign", "threadId": "other", "projectId": "other",
             "title": "Poll", "prompt": "Check.", "enabled": true, "runtimeMode": mode,
             "schedule": {"type": "webhook"}, "modelSelection": {"model": "m1"},
             "interactionMode": "default", "workspaceStrategy": {"type": "worktree"}})
@@ -282,7 +274,7 @@ fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() 
         for foreign in ["id", "threadId", "projectId"] {
             expected.as_object_mut().unwrap().remove(foreign);
         }
-        expected["workspaceStrategy"] = serde_json::json!({"type": "root"});
+        expected["workspaceStrategy"] = json!({"type": "root"});
         let mut sent = carried(asked);
         if let Some(destination) = destination {
             sent["threadMode"] = destination.into();
@@ -302,7 +294,7 @@ fn a_moving_routine_keeps_how_it_sends_and_a_gate_script_turns_it_off_below_full
         (false, true, true, Auto, false),
         (true, true, false, FullAccess, false),
     ] {
-        let mut task = serde_json::json!({
+        let mut task = json!({
             "title": "Morning", "runtimeMode": "full-access", "enabled": enabled,
         });
         if send {
@@ -332,9 +324,9 @@ fn a_carry_moves_memory_whole_and_refuses_unsafe_paths_and_sizes() {
     .unwrap();
     std::fs::create_dir_all(agent.memory.join("days")).unwrap();
     std::fs::write(agent.memory.join("days/raw.md"), "raw").unwrap();
-    let sent = serde_json::json!({"id": "sent", "createdAt": "2026-01-01T00:00:00.000Z"});
+    let sent = json!({"id": "sent", "createdAt": "2026-01-01T00:00:00.000Z"});
     let mut kept = agents::observed_routine(&sent);
-    kept["threadMode"] = serde_json::json!("fresh_session");
+    kept["threadMode"] = json!("fresh_session");
     let carry = agents::pack(&agent, vec![kept.clone()]).unwrap();
     assert_eq!(carry.routines, [kept]);
     let paths: Vec<_> = carry.files.iter().map(|f| f.path.as_str()).collect();
@@ -494,27 +486,28 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
         let home = Dir::new();
         let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
         let agent = agents::create(&store.db(), &home, &new_agent(before), "thread-1").unwrap();
-        let tasks = serde_json::json!({"tasks": [{
+        let tasks = json!({"tasks": [{
             "id": "task-1", "createdAt": CREATED, "title": "Poll", "prompt": "poll",
             "enabled": true, "schedule": {"type": "interval", "everyMs": 300000}, "threadId": "thread-1",
             "runtimeMode": before.mode(),
         }]});
         crate::routines::made(&store.db(), &tasks["tasks"][0]).unwrap();
-        let (fake, thread) = follow_answering(
-            projection(serde_json::json!({})),
-            1,
-            move |tag, payload, id| match tag {
-                "scheduledTasks.subscribe" => vec![chunk(id, vec![tasks.clone()])],
-                _ if tag == refused || payload["type"] == refused => {
-                    vec![fail(id, serde_json::json!("refused"))]
-                }
-                _ => vec![ok(
-                    id,
-                    serde_json::json!({"task": {"id": "task-1", "createdAt": CREATED}}),
-                )],
-            },
-        )
-        .await;
+        let (fake, thread) =
+            follow_answering(
+                projection(json!({})),
+                1,
+                move |tag, payload, id| match tag {
+                    "scheduledTasks.subscribe" => vec![chunk(id, vec![tasks.clone()])],
+                    _ if tag == refused || payload["type"] == refused => {
+                        vec![fail(id, json!("refused"))]
+                    }
+                    _ => vec![ok(
+                        id,
+                        json!({"task": {"id": "task-1", "createdAt": CREATED}}),
+                    )],
+                },
+            )
+            .await;
         let mut model = agent.model.clone();
         model.model = "another-model".to_owned();
         let result =
@@ -524,7 +517,7 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
             .unwrap()
             .unwrap();
         let commands = fake.payloads("orchestration.dispatchCommand");
-        let set_model = |p: &serde_json::Value| p["type"] == "thread.model-selection.set";
+        let set_model = |p: &Value| p["type"] == "thread.model-selection.set";
         assert_eq!(
             commands.iter().any(set_model),
             kept != "thread",
@@ -549,10 +542,12 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
         } else {
             assert_eq!(stored.permissions, FullAccess, "{refused}");
             let error = result.unwrap_err();
-            let names_before = error.contains(before.mode());
-            assert!(error.contains(kept), "{error}");
-            assert_eq!(names_before, kept != "model", "{error}");
-            assert!(names_before || error.contains(after.mode()), "{error}");
+            let mode = match kept {
+                "thread" => before.mode(),
+                "model" => after.mode(),
+                _ => "earlier model and permissions",
+            };
+            assert!(error.contains(kept) && error.contains(mode), "{error}");
         }
     }
 }
@@ -595,9 +590,7 @@ fn what_an_unresolved_move_carried_stays_uncertain_once_its_record_goes() {
     let id = agent();
     begin(&id);
     let sent = agents::Sent {
-        carried: ["carried", "other"]
-            .map(|id| serde_json::json!({"id": id}))
-            .to_vec(),
+        carried: ["carried", "other"].map(|id| json!({"id": id})).to_vec(),
         ..Default::default()
     };
     agents::note_sent(&db, &id, &sent).unwrap();
@@ -631,14 +624,14 @@ async fn changing_only_the_model_preserves_thread_and_routine_restrictions() {
         "thread-1",
     )
     .unwrap();
-    let made = serde_json::json!({"id": "task-1", "createdAt": CREATED});
+    let made = json!({"id": "task-1", "createdAt": CREATED});
     crate::routines::made(&store.db(), &made).unwrap();
-    let mut snapshot = projection(serde_json::json!({}));
-    snapshot["thread"]["runtimeMode"] = serde_json::json!("approval-required");
+    let mut snapshot = projection(json!({}));
+    snapshot["thread"]["runtimeMode"] = json!("approval-required");
     let (fake, thread) = follow_answering(snapshot, 1, |tag, _, id| match tag {
         "scheduledTasks.subscribe" => vec![chunk(
             id,
-            vec![serde_json::json!({"tasks": [{
+            vec![json!({"tasks": [{
                 "id": "task-1", "createdAt": CREATED, "title": "Poll", "prompt": "poll",
                 "enabled": true, "schedule": {"type": "interval", "everyMs": 300000}, "threadId": "thread-1",
                 "runtimeMode": "approval-required"
@@ -646,7 +639,7 @@ async fn changing_only_the_model_preserves_thread_and_routine_restrictions() {
         )],
         _ => vec![ok(
             id,
-            serde_json::json!({"task": {"id": "task-1", "createdAt": CREATED}}),
+            json!({"task": {"id": "task-1", "createdAt": CREATED}}),
         )],
     })
     .await;
@@ -671,10 +664,10 @@ async fn changing_only_the_model_preserves_thread_and_routine_restrictions() {
         "approval-required"
     );
 
-    let mut snapshot = projection(serde_json::json!({}));
-    snapshot["thread"]["runtimeMode"] = serde_json::json!("approval-required");
+    let mut snapshot = projection(json!({}));
+    snapshot["thread"]["runtimeMode"] = json!("approval-required");
     let (_host, restricted) = follow_answering(snapshot, 1, |_, _, id| {
-        vec![super::fake_t3::fail(id, serde_json::json!("model refused"))]
+        vec![super::fake_t3::fail(id, json!("model refused"))]
     })
     .await;
     let error = crate::service::agents::retune(&store, &agent, &[restricted], &model, None, false)
@@ -690,16 +683,16 @@ async fn an_arriving_agent_obeys_the_receiving_ceiling_without_raising_the_threa
     use super::thread::{follow_answering, projection};
     for (mode, ceiling, allowed, lowered) in [
         ("unknown", Permissions::Auto, false, false),
-        ("approval-required", Permissions::Auto, false, false),
         ("unknown", Permissions::FullAccess, false, false),
-        ("approval-required", Permissions::FullAccess, false, false),
+        ("approval-required", Permissions::Auto, true, false),
+        ("approval-required", Permissions::FullAccess, true, false),
         ("full-access", Permissions::FullAccess, true, false),
         ("full-access", Permissions::Supervised, true, true),
     ] {
-        let mut snapshot = projection(serde_json::json!({}));
-        snapshot["thread"]["runtimeMode"] = serde_json::json!(mode);
+        let mut snapshot = projection(json!({}));
+        snapshot["thread"]["runtimeMode"] = json!(mode);
         let (fake, thread) =
-            follow_answering(snapshot, 1, |_, _, id| vec![ok(id, serde_json::json!({}))]).await;
+            follow_answering(snapshot, 1, |_, _, id| vec![ok(id, json!({}))]).await;
         let result = crate::service::agents::apply_arrival_ceiling(&thread, ceiling).await;
         assert_eq!(result.is_ok(), allowed, "{mode}");
         let commands = fake.payloads("orchestration.dispatchCommand");
@@ -713,7 +706,6 @@ async fn an_arriving_agent_obeys_the_receiving_ceiling_without_raising_the_threa
 #[tokio::test]
 async fn an_incomplete_task_list_never_authorizes_creation_or_replay() {
     use super::fake_t3::{Fake, chunk, ok};
-    use serde_json::json;
     let task = json!({"id":"sent"});
     for list in [
         json!({"tasks":[{"id":" sent "}]}),
@@ -740,7 +732,6 @@ async fn an_incomplete_task_list_never_overwrites_or_claims_a_returning_routine(
     use super::fake_t3::{chunk, ok};
     use super::thread::{follow_answering, projection};
     use crate::service::agents::{Watchers, return_routines};
-    use serde_json::json;
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
     let agent = agents::create(
@@ -803,3 +794,56 @@ async fn an_incomplete_task_list_never_overwrites_or_claims_a_returning_routine(
 mod outside_liquid;
 mod replaced;
 mod routine_writes;
+
+#[tokio::test]
+async fn what_t3_continues_by_itself_belongs_to_the_run_it_continues() {
+    use super::thread::{follow, projection, run};
+    let by_t3 = |turn: u64, source: &str| json!({"id":format!("m{turn}"), "createdBy":"agent", "creationSource":source});
+    let continuing = |turn: u64, key: &str, of: &str| {
+        let mut run = run(&format!("r{turn}"), turn, "completed", &format!("m{turn}"));
+        run[key] = json!(of);
+        run
+    };
+    let done = |turn: u64| run(&format!("r{turn}"), turn, "completed", &format!("m{turn}"));
+    let runs = json!([
+        done(1),
+        done(2),
+        done(3),
+        continuing(4, "restartContinuationOfRunId", "r2"),
+        continuing(5, "usageLimitContinuationOfRunId", "r4"),
+        done(6),
+        continuing(7, "manualContinuationOfRunId", "r6"),
+        done(8),
+        done(9),
+        done(10),
+        run("r11", 11, "rolled_back", "m11"),
+        run("r12", 12, "queued", "m12")
+    ]);
+    let person =
+        |turn: u64| json!({"id":format!("m{turn}"), "createdBy":"user", "creationSource":"web"});
+    let mut messages: Vec<_> = [1, 2, 3, 6, 7, 10, 11, 12].map(person).into();
+    messages.extend(
+        [(4, "server"), (5, "server"), (8, "mcp"), (9, "provider")]
+            .map(|(turn, source)| by_t3(turn, source)),
+    );
+    messages.extend([3, 6, 7, 8, 10].map(|turn: u64| {
+        json!({"id":format!("reply{turn}"), "runId":format!("r{turn}"), "role":"assistant",
+            "createdBy":"agent", "creationSource":"provider"})
+    }));
+    for message in &mut messages {
+        if ["m2", "m11", "m12"]
+            .map(Value::from)
+            .contains(&message["id"])
+        {
+            message["scheduledTaskId"] = json!("feeds");
+        }
+    }
+    let records = json!({"runs":runs, "messages":messages});
+    let (_fake, thread) = follow(projection(records), 1).await;
+    let routine: Vec<_> = (1..=10)
+        .filter(|turn| thread.started_by_routine(*turn))
+        .collect();
+    assert_eq!(routine, [2, 4, 5]);
+    let after = [1, 5, 10, 11].map(|turn| thread.ran_a_routine_after(turn));
+    assert_eq!(after, [true, true, true, false]);
+}

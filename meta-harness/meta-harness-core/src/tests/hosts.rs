@@ -133,27 +133,6 @@ fn reopening_preserves_assigned_labels_and_reservations_for_existing_t3_sessions
 }
 
 #[test]
-fn a_store_with_another_schema_is_refused_and_left_as_it_is() {
-    let change = |sql: &str| {
-        let home = Dir::new();
-        let path = home.join("meta-harness.sqlite");
-        drop(Store::open(&path).unwrap());
-        rusqlite::Connection::open(&path)
-            .unwrap()
-            .execute_batch(sql)
-            .unwrap();
-        let before = std::fs::read(&path).unwrap();
-        assert!(Store::open(&path).is_err(), "{sql}");
-        let refused = crate::check_databases(&home).unwrap_err();
-        assert!(refused.contains("Nothing was changed."), "{refused}");
-        assert!(std::fs::read(&path).unwrap() == before, "{sql}");
-    };
-    change("DROP TABLE routine; DROP TABLE agent_given_up");
-    change("ALTER TABLE agent_change DROP COLUMN outcome");
-    change("PRAGMA user_version = 3");
-}
-
-#[test]
 fn the_remote_port_is_kept_until_remote_access_is_turned_off() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();

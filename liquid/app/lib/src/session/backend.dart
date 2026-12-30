@@ -146,17 +146,6 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     (project) async => (await project.open(id: id)).handoffCancel(),
   );
 
-  Future<String?> automationTransferHandoff(String thread) =>
-      _host.automationTransferHandoff(thread: thread);
-
-  Future<String?> automationTransferJob(String thread, String arrival) =>
-      _host.automationTransferJob(thread: thread, handoff: arrival);
-
-  Future<handoff.BridgeAutomationTransferStatus?> automationTransferStatus(
-    String thread,
-    String job,
-  ) => _host.automationTransferStatus(thread: thread, job: job);
-
   Future<List<handoff.BridgeUnfinishedMove>> unfinishedMoves() =>
       _host.unfinishedMoves();
 

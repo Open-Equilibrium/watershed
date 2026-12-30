@@ -46,6 +46,14 @@ BridgeScheduledTask _task(
   setup: permissions == null ? null : setupOf(permissions),
 );
 
+BridgeScheduledTask _with(BridgeScheduledTask task, BridgeAutomation made) =>
+    BridgeScheduledTask(
+      automation: made,
+      prompt: task.prompt,
+      thread: task.thread,
+      setup: task.setup,
+    );
+
 Finder get pause => find.bySemanticsLabel('Pause… Check links');
 Finder get delete => find.bySemanticsLabel('Delete… Check links');
 Finder get run => find.bySemanticsLabel('Run Check links now');
@@ -106,7 +114,7 @@ void main() {
 
   testWidgets('a routine without Full Access is limited on its own, while the '
       'others of its agent keep every action', (tester) async {
-    final shown = await card(
+    await card(
       tester,
       [
         _task('r1', 'Morning news', .fullAccess),
@@ -126,20 +134,6 @@ void main() {
 
     await tap(tester, pause);
     expectOne(find.text(_pauseLimited));
-    await tap(tester, find.text('Cancel'));
-    expect(shown.host.session.calls, isNot(contains(contains('r2'))));
-    await tap(tester, pause);
-    await tap(tester, find.widgetWithText(PrimaryButton, 'Pause'));
-    expect(
-      shown.host.session.calls.where((call) => call.contains('r2')),
-      hasLength(1),
-    );
-    await tap(tester, delete);
-    expectOne(
-      find.text(
-        'This deletes the routine on Mac Mini. Liquid cannot bring it back.',
-      ),
-    );
   });
 
   for (final permissions in BridgePermissions.values) {
@@ -159,12 +153,7 @@ void main() {
     'no entry': [_task('r1', 'Check links', .fullAccess)],
     'an entry without a mode': [_task('r2', 'Check links', null)],
     'a routine that was made again': [
-      BridgeScheduledTask(
-        automation: links.automation.copyMade('later'),
-        prompt: links.prompt,
-        thread: links.thread,
-        setup: links.setup,
-      ),
+      _with(links, links.automation.copyMade('later')),
     ],
   };
   for (final MapEntry(key: what, value: listed) in unknown.entries) {
@@ -182,18 +171,7 @@ void main() {
     tester,
   ) async {
     final nameless = links.automation.copyMade('');
-    await card(
-      tester,
-      [
-        BridgeScheduledTask(
-          automation: nameless,
-          prompt: links.prompt,
-          thread: links.thread,
-          setup: links.setup,
-        ),
-      ],
-      shown: [nameless],
-    );
+    await card(tester, [_with(links, nameless)], shown: [nameless]);
     expectLimited(caption: _unreadable);
   });
 
@@ -275,14 +253,7 @@ void main() {
     final shown = await card(tester, [links]);
     await tap(tester, find.bySemanticsLabel('Delivery of Check links'));
     final again = links.automation.copyMade('later');
-    shown.host.taskNews.add([
-      BridgeScheduledTask(
-        automation: again,
-        prompt: links.prompt,
-        thread: links.thread,
-        setup: links.setup,
-      ),
-    ]);
+    shown.host.taskNews.add([_with(links, again)]);
     shown.state.thread.automations.value = [again];
     await tester.pumpAndSettle();
     expectNone(find.text('Steer or start'));
@@ -440,12 +411,8 @@ void main() {
       }
     });
 
-    BridgeScheduledTask again(BridgeScheduledTask task) => BridgeScheduledTask(
-      automation: task.automation.copyMade('later'),
-      prompt: task.prompt,
-      thread: task.thread,
-      setup: task.setup,
-    );
+    BridgeScheduledTask again(BridgeScheduledTask task) =>
+        _with(task, task.automation.copyMade('later'));
 
     for (final (what, returns, acts) in [
       ('and returns as it was', <BridgeScheduledTask>[], true),
@@ -550,13 +517,6 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expectOne(find.text('Check links'));
-    });
-
-    testWidgets('with Full Access nothing changes', (tester) async {
-      final shown = await pane(tester, [links]);
-      await tap(tester, find.bySemanticsLabel('Pause Check links'));
-      expectNone(find.byType(ActionDialog));
-      expect(shown.host.calls, contains(contains('r2')));
     });
   });
 

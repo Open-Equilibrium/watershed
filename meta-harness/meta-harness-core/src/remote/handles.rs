@@ -175,7 +175,12 @@ impl Thread {
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
         let requested = thread.clone();
-        let id: String = self.call(ThreadCall::Fork { turn, thread }).await?;
+        let id: String = self
+            .call(ThreadCall::Fork {
+                turn,
+                fresh: thread,
+            })
+            .await?;
         started_as(requested.as_deref(), id)
     }
 

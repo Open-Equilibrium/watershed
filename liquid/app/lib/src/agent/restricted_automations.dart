@@ -2,9 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
 import '../hidden_characters.dart';
-import '../owned_subtree.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
 import '../session/routine_access.dart';
@@ -24,23 +22,16 @@ class const RoutineLimit._(
     return known == .full ? null : ._(null, known);
   }
 
-  String get refused => switch ((_agent, _access)) {
-    (final agent?, _) => '${agent.title} does not have Full Access there',
-    (_, .limited) => 'This routine does not have Full Access there',
-    _ => 'Liquid could not read the permission mode of this routine',
-  };
+  String get refused => _access == .limited
+      ? '${_agent?.title ?? 'This routine'} does not have Full Access there'
+      : 'Liquid could not read the permission mode of this routine';
 
-  String get noReturn => switch ((_agent, _access)) {
-    (final agent?, _) =>
-      'Liquid cannot turn it on again, because ${agent.title} does not have '
-          'Full Access there.',
-    (_, .limited) =>
-      'Liquid cannot turn it on again, because this routine does not have '
-          'Full Access there.',
-    _ =>
-      'Liquid may not be able to turn it on again, because it could not read '
-          'the permission mode of this routine.',
-  };
+  String get noReturn => _access == .limited
+      ? 'Liquid cannot turn it on again, because '
+            '${_agent?.title ?? 'this routine'} does not have Full Access '
+            'there.'
+      : 'Liquid may not be able to turn it on again, because it could not '
+            'read the permission mode of this routine.';
 
   String? captionOf(BridgeAutomation task) {
     final title = '“${escapeHidden(task.title)}”';
@@ -61,27 +52,12 @@ Future<bool> confirmPauseForGood(
   BridgeAutomation task, {
   required RoutineLimit limit,
   required String host,
-}) async =>
-    await showOwnedDialog<bool>(
-      context: context,
-      builder: (dialog) => ActionDialog(
-        title: 'Pause “${escapeHidden(task.title)}”?',
-        cancelled: false,
-        actions: [
-          PrimaryButton(
-            label: 'Pause',
-            onPressed: () => Navigator.of(dialog).pop(true),
-          ),
-        ],
-        children: [
-          Text(
-            'It stops running on $host. ${limit.noReturn}',
-            style: DangerDialog.text(dialog),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+}) => confirmAction(
+  context,
+  title: 'Pause “${escapeHidden(task.title)}”?',
+  action: 'Pause',
+  text: 'It stops running on $host. ${limit.noReturn}',
+);
 
 Future<bool> confirmDeleteForGood(
   BuildContext context,

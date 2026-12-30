@@ -1,6 +1,6 @@
 mod account;
 mod activity;
-mod agents;
+pub(crate) mod agents;
 mod apply;
 mod archive;
 mod arrival;

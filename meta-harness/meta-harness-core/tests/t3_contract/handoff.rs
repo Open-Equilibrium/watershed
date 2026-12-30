@@ -279,18 +279,11 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
         .set_permissions(Permissions::Supervised)
         .await
         .unwrap();
-    assert!(carrier.adopt_agent(&id, &profile).await.is_err());
-    assert!(host.agents().await.unwrap().is_empty());
-    assert!(routines_of(&thread).await.is_empty());
+    carrier.adopt_agent(&id, &profile).await.unwrap();
     assert_eq!(
         thread.permissions().await.unwrap(),
         Some(Permissions::Supervised)
     );
-    thread
-        .set_permissions(Permissions::FullAccess)
-        .await
-        .unwrap();
-    carrier.adopt_agent(&id, &profile).await.unwrap();
     let agents = host.agents().await.unwrap();
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].permissions, Permissions::Auto);
@@ -1393,6 +1386,13 @@ async fn a_thread_stays_when_its_agent_or_its_limits_could_not_go_with_it() {
     apply_sets(&link.b.1, "w1", vec![set_of("everyday", &["alpha"])]).await;
     depart(&link, &plain).await;
 
+    let access = |access: &str| {
+        let sql = "UPDATE host_link SET access = ?1";
+        store(dir.path(), "a").execute(sql, [access]).unwrap();
+    };
+    access("read-only");
+    stays(&bot, &format!("{name} lets this host only read")).await;
+    access("auto");
     point_at(dir.path(), "ws://127.0.0.1:1");
     stays(&bot, &format!("Meta-Harness on {name} did not answer.")).await;
     store(dir.path(), "a")
@@ -1483,33 +1483,16 @@ async fn liquid_carry_of_a_generic_agent_stays_scoped_across_restart() {
     wait(&thread, completed(1)).await;
     link.b.1.project(&repo_b).await.unwrap();
     for id in ["owned", "reused"] {
-        liquid
-            .agent_routine_add(
-                "news-bot",
-                NewRoutine {
-                    id: Some(id.into()),
-                    ..every_hour(id, "Read.")
-                },
-            )
-            .await
-            .unwrap();
+        routine_added(&liquid, id, id, "Read.").await;
     }
     a.agent_routine_add("news-bot", every_hour("foreign", "Read."))
         .await
         .unwrap();
     let home = dir.path().join("a");
-    let original = t3_tasks(&home)
-        .await
-        .into_iter()
-        .find(|t| t["id"] == "reused")
-        .unwrap();
+    let original = task_with(&home, "id", "reused").await.unwrap();
     t3_call(&home, "scheduledTasks.delete", json!({"id":"reused"})).await;
     t3_call(&home, "scheduledTasks.upsert", original.clone()).await;
-    let external = t3_tasks(&home)
-        .await
-        .into_iter()
-        .find(|t| t["id"] == "reused")
-        .unwrap();
+    let external = task_with(&home, "id", "reused").await.unwrap();
     assert_ne!(external["createdAt"], original["createdAt"]);
     let there = store(dir.path(), "b");
     there.execute_batch("CREATE TRIGGER refuse_agent BEFORE INSERT ON agent_profile BEGIN SELECT RAISE(ABORT, 'refused'); END;").unwrap();
@@ -1541,8 +1524,7 @@ async fn made_in_t3(home: &Path, title: &str) -> serde_json::Value {
 }
 
 pub(super) async fn in_t3(home: &Path, title: &str) -> Option<serde_json::Value> {
-    let mut tasks = t3_tasks(home).await.into_iter();
-    tasks.find(|task| task["title"] == title)
+    task_with(home, "title", title).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1580,15 +1562,7 @@ async fn retry_keeps_a_task_from_t3(managed: bool) {
     let thread = project.open(&agent.thread).await.unwrap();
     wait(&thread, completed(1)).await;
     link.b.1.project(&repo_b).await.unwrap();
-    a.agent_routine_add(
-        "news-bot",
-        NewRoutine {
-            id: Some("made".into()),
-            ..every_hour("Made here", "Read.")
-        },
-    )
-    .await
-    .unwrap();
+    routine_added(&a, "made", "Made here", "Read.").await;
     let home = dir.path().join("a");
     let direct = made_in_t3(&home, "Direct").await;
     let there = store(dir.path(), "b");
@@ -1880,7 +1854,7 @@ async fn a_waiting_review_applies_after_a_move_only_if_it_applied_before() {
         let liquid = link.a.1.clone().for_liquid();
         let (here, there) = (dir.path().join("a"), dir.path().join("b"));
         for title in ["Same", "Gate", "Gone", "Reused", "Proposed"] {
-            agents::owned_routine(&liquid, title, "Read.").await;
+            routine_added(&liquid, title, title, "Read.").await;
         }
         let same = in_t3(&here, "Same").await.unwrap();
         hold(dir.path(), RoutineRemoved, Some(&same), None);
@@ -1895,7 +1869,7 @@ async fn a_waiting_review_applies_after_a_move_only_if_it_applied_before() {
                 .unwrap();
             if title == "Gone" {
                 hold(dir.path(), RoutineRemoved, Some(&task), None);
-                agents::owned_routine(&liquid, title, "Read.").await;
+                routine_added(&liquid, title, title, "Read.").await;
             } else {
                 hold(dir.path(), RoutineAdded, None, Some(&task));
             }
@@ -1951,7 +1925,7 @@ async fn a_proposed_routine_still_applies_when_its_agent_goes_on_after_the_move(
     let dir = tempdir::Dir::new();
     let (link, thread) = reviewed_bot(dir.path(), true, true).await;
     let liquid = link.a.1.clone().for_liquid();
-    agents::owned_routine(&liquid, "Proposed", "Read.").await;
+    routine_added(&liquid, "Proposed", "Proposed", "Read.").await;
     let source = dir.path().join("a");
     let mut task = in_t3(&source, "Proposed").await.unwrap();
     task["threadMode"] = json!("fresh_session");
@@ -2145,4 +2119,5 @@ async fn a_restart_takes_back_the_last_run_of_a_deleted_thread() {
 }
 
 mod pausing;
+mod restricted;
 mod transfer;

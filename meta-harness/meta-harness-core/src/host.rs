@@ -675,6 +675,17 @@ pub(crate) async fn thread_exists(client: &Client, id: &str) -> Result<bool, Str
     Ok(existing_threads(client, &[id]).await?.contains(id))
 }
 
+pub(crate) async fn may_go_on(client: &Client, id: &str) -> Result<(), String> {
+    let asked = json!({"threadId": id, "fields": []});
+    let read = client.call("orchestration.getThreadProjection", asked);
+    let thread = &crate::in_time(read).await?["thread"];
+    if !thread["deletedAt"].is_null() {
+        return Ok(());
+    }
+    let mode = thread["runtimeMode"].as_str();
+    Permissions::FullAccess.check_existing(mode.and_then(Permissions::from_mode))
+}
+
 pub(crate) async fn thread_known(client: &Client, id: &str) -> Result<bool, String> {
     Ok(link_metadata(client, &[id]).await?.get(id).is_some())
 }

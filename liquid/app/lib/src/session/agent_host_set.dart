@@ -2,14 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/handoff.dart';
 import '../text.dart';
 import 'backend.dart';
 import 'host_notices.dart';
 import 'host_pins.dart';
 import 'unfinished_moves.dart';
-
-typedef AutomationTransfer = ({String environment, String thread, String job});
 
 class AgentHostSet(
   final void Function(String? address) _announced,
@@ -63,48 +60,6 @@ class AgentHostSet(
       .where((known) => known.environment == environment)
       .firstOrNull
       ?.backend;
-
-  Future<AutomationTransfer?> departedTransfer(BridgeHandoff move) async {
-    final thread = move.threadId;
-    if (move.state != .departed || thread == null) return null;
-    return _transfer(move.environmentId, thread, move.handoffId);
-  }
-
-  Future<AutomationTransfer?> arrivedTransfer(
-    String environment,
-    String thread, {
-    void Function(String)? onArrival,
-  }) => _transfer(environment, thread, null, onArrival: onArrival);
-
-  Future<AutomationTransfer?> _transfer(
-    String environment,
-    String thread,
-    String? handoff, {
-    void Function(String)? onArrival,
-  }) async {
-    final target = inEnvironment(environment);
-    if (target == null) return null;
-    final id = handoff ?? await target.automationTransferHandoff(thread);
-    if (id == null || !identical(target, inEnvironment(environment))) {
-      return null;
-    }
-    onArrival?.call(id);
-    final job = await target.automationTransferJob(thread, id);
-    if (job == null || !identical(target, inEnvironment(environment))) {
-      return null;
-    }
-    return (environment: environment, thread: thread, job: job);
-  }
-
-  Future<BridgeAutomationTransferStatus?> transferStatus(
-    AutomationTransfer transfer,
-  ) async {
-    final (:environment, :thread, :job) = transfer;
-    final target = inEnvironment(environment);
-    if (target == null) return null;
-    final status = await target.automationTransferStatus(thread, job);
-    return identical(target, inEnvironment(environment)) ? status : null;
-  }
 
   String? machineOf(String? address) => _machines[address];
 

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use super::agents::Watchers;
-use super::{Shared, agents, elsewhere, freed, liquid, sets};
+use super::{Shared, agents, elsewhere, freed, liquid, rollback, sets};
 use crate::CarriedTools;
 use crate::agents::{Agent, AgentCarry, CarriedChange, Mark, Sent};
 use crate::handoff::Handoff;
@@ -242,10 +242,16 @@ pub(super) async fn start(
     if !liquid {
         return thread.handoff_start(environment, project, request).await;
     }
-    unfinished_moves::scope_move(&shared.store.db(), thread.id(), None)?;
-    let handoff = thread.handoff_start(environment, project, request).await?;
-    unfinished_moves::scope_move(&shared.store.db(), thread.id(), Some(handoff.handoff_id()))?;
-    Ok(handoff)
+    let scope = |handoff| unfinished_moves::scope_move(&shared.store.db(), thread.id(), handoff);
+    let earlier = unfinished_moves::scope(&shared.store.db(), thread.id())?;
+    scope(Some(None))?;
+    let started = thread.handoff_start(environment, project, request).await;
+    match &started {
+        Ok(handoff) => scope(Some(Some(handoff.handoff_id())))?,
+        Err(error) if remote::answer_lost(error) => {}
+        Err(_) => scope(earlier.as_ref().map(Option::as_deref))?,
+    }
+    started
 }
 
 pub(super) fn finish(shared: &Arc<Shared>, thread: &str, liquid: bool) -> Result<(), String> {
@@ -253,7 +259,11 @@ pub(super) fn finish(shared: &Arc<Shared>, thread: &str, liquid: bool) -> Result
     let left = noted.ok_or("This thread is not on another agent host.")?;
     if left.state != State::Done {
         if liquid {
-            unfinished_moves::scope_move(&shared.store.db(), thread, Some(&left.departed.handoff))?;
+            unfinished_moves::scope_move(
+                &shared.store.db(),
+                thread,
+                Some(Some(&left.departed.handoff)),
+            )?;
         }
         follow(shared, left.departed, Tries::after(left.state), true);
     }
@@ -624,7 +634,7 @@ async fn pack_agent(
     };
     let id = agent.id.clone();
     if leaving {
-        if !agents::reviewed(shared, &agent).await? {
+        if !rollback::reviewed(shared, &agent).await? {
             return Err(UNREVIEWED.to_owned());
         }
         pause(shared, &agent, thread, liquid).await?;
@@ -730,6 +740,15 @@ async fn may_move(
              move the thread again. {error}"
         ),
     })?;
+    if linked.access == hosts::Access::ReadOnly && (agent.is_some() || limited) {
+        return Err(format!(
+            "{name} lets this host only read, so the agent or the limits of this thread could \
+             not go along. Link {name} again with more access, then move the thread again."
+        ));
+    }
+    if agent.is_some() {
+        thread.permissions().ok_or(agents::UNKNOWN_MODE)?;
+    }
     if limited && !there.holds_limits().await? {
         return Err(format!("{}, then move the thread again.", no_limits(name)));
     }

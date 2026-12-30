@@ -833,23 +833,23 @@ impl Session {
         match call {
             Call::Liquid(_) => Err(REFUSED_CALL.into()),
             Call::Host(call) => self.host_call(call, liquid).await,
-            Call::Project { root, call } => self.project_call(&root, call).await,
+            Call::Project { root, call } => self.project_call(&root, call, liquid).await,
             Call::Thread { root, id, call } => self.thread_request(&root, &id, call, liquid).await,
             Call::Git { checkout, call } => {
                 let git = self.git(&checkout).await?;
-                let asked = sets::before(&self.shared, call.begins()).await?;
+                let asked = sets::before(&self.shared, call.begins(), liquid).await?;
                 call.answer(&git, asked).await
             }
             Call::Config(call) => {
-                sets::before(&self.shared, call.begins()).await?;
+                sets::before(&self.shared, call.begins(), liquid).await?;
                 config::call(&self.shared, &self.client, call).await
             }
             Call::Agents(call) => {
-                sets::before(&self.shared, call.begins()).await?;
+                sets::before(&self.shared, call.begins(), liquid).await?;
                 agents::call(&self.shared, call, liquid).await
             }
             Call::Remote(call) => {
-                sets::before(&self.shared, call.begins()).await?;
+                sets::before(&self.shared, call.begins(), liquid).await?;
                 listener::call(&self.shared, call).await
             }
             Call::Invite { kind, access } => to(hosts::invite(
@@ -858,7 +858,7 @@ impl Session {
                 access,
                 now_ms(),
             )?),
-            Call::Hosts(call) => self.hosts_call(call).await,
+            Call::Hosts(call) => self.hosts_call(call, liquid).await,
             Call::WriteToDeviceLine { connection, data } => {
                 let device = self.pairing.as_ref();
                 let written = self.shared.device_calls.write(device, &connection, &data);
@@ -936,9 +936,9 @@ impl Session {
         transfer::Destination::lock(shared, handle).await
     }
 
-    async fn hosts_call(&self, call: HostsCall) -> Result<Value, String> {
+    async fn hosts_call(&self, call: HostsCall, liquid: bool) -> Result<Value, String> {
         let shared = &self.shared;
-        sets::before(shared, call.begins()).await?;
+        sets::before(shared, call.begins(), liquid).await?;
         match call {
             HostsCall::T3Pairing { label } => {
                 shared.device_threads.linked()?;
@@ -1017,7 +1017,7 @@ impl Session {
 
     async fn host_call(&self, call: HostCall, liquid: bool) -> Result<Value, String> {
         let host = self.host();
-        let asked = sets::before(&self.shared, call.begins()).await?;
+        let asked = sets::before(&self.shared, call.begins(), liquid).await?;
         match call {
             HostCall::Status => to(api::Status {
                 t3_version: crate::t3_version().to_owned(),
@@ -1031,16 +1031,6 @@ impl Session {
                     .is_file()
                     .then(|| self.shared.liq.to_string_lossy().into_owned()),
             }),
-            HostCall::AutomationTransferHandoff(thread) => to(crate::arrival::transfer::handoff(
-                &self.shared.store.db(),
-                &thread,
-            )?),
-            HostCall::AutomationTransferJob { thread, handoff } => to(
-                crate::arrival::transfer::job(&self.shared.store.db(), &thread, &handoff)?,
-            ),
-            HostCall::AutomationTransferStatus { thread, job } => to(
-                crate::arrival::transfer::status(&self.shared.store.db(), &thread, &job)?,
-            ),
             HostCall::UnfinishedMoves => to(carry::unfinished(&self.shared)?),
             HostCall::FinishMove(thread) => to(carry::finish(&self.shared, &thread, liquid)?),
             HostCall::ThreadsSince(since) => {
@@ -1099,11 +1089,11 @@ impl Session {
             {
                 let _serial = self.shared.agents.serial.lock().await;
                 let task = crate::host::scheduled_tasks::find(&host.scheduled_tasks().await?, id)?;
-                liquid::require(
-                    &self.shared.store,
-                    &task,
-                    matches!(call, HostCall::RenewTaskWebhook(_)),
-                )?;
+                let active = matches!(call, HostCall::RenewTaskWebhook(_));
+                liquid::require(&self.shared.store, &task, active)?;
+                if active {
+                    liquid::runs_in(&self.shared, &task).await?;
+                }
                 if matches!(call, HostCall::TaskWebhook(_)) {
                     return to(host.webhook_for(&task).await?);
                 }
@@ -1135,9 +1125,14 @@ impl Session {
         .map_err(|_| "The thread change was interrupted.")?
     }
 
-    async fn project_call(&self, root: &str, call: ProjectCall) -> Result<Value, String> {
+    async fn project_call(
+        &self,
+        root: &str,
+        call: ProjectCall,
+        liquid: bool,
+    ) -> Result<Value, String> {
         let project = self.project(root).await?;
-        let asked = sets::before(&self.shared, call.begins()).await?;
+        let asked = sets::before(&self.shared, call.begins(), liquid).await?;
         match call {
             ProjectCall::Find => to(()),
             ProjectCall::Start(start) => {
@@ -1201,9 +1196,9 @@ impl Session {
     ) -> Result<Value, String> {
         let thread = self.thread(root, id).await?;
         if liquid {
-            liquid::check_thread(&self.shared, &thread, &call).await?;
+            liquid::check_automation(&self.shared, &thread, &call).await?;
         }
-        let asked = sets::before(&self.shared, call.begins(&thread)).await?;
+        let asked = sets::before(&self.shared, call.begins(&thread), liquid).await?;
         match call {
             ThreadCall::HandoffStart {
                 environment_id,
@@ -1252,7 +1247,7 @@ impl Session {
             }
             ThreadCall::Earlier(cursor) => sets::page(&self.shared, &thread, &cursor).await,
             ThreadCall::Requests => to(thread.requests()),
-            ThreadCall::Fork { turn, thread: id } => {
+            ThreadCall::Fork { turn, fresh: id } => {
                 let id = thread.fork(turn, id).await?;
                 sets::branched(&self.shared, &thread, id, self.pairing.clone()).await
             }
@@ -1583,3 +1578,5 @@ mod dispatch_tests;
 mod managed_tests;
 #[cfg(test)]
 mod missing_tests;
+#[cfg(test)]
+mod restricted_tests;

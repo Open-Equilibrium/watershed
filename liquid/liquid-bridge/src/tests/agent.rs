@@ -958,13 +958,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     follow(&asked, |s| !s.snapshot().unwrap().requests.is_empty());
     let request = asked.snapshot().unwrap().requests.remove(0);
     assert!(request.approval.is_some());
-    assert!(
-        asked
-            .respond(request.id.clone(), "accept".into())
-            .unwrap_err()
-            .contains("Full Access")
-    );
-    asked.respond(request.id, "decline".into()).unwrap();
+    asked.respond(request.id, "accept".into()).unwrap();
     until(|| asked.turns().unwrap()[1].status == BridgeTurnStatus::Completed);
     for mode in [
         meta_harness_core::Permissions::Supervised,
@@ -1195,17 +1189,6 @@ fn a_thread_has_no_machine_to_move_to_until_one_is_linked() {
     let project = project_at(&host, &fixture.repo());
     let thread = begin(&project, "append first");
     follow_turns(&thread, 1);
-    assert_eq!(host.automation_transfer_handoff(thread.id()).unwrap(), None);
-    assert_eq!(
-        host.automation_transfer_job(thread.id(), "missing".into())
-            .unwrap(),
-        None
-    );
-    assert_eq!(
-        host.automation_transfer_status(thread.id(), "missing".into())
-            .unwrap(),
-        None
-    );
     assert!(thread.handoff_options().expect("the options").is_empty());
     assert!(thread.snapshot().expect("the snapshot").handoff.is_none());
     assert!(

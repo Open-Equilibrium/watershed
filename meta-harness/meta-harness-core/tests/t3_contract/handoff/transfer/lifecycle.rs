@@ -17,53 +17,35 @@ exec "$META_HARNESS_T3" "$@"
     start_with(config, home).await
 }
 
-pub(super) async fn delete_during_check(
-    home: &Path,
-    host: &remote::Host,
-    root: &Path,
-    thread: &str,
-) {
+pub(super) async fn delete_during_check(pair: &Pair, host: &remote::Host) {
     settle("the receiver checks the origin", async || {
-        home.join("wait-for-delete.checking").exists().then_some(())
+        let checking = pair.there.join("wait-for-delete.checking");
+        checking.exists().then_some(())
     })
     .await;
-    let project = host.project(root).await.unwrap();
-    let item = project
-        .threads()
-        .await
-        .unwrap()
-        .into_iter()
-        .find(|t| t.id == thread)
-        .unwrap();
-    project.delete(&item, false).await.unwrap();
-    std::fs::write(home.join("wait-for-delete.done"), []).unwrap();
+    pair.delete_thread(host).await;
+    std::fs::write(pair.there.join("wait-for-delete.done"), []).unwrap();
+}
+
+pub(super) async fn allow_mode(pair: &Pair, mode: Permissions) {
+    let project = pair.target.project(&pair.repo).await.unwrap();
+    let thread = project.open(&pair.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    thread.set_permissions(mode).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn deletion_while_checking_origin_prevents_admission() {
-    let dir = tempdir::Dir::new();
-    let (a, b, link) = linked_repos(dir.path()).await;
-    let thread = moved_from_a(&link, &a, &b).await;
+    let mut pair = Pair::moved().await;
     let profile = news_carry();
-    let project = link.b.1.project(&b).await.unwrap();
-    let handle = project.open(&thread).await.unwrap();
-    wait(&handle, completed(1)).await;
-    handle.set_permissions(profile.permissions).await.unwrap();
-    link.b.0.stop().await;
-    let there = dir.path().join("b");
-    let (_service, target) = pause_origin_check(&there).await;
-    let sender = linked_as(&dir.path().join("a")).await;
-    let send = sender.transfer_agent(&thread, "late", &profile);
-    let delete = delete_during_check(&there, &target, &b, &thread);
-    let (answer, ()) = tokio::join!(send, delete);
+    allow_mode(&pair, profile.permissions).await;
+    pair.receiver.take().unwrap().stop().await;
+    let (_service, target) = pause_origin_check(&pair.there).await;
+    pair.sender = linked_as(&pair.dir.path().join("a")).await;
+    let delete = delete_during_check(&pair, &target);
+    let (answer, ()) = tokio::join!(pair.send("late", &profile), delete);
     assert_refused(answer, "not listed");
-    assert_eq!(
-        target
-            .automation_transfer_status(&thread, "late")
-            .await
-            .unwrap(),
-        None
-    );
+    assert_eq!(recorded(&pair.db, "late"), None);
     assert!(target.agents().await.unwrap().is_empty());
 }
 
@@ -74,50 +56,21 @@ async fn deletion_while_checking_origin_prevents_recovery_commit() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn removal_rolls_back_with_an_unfinished_introduction() {
-    let dir = tempdir::Dir::new();
-    let (a, b, link) = linked_repos(dir.path()).await;
-    let thread = moved_from_a(&link, &a, &b).await;
-    let sender = linked_as(&dir.path().join("a")).await;
-    let target = &link.b.1;
-    let db = store(dir.path(), "b");
-    db.execute_batch(
-        "CREATE TRIGGER interrupt BEFORE DELETE ON agent_arrival
-        BEGIN SELECT RAISE(ABORT,'interrupted'); END;",
-    )
-    .unwrap();
-    let mut profile = news_carry();
-    sender
-        .transfer_agent(&thread, "original", &profile)
-        .await
-        .unwrap();
+    let pair = Pair::moved().await;
+    let (db, target) = (&pair.db, &pair.target);
+    refuse(db, CLEANUP, "interrupted");
+    pair.send("original", &news_carry()).await.unwrap();
     let before = target.agents().await.unwrap();
     assert_eq!(before.len(), 1);
     assert_refused(target.agent_remove("news-bot").await, "interrupted");
     assert_eq!(target.agents().await.unwrap(), before);
-    assert_eq!(
-        db.query_row(
-            "SELECT count(*) FROM agent_thread WHERE thread=?1",
-            [&thread],
-            |r| r.get::<_, i64>(0)
-        )
-        .unwrap(),
-        1
-    );
-    assert_eq!(
-        db.query_row("SELECT count(*) FROM agent_arrived", [], |r| r
-            .get::<_, i64>(0))
-            .unwrap(),
-        0
-    );
-    db.execute_batch("DROP TRIGGER interrupt").unwrap();
+    let kept = format!("agent_thread WHERE thread='{}'", pair.thread);
+    assert_eq!(count(db, &kept), 1);
+    assert_eq!(count(db, "agent_arrived"), 0);
+    allow(db, CLEANUP);
     target.agent_remove("news-bot").await.unwrap();
-    let here = adopted(&sender, &thread, &profile.handoff).await;
-    assert_eq!(here, Ok(true));
-    profile.handoff = "move-b".into();
-    sender
-        .transfer_agent(&thread, "replacement", &profile)
-        .await
-        .unwrap();
+    assert_eq!(pair.adopted(&news_carry().handoff).await, Ok(true));
+    pair.send("replacement", &request("move-b")).await.unwrap();
     assert_ne!(target.agents().await.unwrap()[0].id, before[0].id);
 }
 
@@ -125,26 +78,19 @@ async fn removal_rolls_back_with_an_unfinished_introduction() {
 #[tokio::test(flavor = "multi_thread")]
 async fn disconnected_cleanup_cannot_remove_a_retried_profiles_memory() {
     use meta_harness_core::harness::{removal, within};
-    let dir = tempdir::Dir::new();
-    let (a, b, link) = linked_repos(dir.path()).await;
-    let thread = moved_from_a(&link, &a, &b).await;
-    let source = dir.path().join("a");
-    let sender = linked_as(&source).await;
-    let target = &link.b.1;
-    let db = store(dir.path(), "b");
-    keep_arrivals(&db);
-    sender
-        .transfer_agent(&thread, "original", &request())
-        .await
-        .unwrap();
+    let pair = Pair::moved().await;
+    let (db, target) = (&pair.db, &pair.target);
+    keep_arrivals(db);
+    pair.send("original", &request("move-a")).await.unwrap();
     let original = target.agents().await.unwrap().remove(0);
-    cut_off(target, &db).await;
+    cut_off(target, db).await;
     let (validated, resume, done) = removal::pause(original.memory.clone());
-    let going = thread.clone();
+    let (going, source) = (pair.thread.clone(), pair.dir.path().join("a"));
     tokio::task::spawn_blocking(move || {
         let client = tokio::runtime::Runtime::new().unwrap();
         let inquiry = client.block_on(linked_as(&source));
-        let answer = client.spawn(async move { adopted(&inquiry, &going, "move-a").await });
+        let answer =
+            client.spawn(async move { inquiry.agent_adopted(&going, "move-a", "asked").await });
         client
             .block_on(within("cleanup validated the old memory", validated))
             .unwrap();
@@ -157,7 +103,7 @@ async fn disconnected_cleanup_cannot_remove_a_retried_profiles_memory() {
     let instructions = "# news-bot\nUse the new instructions.";
     let mut next = carried(instructions);
     next.handoff = "move-a".into();
-    let retry = sender.transfer_agent(&thread, "retry", &next);
+    let retry = pair.send("retry", &next);
     tokio::pin!(retry);
     let early = tokio::time::timeout(Duration::from_secs(5), &mut retry).await;
     resume.send(()).unwrap();
@@ -175,12 +121,6 @@ async fn disconnected_cleanup_cannot_remove_a_retried_profiles_memory() {
         Some(instructions)
     );
     assert_ne!(replacement.id, original.id);
-    assert_eq!(adopted(&sender, &thread, "move-a").await, Ok(true));
-    assert_eq!(
-        target
-            .automation_transfer_status(&thread, "retry")
-            .await
-            .unwrap(),
-        Some(Succeeded)
-    );
+    assert_eq!(pair.adopted("move-a").await, Ok(true));
+    pair.states(&[("retry", "succeeded")]);
 }

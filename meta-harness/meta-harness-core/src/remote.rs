@@ -398,25 +398,9 @@ impl Host {
         let link = self.link().await?;
         let id = link.next.fetch_add(1, Ordering::Relaxed);
         let call = call.into();
-        let scoped = self.liquid
-            && matches!(
-                &call,
-                Call::Agents(_)
-                    | Call::Thread { .. }
-                    | Call::Host(
-                        api::HostCall::ChangeTask { .. }
-                            | api::HostCall::FinishMove(_)
-                            | api::HostCall::AddTask(_)
-                            | api::HostCall::RenewTaskWebhook(_)
-                            | api::HostCall::TaskWebhook(_)
-                            | api::HostCall::TaskDeliveries(_)
-                            | api::HostCall::TaskRequest { .. }
-                    )
-            );
-        let call = if scoped {
-            Call::Liquid(Box::new(call))
-        } else {
-            call
+        let call = match self.liquid {
+            true => Call::Liquid(Box::new(call)),
+            false => call,
         };
         let (answer, answered) = oneshot::channel();
         send(

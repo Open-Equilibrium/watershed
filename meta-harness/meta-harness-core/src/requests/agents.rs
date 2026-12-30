@@ -9,13 +9,13 @@ use crate::{
 requests! {
     AgentsCall of Host {
         [Nothing] List => agents -> Vec<Agent>;
-        [Checked] Create(new: NewAgent) => agent_create -> Agent;
+        [New(new.permissions)] Create(new: NewAgent) => agent_create -> Agent;
         [Nothing] Remove(name: String) => agent_remove -> PathBuf;
         [Nothing] Routines(name: String) => agent_routines -> Vec<Automation>;
-        [Nothing] AddRoutine { name: String, routine: NewRoutine }
+        [Checked] AddRoutine { name: String, routine: NewRoutine }
             => agent_routine_add -> AddedRoutine;
         [Nothing] PrepareRoutine(id: String) => agent_routine_prepare -> ();
-        [Nothing] RequestRoutine { thread: String, routine: NewRoutine }
+        [Checked] RequestRoutine { thread: String, routine: NewRoutine }
             => agent_routine_request -> RoutineStanding;
         [Nothing] RoutineStanding(id: String) => agent_routine_standing -> RoutineStanding;
         [Nothing] WithdrawRoutine(id: String) => agent_routine_withdraw -> RoutineStanding;
@@ -33,11 +33,11 @@ requests! {
         [Nothing] Instructions(name: String) => agent_instructions -> String;
         [Nothing] SetInstructions { name: String, text: String } => agent_set_instructions -> ();
         [Nothing] Changes(name: String) => agent_changes -> Vec<AgentChange>;
-        [Nothing] Undo { name: String, change: i64 } => agent_undo -> ();
-        [Nothing] Apply { name: String, change: i64 } => agent_apply -> ();
+        [Checked] Undo { name: String, change: i64 } => agent_undo -> ();
+        [Checked] Apply { name: String, change: i64 } => agent_apply -> ();
         [Nothing] ArrivedRoutines { name: String, outside: bool }
             => agent_arrived_routines -> Vec<ArrivedRoutine>;
-        [Nothing] StartRoutines { name: String, routines: Vec<ArrivedChoice> }
+        [Checked] StartRoutines { name: String, routines: Vec<ArrivedChoice> }
             => agent_start_routines -> ();
         [Nothing] GoOnWithout { name: String, job: String } => agent_go_on_without -> ();
         [Nothing] ConfirmRoutines { name: String, routines: Vec<ArrivedChoice>, outside: bool }

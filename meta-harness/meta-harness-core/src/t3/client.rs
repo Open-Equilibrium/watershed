@@ -266,6 +266,7 @@ impl Client {
             }
             Some(crate::harness::mutation::Loss::CallAfter(tag, payload)) => {
                 Box::pin(self.call(tag, payload.clone())).await?;
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
             _ => {}
         }

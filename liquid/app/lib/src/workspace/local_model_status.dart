@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart' show capitalized, plural;
-import '../owned_subtree.dart';
 import '../rust/api/local_model.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_danger.dart';
 import 'local_model.dart';
 import 'lookup.dart' show titled;
 
@@ -196,28 +196,16 @@ Future<void> removeLocalModel(
   if (users.isNotEmpty) {
     final names = [for (final user in users) '“${titled(user.setup.name)}”'];
     final one = names.length == 1;
-    final confirmed = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: 'Remove the local model from $thisComputer?',
-        cancelled: false,
-        actions: [
-          PrimaryButton(
-            label: 'Remove',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: [
-          Text(
-            '${one ? names.single : '${names.take(names.length - 1).join(', ')} and ${names.last}'} '
-            '${one ? 'uses' : 'use'} it. New rows then stay empty until '
-            'someone fills them in. Values that are already filled in stay.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmAction(
+      context,
+      title: 'Remove the local model from $thisComputer?',
+      action: 'Remove',
+      text:
+          '${one ? names.single : '${names.take(names.length - 1).join(', ')} and ${names.last}'} '
+          '${one ? 'uses' : 'use'} it. New rows then stay empty until '
+          'someone fills them in. Values that are already filled in stay.',
     );
-    if (confirmed != true) return;
+    if (!confirmed) return;
   }
   await local.remove();
 }

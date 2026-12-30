@@ -4,8 +4,6 @@ use crate::api::{
 };
 use crate::requests::Begins;
 
-const TURN: &str = "Turn(thread.id())";
-
 fn beginning(classes: &[(&'static str, &'static str)]) -> Vec<(&'static str, String)> {
     classes
         .iter()
@@ -26,34 +24,63 @@ fn only_these_requests_can_begin_work_of_an_agent() {
     assert_eq!(beginning(ConfigCall::CLASSES), none);
     assert_eq!(beginning(HostsCall::CLASSES), none);
     assert_eq!(beginning(RemoteCall::CLASSES), none);
-    let checked = |name| (name, "Checked".to_owned());
-    assert_eq!(beginning(ProjectCall::CLASSES), [checked("Start")]);
-    assert_eq!(
-        beginning(AgentsCall::CLASSES),
-        ["Create", "Mention"].map(checked)
-    );
-    let host = beginning(HostCall::CLASSES);
-    assert_eq!(host.len(), 3);
-    assert_eq!(host[0].0, "ChangeTask");
-    let change = |change| HostCall::ChangeTask {
-        id: "task".to_owned(),
-        created_at: String::new(),
-        change,
+    let called = |classes, class: &str| -> Vec<&'static str> {
+        let rows = beginning(classes).into_iter();
+        rows.filter(|(_, own)| own == class)
+            .map(|(name, _)| name)
+            .collect()
     };
-    assert_eq!(change(TaskChange::RunNow).begins(), Begins::Checked);
-    assert_eq!(change(TaskChange::Enabled(true)).begins(), Begins::Nothing);
-    let workflow = |name| (name, "Workflow(run_id)".to_owned());
-    assert_eq!(
-        host[1..],
-        ["AnswerWorkflow", "ResumeWorkflow"].map(workflow)
-    );
-    let thread = beginning(ThreadCall::CLASSES);
-    let (turns, others): (Vec<_>, Vec<_>) = thread.iter().partition(|(_, class)| class == TURN);
-    let names = |rows: Vec<&(&'static str, String)>| -> Vec<_> {
-        rows.into_iter().map(|(name, _)| *name).collect()
+    let depends = |classes| -> Vec<&'static str> {
+        let rows = beginning(classes).into_iter();
+        rows.filter(|(_, own)| own.contains(" { "))
+            .map(|(name, _)| name)
+            .collect()
     };
     assert_eq!(
-        names(turns),
+        called(ProjectCall::CLASSES, "New(start.permissions)"),
+        ["Start"]
+    );
+    assert_eq!(depends(ProjectCall::CLASSES), ["Change"]);
+    assert_eq!(beginning(ProjectCall::CLASSES).len(), 2);
+    assert_eq!(
+        called(AgentsCall::CLASSES, "New(new.permissions)"),
+        ["Create"]
+    );
+    assert_eq!(
+        called(AgentsCall::CLASSES, "Checked"),
+        [
+            "AddRoutine",
+            "RequestRoutine",
+            "Undo",
+            "Apply",
+            "StartRoutines",
+            "Mention"
+        ]
+    );
+    assert_eq!(beginning(AgentsCall::CLASSES).len(), 7);
+    assert_eq!(
+        called(HostCall::CLASSES, "New(task.setup.permissions)"),
+        ["AddTask"]
+    );
+    assert_eq!(called(HostCall::CLASSES, "Checked"), ["RenewTaskWebhook"]);
+    assert_eq!(
+        called(HostCall::CLASSES, "Workflow(run_id)"),
+        ["AnswerWorkflow", "ResumeWorkflow"]
+    );
+    assert_eq!(depends(HostCall::CLASSES), ["ChangeTask"]);
+    assert_eq!(beginning(HostCall::CLASSES).len(), 5);
+    let change = |change| {
+        let call = HostCall::ChangeTask {
+            id: "task".to_owned(),
+            created_at: String::new(),
+            change,
+        };
+        call.begins() == Begins::Nothing
+    };
+    assert!(change(TaskChange::Enabled(false)) && change(TaskChange::Delete));
+    assert!(!change(TaskChange::Enabled(true)) && !change(TaskChange::RunNow));
+    assert_eq!(
+        called(ThreadCall::CLASSES, "Turn(thread.id())"),
         [
             "Send",
             "SendQueuedNow",
@@ -63,7 +90,19 @@ fn only_these_requests_can_begin_work_of_an_agent() {
         ]
     );
     assert_eq!(
-        names(others),
-        ["Answer", "RecoverFromLimit", "RunAutomationNow"]
+        called(ThreadCall::CLASSES, "Later(thread.id())"),
+        [
+            "Fork",
+            "SideChat",
+            "EditQueued",
+            "SetAutomationDelivery",
+            "RunAutomationNow",
+            "MoveQueued"
+        ]
     );
+    assert_eq!(
+        depends(ThreadCall::CLASSES),
+        ["Answer", "RecoverFromLimit", "SetAutomationEnabled"]
+    );
+    assert_eq!(beginning(ThreadCall::CLASSES).len(), 14);
 }

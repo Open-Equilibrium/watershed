@@ -35,8 +35,8 @@ requests! {
         [Nothing] FilePatch { from: u64, to: u64, path: String, ignore_whitespace: bool }
             => file_patch -> FilePatch;
         [Nothing] Revert { turn: u64, restore_files: bool } => revert -> String;
-        [Nothing] Fork { turn: u64, thread: Option<String> };
-        [Nothing] SideChat(thread: Option<String>);
+        [Later(thread.id())] Fork { turn: u64, fresh: Option<String> };
+        [Later(thread.id())] SideChat(fresh: Option<String>);
         [Nothing] SetPermissions(permissions: Permissions) => set_permissions -> ();
         [Nothing] SetModel(model: ModelChoice) => set_model -> ();
         [Nothing] SetTools {
@@ -45,7 +45,7 @@ requests! {
             turned: BTreeMap<String, bool>,
         } => set_tools -> (), by_service;
         [Turn(thread.id())] SendQueuedNow(turn: u64) => send_queued_now -> ();
-        [Nothing] EditQueued { turn: u64, text: String } => edit_queued -> ();
+        [Later(thread.id())] EditQueued { turn: u64, text: String } => edit_queued -> ();
         [Nothing] CancelQueued(turn: u64) => cancel_queued -> ();
         [Nothing] Respond { request: RequestId, decision: String } => respond -> (), forwarded;
         [if thread.answers_live(&request.0) { Nothing } else { Answer(thread.id()) }]
@@ -104,11 +104,12 @@ requests! {
         [if *resume == Some(true) { Turn(thread.id()) } else { Nothing }]
         RecoverFromLimit { resume: Option<bool>, snooze: Option<bool> } => recover_from_limit -> ();
         [Nothing] SearchFiles(query: ContentQuery) => search_files -> ContentSearch;
-        [Nothing] SetAutomationEnabled { id: String, created_at: String, enabled: bool }
+        [if *enabled { Later(thread.id()) } else { Nothing }]
+        SetAutomationEnabled { id: String, created_at: String, enabled: bool }
             => set_automation_enabled -> (), by_service;
-        [Nothing] SetAutomationDelivery { id: String, created_at: String, delivery: Delivery }
+        [Later(thread.id())] SetAutomationDelivery { id: String, created_at: String, delivery: Delivery }
             => set_automation_delivery -> (), by_service;
-        [Checked] RunAutomationNow { id: String, created_at: String }
+        [Later(thread.id())] RunAutomationNow { id: String, created_at: String }
             => run_automation_now -> (), by_service;
         [Nothing] Visit => visit -> (), forwarded;
         [Nothing] RestartSession => restart_session -> ();
@@ -135,6 +136,6 @@ requests! {
         [Nothing] HandoffAdopt => handoff_adopt -> (), forwarded;
         [Nothing] CancelSetup => cancel_setup -> bool;
         [Turn(thread.id())] RetrySetup(turn: u64) => retry_setup -> ();
-        [Nothing] MoveQueued { turn: u64, before: Option<u64> } => move_queued -> ();
+        [Later(thread.id())] MoveQueued { turn: u64, before: Option<u64> } => move_queued -> ();
     }
 }

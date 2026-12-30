@@ -18,6 +18,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'card_automations.dart';
 import 'notice_box.dart';
+import 'routine_prompt.dart';
 import 'session_card_rows.dart';
 
 const _rowsShown = 6;
@@ -59,36 +60,29 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
 
   (String, String) _elsewhere(HostAgent hosted, BridgeElsewhere elsewhere) {
     final (agent, host) = (hosted.title, elsewhere.host);
-    return switch (elsewhere.standing) {
-      .silent => (
-        'Did $agent arrive on $host?',
-        '$host does not answer. The routines of $agent stay paused here, so '
-            'that none runs twice.',
-      ),
-      .unlinked => (
-        'Did $agent arrive on $host?',
-        '$host is not linked here, so Liquid cannot ask it. The routines of '
-            '$agent stay paused here, so that none runs twice.',
-      ),
-      .unclear => (
-        'Did $agent arrive on $host?',
-        '$host answers, but cannot say yet. The routines of $agent stay '
-            'paused here, so that none runs twice. Wait a little. If this '
-            'stays, update Meta-Harness on $host.',
-      ),
-      .forgotten => (
-        'Did $agent arrive on $host?',
-        '$host can no longer say. The routines of $agent stay paused here, so '
-            'that none runs twice. Look on $host. If $agent is not there, '
-            'unlink $host under Agent hosts in Settings.',
-      ),
-      .arrived => (
+    final stay =
+        'The routines of $agent stay paused here, so that none runs twice.';
+    if (elsewhere.standing == .arrived) {
+      return (
         '$agent arrived on $host',
         'The routines that moved are paused here, so that none runs twice. '
             'Start them on $host. They cannot start here any more, also if '
             '$agent was removed on $host.',
-      ),
-    };
+      );
+    }
+    return (
+      'Did $agent arrive on $host?',
+      switch (elsewhere.standing) {
+        .silent || .arrived => '$host does not answer. $stay',
+        .unlinked => '$host is not linked here, so Liquid cannot ask it. $stay',
+        .unclear =>
+          '$host answers, but cannot say yet. $stay Wait a little. If this '
+              'stays, update Meta-Harness on $host.',
+        .forgotten =>
+          '$host can no longer say. $stay Look on $host. If $agent is not '
+              'there, unlink $host under Agent hosts in Settings.',
+      },
+    );
   }
 
   @override
@@ -683,7 +677,11 @@ class const _ArrivedRoutine({
                             'you keep it here, Apply creates it.'}',
                   style: detail,
                 ),
-              _Instructions(title: title, prompt: arrived.prompt),
+              RoutinePrompt(
+                _spelledOut(arrived.prompt),
+                label: 'Instructions of $title',
+                height: 120,
+              ),
               Text(_permission, style: detail),
               Text(_run, style: detail),
             ],
@@ -699,52 +697,3 @@ String _spelledOut(String prompt) => prompt
     .split('\n')
     .map(escapeHidden)
     .join('\n');
-
-class const _Instructions({
-  required final String title,
-  required final String prompt,
-}) extends StatefulWidget {
-  @override
-  State<_Instructions> createState() => _InstructionsState();
-}
-
-class _InstructionsState() extends State<_Instructions> {
-  final _scroll = ScrollController();
-  var _focused = false;
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Semantics(
-      container: true,
-      label: 'Instructions of ${widget.title}',
-      child: Container(
-        constraints: const BoxConstraints(maxHeight: 120),
-        decoration: roundedBox(ws.recess),
-        foregroundDecoration: _focused
-            ? roundedBox(null, border: ws.focus, width: WsMetrics.focusWidth)
-            : null,
-        child: Scrollbar(
-          controller: _scroll,
-          child: SingleChildScrollView(
-            controller: _scroll,
-            padding: const .all(WsMetrics.space3),
-            child: Focus(
-              onFocusChange: (focused) => setState(() => _focused = focused),
-              child: Text(
-                _spelledOut(widget.prompt),
-                style: compactStyle(ws.text),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

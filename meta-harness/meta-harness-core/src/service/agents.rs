@@ -8,13 +8,12 @@ use tokio::task::JoinHandle;
 
 use super::requested::Close;
 use super::{Shared, arrived, elsewhere, liquid, requested, rollback, sets, to};
-use crate::agents::{self, Agent, AgentChangeKind, Found, Sent, Snapshot};
+use crate::agents::{self, Agent, AgentChangeKind, Sent, Snapshot};
 use crate::api::{AgentsCall, ThreadCall};
 use crate::database::Database;
 use crate::handoff::Handoff;
 use crate::host::scheduled_tasks::{self, Changed};
 use crate::store::Store;
-use crate::thread::TurnStatus;
 use crate::{
     AgentEvent, NewTask, Permissions, SetChoice, StartThread, TaskChange, Thread, ThreadReference,
     Workspace, arrival, handoff, routines, thread_reference, thread_sets,
@@ -56,7 +55,7 @@ impl Watchers {
         crate::util::lock(&self.listed).remove(id);
     }
 
-    fn followed(&self, agent: &str, thread: &str) -> Option<Thread> {
+    pub(super) fn followed(&self, agent: &str, thread: &str) -> Option<Thread> {
         crate::util::lock(&self.followed)
             .get(agent)
             .filter(|followed| followed.id() == thread)
@@ -86,6 +85,12 @@ impl Watchers {
 
     pub(super) fn listed(&self, agent: &str) -> Option<Vec<Value>> {
         crate::util::lock(&self.listed).get(agent).cloned()
+    }
+
+    pub(super) fn relist(&self, agent: &str, change: impl FnOnce(&mut Vec<Value>)) {
+        if let Some(listed) = crate::util::lock(&self.listed).get_mut(agent) {
+            change(listed);
+        }
     }
 
     pub(super) fn stop_all(&self) {
@@ -187,11 +192,12 @@ async fn switched_on(shared: &Shared, listed: &Value) -> Result<(), String> {
 async fn observe(shared: &Shared, agent: &Agent, mut routines: Vec<Value>) -> Result<(), String> {
     let seen = agents::seen(&shared.store.db(), &agent.id)?;
     if seen.routines != routines
-        && let Some(thread) = at_rest(&shared.store, &shared.agents, &agent.id, &agent.thread)?
+        && let Some(thread) =
+            rollback::at_rest(&shared.store, &shared.agents, &agent.id, &agent.thread)?
     {
         let now = routines_of(&thread).await?;
         if thread.exists().await?
-            && at_rest(&shared.store, &shared.agents, &agent.id, &agent.thread)?.is_some()
+            && rollback::at_rest(&shared.store, &shared.agents, &agent.id, &agent.thread)?.is_some()
         {
             absorb(shared, agent, |seen| seen.routines.clone_from(&now))?;
             routines = now;
@@ -224,99 +230,13 @@ pub(super) async fn observe_missing(shared: &Shared, list: &Value, id: &str) -> 
     Ok(())
 }
 
-fn at_rest(
-    store: &Store,
-    watchers: &Watchers,
-    agent: &str,
-    thread: &str,
-) -> Result<Option<Thread>, String> {
-    let Some(followed) = watchers.followed(agent, thread) else {
-        return Ok(None);
-    };
-    let noticed = agents::noticed(&store.db(), agent, thread)?;
-    let rests = followed.idle() && noticed.is_some_and(|noticed| last_turn(&followed) <= noticed);
-    Ok(rests.then_some(followed))
-}
-
-pub(super) async fn reviewed(shared: &Shared, agent: &Agent) -> Result<bool, String> {
-    let pending = !agents::unreverted(&shared.store.db(), &agent.id)?.is_empty();
-    if arrival::open(&shared.store.db(), &agent.id)? {
-        return Ok(true);
-    }
-    let thread = match existing(shared, &agent.root, &agent.thread).await {
-        Ok(Some(thread)) => thread,
-        Ok(None) => return Ok(take_back_without_thread(shared, agent).is_ok()),
-        Err(_) if pending => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    Ok(!pending && !unreviewed_run(shared, agent, &thread)?)
-}
-
-fn unreviewed_run(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<bool, String> {
-    let noticed = agents::noticed(&shared.store.db(), &agent.id, thread.id())?;
-    let noticed = noticed.flatten().unwrap_or_default();
-    let mut turns = thread.turns().into_iter();
-    Ok(turns.any(|turn| turn.number > noticed && thread.started_by_routine(turn.number)))
-}
-
-fn take_back_without_thread(shared: &Shared, agent: &Agent) -> Result<(), String> {
-    let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
-    let unreviewed = match shared.agents.followed(&agent.id, &agent.thread) {
-        Some(thread) => unreviewed_run(shared, agent, &thread)?,
-        None => true,
-    };
-    if pending.is_empty() && !unreviewed {
-        return Ok(());
-    }
-    let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
-    let listed = shared.agents.listed(&agent.id);
-    let last = Snapshot {
-        instructions: agents::instructions(agent)?,
-        routines: rollback::last_known(&seen.routines, listed.as_deref(), &pending)?,
-        fresh: false,
-    };
-    let mut review = rollback::review(agent, &seen, &last, &pending, unreviewed, None)?;
-    rollback::cap(&mut review.held, &pending, agent.permissions)?;
-    let held: Vec<Found> = review.held.iter().map(rollback::undoing).collect();
-    if !held.is_empty() {
-        let mut db = shared.store.db();
-        let tx = db.transaction().map_err(crate::database::failed)?;
-        rollback::keep_record(&tx, agent, &mut review.held)?;
-        for change in review.beside {
-            agents::record(&tx, &agent.id, &agent.thread, None, false, change)?;
-        }
-        let instructions = std::mem::take(&mut seen.instructions);
-        seen = baseline(seen, &held);
-        seen.instructions = instructions;
-        agents::set_seen(&tx, &agent.id, &seen)?;
-        agents::set_unreverted(&tx, &agent.id, &review.held)?;
-        tx.commit().map_err(crate::database::failed)?;
-    }
-    if held
-        .iter()
-        .any(|(kind, ..)| *kind == AgentChangeKind::Instructions)
-    {
-        agents::write_instructions(agent, &seen.instructions)?;
-    }
-    if let Some(listed) = crate::util::lock(&shared.agents.listed).get_mut(&agent.id) {
-        let last = Snapshot {
-            routines: std::mem::take(listed),
-            ..Default::default()
-        };
-        *listed = baseline(last, &held).routines;
-    }
-    agents::set_unreverted(&shared.store.db(), &agent.id, &[])?;
-    announce(shared);
-    Ok(())
-}
-
 pub(super) fn bound(list: &Value, thread: &str) -> Vec<Value> {
     crate::thread::details::bound(list, thread)
         .map(agents::remembered_routine)
         .collect()
 }
 
-async fn routines_of(thread: &Thread) -> Result<Vec<Value>, String> {
+pub(super) async fn routines_of(thread: &Thread) -> Result<Vec<Value>, String> {
     Ok(bound(&thread.task_list().await?, thread.id()))
 }
 
@@ -409,7 +329,7 @@ pub(super) async fn add_task(
 ) -> Result<Value, String> {
     let _serial = shared.agents.serial.lock().await;
     if liquid {
-        liquid::check_new(shared, task.id.as_deref(), task.setup.permissions)?;
+        liquid::check_id(task.id.as_deref())?;
     }
     if let Some(earlier) = saved_earlier(&shared.host.client, task.id.as_deref()).await? {
         if liquid {
@@ -455,8 +375,8 @@ pub(super) async fn change_task(
     let allowed = liquid::allowed(&shared.store, liquid, active);
     if liquid {
         liquid::check_change(shared, task, &change)?;
-        if active && let Some(thread) = task["threadId"].as_str() {
-            liquid::profile(shared, thread)?;
+        if active {
+            liquid::runs_in(shared, task).await?;
         }
     }
     let agent = woken(shared, task)?;
@@ -550,9 +470,6 @@ pub(super) async fn call(
     }
     if liquid {
         match &call {
-            AgentsCall::Create(new) if new.permissions != Permissions::FullAccess => {
-                return Err(liquid::UNSUPPORTED.into());
-            }
             AgentsCall::Update {
                 permissions: Some(_),
                 ..
@@ -569,16 +486,15 @@ pub(super) async fn call(
                     }
                     _ => false,
                 };
-                if !closes {
-                    liquid::profile(shared, &agent.thread)?;
+                match call {
+                    AgentsCall::Update { .. } => liquid::profile(shared, &agent.thread)?,
+                    _ if closes => {}
+                    _ => liquid::goes_on(shared, &agent.thread).await?,
                 }
                 if let AgentsCall::Update { model: Some(_), .. } = &call {
                     let scoped = liquid::managed(&shared.store, &agent.id)?;
                     let tasks = shared.host.scheduled_tasks().await?;
-                    for thread in [Some(&agent.thread), agent.previous.as_ref()]
-                        .into_iter()
-                        .flatten()
-                    {
+                    for thread in agent.places() {
                         for task in crate::thread::details::bound(&tasks, thread) {
                             if !scoped || routines::is_liquids(&shared.store.db(), task)? {
                                 liquid::require(&shared.store, task, true)?;
@@ -662,7 +578,7 @@ pub(super) async fn call(
             let thread = current(shared, &agent).await?;
             let request = thread.new_routine(&agent, &routine);
             if liquid {
-                liquid::check_new(shared, routine.id.as_deref(), agent.permissions)?;
+                liquid::check_id(routine.id.as_deref())?;
             }
             if let Some(earlier) = saved_earlier(&shared.host.client, routine.id.as_deref()).await?
             {
@@ -683,15 +599,7 @@ pub(super) async fn call(
             announce(shared);
             routines::made(&shared.store.db(), &saved)?;
             let added = shared.host.added_task(&saved).await?;
-            let task = routines_of(&thread)
-                .await?
-                .into_iter()
-                .find(|task| task["id"] == added.id.as_str());
-            absorb_routines(shared, &agent, |routines| {
-                routines.retain(|routine| routine["id"] != added.id.as_str());
-                routines.extend(task.clone());
-            })?;
-            announce(shared);
+            absorb_created(shared, &agent, &thread, &added.id).await?;
             to(added)
         }
         AgentsCall::PrepareRoutine(_)
@@ -790,7 +698,7 @@ pub(super) async fn call(
             let agent = staying(shared, &name).await?;
             may_run(shared, &agent).await?;
             if liquid {
-                liquid::profile(shared, &agent.thread)?;
+                liquid::goes_on(shared, &agent.thread).await?;
             }
             let started = arrived::start(shared, &agent, &routines, liquid).await;
             announce(shared);
@@ -843,27 +751,36 @@ async fn request_routine(
     let elsewhere = "This thread is not the current thread of a persistent agent.";
     let agents = agents::list(&shared.store.db(), &shared.home)?;
     let agent = agents.iter().find(|agent| agent.thread == asking);
-    let agent = staying(shared, &agent.ok_or(elsewhere)?.id).await?;
+    let agent = agent.ok_or(elsewhere)?;
+    liquid::check_id(Some(id))?;
+    liquid::goes_on(shared, asking).await?;
+    let agent = staying(shared, &agent.id).await?;
     let thread = existing(shared, &agent.root, asking)
         .await?
         .ok_or(elsewhere)?;
-    liquid::check_new(shared, Some(id), agent.permissions)?;
-    agent.permissions.check_existing(thread.permissions())?;
     let request = thread.new_routine(&agent, routine);
     requested::begin(shared, id, &agent.id, asking, prepared).await?;
     let saved = scheduled_tasks::create(&thread.client, request.clone()).await?;
     requested::created(&shared.store.db(), id, &saved, &request)?;
     announce(shared);
-    let task = routines_of(&thread)
-        .await?
-        .into_iter()
-        .find(|task| task["id"] == id);
-    absorb_routines(shared, &agent, |routines| {
+    absorb_created(shared, &agent, &thread, id).await?;
+    requested::standing(shared, id, Close::No).await
+}
+
+async fn absorb_created(
+    shared: &Shared,
+    agent: &Agent,
+    thread: &Thread,
+    id: &str,
+) -> Result<(), String> {
+    let mut now = routines_of(thread).await?;
+    now.retain(|task| task["id"] == id);
+    absorb_routines(shared, agent, |routines| {
         routines.retain(|routine| routine["id"] != id);
-        routines.extend(task.clone());
+        routines.extend(now.clone());
     })?;
     announce(shared);
-    requested::standing(shared, id, Close::No).await
+    Ok(())
 }
 
 pub(crate) async fn remove_routine(
@@ -901,10 +818,7 @@ pub(crate) async fn remove_routines(
 
 async fn remove_agent(shared: &Shared, name: &str, liquid: bool) -> Result<Value, String> {
     let agent = staying(shared, name).await?;
-    for id in [Some(&agent.thread), agent.previous.as_ref()]
-        .into_iter()
-        .flatten()
-    {
+    for id in agent.places() {
         if let Some(thread) = existing(shared, &agent.root, id).await? {
             remove_routines(&shared.store, &agent, &thread, liquid).await?;
         }
@@ -947,10 +861,7 @@ async fn update_agent(
     if model.is_some() || permissions.is_some() {
         let model = model.unwrap_or_else(|| agent.model.clone());
         let mut threads = Vec::new();
-        for id in [Some(&agent.thread), agent.previous.as_ref()]
-            .into_iter()
-            .flatten()
-        {
+        for id in agent.places() {
             threads.extend(existing(shared, &agent.root, id).await?);
         }
         retune(&shared.store, &agent, &threads, &model, permissions, liquid).await?;
@@ -1007,49 +918,27 @@ pub(crate) async fn retune(
         &agent.model,
         before.max(permissions),
     )?;
+    let runs = match mode {
+        Some(_) => format!("runs {}, but ", permissions.mode()),
+        None => String::new(),
+    };
     for thread in threads {
+        let whose = format!("{}'s thread {}", agent.title, thread.id());
         if mode.is_some() && thread.permissions() != mode {
-            thread.set_permissions(permissions).await.map_err(|error| {
-                format!(
-                    "{}'s thread {} keeps {}: {error}",
-                    agent.title,
-                    thread.id(),
-                    before.mode()
-                )
-            })?;
+            let kept = |error| format!("{whose} keeps {}: {error}", before.mode());
+            thread.set_permissions(permissions).await.map_err(kept)?;
         }
-        thread.set_model(model).await.map_err(|error| {
-            if mode.is_none() {
-                return format!(
-                    "{}'s thread {} keeps its model: {error}",
-                    agent.title,
-                    thread.id()
-                );
-            }
+        let kept = |error| format!("{whose} {runs}keeps its model: {error}");
+        thread.set_model(model).await.map_err(kept)?;
+        let kept = |error| {
             format!(
-                "{}'s thread {} runs {}, but keeps its model: {error}",
-                agent.title,
-                thread.id(),
-                permissions.mode()
+                "The routines of {} may keep their earlier model and permissions: {error}",
+                agent.title
             )
-        })?;
+        };
         retune_routines(store, agent, thread, model, mode, liquid)
             .await
-            .map_err(|error| {
-                if mode.is_none() {
-                    return format!(
-                        "{}'s routines may keep their previous model: {error}",
-                        agent.title
-                    );
-                }
-                format!(
-                    "{}'s thread {} runs {}, but its routines may keep {}: {error}",
-                    agent.title,
-                    thread.id(),
-                    permissions.mode(),
-                    before.mode()
-                )
-            })?;
+            .map_err(kept)?;
     }
     agents::set_model(&store.db(), &agent.id, model, permissions)
 }
@@ -1335,9 +1224,7 @@ fn absorb_routines(
     change: impl Fn(&mut Vec<Value>),
 ) -> Result<(), String> {
     absorb(shared, agent, |seen| change(&mut seen.routines))?;
-    if let Some(listed) = crate::util::lock(&shared.agents.listed).get_mut(&agent.id) {
-        change(listed);
-    }
+    shared.agents.relist(&agent.id, change);
     Ok(())
 }
 
@@ -1386,7 +1273,7 @@ async fn placed_changes(
     let there = crate::host::existing_threads(&shared.host.client, &ids).await?;
     let seen = agents::seen(&shared.store.db(), &agent.id)?;
     let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
-    let allowed = !liquid || liquid::profile(shared, &agent.thread).is_ok();
+    let allowed = !liquid || liquid::goes_on(shared, &agent.thread).await.is_ok();
     for change in changes.iter_mut().filter(|change| change.held) {
         if change.thread != agent.thread && !there.contains(&change.thread) {
             change.shown_in.clone_from(&agent.thread);
@@ -1683,7 +1570,7 @@ async fn save_restored(
     Ok(copy)
 }
 
-async fn restore(
+pub(super) async fn restore(
     shared: &Shared,
     agent: &Agent,
     reviewed: Option<&Thread>,
@@ -1738,7 +1625,11 @@ pub(super) fn announce(shared: &Shared) {
     let _ = shared.announced.send(());
 }
 
-async fn existing(shared: &Shared, root: &str, id: &str) -> Result<Option<Thread>, String> {
+pub(super) async fn existing(
+    shared: &Shared,
+    root: &str,
+    id: &str,
+) -> Result<Option<Thread>, String> {
     let project = shared.host.project(Path::new(root)).await?;
     if project.is_listed(id).await? {
         Ok(Some(project.open(id).await?))
@@ -1779,7 +1670,7 @@ async fn after_deletion(
         return Err(taken);
     }
     settled_here(shared, agent)?;
-    take_back_without_thread(shared, agent)?;
+    rollback::take_back_without_thread(shared, agent)?;
     let previous = match &agent.previous {
         Some(previous) if project.is_listed(previous).await? => previous,
         _ => &agent.thread,
@@ -1941,23 +1832,20 @@ pub(super) fn left_behind(
 ) -> Result<Vec<(Value, bool)>, String> {
     Ok(if there.is_empty() {
         agents::last_state(seen, watchers.listed(&agent.id).as_ref())
-    } else if at_rest(store, watchers, &agent.id, deleted)?.is_some() {
+    } else if rollback::at_rest(store, watchers, &agent.id, deleted)?.is_some() {
         there.into_iter().map(|task| (task, false)).collect()
     } else {
         agents::last_state(seen, Some(&there))
     })
 }
 
+pub(super) const UNKNOWN_MODE: &str = "T3 does not say which permission mode this thread has.";
+
 pub(crate) async fn apply_arrival_ceiling(
     thread: &Thread,
     ceiling: Permissions,
 ) -> Result<(), String> {
-    let held = thread.permissions();
-    ceiling.check_existing(held)?;
-    if held.is_none_or(|held| held < ceiling) {
-        return Err("The receiving thread does not allow this agent's permissions.".into());
-    }
-    if held != Some(ceiling) {
+    if thread.permissions().ok_or(UNKNOWN_MODE)? > ceiling {
         thread.set_permissions(ceiling).await?;
     }
     Ok(())
@@ -2020,117 +1908,6 @@ async fn open_agent(
     }
 }
 
-async fn notice(
-    shared: &Shared,
-    agent: &Agent,
-    thread: &Thread,
-    turn: Option<u64>,
-) -> Result<(), String> {
-    let now = snapshot(agent, thread).await?;
-    if !thread.exists().await? {
-        return Ok(());
-    }
-    let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
-    if seen.fresh {
-        agents::set_seen(&shared.store.db(), &agent.id, &now)?;
-        return agents::note(&shared.store.db(), &agent.id, thread.id(), turn);
-    }
-    if at_rest(&shared.store, &shared.agents, &agent.id, thread.id())?.is_some() {
-        seen.routines.clone_from(&now.routines);
-    } else {
-        seen.routines.retain(|task| {
-            !agents::expired(task, crate::store::now_ms())
-                || now.routines.iter().any(|now| now["id"] == task["id"])
-        });
-    }
-    let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
-    let routine = turn.is_none_or(|turn| thread.started_by_routine(turn));
-    let mut review = rollback::review(agent, &seen, &now, &pending, routine, turn)?;
-    let ceiling = thread
-        .permissions()
-        .map(|held| held.min(agent.permissions))
-        .ok_or("Unknown thread permissions.");
-    let mut failures = Vec::new();
-    let mut held = Vec::new();
-    if !review.held.is_empty() {
-        rollback::cap(&mut review.held, &pending, ceiling?)?;
-        let taken = rollback::persist(shared, agent, &mut review.held);
-        if let Err(error) = taken {
-            announce(shared);
-            return Err(error);
-        }
-        let mut order: Vec<_> = review.held.iter().rev().collect();
-        order.sort_by_key(|pending| pending.change.0 != AgentChangeKind::Instructions);
-        for pending in order {
-            let (kind, mut target, after) = rollback::undoing(pending);
-            let id = pending.recorded.ok_or("Missing record.")?;
-            if kind != AgentChangeKind::Name
-                && let Err(error) =
-                    restore(shared, agent, Some(thread), id, kind, &after, &mut target).await
-            {
-                failures.push(format!("Change {id}: {error}"));
-            }
-            held.push((kind, target, after));
-        }
-    }
-    if !failures.is_empty() {
-        announce(shared);
-        return Err(failures.join(" "));
-    }
-    let kept: Vec<_> = review.kept.into_iter().chain(review.beside).collect();
-    let changed = !held.is_empty() || !kept.is_empty();
-    for change in kept {
-        if let (AgentChangeKind::Name, Some(name)) = (change.0, &change.2) {
-            if agents::rename(&shared.store.db(), &agent.id, name).is_err() {
-                continue;
-            }
-            thread.set_title(name).await?;
-        }
-        agents::record(
-            &shared.store.db(),
-            &agent.id,
-            thread.id(),
-            turn,
-            false,
-            change,
-        )?;
-    }
-    if changed {
-        announce(shared);
-    }
-    let mut db = shared.store.db();
-    let tx = db.transaction().map_err(crate::database::failed)?;
-    agents::set_seen(&tx, &agent.id, &baseline(now, &held))?;
-    agents::note(&tx, &agent.id, thread.id(), turn)?;
-    agents::set_unreverted(&tx, &agent.id, &[])?;
-    tx.commit().map_err(crate::database::failed)
-}
-
-fn baseline(mut now: Snapshot, held: &[Found]) -> Snapshot {
-    let task = |text: &Option<String>| routine_json(text).ok().flatten();
-    for (kind, before, after) in held {
-        match kind {
-            AgentChangeKind::Name => {}
-            AgentChangeKind::Instructions => {
-                now.instructions = before.clone().unwrap_or_default();
-            }
-            AgentChangeKind::RoutineAdded
-            | AgentChangeKind::RoutineRemoved
-            | AgentChangeKind::RoutineChanged => {
-                let (before, after) = (task(before), task(after));
-                now.routines.retain(|task| {
-                    after.as_ref().is_none_or(|after| task["id"] != after["id"])
-                        && before
-                            .as_ref()
-                            .is_none_or(|before| task["id"] != before["id"])
-                });
-                now.routines.extend(before);
-            }
-        }
-    }
-    now
-}
-
 pub(crate) fn routine_text(
     kind: AgentChangeKind,
     text: &Option<String>,
@@ -2145,14 +1922,6 @@ pub(super) fn routine_json(text: &Option<String>) -> Result<Option<Value>, Strin
     text.as_deref()
         .map(|text| serde_json::from_str(text).map_err(|e| e.to_string()))
         .transpose()
-}
-
-async fn snapshot(agent: &Agent, thread: &Thread) -> Result<Snapshot, String> {
-    Ok(Snapshot {
-        instructions: agents::instructions(agent)?,
-        routines: routines_of(thread).await?,
-        fresh: false,
-    })
 }
 
 async fn watch(shared: Arc<Shared>, id: String) {
@@ -2212,6 +1981,11 @@ pub(crate) async fn until_over(
     over
 }
 
+fn still_on(shared: &Shared, id: &str, thread: &Thread) -> Result<Option<Agent>, String> {
+    let agent = agents::get(&shared.store.db(), &shared.home, id)?;
+    Ok(agent.filter(|agent| agent.thread == thread.id()))
+}
+
 async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     loop {
         if arrived_unheard(shared, id).await? {
@@ -2226,11 +2000,10 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
         };
         crate::util::lock(&shared.agents.followed).insert(id.to_owned(), thread.clone());
         let (_, events) = thread.subscribe();
-        if thread.idle() {
+        if thread.between_turns() {
             let _serial = shared.agents.serial.lock().await;
-            let agent = agents::get(&shared.store.db(), &shared.home, id)?;
-            if let Some(agent) = agent.filter(|agent| agent.thread == thread.id()) {
-                notice(shared, &agent, &thread, last_turn(&thread)).await?;
+            if let Some(agent) = still_on(shared, id, &thread)? {
+                rollback::notice(shared, &agent, &thread, rollback::last_turn(&thread)).await?;
             }
         }
         let Over {
@@ -2243,18 +2016,16 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
         }
         if let Some(turn) = ended {
             let _serial = shared.agents.serial.lock().await;
-            let agent = agents::get(&shared.store.db(), &shared.home, id)?;
-            if let Some(agent) = agent.filter(|agent| agent.thread == thread.id()) {
-                notice(shared, &agent, &thread, Some(turn)).await?;
+            if let Some(agent) = still_on(shared, id, &thread)? {
+                rollback::notice(shared, &agent, &thread, Some(turn)).await?;
             }
             full = filled(&thread);
         }
         if full {
             let _serial = shared.agents.serial.lock().await;
-            let agent = agents::get(&shared.store.db(), &shared.home, id)?;
-            if let Some(agent) = agent.filter(|agent| agent.thread == thread.id()) {
+            if let Some(agent) = still_on(shared, id, &thread)? {
                 if ended.is_none() {
-                    notice(shared, &agent, &thread, last_turn(&thread)).await?;
+                    rollback::notice(shared, &agent, &thread, rollback::last_turn(&thread)).await?;
                 }
                 agent.permissions.check_existing(thread.permissions())?;
                 advance(shared, id, thread.id(), thread.id())?;
@@ -2263,15 +2034,6 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             return Err("its thread stopped updating".to_owned());
         }
     }
-}
-
-fn last_turn(thread: &Thread) -> Option<u64> {
-    thread
-        .turns()
-        .iter()
-        .filter(|turn| !matches!(turn.status, TurnStatus::Queued | TurnStatus::Running))
-        .map(|turn| turn.number)
-        .max()
 }
 
 fn filled(thread: &Thread) -> bool {

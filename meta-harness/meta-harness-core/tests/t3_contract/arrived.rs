@@ -17,7 +17,7 @@ async fn moved() -> Moved {
     let dir = tempdir::Dir::new();
     let (link, thread) = reviewed_bot(dir.path(), true, true).await;
     let source = link.a.1.clone().for_liquid();
-    agents::owned_routine(&source, "Proposed", "Read.").await;
+    routine_added(&source, "Proposed", "Proposed", "Read.").await;
     let task = in_t3(&dir.path().join("a"), "Proposed").await.unwrap();
     let made = task["createdAt"].as_str().unwrap();
     let removed = source

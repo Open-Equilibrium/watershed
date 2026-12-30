@@ -91,6 +91,12 @@ pub struct Agent {
     pub elsewhere: Option<Elsewhere>,
 }
 
+impl Agent {
+    pub(crate) fn places(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.thread).chain(&self.previous)
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Elsewhere {
     pub host: String,

@@ -11,7 +11,6 @@ import '../workspace/workspace_state.dart';
 import 'card_automations.dart' show readsMoment, scheduleLabel;
 
 const routineCheck = Duration(seconds: 30);
-const routineAnswer = Duration(seconds: 30);
 
 enum RoutineStep() {
   adding,
@@ -39,8 +38,6 @@ const _untold = (
   standing: null,
   outcome: null,
 );
-
-const _notSent = 'Could not add the routine. Nothing was sent.';
 
 extension RoutineRequestText on BridgeRoutineRequest {
   ThreadKey get key => (environment: host, thread: thread);
@@ -75,12 +72,6 @@ class RoutineRequests(
   Timer? _timer;
   final _asking = <_Call, bool>{};
   final _named = <String>{};
-  final _checks = Expando<Future<void>>();
-  final _acting = <_Call, Future<void>>{};
-  final _adding = <String>{};
-  final _failedAdds = <String>{};
-  final _limits = <Timer>{};
-  var _turned = Completer<void>();
   bool _closed = false;
 
   List<BridgeRoutineRequest> get open => _workspace.agentWork.routines.value;
@@ -88,10 +79,6 @@ class RoutineRequests(
   void dispose() {
     _closed = true;
     _timer?.cancel();
-    for (final limit in _limits) {
-      limit.cancel();
-    }
-    _turn();
     _sources.removeListener(_changed);
     settled.dispose();
     _told.dispose();
@@ -116,8 +103,7 @@ class RoutineRequests(
       connected(request) &&
       request.readable &&
       standingOf(request) == .ready &&
-      agentOf(request)?.restricted == false &&
-      !_adding.contains(request.id);
+      agentOf(request)?.restricted == false;
 
   bool _live(BridgeRoutineRequest request) =>
       identical(_of(request).host, _hostOf(request));
@@ -144,10 +130,7 @@ class RoutineRequests(
   Future<void> check(BridgeRoutineRequest request) => _take(
     request,
     .checking,
-    (host) => _inTurn(
-      host!,
-      () => host.checkRoutine(_workspace.workspace, request.id),
-    ),
+    (host) => host!.checkRoutine(_workspace.workspace, request.id),
   );
 
   Future<void> decline(BridgeRoutineRequest request) => _take(
@@ -172,14 +155,7 @@ class RoutineRequests(
   void _tell(BridgeRoutineRequest request, _Told told) =>
       _told.value = {..._told.value, request.id: told};
 
-  void _turn() {
-    final turned = _turned;
-    _turned = .new();
-    turned.complete();
-  }
-
   void _changed() {
-    _turn();
     final ids = {for (final request in open) request.id};
     if (_told.value.keys.any((id) => !ids.contains(id))) {
       _told.value = {
@@ -193,7 +169,6 @@ class RoutineRequests(
       return;
     }
     _timer ??= .periodic(routineCheck, (_) {
-      _turn();
       _named.clear();
       _check();
     });
@@ -202,24 +177,6 @@ class RoutineRequests(
 
   BridgeRoutineRequest? _now(BridgeRoutineRequest request) =>
       open.where((known) => known.id == request.id).firstOrNull;
-
-  Future<bool> _inTime(Future<void> answer) {
-    final known = Completer<bool>();
-    late final Timer limit;
-    void tell({required bool answered}) {
-      if (known.isCompleted) return;
-      limit.cancel();
-      _limits.remove(limit);
-      known.complete(answered);
-    }
-
-    _limits.add(limit = .new(routineAnswer, () => tell(answered: false)));
-    answer
-        .then((_) {}, onError: (_) {})
-        .whenComplete(() => tell(answered: true))
-        .ignore();
-    return known.future;
-  }
 
   void _check() {
     for (final environment in {for (final request in open) request.host}) {
@@ -231,33 +188,20 @@ class RoutineRequests(
   Future<void> _round(String environment, HostBackend? host) async {
     final asked = open.where((request) => request.host == environment).toList();
     if (host != null && asked.any((request) => !request.unsettled)) {
-      await _inTurn(host, () => _expire(environment, host));
+      await _expire(environment, host);
     }
     for (final request in asked) {
-      Future<void> look() async {
-        if (_now(request) case final now?) await _look(host, now);
-      }
-
-      await (host == null ? look() : _inTurn(host, look));
+      if (_now(request) case final now?) await _look(host, now);
     }
     final unsure = asked.any(
       (request) =>
           standingOf(request) == .ready &&
           agentOf(request)?.restricted != false,
     );
-    if (host == null || !unsure || !_named.add(environment)) return;
-    await _inTurn(host, () async {
-      if (_state.hostIn(environment) case (:final address, host: _)) {
-        await _state.agents.loadOf(address);
-      }
-    });
-  }
-
-  Future<T> _inTurn<T>(HostBackend host, Future<T> Function() check) {
-    final before = _checks[host] ?? Future.value();
-    final answer = before.then((_) => check());
-    _checks[host] = answer.then((_) {}, onError: (_) {});
-    return answer;
+    if (!unsure || !_named.add(environment)) return;
+    if (_state.hostIn(environment) case (:final address, host: _)) {
+      await _state.agents.loadOf(address);
+    }
   }
 
   Future<void> _alone(_Call call, Future<void> Function() ask) async {
@@ -317,16 +261,6 @@ class RoutineRequests(
       standing: standing,
       outcome: outcome,
     ));
-    if (standing != null &&
-        standing != .unresolved &&
-        _failedAdds.remove(request.id)) {
-      _state.notify(.error, _notSent);
-    }
-  }
-
-  void _late(BridgeRoutineRequest request, BridgeRoutineOutcome known) {
-    if (_closed || settled.value.containsKey(request.id)) return;
-    if (_ended(request, known)) unawaited(_reread());
   }
 
   Future<BridgeRoutineStanding> _standing(
@@ -335,63 +269,6 @@ class RoutineRequests(
   ) =>
       host?.routineStanding(_workspace.workspace, request.id) ??
       _workspace.workspace.routineRequestStanding(id: request.id);
-
-  Future<void> _free(_Call call) async {
-    var busy = _acting[call];
-    while (busy != null) {
-      if (!await _inTime(busy)) throw TimeoutException(null, routineAnswer);
-      busy = _acting[call];
-    }
-  }
-
-  void _hold(_Call call, RoutineStep step, Future<void> answer) {
-    if (step == .adding) _adding.add(call.$2);
-    _acting[call] = answer.then((_) {}, onError: (_) {}).whenComplete(() {
-      _acting.remove(call);
-      if (step != .adding) return;
-      _adding.remove(call.$2);
-      if (!_closed) _told.value = {..._told.value};
-    });
-  }
-
-  bool _same(BridgeRoutineRequest request, HostBackend? host) =>
-      switch (_now(request)) {
-        final now? =>
-          now.unsettled == request.unsettled &&
-              now.declined == request.declined &&
-              identical(_hostOf(request), host),
-        null => false,
-      };
-
-  Future<BridgeRoutineOutcome?> _answered(
-    BridgeRoutineRequest request,
-    RoutineStep step,
-    HostBackend? host,
-    Future<BridgeRoutineOutcome> answer,
-  ) async {
-    while (!await _inTime(answer)) {
-      final released =
-          step == .checking ||
-          await _reread() &&
-              (_recorded(step, request) || !identical(_hostOf(request), host));
-      if (_closed) return null;
-      if (!released) continue;
-      answer.then((known) => _late(request, known)).ignore();
-      if (step == .checking) throw TimeoutException(null, routineAnswer);
-      return null;
-    }
-    return answer;
-  }
-
-  bool _recorded(RoutineStep step, BridgeRoutineRequest request) =>
-      switch (_now(request)) {
-        null => true,
-        final now => switch (step) {
-          .adding => now.unsettled,
-          .declining => now.declined,
-          .checking || .closing => false,
-        },
-      };
 
   Future<void> _take(
     BridgeRoutineRequest request,
@@ -404,7 +281,6 @@ class RoutineRequests(
     if (host == null && step != .declining) return;
     if (step == .adding && !mayAdd(request)) return;
     final turn = before.turn + 1;
-    _failedAdds.remove(request.id);
     _tell(request, (
       turn: turn,
       step: step,
@@ -415,38 +291,18 @@ class RoutineRequests(
     BridgeRoutineOutcome? outcome;
     var failed = false;
     try {
-      if (host != null) await _free((host, request.id));
-      if (_closed) return;
-      if (!_same(request, host) || step == .adding && !mayAdd(request)) {
-        _tell(request, (
-          turn: turn,
-          step: null,
-          host: before.host,
-          standing: before.standing,
-          outcome: before.outcome,
-        ));
-        _check();
-        return;
-      }
-      final answer = run(host);
-      if (host != null) _hold((host, request.id), step, answer);
-      outcome = await _answered(request, step, host, answer);
+      outcome = await run(host);
     } on Object {
       failed = true;
       if (step == .checking || step == .closing) outcome = before.outcome;
     }
     if (_closed) return;
     final ended = outcome != null && _ended(request, outcome);
-    var fresh = await _reread();
-    if (failed && !_closed) _failed(request, step, read: fresh);
-    while (!ended && !fresh && !_closed) {
-      await _turned.future;
-      if (!_closed) fresh = await _reread();
-    }
+    final read = await _reread();
     if (_closed) return;
-    final now = _now(request);
-    if (!ended && now != null) {
-      _tell(now, (
+    if (failed) _failed(request, step, read ? _now(request) : null);
+    if (!ended && _now(request) != null) {
+      _tell(request, (
         turn: turn,
         step: null,
         host: host,
@@ -459,20 +315,14 @@ class RoutineRequests(
 
   void _failed(
     BridgeRoutineRequest request,
-    RoutineStep step, {
-    required bool read,
-  }) {
-    final now = read ? _now(request) : null;
-    if (step == .adding && (now?.unsettled ?? false)) {
-      _failedAdds.add(request.id);
-    }
+    RoutineStep step,
+    BridgeRoutineRequest? now,
+  ) {
     final what = switch (step) {
       .checking => 'Could not check the routine.',
-      .adding => switch (now?.unsettled) {
-        null => 'Could not confirm whether the routine was added.',
-        true => null,
-        false => _notSent,
-      },
+      .adding when now?.unsettled == false =>
+        'Could not add the routine. Nothing was sent.',
+      .adding => 'Could not confirm whether the routine was added.',
       .declining => switch (now?.declined) {
         null => 'Could not confirm whether the request was declined.',
         true => null,

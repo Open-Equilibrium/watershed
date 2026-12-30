@@ -33,6 +33,50 @@ pub(super) fn run_at(projection: &Projection, turn: u64) -> Result<&Value, Strin
         .ok_or_else(|| format!("Turn {turn} is not in this thread."))
 }
 
+pub(super) fn by_routine<'a>(projection: &'a Projection, mut run: &'a Value) -> bool {
+    const CONTINUES: [&str; 3] = [
+        "restartContinuationOfRunId",
+        "usageLimitContinuationOfRunId",
+        "manualContinuationOfRunId",
+    ];
+    loop {
+        let items = projection.turn_items.iter();
+        let items = items.filter(|item| item["type"] == "user_message");
+        let told = items
+            .chain(&projection.messages)
+            .filter(|told| told["runId"] == run["id"] || told["id"] == run["userMessageId"]);
+        let told: Vec<_> = told.collect();
+        if told.iter().any(|told| told["scheduledTaskId"].is_string()) {
+            return true;
+        }
+        let earlier = |other: &&Value| other["ordinal"].as_u64() < run["ordinal"].as_u64();
+        let earlier = projection.runs.iter().filter(earlier);
+        let continued = CONTINUES.iter().find_map(|key| run[*key].as_str());
+        let before = match continued {
+            Some(id) => earlier.into_iter().find(|other| other["id"] == id),
+            None if told.iter().any(|told| by_t3(told)) => {
+                earlier.max_by_key(|other| other["ordinal"].as_u64())
+            }
+            None => None,
+        };
+        match before {
+            Some(before) => run = before,
+            None => return false,
+        }
+    }
+}
+
+fn by_t3(message: &Value) -> bool {
+    message["createdBy"] == "agent"
+        && message["role"] != "assistant"
+        && (message["notification"].is_object()
+            || message["delegatedCompletion"].is_object()
+            || matches!(
+                message["creationSource"].as_str(),
+                Some("server" | "provider")
+            ))
+}
+
 pub(super) fn checkpoints<'a>(
     projection: &'a Projection,
     statuses: &[&str],

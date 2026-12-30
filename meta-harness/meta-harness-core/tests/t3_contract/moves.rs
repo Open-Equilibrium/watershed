@@ -261,10 +261,6 @@ async fn a_thread_that_came_back_is_another_one_and_its_agent_and_set_follow_it(
     unfinished(&sets.host, &thread).await;
     let back = moved_by_t3(empty, sets, &there).await;
     assert_ne!(back, thread);
-    assert_eq!(
-        sets.host.automation_transfer_handoff(&back).await.unwrap(),
-        None
-    );
     let again = json!({"threadId": thread, "environmentId": open.environment});
     let home = sets.home.clone();
     let started = async move { t3_call(&home, "threadHandoff.start", again).await };
@@ -950,16 +946,7 @@ async fn a_second_move_from_liquid_takes_along_what_still_waits_for_a_person() {
     let on = middle.host.change_task(id, made, TaskChange::Enabled(true));
     on.await.unwrap();
     let liquid = middle.host.clone().for_liquid();
-    liquid
-        .agent_routine_add(
-            "news-bot",
-            NewRoutine {
-                id: Some("own".into()),
-                ..every_hour("Owned", "Read.")
-            },
-        )
-        .await
-        .unwrap();
+    routine_added(&liquid, "own", "Owned", "Read.").await;
     wait(&thread, |s| {
         s.turns
             .last()

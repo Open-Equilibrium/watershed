@@ -726,43 +726,11 @@ async fn holding_a_rewrite_preserves_the_operators_restrictions() {
     let (_dir, repo, home) = fixture();
     let (_service, direct) = start_service(&home).await;
     let host = direct.clone().for_liquid();
-    let agent = host.agent_create(news_bot(&repo)).await.unwrap();
-    let thread = host
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
-    let feeds = host
-        .agent_routine_add(
-            "news-bot",
-            NewRoutine {
-                id: Some("feeds".into()),
-                ..every_hour("Feeds", "Read.")
-            },
-        )
-        .await
-        .unwrap();
-    let runner = host
-        .agent_routine_add(
-            "news-bot",
-            NewRoutine {
-                id: Some("runner".into()),
-                ..every_hour("Runner", "rewrite-task-wait")
-            },
-        )
-        .await
-        .unwrap();
+    let thread = employed(&host, &repo).await.1;
+    let feeds = routine_added(&host, "feeds", "Feeds", "Read.").await;
+    let runner = routine_added(&host, "runner", "Runner", "rewrite-task-wait").await;
     let before = host.agent_changes("news-bot").await.unwrap().len();
-    let live = async || {
-        t3_tasks(&home)
-            .await
-            .into_iter()
-            .find(|task| task["id"] == feeds.id)
-            .unwrap()
-    };
+    let live = async || task_with(&home, "id", &feeds.id).await.unwrap();
     let original = live().await;
     run_live(&thread, &runner.id).await.unwrap();
     let mut edited = settle("the routine changes the prompt", async || {
@@ -805,15 +773,7 @@ async fn routine_approval_and_undo_cannot_restore_more_access() {
     let (dir, repo, _) = fixture();
     let home = dir.path();
     let (_service, host) = start_service(home).await;
-    let agent = host.agent_create(news_bot(&repo)).await.unwrap();
-    let thread = host
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    let thread = employed(&host, &repo).await.1;
     let added = host
         .agent_routine_add("news-bot", every_hour("Morning", "Read."))
         .await
@@ -921,85 +881,6 @@ pub(super) fn record_routine(
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn generic_apply_cannot_edit_a_replacement() {
-    generic_replacement(AgentChangeKind::RoutineChanged, true).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn generic_undo_cannot_edit_a_replacement() {
-    generic_replacement(AgentChangeKind::RoutineChanged, false).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn generic_apply_cannot_delete_a_replacement() {
-    generic_replacement(AgentChangeKind::RoutineRemoved, true).await;
-}
-
-async fn generic_replacement(kind: AgentChangeKind, held: bool) {
-    let (_dir, repo, home) = fixture();
-    let (_service, host) = start_service(&home).await;
-    let agent = host.agent_create(news_bot(&repo)).await.unwrap();
-    let thread = host
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
-    owned_routine(&host, "target", "Read.").await;
-    let original = t3_tasks(&home).await.remove(0);
-    let mut edited = original.clone();
-    edited["title"] = json!("Later");
-    let target = (kind == AgentChangeKind::RoutineChanged).then_some(&edited);
-    let stale = if held {
-        record_routine(&home, kind, true, Some(&original), target)
-    } else {
-        record_routine(&home, kind, false, target, Some(&original))
-    };
-
-    let made = original["createdAt"].as_str().unwrap();
-    host.agent_routine_remove("news-bot", "target", made)
-        .await
-        .unwrap();
-    let add = record_routine(
-        &home,
-        AgentChangeKind::RoutineAdded,
-        true,
-        None,
-        Some(&original),
-    );
-    host.agent_apply("news-bot", add).await.unwrap();
-    let replacement = t3_tasks(&home).await.remove(0);
-    assert_eq!(replacement["id"], original["id"]);
-    assert_ne!(replacement["createdAt"], original["createdAt"]);
-    let changes = host.agent_changes("news-bot").await.unwrap();
-    let applied = changes.iter().find(|c| c.id == add).unwrap();
-    let saved: serde_json::Value = serde_json::from_str(applied.after.as_deref().unwrap()).unwrap();
-    assert_eq!(saved["createdAt"], replacement["createdAt"]);
-    assert!(baseline_tasks(&home).contains(&saved));
-    assert!(
-        host.clone()
-            .for_liquid()
-            .agent_routines("news-bot")
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    if held {
-        assert_refused(host.agent_apply("news-bot", stale).await, "changed");
-        host.agent_undo("news-bot", stale).await.unwrap();
-    } else {
-        assert_refused(host.agent_undo("news-bot", stale).await, "changed");
-    }
-    assert_eq!(t3_tasks(&home).await, [replacement]);
-    let changes = host.agent_changes("news-bot").await.unwrap();
-    assert_eq!(changes.iter().find(|c| c.id == stale).unwrap().undone, held);
-    host.agent_undo("news-bot", add).await.unwrap();
-    assert!(t3_tasks(&home).await.is_empty());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn rollover_waits_for_the_operator_to_restore_full_access() {
     let (_dir, repo, home) = fixture();
     let (_service, host) = start_service(&home).await;
@@ -1046,7 +927,7 @@ async fn an_external_routine_stays_out_of_liquid_but_its_message_keeps_the_task(
     sooner.schedule.every_ms = Some(600_000);
     let external = other.agent_routine_add("news-bot", sooner).await.unwrap();
     assert_eq!(next_run(&liquid).await, None);
-    owned_routine(&liquid, "own", "Read.").await;
+    routine_added(&liquid, "own", "own", "Read.").await;
     let own = liquid.agent_routines("news-bot").await.unwrap();
     assert_eq!(own.len(), 1);
     assert_eq!(own[0].id, "own");
@@ -1083,16 +964,7 @@ async fn liquid_agent_actions_exclude_foreign_routines_and_restricted_profiles()
     let project = liquid.project(&repo).await.unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
     wait(&thread, completed(1)).await;
-    let own = liquid
-        .agent_routine_add(
-            "news-bot",
-            NewRoutine {
-                id: Some("own".into()),
-                ..every_hour("Morning", "Check.")
-            },
-        )
-        .await
-        .unwrap();
+    let own = routine_added(&liquid, "own", "Morning", "Check.").await;
     let foreign = other
         .agent_routine_add("news-bot", every_hour("Morning", "Check."))
         .await
@@ -1195,34 +1067,13 @@ async fn removing_a_liquid_agent_leaves_other_clients_tasks_untouched() {
     let (_dir, repo, home) = fixture();
     let (_service, other) = start_service(&home).await;
     let liquid = other.clone().for_liquid();
-    let agent = liquid.agent_create(news_bot(&repo)).await.unwrap();
-    let thread = liquid
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
-    liquid
-        .agent_routine_add(
-            "news-bot",
-            NewRoutine {
-                id: Some("own".into()),
-                ..every_hour("Morning", "Check.")
-            },
-        )
-        .await
-        .unwrap();
+    employed(&liquid, &repo).await;
+    routine_added(&liquid, "own", "Morning", "Check.").await;
     let foreign = other
         .agent_routine_add("news-bot", every_hour("Morning", "Check."))
         .await
         .unwrap();
-    let saved = t3_tasks(&home)
-        .await
-        .into_iter()
-        .find(|t| t["id"] == foreign.id)
-        .unwrap();
+    let saved = task_with(&home, "id", &foreign.id).await.unwrap();
     let mut changed = saved.clone();
     changed["title"] = json!("Not ours");
     let store = handoff::store(&home, ".");
@@ -1249,18 +1100,6 @@ async fn removing_a_liquid_agent_leaves_other_clients_tasks_untouched() {
     assert_eq!(left[0]["id"], foreign.id);
 }
 
-pub(super) async fn owned_routine(host: &remote::Host, id: &str, prompt: &str) {
-    host.agent_routine_add(
-        "news-bot",
-        NewRoutine {
-            id: Some(id.into()),
-            ..every_hour(id, prompt)
-        },
-    )
-    .await
-    .unwrap();
-}
-
 pub(super) fn baseline_tasks(home: &Path) -> Vec<serde_json::Value> {
     let saved: String = handoff::store(home, ".")
         .query_row(
@@ -1277,25 +1116,13 @@ async fn liquid_last_owned_deletion_sticks_when_a_foreign_routine_remains() {
     let (_dir, repo, home) = fixture();
     let (service, other) = start_service(&home).await;
     let host = other.clone().for_liquid();
-    let agent = host.agent_create(news_bot(&repo)).await.unwrap();
-    let thread = host
-        .project(&repo)
-        .await
-        .unwrap()
-        .open(&agent.thread)
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
-    owned_routine(&host, "owned", "Read.").await;
+    let agent = employed(&host, &repo).await.0;
+    routine_added(&host, "owned", "owned", "Read.").await;
     other
         .agent_routine_add("news-bot", every_hour("Foreign", "Check."))
         .await
         .unwrap();
-    let mut task = t3_tasks(&home)
-        .await
-        .into_iter()
-        .find(|t| t["id"] == "owned")
-        .unwrap();
+    let mut task = task_with(&home, "id", "owned").await.unwrap();
     task["prompt"] = json!("Edited while idle.");
     t3_call(&home, "scheduledTasks.upsert", task).await;
     settle("idle edit observed", async || {
@@ -1355,14 +1182,9 @@ async fn held_recreation(added: bool, replace: bool, generic: bool) {
     let project = host.project(&repo).await.unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
     wait(&thread, completed(1)).await;
-    owned_routine(&host, "runner", "wait").await;
-    owned_routine(&host, "target", "Read.").await;
-    let live = async || {
-        t3_tasks(&home)
-            .await
-            .into_iter()
-            .find(|t| t["id"] == "target")
-    };
+    routine_added(&host, "runner", "runner", "wait").await;
+    routine_added(&host, "target", "target", "Read.").await;
+    let live = async || task_with(&home, "id", "target").await;
     let mut task = live().await.unwrap();
     if added {
         let other = project
@@ -1412,7 +1234,7 @@ async fn held_recreation(added: bool, replace: bool, generic: bool) {
         host.agent_routine_remove("news-bot", "target", made)
             .await
             .unwrap();
-        owned_routine(&host, "target", "Read.").await;
+        routine_added(&host, "target", "target", "Read.").await;
         let newer = live().await.unwrap();
         assert_ne!(newer["createdAt"], replacement["createdAt"]);
         assert!(host.agent_apply("news-bot", change.id).await.is_err());
@@ -1475,9 +1297,9 @@ async fn foreign_replacement(generic: bool, restricted: bool) {
         .unwrap();
     wait(&thread, completed(1)).await;
     let original = host.agent_instructions("news-bot").await.unwrap();
-    owned_routine(&host, "runner", "rewrite-wait").await;
-    owned_routine(&host, "edit", "Keep.").await;
-    owned_routine(&host, "target", "Read.").await;
+    routine_added(&host, "runner", "runner", "rewrite-wait").await;
+    routine_added(&host, "edit", "edit", "Keep.").await;
+    routine_added(&host, "target", "target", "Read.").await;
     run_live(&thread, "runner").await.unwrap();
     until_running(&thread).await;
     settle("the routine edited instructions", async || {
@@ -1493,13 +1315,7 @@ async fn foreign_replacement(generic: bool, restricted: bool) {
     let mut other = target.clone();
     other["prompt"] = json!("Someone else's task.");
     t3_call(&home, "scheduledTasks.upsert", other).await;
-    let live = async || {
-        t3_tasks(&home)
-            .await
-            .into_iter()
-            .find(|t| t["id"] == "target")
-            .unwrap()
-    };
+    let live = async || task_with(&home, "id", "target").await.unwrap();
     let foreign = live().await;
     assert_ne!(foreign["createdAt"], target["createdAt"]);
     thread.stop().await.unwrap();

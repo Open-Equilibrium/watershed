@@ -272,9 +272,7 @@ extension ThreadEvents on ThreadSession {
   Future<bool> _readSnapshot() async {
     final session = _session;
     if (session == null) return true;
-    _transferReads++;
     _handoffReads++;
-    _readingHandoff = false;
     _held ??= [];
     try {
       final snapshot = await session.snapshot();

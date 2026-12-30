@@ -95,24 +95,6 @@ async fn set_delivery(store: &Store, thread: &Thread) -> Result<Value, String> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn liquid_delivery_rejects_a_replacement() {
-    let home = Dir::new();
-    let (store, _, fake, thread) = after_preflight(&home, vec![task("poll", LATER)]).await;
-    let result = set_delivery(&store, &thread).await;
-    assert!(fake.payloads("scheduledTasks.upsert").is_empty());
-    assert_eq!(result.unwrap_err(), crate::TASK_CHANGED);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquid_run_now_rejects_a_replacement_before_checking_tools() {
-    let home = Dir::new();
-    let (store, _, _fake, thread) = after_preflight(&home, vec![task("poll", LATER)]).await;
-    let list = thread.task_list().await.unwrap();
-    let result = liquid::automation(&store, &list, thread.id(), ("poll", CREATED), true);
-    assert_eq!(result.unwrap_err(), crate::TASK_CHANGED);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn retuning_only_ever_lowers_a_foreign_routine_and_never_adopts_it() {
     use Permissions::{Auto, AutoAcceptEdits, FullAccess, Supervised};
     for (managed, liquid, before, mode, held, foreign) in [

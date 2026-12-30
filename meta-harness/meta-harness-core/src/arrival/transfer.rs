@@ -42,8 +42,8 @@ impl Transfer {
         let payload = serde_json::to_string(&self.carry).map_err(|e| e.to_string())?;
         let fingerprint = hosts::digest(&payload);
         let same = db.found(
-            "SELECT thread=?2 AND client=?3 AND paired=?4 AND access=?5 AND fingerprint=?6
-             AND handoff=?7 FROM agent_transfer WHERE job=?1",
+            "SELECT thread=?2 AND client=?3 AND paired=?4 AND access=?5 AND handoff=?7
+             AND (fingerprint=?6 OR state='refused') FROM agent_transfer WHERE job=?1",
             params![
                 self.job,
                 self.thread,
@@ -61,14 +61,11 @@ impl Transfer {
             None => {}
         }
         if super::acknowledged(db, &self.thread, &self.carry.handoff)? {
-            let inserted = db.changed(
-                "INSERT INTO agent_transfer
-                 (job, thread, handoff, client, paired, access, fingerprint, state)
-                 SELECT ?1, thread, handoff, client, paired, access, fingerprint, 'replayed'
-                 FROM agent_transfer WHERE thread=?2 AND handoff=?3 AND client=?4
-                 AND paired=?5 AND access=?6 AND fingerprint=?7 AND state='succeeded' LIMIT 1",
+            let known: bool = db.one(
+                "SELECT EXISTS(SELECT 1 FROM agent_transfer WHERE thread=?1 AND handoff=?2
+                 AND client=?3 AND paired=?4 AND access=?5 AND fingerprint=?6
+                 AND state='succeeded')",
                 params![
-                    self.job,
                     self.thread,
                     self.carry.handoff,
                     self.client,
@@ -76,8 +73,9 @@ impl Transfer {
                     self.access.as_str(),
                     fingerprint
                 ],
+                |row| row.get(0),
             )?;
-            if inserted != 1 {
+            if !known {
                 return Err("That handoff acknowledged a different transfer.".into());
             }
             return Ok(Some(Status::Succeeded));
@@ -137,7 +135,7 @@ pub(crate) fn receipt(
     check_handoff(handoff)?;
     let found = db.found(
         "SELECT job, client = ?3 AND paired = ?4 AND access = ?5
-         FROM agent_transfer WHERE thread = ?1 AND handoff = ?2 AND state != 'replayed'
+         FROM agent_transfer WHERE thread = ?1 AND handoff = ?2
          ORDER BY rowid DESC LIMIT 1",
         params![thread, handoff, client, paired, access.as_str()],
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)),
@@ -166,7 +164,7 @@ pub(crate) fn release(db: &Connection, thread: &str, agent: &str) -> Result<(), 
     tx.run(
         "UPDATE agent_transfer SET state='failed' WHERE state='unconfirmed'
          AND job=(SELECT job FROM agent_transfer WHERE thread=?1
-                  AND state NOT IN ('replayed','refused') ORDER BY rowid DESC LIMIT 1)",
+                  AND state != 'refused' ORDER BY rowid DESC LIMIT 1)",
         [thread],
     )?;
     super::end(&tx, agent)?;
@@ -237,18 +235,9 @@ pub(crate) fn finish(db: &Connection, job: &str, state: Status) -> Result<(), St
 
 pub(crate) fn handoff(db: &Connection, thread: &str) -> Result<Option<String>, String> {
     db.found(
-        "SELECT handoff FROM agent_transfer WHERE thread=?1 AND state NOT IN ('replayed','refused')
+        "SELECT handoff FROM agent_transfer WHERE thread=?1 AND state != 'refused'
          ORDER BY rowid DESC LIMIT 1",
         [thread],
-        |r| r.get(0),
-    )
-}
-
-pub(crate) fn job(db: &Connection, thread: &str, handoff: &str) -> Result<Option<String>, String> {
-    db.found(
-        "SELECT job FROM agent_transfer WHERE thread=?1 AND handoff=?2 AND state!='replayed'
-         ORDER BY rowid DESC LIMIT 1",
-        [thread, handoff],
         |r| r.get(0),
     )
 }
@@ -261,7 +250,7 @@ pub(crate) fn status(db: &Connection, thread: &str, job: &str) -> Result<Option<
     )?;
     Ok(match state.as_deref() {
         Some("pending") => Some(Status::Pending),
-        Some("succeeded" | "replayed") => Some(Status::Succeeded),
+        Some("succeeded") => Some(Status::Succeeded),
         Some("failed" | "refused") => Some(Status::Failed),
         Some("unconfirmed") => Some(Status::Unconfirmed),
         None => None,

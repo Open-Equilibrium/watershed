@@ -118,9 +118,10 @@ pub(crate) fn stop_left_behind(home: &Path) -> Result<(), String> {
         Ok(true)
     })?;
     if !ended {
+        let process = t3.map_or(String::new(), |pid| format!(" as process {pid}"));
         return Err(format!(
-            "T3 still runs with {}, but Meta-Harness could not find its process, so nothing was \
-             started. End it and try again.",
+            "T3 still runs with {}{process}, and Meta-Harness could not end it, so nothing was \
+             started. Try again in a moment, or end it first.",
             home.display()
         ));
     }

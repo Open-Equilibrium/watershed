@@ -1,19 +1,10 @@
 part of 'session_state.dart';
 
-typedef TransferObservation = ({
-  AutomationTransfer job,
-  BridgeAutomationTransferStatus status,
-});
-
 extension SessionHandoff on SessionState {
   Future<HostBackend> targetHost(String environment) async {
     final found = await _linkTo(environment, except: const []);
     return found.link.backend;
   }
-
-  Future<BridgeAutomationTransferStatus?> transferStatus(
-    AutomationTransfer transfer,
-  ) => _agents.transferStatus(transfer);
 
   Future<void> finishMove(UnfinishedMove unfinished) {
     final (:address, :host, :move, arrived: _) = unfinished;
@@ -63,24 +54,6 @@ extension SessionHandoff on SessionState {
 }
 
 extension ThreadHandoff on ThreadSession {
-  Future<AutomationTransfer?> departedTransfer() async {
-    final move = handoff.value;
-    if (move == null) return null;
-    return _state._agents.departedTransfer(move);
-  }
-
-  Future<AutomationTransfer?> arrivedTransfer({
-    void Function(String)? onArrival,
-  }) async {
-    final environment = key.environment;
-    if (environment == null) return null;
-    return _state._agents.arrivedTransfer(
-      environment,
-      key.thread,
-      onArrival: onArrival,
-    );
-  }
-
   Future<void> cancelHandoff() => _state.act(
     () => _onHost((host, root, id) => host.handoffCancel(root, id)),
     'keep the thread here',
@@ -98,68 +71,20 @@ extension ThreadHandoff on ThreadSession {
 
   void _restoreHandoff(BridgeHandoff? move) {
     _handoffReads++;
-    _readingHandoff = false;
     final last = handoff.value;
     if (last?.state != move?.state) unawaited(readArrivedRoutines());
-    if (last?.handoffId != move?.handoffId ||
-        last?.threadId != move?.threadId ||
-        last?.environmentId != move?.environmentId ||
-        last?.state != move?.state) {
-      automationTransfer.value = null;
-    }
     handoff.value = move;
-    unawaited(_readTransfer());
-  }
-
-  String? get _transferEnvironment => handoff.value?.state == .departed
-      ? handoff.value?.environmentId
-      : key.environment;
-
-  Future<void> _readTransfer() async {
-    if (_left ||
-        _session == null ||
-        readOnly ||
-        _readingHandoff ||
-        _held != null) {
-      return;
-    }
-    final read = ++_transferReads;
-    try {
-      final job = handoff.value?.state == .departed
-          ? await departedTransfer()
-          : await arrivedTransfer(
-              onArrival: (id) {
-                if (read != _transferReads || _arrivalId == id) return;
-                _arrivalId = id;
-                automationTransfer.value = null;
-              },
-            );
-      if (read != _transferReads) return;
-      if (job == null) return;
-      if (automationTransfer.value?.job != job) automationTransfer.value = null;
-      final status = await _state.transferStatus(job);
-      if (read != _transferReads || status == null) return;
-      final observation = (job: job, status: status);
-      if (status != .pending) _settledTransfer = observation;
-      automationTransfer.value = _settledTransfer?.job == job
-          ? _settledTransfer
-          : observation;
-    } on Object catch (_) {}
   }
 
   Future<void> readHandoff() async {
     final session = _session;
     if (session == null) return;
     final read = ++_handoffReads;
-    _transferReads++;
-    _readingHandoff = true;
     try {
       final snapshot = await session.snapshot();
       if (_left || read != _handoffReads) return;
       _restoreHandoff(snapshot.handoff);
       tools.restore(snapshot);
-    } on Object catch (_) {
-      if (read == _handoffReads) _readingHandoff = false;
-    }
+    } on Object catch (_) {}
   }
 }

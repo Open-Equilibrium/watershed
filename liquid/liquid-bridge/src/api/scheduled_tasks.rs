@@ -1,6 +1,6 @@
 use meta_harness_core::{
-    NewTask, SignatureEdit, TASK_CHANGED, TaskChange, TaskDestination, TaskEdit, TaskProject,
-    TaskSetup, TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookSignature, from_visible,
+    NewTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
+    TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookSignature, from_visible,
     remote::answer_lost,
 };
 
@@ -73,7 +73,7 @@ impl BridgeTaskSetup {
             project: self.project,
             destination: self.destination,
             model: convert::to_model_choice(self.model)?,
-            permissions: self.permissions.for_creation()?,
+            permissions: self.permissions.mirror(),
         })
     }
 }
@@ -229,14 +229,6 @@ impl BridgeTaskEdit {
     }
 }
 
-pub(crate) fn require_task_access(task: &meta_harness_core::Automation) -> Result<(), String> {
-    if task.runtime_mode == "full-access" {
-        Ok(())
-    } else {
-        Err("The host operator must confirm Full Access for this task in T3 Code.".into())
-    }
-}
-
 impl AgentHost {
     pub fn scheduled_tasks(
         &self,
@@ -258,31 +250,7 @@ impl AgentHost {
         self.scheduled_tasks.stop(reading);
     }
 
-    fn check_task(&self, id: &str, created_at: Option<&str>) -> Result<(), String> {
-        let tasks = run(self.host.watch_scheduled_tasks())?.current().tasks;
-        let task = tasks
-            .iter()
-            .find(|task| {
-                let task = &task.automation;
-                task.id == id && created_at.is_none_or(|created| task.created_at == created)
-            })
-            .ok_or(TASK_CHANGED)?;
-        require_task_access(&task.automation)?;
-        if let Some(thread) = &task.thread {
-            let listed = self
-                .threads()?
-                .into_iter()
-                .find(|entry| &entry.thread.id == thread)
-                .ok_or("This scheduled thread is no longer available.")?;
-            self.project(listed.root)?
-                .open(thread.clone())?
-                .require_full_access()?;
-        }
-        Ok(())
-    }
-
     pub fn run_scheduled_task(&self, id: String, created_at: String) -> Result<(), String> {
-        self.check_task(&id, Some(&created_at))?;
         self.change_task(&id, &created_at, TaskChange::RunNow)
     }
 
@@ -292,9 +260,6 @@ impl AgentHost {
         created_at: String,
         enabled: bool,
     ) -> Result<(), String> {
-        if enabled {
-            self.check_task(&id, Some(&created_at))?;
-        }
         self.change_task(&id, &created_at, TaskChange::Enabled(enabled))
     }
 
@@ -304,7 +269,6 @@ impl AgentHost {
         created_at: String,
         delivery: BridgeDelivery,
     ) -> Result<(), String> {
-        self.check_task(&id, Some(&created_at))?;
         self.change_task(&id, &created_at, TaskChange::Delivery(delivery.mirror()))
     }
 
@@ -318,7 +282,6 @@ impl AgentHost {
         created_at: String,
         edit: BridgeTaskEdit,
     ) -> Result<Option<String>, String> {
-        self.check_task(&id, Some(&created_at))?;
         let change = TaskChange::Edit(Box::new(edit.to_core()?));
         run(self.host.change_task(&id, &created_at, change))
             .map(Mirror::mirror)
@@ -341,7 +304,6 @@ impl AgentHost {
     }
 
     pub fn renew_scheduled_task_webhook(&self, id: String) -> Result<String, String> {
-        self.check_task(&id, None)?;
         run(self.host.renew_task_webhook(&id)).map(Mirror::mirror)
     }
 

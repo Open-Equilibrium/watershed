@@ -127,6 +127,38 @@ void main() {
     await tester.pump(answerStands);
     await tester.tap(add);
     expect(answers, 4);
+
+    final at = tester.getRect(add);
+    for (final (place, close, again) in [
+      (
+        Rect.fromPoints(at.topLeft - const Offset(200, 200), at.center),
+        at.topLeft,
+        at.center,
+      ),
+      (at, at.center, at.center),
+    ]) {
+      late final OverlayEntry cover;
+      cover = OverlayEntry(
+        builder: (_) => Positioned.fromRect(
+          rect: place,
+          child: GestureDetector(
+            onTap: () => cover.remove(),
+            child: const ColoredBox(color: Color(0xFF000000)),
+          ),
+        ),
+      );
+      tester.state<OverlayState>(find.byType(Overlay).first).insert(cover);
+      await tester.pump(answerStands);
+      await tester.tapAt(close);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tapAt(again);
+      expect(answers, 4, reason: 'the click closed what covered the button');
+      await tester.pump();
+      expect(cover.mounted, isFalse);
+    }
+    await tester.pump(answerStands);
+    await tester.tap(add);
+    expect(answers, 5);
     semantics.dispose();
   });
 }

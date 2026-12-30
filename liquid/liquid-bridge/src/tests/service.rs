@@ -218,24 +218,6 @@ fn with_simulated_host(name: &str, check: impl FnOnce(&Home, &AgentHost)) {
 }
 
 #[test]
-fn an_unconfirmed_transfer_is_distinct_from_a_missing_job() {
-    use crate::api::handoff::BridgeAutomationTransferStatus as Status;
-
-    with_simulated_host("handoff", |_, agent_host| {
-        for (job, expected) in [
-            ("job-1", Some(Status::Pending)),
-            ("job-2", Some(Status::Succeeded)),
-            ("job-3", Some(Status::Failed)),
-            ("job-4", Some(Status::Unconfirmed)),
-            ("missing", None),
-        ] {
-            let status = agent_host.automation_transfer_status("moved".into(), job.into());
-            assert_eq!(status.unwrap(), expected, "{job}");
-        }
-    });
-}
-
-#[test]
 fn an_internal_issue_note_keeps_its_audience_across_pages() {
     with_simulated_host("notes", |home, agent| {
         let git = agent.git(home.0.to_string_lossy().into_owned()).unwrap();

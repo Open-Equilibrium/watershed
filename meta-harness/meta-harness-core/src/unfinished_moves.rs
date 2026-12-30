@@ -133,12 +133,20 @@ pub(crate) fn tell(
 pub(crate) fn scope_move(
     db: &Connection,
     thread: &str,
-    handoff: Option<&str>,
+    scope: Option<Option<&str>>,
 ) -> Result<(), String> {
-    db.run(
-        "INSERT OR REPLACE INTO liquid_move (thread, handoff) VALUES (?1, ?2)",
-        params![thread, handoff],
-    )
+    match scope {
+        Some(handoff) => db.run(
+            "INSERT OR REPLACE INTO liquid_move (thread, handoff) VALUES (?1, ?2)",
+            params![thread, handoff],
+        ),
+        None => db.run("DELETE FROM liquid_move WHERE thread = ?1", [thread]),
+    }
+}
+
+pub(crate) fn scope(db: &Connection, thread: &str) -> Result<Option<Option<String>>, String> {
+    let sql = "SELECT handoff FROM liquid_move WHERE thread = ?1";
+    db.found(sql, [thread], |row| row.get(0))
 }
 
 pub(crate) fn liquid(db: &Connection, departed: &Departed) -> Result<bool, String> {
@@ -150,7 +158,7 @@ pub(crate) fn liquid(db: &Connection, departed: &Departed) -> Result<bool, Strin
 }
 
 pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
-    db.run("DELETE FROM liquid_move WHERE thread = ?1", [thread])?;
+    scope_move(db, thread, None)?;
     db.run("DELETE FROM thread_move WHERE thread = ?1", [thread])
 }
 

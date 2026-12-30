@@ -1,6 +1,7 @@
 use super::{Outgoing, Shared, answer, missing::Missing, to};
 use crate::database::Database;
 use crate::host::scheduled_tasks;
+use crate::requests::Begins;
 use crate::routines;
 use crate::store::Store;
 use crate::{Permissions, ScheduledTasks, TaskChange, Thread};
@@ -8,8 +9,7 @@ use serde_json::Value;
 use tokio::sync::broadcast::error::RecvError;
 
 pub(super) const FOREIGN: &str = "Liquid did not create this scheduled task on this host.";
-pub(super) const UNSUPPORTED: &str =
-    "This agent needs a new configuration with Full Access in Liquid.";
+pub(super) const UNSUPPORTED: &str = "This needs a new configuration with Full Access in Liquid.";
 
 pub(crate) fn record(
     db: &rusqlite::Connection,
@@ -87,15 +87,8 @@ pub(super) fn profile(shared: &Shared, thread: &str) -> Result<(), String> {
 }
 
 pub(super) fn owned_list(shared: &Shared, list: &Value) -> Result<Value, String> {
-    let tasks = crate::host::each(&list["tasks"]);
-    let db = shared.store.db();
-    let mut owned = Vec::new();
-    for task in tasks {
-        if routines::is_liquids(&db, task)? {
-            owned.push(task);
-        }
-    }
-    Ok(serde_json::json!({"tasks":owned}))
+    let tasks = crate::host::each(&list["tasks"]).cloned().collect();
+    Ok(serde_json::json!({"tasks": owned(&shared.store, tasks)?}))
 }
 
 pub(super) fn incomplete(shared: &Shared, owned: &Value) -> Result<Vec<crate::Agent>, String> {
@@ -196,62 +189,61 @@ pub(crate) fn automation<'a>(
     scheduled_tasks::created(list, identity, &serde_json::json!(thread), &owned)
 }
 
-pub(super) async fn check_thread(
+pub(super) async fn check_automation(
     shared: &Shared,
     thread: &Thread,
     call: &crate::api::ThreadCall,
 ) -> Result<(), String> {
     use crate::api::ThreadCall::*;
-    let task = match call {
+    let (id, created, active) = match call {
         SetAutomationEnabled {
             id,
             created_at,
             enabled,
-        } => Some(((id.as_str(), created_at.as_str()), *enabled)),
+        } => (id, created_at, *enabled),
         SetAutomationDelivery { id, created_at, .. } | RunAutomationNow { id, created_at } => {
-            Some(((id.as_str(), created_at.as_str()), true))
+            (id, created_at, true)
         }
-        Send { .. }
-        | SendQueuedNow(_)
-        | EditQueued { .. }
-        | RecoverFromLimit {
-            resume: Some(true), ..
-        }
-        | Fork { .. }
-        | SideChat(_)
-        | RetrySetup(_)
-        | Answer { .. }
-        | AnswerSecret { .. } => None,
-        Respond { decision, .. } if decision != "decline" => None,
         _ => return Ok(()),
     };
-    if let Some((identity, active)) = task {
-        let list = shared.host.scheduled_tasks().await?;
-        automation(&shared.store, &list, thread.id(), identity, active)?;
-        if !active {
-            return Ok(());
-        }
-    }
-    profile(shared, thread.id())?;
-    crate::Permissions::FullAccess.check_existing(thread.permissions())
+    let list = shared.host.scheduled_tasks().await?;
+    automation(&shared.store, &list, thread.id(), (id, created), active).map(drop)
 }
 
-pub(super) fn check_new(
-    shared: &Shared,
-    id: Option<&str>,
-    mode: Permissions,
-) -> Result<(), String> {
-    let id = id
-        .filter(|id| !id.is_empty() && id.trim() == *id)
-        .ok_or(FOREIGN)?;
-    if mode != Permissions::FullAccess {
-        return Err(UNSUPPORTED.into());
+pub(super) async fn may_begin(shared: &Shared, begins: Begins<'_>) -> Result<(), String> {
+    match begins {
+        Begins::Nothing | Begins::Checked => Ok(()),
+        Begins::New(Permissions::FullAccess) => Ok(()),
+        Begins::New(_) => Err(UNSUPPORTED.into()),
+        Begins::Turn(thread) | Begins::Answer(thread) | Begins::Later(thread) => {
+            goes_on(shared, thread).await
+        }
+        Begins::Workflow(run) => {
+            let threads = crate::host::workflows::threads(&shared.host.client, run).await?;
+            for thread in threads.keys() {
+                goes_on(shared, thread).await?;
+            }
+            Ok(())
+        }
     }
-    shared.store.db().one(
-        "SELECT EXISTS(SELECT 1 FROM routine WHERE id=?1)",
-        [id],
-        |_| Ok(()),
-    )
+}
+
+pub(super) async fn goes_on(shared: &Shared, thread: &str) -> Result<(), String> {
+    profile(shared, thread)?;
+    crate::host::may_go_on(&shared.host.client, thread).await
+}
+
+pub(super) async fn runs_in(shared: &Shared, task: &Value) -> Result<(), String> {
+    match task["threadId"].as_str() {
+        Some(thread) => goes_on(shared, thread).await,
+        None => Ok(()),
+    }
+}
+
+pub(super) fn check_id(id: Option<&str>) -> Result<(), String> {
+    id.filter(|id| !id.is_empty() && id.trim() == *id)
+        .map(drop)
+        .ok_or_else(|| FOREIGN.into())
 }
 
 pub(super) fn managed(store: &crate::store::Store, agent: &str) -> Result<bool, String> {
@@ -290,24 +282,22 @@ pub(super) fn along(
     tasks: Vec<Value>,
 ) -> Result<Vec<Value>, String> {
     let db = store.db();
-    let mut along = Vec::new();
-    for task in tasks {
-        if routines::goes_along(&db, &agent.id, &task, scoped)? {
-            along.push(task);
-        }
-    }
-    Ok(along)
+    kept(tasks, |task| {
+        routines::goes_along(&db, &agent.id, task, scoped)
+    })
 }
 
 pub(super) fn owned(store: &crate::store::Store, tasks: Vec<Value>) -> Result<Vec<Value>, String> {
     let db = store.db();
-    let mut owned = Vec::new();
-    for task in tasks {
-        if routines::is_liquids(&db, &task)? {
-            owned.push(task);
-        }
-    }
-    Ok(owned)
+    kept(tasks, |task| routines::is_liquids(&db, task))
+}
+
+fn kept<T>(list: Vec<T>, keeps: impl Fn(&T) -> Result<bool, String>) -> Result<Vec<T>, String> {
+    let kept = list.into_iter().filter_map(|one| match keeps(&one) {
+        Ok(keeps) => keeps.then_some(Ok(one)),
+        Err(error) => Some(Err(error)),
+    });
+    kept.collect()
 }
 
 pub(super) fn check_edit(shared: &Shared, change: &crate::AgentChange) -> Result<(), String> {
@@ -327,13 +317,9 @@ pub(super) fn waiting(
     agent: &str,
 ) -> Result<Vec<crate::AgentChange>, String> {
     let db = store.db();
-    let mut waiting = Vec::new();
-    for change in crate::agents::changes(&db, agent)? {
-        if change.held && !change.undone && !outside(&db, &change)? {
-            waiting.push(change);
-        }
-    }
-    Ok(waiting)
+    kept(crate::agents::changes(&db, agent)?, |change| {
+        Ok(change.held && !change.undone && !outside(&db, change)?)
+    })
 }
 
 pub(super) fn outside(

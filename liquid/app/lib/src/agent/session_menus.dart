@@ -182,7 +182,7 @@ Future<void> confirmDeleteSession(
       builder: (context) => _DeleteThreadDialog(
         state: state,
         listed: listed,
-        warnings: threadDeleteWarnings(agents),
+        warnings: deleteWarnings(agents, several: false),
       ),
     ),
   );
@@ -212,7 +212,7 @@ Future<List<HostThread>?> confirmDeleteThreads(
               'This permanently clears conversation history for these threads.',
               style: DangerDialog.text(context),
             ),
-            if (bulkDeleteWarning(agents) case final warning?)
+            for (final warning in deleteWarnings(agents, several: true))
               Text(warning, style: DangerDialog.text(context)),
           ],
         ),

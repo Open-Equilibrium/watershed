@@ -257,16 +257,25 @@ impl LiquidWorkspace {
     ) -> Result<BridgeRoutineOutcome, String> {
         let _asking = Asking::alone(&id)?;
         let (host, request) = self.tried(host, &id)?;
-        match read(&request, asked(host.agent_routine_leave(&id))?) {
+        let known = asked(host.agent_routine_leave(&id))?;
+        self.left(&request, read(&request, known))
+    }
+
+    pub(crate) fn left(
+        &self,
+        request: &RoutineRequest,
+        known: RoutineStanding,
+    ) -> Result<BridgeRoutineOutcome, String> {
+        match known {
             RoutineStanding::Changed
             | RoutineStanding::Unproven
             | RoutineStanding::Moved
             | RoutineStanding::Removed
             | RoutineStanding::Untraced => {
-                self.decided(|workspace| workspace.leave_routine(&id))?;
+                self.decided(|workspace| workspace.leave_routine(&request.id))?;
                 Ok(BridgeRoutineOutcome::Left)
             }
-            known => self.concluded(&request, known),
+            known => self.concluded(request, known),
         }
     }
 
@@ -290,7 +299,7 @@ impl LiquidWorkspace {
         self.concluded(request, known)
     }
 
-    fn concluded(
+    pub(crate) fn concluded(
         &self,
         request: &RoutineRequest,
         known: RoutineStanding,

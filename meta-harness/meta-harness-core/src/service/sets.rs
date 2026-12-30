@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, OwnedMutexGuard, oneshot};
 use tokio::time::Instant;
 
-use super::{Shared, agents, carry, carry::LAST_RETRY, to, tools};
+use super::{Shared, agents, carry, carry::LAST_RETRY, liquid, to, tools};
 use crate::device_threads::{Pairing, Starting};
 use crate::host::{HostThread, workflows};
 use crate::instruction_sources::{self, Found};
@@ -770,9 +770,16 @@ pub(super) async fn switch(
 
 pub(crate) struct Asked(());
 
-pub(super) async fn before(shared: &Shared, begins: Begins<'_>) -> Result<Asked, String> {
+pub(super) async fn before(
+    shared: &Shared,
+    begins: Begins<'_>,
+    liquid: bool,
+) -> Result<Asked, String> {
+    if liquid {
+        liquid::may_begin(shared, begins).await?;
+    }
     match begins {
-        Begins::Nothing | Begins::Checked => {}
+        Begins::Nothing | Begins::Later(_) | Begins::New(_) | Begins::Checked => {}
         Begins::Turn(thread) => before_turn(shared, thread).await?,
         Begins::Answer(thread) => {
             let (client, store) = (&shared.host.client, &shared.store);

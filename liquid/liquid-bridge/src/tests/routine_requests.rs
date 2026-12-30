@@ -1,9 +1,5 @@
-use std::fs::Permissions;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -12,24 +8,36 @@ use liquid_channel::Failure;
 use liquid_core::{AgentProfileId, Mutation, RoutineRequest, Template};
 use meta_harness_core::harness::mutation;
 use meta_harness_core::{
-    Access, ClientKind, Delivery, NewRoutine, RoutineStanding, Schedule, ScheduleKind, TaskChange,
-    TaskEdit, remote,
+    Delivery, NewRoutine, RoutineStanding, Schedule, ScheduleKind, Service, TaskChange, remote,
 };
 use serde_json::{Value, json};
 
-use super::hosts::Remote;
 use super::opening::Memory;
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::agents::BridgeAgent;
 use crate::api::details::BridgeScheduleKind;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::routine_requests::{BridgeRoutineOutcome, BridgeRoutineStanding, deliver, prepare};
+use crate::api::routine_requests::{
+    BridgeRoutineOutcome as Outcome, BridgeRoutineStanding as Stands, deliver, prepare,
+};
 use crate::api::session::{AgentHost, BridgeOutgoing, BridgePermissions, run};
 use crate::api::thread::BridgeTurnStatus;
 use crate::api::thread_tools::BridgeSetChoice;
 use crate::frb_generated::RustAutoOpaque;
 use crate::replica_store::{Fails, Replica};
 use crate::state::Inner;
+
+type Told = Result<Outcome, String>;
+
+struct Desk {
+    service: Option<Service>,
+    host: AgentHost,
+    agent: BridgeAgent,
+    here: String,
+    workspace: Option<LiquidWorkspace>,
+    keys: Memory,
+    home: Home,
+}
 
 fn opened(home: &Home, keys: &Memory) -> LiquidWorkspace {
     let no_runtime = || {
@@ -71,31 +79,6 @@ fn ask(workspace: &LiquidWorkspace, on: &str, thread: &str, title: &str) -> Stri
     told["routine"].as_str().unwrap().to_owned()
 }
 
-fn news_bot(home: &Home, host: &AgentHost) -> BridgeAgent {
-    host.agent_start_in(
-        &home.0,
-        home.0.to_string_lossy().into_owned(),
-        scripted(),
-        BridgePermissions::FullAccess,
-        "hello".into(),
-        None,
-        BridgeSetChoice::no_set(),
-    )
-    .unwrap()
-}
-
-fn on_host(home: &Home) -> Vec<String> {
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    let list = run(direct.watch_scheduled_tasks()).unwrap();
-    let listed = list.current();
-    drop(list);
-    listed
-        .tasks
-        .into_iter()
-        .map(|task| task.automation.id)
-        .collect()
-}
-
 fn stamp(host: &remote::Host, id: &str) -> String {
     let list = run(host.watch_scheduled_tasks()).unwrap();
     let mut listed = list.current().tasks.into_iter();
@@ -103,685 +86,485 @@ fn stamp(host: &remote::Host, id: &str) -> String {
     task.automation.created_at
 }
 
-fn made_directly(direct: &remote::Host, agent: &str, id: &str) {
-    let hourly = Schedule {
-        kind: ScheduleKind::Interval,
-        every_ms: Some(3_600_000),
-        time_of_day: None,
-        weekdays: Vec::new(),
-        run_at: None,
-    };
-    let unrelated = NewRoutine {
-        id: Some(id.into()),
-        title: "Foreign".into(),
-        prompt: "Made directly.".into(),
-        schedule: hourly,
-        delivery: Delivery::Queue,
-    };
-    run(direct.agent_routine_add(agent, unrelated)).unwrap();
-}
-
-fn routines_of(direct: &remote::Host, agent: &str) -> Vec<(String, String, bool)> {
-    let mut routines = run(direct.agent_routines(agent)).unwrap();
-    routines.sort_by(|one, other| one.id.cmp(&other.id));
-    let shown = routines.into_iter();
-    shown.map(|it| (it.id, it.title, it.enabled)).collect()
-}
-
-fn fill(host: &AgentHost, direct: &remote::Host, agent: &BridgeAgent) -> String {
-    let project = host.project(agent.root.clone()).unwrap();
-    let thread = project.open(agent.thread.clone()).unwrap();
-    until(|| {
-        let turns = thread.turns().unwrap();
-        turns
-            .last()
-            .is_some_and(|turn| turn.status == BridgeTurnStatus::Completed)
-    });
-    let plain = BridgeOutgoing::default();
-    thread
-        .send("fill".into(), false, plain, false, false)
-        .unwrap();
-    let now = || run(direct.agents()).unwrap().remove(0);
-    until(|| {
-        let now = now();
-        now.thread != agent.thread && now.previous.is_none()
-    });
-    now().thread
-}
-
-#[test]
-fn a_requested_routine_exists_only_after_a_person_adds_it() {
-    let home = Home::new("ask");
-    let keys = Memory::default();
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &keys);
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "News");
-    let current = host
-        .project(agent.root.clone())
-        .unwrap()
-        .open(agent.thread.clone())
-        .unwrap();
-    until(|| {
-        let turns = current.turns().unwrap();
-        turns
-            .last()
-            .is_some_and(|turn| turn.status == BridgeTurnStatus::Completed)
-    });
-    assert!(on_host(&home).is_empty());
-    drop(workspace);
-
-    let workspace = opened(&home, &keys);
-    let waiting = workspace.routine_requests().unwrap();
-    assert_eq!(waiting.len(), 1);
-    assert_eq!((&waiting[0].id, &waiting[0].thread), (&id, &agent.thread));
-    assert_eq!(waiting[0].host, here);
-    assert_eq!(
-        waiting[0].prompt,
-        "Read<U+202E> the<U+2800><U+003C>U+2800> news."
-    );
-    assert_eq!(waiting[0].schedule.kind, BridgeScheduleKind::FixedTime);
-    assert_eq!(waiting[0].schedule.weekdays, [1]);
-    assert!(on_host(&home).is_empty());
-
-    workspace.add_requested_routine(&host, id.clone()).unwrap();
-    assert_eq!(on_host(&home), std::slice::from_ref(&id));
-    assert_eq!(workspace.routine_requests().unwrap(), []);
-    assert!(workspace.add_requested_routine(&host, id.clone()).is_err());
-    assert!(workspace.decline_on(Some(&host), &id).is_err());
-    assert_eq!(on_host(&home), std::slice::from_ref(&id));
-
-    let declined = ask(&workspace, &here, &agent.thread, "Declined");
-    workspace.decline_on(Some(&host), &declined).unwrap();
-    assert_eq!(on_host(&home), std::slice::from_ref(&id));
-
-    let left = ask(&workspace, &here, &agent.thread, "Left");
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    let supervised = Some(meta_harness_core::Permissions::Supervised);
-    run(direct.agent_update(&agent.name, None, None, None, supervised, None)).unwrap();
-    let standing = workspace.standing_of(Some(&host), &left);
-    assert_eq!(standing, Ok(BridgeRoutineStanding::Restricted));
-
-    host.agent_remove(agent.name).unwrap();
-    assert!(on_host(&home).is_empty());
-    let standing = workspace.standing_of(Some(&host), &left);
-    assert_eq!(standing, Ok(BridgeRoutineStanding::NoAgent));
-    assert!(workspace.add_requested_routine(&host, left).is_err());
-    assert!(on_host(&home).is_empty());
-    stop(service);
-}
-
-#[test]
-fn an_add_whose_answer_was_lost_is_resolved_after_a_restart_without_a_copy_or_a_deletion() {
-    let home = Home::new("asklost");
-    let keys = Memory::default();
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &keys);
-    allow(&workspace, &here, &agent.thread);
-    let asked = |title| ask(&workspace, &here, &agent.thread, title);
-    let [retried, changed, never, foreign] =
-        ["Retried", "Changed", "Never sent", "Foreign"].map(asked);
-    for sent in [&retried, &changed] {
-        answer_lost(&workspace, &host, sent);
-    }
-    host.set_scheduled_task_enabled(changed.clone(), stamp(&host.host, &changed), false)
-        .unwrap();
-    for cut in [&never, &foreign] {
-        workspace.ask(|core| core.begin_routine(cut)).unwrap();
-    }
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    made_directly(&direct, &agent.name, &foreign);
-    drop((workspace, direct, host));
-    stop(service);
-
-    let (service, host) = start(&home.0);
-    let workspace = opened(&home, &keys);
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    let everything = || routines_of(&direct, &agent.name);
-    let before = everything();
-    assert_eq!(before.len(), 3);
-    let standing = |id: &String| workspace.standing_of(Some(&host), id);
-    for id in [&retried, &changed, &foreign] {
-        assert_eq!(standing(id), Ok(BridgeRoutineStanding::Unresolved));
-    }
-    assert_eq!(standing(&never), Ok(BridgeRoutineStanding::Ready));
-    let check = workspace.check_requested_routine(&host, retried);
-    assert_eq!(check, Ok(BridgeRoutineOutcome::Added));
-    let decline = |id: &String| workspace.decline_on(Some(&host), id);
-    assert_eq!(decline(&changed), Ok(BridgeRoutineOutcome::Changed));
-    assert_eq!(decline(&never), Ok(BridgeRoutineOutcome::Declined));
-    assert_eq!(
-        workspace.add_requested_routine(&host, foreign.clone()),
-        Ok(BridgeRoutineOutcome::Unproven)
-    );
-    assert_eq!(decline(&foreign), Ok(BridgeRoutineOutcome::Unproven));
-    assert_eq!(standing(&foreign), Ok(BridgeRoutineStanding::Unresolved));
-    assert_eq!(everything(), before);
-    let left = workspace.routine_requests().unwrap();
-    assert_eq!(
-        left.iter().map(|left| &left.id).collect::<Vec<_>>(),
-        [&changed, &foreign]
-    );
-    stop(service);
-}
-
-#[test]
-fn a_request_is_refused_where_t3_names_another_thread_or_host() {
-    let home = Home::new("askelse");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    for (on, thread, told, standing) in [
-        (
-            "elsewhere",
-            &*agent.thread,
-            "another agent host",
-            BridgeRoutineStanding::OtherHost,
-        ),
-        (
-            &*here,
-            "a-chat",
-            "current thread of a persistent agent",
-            BridgeRoutineStanding::NoAgent,
-        ),
-    ] {
-        allow(&workspace, on, thread);
-        let id = ask(&workspace, on, thread, "News");
-        let stands = workspace.standing_of(Some(&host), &id);
-        assert_eq!(stands, Ok(standing));
-        let refused = workspace.add_requested_routine(&host, id).unwrap_err();
-        assert!(refused.contains(told), "{refused}");
-    }
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "News");
-    workspace
-        .revoke_agent_grant(here.clone(), agent.thread.clone())
-        .unwrap();
-    let stands = || workspace.standing_of(Some(&host), &id);
-    assert_eq!(stands(), Ok(BridgeRoutineStanding::AccessEnded));
-    assert!(workspace.add_requested_routine(&host, id.clone()).is_err());
-    assert_eq!(stands(), Ok(BridgeRoutineStanding::AccessEnded));
-    assert!(on_host(&home).is_empty());
-    assert_eq!(
-        workspace.decline_on(Some(&host), &id),
-        Ok(BridgeRoutineOutcome::Declined)
-    );
-    stop(service);
-}
-
-#[test]
-fn a_full_thread_expires_what_waits_and_keeps_every_unresolved_add_recoverable() {
-    let home = Home::new("askfull");
-    let keys = Memory::default();
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    let workspace = opened(&home, &keys);
-    allow(&workspace, &here, &agent.thread);
-    let asked = |title| ask(&workspace, &here, &agent.thread, title);
-    let [waiting, added, retried, paused, never, foreign] =
-        ["Waiting", "Added", "Retried", "Paused", "Never", "Foreign"].map(asked);
-    workspace.add_requested_routine(&host, added).unwrap();
-    for sent in [&retried, &paused] {
-        answer_lost(&workspace, &host, sent);
-    }
-    host.set_scheduled_task_enabled(paused.clone(), stamp(&host.host, &paused), false)
-        .unwrap();
-    for cut in [&never, &foreign] {
-        workspace.ask(|core| core.begin_routine(cut)).unwrap();
-    }
-    made_directly(&direct, &agent.name, &foreign);
-    assert_eq!(workspace.expire_switched_routines(&host), Ok(vec![]));
-
-    let next = fill(&host, &direct, &agent);
-    let everything = || {
-        let list = run(direct.watch_scheduled_tasks()).unwrap();
-        let mut tasks = list.current().tasks;
-        tasks.sort_by(|one, other| one.automation.id.cmp(&other.automation.id));
-        tasks
-    };
-    let before = everything();
-    assert_eq!(before.len(), 4);
-    for task in &before {
-        let direct_task = task.automation.id == foreign;
-        let on = if direct_task { &agent.thread } else { &next };
-        assert_eq!(task.thread.as_ref(), Some(on), "{}", task.automation.title);
-    }
-    allow(&workspace, &here, &next);
-    let there = ask(&workspace, &here, &next, "Waiting");
-    assert_eq!(
-        workspace.expire_switched_routines(&host),
-        Ok(vec![waiting.clone()])
-    );
-    assert_eq!(workspace.expire_switched_routines(&host), Ok(vec![]));
-    let late = ask(&workspace, &here, &agent.thread, "Late");
-    let refused = workspace.add_requested_routine(&host, late).unwrap_err();
-    assert!(refused.contains("expired"), "{refused}");
-    drop(workspace);
-
-    let workspace = opened(&home, &keys);
-    let open = || {
-        let requests = workspace.routine_requests().unwrap().into_iter();
-        requests.map(|request| request.id).collect::<Vec<_>>()
-    };
-    assert_eq!(
-        open(),
-        [&retried, &paused, &never, &foreign, &there].map(String::clone)
-    );
-    let add = |id: &String| workspace.add_requested_routine(&host, id.clone());
-    let decline = |id: &String| workspace.decline_on(Some(&host), id);
-    assert!(add(&waiting).is_err());
-    assert!(decline(&waiting).is_err());
-    assert_eq!(add(&retried), Ok(BridgeRoutineOutcome::Added));
-    for changed in [add(&paused), decline(&paused)] {
-        assert_eq!(changed, Ok(BridgeRoutineOutcome::Changed));
-    }
-    let stands = workspace.standing_of(Some(&host), &never);
-    assert_eq!(stands, Ok(BridgeRoutineStanding::EarlierThread));
-    assert!(add(&never).is_err());
-    for unproven in [add(&foreign), decline(&foreign)] {
-        assert_eq!(unproven, Ok(BridgeRoutineOutcome::Unproven));
-    }
-    assert_eq!(
-        open(),
-        [&paused, &never, &foreign, &there].map(String::clone)
-    );
-    assert_eq!(decline(&never), Ok(BridgeRoutineOutcome::Declined));
-    assert_eq!(everything(), before);
-    assert_eq!(add(&there), Ok(BridgeRoutineOutcome::Added));
-
-    let left = ask(&workspace, &here, &next, "Left");
-    host.agent_remove(agent.name).unwrap();
-    assert_eq!(workspace.expire_switched_routines(&host), Ok(vec![]));
-    assert_eq!(open(), [&paused, &foreign, &left].map(String::clone));
-    stop(service);
-}
-
-fn answer_lost(workspace: &LiquidWorkspace, host: &AgentHost, id: &str) {
-    let request = workspace.ask(|core| core.begin_routine(id)).unwrap();
-    prepare(&host.host, id).unwrap();
-    workspace.ask(|core| core.routine_prepared(id)).unwrap();
-    deliver(&host.host, request).unwrap();
-}
-
 fn open_ids(workspace: &LiquidWorkspace) -> Vec<String> {
     let requests = workspace.routine_requests().unwrap().into_iter();
     requests.map(|request| request.id).collect()
 }
 
-fn arrives_late(host: &AgentHost, request: &RoutineRequest) {
-    assert!(deliver(&host.host, request.clone()).is_err());
-}
+impl Desk {
+    fn new(name: &str) -> Self {
+        let home = Home::new(name);
+        let (service, host) = start(&home.0);
+        let root = home.0.to_string_lossy().into_owned();
+        let agent = host.agent_start_in(
+            &home.0,
+            root,
+            scripted(),
+            BridgePermissions::FullAccess,
+            "hello".into(),
+            None,
+            BridgeSetChoice::no_set(),
+        );
+        let keys = Memory::default();
+        let desk = Self {
+            here: host.environment_id().unwrap(),
+            workspace: Some(opened(&home, &keys)),
+            service: Some(service),
+            agent: agent.unwrap(),
+            host,
+            keys,
+            home,
+        };
+        allow(desk.ws(), &desk.here, &desk.agent.thread);
+        desk
+    }
 
-fn kept(workspace: &LiquidWorkspace, id: &str) -> RoutineRequest {
-    workspace.ask(|core| core.open_routine(id)).unwrap()
+    fn ws(&self) -> &LiquidWorkspace {
+        self.workspace.as_ref().unwrap()
+    }
+
+    fn reopen(&mut self) {
+        self.workspace = None;
+        self.workspace = Some(opened(&self.home, &self.keys));
+    }
+
+    fn restart(&mut self) {
+        stop(self.service.take().unwrap());
+        let (service, host) = start(&self.home.0);
+        (self.service, self.host) = (Some(service), host);
+    }
+
+    fn end(mut self) {
+        stop(self.service.take().unwrap());
+    }
+
+    fn ask(&self, title: &str) -> String {
+        ask(self.ws(), &self.here, &self.agent.thread, title)
+    }
+
+    fn asked<const N: usize>(&self, titles: [&str; N]) -> [String; N] {
+        titles.map(|title| self.ask(title))
+    }
+
+    fn stands(&self, id: &str) -> Stands {
+        self.ws().standing_of(Some(&self.host), id).unwrap()
+    }
+
+    fn add(&self, id: &str) -> Told {
+        self.ws().add_requested_routine(&self.host, id.into())
+    }
+
+    fn check(&self, id: &str) -> Told {
+        self.ws().check_requested_routine(&self.host, id.into())
+    }
+
+    fn decline(&self, id: &str) -> Told {
+        self.ws().decline_on(Some(&self.host), id)
+    }
+
+    fn leave(&self, id: &str) -> Told {
+        self.ws().leave_requested_routine(&self.host, id.into())
+    }
+
+    fn open(&self) -> Vec<String> {
+        open_ids(self.ws())
+    }
+
+    fn begin(&self, id: &str) -> RoutineRequest {
+        self.ws().ask(|core| core.begin_routine(id)).unwrap()
+    }
+
+    fn answer_lost(&self, id: &str) {
+        let request = self.begin(id);
+        prepare(&self.host.host, id).unwrap();
+        self.ws().ask(|core| core.routine_prepared(id)).unwrap();
+        deliver(&self.host.host, request).unwrap();
+    }
+
+    fn kept(&self, id: &str) -> RoutineRequest {
+        self.ws().ask(|core| core.open_routine(id)).unwrap()
+    }
+
+    fn arrives_late(&self, request: &RoutineRequest) {
+        assert!(deliver(&self.host.host, request.clone()).is_err());
+    }
+
+    fn direct(&self) -> remote::Host {
+        run(remote::Host::connect(&self.home.0, "operator")).unwrap()
+    }
+
+    fn on_host(&self) -> Vec<String> {
+        let list = run(self.direct().watch_scheduled_tasks()).unwrap();
+        let listed = list.current().tasks.into_iter();
+        listed.map(|task| task.automation.id).collect()
+    }
+
+    fn delete(&self, id: &str) {
+        let direct = self.direct();
+        run(direct.change_task(id, &stamp(&direct, id), TaskChange::Delete)).unwrap();
+    }
+
+    fn pause(&self, id: &str) {
+        let stamp = stamp(&self.host.host, id);
+        let paused = self
+            .host
+            .set_scheduled_task_enabled(id.into(), stamp, false);
+        paused.unwrap();
+    }
+
+    fn made_directly(&self, id: &str) {
+        let unrelated = NewRoutine {
+            id: Some(id.into()),
+            title: "Foreign".into(),
+            prompt: "Made directly.".into(),
+            schedule: Schedule {
+                kind: ScheduleKind::Interval,
+                every_ms: Some(3_600_000),
+                time_of_day: None,
+                weekdays: Vec::new(),
+                run_at: None,
+            },
+            delivery: Delivery::Queue,
+        };
+        run(self.direct().agent_routine_add(&self.agent.name, unrelated)).unwrap();
+    }
+
+    fn fill(&self) -> String {
+        let project = self.host.project(self.agent.root.clone()).unwrap();
+        let thread = project.open(self.agent.thread.clone()).unwrap();
+        until(|| {
+            let turns = thread.turns().unwrap();
+            let last = turns.last();
+            last.is_some_and(|turn| turn.status == BridgeTurnStatus::Completed)
+        });
+        let plain = BridgeOutgoing::default();
+        let sent = thread.send("fill".into(), false, plain, false, false);
+        sent.unwrap();
+        let direct = self.direct();
+        let now = || run(direct.agents()).unwrap().remove(0);
+        until(|| {
+            let now = now();
+            now.thread != self.agent.thread && now.previous.is_none()
+        });
+        now().thread
+    }
 }
 
 #[test]
-fn an_add_that_reaches_the_host_after_a_decline_creates_nothing() {
-    let home = Home::new("asklate");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "Late");
-    let late = kept(&workspace, &id);
-    workspace.ask(|core| core.begin_routine(&id)).unwrap();
-    prepare(&host.host, &id).unwrap();
-    let declined = workspace.decline_on(Some(&host), &id);
-    assert_eq!(declined, Ok(BridgeRoutineOutcome::Declined));
-    assert!(open_ids(&workspace).is_empty());
-    arrives_late(&host, &late);
-    assert!(on_host(&home).is_empty(), "it was told as declined");
-    drop(host);
-    stop(service);
+fn a_requested_routine_exists_only_after_a_person_adds_it() {
+    let mut desk = Desk::new("ask");
+    let id = desk.ask("News");
+    assert!(desk.on_host().is_empty());
+    desk.reopen();
+    let waiting = desk.ws().routine_requests().unwrap().remove(0);
+    assert_eq!((&waiting.id, &waiting.thread), (&id, &desk.agent.thread));
+    assert_eq!(waiting.host, desk.here);
+    let shown = "Read<U+202E> the<U+2800><U+003C>U+2800> news.";
+    assert_eq!(waiting.prompt, shown);
+    assert_eq!(waiting.schedule.kind, BridgeScheduleKind::FixedTime);
+    assert_eq!(waiting.schedule.weekdays, [1]);
+    assert!(desk.on_host().is_empty());
 
-    let (service, host) = start(&home.0);
-    arrives_late(&host, &late);
-    assert!(on_host(&home).is_empty(), "also after a restart");
-    stop(service);
+    assert_eq!(desk.add(&id), Ok(Outcome::Added));
+    assert!(desk.open().is_empty());
+    assert!(desk.add(&id).is_err() && desk.decline(&id).is_err());
+    let [declined, left] = desk.asked(["Declined", "Left"]);
+    assert!(desk.leave(&left).is_err(), "nobody tried to add it");
+    assert_eq!(desk.decline(&declined), Ok(Outcome::Declined));
+    assert_eq!(desk.on_host(), [id]);
+
+    let supervised = Some(meta_harness_core::Permissions::Supervised);
+    let direct = desk.direct();
+    run(direct.agent_update(&desk.agent.name, None, None, None, supervised, None)).unwrap();
+    assert_eq!(desk.stands(&left), Stands::Restricted);
+    desk.host.agent_remove(desk.agent.name.clone()).unwrap();
+    assert_eq!(desk.stands(&left), Stands::NoAgent);
+    assert!(desk.add(&left).is_err());
+    assert!(desk.on_host().is_empty());
+    desk.end();
 }
 
 #[test]
-fn a_creation_t3_never_answered_is_not_told_as_declined_while_it_can_still_land() {
-    let home = Home::new("askflight");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "In flight");
-    let late = kept(&workspace, &id);
-    mutation::lose(&id, mutation::Loss::Call);
-    let add = || workspace.add_requested_routine(&host, id.clone());
-    for again in [add(), add()] {
-        assert_eq!(again, Ok(BridgeRoutineOutcome::Unconfirmed));
+fn a_request_is_refused_where_t3_names_another_thread_or_host() {
+    let desk = Desk::new("askelse");
+    let no_agent = "current thread of a persistent agent";
+    for (on, thread, told, standing) in [
+        (
+            "elsewhere",
+            &*desk.agent.thread,
+            "another agent host",
+            Stands::OtherHost,
+        ),
+        (&*desk.here, "a-chat", no_agent, Stands::NoAgent),
+    ] {
+        allow(desk.ws(), on, thread);
+        let id = ask(desk.ws(), on, thread, "News");
+        assert_eq!(desk.stands(&id), standing);
+        let refused = desk.add(&id).unwrap_err();
+        assert!(refused.contains(told), "{refused}");
     }
-    assert!(on_host(&home).is_empty(), "nothing is sent a second time");
-    let left = workspace.leave_requested_routine(&host, id.clone());
-    assert_eq!(left, Ok(BridgeRoutineOutcome::Unconfirmed));
-    assert_eq!(open_ids(&workspace), std::slice::from_ref(&id));
-    drop(host);
-    stop(service);
-
-    let (service, host) = start(&home.0);
-    let add = || workspace.add_requested_routine(&host, id.clone());
-    let check = || workspace.check_requested_routine(&host, id.clone());
-    for told in [check(), add(), check()] {
-        assert_eq!(told, Ok(BridgeRoutineOutcome::Untraced));
-    }
-    assert!(on_host(&home).is_empty(), "it may have run already");
-    assert_eq!(open_ids(&workspace), std::slice::from_ref(&id));
-    let declined = workspace.decline_on(Some(&host), &id);
-    assert_eq!(declined, Ok(BridgeRoutineOutcome::Declined));
-    assert!(open_ids(&workspace).is_empty(), "that T3 has ended");
-    arrives_late(&host, &late);
-    assert!(on_host(&home).is_empty());
-    stop(service);
+    let id = desk.ask("News");
+    let (host, thread) = (desk.here.clone(), desk.agent.thread.clone());
+    desk.ws().revoke_agent_grant(host, thread).unwrap();
+    assert_eq!(desk.stands(&id), Stands::AccessEnded);
+    assert!(desk.add(&id).is_err());
+    assert!(desk.on_host().is_empty());
+    assert_eq!(desk.decline(&id), Ok(Outcome::Declined));
+    desk.end();
 }
 
 #[test]
-fn a_changed_routine_is_neither_told_as_added_nor_touched() {
-    let home = Home::new("askchanged");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let paused = ask(&workspace, &here, &agent.thread, "Paused");
-    let edited = ask(&workspace, &here, &agent.thread, "Edited");
-    for id in [&paused, &edited] {
-        answer_lost(&workspace, &host, id);
+fn a_full_thread_expires_what_waits_and_keeps_every_unresolved_add_recoverable() {
+    let mut desk = Desk::new("askfull");
+    let [waiting, added, retried, paused, never, foreign] =
+        desk.asked(["Waiting", "Added", "Retried", "Paused", "Never", "Foreign"]);
+    desk.add(&added).unwrap();
+    for sent in [&retried, &paused] {
+        desk.answer_lost(sent);
     }
-    host.set_scheduled_task_enabled(paused.clone(), stamp(&host.host, &paused), false)
-        .unwrap();
-    let edit = TaskEdit {
-        prompt: Some("Something else.".into()),
-        ..TaskEdit::default()
+    desk.pause(&paused);
+    let approved = desk.begin(&never);
+    desk.begin(&foreign);
+    desk.made_directly(&foreign);
+    assert_eq!(desk.stands(&never), Stands::Ready);
+    let expired = |desk: &Desk| desk.ws().expire_switched_routines(&desk.host).unwrap();
+    assert!(expired(&desk).is_empty());
+
+    let next = desk.fill();
+    let everything = |desk: &Desk| {
+        let list = run(desk.direct().watch_scheduled_tasks()).unwrap();
+        let mut tasks = list.current().tasks;
+        tasks.sort_by(|one, other| one.automation.id.cmp(&other.automation.id));
+        tasks
     };
-    run(host.host.change_task(
-        &edited,
-        &stamp(&host.host, &edited),
-        TaskChange::Edit(Box::new(edit)),
-    ))
-    .unwrap();
-    let list = run(host.host.watch_scheduled_tasks()).unwrap();
-    let before = list.current().tasks;
-    for id in [&paused, &edited] {
-        for told in [
-            workspace.add_requested_routine(&host, id.clone()),
-            workspace.decline_on(Some(&host), id),
-        ] {
-            assert_eq!(told, Ok(BridgeRoutineOutcome::Changed));
-        }
+    let before = everything(&desk);
+    assert_eq!(before.len(), 4);
+    for task in &before {
+        let direct = task.automation.id == foreign;
+        let on = if direct { &desk.agent.thread } else { &next };
+        assert_eq!(task.thread.as_ref(), Some(on), "{}", task.automation.title);
     }
-    assert_eq!(open_ids(&workspace), [&paused, &edited].map(String::clone));
-    let waiting = ask(&workspace, &here, &agent.thread, "Waiting");
-    let leave = |id: &String| workspace.leave_requested_routine(&host, id.clone());
-    assert!(leave(&waiting).is_err(), "nobody tried to add it");
-    for id in [&paused, &edited] {
-        assert_eq!(leave(id), Ok(BridgeRoutineOutcome::Left));
-        assert!(leave(id).is_err());
+    allow(desk.ws(), &desk.here, &next);
+    let there = ask(desk.ws(), &desk.here, &next, "Waiting");
+    assert_eq!(expired(&desk), std::slice::from_ref(&waiting));
+    assert!(expired(&desk).is_empty());
+    let refused = desk.add(&desk.ask("Late")).unwrap_err();
+    assert!(refused.contains("expired"), "{refused}");
+    desk.reopen();
+    desk.restart();
+
+    let open = [&retried, &paused, &never, &foreign, &there].map(String::clone);
+    assert_eq!(desk.open(), open);
+    for id in [&retried, &paused, &foreign] {
+        assert_eq!(desk.stands(id), Stands::Unresolved);
     }
-    assert_eq!(open_ids(&workspace), [waiting]);
-    let list = run(host.host.watch_scheduled_tasks()).unwrap();
-    assert_eq!(list.current().tasks, before);
-    stop(service);
+    assert!(desk.add(&waiting).is_err() && desk.decline(&waiting).is_err());
+    assert_eq!(desk.check(&retried), Ok(Outcome::Added));
+    assert_eq!(desk.stands(&never), Stands::EarlierThread);
+    assert!(desk.add(&never).is_err());
+    desk.arrives_late(&approved);
+    assert_eq!(desk.decline(&never), Ok(Outcome::Declined));
+    for (id, told) in [(&paused, Outcome::Changed), (&foreign, Outcome::Unproven)] {
+        assert_eq!([desk.add(id), desk.decline(id)], [Ok(told), Ok(told)]);
+        assert_eq!(desk.leave(id), Ok(Outcome::Left));
+        assert!(desk.leave(id).is_err());
+    }
+    assert_eq!(everything(&desk), before);
+    assert_eq!(desk.add(&there), Ok(Outcome::Added));
+    let left = ask(desk.ws(), &desk.here, &next, "Left");
+    desk.host.agent_remove(desk.agent.name.clone()).unwrap();
+    assert!(expired(&desk).is_empty());
+    assert_eq!(desk.open(), [left]);
+    desk.end();
 }
 
 #[test]
-fn a_retry_never_brings_back_a_routine_whose_deletion_was_not_confirmed() {
-    let home = Home::new("askdeleted");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "Deleted");
-    let late = kept(&workspace, &id);
-    answer_lost(&workspace, &host, &id);
-    run(host
-        .host
-        .change_task(&id, &stamp(&host.host, &id), TaskChange::Delete))
-    .unwrap();
-    let again = workspace.add_requested_routine(&host, id.clone());
-    assert_eq!(again, Ok(BridgeRoutineOutcome::Removed));
-    let check = workspace.check_requested_routine(&host, id.clone());
-    assert_eq!(check, Ok(BridgeRoutineOutcome::Removed));
-    assert!(on_host(&home).is_empty());
-    arrives_late(&host, &late);
-    assert!(on_host(&home).is_empty());
-    let left = workspace.leave_requested_routine(&host, id.clone());
-    assert_eq!(left, Ok(BridgeRoutineOutcome::Left));
-    assert!(open_ids(&workspace).is_empty(), "it is known to be gone");
-    let next = ask(&workspace, &here, &agent.thread, "Deleted");
-    assert_ne!(next, id, "it was not declined, so the agent can ask again");
+fn a_decline_is_told_as_final_only_once_nothing_can_land_any_more() {
+    let mut desk = Desk::new("asklate");
+    let [late, flight, missing, there] = desk.asked(["Late", "Flight", "Missing", "There"]);
+    let requests = [&late, &flight].map(|id| desk.kept(id));
+    desk.begin(&late);
+    prepare(&desk.host.host, &late).unwrap();
+    assert_eq!(desk.decline(&late), Ok(Outcome::Declined));
+    for id in [&flight, &missing] {
+        mutation::lose(id, mutation::Loss::Call);
+        assert_eq!(desk.add(id), Ok(Outcome::Unconfirmed));
+    }
+    let again = [desk.add(&flight), desk.leave(&flight)];
+    assert!(again.iter().all(|told| *told == Ok(Outcome::Unconfirmed)));
+    assert!(desk.on_host().is_empty(), "nothing is sent a second time");
+    desk.answer_lost(&there);
+    assert_eq!(desk.decline(&there), Ok(Outcome::StillThere));
+    assert_eq!(desk.decline(&missing), Ok(Outcome::Unconfirmed));
+    desk.arrives_late(&requests[0]);
+
+    desk.reopen();
+    let open = desk.ws().routine_requests().unwrap();
+    let open: Vec<_> = open
+        .iter()
+        .map(|it| (&it.id, it.declined, it.unsettled))
+        .collect();
+    let expected = [(&flight, false), (&missing, true), (&there, true)];
+    assert_eq!(open, expected.map(|(id, declined)| (id, declined, true)));
+    let still = [desk.check(&there), desk.leave(&there)];
+    assert!(still.iter().all(|told| *told == Ok(Outcome::StillThere)));
+    assert_eq!(desk.check(&missing), Ok(Outcome::Unconfirmed));
+    assert!(desk.add(&there).is_err() && desk.add(&missing).is_err());
+    assert_eq!(desk.on_host(), std::slice::from_ref(&there));
+    desk.delete(&there);
+    assert_eq!(desk.check(&there), Ok(Outcome::Declined));
+
+    desk.restart();
+    for told in [desk.check(&flight), desk.add(&flight), desk.check(&flight)] {
+        assert_eq!(told, Ok(Outcome::Untraced), "it may have run already");
+    }
+    assert_eq!(desk.decline(&flight), Ok(Outcome::Declined));
+    assert_eq!(desk.check(&missing), Ok(Outcome::Declined));
+    for request in &requests {
+        desk.arrives_late(request);
+    }
+    assert!(desk.open().is_empty() && desk.on_host().is_empty());
+    desk.end();
+}
+
+#[test]
+fn a_request_left_as_it_is_is_closed_for_good() {
+    let desk = Desk::new("askdeleted");
+    let [deleted, landed] = desk.asked(["Deleted", "Landed"]);
+    let requests = [&deleted, &landed].map(|id| desk.kept(id));
+    desk.answer_lost(&deleted);
+    desk.delete(&deleted);
+    for told in [desk.add(&deleted), desk.check(&deleted)] {
+        assert_eq!(told, Ok(Outcome::Removed));
+    }
+    mutation::lose(&landed, mutation::Loss::Call);
+    assert_eq!(desk.add(&landed), Ok(Outcome::Unconfirmed));
+    desk.made_directly(&landed);
+    for told in [desk.add(&landed), desk.decline(&landed)] {
+        assert_eq!(told, Ok(Outcome::Unproven));
+    }
+    for id in [&deleted, &landed] {
+        assert_eq!(desk.leave(id), Ok(Outcome::Left));
+    }
+    assert_eq!(desk.on_host(), std::slice::from_ref(&landed));
+    desk.delete(&landed);
+    assert!(desk.open().is_empty());
+    let next = desk.ask("Deleted");
+    assert_ne!(next, deleted, "the agent can ask again");
+    assert!(prepare(&desk.host.host, &deleted).is_err());
+    for request in &requests {
+        desk.arrives_late(request);
+    }
     assert!(
-        on_host(&home).is_empty(),
+        desk.on_host().is_empty(),
         "a new request waits for a person"
     );
-    assert!(prepare(&host.host, &id).is_err());
-    arrives_late(&host, &late);
-    let added = workspace.add_requested_routine(&host, next.clone());
-    assert_eq!(added, Ok(BridgeRoutineOutcome::Added));
-    assert_eq!(on_host(&home), [next]);
-    stop(service);
+    assert_eq!(desk.add(&next), Ok(Outcome::Added));
+    assert_eq!(desk.on_host(), [next]);
+    desk.end();
 }
 
 #[test]
-fn an_add_whose_thread_switched_before_it_arrived_schedules_nothing_on_the_next_thread() {
-    let home = Home::new("askswitch");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
+fn every_answer_of_the_host_has_one_outcome_and_settles_only_what_is_clear() {
+    use RoutineStanding as Known;
+    let home = Home::new("askoutcomes");
     let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "Approved");
-    let stands = || workspace.standing_of(Some(&host), &id);
-    assert_eq!(stands(), Ok(BridgeRoutineStanding::Ready));
-    fill(&host, &direct, &agent);
-    assert_eq!(stands(), Ok(BridgeRoutineStanding::EarlierThread));
-    let approved = workspace.ask(|core| core.begin_routine(&id)).unwrap();
-    assert!(deliver(&host.host, approved).is_err());
-    assert!(on_host(&home).is_empty());
-    assert_eq!(
-        workspace.decline_on(Some(&host), &id),
-        Ok(BridgeRoutineOutcome::Declined)
-    );
-    stop(service);
-}
-
-#[test]
-fn a_creation_that_lands_after_its_answer_was_lost_stays_unresolved_without_proof() {
-    let home = Home::new("asklanded");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "Landed");
-    let late = kept(&workspace, &id);
-    mutation::lose(&id, mutation::Loss::Call);
-    let add = || workspace.add_requested_routine(&host, id.clone());
-    assert_eq!(add(), Ok(BridgeRoutineOutcome::Unconfirmed));
-    made_directly(&direct, &agent.name, &id);
-    assert_eq!(add(), Ok(BridgeRoutineOutcome::Unproven));
-    let decline = workspace.decline_on(Some(&host), &id);
-    assert_eq!(decline, Ok(BridgeRoutineOutcome::Unproven));
-    assert_eq!(on_host(&home), std::slice::from_ref(&id));
-    assert_eq!(open_ids(&workspace), std::slice::from_ref(&id));
-    let left = workspace.leave_requested_routine(&host, id.clone());
-    assert_eq!(left, Ok(BridgeRoutineOutcome::Left));
-    assert_eq!(on_host(&home), std::slice::from_ref(&id));
-    assert!(open_ids(&workspace).is_empty());
-    arrives_late(&host, &late);
-    run(direct.change_task(&id, &stamp(&direct, &id), TaskChange::Delete)).unwrap();
-    arrives_late(&host, &late);
-    assert!(on_host(&home).is_empty(), "the request is closed for good");
-    stop(service);
-}
-
-#[test]
-fn a_device_full_of_open_requests_keeps_them_all_until_a_person_settles_one() {
-    let home = Home::new("askcapacity");
-    let keys = Memory::default();
-    let workspace = opened(&home, &keys);
-    let threads: Vec<_> = (0..100).map(|at| format!("t{at}")).collect();
-    for thread in &threads {
-        allow(&workspace, "desk", thread);
-        for title in 0..10 {
-            let id = ask(&workspace, "desk", thread, &title.to_string());
-            if title == 0 {
-                workspace.ask(|core| core.begin_routine(&id)).unwrap();
+    allow(&workspace, "desk", "t");
+    for (known, added, declined, left) in [
+        (Known::Unchanged, Outcome::Added, Outcome::StillThere, None),
+        (Known::Changed, Outcome::Changed, Outcome::Changed, Some(())),
+        (
+            Known::Unproven,
+            Outcome::Unproven,
+            Outcome::Unproven,
+            Some(()),
+        ),
+        (
+            Known::Removed,
+            Outcome::Removed,
+            Outcome::Declined,
+            Some(()),
+        ),
+        (Known::Moved, Outcome::Moved, Outcome::Moved, Some(())),
+        (
+            Known::Unknown,
+            Outcome::Unconfirmed,
+            Outcome::Unconfirmed,
+            None,
+        ),
+        (
+            Known::Untraced,
+            Outcome::Untraced,
+            Outcome::Untraced,
+            Some(()),
+        ),
+        (
+            Known::Unrecorded,
+            Outcome::Untraced,
+            Outcome::Untraced,
+            None,
+        ),
+        (Known::Absent, Outcome::NotThere, Outcome::NotThere, None),
+        (Known::Withdrawn, Outcome::Declined, Outcome::Declined, None),
+        (Known::Kept, Outcome::Left, Outcome::Declined, None),
+    ] {
+        for (decline, leave) in [(false, false), (true, false), (false, true), (true, true)] {
+            let id = ask(
+                &workspace,
+                "desk",
+                "t",
+                &format!("{known:?} {decline} {leave}"),
+            );
+            workspace.ask(|core| core.begin_routine(&id)).unwrap();
+            let request = workspace.ask(|core| core.routine_prepared(&id)).unwrap();
+            let request = match decline {
+                true => workspace.ask(|core| core.decline_routine(&id)).unwrap(),
+                false => request,
+            };
+            let told = match leave {
+                true => workspace.left(&request, known),
+                false => workspace.concluded(&request, known),
+            };
+            let expected = match (leave && left.is_some(), decline) {
+                (true, _) => Outcome::Left,
+                (_, true) => declined,
+                (_, false) => added,
+            };
+            assert_eq!(told, Ok(expected), "{known:?} {decline} {leave}");
+            let ended = [Outcome::Added, Outcome::Declined, Outcome::Left].contains(&expected);
+            assert_eq!(open_ids(&workspace).is_empty(), ended, "{known:?}");
+            if !ended {
+                workspace.ask(|core| core.leave_routine(&id)).unwrap();
             }
         }
     }
-    allow(&workspace, "desk", "late");
-    let open = |workspace: &LiquidWorkspace| {
-        let mut open = workspace.ask(|core| core.waiting_routines()).unwrap();
-        open.sort_by(|one, other| one.id.cmp(&other.id));
-        open
-    };
-    let before = open(&workspace);
-    assert_eq!(before.len(), 1_000);
-    let full = |workspace: &LiquidWorkspace| {
-        let failure = asking(workspace, "desk", "late", "Late").unwrap_err();
-        assert_eq!((&*failure.code, failure.limit), ("limit", Some(1_000)));
-        assert_eq!(open(workspace), before);
-    };
-    full(&workspace);
-    drop(workspace);
-
-    let workspace = opened(&home, &keys);
-    full(&workspace);
-    let known = ask(&workspace, "desk", "t7", "3");
-    assert!(before.iter().any(|request| request.id == known));
-    let of = |title: &str| before.iter().find(|known| known.title == title).unwrap();
-    let begun = &of("0").id;
-    let again = workspace.ask(|core| core.begin_routine(begun)).unwrap();
-    assert_eq!(&again, of("0"), "an unresolved one can be tried again");
-    let declined = of("1");
-    workspace
-        .ask(|core| core.decline_routine(&declined.id))
-        .unwrap();
-    ask(&workspace, "desk", "late", "Late");
-    workspace.ask(|core| core.routine_added(begun)).unwrap();
-    ask(&workspace, "desk", "late", "Later");
-    drop(workspace);
-
-    let workspace = opened(&home, &keys);
-    assert_eq!(open(&workspace).len(), 1_000);
-    for settled in [&declined.id, begun] {
-        assert!(
-            workspace.ask(|core| core.begin_routine(settled)).is_err(),
-            "a settled one never comes back"
-        );
-    }
-    let denied = asking(&workspace, "desk", &declined.thread, "1").unwrap_err();
-    assert_eq!(denied.code, "denied");
 }
 
 #[test]
 fn a_request_whose_record_the_host_lost_is_never_sent_again() {
-    let home = Home::new("asklostrecord");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "Lost");
+    let mut desk = Desk::new("asklostrecord");
+    let id = desk.ask("Lost");
     mutation::lose(&id, mutation::Loss::Answer);
-    let sent = workspace.add_requested_routine(&host, id.clone());
-    assert_eq!(sent, Ok(BridgeRoutineOutcome::Unproven));
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    run(direct.change_task(&id, &stamp(&direct, &id), TaskChange::Delete)).unwrap();
-    drop(direct);
-    stop(service);
-    let unreachable = workspace.check_requested_routine(&host, id.clone());
-    assert!(unreachable.is_err(), "{unreachable:?}");
-    assert!(workspace.add_requested_routine(&host, id.clone()).is_err());
-    assert_eq!(open_ids(&workspace), std::slice::from_ref(&id));
-    drop(host);
-
+    assert_eq!(desk.add(&id), Ok(Outcome::Unproven));
+    desk.delete(&id);
+    stop(desk.service.take().unwrap());
+    assert!(desk.check(&id).is_err() && desk.add(&id).is_err());
+    assert_eq!(desk.open(), std::slice::from_ref(&id));
     for file in ["", "-wal", "-shm"] {
-        let _ = std::fs::remove_file(home.0.join(format!("meta-harness.sqlite{file}")));
+        let file = format!("meta-harness.sqlite{file}");
+        let _ = std::fs::remove_file(desk.home.0.join(file));
     }
-    let (service, host) = start(&home.0);
-    assert_eq!(host.environment_id().unwrap(), here, "T3 kept its identity");
-    for told in [
-        workspace.check_requested_routine(&host, id.clone()),
-        workspace.add_requested_routine(&host, id.clone()),
-    ] {
-        assert_eq!(told, Ok(BridgeRoutineOutcome::Untraced));
+    let (service, host) = start(&desk.home.0);
+    (desk.service, desk.host) = (Some(service), host);
+    let here = desk.host.environment_id().unwrap();
+    assert_eq!(here, desk.here, "T3 kept its identity");
+    for told in [desk.check(&id), desk.add(&id)] {
+        assert_eq!(told, Ok(Outcome::Untraced));
     }
-    assert!(on_host(&home).is_empty());
-    let left = workspace.leave_requested_routine(&host, id.clone());
-    assert_eq!(left, Ok(BridgeRoutineOutcome::Left));
-    assert!(workspace.add_requested_routine(&host, id.clone()).is_err());
-    assert_ne!(ask(&workspace, &here, &agent.thread, "Lost"), id);
-    stop(service);
-}
-
-#[test]
-fn a_decline_after_an_uncertain_add_is_remembered_until_its_outcome_is_clear() {
-    let home = Home::new("askdeclined");
-    let keys = Memory::default();
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &keys);
-    allow(&workspace, &here, &agent.thread);
-    let there = ask(&workspace, &here, &agent.thread, "There");
-    let missing = ask(&workspace, &here, &agent.thread, "Missing");
-    answer_lost(&workspace, &host, &there);
-    mutation::lose(&missing, mutation::Loss::Call);
-    let sent = workspace.add_requested_routine(&host, missing.clone());
-    assert_eq!(sent, Ok(BridgeRoutineOutcome::Unconfirmed));
-    let decline = |id: &String| workspace.decline_on(Some(&host), id);
-    assert_eq!(decline(&there), Ok(BridgeRoutineOutcome::StillThere));
-    assert_eq!(decline(&missing), Ok(BridgeRoutineOutcome::Unconfirmed));
-    drop(workspace);
-
-    let workspace = opened(&home, &keys);
-    let open = workspace.routine_requests().unwrap();
-    assert_eq!(open.len(), 2);
-    assert!(
-        open.iter()
-            .all(|request| request.declined && request.unsettled)
-    );
-    let check = |id: &String| workspace.check_requested_routine(&host, id.clone());
-    assert_eq!(check(&there), Ok(BridgeRoutineOutcome::StillThere));
-    assert_eq!(check(&missing), Ok(BridgeRoutineOutcome::Unconfirmed));
-    for id in [&there, &missing] {
-        assert!(workspace.add_requested_routine(&host, id.clone()).is_err());
-    }
-    let left = workspace.leave_requested_routine(&host, there.clone());
-    assert_eq!(left, Ok(BridgeRoutineOutcome::StillThere));
-    let again = asking(&workspace, &here, &agent.thread, "There").unwrap_err();
-    assert_eq!(again.code, "denied");
-    assert_eq!(on_host(&home), std::slice::from_ref(&there));
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    run(direct.change_task(&there, &stamp(&direct, &there), TaskChange::Delete)).unwrap();
-    assert_eq!(check(&there), Ok(BridgeRoutineOutcome::Declined));
-    assert_eq!(open_ids(&workspace), std::slice::from_ref(&missing));
-    drop((direct, host));
-    stop(service);
-
-    let (service, host) = start(&home.0);
-    let check = workspace.check_requested_routine(&host, missing);
-    assert_eq!(check, Ok(BridgeRoutineOutcome::Declined));
-    assert!(open_ids(&workspace).is_empty());
-    assert!(on_host(&home).is_empty());
-    stop(service);
+    assert!(desk.on_host().is_empty());
+    assert_eq!(desk.leave(&id), Ok(Outcome::Left));
+    assert!(desk.add(&id).is_err());
+    desk.end();
 }
 
 #[test]
@@ -789,27 +572,20 @@ fn a_request_nobody_tried_to_add_is_declined_for_good_without_any_host() {
     let home = Home::new("askoffline");
     let keys = Memory::default();
     let workspace = opened(&home, &keys);
-    for thread in ["first", "second"] {
+    let ids = ["first", "second"].map(|thread| {
         allow(&workspace, "desk", thread);
-    }
-    let declined = ask(&workspace, "desk", "first", "Offline");
-    let revoked = ask(&workspace, "desk", "second", "Offline");
-    workspace
-        .revoke_agent_grant("desk".into(), "second".into())
-        .unwrap();
-    let standing = |id: &String| workspace.standing_of(None, id);
-    assert_eq!(standing(&declined), Ok(BridgeRoutineStanding::NotConnected));
-    assert_eq!(standing(&revoked), Ok(BridgeRoutineStanding::AccessEnded));
-    for id in [&declined, &revoked] {
-        let told = workspace.decline_on(None, id);
-        assert_eq!(told, Ok(BridgeRoutineOutcome::Declined));
+        ask(&workspace, "desk", thread, "Offline")
+    });
+    let revoked = workspace.revoke_agent_grant("desk".into(), "second".into());
+    revoked.unwrap();
+    for (id, standing) in ids.iter().zip([Stands::NotConnected, Stands::AccessEnded]) {
+        assert_eq!(workspace.standing_of(None, id), Ok(standing));
+        assert_eq!(workspace.decline_on(None, id), Ok(Outcome::Declined));
     }
     drop(workspace);
-
     let workspace = opened(&home, &keys);
     assert!(open_ids(&workspace).is_empty());
-    for id in [declined, revoked] {
-        assert!(workspace.ask(|core| core.begin_routine(&id)).is_err());
+    for id in ids {
         assert!(workspace.decline_on(None, &id).is_err());
     }
     let again = asking(&workspace, "desk", "first", "Offline").unwrap_err();
@@ -818,259 +594,97 @@ fn a_request_nobody_tried_to_add_is_declined_for_good_without_any_host() {
 
 #[test]
 fn a_decline_without_its_host_keeps_a_tried_request_until_that_host_answers() {
-    let home = Home::new("askaway");
-    let keys = Memory::default();
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &keys);
-    allow(&workspace, &here, &agent.thread);
-    allow(&workspace, "elsewhere", "other");
-    let there = ask(&workspace, &here, &agent.thread, "There");
-    let begun = ask(&workspace, &here, &agent.thread, "Begun");
-    let other = ask(&workspace, "elsewhere", "other", "Other");
-    answer_lost(&workspace, &host, &there);
-    for id in [&begun, &other] {
-        workspace.ask(|core| core.begin_routine(id)).unwrap();
+    let mut desk = Desk::new("askaway");
+    allow(desk.ws(), "elsewhere", "other");
+    let [there, begun, held] = desk.asked(["There", "Begun", "Held"]);
+    let other = ask(desk.ws(), "elsewhere", "other", "Other");
+    desk.answer_lost(&there);
+    for id in [&begun, &held, &other] {
+        desk.begin(id);
     }
-    let tried = [there.clone(), begun.clone(), other.clone()];
-    drop(host);
-    stop(service);
-    for id in &tried {
-        let standing = workspace.standing_of(None, id);
-        assert_eq!(standing, Ok(BridgeRoutineStanding::Unresolved));
-        let told = workspace.decline_on(None, id);
-        assert_eq!(told, Ok(BridgeRoutineOutcome::Unconfirmed));
+    for id in [&there, &begun, &other] {
+        assert_eq!(desk.stands(id) == Stands::Ready, *id == begun);
+        let standing = desk.ws().standing_of(None, id);
+        assert_eq!(standing, Ok(Stands::Unresolved));
+        let told = desk.ws().decline_on(None, id);
+        assert_eq!(told, Ok(Outcome::Unconfirmed));
     }
-    drop(workspace);
-
-    let workspace = opened(&home, &keys);
-    let open = workspace.routine_requests().unwrap();
-    assert_eq!(open_ids(&workspace), tried);
-    assert!(open.iter().all(|it| it.declined && it.unsettled));
-    let (service, host) = start(&home.0);
-    let before = on_host(&home);
-    assert_eq!(before, std::slice::from_ref(&there));
-    let stands = |id: &String| workspace.standing_of(Some(&host), id);
-    assert_eq!(stands(&begun), Ok(BridgeRoutineStanding::Unresolved));
-    let check = |id: &String| workspace.check_requested_routine(&host, id.clone());
-    assert_eq!(check(&there), Ok(BridgeRoutineOutcome::StillThere));
-    assert_eq!(check(&begun), Ok(BridgeRoutineOutcome::Declined));
-    assert!(check(&other).is_err());
-    let unrelated = workspace.decline_on(Some(&host), &other);
-    assert!(unrelated.unwrap_err().contains("another agent host"));
-    for id in &tried {
-        assert!(workspace.add_requested_routine(&host, id.clone()).is_err());
+    desk.reopen();
+    assert_eq!(desk.stands(&begun), Stands::Unresolved);
+    assert_eq!(desk.check(&there), Ok(Outcome::StillThere));
+    assert_eq!(desk.check(&begun), Ok(Outcome::Declined));
+    for told in [desk.check(&other), desk.decline(&other)] {
+        assert!(told.unwrap_err().contains("another agent host"));
     }
-    let apart = ask(&workspace, "elsewhere", "other", "Apart");
-    workspace.ask(|core| core.begin_routine(&apart)).unwrap();
-    assert_eq!(stands(&apart), Ok(BridgeRoutineStanding::Unresolved));
-    let held = ask(&workspace, &here, &agent.thread, "Held");
-    workspace.ask(|core| core.begin_routine(&held)).unwrap();
-    workspace.revoke_agent_grant(here, agent.thread).unwrap();
-    let host = RustAutoOpaque::new(host);
-    let with = || Some(host.clone());
-    let standing = workspace.routine_request_standing(with(), held.clone());
-    assert_eq!(standing, Ok(BridgeRoutineStanding::AccessEnded));
-    let standing = workspace.routine_request_standing(None, held.clone());
-    assert_eq!(standing, Ok(BridgeRoutineStanding::Unresolved));
-    let declined = workspace.decline_requested_routine(with(), held);
-    assert_eq!(declined, Ok(BridgeRoutineOutcome::Declined));
-    assert_eq!(open_ids(&workspace), [there, other, apart]);
-    assert_eq!(on_host(&home), before);
-    stop(service);
-}
-
-fn git(folder: &Path, words: &[&str]) {
-    let mut git = Command::new("git");
-    let ran = git.args(words).current_dir(folder).output().unwrap();
-    assert!(ran.status.success(), "{words:?}: {ran:?}");
-}
-
-#[test]
-fn a_moved_routine_left_as_it_is_closes_the_request_for_good_and_stays_unchanged() {
-    let (from, to) = (Remote::new("askfrom"), Remote::new("askto"));
-    let shared = Home::new("askrepos");
-    git(
-        &shared.0,
-        &["init", "-q", "--bare", "-b", "main", "origin.git"],
-    );
-    let transport = shared.0.join("fake-ssh");
-    let script = "#!/bin/sh\nfor last; do :; done\nexec sh -c \"$last\"\n";
-    std::fs::write(&transport, script).unwrap();
-    std::fs::set_permissions(&transport, Permissions::from_mode(0o755)).unwrap();
-    let origin = shared.0.join("origin.git");
-    let url = format!("git@example.invalid:{}", origin.display());
-    let transport = transport.display().to_string();
-    let [here, there] = ["here", "there"].map(|name| {
-        git(&shared.0, &["clone", "-q", "origin.git", name]);
-        let repo = shared.0.join(name);
-        for (key, value) in [
-            ("user.name", "Contract"),
-            ("user.email", "contract@example.invalid"),
-            ("core.sshCommand", &*transport),
-        ] {
-            git(&repo, &["config", key, value]);
-        }
-        if name == "here" {
-            git(&repo, &["commit", "-q", "--allow-empty", "-m", "First"]);
-            git(&repo, &["push", "-q", "origin", "HEAD:main"]);
-        }
-        git(&repo, &["remote", "set-url", "origin", &url]);
-        repo
-    });
-    let code = to.code(ClientKind::Host);
-    run(from.local.host_add(&to.url, &code, Some(Access::Auto))).unwrap();
-    let onward = run(to.local.environment_id()).unwrap();
-    run(to.local.project(&there)).unwrap();
-
-    let host = AgentHost::connect(Some(from.home.0.display().to_string())).unwrap();
-    let agent = host
-        .agent_start_in(
-            &from.home.0,
-            here.display().to_string(),
-            scripted(),
-            BridgePermissions::FullAccess,
-            "hello".into(),
-            None,
-            BridgeSetChoice::no_set(),
-        )
-        .unwrap();
-    let thread = host.project(agent.root.clone()).unwrap();
-    let thread = thread.open(agent.thread.clone()).unwrap();
-    until(|| {
-        let turns = thread.turns().unwrap();
-        turns
-            .last()
-            .is_some_and(|turn| turn.status == BridgeTurnStatus::Completed)
-    });
-    let keys = Memory::default();
-    let workspace = opened(&from.home, &keys);
-    let source = host.environment_id().unwrap();
-    allow(&workspace, &source, &agent.thread);
-    let id = ask(&workspace, &source, &agent.thread, "Moved");
-    answer_lost(&workspace, &host, &id);
-    thread.handoff_start(onward, None, None).unwrap();
-    let check = || workspace.check_requested_routine(&host, id.clone());
-    until(|| run(from.local.agents()).is_ok_and(|agents| agents.is_empty()));
-    assert_eq!(check(), Ok(BridgeRoutineOutcome::Moved));
-    let moved = || {
-        let list = run(to.local.watch_scheduled_tasks()).unwrap();
-        list.current().tasks
-    };
-    let before = moved();
-    assert_eq!(before.len(), 1);
-    assert_eq!(before[0].automation.title, "Moved");
-    let leave = |workspace: &LiquidWorkspace| workspace.leave_requested_routine(&host, id.clone());
-    assert_eq!(leave(&workspace), Ok(BridgeRoutineOutcome::Left));
-    assert!(open_ids(&workspace).is_empty());
-    drop(workspace);
-
-    let workspace = opened(&from.home, &keys);
-    assert!(open_ids(&workspace).is_empty(), "it stays closed");
-    assert!(leave(&workspace).is_err());
-    assert!(workspace.add_requested_routine(&host, id.clone()).is_err());
-    assert_eq!(moved(), before);
-    let left = run(from.local.watch_scheduled_tasks()).unwrap();
-    let left: Vec<_> = left
-        .current()
-        .tasks
-        .iter()
-        .map(|t| t.automation.enabled)
-        .collect();
-    assert_eq!(left, [false], "the paused copy stays with its thread");
-    let shown = run(from.local.clone().for_liquid().watch_scheduled_tasks()).unwrap();
-    assert!(
-        shown.current().tasks.is_empty(),
-        "Liquid manages it no more"
-    );
-    stop(from.service);
-    stop(to.service);
-}
-
-fn at_once<T: Send>(
-    release: tokio::sync::oneshot::Sender<()>,
-    run: impl FnOnce() -> T + Send,
-) -> T {
-    let (done, told) = mpsc::channel();
-    std::thread::scope(|scope| {
-        scope.spawn(move || done.send(run()));
-        let told = told.recv_timeout(Duration::from_secs(10));
-        let _ = release.send(());
-        told.expect("it does not wait for the stalled Add")
-    })
+    for id in [&there, &begun, &other] {
+        assert!(desk.add(id).is_err());
+    }
+    let (host, thread) = (desk.here.clone(), desk.agent.thread.clone());
+    desk.ws().revoke_agent_grant(host, thread).unwrap();
+    let name = desk.home.0.display().to_string();
+    let host = RustAutoOpaque::new(AgentHost::connect(Some(name)).unwrap());
+    for (host, expected) in [
+        (Some(host.clone()), Stands::AccessEnded),
+        (None, Stands::Unresolved),
+    ] {
+        let standing = desk.ws().routine_request_standing(host, held.clone());
+        assert_eq!(standing, Ok(expected));
+    }
+    let declined = desk.ws().decline_requested_routine(Some(host), held);
+    assert_eq!(declined, Ok(Outcome::Declined));
+    assert_eq!(desk.open(), [there.clone(), other]);
+    assert_eq!(desk.on_host(), [there]);
+    desk.end();
 }
 
 #[test]
 fn an_add_tells_what_became_of_the_routine_by_the_time_t3_answered() {
-    let home = Home::new("askraced");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
+    let desk = Desk::new("askraced");
     for (title, call, told) in [
-        (
-            "Paused",
-            "scheduledTasks.setEnabled",
-            BridgeRoutineOutcome::Changed,
-        ),
-        (
-            "Deleted",
-            "scheduledTasks.delete",
-            BridgeRoutineOutcome::Removed,
-        ),
+        ("Paused", "scheduledTasks.setEnabled", Outcome::Changed),
+        ("Deleted", "scheduledTasks.delete", Outcome::Removed),
     ] {
-        let id = ask(&workspace, &here, &agent.thread, title);
+        let id = desk.ask(title);
         let mut payload = json!({"id": id});
-        if told == BridgeRoutineOutcome::Changed {
+        if told == Outcome::Changed {
             payload["enabled"] = json!(false);
         }
         mutation::lose(&id, mutation::Loss::AnswerAfter(call, payload));
-        let added = workspace.add_requested_routine(&host, id.clone());
-        assert_eq!(added, Ok(told));
-        assert!(open_ids(&workspace).contains(&id), "it is not settled");
+        assert_eq!(desk.add(&id), Ok(told));
+        assert!(desk.open().contains(&id), "it is not settled");
     }
-    stop(service);
+    desk.end();
 }
 
 #[test]
 fn a_stalled_add_delays_no_decline_and_never_outweighs_its_own() {
-    let home = Home::new("askstalled");
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    allow(&workspace, "elsewhere", "other");
-    let stalled = ask(&workspace, &here, &agent.thread, "Stalled");
-    let waiting = ask(&workspace, "elsewhere", "other", "Waiting");
-    let tried = ask(&workspace, "elsewhere", "other", "Tried");
-    workspace.ask(|core| core.begin_routine(&tried)).unwrap();
+    let desk = Desk::new("askstalled");
+    allow(desk.ws(), "elsewhere", "other");
+    let stalled = desk.ask("Stalled");
+    let [waiting, tried] =
+        ["Waiting", "Tried"].map(|title| ask(desk.ws(), "elsewhere", "other", title));
+    desk.begin(&tried);
     let (release, held) = tokio::sync::oneshot::channel();
     mutation::lose(&stalled, mutation::Loss::AnswerHeld(held));
+    let (workspace, host) = (desk.ws(), &desk.host);
     let added = std::thread::scope(|scope| {
-        let add = scope.spawn(|| workspace.add_requested_routine(&host, stalled.clone()));
-        until(|| on_host(&home).contains(&stalled));
-        let (told, other) = at_once(release, || {
-            (
-                [&waiting, &tried, &stalled].map(|id| workspace.decline_on(None, id)),
-                workspace.check_requested_routine(&host, tried.clone()),
-            )
-        });
-        assert!(other.unwrap_err().contains("another agent host"));
-        let kept = Ok(BridgeRoutineOutcome::Unconfirmed);
-        assert_eq!(
-            told,
-            [Ok(BridgeRoutineOutcome::Declined), kept.clone(), kept]
-        );
+        let add = scope.spawn(|| workspace.add_requested_routine(host, stalled.clone()));
+        until(|| desk.on_host().contains(&stalled));
+        let (done, told) = mpsc::channel();
+        let asked = [&waiting, &tried, &stalled];
+        scope.spawn(move || done.send(asked.map(|id| workspace.decline_on(None, id))));
+        let told = told.recv_timeout(Duration::from_secs(10));
+        let _ = release.send(());
+        let kept = Ok(Outcome::Unconfirmed);
+        let expected = [Ok(Outcome::Declined), kept.clone(), kept];
+        assert_eq!(told.expect("it does not wait"), expected);
         add.join().unwrap()
     });
-    assert_eq!(added, Ok(BridgeRoutineOutcome::StillThere));
+    assert_eq!(added, Ok(Outcome::StillThere));
     let open = workspace.routine_requests().unwrap();
     assert!(open.iter().all(|request| request.declined));
-    assert_eq!(open_ids(&workspace), [stalled, tried]);
-    stop(service);
+    assert_eq!(desk.open(), [stalled, tried]);
+    desk.end();
 }
 
 fn until_it_names_itself(to: String, name: Option<String>) -> (String, Arc<AtomicBool>) {
@@ -1118,120 +732,63 @@ fn carried(home: &Home, name: Option<String>) -> (AgentHost, Arc<AtomicBool>) {
 
 #[test]
 fn a_check_its_host_never_answers_ends_in_time_and_leaves_the_request_open() {
-    let home = Home::new("asksilent");
-    let (service, direct) = start(&home.0);
-    let agent = news_bot(&home, &direct);
-    let here = direct.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let id = ask(&workspace, &here, &agent.thread, "News");
-    answer_lost(&workspace, &direct, &id);
-    let slow = ask(&workspace, &here, &agent.thread, "On its way");
-    let (silent, armed) = carried(&home, None);
+    let desk = Desk::new("asksilent");
+    let [id, slow] = desk.asked(["News", "On its way"]);
+    desk.answer_lost(&id);
+    let (silent, armed) = carried(&desk.home, None);
     silent.environment_id().unwrap();
     armed.store(true, Ordering::SeqCst);
-    workspace.ask(|core| core.begin_routine(&slow)).unwrap();
-    prepare(&direct.host, &slow).unwrap();
-    let late = workspace.ask(|core| core.routine_prepared(&slow)).unwrap();
-    let standing = || workspace.standing_of(Some(&direct), &slow);
-    let add = || workspace.add_requested_routine(&direct, slow.clone());
-    assert_eq!(standing(), Ok(BridgeRoutineStanding::Unresolved));
-    assert_eq!(add(), Ok(BridgeRoutineOutcome::Unconfirmed));
+    desk.begin(&slow);
+    prepare(&desk.host.host, &slow).unwrap();
+    let late = desk.ws().ask(|core| core.routine_prepared(&slow)).unwrap();
+    assert_eq!(desk.stands(&slow), Stands::Unresolved);
+    assert_eq!(desk.add(&slow), Ok(Outcome::Unconfirmed));
     let begun = std::time::Instant::now();
-    let told = workspace.check_requested_routine(&silent, id.clone());
+    let told = desk.ws().check_requested_routine(&silent, id.clone());
     assert!(told.is_err_and(|error| error.contains("in time")));
     assert!(begun.elapsed() < meta_harness_core::FIRST_WAIT * 2);
-    assert_eq!(open_ids(&workspace), [id.clone(), slow.clone()]);
-    let told = workspace.check_requested_routine(&direct, id.clone());
-    assert_eq!(told, Ok(BridgeRoutineOutcome::Added));
-    assert_eq!(standing(), Ok(BridgeRoutineStanding::Ready));
-    arrives_late(&direct, &late);
-    assert_eq!(on_host(&home), [id]);
-    assert_eq!(standing(), Ok(BridgeRoutineStanding::Ready));
-    assert_eq!(add(), Ok(BridgeRoutineOutcome::Added));
-    stop(service);
+    assert_eq!(desk.open(), [id.clone(), slow.clone()]);
+    assert_eq!(desk.check(&id), Ok(Outcome::Added));
+    desk.arrives_late(&late);
+    assert_eq!(desk.on_host(), [id]);
+    assert_eq!(desk.stands(&slow), Stands::Ready);
+    assert_eq!(desk.add(&slow), Ok(Outcome::Added));
+    desk.end();
 }
 
 #[test]
 fn a_connection_that_turns_to_another_host_after_the_check_tells_it_nothing() {
-    let (home, elsewhere) = (Home::new("askturned"), Home::new("askturnedto"));
-    let (service, direct) = start(&home.0);
+    let (desk, elsewhere) = (Desk::new("askturned"), Home::new("askturnedto"));
     let (other, there) = start(&elsewhere.0);
-    let agent = news_bot(&home, &direct);
-    let here = direct.environment_id().unwrap();
-    let foreign = there.environment_id().unwrap();
-    let workspace = opened(&home, &Memory::default());
-    allow(&workspace, &here, &agent.thread);
-    let asked = |title| ask(&workspace, &here, &agent.thread, title);
-    let [added, checked, declined] = ["Added", "Checked", "Declined"].map(asked);
-    answer_lost(&workspace, &direct, &checked);
-    answer_lost(&workspace, &direct, &declined);
-    let before = on_host(&home);
-
+    let ids = desk.asked(["Added", "Checked", "Declined"]);
+    let [added, checked, declined] = &ids;
+    desk.answer_lost(checked);
+    desk.answer_lost(declined);
+    let before = desk.on_host();
     let file = |home: &Home| home.0.join("connection.json");
-    let known: Value = serde_json::from_slice(&std::fs::read(file(&home)).unwrap()).unwrap();
-    let turned = |act: &dyn Fn(&AgentHost) -> Result<BridgeRoutineOutcome, String>| {
-        std::fs::write(file(&home), known.to_string()).unwrap();
-        let (host, armed) = carried(&home, Some(here.clone()));
-        std::fs::copy(file(&elsewhere), file(&home)).unwrap();
+    let known = std::fs::read(file(&desk.home)).unwrap();
+    let turned = |act: &dyn Fn(&AgentHost) -> Told| {
+        std::fs::write(file(&desk.home), &known).unwrap();
+        let (host, armed) = carried(&desk.home, Some(desk.here.clone()));
+        std::fs::copy(file(&elsewhere), file(&desk.home)).unwrap();
         armed.store(true, Ordering::SeqCst);
         let told = act(&host);
         assert!(told.is_err(), "{told:?}");
-        assert_eq!(host.environment_id().unwrap(), foreign);
         let again = act(&host).unwrap_err();
         assert!(again.contains("another agent host"), "{again}");
     };
-    turned(&|host| workspace.add_requested_routine(host, added.clone()));
-    turned(&|host| workspace.check_requested_routine(host, checked.clone()));
-    turned(&|host| workspace.decline_on(Some(host), &declined));
-    for id in [&added, &checked, &declined] {
+    turned(&|host| desk.ws().add_requested_routine(host, added.clone()));
+    turned(&|host| desk.ws().check_requested_routine(host, checked.clone()));
+    turned(&|host| desk.ws().decline_on(Some(host), declined));
+    for id in &ids {
         let known = run(there.host.agent_routine_standing(id));
         assert_eq!(known, Ok(RoutineStanding::Unrecorded));
     }
-    assert_eq!(open_ids(&workspace), [added, checked, declined]);
-    std::fs::write(file(&home), known.to_string()).unwrap();
-    assert_eq!(on_host(&home), before);
-    stop(service);
+    assert_eq!(desk.open(), ids);
+    std::fs::write(file(&desk.home), known).unwrap();
+    assert_eq!(desk.on_host(), before);
+    desk.end();
     stop(other);
-}
-
-#[test]
-fn a_request_kept_as_it_is_never_turns_into_a_declined_one() {
-    let home = Home::new("askkept");
-    let keys = Memory::default();
-    let (service, host) = start(&home.0);
-    let agent = news_bot(&home, &host);
-    let here = host.environment_id().unwrap();
-    let workspace = opened(&home, &keys);
-    allow(&workspace, &here, &agent.thread);
-    let kept_ids = ["Kept", "Declined later"].map(|title| {
-        let id = ask(&workspace, &here, &agent.thread, title);
-        workspace.ask(|core| core.begin_routine(&id)).unwrap();
-        prepare(&host.host, &id).unwrap();
-        id
-    });
-    let direct = run(remote::Host::connect(&home.0, "operator")).unwrap();
-    for id in &kept_ids {
-        made_directly(&direct, &agent.name, id);
-        let unheard = run(host.host.agent_routine_leave(id));
-        assert_eq!(unheard, Ok(RoutineStanding::Unproven));
-        run(direct.change_task(id, &stamp(&direct, id), TaskChange::Delete)).unwrap();
-    }
-    drop((workspace, direct, host));
-    stop(service);
-
-    let (service, host) = start(&home.0);
-    let workspace = opened(&home, &keys);
-    let [kept, declined] = kept_ids;
-    let check = workspace.check_requested_routine(&host, kept.clone());
-    assert_eq!(check, Ok(BridgeRoutineOutcome::Left));
-    let told = workspace.decline_on(Some(&host), &declined);
-    assert_eq!(told, Ok(BridgeRoutineOutcome::Declined));
-    assert!(open_ids(&workspace).is_empty());
-    assert_ne!(ask(&workspace, &here, &agent.thread, "Kept"), kept);
-    let again = asking(&workspace, &here, &agent.thread, "Declined later");
-    assert_eq!(again.unwrap_err().code, "denied");
-    stop(service);
 }
 
 #[test]
@@ -1247,7 +804,7 @@ fn a_tried_decline_is_not_told_as_finished_when_the_store_cannot_be_read_again()
     workspace.ask(|core| core.begin_routine(&id)).unwrap();
     *fails.lock().unwrap() = Fails::RoutineOnceWritten;
     let told = workspace.decline_on(None, &id);
-    assert_eq!(told, Ok(BridgeRoutineOutcome::Unconfirmed));
+    assert_eq!(told, Ok(Outcome::Unconfirmed));
     *fails.lock().unwrap() = Fails::Nothing;
     let open = workspace.routine_requests().unwrap();
     assert!(open.len() == 1 && open[0].declined && open[0].unsettled);

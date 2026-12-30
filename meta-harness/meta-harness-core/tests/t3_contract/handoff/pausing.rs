@@ -4,7 +4,7 @@ use deleted::{start_all, starting};
 async fn paused_and_running(dir: &Path) -> (Hosts, remote::Thread, PathBuf) {
     let (link, thread) = departing_bot(dir).await;
     let a = &link.a.1;
-    agents::owned_routine(&a.clone().for_liquid(), "Owned", "Read.").await;
+    routine_added(&a.clone().for_liquid(), "Owned", "Owned", "Read.").await;
     for title in ["Direct", "Off"] {
         let routine = every_hour(title, "Read.");
         a.agent_routine_add("news-bot", routine).await.unwrap();

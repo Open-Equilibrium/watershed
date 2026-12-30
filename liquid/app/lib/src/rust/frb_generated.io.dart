@@ -535,10 +535,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeAutomationTransferStatus
-  dco_decode_box_autoadd_bridge_automation_transfer_status(dynamic raw);
-
-  @protected
   BridgeBrowserDownload dco_decode_box_autoadd_bridge_browser_download(
     dynamic raw,
   );
@@ -1318,11 +1314,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAutomationSetup dco_decode_bridge_automation_setup(dynamic raw);
-
-  @protected
-  BridgeAutomationTransferStatus dco_decode_bridge_automation_transfer_status(
-    dynamic raw,
-  );
 
   @protected
   BridgeBackgroundKind dco_decode_bridge_background_kind(dynamic raw);
@@ -4256,10 +4247,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeAutomationTransferStatus?
-  dco_decode_opt_box_autoadd_bridge_automation_transfer_status(dynamic raw);
-
-  @protected
   BridgeBrowserDownload? dco_decode_opt_box_autoadd_bridge_browser_download(
     dynamic raw,
   );
@@ -5491,12 +5478,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeAutomationTransferStatus
-  sse_decode_box_autoadd_bridge_automation_transfer_status(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeBrowserDownload sse_decode_box_autoadd_bridge_browser_download(
     SseDeserializer deserializer,
   );
@@ -6596,11 +6577,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAutomationSetup sse_decode_bridge_automation_setup(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeAutomationTransferStatus sse_decode_bridge_automation_transfer_status(
     SseDeserializer deserializer,
   );
 
@@ -10528,12 +10504,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeAutomationTransferStatus?
-  sse_decode_opt_box_autoadd_bridge_automation_transfer_status(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeBrowserDownload? sse_decode_opt_box_autoadd_bridge_browser_download(
     SseDeserializer deserializer,
   );
@@ -12093,12 +12063,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_automation_transfer_status(
-    BridgeAutomationTransferStatus self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_browser_download(
     BridgeBrowserDownload self,
     SseSerializer serializer,
@@ -13511,12 +13475,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_automation_setup(
     BridgeAutomationSetup self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_automation_transfer_status(
-    BridgeAutomationTransferStatus self,
     SseSerializer serializer,
   );
 
@@ -18713,12 +18671,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_automation_setup(
     BridgeAutomationSetup? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_automation_transfer_status(
-    BridgeAutomationTransferStatus? self,
     SseSerializer serializer,
   );
 

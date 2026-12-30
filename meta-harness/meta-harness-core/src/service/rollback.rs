@@ -2,9 +2,13 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::Shared;
-use super::agents::{routine_json, routine_mode};
-use crate::Permissions;
+use super::agents::{
+    Watchers, announce, existing, restore, routine_json, routine_mode, routines_of,
+};
 use crate::agents::{self, Agent, AgentChangeKind, Found, Snapshot, Unreverted};
+use crate::store::Store;
+use crate::thread::TurnStatus;
+use crate::{Permissions, Thread, arrival};
 
 const FIELDS: [&str; 4] = ["title", "prompt", "enabled", "schedule"];
 
@@ -121,12 +125,13 @@ fn unresolved(
     all: bool,
 ) -> Result<Vec<&'static str>, String> {
     let run = match earlier {
-        Some(earlier) => routine_json(&earlier.change.1)?.zip(routine_json(&earlier.change.2)?),
+        Some(earlier) => routine_json(&earlier.target)?.zip(routine_json(&earlier.change.2)?),
         None => None,
     };
     let by_run = |key: &str| {
-        run.as_ref()
-            .is_some_and(|(before, after)| before[key] != after[key] && after[key] == live[key])
+        run.as_ref().is_some_and(|(target, after)| {
+            after[key] == live[key] && (target[key] != after[key] || after[key] == false)
+        })
     };
     Ok(FIELDS
         .into_iter()
@@ -279,4 +284,221 @@ fn edited_since(before: &Value, mut run: Value, approved: &Value) -> Value {
         }
     }
     run
+}
+
+pub(super) fn at_rest(
+    store: &Store,
+    watchers: &Watchers,
+    agent: &str,
+    thread: &str,
+) -> Result<Option<Thread>, String> {
+    let Some(followed) = watchers.followed(agent, thread) else {
+        return Ok(None);
+    };
+    let noticed = agents::noticed(&store.db(), agent, thread)?;
+    let rests = followed.idle() && noticed.is_some_and(|noticed| last_turn(&followed) <= noticed);
+    Ok(rests.then_some(followed))
+}
+
+pub(super) async fn reviewed(shared: &Shared, agent: &Agent) -> Result<bool, String> {
+    let pending = !agents::unreverted(&shared.store.db(), &agent.id)?.is_empty();
+    if arrival::open(&shared.store.db(), &agent.id)? {
+        return Ok(true);
+    }
+    let thread = match existing(shared, &agent.root, &agent.thread).await {
+        Ok(Some(thread)) => thread,
+        Ok(None) => return Ok(take_back_without_thread(shared, agent).is_ok()),
+        Err(_) if pending => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    Ok(!pending && !unreviewed_run(shared, agent, &thread)?)
+}
+
+fn unreviewed_run(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<bool, String> {
+    let noticed = agents::noticed(&shared.store.db(), &agent.id, thread.id())?;
+    let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
+    let compared = pending.iter().map(|pending| pending.turn);
+    let compared = compared.chain(noticed).flatten().max();
+    Ok(thread.ran_a_routine_after(compared.unwrap_or_default()))
+}
+
+pub(super) fn take_back_without_thread(shared: &Shared, agent: &Agent) -> Result<(), String> {
+    let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
+    let unreviewed = match shared.agents.followed(&agent.id, &agent.thread) {
+        Some(thread) => unreviewed_run(shared, agent, &thread)?,
+        None => true,
+    };
+    if pending.is_empty() && !unreviewed {
+        return Ok(());
+    }
+    let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
+    let listed = shared.agents.listed(&agent.id);
+    let last = Snapshot {
+        instructions: agents::instructions(agent)?,
+        routines: last_known(&seen.routines, listed.as_deref(), &pending)?,
+        fresh: false,
+    };
+    let mut review = review(agent, &seen, &last, &pending, unreviewed, None)?;
+    cap(&mut review.held, &pending, agent.permissions)?;
+    let held: Vec<Found> = review.held.iter().map(undoing).collect();
+    if !held.is_empty() {
+        let mut db = shared.store.db();
+        let tx = db.transaction().map_err(crate::database::failed)?;
+        keep_record(&tx, agent, &mut review.held)?;
+        for change in review.beside {
+            agents::record(&tx, &agent.id, &agent.thread, None, false, change)?;
+        }
+        let instructions = std::mem::take(&mut seen.instructions);
+        seen = baseline(seen, &held);
+        seen.instructions = instructions;
+        agents::set_seen(&tx, &agent.id, &seen)?;
+        agents::set_unreverted(&tx, &agent.id, &review.held)?;
+        tx.commit().map_err(crate::database::failed)?;
+    }
+    if held
+        .iter()
+        .any(|(kind, ..)| *kind == AgentChangeKind::Instructions)
+    {
+        agents::write_instructions(agent, &seen.instructions)?;
+    }
+    shared.agents.relist(&agent.id, |listed| {
+        let last = Snapshot {
+            routines: std::mem::take(listed),
+            ..Default::default()
+        };
+        *listed = baseline(last, &held).routines;
+    });
+    agents::set_unreverted(&shared.store.db(), &agent.id, &[])?;
+    announce(shared);
+    Ok(())
+}
+
+pub(super) async fn notice(
+    shared: &Shared,
+    agent: &Agent,
+    thread: &Thread,
+    turn: Option<u64>,
+) -> Result<(), String> {
+    let now = snapshot(agent, thread).await?;
+    if !thread.exists().await? {
+        return Ok(());
+    }
+    let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
+    if seen.fresh {
+        agents::set_seen(&shared.store.db(), &agent.id, &now)?;
+        return agents::note(&shared.store.db(), &agent.id, thread.id(), turn);
+    }
+    if at_rest(&shared.store, &shared.agents, &agent.id, thread.id())?.is_some() {
+        seen.routines.clone_from(&now.routines);
+    } else {
+        seen.routines.retain(|task| {
+            !agents::expired(task, crate::store::now_ms())
+                || now.routines.iter().any(|now| now["id"] == task["id"])
+        });
+    }
+    let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
+    let compared = pending.iter().any(|pending| pending.turn == turn);
+    let routine = turn.is_none_or(|turn| !compared && thread.started_by_routine(turn))
+        || unreviewed_run(shared, agent, thread)?;
+    let mut review = review(agent, &seen, &now, &pending, routine, turn)?;
+    let ceiling = thread
+        .permissions()
+        .map(|held| held.min(agent.permissions))
+        .ok_or("Unknown thread permissions.");
+    let mut failures = Vec::new();
+    let mut held = Vec::new();
+    if !review.held.is_empty() {
+        cap(&mut review.held, &pending, ceiling?)?;
+        let taken = persist(shared, agent, &mut review.held);
+        if let Err(error) = taken {
+            announce(shared);
+            return Err(error);
+        }
+        let mut order: Vec<_> = review.held.iter().rev().collect();
+        order.sort_by_key(|pending| pending.change.0 != AgentChangeKind::Instructions);
+        for pending in order {
+            let (kind, mut target, after) = undoing(pending);
+            let id = pending.recorded.ok_or("Missing record.")?;
+            if kind != AgentChangeKind::Name
+                && let Err(error) =
+                    restore(shared, agent, Some(thread), id, kind, &after, &mut target).await
+            {
+                failures.push(format!("Change {id}: {error}"));
+            }
+            held.push((kind, target, after));
+        }
+    }
+    if !failures.is_empty() {
+        announce(shared);
+        return Err(failures.join(" "));
+    }
+    let kept: Vec<_> = review.kept.into_iter().chain(review.beside).collect();
+    let changed = !held.is_empty() || !kept.is_empty();
+    for change in kept {
+        if let (AgentChangeKind::Name, Some(name)) = (change.0, &change.2) {
+            if agents::rename(&shared.store.db(), &agent.id, name).is_err() {
+                continue;
+            }
+            thread.set_title(name).await?;
+        }
+        agents::record(
+            &shared.store.db(),
+            &agent.id,
+            thread.id(),
+            turn,
+            false,
+            change,
+        )?;
+    }
+    if changed {
+        announce(shared);
+    }
+    let mut db = shared.store.db();
+    let tx = db.transaction().map_err(crate::database::failed)?;
+    agents::set_seen(&tx, &agent.id, &baseline(now, &held))?;
+    agents::note(&tx, &agent.id, thread.id(), turn)?;
+    agents::set_unreverted(&tx, &agent.id, &[])?;
+    tx.commit().map_err(crate::database::failed)
+}
+
+fn baseline(mut now: Snapshot, held: &[Found]) -> Snapshot {
+    let task = |text: &Option<String>| routine_json(text).ok().flatten();
+    for (kind, before, after) in held {
+        match kind {
+            AgentChangeKind::Name => {}
+            AgentChangeKind::Instructions => {
+                now.instructions = before.clone().unwrap_or_default();
+            }
+            AgentChangeKind::RoutineAdded
+            | AgentChangeKind::RoutineRemoved
+            | AgentChangeKind::RoutineChanged => {
+                let (before, after) = (task(before), task(after));
+                now.routines.retain(|task| {
+                    after.as_ref().is_none_or(|after| task["id"] != after["id"])
+                        && before
+                            .as_ref()
+                            .is_none_or(|before| task["id"] != before["id"])
+                });
+                now.routines.extend(before);
+            }
+        }
+    }
+    now
+}
+
+async fn snapshot(agent: &Agent, thread: &Thread) -> Result<Snapshot, String> {
+    Ok(Snapshot {
+        instructions: agents::instructions(agent)?,
+        routines: routines_of(thread).await?,
+        fresh: false,
+    })
+}
+
+pub(super) fn last_turn(thread: &Thread) -> Option<u64> {
+    thread
+        .turns()
+        .iter()
+        .filter(|turn| !matches!(turn.status, TurnStatus::Queued | TurnStatus::Running))
+        .map(|turn| turn.number)
+        .max()
 }

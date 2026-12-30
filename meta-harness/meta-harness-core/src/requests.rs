@@ -131,6 +131,8 @@ pub(crate) enum Begins<'a> {
     Turn(&'a str),
     Answer(&'a str),
     Workflow(&'a str),
+    Later(&'a str),
+    New(crate::Permissions),
     Checked,
 }
 

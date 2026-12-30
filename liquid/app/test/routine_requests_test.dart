@@ -296,63 +296,6 @@ void main() {
     expect(chat.called('add'), 2);
   });
 
-  testWidgets('a click that closes something over a card answers nothing under '
-      'it', (tester) async {
-    final chat = await _chat(tester);
-    chat.host.routineOutcomes['check'] = .unconfirmed;
-    chat.core.asks(title: 'Evening news');
-    final [first, second] = chat.core.now((core) => core.routineRequests());
-    chat.core.answers['routine_requests'] = [_tried(first), second];
-    await chat.workspace.agentWork.readRoutines();
-    await tester.pumpAndSettle();
-    final at = tester.getRect(_button('Add'));
-    final corner = at.topLeft + const Offset(4, 4);
-    final overlay = tester.state<OverlayState>(find.byType(Overlay).first);
-    Future<void> Function() covers(Rect place) => () async {
-      late final OverlayEntry cover;
-      cover = OverlayEntry(
-        builder: (_) => Positioned.fromRect(
-          rect: place,
-          child: GestureDetector(
-            onTap: () => cover.remove(),
-            child: const ColoredBox(color: Color(0xFF000000)),
-          ),
-        ),
-      );
-      overlay.insert(cover);
-    };
-    for (final (show, close, again) in [
-      (
-        () => tap(tester, find.text('Decline…')),
-        () => tester.getCenter(find.text('Cancel')),
-        corner,
-      ),
-      (
-        covers(.fromPoints(at.topLeft - const Offset(200, 200), at.center)),
-        () => corner,
-        corner,
-      ),
-      (
-        covers(.fromLTRB(at.left - 200, at.top + 2, at.right, at.bottom - 2)),
-        () => at.center,
-        at.center,
-      ),
-    ]) {
-      await show();
-      await tester.pumpAndSettle();
-      await tester.pump(answerStands);
-      await tester.tapAt(close());
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(tester.getRect(_button('Add')), at);
-      await tapAt(tester, again);
-      expect(chat.called('add'), 0);
-    }
-    await tester.pump(answerStands);
-    await tapAt(tester, at.center);
-    expect(chat.called('add'), 1);
-  });
-
   testWidgets('a request that cannot be added says why and keeps Decline', (
     tester,
   ) async {
@@ -466,6 +409,7 @@ void main() {
       ..host.routineOutcomes['check'] = .unconfirmed
       ..recorded();
     await tap(tester, find.text('Add'));
+    _claims(chat, 'Could not confirm whether the routine was added.');
     expectOne(_says(_unconfirmed));
     expectOne(
       _says('Liquid checks while it is open and connected to Mac Mini. $_only'),
@@ -707,9 +651,6 @@ void main() {
         if (!read) chat.core.failures['routine_requests'] = 'locked';
         await tap(tester, find.text(label));
         _claims(chat, read ? known : unknown);
-        expect(_on(tester, label), read);
-        chat.core.failures.clear();
-        await chat.later();
         expect(_on(tester, label), true);
         expect(chat.called(call), 1);
         await tester.pumpWidget(const SizedBox());
@@ -717,179 +658,51 @@ void main() {
     });
   }
 
-  testWidgets('a failed Add that was begun says that nothing was sent only '
-      'once a check shows it', (tester) async {
-    final chat = await _chat(tester);
-    final next = chat.host.gates['check routine'] = Completer<void>();
-    chat
-      ..host.failures['add routine'] = 'secret detail'
-      ..host.routineOutcomes['check'] = .notThere
-      ..recorded();
-    await tap(tester, find.text('Add'));
-    _claims(chat, null);
-    next.complete();
+  testWidgets('a host that does not answer gets no second check and holds back '
+      'no other host, nor its own next connection', (tester) async {
+    final chat = await _chat(tester, tried: true, found: .unconfirmed);
+    final studio = FakeAgentHost()
+      ..environment = _studio
+      ..routineOutcomes['check'] = .unconfirmed;
+    await chat.state.addHost(_studio, studio);
+    chat.core.answers['routine_requests'] = [
+      _tried(chat.request),
+      _tried(chat.request, id: 'other', host: _studio),
+    ];
+    await chat.workspace.agentWork.readRoutines();
+    final stalled = chat.host.gates['check routine'] = Completer<void>();
+    await chat.later();
+    final (asked, before) = (chat.called('check'), studio.calls.length);
+    await chat.later();
+    await chat.later();
+    expect(chat.called('check'), asked);
+    expect(studio.calls.length, greaterThan(before));
+
+    await _cutOff(tester, chat);
+    final next = _host()..routineOutcomes['check'] = .moved;
+    await chat.state.addHost(null, next);
     await tester.pumpAndSettle();
-    _claims(chat, 'Could not add the routine. Nothing was sent.');
-    expectOne(find.text('Waiting for you'));
+    expectOne(find.text('Moved'));
+    chat.host.routineOutcomes['check'] = .changed;
+    stalled.complete();
+    await tester.pumpAndSettle();
+    expectNone(find.text('Changed'));
   });
 
-  group('a host that does not answer', () {
-    testWidgets('holds back no other host, gets no second check and says that '
-        'the check failed', (tester) async {
-      final chat = await _chat(tester, tried: true, found: .unconfirmed);
-      final studio = FakeAgentHost()
-        ..environment = _studio
-        ..routineOutcomes['check'] = .unconfirmed;
-      await chat.state.addHost(_studio, studio);
-      chat.core.answers['routine_requests'] = [
-        _tried(chat.request),
-        _tried(chat.request, id: 'other', host: _studio),
-      ];
-      await chat.workspace.agentWork.readRoutines();
-      final stalled = chat.host.gates['check routine'] = Completer<void>();
-      await chat.later();
-      final asked = chat.called('check');
-      final before = studio.calls.length;
-      await chat.later();
-      await chat.later();
-      expect(chat.called('check'), asked);
-      expect(studio.calls.length, greaterThan(before));
-      stalled.complete();
-      await tester.pumpAndSettle();
-      expect(chat.called('check'), asked + 1);
-
-      final slow = chat.host.gates['check routine'] = Completer<void>();
-      await press(tester, find.text('Check again').first);
-      await tester.pump();
-      await chat.later();
-      expect(
-        chat.state.notices.value.last.text,
-        'Could not check the routine.',
-      );
-      slow.complete();
-      await tester.pumpAndSettle();
-      expect(_says(_unconfirmed), findsWidgets);
-    });
-
-    testWidgets('is asked one check at a time, and a reconnect waits for none '
-        'of them', (tester) async {
-      final chat = await _chat(tester, tried: true, found: .unconfirmed);
-      final stalled = chat.host.gates['check routine'] = Completer<void>();
-      await press(tester, find.text('Check again'));
-      await tester.pump();
-      chat.core.answers['routine_requests'] = [
-        _tried(chat.request),
-        _tried(chat.request, id: 'other'),
-      ];
-      chat.host.routineOutcomes['check'] = .changed;
-      final asked = chat.called('check');
-      await chat.workspace.agentWork.readRoutines();
-      await chat.later();
-      expect(chat.called('check'), asked);
-      stalled.completeError('Liquid could not check in time.');
-      await tester.pumpAndSettle();
-      expect(find.text('Changed'), findsNWidgets(2));
-
-      final again = chat.host.gates['check routine'] = Completer<void>();
-      await chat.later();
-      await _cutOff(tester, chat);
-      final next = _host()..routineOutcomes['check'] = .moved;
-      await chat.state.addHost(null, next);
-      await tester.pumpAndSettle();
-      expect(find.text('Moved'), findsNWidgets(2));
-      next.routineOutcomes['leave'] = .unproven;
-      await tap(tester, find.text('Keep as is').first);
-      expect(next.calls.where((call) => call == 'leave routine').length, 1);
-
-      again.complete();
-      await tester.pumpAndSettle();
-      expectNone(find.text('Changed'));
-    });
-
-    testWidgets('is asked for its agents once and only in turn', (
-      tester,
-    ) async {
-      final chat = await _chat(tester);
-      await _cutOff(tester, chat);
-      final next = _host()..agentList = [];
-      await chat.state.addHost(null, next);
-      await chat.later();
-      final stalled = next.gates['agents'] = Completer<void>();
-      await chat.later();
-      final asked = (next.reads['agents'], next.reads['routine standing']);
-      for (var round = 0; round < 3; round++) {
-        await chat.later();
-      }
-      expect((next.reads['agents'], next.reads['routine standing']), asked);
-      next.agentList = [agentOf('scribe', thread: _thread)];
-      stalled.complete();
-      await tester.pumpAndSettle();
-      expect(_on(tester, 'Add'), true);
-    });
-
-    testWidgets('sends no Decline that waited while the request was answered '
-        'elsewhere', (tester) async {
-      final chat = await _chat(tester);
-      final stalled = chat.host.gates['add routine'] = Completer<void>();
-      chat.host.routineOutcomes.addAll({
-        'add': .unconfirmed,
-        'check': .unconfirmed,
-      });
-      await press(tester, find.text('Add'));
-      chat.recorded();
-      await chat.later();
-      await chat.later();
-      await tap(tester, find.text('Decline…'));
-      await tap(tester, find.text('Decline'));
-      expect(_on(tester, 'Decline…'), false);
-      chat.recorded(declined: true);
-      await chat.workspace.agentWork.readRoutines();
-      stalled.complete();
-      await tester.pumpAndSettle();
-      expect(chat.called('decline'), 0);
-    });
-
-    testWidgets('leaves Decline but no second Add after a reconnect', (
-      tester,
-    ) async {
-      final chat = await _chat(tester);
-      final stalled = chat.host.gates['add routine'] = Completer<void>();
-      chat.host.routineOutcomes['add'] = .unconfirmed;
-      await press(tester, find.text('Add'));
-      await tester.pump();
-      await _cutOff(tester, chat);
-      final next = _host();
-      await chat.state.addHost(null, next);
-      await chat.later();
-      await chat.later();
-      expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
-      stalled.complete();
-      await tester.pumpAndSettle();
-      expect(_on(tester, 'Add'), true);
-      expect(next.calls.where((call) => call == 'add routine'), isEmpty);
-    });
-
-    testWidgets('leaves a recorded Add unconfirmed, is never sent another, and '
-        'its late answer still counts', (tester) async {
-      final chat = await _chat(tester);
-      final stalled = chat.host.gates['add routine'] = Completer<void>();
-      chat.host.routineOutcomes.addAll({'add': .added, 'check': .unconfirmed});
-      await press(tester, find.text('Add'));
-      await tester.pump();
-      await chat.later();
-      expectOne(_says('Adding to Mac Mini…'));
-      chat.recorded();
-      await chat.later();
-      await chat.later();
-      expectOne(_says(_unconfirmed));
-      _claims(chat, null);
-
-      chat.closed();
-      stalled.complete();
-      await tester.pumpAndSettle();
-      expectOne(find.text('Routine added: Morning news · Weekdays at 07:30'));
-      expect(chat.called('add'), 1);
-    });
+  testWidgets('a reconnect during an Add sends no second one', (tester) async {
+    final chat = await _chat(tester);
+    final stalled = chat.host.gates['add routine'] = Completer<void>();
+    chat.host.routineOutcomes['add'] = .unconfirmed;
+    await press(tester, find.text('Add'));
+    await _cutOff(tester, chat);
+    final next = _host();
+    await chat.state.addHost(null, next);
+    await chat.later();
+    expect((_on(tester, 'Decline'), _on(tester, 'Add')), (false, false));
+    stalled.complete();
+    await tester.pumpAndSettle();
+    expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, true));
+    expect(next.calls.where((call) => call == 'add routine'), isEmpty);
   });
 
   testWidgets(

@@ -42,9 +42,4 @@ impl crate::remote::Host {
             Status::Unconfirmed => Err(crate::arrival::UNCONFIRMED.into()),
         }
     }
-
-    pub async fn adopt_agent(&self, thread: &str, carry: &AgentCarry) -> Result<(), String> {
-        self.transfer_agent(thread, &crate::t3::fresh_id("transfer"), carry)
-            .await
-    }
 }

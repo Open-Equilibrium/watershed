@@ -67,11 +67,6 @@ pub(super) async fn session(home: &Path, fake: &Fake) -> Session {
     }
 }
 
-async fn ran(reads: [&'static str; 3], call: Call) -> (Result<Value, String>, Vec<Value>) {
-    let ran = ran_as(reads, usize::MAX, None, call).await;
-    (ran.result, ran.writes)
-}
-
 struct Ran {
     result: Result<Value, String>,
     writes: Vec<Value>,
@@ -114,14 +109,14 @@ async fn ran_as(
             let created = answered_for_agent.unwrap_or(CREATED);
             vec![ok(id, json!({"task":{"id":"poll", "createdAt":created}}))]
         }
-        _ => vec![ok(id, json!({}))],
+        _ => vec![ok(id, projection(json!({})))],
     })
     .await;
     let session = session(&home, &fake).await;
     let mut agent = None;
     if answered_for_agent.is_some() {
         let db = session.shared.store.db();
-        let id = crate::agents::create(&db, &home, &news_bot(), "thread-1")
+        let id = crate::agents::create(&db, &home, &named("news-bot"), "thread-1")
             .unwrap()
             .id;
         let mut seen = crate::agents::seen(&db, &id).unwrap();
@@ -154,31 +149,20 @@ async fn ran_as(
     }
 }
 
-fn news_bot() -> crate::NewAgent {
-    crate::NewAgent {
-        name: Some("news-bot".into()),
-        root: "/repo".into(),
-        model: crate::ModelChoice {
-            instance: "codex".into(),
-            model: "gpt-6.1".into(),
-            options: Vec::new(),
-        },
-        permissions: crate::Permissions::FullAccess,
-        instructions: "Read the news.".into(),
-        request: None,
-        thread: None,
-        set: Default::default(),
-    }
+fn named(name: &str) -> crate::NewAgent {
+    let mut new = crate::tests::agents::new_agent(crate::Permissions::FullAccess);
+    new.name = Some(name.into());
+    new
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_change_checks_the_last_list_and_the_task_that_t3_answers_with() {
+type Calls = Vec<(bool, bool, Box<dyn Fn(&str) -> Call>)>;
+
+fn calls() -> Calls {
     use crate::{Delivery::SteerOrStart, TaskChange, TaskEdit};
     let edit = TaskEdit {
         prompt: Some("Poll twice.".into()),
         ..Default::default()
     };
-    let (id, created_at) = (|| "poll".to_owned(), || CREATED.to_owned());
     let on_host = [
         (true, TaskChange::Enabled(true)),
         (true, TaskChange::Delivery(SteerOrStart)),
@@ -187,71 +171,69 @@ async fn a_change_checks_the_last_list_and_the_task_that_t3_answers_with() {
         (false, TaskChange::Enabled(false)),
         (false, TaskChange::Delete),
     ];
-    let on_host = on_host.map(|(active, change)| {
-        let (id, created_at) = (id(), created_at());
-        let call = HostCall::ChangeTask {
+    let mut calls: Calls = Vec::new();
+    for (active, change) in on_host {
+        let call = move |created: &str| {
+            Call::Host(HostCall::ChangeTask {
+                id: "poll".into(),
+                created_at: created.into(),
+                change: change.clone(),
+            })
+        };
+        calls.push((true, active, Box::new(call)));
+    }
+    type OnThread = fn(String, String) -> ThreadCall;
+    let on_thread: [(bool, OnThread); 4] = [
+        (true, |id, created_at| ThreadCall::SetAutomationEnabled {
             id,
             created_at,
-            change,
-        };
-        (active, Call::Host(call))
-    });
-    let enable = |enabled| ThreadCall::SetAutomationEnabled {
-        id: id(),
-        created_at: created_at(),
-        enabled,
-    };
-    let deliver = ThreadCall::SetAutomationDelivery {
-        id: id(),
-        created_at: created_at(),
-        delivery: SteerOrStart,
-    };
-    let run = ThreadCall::RunAutomationNow {
-        id: id(),
-        created_at: created_at(),
-    };
-    let on_thread = [
-        (true, enable(true)),
-        (true, deliver),
-        (true, run),
-        (false, enable(false)),
+            enabled: true,
+        }),
+        (true, |id, created_at| ThreadCall::SetAutomationDelivery {
+            id,
+            created_at,
+            delivery: SteerOrStart,
+        }),
+        (true, |id, created_at| ThreadCall::RunAutomationNow {
+            id,
+            created_at,
+        }),
+        (false, |id, created_at| ThreadCall::SetAutomationEnabled {
+            id,
+            created_at,
+            enabled: false,
+        }),
     ];
-    let on_thread = on_thread.map(|(active, call)| {
-        let (root, id) = ("/repo".into(), "thread-1".into());
-        (active, Call::Thread { root, id, call })
-    });
+    for (active, call) in on_thread {
+        let call = move |created: &str| Call::Thread {
+            root: "/repo".into(),
+            id: "thread-1".into(),
+            call: call("poll".into(), created.into()),
+        };
+        calls.push((false, active, Box::new(call)));
+    }
+    calls
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_checks_the_last_list_and_the_task_that_t3_answers_with() {
     let mut wrong = Vec::new();
-    for (active, call) in on_host.into_iter().chain(on_thread) {
-        for liquid in [false, true] {
-            let sent = match liquid {
-                true => Call::Liquid(Box::new(call.clone())),
-                false => call.clone(),
-            };
+    for (_, active, call) in calls() {
+        let direct = call(CREATED);
+        let liquid = || Call::Liquid(Box::new(direct.clone()));
+        for sent in [direct.clone(), liquid()] {
             let ran = ran_as([CREATED; 3], usize::MAX, Some(LATER), sent).await;
-            let told = matches!(
-                call,
-                Call::Host(HostCall::ChangeTask {
-                    change: TaskChange::Delete,
-                    ..
-                })
-            );
+            let told = format!("{direct:?}").contains("Delete");
             let checked = ran.result.is_ok() == told && (told || !ran.absorbed);
             if !checked || ran.writes.len() != 1 {
-                wrong.push((format!("{call:?}"), usize::MAX, ran.result, ran.writes));
+                wrong.push((format!("{direct:?}"), usize::MAX, ran.result, ran.writes));
             }
         }
         for from in 1..3 {
-            let liquid = Call::Liquid(Box::new(call.clone()));
-            let ran = ran_as([CREATED; 3], from, Some(CREATED), liquid).await;
-            let Ran {
-                result,
-                writes,
-                restricted,
-                ..
-            } = ran;
-            let written = !(active && restricted);
-            if (result.is_ok(), writes.len()) != (written, usize::from(written)) {
-                wrong.push((format!("{call:?}"), from, result, writes));
+            let ran = ran_as([CREATED; 3], from, Some(CREATED), liquid()).await;
+            let written = !(active && ran.restricted);
+            if (ran.result.is_ok(), ran.writes.len()) != (written, usize::from(written)) {
+                wrong.push((format!("{direct:?}"), from, ran.result, ran.writes));
             }
         }
     }
@@ -259,131 +241,38 @@ async fn a_change_checks_the_last_list_and_the_task_that_t3_answers_with() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_change_never_reaches_a_task_created_again_under_the_same_id() {
-    use crate::{Delivery::SteerOrStart, TaskChange, TaskEdit};
-    let edit = TaskEdit {
-        prompt: Some("Poll twice.".into()),
-        ..Default::default()
-    };
-    let on_host = [
-        TaskChange::Enabled(false),
-        TaskChange::Enabled(true),
-        TaskChange::Delivery(SteerOrStart),
-        TaskChange::Edit(Box::new(edit)),
-        TaskChange::Delete,
-    ]
-    .map(|change| {
-        Box::new(move |created: &str| {
-            Call::Host(HostCall::ChangeTask {
-                id: "poll".into(),
-                created_at: created.into(),
-                change: change.clone(),
-            })
-        }) as Box<dyn Fn(&str) -> Call>
-    });
-    let on_thread = [Some(false), Some(true), None].map(|enabled| {
-        Box::new(move |created: &str| {
-            let (id, created_at) = ("poll".into(), created.into());
-            Call::Thread {
-                root: "/repo".into(),
-                id: "thread-1".into(),
-                call: match enabled {
-                    Some(enabled) => ThreadCall::SetAutomationEnabled {
-                        id,
-                        created_at,
-                        enabled,
-                    },
-                    None => ThreadCall::SetAutomationDelivery {
-                        id,
-                        created_at,
-                        delivery: SteerOrStart,
-                    },
-                },
-            }
-        }) as Box<dyn Fn(&str) -> Call>
-    });
-    let calls = on_host.iter().map(|call| (true, call));
-    let calls = calls.chain(on_thread.iter().map(|call| (false, call)));
-    for (host, call) in calls {
+async fn no_call_reaches_a_task_created_again_under_the_same_id() {
+    for (host, _, call) in calls() {
         for liquid in [false, true] {
             let call = |created| match liquid {
                 true => Call::Liquid(Box::new(call(created))),
                 false => call(created),
             };
-            let (result, writes) = ran([CREATED; 3], call(CREATED)).await;
-            result.unwrap();
-            assert_eq!(writes.len(), 1);
-            assert_eq!(writes[0]["id"], "poll");
-            assert_eq!(writes[0].get("creationSource"), None);
+            let runs = format!("{:?}", call(CREATED)).contains("Now");
+            let ran = ran_as([CREATED; 3], usize::MAX, None, call(CREATED)).await;
+            ran.result.unwrap();
+            assert_eq!(ran.writes.len(), 1);
+            assert_eq!(ran.writes[0]["id"], "poll");
+            assert_eq!(ran.writes[0].get("creationSource"), None);
             let mut stale = vec![
                 ([CREATED; 3], LATER),
                 ([CREATED; 3], ""),
                 ([LATER; 3], CREATED),
             ];
-            if liquid && !host {
+            if runs {
                 stale.push(([CREATED, LATER, LATER], CREATED));
             }
-            for (reads, created) in stale {
-                let (result, writes) = ran(reads, call(created)).await;
-                assert_eq!(result.unwrap_err(), crate::TASK_CHANGED);
-                assert!(writes.is_empty(), "{liquid} {host} {reads:?} {writes:?}");
+            if liquid && !host {
+                stale.push((
+                    [CREATED, if runs { CREATED } else { LATER }, LATER],
+                    CREATED,
+                ));
             }
-        }
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_run_never_starts_a_task_created_again_under_the_same_id() {
-    use crate::TASK_CHANGED as GONE;
-    let on_thread = |created: &str| Call::Thread {
-        root: "/repo".into(),
-        id: "thread-1".into(),
-        call: ThreadCall::RunAutomationNow {
-            id: "poll".into(),
-            created_at: created.into(),
-        },
-    };
-    let on_host = |created: &str| {
-        Call::Host(HostCall::ChangeTask {
-            id: "poll".into(),
-            created_at: created.into(),
-            change: crate::TaskChange::RunNow,
-        })
-    };
-    let liquid = |call| Call::Liquid(Box::new(call));
-    let same = [CREATED; 3];
-    let runs = [json!({"id":"poll"})];
-    for wrap in [false, true] {
-        for host in [false, true] {
-            let call = |created| {
-                let call = if host {
-                    on_host(created)
-                } else {
-                    on_thread(created)
-                };
-                if wrap { liquid(call) } else { call }
-            };
-            let (result, ran_now) = ran(same, call(CREATED)).await;
-            result.unwrap();
-            assert_eq!(ran_now, runs);
-            let last = if wrap && !host {
-                [CREATED, CREATED, LATER]
-            } else {
-                [CREATED, LATER, LATER]
-            };
-            for (reads, created) in [
-                (same, LATER),
-                (same, ""),
-                ([CREATED, LATER, LATER], CREATED),
-                (last, CREATED),
-            ] {
-                let (result, ran_now) = ran(reads, call(created)).await;
-                assert_eq!(
-                    result.unwrap_err(),
-                    GONE,
-                    "{wrap} {host} {reads:?} {created}"
-                );
-                assert!(ran_now.is_empty());
+            for (reads, created) in stale {
+                let ran = ran_as(reads, usize::MAX, None, call(created)).await;
+                let what = format!("{liquid} {host} {reads:?} {:?}", ran.writes);
+                assert_eq!(ran.result.unwrap_err(), crate::TASK_CHANGED, "{what}");
+                assert!(ran.writes.is_empty(), "{what}");
             }
         }
     }
@@ -455,7 +344,7 @@ async fn asked_while(
     .await;
     let session = session(&home, &fake).await;
     let store = &session.shared.store;
-    let agent = crate::agents::create(&store.db(), &home, &news_bot(), "thread-1").unwrap();
+    let agent = crate::agents::create(&store.db(), &home, &named("news-bot"), "thread-1").unwrap();
     store
         .db()
         .execute(
@@ -538,21 +427,7 @@ async fn a_thread_deleted_right_before_t3_lists_its_tasks_leaves_its_request_ope
 async fn a_routine_an_agent_can_still_bring_back_leaves_its_request_open() {
     let (home, _fake, session, agent) = asked_while(|_| true).await;
     let store = &session.shared.store;
-    let new = crate::NewAgent {
-        name: Some("desk".into()),
-        root: "/repo".into(),
-        model: crate::ModelChoice {
-            instance: "codex".into(),
-            model: "gpt-6.1".into(),
-            options: Vec::new(),
-        },
-        permissions: crate::Permissions::FullAccess,
-        instructions: "Keep the desk.".into(),
-        request: None,
-        thread: None,
-        set: Default::default(),
-    };
-    let desk = crate::agents::create(&store.db(), &home, &new, "thread-2").unwrap();
+    let desk = crate::agents::create(&store.db(), &home, &named("desk"), "thread-2").unwrap();
     let seen = |agent: &str, created: Option<&str>| {
         let task = created.map(|created| json!({"id": "asked", "createdAt": created}));
         let seen = crate::agents::Snapshot {
@@ -574,21 +449,7 @@ async fn a_routine_an_agent_can_still_bring_back_leaves_its_request_open() {
 async fn a_routine_another_agent_carries_away_leaves_its_request_open() {
     let (home, _fake, session, _) = asked_while(|_| true).await;
     let store = &session.shared.store;
-    let new = crate::NewAgent {
-        name: Some("desk".into()),
-        root: "/repo".into(),
-        model: crate::ModelChoice {
-            instance: "codex".into(),
-            model: "gpt-6.1".into(),
-            options: Vec::new(),
-        },
-        permissions: crate::Permissions::FullAccess,
-        instructions: "Keep the desk.".into(),
-        request: None,
-        thread: None,
-        set: Default::default(),
-    };
-    let desk = crate::agents::create(&store.db(), &home, &new, "thread-2").unwrap();
+    let desk = crate::agents::create(&store.db(), &home, &named("desk"), "thread-2").unwrap();
     let task = json!({"id": "asked", "createdAt": CREATED});
     let agents = &session.shared.agents;
     agents.pack("thread-2", std::slice::from_ref(&task));
