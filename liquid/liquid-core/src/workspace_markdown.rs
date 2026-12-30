@@ -1020,17 +1020,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter(|column| column.shown)
             .collect();
-        let all = crate::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let all = crate::RowQuery::with_limit(usize::MAX);
         let read = self.planned_rows(&plan, page, &all)?;
         let mut rows = vec![
             columns
@@ -1065,17 +1055,7 @@ impl<S: Store> Workspace<S> {
             None => Vec::new(),
         };
         let fields = database.map(|database| database.fields).unwrap_or_default();
-        let query = crate::RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: crate::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let query = crate::RowQuery::with_limit(usize::MAX);
         let held = match reader.held {
             true => self.held_rows(&Actor::Person(self.owner().clone()), table)?,
             false => Vec::new(),

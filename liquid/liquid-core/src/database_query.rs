@@ -26,6 +26,20 @@ pub struct RowQuery {
 }
 
 impl RowQuery {
+    pub(crate) fn with_limit(limit: usize) -> Self {
+        Self {
+            sorts: Vec::new(),
+            filters: Vec::new(),
+            unit: GroupUnit::default(),
+            within: Vec::new(),
+            start: 0,
+            limit,
+            search: None,
+            totals: Vec::new(),
+            empty_groups: None,
+        }
+    }
+
     pub(crate) fn asked(&self) -> impl Iterator<Item = &Filter> {
         self.filters.iter().chain(&self.within)
     }

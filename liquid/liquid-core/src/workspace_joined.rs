@@ -426,17 +426,7 @@ impl<S: Store> Workspace<S> {
         reader: &Permission,
         table: &BlockId,
     ) -> Result<(Vec<Row>, Vec<Used>), Error> {
-        let plain = RowQuery {
-            sorts: Vec::new(),
-            filters: Vec::new(),
-            unit: database_query::GroupUnit::default(),
-            within: Vec::new(),
-            start: 0,
-            limit: usize::MAX,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
-        };
+        let plain = RowQuery::with_limit(usize::MAX);
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let all = self.all_rows(reader, table, &database, &plain, false)?;
         Ok((all.rows, all.uses))

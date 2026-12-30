@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::database::Database;
-use crate::database_query::{Filter, GroupUnit, Match, RowQuery, Sort, check_filter, check_sort};
+use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
@@ -675,13 +675,8 @@ impl<'a, S: Store> Access<'a, S> {
         let query = RowQuery {
             sorts,
             filters,
-            unit: GroupUnit::default(),
-            within: Vec::new(),
             start: start as usize,
-            limit,
-            search: None,
-            totals: Vec::new(),
-            empty_groups: None,
+            ..RowQuery::with_limit(limit)
         };
         let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page
