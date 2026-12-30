@@ -1273,17 +1273,12 @@ fn a_found_field_of_any_kind_keeps_or_reads_what_each_cell_says() {
             }
             FieldKind::Select => s.said(&held.texts, FieldKind::Text),
             _ => {
-                let raw = |text: &String| match from == FieldKind::Select && held.several {
+                let named = from == FieldKind::Link || from == FieldKind::Select && held.several;
+                let raw = |text: &String| match named {
                     true => text.trim_matches('"').to_owned(),
                     false => text.clone(),
                 };
-                let read = s.said(&held.texts.iter().map(raw).collect::<Vec<_>>(), to);
-                let kept = read.into_iter().zip(&held.texts);
-                let kept = kept.map(|(cell, text)| match cell {
-                    Cell::Text(_) if to != FieldKind::Text || typed => Cell::Text(text.clone()),
-                    cell => cell,
-                });
-                kept.collect()
+                s.said(&held.texts.iter().map(raw).collect::<Vec<_>>(), to)
             }
         };
         if typed && from != to {

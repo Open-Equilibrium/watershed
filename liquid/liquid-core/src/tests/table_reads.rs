@@ -592,3 +592,24 @@ fn a_joined_total_does_not_count_a_link_whose_row_is_gone() {
     w.undo(&Actor::Person(PersonId::new("benni"))).unwrap();
     assert_eq!(both(w), all);
 }
+
+#[test]
+fn undoing_many_cells_looks_up_no_row_by_its_id() {
+    let mut t = tasks();
+    let window = t.window();
+    let rows = t.workspace.rows(&t.tasks, &window).unwrap().rows;
+    let changed = |row: &crate::Row| {
+        let title = (t.title.clone(), Cell::Text("New".into()));
+        crate::RowChange::of(row.id.clone(), vec![title])
+    };
+    let tables = vec![crate::TableChange {
+        rows: rows.iter().map(changed).collect(),
+        ..crate::TableChange::of(t.tasks.clone())
+    }];
+    apply(&mut t.workspace, Mutation::ChangeTables { tables }).unwrap();
+    let owner = Actor::Person(PersonId::new("benni"));
+    let (undone, looked_up) = work_of(|| t.workspace.undo(&owner));
+    assert!(undone.unwrap().is_some());
+    assert_eq!(looked_up, 0);
+    assert_eq!(t.workspace.rows(&t.tasks, &window).unwrap().rows, rows);
+}

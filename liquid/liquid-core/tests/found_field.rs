@@ -850,6 +850,56 @@ fn a_number_comes_back_whole_from_a_text_and_from_a_select() {
 }
 
 #[test]
+fn a_name_with_a_comma_turns_into_another_kind_without_quotes() {
+    let names = ["Muster, Anna", "Ben"];
+    for from in [FieldKind::Select, FieldKind::Link] {
+        for to in [FieldKind::Number, FieldKind::Text, FieldKind::Date] {
+            let mut s = sheet();
+            let area = area(&mut s.w, "Team");
+            let people = table_in_area(&mut s.w, &area, "People");
+            let turned = FieldChange {
+                field: s.field.clone(),
+                added: false,
+                name: "Who".into(),
+                kind: from,
+                several: true,
+                format: NumberFormat::default(),
+                link: (from == FieldKind::Link).then(|| people.clone()),
+                formula: String::new(),
+                found: true,
+            };
+            let tables = vec![TableChange {
+                fields: vec![turned],
+                ..TableChange::of(s.table.clone())
+            }];
+            apply(&mut s.w, Mutation::ChangeTables { tables }).unwrap();
+            let cells = if from == FieldKind::Link {
+                let name = s.w.database(&people).unwrap().unwrap().fields[0].id.clone();
+                let ids = names.map(|person| {
+                    let id = row(&mut s.w, &people);
+                    set_cell(&mut s.w, &people, &id, &name, Cell::Text(person.into()));
+                    id
+                });
+                [ids[..1].to_vec(), ids.to_vec()].map(Cell::Links)
+            } else {
+                let ids = names.map(|name| option(&mut s.w, &s.table, &s.field, name));
+                [ids[..1].to_vec(), ids.to_vec()].map(Cell::Options)
+            };
+            s.rows.truncate(2);
+            for (row, cell) in s.rows.iter().zip(cells) {
+                set_cell(&mut s.w, &s.table, row, &s.field, cell);
+            }
+            let (table, field) = (&s.table, &s.field);
+            (s.w)
+                .choose_found_kind(owner(), Origin::Ui, table, field, (to, None), &region())
+                .unwrap();
+            let wanted = said(&["Muster, Anna", "\"Muster, Anna\", Ben"]);
+            assert_eq!(s.held(), wanted, "{from:?} to {to:?}");
+        }
+    }
+}
+
+#[test]
 fn amounts_in_two_currencies_do_not_fit_a_plain_number_changed_or_pasted() {
     let number = Cell::Number;
     let text = |text: &str| Cell::Text(text.into());
