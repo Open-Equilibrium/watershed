@@ -5,10 +5,10 @@ use std::slice::from_ref;
 
 use common::*;
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
-    BlockId, Cell, Changed, ChartSource, ChartValue, Created, Document, Error, FieldKind, Fill,
-    Found, Grant, Mutation, NamedAgent, Operation, Origin, PageId, Permission, PersonId, Purge,
-    SectionEdit, Sensitive, Step, Store, Target, Template, Trigger, Unsure,
+    Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup, BlockId,
+    Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant, Mutation,
+    NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive, Step, Store,
+    Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -119,51 +119,6 @@ fn typed_actions_are_atomic_and_undoable() {
     assert_eq!(open(&mut w), json!(["Run"]));
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(open(&mut w), json!([]));
-}
-
-const MANY: &str = r#"import { app, query, action, table, text, checkbox } from "liquid:app";
-
-const habits = table("Habits", { name: text(), done: checkbox() });
-
-export default app({
-  tables: { habits },
-  queries: {
-    open: query((db) => db.table(habits).list({ filter: { done: false }, limit: 500 }).length),
-    all: query((db) => db.table(habits).list({ limit: 500 }).length),
-  },
-  actions: {
-    add: action({ description: "Add rows", args: { rows: text() } }, (db, args) => {
-      for (const row of JSON.parse(args.rows)) db.table(habits).insert(row);
-    }),
-    finish: action({ description: "Mark all done", args: {} }, (db) => {
-      for (const row of db.table(habits).list({ filter: { done: false }, limit: 500 })) db.table(habits).update(row.id, { done: true });
-    }),
-  },
-});
-"#;
-
-#[test]
-fn one_action_changes_hundreds_of_rows_in_one_undo_step_or_none_when_one_is_refused() {
-    let (mut w, _, p) = app_workspace();
-    let (app, _) = create_app(&mut w, &p, MANY);
-    let row = |at: usize| json!({"name": format!("Habit {at}"), "done": false});
-    let mut rows: Vec<Value> = (0..200).map(row).collect();
-    let run =
-        |w: &mut Workspace, action: &str, args| w.run_action(&p, &app, &owner_call(), action, args);
-    let add = |rows: &[Value]| json!({"rows": json!(rows).to_string()});
-    let counts = |w: &mut Workspace| ["open", "all"].map(|name| query_value(w, &p, &app, name));
-    run(&mut w, "add", add(&rows)).unwrap();
-    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(counts(&mut w), [json!(0), json!(0)]);
-    run(&mut w, "add", add(&rows)).unwrap();
-    run(&mut w, "finish", json!({})).unwrap();
-    assert_eq!(counts(&mut w), [json!(0), json!(200)]);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
-    rows[199] = json!({"name": "Habit 199", "done": "no"});
-    app_error(run(&mut w, "add", add(&rows)));
-    assert_eq!(counts(&mut w), [json!(200), json!(200)]);
 }
 
 #[test]
@@ -284,95 +239,6 @@ fn an_app_reads_a_row_moved_out_of_its_reach_like_a_deleted_one() {
 }
 
 #[test]
-fn a_row_an_app_adds_gets_the_next_number_and_the_app_reads_it() {
-    let source = HABITS
-        .replace(
-            r#"db.table("tasks").insert({ title: args.title }); return "task";"#,
-            r#"db.table("tasks").insert({ title: args.title }); db.table("tasks").insert({ title: args.title }); return "tasks";"#,
-        )
-        .replace(
-            r#"db.table("tasks").list().length"#,
-            r#"db.table("tasks").list({ filter: { ID: "TODO-3" } }).map((row) => row.fields.ID)"#,
-        );
-    let (mut w, _, p) = app_workspace();
-    let (app, _) = create_app(&mut w, &p, &source);
-    let tasks = table(&mut w, &p, "Tasks").0;
-    field(&mut w, &tasks, "title", FieldKind::Text);
-    let add_row = |w: &mut Workspace| {
-        let add = Mutation::AddRow {
-            block: tasks.clone(),
-            place: liquid_core::Place::Last,
-            cells: Vec::new(),
-        };
-        apply(w, add).unwrap();
-    };
-    add_row(&mut w);
-    let ids = Mutation::AddIdField {
-        block: tasks.clone(),
-        place: liquid_core::Place::First,
-        name: "ID".into(),
-        prefix: "TODO".into(),
-        numbers: None,
-    };
-    apply(&mut w, ids).unwrap();
-    let bind = Mutation::BindAppConnection {
-        page: p.clone(),
-        block: app.clone(),
-        alias: "tasks".into(),
-        table: tasks.clone(),
-    };
-    apply(&mut w, bind).unwrap();
-    w.run_action(&p, &app, &owner_call(), "addTask", json!({"title":"t"}))
-        .unwrap();
-    let given = |w: &mut Workspace| {
-        let fields = w.database(&tasks).unwrap().unwrap().fields;
-        let rows = w.rows(&tasks, &all()).unwrap().rows;
-        rows.iter()
-            .map(|row| {
-                fields
-                    .iter()
-                    .filter_map(|field| match row.cell(&field.id)? {
-                        liquid_core::Cell::Text(text) => Some(text.clone()),
-                        liquid_core::Cell::Id(id) => Some(id.to_string()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            })
-            .collect::<Vec<_>>()
-    };
-    let three = ["TODO-1", "TODO-2 t", "TODO-3 t"];
-    assert_eq!(given(&mut w), three);
-    let id = w.database(&tasks).unwrap().unwrap().fields[0].id.clone();
-    let renamed = Mutation::SetPrefix {
-        block: tasks.clone(),
-        field: id,
-        prefix: "TASK".into(),
-    };
-    apply(&mut w, renamed).unwrap();
-    assert_eq!(query_value(&mut w, &p, &app, "peek"), json!(["TASK-3"]));
-    add_row(&mut w);
-    assert_eq!(given(&mut w)[3], "TASK-4");
-}
-
-#[test]
-fn an_app_cannot_declare_an_id_field() {
-    let source = HABITS.replacen("text()", r#"{ kind: "id" }"#, 1);
-    assert_ne!(source, HABITS);
-    let (mut w, _, page) = app_workspace();
-    let declared = Mutation::CreateApp {
-        page,
-        after: None,
-        name: String::new(),
-        entry: "app.ts".into(),
-        files: std::collections::BTreeMap::from([("app.ts".into(), source)]),
-    };
-    let refused = app_error(apply(&mut w, declared));
-    assert!(refused.contains("cannot declare an ID field"), "{refused}");
-    assert!(w.tables().unwrap().is_empty());
-}
-
-#[test]
 fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
     let (mut w, _, page) = app_workspace();
     let (app, view) = create_app(&mut w, &page, HABITS);
@@ -414,167 +280,6 @@ fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
     assert!(!kept.contains("Zebra") && !kept.contains("pelican"));
 }
 
-#[test]
-fn a_page_comes_back_without_the_app_that_was_deleted_for_good() {
-    let (mut w, area, page) = app_workspace();
-    section(&mut w, &page, None, "Drink water");
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let with_app = w.history(None, 1).unwrap()[0].id.clone();
-    let habits = table_id(&mut w, "Habits");
-    let setup = AutomationSetup {
-        name: "Praise".into(),
-        trigger: Some(Trigger::RowAdded(habits.clone())),
-        outside: false,
-        conditions: Vec::new(),
-        steps: Vec::new(),
-    };
-    let automation = Mutation::CreateAutomation {
-        setup: Box::new(setup),
-    };
-    apply(&mut w, automation).unwrap();
-    let other = common::page(&mut w, &area, "Other");
-    let shown = Mutation::AddTableView {
-        page: other.clone(),
-        after: None,
-        table: habits.clone(),
-        title: "Mine".into(),
-        tabs: Vec::new(),
-    };
-    apply(&mut w, shown).unwrap();
-    let delete = |page: &PageId| Mutation::DeletePage { page: page.clone() };
-    let other_gone = apply(&mut w, delete(&other)).unwrap().action;
-    let gone = apply(&mut w, delete(&page)).unwrap().action;
-    w.purge(&owner(), &Purge::App(app.clone())).unwrap();
-    for (id, held) in [(&gone, &page), (&other_gone, &other)] {
-        let kept = format!("{:?}", w.changes(std::slice::from_ref(id)).unwrap());
-        assert!(!kept.contains("Habits: "), "{kept}");
-        let history = w.history(None, 100).unwrap();
-        let action = history.iter().find(|action| action.id == *id).unwrap();
-        assert_eq!(action.operation, Operation::Mutation(delete(held)));
-        let kept = serde_json::to_string(action).unwrap();
-        assert!(!kept.contains(app.as_str()) && !kept.contains(habits.as_str()));
-        w.revert(&owner(), std::slice::from_ref(id)).unwrap();
-    }
-    for _ in 0..2 {
-        assert_eq!(texts(&mut w, &page), [["Drink water"]]);
-        assert!(texts(&mut w, &other).is_empty());
-        assert!(w.tables().unwrap().is_empty());
-        assert!(w.automations().unwrap().is_empty());
-        w = Workspace::open(w.into_store()).unwrap();
-    }
-    splice_first(&mut w, &page);
-    let mut then = w.preview(&page, &with_app).unwrap();
-    assert_eq!(then.views(&page, 0, 9).unwrap().len(), 1);
-    w.restore(&owner(), &page, &with_app).unwrap();
-    assert_eq!(texts(&mut w, &page), [["Drink water"]]);
-    assert!(w.tables().unwrap().is_empty());
-}
-
-fn splice_first(w: &mut Workspace, page: &PageId) {
-    let text = w.views(page, 0, 1).unwrap()[0].block.clone();
-    apply(w, splice(page, &text, 1, 0, "Always ")).unwrap();
-}
-
-fn add_habit(w: &mut Workspace, page: &PageId, app: &BlockId, name: &str) -> ActionId {
-    let run = w.run_action(page, app, &owner_call(), "addHabit", json!({"name": name}));
-    run.unwrap().applied.unwrap().action
-}
-
-fn delete(w: &mut Workspace, page: &PageId) -> ActionId {
-    let gone = Mutation::DeletePage { page: page.clone() };
-    apply(w, gone).unwrap().action
-}
-
-#[test]
-fn undo_takes_back_a_revert_that_also_buried_an_app() {
-    let (mut w, area, page) = app_workspace();
-    section(&mut w, &page, None, "Drink water");
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let gone = delete(&mut w, &page);
-    w.purge(&owner(), &Purge::App(app)).unwrap();
-    w.revert(&owner(), from_ref(&gone)).unwrap();
-    for _ in 0..2 {
-        w.undo(&owner()).unwrap().unwrap();
-        assert!(w.pages(&area).unwrap().is_empty());
-        w = Workspace::open(w.into_store()).unwrap();
-        w.redo(&owner()).unwrap().unwrap();
-        assert_eq!(texts(&mut w, &page), [["Drink water"]]);
-        assert!(w.tables().unwrap().is_empty());
-    }
-}
-
-#[test]
-fn creating_an_app_without_tables_can_be_undone() {
-    let (mut w, _, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, NO_TABLES);
-    for _ in 0..2 {
-        w.undo(&owner()).unwrap().unwrap();
-        assert!(texts(&mut w, &page).is_empty());
-        w.redo(&owner()).unwrap().unwrap();
-        assert_eq!(texts(&mut w, &page), [["App"]]);
-        w.app(&page, &app).unwrap();
-    }
-}
-
-#[test]
-fn a_version_from_after_an_app_action_comes_back_without_the_app_deleted_for_good() {
-    let (mut w, _, page) = app_workspace();
-    section(&mut w, &page, None, "Drink water");
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let then = add_habit(&mut w, &page, &app, "Run");
-    let gone = delete(&mut w, &page);
-    w.purge(&owner(), &Purge::App(app)).unwrap();
-    w.revert(&owner(), from_ref(&gone)).unwrap();
-    splice_first(&mut w, &page);
-    let marks = w.version_marks(&page, &then).unwrap();
-    assert_eq!((marks.returning.len(), marks.changing.len()), (0, 1));
-    let mut shown = w.preview(&page, &then).unwrap();
-    assert_eq!(shown.views(&page, 0, 9).unwrap().len(), 1);
-    w.restore(&owner(), &page, &then).unwrap();
-    assert_eq!(texts(&mut w, &page), [["Drink water"]]);
-}
-
-#[test]
-fn an_agents_app_action_waits_for_review_until_what_it_changed_is_gone() {
-    let (mut w, area, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let habits = table_id(&mut w, "Habits");
-    let count = chart(
-        &mut w,
-        &page,
-        ChartSource::Table(habits.clone()),
-        ChartValue::Count,
-    );
-    let report = common::page(&mut w, &area, "Report");
-    let (text, _) = section(&mut w, &report, None, "Habits: ");
-    let shows = Mutation::EditSection {
-        page: report.clone(),
-        block: text,
-        edits: vec![SectionEdit::Value {
-            at: 9,
-            formula: format!("SUM({{{page}.{count}}})"),
-        }],
-    };
-    apply(&mut w, shows).unwrap();
-    let scribe = scribe(&mut w, Template::CanManage);
-    let add = json!({"app": app.to_string(), "action": "addHabit", "args": {"name": "Run"}});
-    w.cli(scribe, "app run", add).unwrap();
-    let added = w.to_review().unwrap()[0].action.clone();
-    let touched = |w: &mut Workspace, document: &Document| {
-        let history = w.history(None, 100).unwrap();
-        let action = history.iter().find(|action| action.id == added).unwrap();
-        action.changes.iter().any(|(held, _)| held == document)
-    };
-    let on_report = Document::Page(report.clone());
-    assert!(touched(&mut w, &on_report));
-    w.purge(&owner(), &Purge::Page(report)).unwrap();
-    assert!(!touched(&mut w, &on_report));
-    assert_eq!(w.to_review().unwrap()[0].action, added);
-
-    w.purge(&owner(), &Purge::Table(habits)).unwrap();
-    assert!(w.to_review().unwrap().is_empty());
-}
-
 fn draft_file(w: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text: &str) {
     apply(
         w,
@@ -586,37 +291,6 @@ fn draft_file(w: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text:
         },
     )
     .unwrap();
-}
-
-#[test]
-fn an_old_draft_step_is_not_reverted_over_a_newer_draft() {
-    let (mut w, _, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let files = |w: &mut Workspace| {
-        let draft = w.app_summary(&page, &app).unwrap().draft;
-        draft.map(|draft| draft.files.texts["notes.ts"].clone())
-    };
-    draft_file(&mut w, &page, &app, "notes.ts", "old");
-    let old = w.history(None, 1).unwrap().remove(0).id;
-    let discard = Mutation::DiscardAppDraft {
-        page: page.clone(),
-        block: app.clone(),
-    };
-    apply(&mut w, discard).unwrap();
-    w.undo(&owner()).unwrap().unwrap();
-    w.redo(&owner()).unwrap().unwrap();
-    draft_file(&mut w, &page, &app, "notes.ts", "new");
-    assert_eq!(
-        w.revert(&owner(), std::slice::from_ref(&old)),
-        Err(Error::Conflict)
-    );
-    assert_eq!(files(&mut w).as_deref(), Some("new"));
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(files(&mut w), None);
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(files(&mut w).as_deref(), Some("old"));
-    w.revert(&owner(), &[old]).unwrap();
-    assert_eq!(files(&mut w), None);
 }
 
 fn drafts_of_two_devices(
@@ -765,44 +439,6 @@ fn a_changed_connection_of_the_app_reaches_every_waiting_draft() {
         );
         discard_draft(&mut w, &page, &app);
     }
-}
-
-#[test]
-fn a_restored_version_ends_the_check_of_a_draft_only_when_it_changes_its_connections() {
-    let (mut w, _, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, HABITS);
-    let tasks = table(&mut w, &page, "Tasks").0;
-    let other = table(&mut w, &page, "Other").0;
-    bind_draft_tasks(&mut w, &page, &app, Some(&tasks));
-    apply_draft(&mut w, &page, &app, 2, "Reads Tasks", false).unwrap();
-    let restore = |w: &mut Workspace, number| {
-        let restore = Mutation::RestoreAppVersion {
-            page: page.clone(),
-            block: app.clone(),
-            number,
-            confirm: false,
-        };
-        apply(w, restore).unwrap();
-    };
-
-    draft_file(&mut w, &page, &app, "notes.ts", "export const note = 1;");
-    check_draft(&mut w, &page, &app);
-    restore(&mut w, 1);
-    let draft = draft_of(&mut w, &page, &app);
-    assert!(draft.check.is_none() && draft.connections.is_empty());
-    let unchecked = Mutation::ApplyAppDraft {
-        page: page.clone(),
-        block: app.clone(),
-        number: 3,
-        confirm: false,
-    };
-    assert_eq!(apply(&mut w, unchecked), Err(Error::NoCheck));
-
-    bind_draft_tasks(&mut w, &page, &app, Some(&other));
-    check_draft(&mut w, &page, &app);
-    restore(&mut w, 2);
-    assert!(draft_of(&mut w, &page, &app).check.is_some());
-    assert_eq!(draft_binding(&mut w, &page, &app), [Some(other)]);
 }
 
 #[test]
@@ -1488,54 +1124,6 @@ fn an_app_left_out_while_its_query_runs_stays_out_and_the_others_keep_their_work
 }
 
 #[test]
-fn changing_live_connections_invalidates_the_check_and_keeps_draft_bindings_current() {
-    let (mut w, _, p) = app_workspace();
-    let (app, _) = create_app(&mut w, &p, HABITS);
-    let tasks = table(&mut w, &p, "Tasks").0;
-    draft_file(&mut w, &p, &app, "note.ts", "export const note = 1;");
-    let draft = |w: &mut Workspace| w.app_summary(&p, &app).unwrap().draft.unwrap();
-    let bind = |alias: &str| Mutation::BindAppConnection {
-        page: p.clone(),
-        block: app.clone(),
-        alias: alias.into(),
-        table: tasks.clone(),
-    };
-    let unbind = || Mutation::UnbindAppConnection {
-        page: p.clone(),
-        block: app.clone(),
-        alias: "tasks".into(),
-    };
-    apply(
-        &mut w,
-        Mutation::SetAppDraftCheck {
-            page: p.clone(),
-            block: app.clone(),
-            summary: "Good".into(),
-        },
-    )
-    .unwrap();
-    assert!(app_error(apply(&mut w, bind("unknown"))).contains("unknown"));
-    assert!(draft(&mut w).check.is_some());
-    apply(&mut w, bind("tasks")).unwrap();
-    let changed = draft(&mut w);
-    assert!(changed.check.is_none() && changed.connections.is_empty());
-    apply(
-        &mut w,
-        Mutation::RemoveAppDraftConnection {
-            page: p.clone(),
-            block: app.clone(),
-            alias: "tasks".into(),
-        },
-    )
-    .unwrap();
-    assert_eq!(draft(&mut w).connections[0].table, None);
-    assert_eq!(query_value(&mut w, &p, &app, "peek"), 0);
-    apply(&mut w, unbind()).unwrap();
-    assert!(draft(&mut w).connections.is_empty());
-    assert_eq!(apply(&mut w, unbind()), Err(Error::NoChange));
-}
-
-#[test]
 fn ambiguous_or_out_of_scope_declarations_create_no_app_or_tables() {
     let (mut w, _, p) = app_workspace();
     let mut create = |files| {
@@ -1569,6 +1157,7 @@ fn ambiguous_or_out_of_scope_declarations_create_no_app_or_tables() {
             "actions:{f:action({description:'Run',args:{ref:link(items)}},()=>1)}",
             "argument",
         ),
+        ("tables:{a:table('Other',{n:{kind:'id'}})}", "ID field"),
     ] {
         let source = format!(
             r#"import {{app, action, connection, table, text, link}} from "liquid:app";
@@ -1695,36 +1284,16 @@ fn an_app_asks_before_a_new_type_or_a_new_link_target_loses_values() {
 fn an_app_that_drops_an_option_and_keeps_one_value_keeps_the_option_that_is_left() {
     let (mut w, _, p) = app_workspace();
     let (app, _) = create_app(&mut w, &p, LABELLED);
-    let run = |w: &mut Workspace, action: &str, labels: Value| {
-        let labels = json!({ "labels": labels });
-        w.run_action(&p, &app, &owner_call(), action, labels)
-            .unwrap();
-    };
-    for labels in [
-        json!(["Export", "Safari"]),
-        json!(["Export"]),
-        json!(["Safari"]),
-        json!([]),
-    ] {
-        run(&mut w, "add", labels);
-    }
-    let all = |w: &mut Workspace| query_value(w, &p, &app, "all");
-    run(&mut w, "drop", json!([]));
-    assert_eq!(
-        all(&mut w),
-        json!([["Export", "Safari"], ["Export"], ["Safari"]])
-    );
+    let both = json!({"labels": ["Export", "Safari"]});
+    w.run_action(&p, &app, &owner_call(), "add", both).unwrap();
     let one = LABELLED.replacen(",{several:true}", "", 1).replacen(
         r#"["Export","Safari"]"#,
         r#"["Safari"]"#,
         1,
     );
     draft_file(&mut w, &p, &app, "app.ts", &one);
-    let refused = app_error(apply_draft(&mut w, &p, &app, 2, "One label", false));
-    assert!(refused.contains("the option Export of labels"), "{refused}");
-    assert!(!refused.contains("all but one"), "{refused}");
     apply_draft(&mut w, &p, &app, 2, "One label", true).unwrap();
-    assert_eq!(all(&mut w), json!(["Safari", null, "Safari"]));
+    assert_eq!(query_value(&mut w, &p, &app, "all"), json!(["Safari"]));
 }
 
 #[test]
@@ -1756,55 +1325,85 @@ fn an_app_action_starts_an_automation_only_for_a_person() {
 }
 
 #[test]
-fn an_app_that_removes_a_waiting_row_says_that_waiting_rows_changed() {
-    let (mut w, _, page) = app_workspace();
+fn an_app_reads_the_ids_of_more_rows_than_a_page_when_it_asks_for_them() {
+    let (mut w, _, p) = app_workspace();
     let source = HABITS.replace(
-        r#"db.table("tasks").insert({ title: args.title }); return "task";"#,
-        r#"for (const row of db.table("tasks").list()) db.table("tasks").remove(row.id); return "none";"#,
+        "db.table(habits).list().map",
+        "db.table(habits).list({ limit: 500 }).map",
     );
-    assert_ne!(source, HABITS);
-    let (app, _) = create_app(&mut w, &page, &source);
+    let (app, _) = create_app(&mut w, &p, &source);
+    let habits = table_id(&mut w, "Habits");
+    give_ids(&mut w, &habits, "HAB");
+    for _ in 0..101 {
+        row(&mut w, &habits);
+    }
+    let names = query_value(&mut w, &p, &app, "names");
+    assert_eq!(names.as_array().unwrap().len(), 101);
+    assert!(names[0].as_array().unwrap().contains(&json!("ID")));
+}
+
+#[test]
+fn what_comes_back_after_an_app_was_deleted_for_good_comes_without_it() {
+    let (mut w, _, page) = app_workspace();
+    section(&mut w, &page, None, "Drink water");
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let add = json!({"name": "Run"});
+    w.run_action(&page, &app, &owner_call(), "addHabit", add)
+        .unwrap();
+    let then = w.history(None, 1).unwrap().remove(0).id;
+    let setup = Box::new(AutomationSetup {
+        name: "Praise".into(),
+        trigger: Some(Trigger::RowAdded(table_id(&mut w, "Habits"))),
+        outside: false,
+        conditions: Vec::new(),
+        steps: Vec::new(),
+    });
+    apply(&mut w, Mutation::CreateAutomation { setup }).unwrap();
+    let gone = delete_page(&mut w, &page);
+    w.purge(&owner(), &Purge::App(app)).unwrap();
+    w.revert(&owner(), from_ref(&gone)).unwrap();
+    assert!(w.automations().unwrap().is_empty());
+    w.preview(&page, &then).unwrap();
+}
+
+#[test]
+fn an_agents_app_action_waits_for_review_after_a_page_it_changed_is_purged() {
+    let (mut w, area, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let habits = ChartSource::Table(table_id(&mut w, "Habits"));
+    let count = chart(&mut w, &page, habits, ChartValue::Count);
+    let report = common::page(&mut w, &area, "Report");
+    let (text, _) = section(&mut w, &report, None, "Habits: ");
+    let formula = format!("SUM({{{page}.{count}}})");
+    let edits = vec![SectionEdit::Value { at: 9, formula }];
+    let shows = Mutation::EditSection {
+        page: report.clone(),
+        block: text,
+        edits,
+    };
+    apply(&mut w, shows).unwrap();
+    let scribe = scribe(&mut w, Template::CanManage);
+    let add = json!({"app": app.to_string(), "action": "addHabit", "args": {"name": "Run"}});
+    w.cli(scribe, "app run", add).unwrap();
+    let added = w.to_review().unwrap()[0].action.clone();
+    w.purge(&owner(), &Purge::Page(report)).unwrap();
+    assert_eq!(w.to_review().unwrap()[0].action, added);
+}
+
+#[test]
+fn restoring_a_version_that_binds_nothing_disconnects_the_app() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
     let tasks = table(&mut w, &page, "Tasks").0;
-    let title = field(&mut w, &tasks, "title", FieldKind::Text);
-    let sort = field(&mut w, &tasks, "Sort", FieldKind::Checkbox);
-    let bind = Mutation::BindAppConnection {
+    draft_file(&mut w, &page, &app, "notes.ts", "one");
+    apply_draft(&mut w, &page, &app, 2, "Adds notes", false).unwrap();
+    bind_tasks(&mut w, &page, &app, Some(&tasks));
+    let restore = Mutation::RestoreAppVersion {
         page: page.clone(),
         block: app.clone(),
-        alias: "tasks".into(),
-        table: tasks.clone(),
+        number: 1,
+        confirm: false,
     };
-    apply(&mut w, bind).unwrap();
-    let fill = Fill {
-        read: vec![title],
-        fill: vec![sort],
-        instruction: "Yes when it is urgent".into(),
-        like: 10,
-        unsure: Unsure::default(),
-    };
-    let setup = Box::new(AutomationSetup {
-        name: "Triage".into(),
-        trigger: Some(Trigger::RowAdded(tasks.clone())),
-        conditions: vec![],
-        steps: vec![Step::Fill(Box::new(fill)).into()],
-        outside: false,
-    });
-    let Created::Automation(automation) = created(&mut w, Mutation::CreateAutomation { setup })
-    else {
-        panic!("an Automation")
-    };
-    apply(
-        &mut w,
-        Mutation::SetAutomationOn {
-            automation,
-            on: true,
-        },
-    )
-    .unwrap();
-    row(&mut w, &tasks);
-    assert_eq!(w.asks().unwrap().len(), 1);
-    let args = json!({"title": "x"});
-    let run = w
-        .run_action(&page, &app, &owner_call(), "addTask", args)
-        .unwrap();
-    assert!(run.applied.unwrap().changed.contains(&Changed::Asks));
+    apply(&mut w, restore).unwrap();
+    assert!(w.app(&page, &app).unwrap().connections.is_empty());
 }

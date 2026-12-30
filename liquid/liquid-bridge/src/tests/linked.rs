@@ -328,16 +328,11 @@ fn an_agent_host_makes_at_most_120_calls_a_minute() {
     let refused = limits.admit(|| later).unwrap_err();
     assert_eq!((&*refused.code, refused.limit), ("busy", Some(120)));
     limits.admit(|| start + Duration::from_secs(60)).unwrap();
-}
-
-#[test]
-fn a_call_is_counted_at_the_time_it_has_its_turn() {
-    let limits = Limits::new();
-    let read = || {
+    let in_its_turn = || {
         assert!(limits.recent.try_lock().is_err());
-        Instant::now()
+        start + Duration::from_secs(61)
     };
-    limits.admit(read).unwrap();
+    limits.admit(in_its_turn).unwrap();
 }
 
 #[test]

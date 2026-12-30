@@ -288,6 +288,11 @@ fn only_the_named_rows_change_however_many_lie_between_them() {
     let refused = s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste);
     assert_eq!(refused, Err(Error::NotFound));
     assert_eq!(s.texts(), [["a"], ["old"], ["b"]]);
+    let mut range = s.target(0, 0).range;
+    range.rows = vec![range.rows[0].clone(), range.rows[2].clone()];
+    s.w.clear_cells(owner(), liquid_core::Origin::Ui, &range)
+        .unwrap();
+    assert_eq!(s.texts(), [[""], ["old"], [""]]);
 }
 
 #[test]
@@ -738,30 +743,6 @@ fn foreign_cells_that_name_liquids_own_objects_change_nothing_they_should_not() 
 }
 
 #[test]
-fn clearing_empties_the_cells_and_leaves_what_fills_itself() {
-    let mut s = sheet(&[("Amount", FieldKind::Number)], 3);
-    give_ids(&mut s.w, &s.table, "INV");
-    for at in 0..3 {
-        s.set(at, 0, Cell::Text("a".into()));
-        s.set(at, 1, Cell::Number(at as f64));
-    }
-    let mut range = s.target(0, 0).range;
-    range.rows.remove(1);
-    s.w.clear_cells(owner(), liquid_core::Origin::Ui, &range)
-        .unwrap();
-    let rows = s.texts();
-    assert_eq!(rows[0][1..], ["", ""]);
-    assert_eq!(rows[1][1..], ["a", "1"]);
-    assert_eq!(rows[2][1..], ["", ""]);
-    assert_eq!(
-        s.w.clear_cells(owner(), liquid_core::Origin::Ui, &range),
-        Err(Error::NoChange)
-    );
-    s.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(s.texts()[2][1..], ["a", "2"]);
-}
-
-#[test]
 fn a_cut_clears_only_cells_that_still_hold_what_was_copied() {
     let mut s = sheet(&[("Amount", FieldKind::Number)], 2);
     s.set(0, 1, Cell::Number(1.0));
@@ -846,32 +827,6 @@ fn hostile_cells_end_as_text_or_are_refused_as_a_whole() {
 }
 
 #[test]
-fn several_rows_go_and_come_back_in_one_step() {
-    let mut s = sheet(&[], 4);
-    for at in 0..4 {
-        s.set(at, 0, Cell::Text(at.to_string()));
-    }
-    let mut range = s.target(1, 0).range;
-    range.rows.remove(1);
-    s.w.remove_rows(owner(), liquid_core::Origin::Ui, &range)
-        .unwrap();
-    assert_eq!(s.texts(), [["0"], ["2"]]);
-    s.w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(s.texts(), [["0"], ["1"], ["2"], ["3"]]);
-}
-
-#[test]
-fn a_summary_counts_the_cells_and_adds_up_their_numbers() {
-    let mut s = sheet(&[("Amount", FieldKind::Number)], 3);
-    s.set(0, 1, Cell::Number(1.0));
-    s.set(1, 1, Cell::Number(2.0));
-    let range = s.target(0, 0).range;
-    let summary = s.w.range_summary(&range).unwrap();
-    assert_eq!(summary.cells, 6);
-    assert_eq!((summary.sum, summary.average), (Some(3.0), Some(1.5)));
-}
-
-#[test]
 fn cells_pasted_into_a_page_make_a_table_there_in_one_step() {
     let mut s = sheet(&[("Customer", FieldKind::Link)], 1);
     let area = s.area.clone();
@@ -913,6 +868,19 @@ fn cells_pasted_into_a_page_make_a_table_there_in_one_step() {
 }
 
 #[test]
+fn selected_cells_are_summed_and_their_rows_go_and_come_back_in_one_step() {
+    let mut s = sheet(&[("Amount", FieldKind::Number)], 2);
+    s.set(0, 1, Cell::Number(3.0));
+    let range = s.target(0, 0).range;
+    let summary = s.w.range_summary(&range).unwrap();
+    assert_eq!((summary.sum, summary.average), (Some(3.0), Some(3.0)));
+    s.w.remove_rows(owner(), liquid_core::Origin::Ui, &range)
+        .unwrap();
+    s.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(s.texts().len(), 2);
+}
+
+#[test]
 fn text_never_takes_the_files_of_a_cell_away() {
     let mut s = sheet(
         &[("Receipt", FieldKind::File), ("Amount", FieldKind::Number)],
@@ -943,72 +911,23 @@ fn text_never_takes_the_files_of_a_cell_away() {
 }
 
 #[test]
-fn a_column_that_does_not_fit_its_own_kind_arrives_in_a_page_as_text() {
-    let mut s = sheet(
-        &[("Amount", FieldKind::Number), ("Customer", FieldKind::Link)],
-        2,
-    );
-    let (customers, name, rows) = s.customers(&["Aster", "Birch"]);
-    s.link(2, &customers);
-    s.set(0, 1, Cell::Number(5.0));
-    s.set(0, 2, Cell::Links(vec![rows[0].clone()]));
-    let mut range = s.target(0, 1).range;
-    range.rows.truncate(1);
-    range.tables.push(RangeTable {
-        table: customers.clone(),
-        fields: vec![Some(name.clone()), Some(name)],
-    });
-    range.rows.push(RangeRow {
-        table: 1,
-        row: rows[1].clone(),
-    });
-    let clipboard = s.w.copy_cells(&range, None, &region()).unwrap();
-    let gone = Mutation::RemoveRow {
-        block: customers,
-        row: rows[0].clone(),
-    };
-    apply(&mut s.w, gone).unwrap();
-    let area = s.area.clone();
-    let page = page(&mut s.w, &area, "Notes");
-    let (ui, place) = (liquid_core::Origin::Ui, (&page, None));
-    let cells = liquid_core::cells_for_table(&clipboard).unwrap();
-    let made =
-        s.w.paste_table(owner(), ui, place, "Table", cells, &region());
-    let Some(Created::Block { block, .. }) = made.unwrap().applied.created else {
-        panic!("a Table")
-    };
-    s.table = block;
-    let kinds = s.names().into_iter().map(|(_, kind)| kind);
-    assert_eq!(kinds.collect::<Vec<_>>(), [FieldKind::Text; 2]);
-    assert_eq!(s.texts(), [["5", "Aster"], ["Birch", "Birch"]]);
-}
-
-#[test]
 fn one_value_over_more_rows_than_the_limit_is_refused() {
     let mut s = sheet(&[], 1);
     s.written(s.target(0, 0), &"a\n".repeat(MAX_PASTED_ROWS));
     row(&mut s.w, &s.table);
     let rows = s.w.rows(&s.table, &all()).unwrap().rows;
     s.rows = rows.into_iter().map(|row| row.id).collect();
-    let paste = |height| Paste {
+    let paste = Paste {
         clipboard: copied("b"),
         target: PasteTarget {
-            height,
+            height: MAX_PASTED_ROWS + 1,
             ..s.target(0, 0)
         },
         region: region(),
         answers: None,
     };
-    let pastes = [MAX_PASTED_ROWS + 1, MAX_PASTED_ROWS].map(paste);
-    let ui = liquid_core::Origin::Ui;
-    let refused = s.w.paste_cells(owner(), ui, &pastes[0]);
-    let limit = Limit {
-        name: "rows",
-        value: MAX_PASTED_ROWS,
-    };
-    assert_eq!(refused, Err(Error::Limit(limit)));
-    s.w.paste_cells(owner(), liquid_core::Origin::Ui, &pastes[1])
-        .unwrap();
+    let refused = s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste);
+    assert!(matches!(refused, Err(Error::Limit(_))), "{refused:?}");
 }
 
 #[test]

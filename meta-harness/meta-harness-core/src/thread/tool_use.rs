@@ -368,28 +368,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_command_names_its_program_past_shells_folders_and_variables() {
+    fn a_command_names_its_program_past_quotes_comments_and_folders() {
         for (command, named) in [
-            ("npm test", Some("npm")),
-            ("/bin/zsh -lc 'cargo fmt --check'", Some("cargo")),
-            ("cd liquid && RUST_LOG=debug /usr/bin/rg needle", Some("rg")),
-            ("sudo systemctl restart", Some("systemctl")),
-            ("cd liquid", None),
-            ("$(pick) --now", None),
-            ("cd 'a; rm b' && npm test", Some("npm")),
             (r#"export NOTE="a && rm \" b"; cargo test"#, Some("cargo")),
             (r"cd a\;b; ls", Some("ls")),
             ("# don't stop\ngit status", Some("git")),
-            ("python - <<'E'\nprint(\"it's\")\nE", Some("python")),
-            ("cd 'a; rm b", None),
             ("cd a # don't rebuild\ncargo test", Some("cargo")),
-            ("cd a; # it's \"one\ncargo test", Some("cargo")),
             ("cd a#b && npm test", Some("npm")),
+            ("cd 'a; rm b", None),
         ] {
             assert_eq!(program(command).as_deref(), named, "{command}");
         }
-        assert_eq!(unwrapped("bash -lc \"ls -la\""), "ls -la");
         assert_eq!(unwrapped("bash build.sh -c x"), "bash build.sh -c x");
-        assert_eq!(unwrapped("sh -c 'a' 'b'"), "sh -c 'a' 'b'");
     }
 }

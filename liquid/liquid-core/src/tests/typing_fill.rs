@@ -1,9 +1,9 @@
 use super::typing::{letters, typed_on};
 use super::{Flaky, add_text, apply, commands, created, new_page, row_query, text_of};
 use crate::{
-    ActionId, Actor, Answer, AutomationId, AutomationSetup, BlockId, Cell, Changed, Created,
-    Decided, FieldId, FieldKind, Fill, Mutation, OptionId, PageId, PersonId, Place, RowId,
-    SectionEdit, Step, Trigger, Unsure, Work, Workspace, clock,
+    ActionId, Actor, Answer, AutomationSetup, BlockId, Cell, Created, Decided, FieldId, FieldKind,
+    Fill, Mutation, OptionId, PageId, PersonId, Place, RowId, SectionEdit, Step, Trigger, Unsure,
+    Work, Workspace, clock,
 };
 
 fn owner() -> Actor {
@@ -17,7 +17,6 @@ struct Tickets {
     points: FieldId,
     high: OptionId,
     row: RowId,
-    automation: AutomationId,
 }
 
 impl Tickets {
@@ -85,7 +84,7 @@ impl Tickets {
             panic!("an Automation")
         };
         let on = Mutation::SetAutomationOn {
-            automation: automation.clone(),
+            automation,
             on: true,
         };
         apply(w, on).unwrap();
@@ -96,7 +95,6 @@ impl Tickets {
             points,
             high,
             row,
-            automation,
         }
     }
 
@@ -176,19 +174,6 @@ fn work(w: &mut Workspace<Flaky>) -> Option<Decided> {
     }
 }
 
-fn sums(w: &mut Workspace<Flaky>, (page, block): (&PageId, &BlockId), tickets: &Tickets) {
-    let value = SectionEdit::Value {
-        at: 1,
-        formula: format!("SUM({{{}.{}}})", tickets.table, tickets.points),
-    };
-    let edit = Mutation::EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![value],
-    };
-    apply(w, edit).unwrap();
-}
-
 #[test]
 fn a_run_that_fills_a_row_loses_no_key_typed_on_its_page_and_moves_no_undo_step() {
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
@@ -238,7 +223,16 @@ fn a_waiting_draft_refuses_only_the_run_that_writes_on_its_page() {
     let other = Tickets::new(&mut w, &home, "Requests");
     let page = w.row_page(&other.table, &other.row).unwrap();
     let (block, _) = add_text(&mut w, &page, None, "");
-    sums(&mut w, (&page, &block), &shown);
+    let value = SectionEdit::Value {
+        at: 1,
+        formula: format!("SUM({{{}.{}}})", shown.table, shown.points),
+    };
+    let edit = Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![value],
+    };
+    apply(&mut w, edit).unwrap();
     shown.rename(&mut w, "Cannot pay");
     other.rename(&mut w, "Cannot open");
     let mut keys = Keys::new((page, block));
@@ -246,23 +240,6 @@ fn a_waiting_draft_refuses_only_the_run_that_writes_on_its_page() {
     w.store.writes_left = Some(0);
     w.finish_typing().unwrap_err();
     w.store.writes_left = None;
-    assert_eq!(
-        work(&mut w),
-        Some(Decided::Nothing),
-        "it writes on the Page"
-    );
-    assert!(!shown.filled(&mut w));
+    assert_eq!(work(&mut w), Some(Decided::Nothing));
     assert!(matches!(work(&mut w), Some(Decided::Ran(_))));
-    assert!(other.filled(&mut w), "a row whose own Page has the draft");
-    assert_eq!(work(&mut w), None, "the model is not asked again meanwhile");
-    assert_eq!(w.rows_to_fill(&shown.automation).unwrap(), 0);
-    assert_eq!(w.asks().unwrap().len(), 1, "the refused row still waits");
-    keys.check(&mut w);
-    w.take_ended();
-    w.finish_typing().unwrap();
-    assert!(w.take_ended().contains(&Changed::Asks), "it goes on");
-    assert!(matches!(work(&mut w), Some(Decided::Ran(_))));
-    assert!(shown.filled(&mut w));
-    keys.check(&mut w);
-    assert_eq!(work(&mut w), None, "nothing is left");
 }

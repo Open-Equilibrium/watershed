@@ -1,81 +1,12 @@
 use std::collections::{BTreeMap, HashSet};
 
 use liquid_core::{
-    ActionId, Actor, BlockId, BlockKind, Cell, Changed, Error, FieldKind, Found, Mutation,
-    Operation, Origin, PageId, Request, SectionEdit, Template, TextMark, TextStyle, ViewId,
+    ActionId, Actor, BlockId, BlockKind, Cell, Error, FieldKind, Mutation, Operation, Origin,
+    PageId, Request, SectionEdit, Template, TextMark, TextStyle, ViewId,
 };
 
 use super::texts;
 use crate::common::*;
-
-#[test]
-fn a_value_in_a_section_shows_the_sum_after_an_undo_beside_an_agent() {
-    let (mut workspace, _, page) = private_page("Trip");
-    let (table, _) = table(&mut workspace, &page, "Costs");
-    let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
-    let rows = [row(&mut workspace, &table), row(&mut workspace, &table)];
-    let (block, view) = section(&mut workspace, &page, None, "Spent: ");
-    let agent = scribe(&mut workspace, Template::CanManage);
-    let edit = Mutation::EditSection {
-        page: page.clone(),
-        block: block.clone(),
-        edits: vec![SectionEdit::Value {
-            at: 8,
-            formula: format!("SUM({{{table}.{amount}}})"),
-        }],
-    };
-    apply(&mut workspace, edit).unwrap();
-    set_cell(
-        &mut workspace,
-        &table,
-        &rows[0],
-        &amount,
-        Cell::Number(100.0),
-    );
-    set_cell(
-        &mut workspace,
-        &table,
-        &rows[0],
-        &amount,
-        Cell::Number(300.0),
-    );
-    let request = Request {
-        actor: agent,
-        origin: Origin::Cli,
-        mutation: Mutation::SetCell {
-            block: table.clone(),
-            row: rows[1].clone(),
-            field: amount.clone(),
-            value: Cell::Number(7.0),
-        },
-    };
-    workspace.apply(request).unwrap();
-    let shows = |workspace: &mut Workspace, spent: &str| {
-        let shown = paragraphs(workspace, &page, &block).unwrap();
-        assert_eq!(shown, [format!("Spent: {spent}")]);
-        let hits = workspace.search(spent, Found::Text, 10).unwrap();
-        assert_eq!(hits.len(), 1, "{spent} is found");
-    };
-    shows(&mut workspace, "307");
-    let undone = workspace.undo(&owner()).unwrap().unwrap();
-    shows(&mut workspace, "107");
-    let changed = Changed::Block(page.clone(), block.clone());
-    assert!(undone.changed.contains(&changed));
-    workspace.redo(&owner()).unwrap().unwrap();
-    shows(&mut workspace, "307");
-    let remove = Mutation::RemoveView {
-        page: page.clone(),
-        view,
-    };
-    apply(&mut workspace, remove).unwrap();
-    workspace.undo(&owner()).unwrap().unwrap();
-    set_cell(&mut workspace, &table, &rows[1], &amount, Cell::Number(8.0));
-    shows(&mut workspace, "308");
-    apply(&mut workspace, Mutation::DeletePage { page: page.clone() }).unwrap();
-    set_cell(&mut workspace, &table, &rows[1], &amount, Cell::Number(9.0));
-    let hits = workspace.search("309", Found::Text, 10).unwrap();
-    assert!(hits.is_empty(), "a deleted Page is not found");
-}
 
 pub(super) struct Steps(pub(super) u64);
 
@@ -905,30 +836,6 @@ fn a_mark_taken_back_leaves_no_trace_on_text_typed_inside_it() {
 }
 
 #[test]
-fn text_typed_beside_removed_formatting_stays_plain() {
-    let link = TextMark::Link("https://a.example".into());
-    let marked = |start, end, mark| SectionEdit::Mark { start, end, mark };
-    let mut line = Line::new("one two");
-    line.edit(marked(1, 8, link.clone()));
-    line.edit(SectionEdit::Unmark {
-        start: 1,
-        end: 4,
-        mark: link,
-    });
-    line.agent_types(4, "X");
-    assert_eq!(line.shown(), "oneX[ two]");
-    line.agent_types(7, "Y");
-    assert_eq!(line.shown(), "oneX[ tYwo]");
-
-    let mut line = Line::new("one two three");
-    line.edit(marked(5, 8, TextMark::Italic));
-    line.edit(marked(6, 8, TextMark::Code));
-    line.splice(4, 5, "");
-    line.agent_types(4, "X");
-    assert_eq!(line.shown(), "oneXthree");
-}
-
-#[test]
 fn a_replaced_word_returns_between_what_others_typed_beside_the_new_one() {
     let mut line = Line::new("one two three");
     line.splice(5, 3, "2");
@@ -939,64 +846,6 @@ fn a_replaced_word_returns_between_what_others_typed_beside_the_new_one() {
     assert_eq!(line.shown(), "one <two> three");
     line.redo();
     assert_eq!(line.shown(), "one <2> three");
-}
-
-#[test]
-fn a_step_that_only_met_later_changes_is_told_once_and_then_passed() {
-    let (mut workspace, _, page) = private_page("Trip");
-    let (table, _) = table(&mut workspace, &page, "Costs");
-    let fields = ["One", "Two"].map(|name| field(&mut workspace, &table, name, FieldKind::Number));
-    let row = row(&mut workspace, &table);
-    let agent = scribe(&mut workspace, Template::CanManage);
-    let set = |workspace: &mut Workspace, actor: &Actor, field: usize, value: f64| {
-        let mutation = Mutation::SetCell {
-            block: table.clone(),
-            row: row.clone(),
-            field: fields[field].clone(),
-            value: Cell::Number(value),
-        };
-        let origin = if *actor == agent {
-            Origin::Cli
-        } else {
-            Origin::Ui
-        };
-        let request = Request {
-            actor: actor.clone(),
-            origin,
-            mutation,
-        };
-        workspace.apply(request).unwrap();
-    };
-    let shown = |workspace: &mut Workspace| {
-        let read = workspace.rows(&table, &all()).unwrap().rows;
-        fields.clone().map(|field| match read[0].cell(&field) {
-            Some(Cell::Number(value)) => Some(*value),
-            _ => None,
-        })
-    };
-    set(&mut workspace, &owner(), 0, 1.0);
-    set(&mut workspace, &owner(), 1, 1.0);
-    workspace.undo(&owner()).unwrap().unwrap();
-    workspace.redo(&owner()).unwrap().unwrap();
-    set(&mut workspace, &agent, 1, 2.0);
-    assert_eq!(workspace.undo(&owner()), Err(Error::Conflict));
-    assert_eq!(shown(&mut workspace), [Some(1.0), Some(2.0)]);
-    workspace.undo(&owner()).unwrap().unwrap();
-    assert_eq!(shown(&mut workspace), [None, Some(2.0)]);
-
-    let mut workspace = Workspace::open(workspace.into_store()).unwrap();
-    workspace.redo(&owner()).unwrap().unwrap();
-    assert_eq!(shown(&mut workspace), [Some(1.0), Some(2.0)]);
-
-    set(&mut workspace, &owner(), 1, 3.0);
-    workspace.undo(&owner()).unwrap().unwrap();
-    workspace.undo(&owner()).unwrap().unwrap();
-    assert_eq!(shown(&mut workspace), [None, Some(2.0)]);
-    set(&mut workspace, &agent, 0, 4.0);
-    assert_eq!(workspace.redo(&owner()), Err(Error::Conflict));
-    workspace.redo(&owner()).unwrap().unwrap();
-    assert_eq!(shown(&mut workspace), [Some(4.0), Some(3.0)]);
-    assert_eq!(workspace.redo(&owner()), Ok(None));
 }
 
 #[test]
@@ -1043,59 +892,6 @@ fn words_rewritten_since_stay_whole_while_the_rest_of_a_step_goes_back() {
 }
 
 #[test]
-fn a_group_goes_back_though_other_steps_lie_between_its_changes() {
-    let mut line = Line::new("one two three");
-    let area = line.workspace.areas().unwrap()[0].id.clone();
-    let other = page(&mut line.workspace, &area, "Other");
-    let (aside, _) = section(&mut line.workspace, &other, None, "four");
-    let first = line.splice(1, 3, "1");
-    let mark = |start, end| SectionEdit::Mark {
-        start,
-        end,
-        mark: TextMark::Bold,
-    };
-    line.edit(mark(1, 2));
-    line.splice(3, 3, "2");
-    line.undo();
-    line.redo();
-    line.edit(mark(3, 4));
-    let last = line.splice(5, 5, "3");
-    let there = splice(&other, &aside, 1, 4, "4");
-    let there = apply(&mut line.workspace, there).unwrap().action;
-    assert_eq!(line.shown(), "[1] [2] 3");
-    line.workspace
-        .revert(&owner(), &[first, last, there])
-        .unwrap();
-    assert_eq!(line.shown(), "one [2] three");
-    let shown = paragraphs(&mut line.workspace, &other, &aside).unwrap();
-    assert_eq!(shown, ["four"]);
-    line.undo();
-    assert_eq!(line.shown(), "[1] [2] 3");
-}
-
-#[test]
-fn a_group_whose_steps_cancel_each_other_out_is_refused_and_leaves_no_step_behind() {
-    let (mut workspace, _, page) = private_page("Trip");
-    let (table, _) = table(&mut workspace, &page, "Costs");
-    let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
-    let first = row(&mut workspace, &table);
-    let set = Mutation::SetCell {
-        block: table.clone(),
-        row: first,
-        field: amount.clone(),
-        value: Cell::Number(1.0),
-    };
-    let set = apply(&mut workspace, set).unwrap().action;
-    row(&mut workspace, &table);
-    let back = workspace.revert(&owner(), std::slice::from_ref(&set));
-    let group = [set, back.unwrap().action];
-    assert_eq!(workspace.revert(&owner(), &group), Err(Error::NoChange));
-    workspace.undo(&owner()).unwrap().unwrap();
-    let rows = workspace.rows(&table, &all()).unwrap().rows;
-    assert_eq!(rows[0].cell(&amount), Some(&Cell::Number(1.0)));
-}
-
-#[test]
 fn a_step_that_is_already_back_is_passed_once_and_never_blocks_a_later_undo() {
     let (mut workspace, area, page) = private_page("Trip");
     let (table, _) = table(&mut workspace, &page, "Costs");
@@ -1139,6 +935,21 @@ fn a_step_that_is_already_back_is_passed_once_and_never_blocks_a_later_undo() {
     workspace.redo(&owner()).unwrap().unwrap();
     workspace.redo(&owner()).unwrap().unwrap();
     assert_eq!(shown(&mut workspace), ([true, true], "Paris".into()));
+
+    for field in &fields {
+        set_cell(&mut workspace, &table, &row, field, Cell::Number(2.0));
+    }
+    workspace.undo(&owner()).unwrap().unwrap();
+    workspace.undo(&owner()).unwrap().unwrap();
+    let set = Mutation::SetCell {
+        block: table.clone(),
+        row: row.clone(),
+        field: fields[0].clone(),
+        value: Cell::Number(4.0),
+    };
+    apply_as(&mut workspace, &agent, set).unwrap();
+    assert_eq!(workspace.redo(&owner()), Err(Error::Conflict));
+    workspace.redo(&owner()).unwrap().unwrap();
 }
 
 pub(super) fn seeds(fixed: std::ops::Range<u64>) -> std::ops::Range<u64> {

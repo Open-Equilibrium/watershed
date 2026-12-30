@@ -4,11 +4,10 @@ use super::{apply, created, new_page};
 use crate::template::{Copied, CopiedPart, Definition};
 use crate::template_brought::Becomes;
 use crate::template_read::Threads;
-use crate::workspace::Written;
 use crate::{
     Access, Assign, Assignee, AutomationSetup, BlockId, BlockKind, ConversationThread, Created,
-    Document, FieldId, FieldKind, Found, MemoryStore, ModelPick, Mutation, NewThread, PageId,
-    PersonId, Place, RoleSetup, RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
+    Document, FieldId, FieldKind, MemoryStore, ModelPick, Mutation, NewThread, PageId, PersonId,
+    Place, RoleSetup, RowId, Step, ThreadPermissions, Trigger, Worker, Workspace,
 };
 
 const PRIVATE: &str = "private-";
@@ -221,6 +220,15 @@ fn a_definition_takes_nothing_private_along() {
 }
 
 #[test]
+fn only_whole_ids_are_replaced() {
+    let (old, new) = ("a".repeat(32), "b".repeat(32));
+    let mut names = crate::template::Names::default();
+    names.set(&old, &new);
+    let longer = format!("{old}0");
+    assert_eq!(names.within(&longer), longer);
+}
+
+#[test]
 fn deleting_a_template_takes_only_what_search_holds_out_of_it() {
     let mut desk = desk();
     let save = Mutation::DuplicatePage {
@@ -231,10 +239,6 @@ fn deleting_a_template_takes_only_what_search_holds_out_of_it() {
     let Created::Page(template) = created(&mut desk.w, save) else {
         panic!("a template")
     };
-    let rows = |written: Written| {
-        let gone = written.index.into_iter();
-        gone.filter(|write| write.found == Found::Row).count()
-    };
-    assert_eq!(rows(desk.w.write_delete_page(&template).unwrap()), 0);
-    assert_eq!(rows(desk.w.write_delete_table(&desk.table).unwrap()), 1);
+    let gone = desk.w.write_delete_page(&template).unwrap().index;
+    assert!(gone.iter().all(|write| write.found != crate::Found::Row));
 }

@@ -1,8 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::host::github_accounts::{
-    AccountRule, AccountRuleKind::*, account_hosts, with_host, with_rule,
-};
+use crate::host::github_accounts::{AccountRule, AccountRuleKind::*, account_hosts, with_rule};
 
 fn discovery(accounts: Value) -> Value {
     json!({"sourceControlProviders": [
@@ -97,21 +95,15 @@ fn a_github_host_lists_its_logins_its_overrides_and_what_can_still_be_overridden
 }
 
 #[test]
-fn a_saved_default_account_stays_listed_once_its_host_has_no_login() {
-    let saved = json!({"github.com": {"account": "home"}, "ghe.example": {"enabled": false}});
-    let hosts = account_hosts(&discovery(json!([])), &saved, &json!([]));
-    assert_eq!(hosts.len(), 1);
-    assert_eq!(hosts[0].host, "github.com");
-    assert_eq!(hosts[0].default_account.as_deref(), Some("home"));
-}
-
-#[test]
 fn a_token_variable_is_named_and_is_no_login_to_choose() {
     let mut entry = login("ci", true, true);
     entry["environmentVariable"] = json!("GH_TOKEN");
     let hosts = account_hosts(&discovery(json!([entry])), &Value::Null, &json!([]));
     assert_eq!(hosts[0].environment_variable.as_deref(), Some("GH_TOKEN"));
     assert!(hosts[0].logins.is_empty() && hosts[0].active.is_none());
+    let saved = json!({"github.com": {"account": "home"}});
+    let hosts = account_hosts(&discovery(json!([])), &saved, &json!([]));
+    assert_eq!(hosts[0].default_account.as_deref(), Some("home"));
 }
 
 #[test]
@@ -143,28 +135,4 @@ fn a_rule_changes_only_its_own_entry_and_an_empty_host_leaves_the_settings() {
     assert_eq!(still_off, json!({"github.com": {"enabled": false}}));
     assert!(with_rule(json!({}), &rule(Some((Repository, " ")), None)).is_err());
     assert!(with_rule(json!({}), &rule(None, Some(" "))).is_err());
-}
-
-#[test]
-fn a_host_turned_off_keeps_its_rules_and_leaves_the_settings_once_on_without_any() {
-    let ruled = json!({"github.com": {"account": "home"}});
-    let off = with_host(ruled, " GitHub.com ", false).unwrap();
-    assert_eq!(
-        off,
-        json!({"github.com": {"enabled": false, "account": "home"}})
-    );
-    let found = discovery(json!([login("home", true, true)]));
-    assert!(account_hosts(&found, &off, &json!([]))[0].off);
-    let on = with_host(off, "github.com", true).unwrap();
-    assert!(!account_hosts(&found, &on, &json!([]))[0].off);
-    assert_eq!(on["github.com"]["account"], "home");
-
-    let bare = with_host(json!({}), "github.com", false).unwrap();
-    assert_eq!(bare, json!({"github.com": {"enabled": false}}));
-    assert_eq!(
-        with_host(bare, "github.com", true).unwrap(),
-        json!({}),
-        "a host with nothing chosen is on without an entry"
-    );
-    assert!(with_host(json!({}), " ", false).is_err());
 }

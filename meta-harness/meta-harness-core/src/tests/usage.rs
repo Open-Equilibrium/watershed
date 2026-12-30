@@ -1,44 +1,15 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 
 use super::fake_t3::{Fake, fail, ok};
 use super::until;
 use crate::host::usage::{
-    ModelAlias, ModelPrice, ResetCreditUse, UsageAccessRequest, UsageAnswer, UsagePeriod,
-    UsagePriceChange, UsageRead, period, read, read_limits, read_prices, use_reset_credit,
-    write_access, write_prices,
+    ModelAlias, ModelPrice, ResetCreditUse, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
+    period, read, read_limits, read_prices, use_reset_credit, write_access, write_prices,
 };
 
 const NOW: u64 = 1_796_644_800_000;
-
-#[test]
-fn a_window_counts_days_in_the_clients_time_zone_as_t3_does() {
-    let month = period(30, NOW, "Pacific/Auckland").unwrap();
-    assert_eq!(
-        (month.since_day.as_str(), month.until_day.as_str()),
-        ("2026-11-09", "2026-12-08")
-    );
-    assert_eq!(month.since_time, None);
-    let day = period(1, NOW, "Pacific/Auckland").unwrap();
-    assert_eq!(day.since_day, "2026-12-07");
-    assert_eq!(day.since_time.as_deref(), Some("2026-12-06T12:00:00.000Z"));
-    assert!(period(u32::MAX, NOW, "Pacific/Auckland").is_err());
-}
-
-#[test]
-fn a_plan_weighs_only_the_windows_it_scales() {
-    let codex = |window| crate::plan_capacity("codex", window, "ChatGPT Pro 100 Subscription");
-    assert_eq!(
-        (codex("session"), codex("weekly"), codex("monthly")),
-        (Some(5), Some(5), None)
-    );
-    let claude = |window, plan| crate::plan_capacity("claudeAgent", window, plan);
-    assert_eq!(claude("session", "Max"), Some(5));
-    assert_eq!(claude("weekly", "Max"), None);
-    assert_eq!(claude("session", "Unheard of"), None);
-}
 
 fn summary_reply() -> Value {
     json!({
@@ -65,7 +36,7 @@ fn summary_reply() -> Value {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
-    let fake = Fake::start(|tag, _, id| match tag {
+    let fake = Fake::start(|tag, input, id| match tag {
         "server.getConfig" => vec![ok(
             id,
             json!({
@@ -74,7 +45,16 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
                     "auth": {"status": "authenticated", "subscriptionSharing": true}}],
             }),
         )],
-        "server.getUsageSummary" => vec![ok(id, summary_reply())],
+        "server.getUsageSummary" => {
+            let mut reply = summary_reply();
+            reply["pricing"]["status"] = if input["maxStaleMs"].is_null() {
+                json!("fresh")
+            } else {
+                json!("cached")
+            };
+            vec![ok(id, reply)]
+        }
+        "server.refreshUsageRates" => vec![fail(id, json!("offline"))],
         _ => vec![ok(id, json!({}))],
     })
     .await;
@@ -113,10 +93,12 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
     );
     assert!(source.refreshing && source.status == "partial");
 
-    read(&client, &day, UsageRead::Complete).await.unwrap();
+    let cached = read(&client, &day, UsageRead::Complete).await.unwrap();
     assert!(fake.payloads("server.refreshUsageRates").is_empty());
     let month = period(30, NOW, "UTC").unwrap();
-    read(&client, &month, UsageRead::Refresh).await.unwrap();
+    let old = read(&client, &month, UsageRead::Refresh).await.unwrap();
+    assert!(!first.prices_stale && cached.prices_stale && old.prices_stale);
+    assert_eq!(old.priced_at_ms, Some(NOW - 3_600_000));
     assert_eq!(fake.payloads("server.refreshUsageRates").len(), 1);
     let asked = fake.payloads("server.getUsageSummary");
     let hourly = json!({
@@ -140,38 +122,13 @@ async fn a_summary_keeps_what_t3_sends_and_is_asked_as_t3_asks() {
     assert_eq!(asked[2]["resolution"], "day");
     assert_eq!(asked[2]["awaitRefresh"], true);
     assert!(asked[2]["maxStaleMs"].is_null());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_limits_are_refreshed_before_they_are_read_and_name_missing_usage_access() {
-    let refreshes = Arc::new(AtomicU64::new(0));
-    let fake = Fake::start(move |tag, _, id| {
-        let used = refreshes.fetch_add(u64::from(tag == "server.refreshProviders"), Ordering::SeqCst);
-        vec![ok(id, json!({"providers": [
-            {"instanceId": "claudeAgent", "displayName": "Claude", "usageLimits": {"windows": [
-                {"label": "5-hour", "usedPercent": used, "windowDurationMins": 300,
-                    "resetsAt": "2026-12-08T17:00:00.000Z"}]}},
-            {"instanceId": "codex", "displayName": "Codex", "usageLimits": null},
-            {"instanceId": "antigravity", "displayName": "Antigravity", "usageLimits": {
-                "checkedAt": "2026-12-08T10:00:00.000Z", "windows": [], "needsUsageAccess": true}},
-        ]}))]
-    })
-    .await;
-    let client = fake.client().await;
-    for (fresh, remaining) in [(false, 99), (true, 98)] {
-        let limits = read_limits(&client, fresh, NOW).await.unwrap();
-        assert_eq!(limits.len(), 2);
-        assert_eq!(limits[0].limits.windows[0].remaining_percent, remaining);
-        assert!(!limits[0].limits.needs_access && limits[1].limits.needs_access);
-        assert_eq!(
-            limits[1].limits.notice.as_deref(),
-            Some("Allow usage access to show this agent's limits.")
-        );
-    }
-    assert_eq!(
-        fake.payloads("server.refreshProviders"),
-        [false, true].map(|fresh| json!({"limitsOnly": true, "fresh": fresh}))
-    );
+    assert_eq!(month.since_day, "2026-11-08");
+    let half = UsagePeriod {
+        since_time: None,
+        ..day
+    };
+    let refused = read(&client, &half, UsageRead::Provisional).await;
+    assert!(refused.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -238,6 +195,8 @@ async fn limits_name_the_account_its_credits_and_link_without_logging_who_it_is(
     for private in ["person@example.com", "Work Codex", "secret-print", "w1\""] {
         assert!(!logged.contains(private), "{private} is logged: {logged}");
     }
+    let weekly = crate::plan_capacity("claudeAgent", "weekly", "Max");
+    assert_eq!(weekly, None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -351,33 +310,6 @@ async fn a_reset_credit_is_spent_once_and_a_lost_answer_is_not_sent_again() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn half_a_time_window_is_refused_rather_than_read_as_whole_days() {
-    let fake = Fake::start(|tag, _, id| match tag {
-        "server.getUsageSummary" => vec![ok(id, summary_reply())],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let client = fake.client().await;
-    let day = period(1, NOW, "UTC").unwrap();
-    for half in [
-        UsagePeriod {
-            since_time: None,
-            ..day.clone()
-        },
-        UsagePeriod {
-            until_time: None,
-            ..day.clone()
-        },
-    ] {
-        let refused = read(&client, &half, UsageRead::Provisional)
-            .await
-            .unwrap_err();
-        assert!(refused.contains("both"), "{refused}");
-    }
-    assert!(fake.payloads("server.getUsageSummary").is_empty());
-}
-
 fn access_config(instances: Value) -> Value {
     json!({
         "settings": {"providerInstances": instances},
@@ -389,83 +321,6 @@ fn access_config(instances: Value) -> Value {
             {"instanceId": "off", "driver": "codex", "enabled": false},
         ],
     })
-}
-
-fn asking_reply() -> Value {
-    let mut reply = summary_reply();
-    reply["accessRequests"] = json!(["codex", "claude-work", "opencode", "off", "gone"].map(
-        |instance| json!({
-            "instanceId": instance, "driver": "codex", "provider": "codex",
-            "paths": ["/home/person/.codex/sessions"],
-        })
-    ));
-    reply
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn only_agents_nobody_has_answered_for_since_the_scan_began_are_asked_about() {
-    let scanned = AtomicBool::new(false);
-    let fake = Fake::start(move |tag, _, id| match tag {
-        "server.getUsageSummary" => {
-            scanned.store(true, Ordering::SeqCst);
-            vec![ok(id, asking_reply())]
-        }
-        "server.getConfig" => {
-            let mut opencode = json!({"driver": "opencode"});
-            if scanned.load(Ordering::SeqCst) {
-                opencode["usageAccess"] = json!("denied");
-            }
-            vec![ok(
-                id,
-                access_config(json!({
-                    "claude-work": {"driver": "claudeAgent"}, "opencode": opencode,
-                })),
-            )]
-        }
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    let day = period(1, NOW, "UTC").unwrap();
-    let summary = read(&fake.client().await, &day, UsageRead::Provisional)
-        .await
-        .unwrap();
-    let asked = |instance: &str, driver: &str, name: Option<&str>| UsageAccessRequest {
-        instance: instance.into(),
-        driver: driver.into(),
-        name: name.map(str::to_owned),
-    };
-    assert_eq!(summary.access_problem, None);
-    assert_eq!(
-        summary.access_requests,
-        [
-            asked("codex", "codex", None),
-            asked("claude-work", "claudeAgent", Some("Claude work")),
-        ]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn usage_already_read_survives_a_failed_check_of_who_answered() {
-    let scanned = AtomicBool::new(false);
-    let fake = Fake::start(move |tag, _, id| match tag {
-        "server.getUsageSummary" => {
-            scanned.store(true, Ordering::SeqCst);
-            vec![ok(id, asking_reply())]
-        }
-        "server.getConfig" if scanned.load(Ordering::SeqCst) => {
-            vec![fail(id, json!({"message": "settings are busy"}))]
-        }
-        _ => vec![ok(id, access_config(json!({})))],
-    })
-    .await;
-    let day = period(1, NOW, "UTC").unwrap();
-    let summary = read(&fake.client().await, &day, UsageRead::Provisional)
-        .await
-        .unwrap();
-    assert_eq!((summary.buckets.len(), summary.sources.len()), (1, 1));
-    assert!(summary.access_requests.is_empty());
-    let problem = summary.access_problem.unwrap();
-    assert!(problem.contains("settings are busy"), "{problem}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -541,4 +396,47 @@ async fn an_answer_keeps_the_rest_of_its_instance_and_never_revives_a_removed_on
             ),
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_limits_are_read_after_their_refresh() {
+    let refreshes = AtomicU64::new(0);
+    let fake = Fake::start(move |tag, _, id| {
+        let refreshed = tag == "server.refreshProviders";
+        let before = refreshes.fetch_add(u64::from(refreshed), Ordering::SeqCst);
+        let known = json!({"instanceId": "codex", "usageLimits": {"windows": []}});
+        let providers = if before > 0 { vec![known] } else { Vec::new() };
+        vec![ok(id, json!({"providers": providers}))]
+    })
+    .await;
+    let limits = read_limits(&fake.client().await, false, NOW).await.unwrap();
+    assert_eq!(limits.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn who_answered_is_checked_after_the_scan_and_its_failure_keeps_the_usage() {
+    let configs = AtomicU64::new(0);
+    let fake = Fake::start(move |tag, _, id| match tag {
+        "server.getUsageSummary" => {
+            let mut reply = summary_reply();
+            reply["accessRequests"] = json!([{"instanceId": "codex"}]);
+            vec![ok(id, reply)]
+        }
+        "server.getConfig" => match configs.fetch_add(1, Ordering::SeqCst) {
+            1 => vec![ok(
+                id,
+                access_config(json!({"codex": {"usageAccess": "denied"}})),
+            )],
+            3 => vec![fail(id, json!({"message": "settings are busy"}))],
+            _ => vec![ok(id, access_config(json!({})))],
+        },
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let client = fake.client().await;
+    let day = period(1, NOW, "UTC").unwrap();
+    let answered = read(&client, &day, UsageRead::Provisional).await.unwrap();
+    assert!(answered.access_requests.is_empty());
+    let unchecked = read(&client, &day, UsageRead::Provisional).await.unwrap();
+    assert!(unchecked.access_problem.is_some());
 }

@@ -336,6 +336,9 @@ class _UsagePageState() extends State<UsagePage> with Listening {
       );
     }
     final summaries = _data.summaries(hosts, days);
+    final priced = summaries
+        .map((host) => host.summary)
+        .where((summary) => summary.pricingSource != null);
     final hidden = _preferences.hidden;
     return UsageOverview(
       merged: merged,
@@ -352,10 +355,9 @@ class _UsagePageState() extends State<UsagePage> with Listening {
               if (!hidden.contains(source.provider)) source,
         ]),
       ],
-      pricing: summaries
-          .map((host) => host.summary)
-          .where((summary) => summary.pricingSource != null)
-          .firstOrNull,
+      pricing:
+          priced.where((summary) => summary.pricesStale).firstOrNull ??
+          priced.firstOrNull,
       chatgptSharing:
           !hidden.contains('codex') &&
           summaries.any((host) => host.summary.chatgptSharing),

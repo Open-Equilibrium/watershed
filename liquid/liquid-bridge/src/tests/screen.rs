@@ -25,6 +25,9 @@ fn a_progress_line_shows_only_its_last_state() {
     assert_eq!(text(&["old\n\u{1b}[3J\u{1b}[2Jnew"]), "new");
     assert_eq!(text(&["a\nb\u{1b}[1A\r\u{1b}[Lc"]), "c\na\nb");
     assert_eq!(text(&["a\nb\nc\u{1b}[2A\u{1b}[M"]), "b\nc\n");
+    let long = "x".repeat(30_000);
+    let moved = text(&[&long, "\u{1b}[20001G", "Y"]);
+    assert_eq!(moved.find('Y'), Some(20_000));
 }
 
 #[test]
@@ -132,43 +135,6 @@ fn long_output_keeps_its_end_and_counts_the_lines_it_dropped() {
 }
 
 #[test]
-fn a_replacing_frame_starts_over_and_an_appending_one_goes_on() {
-    use crate::api::command_output::Output;
-    use meta_harness_core::{CommandOutputFrame, CommandOutputKind};
-
-    let mut output = Output::new();
-    let mut take = |kind, text: &str, truncated, running| {
-        let shown = output.take(&CommandOutputFrame {
-            kind,
-            text: text.to_owned(),
-            truncated,
-            running,
-        });
-        (shown.text, shown.truncated, shown.running)
-    };
-    use CommandOutputKind::{Append, Replace};
-    assert_eq!(
-        take(Replace, "b\n\u{1b}[31", true, true),
-        ("b\n".into(), true, true)
-    );
-    assert_eq!(take(Append, "mc", false, true), ("b\nc".into(), true, true));
-    assert_eq!(take(Replace, "d", false, false), ("d".into(), false, false));
-}
-
-#[test]
-fn what_t3_replays_to_a_new_viewer_shows_as_t3_folded_it() {
-    let blank = "\n".repeat(63);
-    assert_eq!(
-        text(&[&format!("old\n{blank}\u{1b}[2Jnew\nlast")]),
-        "old\nnew\nlast"
-    );
-    assert_eq!(text(&["a\tbc\u{1b}[3GX"]), "a\tXc");
-    let long = "x".repeat(30_000);
-    let shown = text(&[&long, "\u{1b}[20001G", "Y"]);
-    assert_eq!(shown.find('Y'), Some(20_000));
-}
-
-#[test]
 fn many_long_lines_share_one_budget_and_the_end_stays() {
     let json = format!("{}\n", "x".repeat(25_000)).repeat(40);
     let long = screen(&[&json, "end"]);
@@ -230,16 +196,6 @@ fn hidden_characters_are_written_out_and_take_no_column() {
 }
 
 #[test]
-fn of_too_many_colors_the_newest_stay() {
-    let shown = screen(&[&(0..3000)
-        .map(|at| format!("\u{1b}[3{}mx", 1 + at % 2))
-        .collect::<String>()])
-    .shown();
-    assert!(shown.styles.len() <= 2001);
-    assert_eq!(shown.styles.last().map(|(at, _)| *at), Some(2999));
-}
-
-#[test]
 fn output_stored_with_its_item_reads_as_it_did_live() {
     use crate::api::command_output::{Output, stored_output};
     use meta_harness_core::{CommandOutputFrame, CommandOutputKind};
@@ -259,4 +215,15 @@ fn output_stored_with_its_item_reads_as_it_did_live() {
     let long = stored_output(format!("first\n{}last", "é line\n".repeat(100_000)));
     assert!(long.truncated && long.text.encode_utf16().count() <= 64 * 1024);
     assert!(long.text.starts_with("é line\n") && long.text.ends_with("last"));
+
+    let mut output = Output::new();
+    let mut frame = CommandOutputFrame {
+        kind: CommandOutputKind::Replace,
+        text: "b".to_owned(),
+        truncated: true,
+        running: true,
+    };
+    assert!(output.take(&frame).truncated);
+    frame.truncated = false;
+    assert!(!output.take(&frame).truncated);
 }

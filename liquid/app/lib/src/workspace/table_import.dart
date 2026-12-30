@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -83,12 +82,7 @@ Future<void> importTables(
   final title = _title(done, named, into);
   final notes = _notes(done, into);
   final told = notes.isEmpty ? title : '$title. ${notes.join(' ')}';
-  final undo = switch (done.applied) {
-    null => null,
-    final applied => () => unawaited(
-      state.revertChanges([applied.action], undoes: true),
-    ),
-  };
+  final undo = state.undoFor(done.applied);
   final page = done.applied?.page;
   if ((target?.area, page) case (final area?, final page?) when added != null) {
     added(OpenPage(area, page), told, undo: undo);

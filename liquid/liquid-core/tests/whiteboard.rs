@@ -104,45 +104,6 @@ fn elements_are_checked_before_they_are_written() {
 }
 
 #[test]
-fn what_replaces_an_element_stays_above_it_when_a_removed_neighbour_returns() {
-    for _ in 0..6 {
-        let (mut w, _, page) = private_page("Lisbon");
-        let add = Mutation::AddWhiteboardBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        };
-        let block = block(&mut w, add).0;
-        let edit = |add: Vec<Element>, remove: Vec<ElementId>| Mutation::EditDrawing {
-            page: page.clone(),
-            block: block.clone(),
-            add,
-            change: vec![],
-            remove,
-        };
-        let shown = |w: &mut Workspace| -> Vec<ElementId> {
-            let elements = w.drawing(&page, &block, 0..1).unwrap().unwrap().elements;
-            elements.into_iter().map(|(id, _)| id).collect()
-        };
-        apply(&mut w, edit(vec![rectangle(); 3], vec![])).unwrap();
-        let [low, middle, high] = shown(&mut w).try_into().unwrap();
-        let removed = apply(&mut w, edit(vec![], vec![middle.clone()])).unwrap();
-        let part = Element {
-            replaces: Some(low.clone()),
-            ..rectangle()
-        };
-        apply(&mut w, edit(vec![part.clone(), part], vec![low.clone()])).unwrap();
-        let [one, other, above] = shown(&mut w).try_into().unwrap();
-        assert!(one != other && above == high && ![&one, &other].contains(&&low));
-        w.revert(&owner(), &[removed.action]).unwrap();
-        assert_eq!(
-            shown(&mut w),
-            [&one, &other, &middle, &high].map(Clone::clone)
-        );
-    }
-}
-
-#[test]
 fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() {
     use liquid_core::{Anchor, DrawingStyle};
     let (mut w, _, page) = private_page("Plan");
@@ -266,4 +227,39 @@ fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() 
     assert_eq!(result[4].1.binding, Binding::default());
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(read(&mut w), bound);
+}
+
+#[test]
+fn a_replacement_stays_below_a_removed_neighbour_that_returns() {
+    for _ in 0..6 {
+        let (mut w, _, page) = private_page("Lisbon");
+        let add = Mutation::AddWhiteboardBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        };
+        let board = block(&mut w, add).0;
+        let edit = |add, remove| Mutation::EditDrawing {
+            page: page.clone(),
+            block: board.clone(),
+            add,
+            change: vec![],
+            remove,
+        };
+        let shown = |w: &mut Workspace| -> Vec<ElementId> {
+            let elements = w.drawing(&page, &board, 0..1).unwrap().unwrap().elements;
+            elements.into_iter().map(|(id, _)| id).collect()
+        };
+        apply(&mut w, edit(vec![rectangle(); 3], vec![])).unwrap();
+        let [low, middle, high] = shown(&mut w).try_into().unwrap();
+        let removed = apply(&mut w, edit(vec![], vec![middle.clone()])).unwrap();
+        let part = Element {
+            replaces: Some(low.clone()),
+            ..rectangle()
+        };
+        apply(&mut w, edit(vec![part.clone(), part], vec![low])).unwrap();
+        let [one, other, _] = shown(&mut w).try_into().unwrap();
+        w.revert(&owner(), &[removed.action]).unwrap();
+        assert_eq!(shown(&mut w), [one, other, middle, high]);
+    }
 }

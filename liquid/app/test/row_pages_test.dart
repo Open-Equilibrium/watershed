@@ -198,7 +198,9 @@ void _onThePage() {
     expect(kit.applied(.removeRow).single.row, kit.id('t1'));
     expect(kit.workspace.rowPages.gone(page), isTrue);
     expectOne(find.textContaining('Deleted “CSV export breaks” with its Page'));
+    final later = kit.change(mutation(.addRow, block: kit.epics)).row;
     await tap(tester, find.byKey(const Key('status undo')));
+    expect(kit.core.rowsOf(kit.epics).map((row) => row.id), contains(later));
     expect(kit.core.rowsOf(kit.tickets), hasLength(2));
     expect(kit.core.textsOf(kit.pageOf('t1')), ['Steps to see it']);
 

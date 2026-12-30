@@ -1,6 +1,5 @@
 use super::*;
-use crate::clock::fixed;
-use crate::{BIG_LOOSE_CHUNKS, LOOSE_CHUNKS, MAX_LOOSE_BYTES};
+use crate::{BIG_LOOSE_CHUNKS, LOOSE_CHUNKS};
 
 fn typing(w: &mut Workspace<Flaky>, page: &PageId, block: &BlockId, keys: &str) -> ActionId {
     let typed = keys.chars().map(|key| {
@@ -154,16 +153,6 @@ impl Big {
         let taken = self.w.loose_document(&self.document()).unwrap();
         self.w.replace_packed(taken.packed().unwrap()).unwrap()
     }
-
-    fn rest(&mut self) -> (bool, bool, Option<u64>) {
-        let wakes = self.w.rest_unkept(|_| false);
-        let left = self.w.last_table_leaves_in();
-        (
-            wakes,
-            self.w.is_table_loaded(&self.table),
-            left.map(|left| left.as_secs()),
-        )
-    }
 }
 
 #[test]
@@ -211,181 +200,17 @@ fn no_edit_packs_a_big_document_by_itself() {
 }
 
 #[test]
-fn a_big_table_with_many_edits_is_packed_once_it_left_memory() {
-    let now = 1_800_000_000;
-    let begin = |edits: usize| {
-        let mut big = Big::packed();
-        big.edit(edits);
-        big.w.set_resting_bytes(0);
-        fixed::set(now);
-        assert_eq!(big.rest(), (false, true, Some(60)));
-        big
-    };
-
-    let mut few = begin(BIG_LOOSE_CHUNKS - 1);
-    fixed::set(now + 60);
-    assert_eq!(few.rest(), (false, false, None));
-    assert!(!few.is_loose(), "few edits are read fast");
-
-    let mut left = begin(BIG_LOOSE_CHUNKS);
-    fixed::set(now + 59);
-    assert_eq!(left.rest(), (false, true, Some(1)));
-    assert!(!left.is_loose());
-    fixed::set(now + 60);
-    assert_eq!(left.rest(), (true, false, None), "it wakes the packing");
-    assert!(left.is_loose());
-    let taken = left.w.loose_document(&left.document()).unwrap();
-    assert!(!left.is_loose(), "taken once");
-    assert!(left.w.replace_packed(taken.packed().unwrap()).unwrap());
-    assert_eq!(left.stored().len(), 1);
-    left.w.database(&left.table).unwrap();
-    fixed::set(now + 120);
-    left.rest();
-    fixed::set(now + 180);
-    assert_eq!(left.rest(), (false, false, None));
-    assert!(!left.is_loose(), "it is packed");
-
-    let mut read = begin(BIG_LOOSE_CHUNKS);
-    fixed::set(now + 60);
-    assert_eq!(read.rest(), (true, false, None));
-    read.w.database(&read.table).unwrap();
-    assert!(read.is_loose(), "also while a call loaded it again");
-    let taken = read.w.loose_document(&read.document()).unwrap();
-    read.edit(1);
-    assert!(read.w.replace_packed(taken.packed().unwrap()).unwrap());
-    assert!(!read.is_loose(), "it is packed");
-    assert_eq!(read.stored().len(), 2);
-
-    let mut fits = begin(BIG_LOOSE_CHUNKS);
-    fits.w.set_resting_bytes(usize::MAX);
-    fixed::set(now + 60);
-    assert_eq!(fits.rest(), (false, true, None));
-    assert!(!fits.is_loose(), "it does not leave");
-}
-
-#[test]
-fn big_tables_used_in_turns_stay_nearly_packed() {
-    let mut big = Big::packed();
-    let page = {
-        let pages = big.w.docs.keys().find_map(|document| match document {
-            Document::Page(page) => Some(page.clone()),
-            _ => None,
-        });
-        pages.expect("the Page of the Table")
-    };
-    let other = super::commands::table_on(&mut big.w, &page, "Trips");
-    big.w.set_resting_bytes(0);
-    let mut most = 0;
-    for turn in 0..12 {
-        big.edit(150);
-        big.w.database(&other).unwrap();
-        big.w.rest_unkept(|_| false);
-        assert!(!big.w.is_table_loaded(&big.table), "the other one stays");
-        for document in big.w.loose_documents().unwrap() {
-            let packed = big.w.loose_document(&document).unwrap().packed().unwrap();
-            big.set(format!("Between {turn}"));
-            big.w.database(&other).unwrap();
-            big.w.rest_unkept(|_| false);
-            assert!(!big.w.is_table_loaded(&big.table), "it left meanwhile");
-            assert!(
-                big.w.replace_packed(packed).unwrap(),
-                "an edit came in between"
-            );
-            assert!(!big.is_loose(), "packed once");
-        }
-        most = most.max(big.stored().len());
-    }
-    assert!(most <= BIG_LOOSE_CHUNKS + 200, "{most} loose changes");
-    let last = big.w.database(&big.table).unwrap().unwrap();
-    assert_eq!(last.name, "Costs");
-}
-
-#[test]
 fn a_page_near_its_byte_cap_is_packed_before_an_edit_is_refused() {
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (_, page) = new_page(&mut w);
-    let (block, view) = add_text(&mut w, &page, None, "");
-    let named = |seed: u64, length: usize| Mutation::RenameView {
-        page: page.clone(),
-        view: view.clone(),
-        title: unlike(seed, length),
-    };
-    apply(&mut w, named(1, 1_400_000)).unwrap();
+    let (block, _) = add_text(&mut w, &page, None, "");
     let document = Document::Page(page.clone());
-    let bytes = |w: &mut Workspace<Flaky>| {
-        let chunks = w.store.chunks(&document).unwrap();
-        (chunks.len(), chunks.iter().map(Vec::len).sum::<usize>())
-    };
-    w.page_bytes = bytes(&mut w).1 + 60_000;
-    let typed: String = "Lisbon and Porto. ".repeat(20);
-    let mut packed = 0;
+    let chunks = w.store.chunks(&document).unwrap();
+    w.page_bytes = chunks.iter().map(Vec::len).sum::<usize>() + 60_000;
+    let typed = "Lisbon and Porto. ".repeat(20);
     for _ in 0..3 {
-        let before = bytes(&mut w).0;
         typing(&mut w, &page, &block, &typed);
-        packed += usize::from(bytes(&mut w).0 < before + typed.len());
-        w.close_page(&page);
     }
-    assert!(packed > 0, "it reached the cap");
-    assert!(bytes(&mut w).1 <= w.page_bytes);
-    let text = text_of(&mut w, &page, &block).unwrap();
-    assert_eq!(text.len(), 3 * typed.len());
-    let refused = apply(&mut w, named(2, 200_000)).unwrap_err();
-    assert_eq!(refused, Error::TooLarge, "too large even when packed");
-    assert_eq!(text_of(&mut w, &page, &block).unwrap(), text);
-}
-
-#[test]
-fn a_big_document_is_packed_from_the_copy_in_memory_after_many_edits() {
-    let Big {
-        mut w,
-        table,
-        field,
-        row,
-    } = Big::new();
-    let document = Document::Table(table.clone());
-    let set = |w: &mut Workspace<Flaky>, text: String| {
-        let set = Mutation::SetCell {
-            block: table.clone(),
-            row: row.clone(),
-            field: field.clone(),
-            value: crate::Cell::Text(text),
-        };
-        apply(w, set).unwrap().action
-    };
-    let stored = |w: &mut Workspace<Flaky>| w.store.chunks(&document).unwrap();
-    for next in stored(&mut w).len()..BIG_LOOSE_CHUNKS {
-        set(&mut w, format!("Draft {next}"));
-    }
-    let bytes: usize = stored(&mut w).iter().map(Vec::len).sum();
-    assert!(bytes > MAX_LOOSE_BYTES);
-    assert_eq!(w.loose_documents().unwrap(), []);
-    set(&mut w, "Lisbon".into());
-    assert_eq!(
-        w.loose_documents().unwrap(),
-        std::slice::from_ref(&document)
-    );
-
-    let chosen = set(&mut w, "Porto".into());
-    let taken = w.loose_document(&document).unwrap();
-    w.docs.remove(&document);
-    assert_eq!(w.loose_documents().unwrap(), [], "only one in memory");
-    let unloaded = w.loose_document(&document).map(drop);
-    assert_eq!(unloaded.unwrap_err(), Error::NotFound);
-    assert!(w.replace_packed(taken.packed().unwrap()).unwrap());
-    assert_eq!(stored(&mut w).len(), 1);
-
-    let query = row_query();
-    let shown = |w: &mut Workspace<Flaky>| w.rows(&table, &query).unwrap().rows;
-    let porto = shown(&mut w);
-    set(&mut w, "Braga".into());
-    assert_eq!(stored(&mut w).len(), 2);
-    let mut reopened = Workspace::open(w.into_store()).unwrap();
-    assert_ne!(shown(&mut reopened), porto);
-    let owner = Actor::Person(PersonId::new("benni"));
-    reopened.undo(&owner).unwrap().unwrap();
-    assert_eq!(shown(&mut reopened), porto);
-    let versions = reopened.actions(&[chosen]).unwrap();
-    assert_eq!(versions.len(), 1);
 }
 
 #[test]

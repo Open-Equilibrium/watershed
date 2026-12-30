@@ -221,32 +221,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_popup_names_its_opener_and_a_page_that_is_a_file_its_download() {
-        let list = json!({"sessions": [{"tabId": "t2", "runtime": "server", "openerTabId": "t1",
-            "navStatus": {"_tag": "LoadFailed", "url": "https://a.dev/a.zip", "title": "", "code": -3,
-                "description": "ERR_ABORTED", "download": {"id": "d1", "fileName": "a.zip"}}}]});
-        let [tab] = &browser_tabs(&list)[..] else {
-            panic!("a popup is a browser tab");
-        };
-        assert_eq!(tab.opener.as_deref(), Some("t1"));
-        let ServerBrowserTabState::Failed { download, .. } = &tab.state else {
-            panic!("the load failed");
-        };
-        let download = download.as_ref().unwrap();
-        assert_eq!(
-            (download.id.as_str(), download.name.as_str()),
-            ("d1", "a.zip")
-        );
-    }
-
-    #[test]
     fn only_server_tabs_are_browser_tabs_with_t3s_page_state_and_agent() {
         let opened = json!({"sessions": [{"tabId": "t0", "runtime": "server", "reveal": true,
-            "navStatus": {"_tag": "Loading", "url": "https://a.dev/", "title": ""}}]});
+            "openerTabId": "t9", "navStatus": {"_tag": "Loading", "url": "https://a.dev/", "title": ""}}]});
         let [opened] = &browser_tabs(&opened)[..] else {
             panic!("a page a terminal command opens is a browser tab");
         };
         assert!(opened.reveal.is_some() && !opened.reveal_force);
+        assert_eq!(opened.opener.as_deref(), Some("t9"));
         let list = json!({"sessions": [
             {"tabId": "t1", "runtime": "server", "canGoBack": true,
              "navStatus": {"_tag": "Success", "url": "https://a.dev/", "title": "A"},

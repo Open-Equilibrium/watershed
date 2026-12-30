@@ -100,23 +100,6 @@ async fn an_added_instance_is_stored_as_t3_stores_it_and_never_replaces_one() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_an_added_instance_can_be_removed() {
-    assert_eq!(
-        written("claude_work", InstanceChange::Remove)
-            .await
-            .unwrap(),
-        json!({"patch": {}, "providerInstanceMutation": {
-            "operation": "remove", "instanceId": "claude_work"}})
-    );
-    for kept in ["claudeAgent", "codex", "agent", "gone"] {
-        assert!(
-            written(kept, InstanceChange::Remove).await.is_err(),
-            "{kept}"
-        );
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn the_switch_keeps_the_instance_and_its_settings() {
     let on = written("claude_work", InstanceChange::Enable(true))
         .await
@@ -141,6 +124,7 @@ async fn the_switch_keeps_the_instance_and_its_settings() {
             .unwrap_err()
             .contains("gone")
     );
+    assert!(written("agent", InstanceChange::Remove).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread")]

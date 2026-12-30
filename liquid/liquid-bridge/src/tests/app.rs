@@ -1,5 +1,4 @@
 use std::os::unix::fs::PermissionsExt;
-use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -8,7 +7,7 @@ use liquid_core::{AppRuntime, BlockId, Mutation};
 use serde_json::{Value, json};
 
 use super::access::{EDIT, every_kind, setup};
-use super::app_view::{TODO_UI, todo_fixture};
+use super::app_view::TODO_UI;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::t3::until;
 use crate::api::diff_lines::BridgeFileLines;
@@ -21,6 +20,7 @@ use crate::api::workspace::{
 };
 use crate::app_query;
 use crate::given::given;
+use crate::state::locked;
 use crate::subscriptions::AppQuery;
 
 const LIVE: &str = r#"import { app, query, action, table, text, connection } from "liquid:app";
@@ -354,6 +354,19 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
     ));
     live.make(mutation!(DiscardAppDraft));
     assert!(draft().is_none());
+
+    let none = || Err(liquid_core::Error::App("no process".into()));
+    live.space
+        .with_core(|core| core.set_app_runtime_source(none))
+        .unwrap();
+    live.space.as_scribe(Mutation::SetAppDraftFile {
+        page: live.space.page_id(),
+        block: BlockId::parse(&live.app).unwrap(),
+        path: "app.ts".into(),
+        text: changed,
+    });
+    let asked = query!(AppDraft, page = &live.space.page, block = &live.app);
+    assert!(live.space.find(asked).app.is_some());
 }
 
 #[test]
@@ -450,101 +463,35 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
     assert_eq!(latest(), closed, "a closed subscription hears nothing");
     assert!(!space.is_loaded(&page) && !space.is_table_loaded(&table));
     assert!(!space.app_hosted(&block));
+
+    let unconfirmed = live.watch(4, "rows");
+    space.settle_reruns();
+    space.row(&other);
+    space.settle_reruns();
+    assert_eq!(unconfirmed.lock().unwrap().len(), 1);
 }
 
 #[test]
-fn an_app_nothing_follows_leaves_no_process_and_its_draft_is_read_without_one() {
-    let live = Live::new("app-draft");
-    let (space, block) = (&live.space, BlockId::parse(&live.app).unwrap());
-    live.summary();
-    assert!(!space.app_hosted(&block), "after a read nothing follows");
-    let drafted = || {
-        let asked = query!(AppDraft, page = &space.page, block = &live.app);
-        space.find(asked).app
-    };
-    assert_eq!(drafted(), None);
-    live.make(mutation!(SetAppDraftFile, path = "app.ts", text = "1"));
-    assert_eq!(drafted(), None, "a draft no agent wrote");
-    let none = || Err(liquid_core::Error::App("no process".into()));
-    space
-        .with_core(|core| core.set_app_runtime_source(none))
-        .unwrap();
-    let by_agent = Mutation::SetAppDraftFile {
-        page: space.page_id(),
-        block,
-        path: "app.ts".into(),
-        text: LIVE.into(),
-    };
-    space.as_scribe(by_agent);
-    let shown = drafted().unwrap();
-    assert_eq!(
-        shown.draft.unwrap().thread.as_deref(),
-        Some("thread-scribe")
-    );
-    assert_eq!(shown.versions.len(), 1);
-}
-
-#[test]
-fn a_live_result_waits_for_its_confirmation_and_an_error_ends_no_stream() {
-    let live = Live::new("app-live-window");
-    let ok = |text: &str| Ok(text.to_owned());
-    let rows = live.watch(1, "rows");
-    live.space.settle_reruns();
-    for _ in 0..3 {
-        live.space.row(&live.tasks);
-    }
-    live.space.settle_reruns();
-    let seen = || rows.lock().unwrap().clone();
-    assert_eq!(seen(), [ok("0")], "a result waits for the one before");
-    live.confirm(1, 1);
-    live.space.settle_reruns();
-    assert_eq!(seen(), [ok("0"), ok("3")], "only the latest is sent");
-    live.space.close(1);
-
-    let live = Live::new("app-live-error");
-    let strict = live.watch(1, "strict");
-    live.sync(&[&strict]);
-    for _ in 0..2 {
-        live.space.row(&live.tasks);
-        live.sync(&[&strict]);
-    }
-    let seen = strict.lock().unwrap().clone();
-    let failed = seen[1].as_ref().unwrap_err();
-    assert!(failed.contains("one task"), "{failed}");
-    assert_eq!([&seen[0], &seen[2]], [&ok("0"), &ok("2")]);
-}
-
-#[test]
-fn a_panicking_query_frees_the_runner_and_fails_its_rerun() {
-    let (_folder, workspace, page, app) = todo_fixture("app-query-panic");
-    let shared = workspace.inner.clone();
-    let delivered = Seen::default();
-    let sink = delivered.clone();
+fn a_panicking_query_frees_the_runner() {
+    let live = Live::new("app-query-panic");
+    let shared = live.space.inner.clone();
     {
-        let mut inner = shared.lock().unwrap();
+        let mut inner = live.space.state().unwrap();
         let call = inner.owner_call();
         let query = AppQuery::new(
-            liquid_core::PageId::parse(&page).unwrap(),
-            BlockId::parse(&app).unwrap(),
-            "open".into(),
-            serde_json::json!({}),
+            given(&live.space.page, "page").unwrap(),
+            given(&live.app, "block").unwrap(),
+            "rows".into(),
+            Value::Null,
             call,
-            Box::new(move |outcome| {
-                sink.lock().unwrap().push(outcome);
-                true
-            }),
+            Box::new(|_| true),
         );
         inner.follow_query(7, query).unwrap();
         assert!(inner.claim_runner());
     }
-    let panicked = std::panic::catch_unwind(AssertUnwindSafe(|| {
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         app_query::drain_with(shared.clone(), |_, _| panic!("a query that panics"));
     }));
     assert!(panicked.is_err());
-    let mut inner = shared.lock().unwrap();
-    assert!(!inner.runner);
-    let stopped = Err("the App query stopped".to_owned());
-    assert_eq!(delivered.lock().unwrap().as_slice(), [stopped]);
-    inner.subscriptions.schedule(&[7]);
-    assert!(inner.subscriptions.has_ready());
+    assert!(!locked(&shared).runner);
 }

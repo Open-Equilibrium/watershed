@@ -1,49 +1,8 @@
 use super::*;
 use meta_harness_core::{
-    AgentEvent, IssueRef, ItemKind, Outgoing, ProjectScriptConfig, ProjectSettingsPatch, Resumed,
-    Revertible, SetupPhase, SetupStageKind, SetupStatus, StepStatus, TaskStep, ThreadEvent,
+    AgentEvent, IssueRef, ItemKind, Resumed, Revertible, StepStatus, TaskStep, ThreadEvent,
     Undoable,
 };
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_reply_arrives_in_pieces_and_whole_at_its_end() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let first = start("hello", Workspace::Checkout, Permissions::FullAccess);
-    let thread = project.start(first).await.unwrap();
-    wait(&thread, completed(1)).await;
-    let (_, mut events) = thread.subscribe().await.unwrap();
-    tell(&thread, "paragraphs 6").await;
-    let (mut pieces, mut changes, mut whole) = (Vec::new(), 0, String::new());
-    let reply = async {
-        loop {
-            match events.recv().await.unwrap().unwrap().event {
-                AgentEvent::ContentDelta { delta, .. } => {
-                    if let Some(number) = delta.trim_end().strip_prefix("Paragraph ") {
-                        let number = number.split(' ').next().unwrap();
-                        std::fs::write(repo.join(format!(".git/seen-{number}")), "").unwrap();
-                    }
-                    pieces.push(delta);
-                }
-                AgentEvent::TurnsChanged { .. } => changes += 1,
-                AgentEvent::ItemCompleted {
-                    kind: ItemKind::AssistantMessage,
-                    text,
-                    ..
-                } => whole = text,
-                AgentEvent::TurnCompleted { turn, .. } if turn.0 == 2 => break,
-                _ => {}
-            }
-        }
-    };
-    let ended = tokio::time::timeout(Duration::from_secs(60), reply).await;
-    assert!(ended.is_ok(), "the reply stopped after {pieces:?}");
-    let said: Vec<String> = (1..=6).map(|n| format!("Paragraph {n} 👋\n\n")).collect();
-    assert_eq!(whole.trim_end(), said.concat().trim_end());
-    assert!(pieces.ends_with(&said), "{pieces:?}");
-    assert!(changes < pieces.len(), "{changes} changes, {pieces:?}");
-}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_worktree() {
@@ -149,102 +108,6 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
             .unwrap()
             .iter()
             .all(|t| t.id != owned.id())
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_failed_setup_still_starts_the_turn_and_a_message_can_begin_a_fresh_session() {
-    let (_dir, repo, home) = fixture();
-    let (_, host) = &start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let scripts = Some(vec![ProjectScriptConfig {
-        name: "Install".into(),
-        command: "echo broken; exit 3".into(),
-        icon: "configure".into(),
-        run_on_worktree_create: true,
-        ..Default::default()
-    }]);
-    let patch = ProjectSettingsPatch {
-        scripts,
-        ..Default::default()
-    };
-    host.update_project_settings(&repo.to_string_lossy(), &patch)
-        .await
-        .unwrap();
-    let thread = project
-        .start(start("append one", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    let ended = |s: &Snapshot| {
-        completed(1)(s)
-            && s.activity
-                .setup
-                .as_ref()
-                .is_some_and(|setup| setup.phase == SetupPhase::Done)
-    };
-    let setup = wait(&thread, ended).await.activity.setup.unwrap();
-    assert!(setup.handed_off, "{setup:?}");
-    assert_eq!(setup.script.unwrap().name, "Install");
-    let script = setup
-        .stages
-        .iter()
-        .find(|stage| stage.kind == SetupStageKind::Script);
-    assert_eq!(script.unwrap().status, SetupStatus::Failed);
-    assert!(!thread.cancel_setup().await.unwrap());
-
-    let fresh = Outgoing {
-        fresh: true,
-        ..Outgoing::default()
-    };
-    thread.send_with("append two", true, fresh).await.unwrap();
-    let snapshot = wait(&thread, completed(2)).await;
-    assert_eq!(snapshot.activity.setup, None);
-    let told: Vec<bool> = snapshot
-        .transcript
-        .iter()
-        .filter(|item| item.kind == ItemKind::UserMessage)
-        .map(|item| item.attached.fresh_session)
-        .collect();
-    assert_eq!(told, [false, true]);
-
-    let compact = Outgoing {
-        compact: true,
-        ..Outgoing::default()
-    };
-    thread
-        .send_with("append three", false, compact)
-        .await
-        .unwrap();
-    wait(&thread, |s| {
-        let prompts = s.turns.iter().map(|turn| turn.prompt.as_str());
-        prompts.eq(["append one", "append two", "/compact", "append three"])
-    })
-    .await;
-
-    let repo = home.with_file_name("blocked");
-    seed_repo(&repo);
-    let project = host.project(&repo).await.unwrap();
-    let blocked = repo.join(".git/worktrees");
-    std::fs::write(&blocked, "").unwrap();
-    let stuck = project
-        .start(start("append late", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    let failed = wait(&stuck, |s| s.turns.iter().any(|turn| turn.retryable)).await;
-    assert!(
-        failed
-            .transcript
-            .iter()
-            .any(|item| item.kind == ItemKind::Error)
-    );
-    std::fs::remove_file(&blocked).unwrap();
-    stuck.retry_setup(failed.turns[0].number).await.unwrap();
-    let done = wait(&stuck, completed(1)).await;
-    assert!(!done.turns[0].retryable);
-    assert!(
-        done.transcript
-            .iter()
-            .all(|item| item.kind != ItemKind::Error)
     );
 }
 

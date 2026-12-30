@@ -60,17 +60,9 @@ fn a_client_told_only_the_news_holds_the_same_list_as_the_host() {
     let restarted = ThreadLedger::default().news(now.clone(), client.revision().as_deref());
     assert!(!restarted.partial, "another host's revision says nothing");
     assert_eq!(client.take(restarted), now);
-}
-
-#[test]
-fn a_client_away_for_more_removals_than_the_host_remembers_gets_the_whole_list() {
-    let (mut host, mut client) = (ThreadLedger::default(), ThreadList::default());
-    client.take(host.news(vec![listed(0, 1_000)], None));
-    for id in 1..=1_100 {
-        host.news(vec![listed(id, 1_000)], None);
+    for id in 0..1_100 {
+        host.news(vec![listed(10_000 + id, 1_000)], None);
     }
-    let now = vec![listed(1_100, 1_000)];
-    let news = host.news(now.clone(), client.revision().as_deref());
-    assert!(!news.partial);
-    assert_eq!(client.take(news), now);
+    let late = host.news(now, away.revision().as_deref());
+    assert!(!late.partial, "forgotten removals are never skipped");
 }

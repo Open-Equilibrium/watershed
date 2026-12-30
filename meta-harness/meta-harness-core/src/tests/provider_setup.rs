@@ -8,14 +8,13 @@ use super::{until, within};
 use crate::Secret;
 use crate::api::HostCall;
 use crate::host::provider_setup::{
-    InstallPhase, PastedBack, ProviderSetup, SetupClient, SignInCode, SignInPhase, SignInStep,
-    SignIns, accept, cancel, cancel_install, finish, follow, install, replace, sign_out, start,
+    InstallPhase, PastedBack, SetupClient, SignInCode, SignInPhase, SignInStep, SignIns, accept,
+    cancel, cancel_install, finish, follow, install, replace, sign_out, start,
 };
 use crate::t3::SHELL;
 
 const INSTALL: &str = "provider.install.subscribe";
 const AUTH: &str = "provider.auth.subscribe";
-const GONE: &str = "This provider instance is no longer available.";
 
 fn here(name: &str) -> SetupClient {
     SetupClient {
@@ -74,18 +73,6 @@ async fn host_showing(state: Value) -> Fake {
         SHELL => vec![chunk(id, vec![no_threads()])],
         "provider.auth.start" => vec![ok(id, state.clone())],
         _ => vec![ok(id, json!({}))],
-    })
-    .await
-}
-
-async fn rebuilt_after(refusals: usize) -> Fake {
-    let asked = AtomicUsize::new(0);
-    Fake::start(move |tag, _, id| match tag {
-        AUTH if asked.fetch_add(1, Ordering::SeqCst) < refusals => {
-            vec![fail(id, refusal("codex", GONE))]
-        }
-        AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
-        _ => vec![chunk(id, vec![idle_install()])],
     })
     .await
 }
@@ -516,64 +503,6 @@ async fn a_code_from_another_client_reaches_no_sign_in() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_provider_shows_the_half_of_its_setup_that_t3_offers() {
-    let fake = Fake::start(|tag, _, id| match tag {
-        AUTH => vec![chunk(id, vec![auth_of("cursor", "idle", Value::Null)])],
-        _ => vec![fail(id, refusal("cursor", "not available"))],
-    })
-    .await;
-    let signs = SignIns::default();
-    let setup = follow(&fake.client().await, &signs, "cursor", &here("liquid"))
-        .await
-        .unwrap();
-    let ProviderSetup { install, sign_in } = setup.current();
-    assert!(install.is_none() && sign_in.is_some());
-    let neither = Fake::start(|_, _, id| vec![fail(id, refusal("pi", "not available"))]).await;
-    let refused = follow(&neither.client().await, &signs, "pi", &here("liquid")).await;
-    assert_eq!(refused.err().as_deref(), Some("not available"));
-    for (fake, instance) in [(fake, "cursor"), (neither, "pi")] {
-        for tag in [INSTALL, AUTH] {
-            assert_eq!(fake.payloads(tag), [json!({"instanceId": instance})]);
-        }
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_provider_that_t3_rebuilds_is_waited_for_and_its_old_setup_ends() {
-    let fake = rebuilt_after(1).await;
-    let signs = SignIns::default();
-    let client = fake.client().await;
-    let mut setup = follow(&client, &signs, "codex", &here("liquid"))
-        .await
-        .unwrap();
-    assert!(setup.current().sign_in.is_some());
-    fake.answer(fail(&fake.request_id(AUTH), refusal("codex", GONE)));
-    assert_eq!(within("the end", setup.changed()).await, None);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_half_that_t3_rebuilds_for_long_joins_the_open_setup() {
-    let fake = rebuilt_after(10).await;
-    let signs = SignIns::default();
-    let mut setup = follow(&fake.client().await, &signs, "codex", &here("liquid"))
-        .await
-        .unwrap();
-    let first = setup.current();
-    assert!(first.install.is_some() && first.sign_in.is_none());
-    let mut running = idle_install();
-    running["phase"] = json!("downloading");
-    fake.push(INSTALL, vec![running]);
-    let shown = within("the progress", setup.changed()).await.unwrap();
-    assert_eq!(shown.install.unwrap().phase, InstallPhase::Downloading);
-    let shown = within("the sign-in", setup.changed()).await.unwrap();
-    assert_eq!(shown.sign_in.unwrap().phase, SignInPhase::Idle);
-    assert_eq!(shown.install.unwrap().phase, InstallPhase::Downloading);
-    fake.push(AUTH, vec![auth("starting", Value::Null)]);
-    let shown = within("the next step", setup.changed()).await.unwrap();
-    assert_eq!(shown.sign_in.unwrap().phase, SignInPhase::Starting);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_started_sign_in_belongs_to_the_client_that_started_it() {
     let started = Arc::new(AtomicBool::new(false));
     let now = started.clone();
@@ -693,4 +622,45 @@ async fn a_sign_in_starts_only_after_the_home_that_is_being_replaced() {
     .await;
     assert_eq!((replaced, begun), (Ok(true), Ok(())));
     assert_eq!(started(), 1);
+}
+
+async fn rebuilt_after(refusals: usize) -> Fake {
+    let asked = AtomicUsize::new(0);
+    Fake::start(move |tag, _, id| match tag {
+        AUTH if asked.fetch_add(1, Ordering::SeqCst) < refusals => {
+            let gone = "This provider instance is no longer available.";
+            vec![fail(id, refusal("codex", gone))]
+        }
+        AUTH => vec![chunk(id, vec![auth("idle", Value::Null)])],
+        _ => vec![chunk(id, vec![idle_install()])],
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_setup_shows_what_t3_offers_and_waits_for_a_provider_it_rebuilds() {
+    let (signs, liquid) = (SignIns::default(), here("liquid"));
+    let half = Fake::start(|tag, _, id| match tag {
+        AUTH => vec![chunk(id, vec![auth_of("cursor", "idle", Value::Null)])],
+        _ => vec![fail(id, refusal("cursor", "not available"))],
+    })
+    .await;
+    let setup = follow(&half.client().await, &signs, "cursor", &liquid)
+        .await
+        .unwrap();
+    assert!(setup.current().install.is_none());
+
+    let soon = rebuilt_after(1).await;
+    let setup = follow(&soon.client().await, &signs, "codex", &liquid)
+        .await
+        .unwrap();
+    assert!(setup.current().sign_in.is_some());
+
+    let late = rebuilt_after(8).await;
+    let mut setup = follow(&late.client().await, &signs, "codex", &liquid)
+        .await
+        .unwrap();
+    assert!(setup.current().sign_in.is_none());
+    let shown = within("the sign-in", setup.changed()).await.unwrap();
+    assert_eq!(shown.sign_in.unwrap().phase, SignInPhase::Idle);
 }

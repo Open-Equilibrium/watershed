@@ -41135,6 +41135,7 @@ impl SseDecode for crate::api::usage::BridgeUsageSummary {
         let mut var_sources = <Vec<crate::api::usage::BridgeUsageSource>>::sse_decode(deserializer);
         let mut var_pricingSource = <Option<String>>::sse_decode(deserializer);
         let mut var_pricedAtMs = <Option<i64>>::sse_decode(deserializer);
+        let mut var_pricesStale = <bool>::sse_decode(deserializer);
         let mut var_chatgptSharing = <bool>::sse_decode(deserializer);
         let mut var_accessRequests =
             <Vec<crate::api::usage::BridgeUsageAccessRequest>>::sse_decode(deserializer);
@@ -41145,6 +41146,7 @@ impl SseDecode for crate::api::usage::BridgeUsageSummary {
             sources: var_sources,
             pricing_source: var_pricingSource,
             priced_at_ms: var_pricedAtMs,
+            prices_stale: var_pricesStale,
             chatgpt_sharing: var_chatgptSharing,
             access_requests: var_accessRequests,
             access_problem: var_accessProblem,
@@ -66649,6 +66651,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::usage::BridgeUsageSummary {
             self.sources.into_into_dart().into_dart(),
             self.pricing_source.into_into_dart().into_dart(),
             self.priced_at_ms.into_into_dart().into_dart(),
+            self.prices_stale.into_into_dart().into_dart(),
             self.chatgpt_sharing.into_into_dart().into_dart(),
             self.access_requests.into_into_dart().into_dart(),
             self.access_problem.into_into_dart().into_dart(),
@@ -77338,6 +77341,7 @@ impl SseEncode for crate::api::usage::BridgeUsageSummary {
         <Vec<crate::api::usage::BridgeUsageSource>>::sse_encode(self.sources, serializer);
         <Option<String>>::sse_encode(self.pricing_source, serializer);
         <Option<i64>>::sse_encode(self.priced_at_ms, serializer);
+        <bool>::sse_encode(self.prices_stale, serializer);
         <bool>::sse_encode(self.chatgpt_sharing, serializer);
         <Vec<crate::api::usage::BridgeUsageAccessRequest>>::sse_encode(
             self.access_requests,

@@ -187,6 +187,7 @@ BridgeUsageSummary _without(BridgeUsageSummary summary, Set<String> hidden) =>
         ],
         pricingSource: summary.pricingSource,
         pricedAtMs: summary.pricedAtMs,
+        pricesStale: summary.pricesStale,
         chatgptSharing: summary.chatgptSharing,
         accessRequests: summary.accessRequests,
       );

@@ -1,11 +1,11 @@
-use super::space::{Space, mutation, query, region, written};
+use super::space::{Space, query, region};
 use super::typing::each_ends_typing;
 use crate::api::cells::{
     BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeClipboard, BridgePasteAnswer,
     BridgePasteAnswerKind, BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable,
     BridgeTypedCell, cells_for_table,
 };
-use crate::api::database::{BridgeAddressKind, BridgeCellKind, BridgeFieldKind};
+use crate::api::database::{BridgeAddressKind, BridgeFieldKind};
 
 fn copied(text: &str) -> BridgeClipboard {
     BridgeClipboard {
@@ -115,104 +115,6 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
 }
 
 #[test]
-fn a_new_field_takes_its_kind_from_the_first_value() {
-    let space = Space::new("found");
-    let table = space.table("Invoices");
-    let rows = [space.row(&table), space.row(&table)];
-    let field = space.add_found_field(table.clone()).unwrap().field;
-    let typed = |row: usize, text: &str| {
-        let typed = BridgeTypedCell {
-            table: table.clone(),
-            row: rows[row].clone(),
-            field: field.clone(),
-            text: text.into(),
-        };
-        space.type_found(typed, region()).unwrap().turned
-    };
-    let read = || {
-        let database = space.find(query!(Database, block = &table)).database;
-        database.unwrap().fields.pop().unwrap()
-    };
-    assert_eq!(typed(0, "5 %"), Some(BridgeFieldKind::Number));
-    assert!(read().found);
-    assert_eq!(typed(1, "none"), Some(BridgeFieldKind::Text));
-    let first = space.find(query!(Rows, block = &table)).rows.remove(0);
-    assert_eq!(first.cells[0].value, written(BridgeCellKind::Text, "5%"));
-    space.make(mutation!(
-        SetFieldKind,
-        block = &table,
-        field = &field,
-        field_kind = BridgeFieldKind::Text
-    ));
-    assert!(!read().found);
-}
-
-#[test]
-fn an_address_kind_is_found_set_and_chosen() {
-    let space = Space::new("addresses");
-    let table = space.table("Contacts");
-    let rows = [space.row(&table), space.row(&table)];
-    let field = space.add_found_field(table.clone()).unwrap().field;
-    let read = || {
-        let database = space.find(query!(Database, block = &table)).database;
-        let field = database.unwrap().fields.pop().unwrap();
-        (field.kind, field.address, field.found)
-    };
-    let text = BridgeFieldKind::Text;
-    let typed = |row: usize, value: &str| {
-        let typed = BridgeTypedCell {
-            table: table.clone(),
-            row: rows[row].clone(),
-            field: field.clone(),
-            text: value.into(),
-        };
-        let typed = space.type_found(typed, region()).unwrap();
-        (typed.turned, typed.address)
-    };
-    let url = Some(BridgeAddressKind::Url);
-    assert_eq!(typed(0, "https://adler.example"), (Some(text), url));
-    assert_eq!(typed(1, "www.haas.example"), (None, None));
-    assert_eq!(read(), (text, url, true));
-
-    let phone = Some(BridgeAddressKind::Phone);
-    let chosen = space.choose_found_kind(table.clone(), field.clone(), text, phone, region());
-    chosen.unwrap();
-    assert_eq!(read(), (text, phone, false));
-    let set = mutation!(SetFieldAddress, block = &table, field = &field);
-    assert!(space.apply(set).is_err(), "an address needs its kind");
-    space.make(mutation!(
-        SetFieldAddress,
-        block = &table,
-        field = &field,
-        address = BridgeAddressKind::Email
-    ));
-    assert_eq!(read(), (text, Some(BridgeAddressKind::Email), false));
-}
-
-#[test]
-fn cells_pasted_into_a_page_come_back_as_its_new_table() {
-    let space = Space::new("page_cells");
-    let clipboard = copied("Name\tDay\nAster\t20.04.2026\n");
-    let after = Some(space.view.clone());
-    let made = space.paste_table(
-        space.page.clone(),
-        after,
-        "Table".into(),
-        cells_for_table(clipboard).unwrap(),
-        region(),
-    );
-    let made = made.unwrap();
-    assert_eq!(made.rows, 1);
-    let views = space.views();
-    assert_eq!(made.applied.view.as_ref(), Some(&views[1].id));
-    let database = space.find(query!(Database, block = made.applied.block.unwrap()));
-    assert_eq!(
-        database.database.unwrap().fields[1].kind,
-        BridgeFieldKind::Date
-    );
-}
-
-#[test]
 fn a_call_about_cells_ends_typing_first() {
     let space = Space::new("range-typing");
     let table = space.table("Invoices");
@@ -304,4 +206,34 @@ fn a_call_about_cells_ends_typing_first() {
         ("delete rows", &|| drop(space.remove_rows(whole()).unwrap())),
     ];
     each_ends_typing(&space, &calls);
+
+    let (page, after) = (space.page.clone(), Some(space.view.clone()));
+    let cells = cells_for_table(copied("A\tB\n1\t2\n")).unwrap();
+    let made = space.paste_table(page, after, "After".into(), cells, region());
+    assert!(made.unwrap().applied.view.is_some());
+}
+
+#[test]
+fn a_found_kind_is_told_as_found_until_a_person_chooses_it_with_its_address() {
+    let space = Space::new("found");
+    let table = space.table("Contacts");
+    let row = space.row(&table);
+    let field = space.add_found_field(table.clone()).unwrap().field;
+    let read = || {
+        let database = space.find(query!(Database, block = &table)).database;
+        let field = database.unwrap().fields.pop().unwrap();
+        (field.address, field.found)
+    };
+    let typed = BridgeTypedCell {
+        table: table.clone(),
+        row,
+        field: field.clone(),
+        text: "5 %".into(),
+    };
+    space.type_found(typed, region()).unwrap();
+    assert_eq!(read(), (None, true));
+    let (kind, phone) = (BridgeFieldKind::Text, Some(BridgeAddressKind::Phone));
+    let chosen = space.choose_found_kind(table.clone(), field.clone(), kind, phone, region());
+    chosen.unwrap();
+    assert_eq!(read(), (phone, false));
 }

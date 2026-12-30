@@ -192,6 +192,7 @@ class BridgeUsageSummary {
   final List<BridgeUsageSource> sources;
   final String? pricingSource;
   final int? pricedAtMs;
+  final bool pricesStale;
   final bool chatgptSharing;
   final List<BridgeUsageAccessRequest> accessRequests;
   final String? accessProblem;
@@ -202,6 +203,7 @@ class BridgeUsageSummary {
     required this.sources,
     this.pricingSource,
     this.pricedAtMs,
+    required this.pricesStale,
     required this.chatgptSharing,
     required this.accessRequests,
     this.accessProblem,
@@ -214,6 +216,7 @@ class BridgeUsageSummary {
       sources.hashCode ^
       pricingSource.hashCode ^
       pricedAtMs.hashCode ^
+      pricesStale.hashCode ^
       chatgptSharing.hashCode ^
       accessRequests.hashCode ^
       accessProblem.hashCode;
@@ -228,6 +231,7 @@ class BridgeUsageSummary {
           sources == other.sources &&
           pricingSource == other.pricingSource &&
           pricedAtMs == other.pricedAtMs &&
+          pricesStale == other.pricesStale &&
           chatgptSharing == other.chatgptSharing &&
           accessRequests == other.accessRequests &&
           accessProblem == other.accessProblem;

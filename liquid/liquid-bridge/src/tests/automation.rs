@@ -532,6 +532,59 @@ fn a_row_is_assigned_once_the_host_took_it() {
     );
 }
 
+fn assigned_by_a_button(space: &Space) -> (String, impl Fn() -> String) {
+    let table = space.table("Tickets");
+    let button = space.field(&table, "Assign", BridgeFieldKind::Button);
+    let row = space.row(&table);
+    let assign = BridgeStep {
+        assign: Some(new_thread(space)),
+        ..step(BridgeStepKind::Assign)
+    };
+    let clicked = BridgeTriggerKind::Clicked;
+    let setup = when(clicked, &table, Some(&button), vec![assign]);
+    let create = mutation!(CreateAutomation, automation_setup = setup);
+    let automation = space.make(create).automation.unwrap();
+    let on = mutation!(SetAutomationOn, automation = &automation, on = true);
+    space.make(on);
+    let press = move || {
+        let pressed = space.press(table.clone(), row.clone(), button.clone());
+        pressed.unwrap();
+        space.starts().unwrap().remove(0).id
+    };
+    (automation, press)
+}
+
+#[test]
+fn a_test_shows_the_message_and_without_an_agent_asks_no_host() {
+    let space = Space::new("test-alone");
+    let (automation, _) = assigned_by_a_button(&space);
+    let shown = space.test_message(automation.clone()).unwrap();
+    assert!(shown.message.ends_with("Task\nFix the ticket"));
+    let ran = space.test_without_agent(automation).unwrap();
+    assert_eq!(ran.failure, None);
+    assert!(space.starts().unwrap().is_empty());
+}
+
+#[test]
+fn a_canceled_start_stays_only_while_a_host_may_have_it() {
+    let space = Space::new("cancel");
+    let (_, press) = assigned_by_a_button(&space);
+    assert_eq!(space.cancel_start(press()), Ok(true));
+    assert!(space.starts().unwrap().is_empty(), "never sent");
+    let start = press();
+    space
+        .confirm_starts(vec![start.clone()], Vec::new())
+        .unwrap();
+    space
+        .send_starts(vec![start.clone()], "thread-1".into(), None, None)
+        .unwrap();
+    assert_eq!(space.cancel_start(start.clone()), Ok(true));
+    let left = space.starts().unwrap().remove(0);
+    assert_eq!(left.state, BridgeStartState::Canceled);
+    assert_eq!(space.drop_start(start), Ok(true));
+    assert!(space.starts().unwrap().is_empty());
+}
+
 #[test]
 fn the_rows_of_one_press_share_a_thread_that_hears_which_row_left() {
     let space = Space::new("together");

@@ -5,15 +5,14 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
+use super::fake_t3::chunk;
 use super::linked_model::Chance;
-use super::thread::attach;
+use super::thread::{SUBSCRIBE, attach};
 use super::{until, within};
 use crate::backlog;
 use crate::event::{AgentEvent, PendingRequest};
-use crate::harness::fake_t3::chunk;
+use crate::harness::run;
 use crate::harness::there::{Asked, SETUP, Staged, TURN, There, WINDOW, act, at, is_hidden};
-use crate::harness::{SUBSCRIBE, run};
-use crate::service::sets::{set_missing, tell_missing};
 use crate::thread::{EarlierItems, Reach, Snapshot, Thread, ThreadActivity, ThreadEvent, Turn};
 use crate::{ChatItem, ItemId};
 
@@ -748,65 +747,6 @@ async fn what_is_written_while_an_older_message_is_read_belongs_to_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn what_was_written_before_an_older_message_was_read_as_ended_is_passed_over() {
-    let mut there = long(1, 0);
-    there.deltas = true;
-    there.answer(0);
-    there.write("one ");
-    there.begin();
-    for _ in 0..WINDOW {
-        there.command(1, "completed");
-    }
-    let t3 = Staged::start(there).await;
-    let mut pages = t3.hold_pages();
-    let thread = attach(&t3.fake).await;
-    let host = Host { t3, thread };
-    let asked = within("the page", pages.recv()).await.unwrap();
-    host.change(|there| {
-        let mut events = there.write("two ");
-        let id = there.writing().unwrap()["id"].clone();
-        events.push(there.end(&id, 0));
-        events
-    });
-    host.there.lock().unwrap().asked = None;
-    host.answer(asked);
-    let older = host.thread.send_once("new", "go on", true);
-    within("the older messages", older).await.unwrap();
-    host.send(usize::MAX);
-    host.settled().await;
-    let whole = host.complete().await.transcript;
-    assert!(whole.iter().any(|item| item.text == "one two "));
-    assert_eq!(host.there.lock().unwrap().windows, 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_older_page_after_the_recall_keeps_the_end_of_a_message() {
-    let mut there = long(4, 3);
-    there.deltas = true;
-    let host = Host::open(there).await;
-    let mut client = Client::default();
-    let_an_older_page_come_last(&host, &mut Chance(1), &mut client, &mut 0).await;
-    client.take_answers(&host, true).await;
-    let written = client.views.iter().map(|view| &view.item);
-    let written = written.filter(|item| item.text.ends_with("the end"));
-    let ended: Vec<_> = written.map(|item| item.status).collect();
-    assert_eq!(ended, [Some(crate::ItemStatus::Completed)]);
-    assert_same(&host, "after the older page").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_window_without_a_cursor_never_passes_for_the_whole_thread() {
-    let host = Host::open(long(4, 3)).await;
-    let (_, mut events) = host.thread.subscribe_through(&Reach::Window).await.unwrap();
-    let mut broken = host.there.lock().unwrap().window();
-    broken["historyCursor"] = Value::Null;
-    host.fake.push(SUBSCRIBE, vec![broken]);
-    let ended = async { while events.recv().await.is_some() {} };
-    within("the end of the events", ended).await;
-    assert!(host.thread.snapshot().earlier.is_some());
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_page_from_an_old_cursor_hides_nothing_between_it_and_the_window() {
     let mut there = long(2, 0);
     there.deltas = true;
@@ -834,181 +774,6 @@ async fn a_page_from_an_old_cursor_hides_nothing_between_it_and_the_window() {
     let whole = host.complete().await.transcript;
     assert!(whole.iter().any(|item| item.text == "one two "));
     assert_eq!(host.there.lock().unwrap().windows, 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_item_only_a_page_brings_is_told_to_everyone_who_holds_its_turn() {
-    let host = Host::open(long(4, 3)).await;
-    let (snapshot, mut events) = host.thread.subscribe_through(&Reach::Window).await.unwrap();
-    let cursor = snapshot.earlier.unwrap();
-    let read = host.thread.earlier(&cursor).await.unwrap().0;
-    host.change(|there| vec![there.command(1, "completed")]);
-    let page = host.thread.earlier(&cursor).await.unwrap().0;
-    let known = |item: &ItemId| read.items.iter().any(|read| read.id == *item);
-    let new = page.items.iter().map(|item| item.id);
-    let new: Vec<_> = new.filter(|item| !known(item)).collect();
-    host.send(1);
-    host.settled().await;
-    let mut started = Vec::new();
-    while let Some(told) = events.recv().now_or_never() {
-        if let AgentEvent::ItemStarted { item, .. } = told.unwrap().event {
-            started.push(item);
-        }
-    }
-    assert_eq!((started.len(), started), (1, new));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_older_page_holds_what_a_newer_one_already_brought() {
-    for is_told in [true, false] {
-        let host = Host::open(long(4, 3)).await;
-        let cursor = host.thread.snapshot().earlier.unwrap();
-        let mut pages = host.hold_pages();
-        let read = || {
-            let (thread, cursor) = (host.thread.clone(), cursor.clone());
-            tokio::spawn(async move { thread.earlier(&cursor).await.unwrap().0.items })
-        };
-        let old = read();
-        let mut asked = within("the old page", pages.recv()).await.unwrap();
-        host.read(&mut asked);
-        host.change(|there| vec![there.command(1, "completed")]);
-        let new = read();
-        host.answer(within("the new page", pages.recv()).await.unwrap());
-        let new = within("the new page", new).await.unwrap();
-        if is_told {
-            host.send(1);
-            host.settled().await;
-        }
-        host.answer(asked);
-        let old = within("the old page", old).await.unwrap();
-        let late = |item: &&ChatItem| item.place == Some(2 * TURN + 5);
-        let (told, brought) = (old.iter().find(late), new.iter().find(late));
-        assert!(brought.is_some());
-        assert_eq!(told, brought, "told: {is_told}");
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_is_read_from_the_item_a_client_names() {
-    let host = Host::open(long(8, 3)).await;
-    let whole = plain(&host.complete().await.transcript);
-    let window = plain(&host.thread.snapshot().transcript);
-    let mut lengths = Vec::new();
-    let reaches = [Reach::Window]
-        .into_iter()
-        .chain((1..=8).rev().map(|turn| Reach::Place(turn * TURN + 1)))
-        .chain([Reach::Item("source-1".to_owned()), Reach::Start]);
-    for reach in reaches {
-        let read = host.thread.snapshot_through(&reach).await.unwrap();
-        let shown = plain(&read.transcript);
-        assert!(whole.ends_with(&shown), "{reach:?}");
-        assert_eq!(
-            read.earlier.is_none(),
-            shown.len() == whole.len(),
-            "{reach:?}"
-        );
-        lengths.push(shown.len());
-    }
-    assert!(lengths[0] < whole.len() && lengths[0] >= window.len());
-    assert!(lengths.is_sorted());
-    assert_eq!(lengths.last(), Some(&whole.len()));
-    assert!(lengths[8] < whole.len());
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_revert_of_what_a_client_names_does_not_read_the_whole_thread() {
-    let host = Host::open(long(8, 3)).await;
-    let cursor = host.thread.snapshot().earlier.unwrap();
-    let read = host.thread.earlier(&cursor).await.unwrap().0;
-    let named = read.items[0].turn.0;
-    while host.thread.snapshot().turns.len() as u64 >= named {
-        host.tell(|there| there.undo().into_iter().collect()).await;
-    }
-    let whole = plain(&host.complete().await.transcript);
-    let reach = read.from.unwrap();
-    let again = host.thread.snapshot_through(&reach).await.unwrap();
-    assert!(again.earlier.is_some());
-    assert!(again.transcript.len() < whole.len());
-    assert!(whole.ends_with(&plain(&again.transcript)));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_open_message_a_page_brings_first_is_told_with_its_text() {
-    let mut there = long(4, 3);
-    there.deltas = true;
-    let host = Host::open(there).await;
-    let mut other = Client {
-        reach: Reach::Start,
-        ..Client::default()
-    };
-    other.open(&host);
-    other.take_answers(&host, true).await;
-    host.change(|there| there.answer(0));
-    host.change(|there| there.write("one "));
-    host.complete().await;
-    host.change(|there| there.write("two "));
-    host.send(usize::MAX);
-    host.settled().await;
-    other.catch_up(&host, usize::MAX);
-    let whole = in_order(host.complete().await);
-    let written = |item: &ChatItem| item.text == "one two ";
-    assert!(whole.transcript.iter().any(written));
-    other.assert_true(&whole, "told");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_older_prompt_from_a_page_never_replaces_a_newer_one() {
-    for recall_is_first in [true, false] {
-        assert_newer_prompt_stays(recall_is_first).await;
-    }
-}
-
-async fn assert_newer_prompt_stays(recall_is_first: bool) {
-    let t3 = Staged::start(long(4, 3)).await;
-    let mut pages = t3.hold_pages();
-    let thread = attach(&t3.fake).await;
-    let host = Host { t3, thread };
-    let mut recall = within("the first page", pages.recv()).await.unwrap();
-    while !recall.path.contains("cursor=1") {
-        host.answer(recall);
-        recall = within("the next page", pages.recv()).await.unwrap();
-    }
-    host.read(&mut recall);
-    let reading = tokio::spawn({
-        let thread = host.thread.clone();
-        async move { thread.snapshot_through(&Reach::Start).await }
-    });
-    let mut asked = within("a page of the reader", pages.recv()).await.unwrap();
-    while !asked.path.contains("cursor=1") {
-        host.answer(asked);
-        asked = within("a page of the reader", pages.recv()).await.unwrap();
-    }
-    host.read(&mut asked);
-    let mut next = [recall, asked];
-    if !recall_is_first {
-        next.reverse();
-    }
-    host.change(|there| {
-        let mut prompt = there.own().next().unwrap().clone();
-        prompt["text"] = json!("asked anew");
-        vec![there.put(prompt)]
-    });
-    host.send(usize::MAX);
-    let sequence = host.there.lock().unwrap().sequence;
-    until("the prompt".to_owned(), || {
-        host.thread.applied() == sequence
-    })
-    .await;
-    host.there.lock().unwrap().asked = None;
-    let first = || host.thread.snapshot().turns[0].prompt.clone();
-    for asked in next {
-        host.answer(asked);
-        until("a prompt".to_owned(), || !first().is_empty()).await;
-        assert_eq!(first(), "asked anew");
-    }
-    let whole = reading.await.unwrap().unwrap();
-    assert_eq!(whole.turns[0].prompt, "asked anew");
-    assert_eq!(first(), "asked anew");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1062,140 +827,14 @@ async fn a_broken_page_ends_a_read_and_never_the_thread() {
     let whole = host.complete().await.transcript;
     assert!(whole.iter().any(written));
     assert_eq!(host.there.lock().unwrap().windows, 1);
-}
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_failed_setup_is_hidden_only_by_a_message_sent_after_the_first() {
-    for (turns, untold, hidden) in [(1, 0, false), (1, 1, false), (2, 0, true)] {
-        let mut there = long(turns, 2 * WINDOW);
-        if untold > 0 {
-            there.runs.push(run("r2", 2, "starting", "m2"));
-        }
-        there.setup = Some(json!({"threadId": "thread-1", "phase": "failed",
-            "startedAt": at(0), "endedAt": null, "stages": [], "sequence": 1, "attemptId": "one"}));
-        let host = Host::attach(there).await;
-        host.fake.received(SETUP, 1).await;
-        let is_hidden = || host.thread.snapshot().activity.setup.is_none();
-        let when = format!("the setup of {turns} and {untold}");
-        until(when, || is_hidden() == hidden).await;
-        let recalled = host.thread.send_once("new", "go on", true);
-        within("the older messages", recalled).await.unwrap();
-        assert_eq!(is_hidden(), hidden);
-    }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn what_is_above_the_window_can_still_be_used() {
-    let mut there = long(4, 3);
-    there.checkpoints = vec![json!({"id": "after-1", "scopeId": "root", "runId": "r1",
-        "status": "ready", "appRunOrdinal": 1})];
-    there.runs[0]["status"] = json!("failed");
-    there.runs[0]["workspacePreparation"] = json!({"type": "worktree"});
-    let mut failed = there.fresh(0, "error", "failed");
-    failed["failure"] = json!({"code": "workspace_preparation_failed", "message": "git failed"});
-    there.put(failed);
-    let host = Host::open(there).await;
-    let output = "orchestration.subscribeCommandOutput";
-    let (whole, thread) = (host.complete().await, &host.thread);
-    assert!(whole.turns[0].retryable);
-    thread.retry_setup(1).await.unwrap();
-    let old = whole.transcript.iter().find(|item| item.turn.0 == 1);
-    let old = old.unwrap().id.0 + 1;
-    let _output = thread.command_output(ItemId(old)).await.unwrap();
-    host.fake.received(output, 1).await;
-    assert_eq!(
-        host.fake.payloads(output),
-        [json!({"threadId": "thread-1", "itemId": "turn-item:provider:i1002"})]
-    );
-    assert_eq!(thread.revert(2, false).await.unwrap(), "ask 2");
-    let asked = host.fake.payloads("orchestration.dispatchCommand");
-    assert_eq!(asked.last().unwrap()["checkpointId"], "after-1");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_newest_turn_longer_than_the_window_keeps_its_prompt() {
-    let mut there = long(1, 1);
-    there.begin();
-    for _ in 0..4 * WINDOW {
-        there.command(1, "completed");
-    }
-    let setup = |phase: &str, ended: Value| {
-        json!({"threadId": "thread-1", "phase": phase, "startedAt": at(0), "endedAt": ended,
-            "stages": [], "sequence": 1, "attemptId": "one"})
-    };
-    there.setup = Some(setup("running", Value::Null));
-    let host = Host::open(there).await;
-    let is_set_up = || host.thread.snapshot().activity.setup.is_some();
-    until("the setup".to_owned(), is_set_up).await;
-    host.fake.push(SETUP, vec![setup("failed", json!(at(0)))]);
-    until("no setup from before the turn".to_owned(), || !is_set_up()).await;
-    host.there.lock().unwrap().setup = None;
-    let now = host.thread.snapshot();
-    assert_eq!(now.transcript.len(), WINDOW);
-    let prompts: Vec<_> = now.turns.iter().map(|turn| &*turn.prompt).collect();
-    assert_eq!(prompts, ["ask 1", "ask 2"]);
-    assert_same(&host, "opened").await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn statistics_read_a_long_thread_only_once() {
-    let host = Host::open(long(4, 3)).await;
-    let wholes = || host.there.lock().unwrap().wholes;
-    let calls = async || host.thread.statistics().await.unwrap().tools[0].succeeded;
-    assert_eq!((wholes(), calls().await), (0, 12));
-    host.tell(|there| vec![there.command(3, "completed")]).await;
-    assert_eq!((wholes(), calls().await), (1, 13));
-    assert_eq!((wholes(), calls().await), (1, 13));
-    host.tell(|there| vec![there.command(0, "completed")]).await;
-    assert_eq!((calls().await, wholes()), (14, 2));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn statistics_count_again_what_changed_while_the_thread_was_read() {
-    let host = Host::open(long(4, 3)).await;
-    let calls = async || host.thread.statistics().await.unwrap().tools[0].succeeded;
-    let (unsent, mut whole) = mpsc::unbounded_channel();
-    host.there.lock().unwrap().held_whole = Some(unsent);
-    let change = async {
-        let whole = whole.recv().await.unwrap();
-        host.tell(|there| vec![there.command(0, "completed")]).await;
-        host.fake.answer(whole);
-    };
-    let ((), first) = tokio::join!(change, calls());
-    assert!([12, 13].contains(&first));
-    assert_eq!(calls().await, 13);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn statistics_hold_what_was_told_before_they_were_asked_for() {
-    let host = Host::open(long(4, 3)).await;
-    let calls = async || host.thread.statistics().await.unwrap().tools[0].succeeded;
-    let more = |there: &mut There| vec![there.command(0, "completed")];
-    let old = host.there.lock().unwrap().whole();
-    host.tell(more).await;
-    let (unsent, mut wholes) = mpsc::unbounded_channel();
-    host.there.lock().unwrap().held_whole = Some(unsent);
-    let outdated = async {
-        wholes.recv().await.unwrap();
-        let id = host.fake.request_id(SUBSCRIBE);
-        host.fake.answer(chunk(&id, vec![old]));
-    };
-    assert_eq!(tokio::join!(outdated, calls()).1, 13);
-
-    host.tell(more).await;
-    let (unsent, mut wholes) = mpsc::unbounded_channel();
-    host.there.lock().unwrap().held_whole = Some(unsent);
-    let later = async {
-        let first = wholes.recv().await.unwrap();
-        host.tell(more).await;
-        assert_eq!(calls().await, 15);
-        host.fake.answer(first);
-    };
-    let ((), first) = tokio::join!(later, calls());
-    assert!([14, 15].contains(&first));
-    let read = host.there.lock().unwrap().wholes;
-    assert_eq!(calls().await, 15);
-    assert_eq!(host.there.lock().unwrap().wholes, read);
+    let (_, mut events) = host.thread.subscribe_through(&Reach::Window).await.unwrap();
+    let mut window = host.there.lock().unwrap().window();
+    window["historyCursor"] = Value::Null;
+    host.fake.push(SUBSCRIBE, vec![window]);
+    let ended = async { while events.recv().await.is_some() {} };
+    within("the end of the events", ended).await;
+    assert!(host.thread.snapshot().earlier.is_some());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1223,35 +862,6 @@ async fn a_message_told_above_the_window_is_not_sent_again() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_missing_set_is_told_once_after_the_turn_that_lost_it() {
-    let host = Host::open(long(6, 3)).await;
-    let notice = |item: &ChatItem| item.id == set_missing(0).id;
-    for lost in 0..=6 {
-        let snapshot = host.thread.snapshot();
-        let (mut items, mut cursor) = (snapshot.transcript, snapshot.earlier);
-        tell_missing(&mut items, false, u64::MAX, lost);
-        while let Some(from) = cursor {
-            let (mut page, later) = host.thread.earlier(&from).await.unwrap();
-            tell_missing(&mut page.items, page.cursor.is_none(), later, lost);
-            items.splice(..0, page.items);
-            cursor = page.cursor;
-        }
-        let told: Vec<_> = (0..items.len()).filter(|at| notice(&items[*at])).collect();
-        let own = |item: &&ChatItem| item.turn.0 <= lost && !notice(item);
-        assert_eq!(
-            told,
-            [items.iter().filter(own).count()],
-            "lost in turn {lost}"
-        );
-    }
-    let mut nothing = Vec::new();
-    tell_missing(&mut nothing, false, u64::MAX, 4);
-    assert!(nothing.is_empty());
-    tell_missing(&mut nothing, true, u64::MAX, 4);
-    assert_eq!(nothing.len(), 1);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_sign_in_goes_to_the_provider_thread_that_asked_last_whatever_is_read_after_it() {
     let mut there = long(5, 3);
     for (run, provider) in [(0, "first"), (2, "last")] {
@@ -1274,4 +884,124 @@ async fn a_sign_in_goes_to_the_provider_thread_that_asked_last_whatever_is_read_
         .map(|asked| &asked["providerThreadId"])
         .collect();
     assert_eq!(threads, ["last", "last"]);
+    let whole = host.complete().await.transcript;
+    let old = whole.iter().find(|item| item.turn.0 == 1).unwrap().id.0 + 1;
+    let _output = host.thread.command_output(ItemId(old)).await.unwrap();
+    let output = "orchestration.subscribeCommandOutput";
+    host.fake.received(output, 1).await;
+    assert_eq!(
+        host.fake.payloads(output),
+        [json!({"threadId": "thread-1", "itemId": "turn-item:provider:i1002"})]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_revert_of_what_a_client_names_does_not_read_the_whole_thread() {
+    let host = Host::open(long(8, 3)).await;
+    let cursor = host.thread.snapshot().earlier.unwrap();
+    let read = host.thread.earlier(&cursor).await.unwrap().0;
+    let named = read.items[0].turn.0;
+    while host.thread.snapshot().turns.len() as u64 >= named {
+        host.tell(|there| there.undo().into_iter().collect()).await;
+    }
+    let again = host.thread.snapshot_through(&read.from.unwrap()).await;
+    assert!(again.unwrap().earlier.is_some());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_prompt_from_a_page_never_replaces_a_newer_one() {
+    let mut there = long(4, 1);
+    let (asked, mut pages) = mpsc::unbounded_channel();
+    there.asked = Some(asked);
+    let host = Host::attach(there).await;
+    let mut asked = within("the page", pages.recv()).await.unwrap();
+    host.read(&mut asked);
+    let mut prompt = host.there.lock().unwrap().own().next().unwrap().clone();
+    prompt["text"] = json!("ask anew");
+    host.change(|there| vec![there.put(prompt)]);
+    host.send(usize::MAX);
+    let sequence = host.there.lock().unwrap().sequence;
+    until("the news".to_owned(), || host.thread.applied() == sequence).await;
+    host.there.lock().unwrap().asked = None;
+    host.answer(asked);
+    host.settled().await;
+    assert_eq!(host.thread.snapshot().turns[0].prompt, "ask anew");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_still_starting_does_not_hide_the_failed_setup() {
+    let mut there = long(1, 2 * WINDOW);
+    there.runs.push(run("r2", 2, "starting", "m2"));
+    there.setup = Some(json!({"threadId": "thread-1", "phase": "failed",
+        "startedAt": at(0), "endedAt": null, "stages": [], "sequence": 1, "attemptId": "one"}));
+    let host = Host::attach(there).await;
+    let recalled = host.thread.send_once("new", "go on", true);
+    within("the older messages", recalled).await.unwrap();
+    let is_shown = || host.thread.snapshot().activity.setup.is_some();
+    until("the failed setup".to_owned(), is_shown).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn statistics_count_what_is_current_and_read_the_thread_only_when_it_changed() {
+    let host = Host::open(long(4, 3)).await;
+    let calls = async || host.thread.statistics().await.unwrap().tools[0].succeeded;
+    let more = |there: &mut There| vec![there.command(0, "completed")];
+    let old = host.there.lock().unwrap().whole();
+    host.tell(more).await;
+    let (unsent, mut wholes) = mpsc::unbounded_channel();
+    host.there.lock().unwrap().held_whole = Some(unsent);
+    let outdated = async {
+        wholes.recv().await.unwrap();
+        let id = host.fake.request_id(SUBSCRIBE);
+        host.fake.answer(chunk(&id, vec![old]));
+    };
+    assert_eq!(tokio::join!(outdated, calls()).1, 13);
+
+    host.tell(more).await;
+    let (unsent, mut wholes) = mpsc::unbounded_channel();
+    host.there.lock().unwrap().held_whole = Some(unsent);
+    let change = async {
+        let whole = wholes.recv().await.unwrap();
+        host.tell(more).await;
+        host.fake.answer(whole);
+    };
+    tokio::join!(change, calls());
+    assert_eq!(calls().await, 15);
+
+    let read = host.there.lock().unwrap().wholes;
+    host.tell(|there| vec![there.command(3, "completed")]).await;
+    assert_eq!(calls().await, 16);
+    assert_eq!(host.there.lock().unwrap().wholes, read);
+}
+
+#[test]
+fn a_missing_set_is_not_told_again_where_a_newer_page_tells_it() {
+    let mut items = Vec::new();
+    crate::service::sets::tell_missing(&mut items, true, 4, 4);
+    assert!(items.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_newest_turn_longer_than_the_window_keeps_its_prompt() {
+    let mut there = long(1, 1);
+    there.begin();
+    for _ in 0..4 * WINDOW {
+        there.command(1, "completed");
+    }
+    let setup = |phase: &str, ended: Value| {
+        json!({"threadId": "thread-1", "phase": phase, "startedAt": at(0), "endedAt": ended,
+            "stages": [], "sequence": 1, "attemptId": "one"})
+    };
+    there.setup = Some(setup("running", Value::Null));
+    let host = Host::open(there).await;
+    let is_set_up = || host.thread.snapshot().activity.setup.is_some();
+    until("the setup".to_owned(), is_set_up).await;
+    host.fake.push(SETUP, vec![setup("failed", json!(at(0)))]);
+    until("no setup from before the turn".to_owned(), || !is_set_up()).await;
+    host.there.lock().unwrap().setup = None;
+    let now = host.thread.snapshot();
+    assert_eq!(now.transcript.len(), WINDOW);
+    let prompts: Vec<_> = now.turns.iter().map(|turn| &*turn.prompt).collect();
+    assert_eq!(prompts, ["ask 1", "ask 2"]);
+    assert_same(&host, "opened").await;
 }

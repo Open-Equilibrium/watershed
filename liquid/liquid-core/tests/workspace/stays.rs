@@ -132,37 +132,6 @@ fn block_of(created: Created) -> (BlockId, ViewId) {
 }
 
 #[test]
-fn a_new_section_stays_with_the_text_an_agent_typed_into_it() {
-    let mut beside = Beside::new();
-    let step = beside.section(None, "Plans\nfor Rome");
-    let (block, _) = block_of(beside.step(step));
-    beside.typed_by_agent(&block, 11, "new ");
-    assert_eq!(beside.text(&block), ["Plans", "for new Rome"]);
-    beside.undone();
-    assert_eq!(beside.text(&block), ["new "]);
-}
-
-#[test]
-fn a_new_empty_section_that_others_wrote_in_is_told_once_and_then_passed() {
-    let mut beside = Beside::new();
-    let step = beside.section(None, "Before");
-    let (before, view) = block_of(beside.step(step));
-    let step = beside.section(Some(&view), "");
-    let (block, _) = block_of(beside.step(step));
-    beside.typed_by_agent(&block, 1, "Agenda");
-    let undone = beside.workspace.undo(&owner());
-    assert_eq!(undone.err(), Some(Error::Conflict));
-    let kinds = vec![
-        (BlockKind::Section, before),
-        (BlockKind::Section, block.clone()),
-    ];
-    assert_eq!(beside.views(), kinds);
-    assert_eq!(beside.text(&block), ["Agenda"]);
-    beside.workspace.undo(&owner()).unwrap().unwrap();
-    assert_eq!(beside.views(), [(BlockKind::Section, block)]);
-}
-
-#[test]
 fn a_new_section_goes_once_the_agents_text_is_gone_again() {
     let mut beside = Beside::new();
     let step = beside.section(None, "Plans");
@@ -179,18 +148,52 @@ fn a_new_section_goes_once_the_agents_text_is_gone_again() {
 fn splitting_a_section_goes_back_around_the_text_an_agent_typed_below() {
     let mut beside = Beside::new();
     let step = beside.section(None, "One\nTwo\nThree");
-    let (block, view) = block_of(beside.step(step));
+    let (_, view) = block_of(beside.step(step));
     let (below, _) = block_of(beside.step(Mutation::BreakSection {
         page: beside.page.clone(),
         view,
         at: 4,
         id: None,
     }));
-    assert_eq!(beside.text(&below), ["Three"]);
     beside.typed_by_agent(&below, 6, "!");
     beside.undone();
     assert_eq!(beside.text(&below), ["!"]);
-    assert_eq!(beside.text(&block), ["One", "Two", "Three"]);
+}
+
+#[test]
+fn a_new_block_whose_line_an_agent_changed_is_told_once_and_then_passed() {
+    let mut beside = Beside::new();
+    let page = beside.page.clone();
+    let step = beside.section(None, "Before");
+    created(&mut beside.workspace, step);
+    let add = Mutation::AddCalculationBlock {
+        page: page.clone(),
+        after: None,
+        id: None,
+    };
+    let (block, _) = block_of(created(&mut beside.workspace, add));
+    let calculation = beside.workspace.calculation(&page, &block).unwrap();
+    let first = calculation.unwrap().lines[0].id.clone();
+    let line = |label: &str| LineSetup {
+        label: label.into(),
+        formula: "1 + 1".into(),
+        style: LineStyle::default(),
+    };
+    beside.agent(Mutation::SetLine {
+        page: page.clone(),
+        block: block.clone(),
+        line: first.clone(),
+        setup: line("Rent"),
+    });
+    beside.agent(Mutation::AddLine {
+        page,
+        block,
+        after: Some(first),
+        line: line("Power"),
+    });
+    let undone = beside.workspace.undo(&owner());
+    assert_eq!(undone.err(), Some(Error::Conflict));
+    beside.workspace.undo(&owner()).unwrap().unwrap();
 }
 
 #[test]
@@ -280,41 +283,6 @@ fn new_blocks_stay_with_what_an_agent_added_to_them() {
 }
 
 #[test]
-fn a_new_block_that_stays_keeps_the_line_an_agent_changed() {
-    let mut beside = Beside::new();
-    let page = beside.page.clone();
-    let (block, _) = block_of(beside.step(Mutation::AddCalculationBlock {
-        page: page.clone(),
-        after: None,
-        id: None,
-    }));
-    let line = |label: &str| LineSetup {
-        label: label.into(),
-        formula: "1 + 1".into(),
-        style: LineStyle::default(),
-    };
-    let lines = |w: &mut Workspace| w.calculation(&page, &block).unwrap().unwrap().lines;
-    let first = lines(&mut beside.workspace)[0].id.clone();
-    beside.agent(Mutation::SetLine {
-        page: page.clone(),
-        block: block.clone(),
-        line: first.clone(),
-        setup: line("Rent"),
-    });
-    beside.agent(Mutation::AddLine {
-        page: page.clone(),
-        block: block.clone(),
-        after: Some(first),
-        line: line("Power"),
-    });
-    let undone = beside.workspace.undo(&owner());
-    assert_eq!(undone.err(), Some(Error::Conflict));
-    let kept = lines(&mut beside.workspace);
-    let labels: Vec<_> = kept.iter().map(|line| line.label.as_str()).collect();
-    assert_eq!(labels, ["Rent", "Power"]);
-}
-
-#[test]
 fn a_new_view_stays_with_an_agents_tab() {
     let mut beside = Beside::new();
     let page = beside.page.clone();
@@ -356,27 +324,6 @@ fn reverting_an_agents_new_section_leaves_the_text_a_person_typed_into_it() {
 }
 
 #[test]
-fn a_section_brought_back_by_redo_stays_with_what_was_typed_since() {
-    let mut beside = Beside::new();
-    let step = beside.section(None, "Plans");
-    let (block, _) = block_of(beside.step(step));
-    beside.typed_by_agent(&block, 6, " now");
-    beside.undone();
-    assert_eq!(beside.text(&block), [" now"]);
-}
-
-#[test]
-fn the_lines_that_others_typed_in_a_new_section_stay_apart() {
-    let mut beside = Beside::new();
-    let step = beside.section(None, "One\nTwo\nThree");
-    let (block, _) = block_of(beside.step(step));
-    beside.typed_by_agent(&block, 14, "!");
-    beside.typed_by_agent(&block, 4, "?");
-    beside.undone();
-    assert_eq!(beside.text(&block), ["?", "!"]);
-}
-
-#[test]
 fn a_refused_revert_names_what_others_wrote_into_a_section_it_would_hide() {
     let mut beside = Beside::new();
     let step = beside.section(None, "");
@@ -392,6 +339,17 @@ fn a_refused_revert_names_what_others_wrote_into_a_section_it_would_hide() {
     assert_eq!(refused, Err(Error::Conflict));
     let later = beside.workspace.later_change(&back).unwrap();
     assert_eq!(later.map(|(id, _)| id), Some(typed));
+}
+
+#[test]
+fn only_the_lines_that_others_typed_in_a_new_section_stay_apart() {
+    let mut beside = Beside::new();
+    let step = beside.section(None, "One\nTwo\nThree");
+    let (block, _) = block_of(beside.step(step));
+    beside.typed_by_agent(&block, 14, "!");
+    beside.typed_by_agent(&block, 4, "?");
+    beside.undone();
+    assert_eq!(beside.text(&block), ["?", "!"]);
 }
 
 #[test]

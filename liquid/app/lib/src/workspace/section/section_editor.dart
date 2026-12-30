@@ -640,7 +640,7 @@ class SectionEditorState() extends State<SectionEditor> {
     ];
     for (final (index, line) in lines.indexed) {
       if (index > 0) at = model.split(at);
-      if (index > 0 || at.offset == 0) {
+      if (index > 0 || at.offset == 0 && line.style != .paragraph) {
         model.restyle(at.para, line.style);
         if (line.indent > 0) model.indentTo(at.para, line.indent);
       }

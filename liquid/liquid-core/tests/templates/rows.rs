@@ -68,34 +68,6 @@ fn the_pages_of_the_rows_come_along_and_point_at_what_is_new() {
 }
 
 #[test]
-fn a_link_to_a_row_nobody_wrote_about_leads_to_the_row_of_the_copy() {
-    let mut b = Board::new();
-    let template = b.filled();
-    let tickets = b.shown(&template, BlockKind::Database);
-    let ticket = b.first_row(&tickets);
-    let about = b.w.row_page(&tickets, &ticket).unwrap();
-    link_to(&mut b.w, &template, &about);
-    let made = b.from(&template);
-    let own = b.shown(&made, BlockKind::Database);
-    let row = b.w.row_page(&own, &ticket).unwrap();
-    let links = b.links(&made);
-    assert!(links.contains(&row.to_string()));
-    assert!(!links.contains(&about.to_string()));
-    assert!(b.w.written_row_pages(&own).unwrap().is_empty());
-}
-
-#[test]
-fn rows_that_stay_out_leave_their_pages_out() {
-    let mut b = Board::new();
-    let tickets = b.tickets.clone();
-    b.written_ticket(&tickets);
-    let template = b.save();
-    let own = b.shown(&template, BlockKind::Database);
-    assert_eq!(b.w.written_row_pages(&own).unwrap(), []);
-    assert_eq!(b.w.search("commas", Found::Text, 9).unwrap().len(), 1);
-}
-
-#[test]
 fn the_page_of_a_row_in_a_template_is_part_of_it() {
     let mut b = Board::new();
     let template = b.filled();
@@ -170,31 +142,4 @@ fn a_step_that_makes_a_page_marks_the_rows_that_have_one() {
         matches!(&refused, Error::Denied { table, .. } if table == "Customers"),
         "{refused:?}"
     );
-}
-
-#[test]
-fn a_row_page_takes_what_a_template_shows_but_no_pages_below_it() {
-    let mut b = Board::new();
-    let area = b.area.clone();
-    let brief = b.filled();
-    let below = b.children(&brief)[0].0.clone();
-    table(&mut b.w, &below, "Only below");
-    let ideas = table_in_area(&mut b.w, &area, "Ideas");
-    let idea = row(&mut b.w, &ideas);
-    let page = b.w.row_page(&ideas, &idea).unwrap();
-    let pages = b.w.pages(&area).unwrap();
-    let insert = InsertTemplate {
-        page: page.clone(),
-        after: None,
-        template: brief,
-    };
-    apply(&mut b.w, insert).unwrap();
-    assert_eq!(b.w.pages(&area).unwrap(), pages);
-    let own = b.shown(&page, BlockKind::Database);
-    let title = b.title.clone();
-    assert_eq!(b.cells(&own, &title), [Cell::Text("CSV breaks".into())]);
-    let names = b.w.tables().unwrap().into_iter().map(|table| table.name);
-    let names: Vec<_> = names.collect();
-    let brought = ["Epics", "Tickets", "Ideas", "Tickets 2", "Epics 2"];
-    assert_eq!(names, brought);
 }

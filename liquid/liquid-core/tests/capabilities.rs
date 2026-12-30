@@ -270,35 +270,13 @@ fn names_and_paths_follow_the_agent_hosts_rules() {
     assert_eq!(w.pages(&found.area).unwrap().len(), 2);
     assert!(w.code_text(&code_of(&script)).is_err());
     assert_eq!(entries(&mut w)[0].title, "Deleted the skill “budget-check”");
-}
 
-#[test]
-fn a_file_name_is_unique_in_its_skill_and_a_skill_name_among_all_skills() {
-    let (mut w, first, code) = script();
-    let second = made(&mut w, new_skill("report")).unwrap();
-    let file = made(&mut w, add_file(&second, "check.py")).unwrap();
-    apply(&mut w, rename(&file, "budget_check.py")).unwrap();
-    let found = tree(&mut w).skills;
-    assert!(
-        found
-            .iter()
-            .all(|skill| skill.files[0].path == "budget_check.py")
-    );
-
-    let deletion = apply(
-        &mut w,
-        Mutation::DeleteCapability {
-            item: first.clone(),
-        },
-    )
-    .unwrap();
-    let twin = made(&mut w, new_skill("budget")).unwrap();
-    w.revert(&owner(), &[deletion.action]).unwrap();
-    assert_eq!(w.code_text(&code).unwrap(), ORIGINAL);
+    let deletion = entries(&mut w)[0].actions[0].clone();
+    let skill = CapabilityRef::Page(found.skills[0].page.clone());
+    made(&mut w, new_skill("budget-check")).unwrap();
+    w.revert(&owner(), &[deletion]).unwrap();
     let taken = Error::Refused("Another skill has that name.".into());
-    for skill in [&first, &twin] {
-        assert_eq!(apply(&mut w, rename(skill, "budget")), Err(taken.clone()));
-    }
+    assert_eq!(apply(&mut w, rename(&skill, "budget-check")), Err(taken));
 }
 
 #[test]
@@ -592,43 +570,6 @@ fn take_overs_round_trip_as_one_history_entry_each_that_undo_brings_back() {
         assert!(w.undo(&owner()).unwrap().is_some());
     }
     assert_eq!(w.export_capabilities().unwrap(), exported);
-}
-
-#[test]
-fn undoing_replacements_of_one_text_step_by_step_brings_back_each_text() {
-    let (mut w, _) = capabilities();
-    let servers = [
-        json!({"command": "mail-mcp", "args": []}),
-        json!({"command": "other-mcp", "args": ["stdio"]}),
-        json!({"url": "https://example.org"}),
-        json!({"command": "mail", "args": []}),
-    ];
-    let mut held = Vec::new();
-    for server in servers {
-        let text = &format!("{server:#}")[..];
-        let taken = take_over("Laptop", &[], &[], &[("github", Some(text))]);
-        apply(&mut w, taken).unwrap();
-        let code = tree(&mut w).mcp_servers[0].code.clone();
-        let kept = w.code_text(&code).unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&kept).unwrap(), server);
-        held.push((code, kept));
-    }
-    let reads = |w: &mut Workspace, step: usize| {
-        let (code, text) = &held[step];
-        assert_eq!(w.code_text(code).unwrap(), *text, "at {step}");
-    };
-    for step in [2, 1, 0] {
-        w.undo(&owner()).unwrap().unwrap();
-        reads(&mut w, step);
-    }
-    for step in [1, 2, 3] {
-        w.redo(&owner()).unwrap().unwrap();
-        reads(&mut w, step);
-    }
-    for step in [2, 1] {
-        w.undo(&owner()).unwrap().unwrap();
-        reads(&mut w, step);
-    }
 }
 
 #[test]

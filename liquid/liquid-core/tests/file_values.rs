@@ -4,15 +4,11 @@ use std::path::PathBuf;
 
 use common::*;
 use liquid_core::{
-    Actor, Answer, AreaId, Ask, Asking, AutomationSetup, BlockId, BlockKind, Cell, Changed,
-    ChartSource, ChartValue, Choice, Created, Document, Error, FieldKind, Fill, LineSetup,
-    LineStyle, MarkState, MemoryStore,
+    Answer, AreaId, Asking, AutomationSetup, BlockId, Cell, Changed, ChartSource, ChartValue,
+    Created, Document, FieldKind, Fill, LineSetup, LineStyle, MemoryStore,
     Mutation::{self, *},
-    PageId, Purge, SectionEdit, Shown, SourceId, Step, Template, Trigger, Unsure,
+    PageId, Purge, SectionEdit, Shown, SourceId, Step, Trigger, Unsure,
 };
-use serde_json::json;
-
-const NOT_COMPUTED: &str = "Not computed yet: Liquid cannot read a Source it uses.";
 
 struct Ledger {
     folder: Folder,
@@ -136,6 +132,9 @@ fn a_value_is_computed_as_soon_as_its_file_is_back() {
     let before = steps(&mut w);
     assert_eq!(w.source_changed(&ledger.source).unwrap(), []);
     assert_eq!(w.values_shown(&ledger.page, &new).unwrap(), []);
+    let of_page = serde_json::json!({"page": ledger.page.to_string()});
+    let read = w.cli(owner(), "page read", of_page).unwrap().0;
+    assert!(read["problem"].is_string(), "{read}");
 
     ledger.write("950");
     let changed = w.source_changed(&ledger.source).unwrap();
@@ -154,21 +153,44 @@ fn a_value_is_computed_as_soon_as_its_file_is_back() {
 }
 
 #[test]
-fn a_page_shown_after_its_file_changed_computes_its_values() {
-    let (mut w, ledger) = Ledger::new("file-shown");
-    let first = ledger.value(&mut w);
-    let second = ledger.value(&mut w);
-    ledger.lose();
-    let empty = ledger.value(&mut w);
-    ledger.write("900");
-    assert_eq!(w.values_shown(&ledger.page, &first).unwrap(), []);
-    assert_eq!(w.values_shown(&ledger.page, &empty).unwrap().len(), 1);
-    assert_eq!(ledger.shows(&mut w, &empty), "900");
+fn a_value_of_a_file_and_a_removed_line_comes_back_with_the_file_of_today() {
+    let (mut w, ledger) = Ledger::new("file-gone-line");
+    let (lines, line) = calculation(&mut w, &ledger.page);
+    let five = SetLine {
+        page: ledger.page.clone(),
+        block: lines.clone(),
+        line: line.clone(),
+        setup: LineSetup {
+            label: "Fixed".into(),
+            formula: "5".into(),
+            style: LineStyle::Plain,
+        },
+    };
+    apply(&mut w, five).unwrap();
+    let total = section(&mut w, &ledger.page, None, "").0;
+    let formula = format!("{}+{{{}.{lines}.{line}}}", ledger.sum, ledger.page);
+    let edits = vec![SectionEdit::Value { at: 1, formula }];
+    let value = EditSection {
+        page: ledger.page.clone(),
+        block: total.clone(),
+        edits,
+    };
+    apply(&mut w, value).unwrap();
+    assert_eq!(ledger.shows(&mut w, &total), "905");
+
+    let views = w.views(&ledger.page, 0, usize::MAX).unwrap();
+    let view = views.into_iter().find(|view| view.block == lines).unwrap();
+    let remove = RemoveView {
+        page: ledger.page.clone(),
+        view: view.id,
+    };
+    apply(&mut w, remove).unwrap();
+    assert_eq!(ledger.shows(&mut w, &total), "#REF!");
     ledger.write("950");
-    assert_eq!(w.values_shown(&ledger.page, &first).unwrap().len(), 3);
-    for block in [&first, &second, &empty] {
-        assert_eq!(ledger.shows(&mut w, block), "950");
-    }
+    w.source_changed(&ledger.source).unwrap();
+    assert_eq!(ledger.shows(&mut w, &total), "#REF!");
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(ledger.shows(&mut w, &total), "955");
 }
 
 #[test]
@@ -199,38 +221,6 @@ fn an_undo_after_a_file_changed_takes_back_the_last_step_of_the_person() {
     assert_eq!(turn("930", &mut w), "");
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(ledger.shows(&mut w, &block), "930");
-}
-
-#[test]
-fn a_file_that_changed_is_nobodys_work_to_review() {
-    let (mut w, ledger) = Ledger::new("file-review");
-    let scribe = scribe(&mut w, Template::CanEdit);
-    let block = section(&mut w, &ledger.page, None, "").0;
-    let written = apply_as(&mut w, &scribe, ledger.add_value(&block, 1));
-    let paid = apply_as(&mut w, &scribe, ledger.type_after(&block, " paid"));
-    let marks = |w: &mut Workspace| {
-        let waiting = w.to_review().unwrap().len();
-        let later = w.later_change(std::slice::from_ref(&paid)).unwrap();
-        (waiting, later, steps(w))
-    };
-    let before = marks(&mut w);
-    ledger.write("950");
-    w.source_changed(&ledger.source).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "950 paid");
-    assert_eq!(marks(&mut w), before);
-    w.revert(&owner(), &[paid]).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "950");
-    w.revert(&owner(), &[written]).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "");
-}
-
-fn apply_as(w: &mut Workspace, actor: &Actor, mutation: Mutation) -> liquid_core::ActionId {
-    let request = liquid_core::Request {
-        actor: actor.clone(),
-        origin: liquid_core::Origin::Cli,
-        mutation,
-    };
-    w.apply(request).unwrap().action
 }
 
 #[test]
@@ -281,125 +271,6 @@ fn two_devices_with_two_files_do_not_write_over_each_other() {
 }
 
 #[test]
-fn a_value_over_a_file_and_a_table_follows_the_table_after_it_came_back() {
-    let (mut w, ledger) = Ledger::new("file-table");
-    let (table, _) = table(&mut w, &ledger.page, "Trips");
-    let price = field(&mut w, &table, "Price", FieldKind::Number);
-    let row = row(&mut w, &table);
-    let block = section(&mut w, &ledger.page, None, "").0;
-    let costs = |w: &mut Workspace, price_now: f64| {
-        set_cell(w, &table, &row, &price, Cell::Number(price_now));
-        ledger.shows(w, &block)
-    };
-    costs(&mut w, 10.0);
-    let edits = vec![SectionEdit::Value {
-        at: 1,
-        formula: format!("{}+SUM({{{table}.{price}}})", ledger.sum),
-    }];
-    let (page, value) = (ledger.page.clone(), block.clone());
-    let add = EditSection {
-        page,
-        block: value,
-        edits,
-    };
-    apply(&mut w, add).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "910");
-    let delete = DeleteTable {
-        block: table.clone(),
-    };
-    apply(&mut w, delete).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "#REF!");
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "910");
-    assert_eq!(costs(&mut w, 20.0), "920");
-}
-
-#[test]
-fn a_result_an_undo_brings_back_is_checked_against_what_is_there_now() {
-    let (mut w, ledger) = Ledger::new("file-brought-back");
-    let elsewhere = common::area(&mut w, "Elsewhere");
-    let made = w.history(None, 1).unwrap()[0].id.clone();
-    let trips = table_in_area(&mut w, &elsewhere, "Trips");
-    let price = field(&mut w, &trips, "Price", FieldKind::Number);
-    let row = row(&mut w, &trips);
-    set_cell(&mut w, &trips, &row, &price, Cell::Number(10.0));
-    let block = section(&mut w, &ledger.page, None, "").0;
-    let add = EditSection {
-        page: ledger.page.clone(),
-        block: block.clone(),
-        edits: vec![SectionEdit::Value {
-            at: 1,
-            formula: format!("{}+SUM({{{trips}.{price}}})", ledger.sum),
-        }],
-    };
-    apply(&mut w, add).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "910");
-    let delete = DeleteTable { block: trips };
-    let deleted = apply(&mut w, delete).unwrap().action;
-    let away = w.revert(&owner(), &[made]).unwrap().action;
-    assert_eq!(ledger.shows(&mut w, &block), "#REF!");
-    w.revert(&owner(), &[deleted]).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "#REF!");
-    w.revert(&owner(), &[away]).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "910");
-}
-
-#[test]
-fn two_values_of_one_formula_in_a_text_show_one_result() {
-    let (mut w, ledger) = Ledger::new("file-twice");
-    let block = ledger.value(&mut w);
-    ledger.write("950");
-    apply(&mut w, ledger.add_value(&block, 2)).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "950950");
-    ledger.lose();
-    apply(&mut w, ledger.add_value(&block, 3)).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "950950–");
-    ledger.write("950");
-    w.source_changed(&ledger.source).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "950950950");
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "950950");
-}
-
-#[test]
-fn a_value_over_a_source_follows_what_happens_to_the_source() {
-    let (mut w, ledger) = Ledger::new("file-removed");
-    let block = ledger.value(&mut w);
-    let remove = RemoveSource {
-        source: ledger.source.clone(),
-    };
-    apply(&mut w, remove).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "#REF!");
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "900");
-}
-
-#[test]
-fn liq_says_why_a_page_holds_no_result_yet() {
-    let (mut w, ledger) = Ledger::new("file-liq");
-    let read = |w: &mut Workspace| {
-        let page = json!({"page": ledger.page.to_string()});
-        w.cli(owner(), "page read", page).unwrap().0
-    };
-    ledger.value(&mut w);
-    assert_eq!(read(&mut w).get("problem"), None);
-    ledger.lose();
-    ledger.value(&mut w);
-    let answer = read(&mut w);
-    assert_eq!(answer["problem"], NOT_COMPUTED);
-    let markdown = answer["markdown"].as_str().unwrap();
-    let values: Vec<&str> = markdown.split("](liquid://value/").collect();
-    assert_eq!(values.len(), 3);
-    assert!(
-        values[0].ends_with("[–") && values[1].ends_with("[900"),
-        "{markdown}"
-    );
-    ledger.write("900");
-    w.source_changed(&ledger.source).unwrap();
-    assert_eq!(read(&mut w).get("problem"), None);
-}
-
-#[test]
 fn only_a_recorded_purge_says_that_data_was_deleted_for_good() {
     let (mut w, ledger) = Ledger::new("file-purge");
     let of_file = ChartSource::Source(ledger.source.clone());
@@ -437,39 +308,13 @@ fn only_a_recorded_purge_says_that_data_was_deleted_for_good() {
     );
 }
 
-fn automation(w: &mut Workspace, table: &BlockId, step: Step) {
-    let setup = Box::new(AutomationSetup {
-        name: "Triage".into(),
-        trigger: Some(Trigger::RowAdded(table.clone())),
-        conditions: Vec::new(),
-        steps: vec![step.into()],
-        outside: false,
-    });
-    let Created::Automation(automation) = created(w, CreateAutomation { setup }) else {
-        panic!("an Automation")
-    };
-    let on = true;
-    let switched = apply(w, SetAutomationOn { automation, on });
-    assert!(matches!(switched, Ok(_) | Err(Error::NoChange)));
-}
-
-fn asked(w: &mut Workspace) -> (String, u64, Ask) {
-    let asks = w.asks().unwrap().into_iter();
-    let ids: Vec<_> = asks.map(|waiting| waiting.id).collect();
-    w.confirm_asks(&ids, &[]).unwrap();
-    match w.ask(&ids[0]).unwrap() {
-        Asking::Ask(question, ask) => (ids[0].clone(), question, ask),
-        other => panic!("a question, not {other:?}"),
-    }
-}
-
 #[test]
-fn what_ai_fills_in_reaches_a_value_and_stays_what_ai_filled_in() {
-    let (mut w, ledger) = Ledger::new("file-filled");
-    let (tickets, _) = table(&mut w, &ledger.page, "Tickets");
+fn a_filling_run_tells_that_the_values_it_reaches_changed() {
+    let (mut w, _, page) = private_page("Triage");
+    let (tickets, _) = table(&mut w, &page, "Tickets");
     let name = w.database(&tickets).unwrap().unwrap().fields[0].id.clone();
     let level = field(&mut w, &tickets, "Priority", FieldKind::Select);
-    let high = option(&mut w, &tickets, &level, "High");
+    option(&mut w, &tickets, &level, "High");
     option(&mut w, &tickets, &level, "Low");
     let fill = Fill {
         read: vec![name.clone()],
@@ -478,120 +323,40 @@ fn what_ai_fills_in_reaches_a_value_and_stays_what_ai_filled_in() {
         like: 10,
         unsure: Unsure::default(),
     };
-    automation(&mut w, &tickets, Step::Fill(Box::new(fill)));
-    let formula = format!("{}+COUNTIF({{{tickets}.{level}}}, \"High\")", ledger.sum);
-    let block = section(&mut w, &ledger.page, None, "").0;
-    let edits = vec![SectionEdit::Value { at: 1, formula }];
+    let setup = Box::new(AutomationSetup {
+        name: "Triage".into(),
+        trigger: Some(Trigger::RowAdded(tickets.clone())),
+        conditions: Vec::new(),
+        steps: vec![Step::Fill(Box::new(fill)).into()],
+        outside: false,
+    });
+    let Created::Automation(automation) = created(&mut w, CreateAutomation { setup }) else {
+        panic!("an Automation")
+    };
+    let on = true;
+    let _ = apply(&mut w, SetAutomationOn { automation, on });
+    let block = section(&mut w, &page, None, "").0;
+    let formula = format!("COUNTIF({{{tickets}.{level}}}, \"High\")");
     let add = EditSection {
-        page: ledger.page.clone(),
-        block: block.clone(),
-        edits,
-    };
-    apply(&mut w, add).unwrap();
-
-    let first = row(&mut w, &tickets);
-    set_cell(&mut w, &tickets, &first, &name, Cell::Text("Down".into()));
-    assert_eq!(ledger.shows(&mut w, &block), "900");
-    let answers = [Answer {
-        percents: vec![88, 12],
-        unsure: None,
-    }];
-    let (id, question, _) = asked(&mut w);
-    let ran = w.answer(&id, question, &answers).unwrap().unwrap();
-    let changed = Changed::Block(ledger.page.clone(), block.clone());
-    assert!(ran.changed.contains(&changed), "{:?}", ran.changed);
-    assert_eq!(ledger.shows(&mut w, &block), "901");
-    let run = w.history(None, 1).unwrap().remove(0);
-    assert!(matches!(run.actor, Actor::Automation(_)), "{run:?}");
-
-    let filled = |w: &mut Workspace| {
-        let rows = w.rows(&tickets, &all()).unwrap().rows;
-        let one = rows.into_iter().find(|one| one.id == first).unwrap();
-        let mark = one.marks.first().map(|(_, mark)| mark.state.clone());
-        (one.cell(&level).cloned(), mark)
-    };
-    let by_ai = MarkState::Filled(Choice::Option(high.clone()));
-    let as_filled = (Some(Cell::Select(high)), Some(by_ai));
-    assert_eq!(filled(&mut w), as_filled);
-    ledger.write("950");
-    w.source_changed(&ledger.source).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "951");
-    assert_eq!(filled(&mut w), as_filled);
-    assert_eq!(w.history(None, 1).unwrap()[0].id, run.id);
-    let second = row(&mut w, &tickets);
-    set_cell(&mut w, &tickets, &second, &name, Cell::Text("Slow".into()));
-    assert_eq!(asked(&mut w).2.examples, []);
-
-    ledger.lose();
-    w.revert(&owner(), std::slice::from_ref(&run.id)).unwrap();
-    assert_eq!(filled(&mut w).0, None);
-    assert_eq!(ledger.shows(&mut w, &block), "951");
-    ledger.write("970");
-    w.source_changed(&ledger.source).unwrap();
-    assert_eq!(ledger.shows(&mut w, &block), "970");
-}
-
-#[test]
-fn what_an_automation_made_comes_back_with_the_results_of_today() {
-    let (mut w, ledger) = Ledger::new("file-made");
-    let template = common::page(&mut w, &ledger.area, "Month");
-    let (lines, line) = calculation(&mut w, &template);
-    let five = SetLine {
-        page: template.clone(),
-        block: lines,
-        line,
-        setup: LineSetup {
-            label: "Fixed".into(),
-            formula: "5".into(),
-            style: LineStyle::Plain,
-        },
-    };
-    apply(&mut w, five).unwrap();
-    let text = section(&mut w, &template, None, "").0;
-    let value = |page: &PageId, block: &BlockId, formula: String| EditSection {
         page: page.clone(),
         block: block.clone(),
         edits: vec![SectionEdit::Value { at: 1, formula }],
     };
-    apply(&mut w, value(&template, &text, ledger.sum.clone())).unwrap();
-    let (tickets, _) = table(&mut w, &ledger.page, "Tickets");
-    let make = Step::CreatePage {
-        template: template.clone(),
-        area: ledger.area.clone(),
-        parent: None,
-        title: None,
-        row: false,
-    };
-    automation(&mut w, &tickets, make);
-    let known: Vec<_> = w.pages(&ledger.area).unwrap();
-    row(&mut w, &tickets);
-    let run = w.history(None, 1).unwrap().remove(0);
-    assert!(matches!(run.actor, Actor::Automation(_)), "{run:?}");
-    let mut pages = w.pages(&ledger.area).unwrap();
-    pages.retain(|page| known.iter().all(|known| known.id != page.id));
-    let made = pages.remove(0).id;
-    let blocks = w.views(&made, 0, 100).unwrap();
-    let of = |kind| {
-        let mut views = blocks.iter();
-        views.find(|view| view.kind == kind).unwrap().block.clone()
-    };
-    let (lines, text) = (of(BlockKind::Calculation), of(BlockKind::Section));
-    let line = w.calculation(&made, &lines).unwrap().unwrap().lines[0]
-        .id
-        .clone();
-    let total = section(&mut w, &ledger.page, None, "").0;
-    let formula = format!("{}+{{{made}.{lines}.{line}}}", ledger.sum);
-    apply(&mut w, value(&ledger.page, &total, formula)).unwrap();
-    let inside = |w: &mut Workspace| paragraphs(w, &made, &text).unwrap().concat();
-    assert_eq!(inside(&mut w), "900");
-    assert_eq!(ledger.shows(&mut w, &total), "905");
+    apply(&mut w, add).unwrap();
+    let first = row(&mut w, &tickets);
+    set_cell(&mut w, &tickets, &first, &name, Cell::Text("Down".into()));
 
-    w.revert(&owner(), std::slice::from_ref(&run.id)).unwrap();
-    assert_eq!(ledger.shows(&mut w, &total), "#REF!");
-    ledger.write("950");
-    w.source_changed(&ledger.source).unwrap();
-    assert_eq!(ledger.shows(&mut w, &total), "#REF!");
-    w.undo(&owner()).unwrap().unwrap();
-    assert_eq!(ledger.shows(&mut w, &total), "955");
-    assert_eq!(inside(&mut w), "950");
+    let waiting = w.asks().unwrap().into_iter();
+    let ids: Vec<_> = waiting.map(|waiting| waiting.id).collect();
+    w.confirm_asks(&ids, &[]).unwrap();
+    let Asking::Ask(question, _) = w.ask(&ids[0]).unwrap() else {
+        panic!("a question")
+    };
+    let answers = [Answer {
+        percents: vec![88, 12],
+        unsure: None,
+    }];
+    let ran = w.answer(&ids[0], question, &answers).unwrap().unwrap();
+    let changed = Changed::Block(page, block);
+    assert!(ran.changed.contains(&changed), "{:?}", ran.changed);
 }

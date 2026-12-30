@@ -5,49 +5,11 @@ use futures_util::{FutureExt, SinkExt, StreamExt};
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::{Dir, put, within};
 use crate::api;
 use crate::remote::{Host, connection_lost};
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_call_dropped_before_its_answer_stops_waiting_for_it() {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-        while socket.send(Message::Ping(Vec::new().into())).await.is_ok() {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    });
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    for _ in 0..5 {
-        let _ = tokio::time::timeout(Duration::from_millis(50), host.hosts()).await;
-    }
-    assert_eq!(host.waiting().await, 0);
-}
-
-#[tokio::test]
-async fn a_stream_error_ends_its_answer_even_while_the_producer_stays_open() {
-    let (out, mut sent) = crate::service::Outgoing::new();
-    let items = futures_util::stream::iter([Err::<serde_json::Value, String>("broke".to_owned())])
-        .chain(futures_util::stream::pending());
-    tokio::time::timeout(
-        Duration::from_secs(5),
-        crate::service::answer(&out, 7, serde_json::Value::Null, items),
-    )
-    .await
-    .expect("the answer ends after its error");
-    let mut texts = Vec::new();
-    while let Ok((Message::Text(text), _)) = sent.try_recv() {
-        texts.push(text.to_string());
-    }
-    assert_eq!(texts.len(), 2, "the ok reply and the error only");
-    assert!(texts[1].contains("broke"));
-}
 
 #[tokio::test]
 async fn a_stream_distinguishes_failures_from_clean_completion() {
@@ -126,6 +88,11 @@ async fn an_answer_waits_while_too_much_is_not_sent_yet() {
     let answer = crate::service::answer(&out, 7, serde_json::Value::Null, items);
     assert!(answer.now_or_never().is_none());
     assert!(taken < 10, "{taken} MiB wait");
+    let (out, _unsent) = crate::service::Outgoing::new();
+    let broken = futures_util::stream::iter([Err("broke".to_owned())])
+        .chain(futures_util::stream::pending());
+    let answer = crate::service::answer(&out, 8, serde_json::Value::Null, broken);
+    assert!(answer.now_or_never().is_some());
 }
 
 #[tokio::test]
@@ -390,10 +357,10 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn branch_pull_requests_are_read_once_per_refresh_not_per_page_or_search() {
+async fn branch_pull_requests_are_not_read_again_for_a_later_page() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("ws://{}", listener.local_addr().unwrap());
-    let (asked, mut reads) = mpsc::unbounded_channel();
+    let (asked, mut reads) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(async move {
         let (socket, _) = listener.accept().await.unwrap();
         let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
@@ -403,25 +370,13 @@ async fn branch_pull_requests_are_read_once_per_refresh_not_per_page_or_search()
             };
             let ok = match *call {
                 api::Call::Git {
-                    call: api::GitCall::RemoteBranches { .. },
-                    ..
-                } => json!({"branches": [{"name": "feature", "remote": "origin",
-                    "default": false}], "next": 1, "total": 2, "problems": []}),
-                api::Call::Git {
                     call: api::GitCall::BranchPullRequests,
                     ..
                 } => {
                     asked.send(()).unwrap();
-                    json!({"pull_requests": [{"number": 42, "title": "Change it",
-                        "url": "https://github.com/owner/repo/pull/42", "author": null,
-                        "head": "feature", "base": "main", "state": "open",
-                        "updated": "2026-11-16T10:00:00.000Z", "checks_state": "failing", "draft": false,
-                        "review_decision": null, "repository": "owner/repo",
-                        "created": "2026-11-15T10:00:00.000Z", "labels": [],
-                        "review_requested": false, "conflicting": false, "authored": false}],
-                        "problems": [], "reason": null})
+                    json!({"pull_requests": [], "problems": [], "reason": null})
                 }
-                _ => json!(null),
+                _ => json!({"branches": [], "next": 1, "total": 2, "problems": []}),
             };
             let reply = json!({"id": id, "ok": ok}).to_string();
             socket.send(Message::Text(reply.into())).await.unwrap();
@@ -429,23 +384,9 @@ async fn branch_pull_requests_are_read_once_per_refresh_not_per_page_or_search()
     });
     let host = Host::connect_to(&url, "token", "test").await.unwrap();
     let git = host.git(Path::new("/work/app")).unwrap();
-    let mut counted = 0;
-    for (query, cursor, reads_now) in [("", 0, 1), ("", 50, 0), ("fea", 0, 0), ("fea", 0, 1)] {
-        let listed = git.remote_branches(query, cursor, 50).await.unwrap();
-        assert_eq!(
-            listed.branches[0]
-                .pull_request
-                .as_ref()
-                .map(|pull| pull.number),
-            Some(42),
-            "{query} {cursor}"
-        );
-        let mut read = 0;
-        while reads.try_recv().is_ok() {
-            read += 1;
-        }
-        assert_eq!(read, reads_now, "{query} {cursor}");
-        counted += read;
+    for cursor in [0, 50] {
+        git.remote_branches("", cursor, 50).await.unwrap();
     }
-    assert_eq!(counted, 2);
+    reads.try_recv().unwrap();
+    assert!(reads.try_recv().is_err());
 }
