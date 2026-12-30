@@ -153,12 +153,25 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     };
     contract.switch(true).await;
     let hiring = begin("hiring", "tools").await;
+    let settled = async || {
+        soon("the parent to receive its new switches", async {
+            loop {
+                let tools = hiring.snapshot().await.unwrap().tools.unwrap();
+                if !tools.pending && !tools.reaches_lost {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+    };
     assert_eq!(contract.uses(true).await, hiring.id());
     for prompt in ["spawn", "delegate"] {
         tell(&hiring, prompt).await;
         assert_ne!(contract.uses(true).await, hiring.id());
     }
     contract.switch(false).await;
+    settled().await;
     tell(&hiring, "tools").await;
     assert_eq!(contract.uses(false).await, hiring.id());
     let everyday = begin("everyday", "tools").await;
@@ -172,6 +185,7 @@ async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
     tell(&fork, "tools").await;
     assert_eq!(contract.uses(false).await, fork.id());
     contract.switch(true).await;
+    settled().await;
     tell(&hiring, "tools").await;
     assert_eq!(contract.uses(true).await, hiring.id());
     service.stop().await;
