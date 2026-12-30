@@ -33,7 +33,7 @@ impl Caller {
                         | Call::Git { .. }
                         | Call::Agents(_)
                         | Call::WriteToDeviceLine { .. }
-                ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. } | ConfigCall::SawTools { .. }))
+                ) || matches!(call, Call::Config(call) if !matches!(call, ConfigCall::SetValue { .. }))
             }
             Self::Host(_) => matches!(
                 call,
@@ -156,5 +156,20 @@ pub(super) async fn revoked(
                 return std::future::pending::<()>().await;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_limits_require_an_upgrade_before_a_link_can_transfer_sets() {
+        let mut request = Request::new(());
+        request.headers_mut().insert(api::API_HEADER, 57_u32.into());
+        assert_eq!(
+            check_version(&request).unwrap_err().status(),
+            StatusCode::UPGRADE_REQUIRED
+        );
     }
 }

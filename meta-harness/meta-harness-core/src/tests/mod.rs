@@ -42,8 +42,6 @@ mod provider_instances;
 mod provider_setup;
 mod pull_request;
 mod queue;
-#[cfg(unix)]
-mod relay;
 mod release;
 #[cfg(unix)]
 mod release_source;

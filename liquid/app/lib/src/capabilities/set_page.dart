@@ -18,7 +18,7 @@ import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
 import 'entry_menus.dart';
-import 'server_row.dart';
+import 'sync_report.dart' show serverName;
 
 class const SetPage({
   super.key,
@@ -45,7 +45,7 @@ class const SetPage({
       _bar(context),
       ..._instructions(context.ws),
       ..._skills(context.ws),
-      ..._servers(),
+      ..._servers(context.ws),
       const SizedBox(height: WsMetrics.space3),
       Text(
         'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
@@ -156,22 +156,39 @@ class const SetPage({
     ];
   }
 
-  List<Widget> _servers() {
+  List<Widget> _servers(WsPalette ws) {
     final servers = caps.tree.value!.mcpServers;
     return [
       if (servers.isNotEmpty) const _Heading('MCP servers'),
-      ..._grouped(
-        .mcpServer,
-        servers,
-        (server) => server.folder,
-        (server, indented) => ServerRow(
-          key: ValueKey('${set.id} ${server.id}'),
-          caps: caps,
-          set: set,
-          server: server,
-          indented: indented,
-        ),
-      ),
+      ..._grouped(.mcpServer, servers, (server) => server.folder, (
+        server,
+        indented,
+      ) {
+        final name = serverName(server.name);
+        final row = _switch(server.id, name, LucideIcons.plug, indented);
+        if (!set.switchedOff.contains(server.id)) return row;
+        return Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            row,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$name was switched off because individual tool limits are no longer available. Turning it on gives access to all its tools.',
+                    style: captionStyle(ws.textMuted),
+                  ),
+                ),
+                GhostButton(
+                  label: 'Dismiss',
+                  onPressed: () =>
+                      unawaited(caps.switchInSet(set, server.id, false)),
+                ),
+              ],
+            ),
+          ],
+        );
+      }),
     ];
   }
 }

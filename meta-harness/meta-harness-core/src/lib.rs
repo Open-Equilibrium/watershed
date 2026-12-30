@@ -22,7 +22,7 @@ mod hosts;
 mod instruction_sources;
 mod platform;
 mod providers;
-pub mod relay;
+pub const T3_THREAD: &str = "T3CODE_THREAD_ID";
 pub mod release;
 pub mod remote;
 mod requests;
@@ -55,8 +55,8 @@ pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     ChangeDirection, Choices, Current, Diagnostic, Difference, Follows, HostSets, LogEntry,
-    McpServer, Proposal, Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion,
-    SetChoice, Sets, SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind,
+    McpServer, Proposal, Proposed, Sent, SentBlock, ServerVersion,
+    SetChoice, Sets, SyntaxCheck, ToolChanges, UnusedHome, ValueKeys, ValueKind,
     Versions, diff_blocks, fixed_version,
 };
 pub use context::ContextWindow;

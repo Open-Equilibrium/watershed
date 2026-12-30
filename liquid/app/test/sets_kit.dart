@@ -16,7 +16,7 @@ const everyday = BridgeHostSet(
   name: 'Everyday',
   skills: ['review-pr'],
   servers: ['playwright'],
-  tools: [],
+  switchedOff: [],
 );
 
 const hiring = BridgeHostSet(
@@ -24,7 +24,7 @@ const hiring = BridgeHostSet(
   name: 'Hiring',
   skills: ['budget-check', 'review-pr'],
   servers: ['playwright'],
-  tools: [],
+  switchedOff: [],
 );
 
 BridgeSetEntry _entry(String name) =>

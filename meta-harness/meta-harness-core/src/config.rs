@@ -18,7 +18,6 @@ pub(crate) mod desired;
 mod homes;
 pub(crate) mod instance_homes;
 mod keys;
-pub(crate) mod server_tools;
 pub(crate) mod sets;
 pub(crate) mod shared;
 pub(crate) mod tools;
@@ -32,7 +31,6 @@ pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Choice
 pub(crate) use homes::{Homes, provider_instances, sign_out_codex};
 pub(crate) use instance_homes::Person;
 pub use instance_homes::UnusedHome;
-pub use server_tools::{ServerTool, ServerTools, ToolChoice};
 pub use sets::{CapabilitySet, HostSets, Sent, SentBlock, SetChoice, Sets, ToolChanges};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;

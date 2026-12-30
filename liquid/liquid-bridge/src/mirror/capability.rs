@@ -60,7 +60,7 @@ mirrors! {
     }
     (set: CapabilitySet) -> BridgeCapabilitySet {
         id, name, skill_ids: set.skills.mirror(), server_ids: set.servers.mirror(),
-        tools: set.tools.mirror(), edited,
+        switched_off: set.switched_off.mirror(), edited,
     }
     (cli: CliEntry) -> BridgeCliEntry {
         id, name, command, description, folder, edited,

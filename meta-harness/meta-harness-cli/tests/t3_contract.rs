@@ -7,8 +7,8 @@ use std::time::Duration;
 use meta_harness_core::{
     Access, Blocks, CapabilitySet, Choices, ClientKind, Delivery, Follows, McpServer, NewAgent,
     NewTask, Permissions, Schedule, ScheduleKind, Service, ServiceConfig, SetChoice, Sets,
-    StartThread, TaskChange, TaskDestination, TaskSetup, TaskWorkspace, ToolChoice, TurnStatus,
-    ValueKind, Workspace, remote,
+    StartThread, TaskChange, TaskDestination, TaskSetup, TaskWorkspace, TurnStatus, Workspace,
+    remote,
 };
 use meta_harness_launcher::{Installation, Launcher, Limits};
 use serde_json::{Value, json};
@@ -24,60 +24,21 @@ mod update;
 #[path = "t3_contract/upgrade.rs"]
 mod upgrade;
 
-type Tools = (&'static [&'static str], &'static [&'static str]);
-
-const EVERY: Tools = (
-    &["read_thing", "write_thing", "unmarked"],
-    &[
-        "bad\u{202E}name",
-        "read_thing",
-        "twin",
-        "unmarked",
-        "write_thing",
-    ],
-);
-const READING: Tools = (&["read_thing"], &["read_thing", "twin"]);
-const WRITING: Tools = (&["write_thing"], &["write_thing"]);
-const NOTHING: Tools = (&[], &[]);
 const OWED: &str = "may still reach tools it no longer has";
 
-fn script() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../meta-harness-core/tests/fixtures/mcp_server.py")
-}
-
-fn docs(log: &Path, sign_in: String) -> Blocks {
-    let script = script();
-    let args = [script.as_path(), Path::new("lines"), log];
+fn docs() -> Blocks {
     let server = McpServer::Command {
-        command: "/usr/bin/python3".to_owned(),
-        args: args.map(|part| part.to_string_lossy().into_owned()).into(),
+        command: "docs-mcp".to_owned(),
+        args: Vec::new(),
         env: Default::default(),
     };
-    let leaky = McpServer::Command {
-        command: "/usr/bin/python3".to_owned(),
-        args: vec![
-            script.to_string_lossy().into_owned(),
-            "leaky".to_owned(),
-            "/dev/null".to_owned(),
-        ],
-        env: ["TOKEN".to_owned()].into(),
-    };
-    let web = McpServer::Url {
-        url: sign_in,
-        headers: Default::default(),
-    };
     Blocks {
-        mcp_servers: [
-            ("docs".to_owned(), server),
-            ("leaky".to_owned(), leaky),
-            ("web".to_owned(), web),
-        ]
-        .into(),
-        ..Default::default()
+        mcp_servers: [("docs".to_owned(), server)].into(),
+        ..Blocks::default()
     }
 }
 
-fn relaying(home: &Path) -> ServiceConfig {
+fn for_device_calls(home: &Path) -> ServiceConfig {
     ServiceConfig {
         relay: env!("CARGO_BIN_EXE_meta").into(),
         ..service_config(home)
@@ -110,27 +71,28 @@ struct Contract {
 }
 
 impl Contract {
-    async fn new(home: &Path, repo: &Path, blocks: Blocks) -> Self {
+    async fn new(home: &Path, repo: &Path) -> Self {
         Self {
             host: remote::Host::connect(home, "contract").await.unwrap(),
-            blocks,
+            blocks: docs(),
             used: repo.join("used.jsonl"),
             read: 0,
         }
     }
 
-    async fn limit(&self, choice: ToolChoice) {
-        let set = |id: &str, choice| CapabilitySet {
+    async fn switch(&self, on: bool) {
+        let set = |id: &str, enabled| CapabilitySet {
             id: id.to_owned(),
             name: id.to_owned(),
-            skills: Default::default(),
-            servers: ["docs", "web"].map(str::to_owned).into(),
-            tools: ["docs", "web"]
-                .map(|server| (server.to_owned(), ToolChoice::clone(&choice)))
-                .into(),
+            servers: if enabled {
+                ["docs".to_owned()].into()
+            } else {
+                Default::default()
+            },
+            ..CapabilitySet::default()
         };
         let sets = Sets {
-            sets: vec![set("hiring", choice), set("everyday", ToolChoice::All)],
+            sets: vec![set("hiring", on), set("everyday", true)],
             ..Sets::default()
         };
         let applied = self.host.apply(
@@ -153,14 +115,12 @@ impl Contract {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        panic!("no thread used the server");
+        panic!("no thread reported its servers");
     }
 
-    async fn uses(&mut self, relayed: bool, (ran, listed): Tools, what: &str) -> String {
+    async fn uses(&mut self, on: bool) -> String {
         let used = self.used().await;
-        assert_eq!(used["ran"], serde_json::json!(ran), "{what}: {used}");
-        assert_eq!(used["listed"], serde_json::json!(listed), "{what}: {used}");
-        assert_eq!(used["relayed"], relayed, "{what}: {used}");
+        assert_eq!(used["docs"], on);
         used["thread"].as_str().unwrap().to_owned()
     }
 }
@@ -182,146 +142,38 @@ async fn ended(thread: &remote::Thread, turns: usize) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_and_its_copies_use_only_the_tools_their_set_gives() {
-    let dir = tempdir::Dir::new();
-    let (home, log) = (dir.path().join("home"), dir.path().join("log"));
-    let service = Service::start(relaying(&home)).await.unwrap();
-    let web = dir.path().join("web");
-    let mut server = tokio::process::Command::new("/usr/bin/python3")
-        .args([script().as_path(), Path::new("url"), &web])
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let started = async {
-        loop {
-            let said = std::fs::read_to_string(&web).unwrap_or_default();
-            if let Some((said, _)) = said.split_once('\n') {
-                return said.strip_prefix("port ").unwrap().to_owned();
-            }
-            let left = server.try_wait().unwrap();
-            assert!(left.is_none(), "the web server ended: {left:?}");
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    };
-    let port = tokio::time::timeout(Duration::from_secs(20), started).await;
-    let port = port.expect("the web server names its port");
-    let repo = dir.path().join("repo");
-    seed_repo(&repo);
-    let blocks = docs(&log, format!("http://127.0.0.1:{port}/sign-in"));
-    let mut contract = Contract::new(&home, &repo, blocks).await;
+    let (_dir, repo, home) = fixture();
+    let service = Service::start(for_device_calls(&home)).await.unwrap();
+    let mut contract = Contract::new(&home, &repo).await;
     let project = contract.host.project(&repo).await.unwrap();
     let begin = async |set: &str, text: &str| {
         let thread = project.start(with_set(set, text)).await.unwrap();
         ended(&thread, 1).await;
         thread
     };
-    contract.limit(ToolChoice::All).await;
+    contract.switch(true).await;
     let hiring = begin("hiring", "tools").await;
-    let direct = contract.uses(false, EVERY, "no limit").await;
-    assert_eq!(direct, hiring.id());
-
-    tell(&hiring, "spawn").await;
-    let early = contract.uses(false, EVERY, "a copy without a limit").await;
-    assert_ne!(early, hiring.id());
-
-    let early = project.open(&early).await.unwrap();
-    ended(&early, 1).await;
-    contract.limit(ToolChoice::ReadOnly).await;
-    tell(&early, "tools").await;
-    let used = contract
-        .uses(true, READING, "a copy made before the limit")
-        .await;
-    assert_eq!(used, early.id());
+    assert_eq!(contract.uses(true).await, hiring.id());
+    for prompt in ["spawn", "delegate"] {
+        tell(&hiring, prompt).await;
+        assert_ne!(contract.uses(true).await, hiring.id());
+    }
+    contract.switch(false).await;
     tell(&hiring, "tools").await;
-    contract
-        .uses(true, READING, "a session open before the limit")
-        .await;
+    assert_eq!(contract.uses(false).await, hiring.id());
     let everyday = begin("everyday", "tools").await;
-    contract
-        .uses(true, EVERY, "another set with all tools")
-        .await;
-    tell(&everyday, "tools-unnamed").await;
-    contract
-        .uses(true, NOTHING, "an agent that names no thread")
-        .await;
-
-    tell(&hiring, "delegate").await;
-    let child = contract.uses(true, READING, "a subagent").await;
-    tell(&hiring, "spawn").await;
-    let copy = contract
-        .uses(true, READING, "a thread its agent created")
-        .await;
-    assert!(child != hiring.id() && copy != hiring.id() && child != copy);
+    assert_eq!(contract.uses(true).await, everyday.id());
+    for prompt in ["spawn", "delegate"] {
+        tell(&hiring, prompt).await;
+        assert_ne!(contract.uses(false).await, hiring.id());
+    }
     let fork = hiring.fork(1, None).await.unwrap();
     let fork = project.open(&fork).await.unwrap();
     tell(&fork, "tools").await;
-    contract.uses(true, READING, "a fork").await;
-
-    let known: Vec<String> = listed(&contract.host).await;
-    tell(&hiring, "spawn-silent").await;
-    let created = async {
-        loop {
-            let now = listed(&contract.host).await;
-            if let Some(new) = now.into_iter().find(|id| !known.contains(id)) {
-                return new;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    };
-    let silent = soon("the created thread in the list", created).await;
-    let silent = project.open(&silent).await.unwrap();
-    tell(&silent, "tools").await;
-    contract
-        .uses(true, NOTHING, "a created thread without a known parent")
-        .await;
-
-    let one = [
-        ("write_thing".to_owned(), true),
-        ("read_thing".to_owned(), false),
-    ];
-    contract.limit(ToolChoice::Selected(one.into())).await;
+    assert_eq!(contract.uses(false).await, fork.id());
+    contract.switch(true).await;
     tell(&hiring, "tools").await;
-    contract.uses(true, WRITING, "a fixed list").await;
-    let copy = project.open(&copy).await.unwrap();
-    tell(&copy, "tools").await;
-    contract
-        .uses(true, WRITING, "a copy after its set changed")
-        .await;
-    let offered = async |thread: &remote::Thread| {
-        tell(thread, "offered").await;
-        let said = thread.snapshot().await.unwrap().transcript;
-        said.last().unwrap().text.clone()
-    };
-    let seen = contract.host.look_up_tools("web").await.unwrap();
-    assert!(seen.signs_in);
-    let direct = offered(&everyday).await;
-    let name = direct.strip_prefix("offered: docs by relay, web-direct-");
-    assert_eq!(name.map(str::len), Some(6), "{direct}");
-    assert_eq!(offered(&hiring).await, "offered: docs by relay");
-    std::fs::write(dir.path().join("web.signed-in"), "").unwrap();
-    let seen = contract.host.look_up_tools("web").await.unwrap();
-    assert!(!seen.signs_in && !seen.tools.is_empty());
-    for thread in [&everyday, &hiring] {
-        assert_eq!(
-            offered(thread).await,
-            "offered: docs by relay, web by relay"
-        );
-    }
-
-    contract.limit(ToolChoice::All).await;
-    tell(&hiring, "tools").await;
-    contract.uses(false, EVERY, "the limit ended").await;
-
-    let host = &contract.host;
-    let stored = host.set_value(
-        "leaky",
-        ValueKind::Env,
-        "TOKEN",
-        "tok-1234567890".to_owned().into(),
-    );
-    stored.await.unwrap();
-    let error = host.look_up_tools("leaky").await.unwrap_err();
-    assert!(error.contains("repeats a stored value"), "{error}");
-    assert!(!error.contains("tok-"), "{error}");
+    assert_eq!(contract.uses(true).await, hiring.id());
     service.stop().await;
 }
 
@@ -334,16 +186,15 @@ async fn interrupted_threads_keep_their_own_tools_before_configuration_lands() {
 async fn resume_tools(refuse: bool) {
     use meta_harness_core::{BlockState, Trial};
 
-    let (dir, repo, home) = fixture();
-    let config = relaying(&home);
+    let (_dir, repo, home) = fixture();
+    let config = for_device_calls(&home);
     std::fs::write(home.join("resumes-sessions"), "").unwrap();
     let service = Service::start(config.clone()).await.unwrap();
-    let blocks = docs(&dir.path().join("log"), "http://127.0.0.1:9/".to_owned());
-    let mut contract = Contract::new(&home, &repo, blocks).await;
-    contract.limit(ToolChoice::ReadOnly).await;
+    let mut contract = Contract::new(&home, &repo).await;
+    contract.switch(false).await;
     let project = contract.host.project(&repo).await.unwrap();
     let mut threads = Vec::new();
-    for (set, tools) in [("everyday", EVERY), ("hiring", READING)] {
+    for (set, tools) in [("everyday", true), ("hiring", false)] {
         let thread = project.start(with_set(set, "say-wait")).await.unwrap();
         wait(&thread, |s| {
             s.transcript.iter().any(|item| item.text == "Waiting.")
@@ -412,13 +263,16 @@ async fn resume_tools(refuse: bool) {
             .execute_batch("DROP TRIGGER refuse")
             .unwrap();
 
-        contract.blocks.mcp_servers.remove("leaky");
+        contract.blocks.mcp_servers.insert(
+            "other".to_owned(),
+            contract.blocks.mcp_servers["docs"].clone(),
+        );
         let folder = file.parent().unwrap();
         let prior = std::fs::metadata(folder).unwrap().permissions();
         let old_file = std::fs::metadata(&file).unwrap().permissions();
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o500)).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
-        contract.limit(ToolChoice::ReadOnly).await;
+        contract.switch(false).await;
         std::fs::set_permissions(&file, old_file).unwrap();
         std::fs::set_permissions(folder, prior).unwrap();
         assert!(matches!(state(&contract).await, BlockState::Failed(reason)
@@ -426,45 +280,28 @@ async fn resume_tools(refuse: bool) {
     } else {
         assert_eq!(state(&contract).await, BlockState::Applied);
     }
-    let mut resumed = std::collections::HashMap::new();
+    let mut resumed = std::collections::BTreeMap::new();
     for _ in &threads {
         let used = contract.used().await;
-        assert_eq!(used["relayed"], true);
-        assert_eq!(used["ran"], json!([]));
-        assert_eq!(used["listed"], json!([]));
-        let pid = used["pid"].as_u64().unwrap();
-        assert!(!resumed.values().any(|other| *other == pid));
-        resumed.insert(used["thread"].as_str().unwrap().to_owned(), pid);
+        let id = used["thread"].as_str().unwrap().to_owned();
+        assert!(
+            resumed
+                .insert(id, used["docs"].as_bool().unwrap())
+                .is_none()
+        );
     }
-    assert!(!dir.path().join("log").exists());
     let project = contract.host.project(&repo).await.unwrap();
-    for (id, tools) in threads {
-        let pid = resumed[&id];
+    for (id, on) in threads {
+        assert_eq!(resumed[&id], on);
         let thread = project.open(&id).await.unwrap();
         thread
             .send_with("tools", false, Default::default())
             .await
             .unwrap();
-        let used = contract.used().await;
-        assert_eq!(used["thread"], id);
-        assert_eq!(used["relayed"], true);
-        assert_eq!(
-            used["pid"], pid,
-            "T3 reopened the session (refuse={refuse})"
-        );
-        assert_eq!(used["ran"], json!(tools.0));
-        assert_eq!(used["listed"], json!(tools.1));
+        assert_eq!(contract.uses(on).await, id);
     }
-    let log = std::fs::read_to_string(dir.path().join("log")).unwrap();
-    let calls = log
-        .lines()
-        .filter_map(|line| line.strip_prefix("tools/call "));
-    assert_eq!(
-        calls.collect::<Vec<_>>(),
-        ["read_thing", "write_thing", "unmarked", "read_thing"]
-    );
     if refuse {
-        contract.limit(ToolChoice::ReadOnly).await;
+        contract.switch(false).await;
         assert_eq!(state(&contract).await, BlockState::Applied);
     }
     service.stop().await;
@@ -472,14 +309,10 @@ async fn resume_tools(refuse: bool) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
-    let dir = tempdir::Dir::new();
-    let (home, log) = (dir.path().join("home"), dir.path().join("log"));
-    let service = Service::start(relaying(&home)).await.unwrap();
-    let repo = dir.path().join("repo");
-    seed_repo(&repo);
-    let blocks = docs(&log, "http://127.0.0.1:9/".to_owned());
-    let mut contract = Contract::new(&home, &repo, blocks).await;
-    contract.limit(ToolChoice::All).await;
+    let (_dir, repo, home) = fixture();
+    let service = Service::start(for_device_calls(&home)).await.unwrap();
+    let mut contract = Contract::new(&home, &repo).await;
+    contract.switch(true).await;
     let project = contract.host.project(&repo).await.unwrap();
     let thread = project.start(with_set("hiring", "secret")).await.unwrap();
     let asked = async |thread: &remote::Thread, turns: usize| {
@@ -489,7 +322,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     };
     let request = asked(&thread, 1).await;
     let say = |text: &'static str| thread.send_with(text, false, Default::default());
-    contract.limit(ToolChoice::ReadOnly).await;
+    contract.switch(false).await;
     let early = say("tools").await;
     let canceled = thread.recover_from_limit(Some(false), None).await;
     assert!(!canceled.is_err_and(|error| error.contains(OWED)));
@@ -498,36 +331,32 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
         ended(&thread, 1).await;
         say("tools").await.unwrap();
     }
-    contract.uses(true, READING, "the turn after a limit").await;
+    assert_eq!(contract.uses(false).await, thread.id());
     assert!(early.unwrap_err().contains(OWED));
     ended(&thread, 2).await;
 
     say("secret").await.unwrap();
     let request = asked(&thread, 3).await;
-    contract
-        .limit(ToolChoice::Selected(Default::default()))
-        .await;
     say("tools").await.unwrap();
     thread.decline_secret(&request).await.unwrap();
-    let narrowed = "a message queued after the relay had less to give";
-    contract.uses(true, NOTHING, narrowed).await;
+    assert_eq!(contract.uses(false).await, thread.id());
     ended(&thread, 4).await;
 
-    contract.limit(ToolChoice::All).await;
+    contract.switch(true).await;
     say("secret").await.unwrap();
     let request = asked(&thread, 5).await;
     say("tools").await.unwrap();
     wait(&thread, |s| s.turns.len() == 6).await;
-    contract.limit(ToolChoice::ReadOnly).await;
+    contract.switch(false).await;
     let queued = thread.send_queued_now(6).await.unwrap_err();
     assert!(queued.contains(OWED), "{queued}");
     thread.cancel_queued(6).await.unwrap();
     thread.decline_secret(&request).await.unwrap();
     ended(&thread, 5).await;
     say("tools").await.unwrap();
-    contract.uses(true, READING, "the message sent again").await;
+    assert_eq!(contract.uses(false).await, thread.id());
 
-    contract.limit(ToolChoice::All).await;
+    contract.switch(true).await;
 
     let agent = contract.host.agent_create(NewAgent {
         name: Some("scout".to_owned()),
@@ -542,7 +371,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     let agent = agent.await.unwrap();
     let scout = project.open(&agent.thread).await.unwrap();
     let request = asked(&scout, 1).await;
-    contract.limit(ToolChoice::ReadOnly).await;
+    contract.switch(false).await;
     let root = repo.to_string_lossy();
     let mention = || {
         contract
@@ -555,7 +384,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     ended(&scout, 1).await;
     mention().await.unwrap();
 
-    contract.limit(ToolChoice::All).await;
+    contract.switch(true).await;
     let projects = contract.host.task_projects().await.unwrap();
     let id = projects.into_iter().next().unwrap().id;
     let routine = contract.host.add_task(secrets(id)).await.unwrap().id;
@@ -596,7 +425,7 @@ async fn a_thread_starts_no_turn_with_tools_it_lost_while_it_worked() {
     set.await.unwrap();
     bound.run_automation_now(&routine, &created).await.unwrap();
     let request = asked(&bound, 2).await;
-    contract.limit(ToolChoice::ReadOnly).await;
+    contract.switch(false).await;
     let refusals = [
         run().await.map(drop).unwrap_err(),
         bound
@@ -642,13 +471,12 @@ fn secrets(project: String) -> NewTask {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out() {
     let dir = tempdir::Dir::new();
-    let (home, log) = (dir.path().join("home"), dir.path().join("log"));
-    let service = Service::start(relaying(&home)).await.unwrap();
+    let home = dir.path().join("home");
+    let service = Service::start(for_device_calls(&home)).await.unwrap();
     let repo = dir.path().join("repo");
     seed_repo(&repo);
     let host = remote::Host::connect(&home, "contract").await.unwrap();
-    let mut blocks = docs(&log, "http://127.0.0.1:9/".to_owned());
-    blocks.mcp_servers.retain(|name, _| name == "docs");
+    let blocks = docs();
     let follow = async |sets: Option<Sets>| {
         let applied = host.apply(north(), blocks.clone(), sets.as_ref(), Choices::default());
         applied.await.unwrap();
@@ -687,11 +515,6 @@ async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out(
     let rested = said(&idle, 2).await;
     assert_eq!([after, rested], ["offered: ", "offered: "]);
     service.stop().await;
-}
-
-async fn listed(host: &remote::Host) -> Vec<String> {
-    let threads = host.threads().await.unwrap();
-    threads.into_iter().map(|listed| listed.thread.id).collect()
 }
 
 fn device_call(home: &Path, thread: &str) -> tokio::process::Child {

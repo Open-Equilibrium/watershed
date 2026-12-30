@@ -1016,7 +1016,7 @@ mutations! {
         SetTools {
             set: crate::SetId,
             server: crate::BlockId,
-            tools: crate::ToolChoice,
+            tools: serde_json::Value,
         }
         SetDefaultSet {
             set: Option<crate::SetId>,

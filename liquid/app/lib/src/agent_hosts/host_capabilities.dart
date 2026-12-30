@@ -27,10 +27,6 @@ abstract interface class HostCapabilities() {
 
   Future<BridgeVersions> capabilitiesVersions();
 
-  Future<List<BridgeServerTools>> capabilitiesServerTools();
-
-  Future<BridgeServerTools> capabilitiesLookUpTools(String server);
-
   Future<void> capabilitiesSetVersionCheck(bool enabled);
 
   Future<List<String>> capabilitiesFixVersion(String server);

@@ -9,7 +9,7 @@ use crate::model::{self, NAME};
 use crate::store::Store;
 use crate::told_name::{ToldName, quoted};
 use crate::workspace::Workspace;
-use crate::{FolderItem, Mutation, ToolChoice};
+use crate::{FolderItem, Mutation};
 
 fn take_over_title(
     host: &str,
@@ -141,14 +141,10 @@ impl<S: Store> Workspace<S> {
                     format!("Removed {entry} from {set}")
                 }
             }
-            Mutation::SetTools { set, server, tools } => {
+            Mutation::SetTools { set, server, .. } => {
                 let server = self.item_name(&CapabilityRef::Code(server.clone()));
                 let set = self.name_in(&SETS, set.as_str());
-                match tools {
-                    ToolChoice::All => format!("Gave {set} all tools of {server}"),
-                    ToolChoice::ReadOnly => format!("Limited {server} to reading in {set}"),
-                    ToolChoice::Selected(_) => format!("Chose the tools of {server} in {set}"),
-                }
+                format!("Changed the tools of {server} in {set}")
             }
             Mutation::SetDefaultSet { set: Some(set) } => {
                 let set = self.name_in(&SETS, set.as_str());

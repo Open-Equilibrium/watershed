@@ -640,12 +640,12 @@ impl Threads {
                 }
             }
         };
-        let limited = tools.limited();
+        let legacy = row.tools.legacy();
         let unanswered = self.unanswered.get(thread);
         let mut held = std::iter::once(&row.tools).chain(unanswered.into_iter().flatten());
         let sets = self.offered.sets.is_some();
         Some(Wanted {
-            asks: bound.is_none() && limited && row.ask.is_some(),
+            asks: bound.is_none() && legacy && row.ask.is_some(),
             loses: held.any(|held| held.may_lose(&tools, sets)),
             held: unanswered.is_none() && row.tools == tools,
             tools,

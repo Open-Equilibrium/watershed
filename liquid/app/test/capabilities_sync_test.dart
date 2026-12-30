@@ -6,7 +6,6 @@ import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
-import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/text.dart';
 
@@ -17,7 +16,7 @@ BridgeHostSets _sets({
   String? defaultSet,
   List<String> servers = const ['github'],
   List<BridgeHostSet> more = const [],
-  List<BridgeToolChoice> tools = const [],
+  List<String> switchedOff = const [],
   List<BridgeSetEntry> catalog = const [
     BridgeSetEntry(name: 'github', id: 'm1'),
     BridgeSetEntry(name: 'linear', id: 'm2'),
@@ -30,7 +29,7 @@ BridgeHostSets _sets({
       name: name,
       skills: [],
       servers: servers,
-      tools: tools,
+      switchedOff: switchedOff,
     ),
     ...more,
   ],
@@ -44,7 +43,7 @@ const _review = BridgeHostSet(
   name: 'Review',
   skills: [],
   servers: [],
-  tools: [],
+  switchedOff: [],
 );
 
 final _theirs = BridgeHostSets(
@@ -54,7 +53,7 @@ final _theirs = BridgeHostSets(
       name: 'Hiring',
       skills: [],
       servers: ['github'],
-      tools: [],
+      switchedOff: [],
     ),
   ],
   skills: const [],
@@ -258,20 +257,7 @@ void main() {
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
 
-    BridgeToolChoice only(List<String> tools) => BridgeToolChoice(
-      server: 'github',
-      mode: .selected,
-      tools: [
-        for (final tool in tools) BridgeToolSwitch(name: tool, enabled: true),
-      ],
-    );
-    await change(
-      _sets(
-        tools: [
-          only(['read']),
-        ],
-      ),
-    );
+    await change(_sets(servers: [], switchedOff: ['github']));
     expect(result(), 'Changes wait');
     await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
@@ -285,7 +271,7 @@ void main() {
       name: 'Release',
       skills: [],
       servers: [],
-      tools: [],
+      switchedOff: [],
     );
     await change(_sets(servers: [], more: [release], defaultSet: 's2'));
     expect(result(), 'Changes wait');

@@ -102,7 +102,7 @@ void main() {
           name: 'Hiring',
           skills: [],
           servers: [],
-          tools: [],
+          switchedOff: [],
         ),
       ],
       skills: [],

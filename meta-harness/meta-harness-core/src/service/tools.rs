@@ -2,37 +2,10 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::Shared;
-use crate::config::{HostValues, ServerTools, ToolChoice, server_tools};
-use crate::relay::{Server, look};
 use crate::store::Store;
 use crate::t3::{Client, Failure};
 use crate::thread_sets::{self, Binding};
-use crate::util::TIMEOUT;
-use crate::{McpServer, ValueKind};
-
 pub(super) const PARENTS: usize = 16;
-
-const REPEATS: &str = "its reason repeats a stored value.";
-
-static LOOKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-pub(super) async fn choice(
-    shared: &Shared,
-    server: &str,
-    thread: &str,
-) -> Result<Option<ToolChoice>, String> {
-    let (mut offered, mut bound) = shared.store.offered_to(thread)?;
-    if bound.is_none()
-        && inherited(&shared.host.client, &shared.store, thread, TIMEOUT)
-            .await?
-            .is_some()
-    {
-        shared.thread_sets.wake();
-        (offered, bound) = shared.store.offered_to(thread)?;
-    }
-    Ok(bound.and_then(|bound| offered.choice(&bound, server)))
-}
 
 pub(crate) async fn inherited(
     client: &Client,
@@ -105,68 +78,4 @@ pub(crate) fn maker(projection: &Value) -> Maker {
         first["senderThreadId"].as_str().filter(|_| made)
     };
     sender().map_or(Maker::Person, |sender| Maker::Thread(sender.to_owned()))
-}
-
-pub(super) async fn look_up(shared: &Shared, name: &str) -> Result<ServerTools, String> {
-    let _alone = LOOKING.lock().await;
-    let catalog = shared.store.catalog()?;
-    let server = catalog.blocks.mcp_servers.get(name);
-    let server = server.ok_or_else(|| format!("There is no MCP server {name} on this host."))?;
-    let given = server_tools::given(name, server, &catalog.values);
-    let server = filled(name, server, &catalog.values)?;
-    let seen = look::tools(server).await.map_err(|reason| {
-        let hidden = catalog.values.repeated_in(&reason);
-        let reason = if hidden { REPEATS } else { &reason };
-        format!("Couldn't look up the tools of {name}: {reason}")
-    })?;
-    saw(shared, name, &given, seen).await
-}
-
-pub(super) async fn saw(
-    shared: &Shared,
-    name: &str,
-    given: &str,
-    seen: ServerTools,
-) -> Result<ServerTools, String> {
-    let seen = shared.store.saw_tools(name, given, seen)?;
-    if !shared.store.catalog()?.is_placed(name) {
-        shared.push_tools().await;
-        shared.settle_threads().await;
-    }
-    Ok(seen)
-}
-
-pub(crate) fn filled(
-    name: &str,
-    server: &McpServer,
-    values: &HostValues,
-) -> Result<Server, String> {
-    let named = |kind, keys: &std::collections::BTreeSet<String>| -> Vec<(String, String)> {
-        let held = keys
-            .iter()
-            .filter_map(|key| Some((key, values.get(name, kind, key)?)));
-        held.map(|(key, value)| (key.clone(), value.to_owned()))
-            .collect()
-    };
-    let (server, given) = match server {
-        McpServer::Command { command, args, env } => {
-            let env = named(ValueKind::Env, env);
-            let given = json!([command, args, env]);
-            let (command, args) = (command.trim().to_owned(), args.clone());
-            (Server::Command { command, args, env }, given)
-        }
-        McpServer::Url { url, headers } => {
-            let headers = named(ValueKind::Header, headers);
-            let given = json!([url, headers]);
-            let url = url.trim().to_owned();
-            (Server::Url { url, headers }, given)
-        }
-    };
-    if given.to_string().contains("${") {
-        return Err(format!(
-            "{name} uses a variable that T3 fills in when a thread starts. Its tools show here \
-             once a thread with a limited set used it."
-        ));
-    }
-    Ok(server)
 }

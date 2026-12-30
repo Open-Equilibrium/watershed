@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,9 +8,9 @@ use serde::Deserialize;
 
 use crate::config::{
     Action, ApplyReport, BlockState, Blocks, Catalog, Choices, Current, Follows, HostSets,
-    LogEntry, MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind,
-    Versions, apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
-    instance_homes, json, server_tools, sets, shared, tools, values, versions,
+    LogEntry, MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, ValueKind, Versions,
+    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
+    instance_homes, json, sets, shared, tools, values, versions,
 };
 use crate::database::{Database, failed};
 use crate::thread_sets::{self, Binding, Offered};
@@ -27,7 +27,7 @@ CREATE TABLE log (
 INSERT INTO revision (number, blocks) VALUES (0, '{}');
 ";
 
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 const TABLES: [&str; 4] = ["revision", "proposal", "log", "stored_block"];
 
@@ -77,6 +77,22 @@ impl Store {
         } else if !has_this_form(&db).map_err(failed)? {
             return Err(refused(path, path.parent().unwrap_or(path)));
         }
+        if db
+            .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .map_err(failed)?
+            == 3
+        {
+            let tx = db.transaction().map_err(failed)?;
+            if let Some(sets) = sets::load(&tx)? {
+                thread_sets::upgrade(&tx, &sets)?;
+                sets::save(&tx, &sets)?;
+            }
+            tx.execute_batch("DROP TABLE server_tools")
+                .map_err(failed)?;
+            tx.pragma_update(None, "user_version", VERSION)
+                .map_err(failed)?;
+            tx.commit().map_err(failed)?;
+        }
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),
@@ -97,7 +113,7 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             crate::arrival::SCHEMA,
@@ -109,7 +125,6 @@ impl Store {
             shared::SCHEMA,
             tools::SCHEMA,
             versions::SCHEMA,
-            server_tools::SCHEMA,
             crate::instruction_sources::SCHEMA,
             thread_sets::SCHEMA,
             crate::unfinished_moves::SCHEMA
@@ -241,22 +256,6 @@ impl Store {
         }
         tx.commit().map_err(failed)?;
         Ok(bound)
-    }
-
-    pub fn server_tools(&self) -> Result<BTreeMap<String, ServerTools>, String> {
-        let db = self.db();
-        server_tools::all(&db, &current(&db)?.blocks, &values::load(&db)?)
-    }
-
-    pub fn saw_tools(
-        &self,
-        server: &str,
-        asked: &str,
-        seen: ServerTools,
-    ) -> Result<ServerTools, String> {
-        let db = self.db();
-        let (blocks, values) = (current(&db)?.blocks, values::load(&db)?);
-        server_tools::save(&db, &blocks, &values, server, asked, seen, now_ms())
     }
 
     pub fn hold(&self, managed: &Managed) -> Result<(), String> {
@@ -572,15 +571,9 @@ pub(crate) fn current(db: &Connection) -> Result<Current, String> {
 fn catalog(db: &Connection) -> Result<Catalog, String> {
     let Current { blocks, sets, .. } = current(db)?;
     let values = values::load(db)?;
-    let seen = server_tools::all(db, &blocks, &values)?;
-    let limited = sets.as_ref().map(Sets::limited_servers).unwrap_or_default();
-    let mut direct = limited.clone();
-    direct.retain(|name, _| seen.get(name).is_some_and(|seen| seen.signs_in));
     Ok(Catalog {
         blocks,
         values,
-        limited: limited.into_keys().collect(),
-        direct,
         sets: sets.is_some(),
         managed: tools::load(db)?,
     })

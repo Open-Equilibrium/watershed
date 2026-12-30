@@ -17,7 +17,6 @@ import 'github_notice.dart';
 import 'host_part.dart';
 import 'host_question.dart';
 import 'server_editor.dart';
-import 'server_tools.dart';
 import 'sync.dart';
 import 'tide_fix.dart';
 import 'value_chips.dart';
@@ -44,7 +43,6 @@ class ConnectedCapabilities({
       review: () => state.review(),
     );
     versions = ServerVersions(sync);
-    tools = ServerToolLists(sync);
     state = CapabilitiesState(
       this.api,
       workspace,
@@ -100,15 +98,12 @@ class ConnectedCapabilities({
           openAgentHosts: openAgentHosts,
           agents: agents,
         ),
-        tools: tools,
-        changes: .merge([sync, versions, tools, unkept]),
+        changes: .merge([sync, versions, unkept]),
       ),
     );
     sync.addListener(_synced);
     state.tree.addListener(sync.edited);
-    state.selected
-      ..addListener(versions.look)
-      ..addListener(tools.look);
+    state.selected.addListener(versions.look);
     unawaited(sync.start().catchError(_failed));
   }
 
@@ -117,7 +112,6 @@ class ConnectedCapabilities({
   late final CodeChecks checks;
   late final CapabilitiesSync sync;
   late final ServerVersions versions;
-  late final ServerToolLists tools;
   late final CapabilitiesState state;
   final values = ValueNotifier<List<HostValueKeys>>(const []);
 
@@ -183,11 +177,8 @@ class ConnectedCapabilities({
 
   void dispose() {
     state.tree.removeListener(sync.edited);
-    state.selected
-      ..removeListener(versions.look)
-      ..removeListener(tools.look);
+    state.selected.removeListener(versions.look);
     versions.dispose();
-    tools.dispose();
     sync
       ..removeListener(_synced)
       ..dispose();

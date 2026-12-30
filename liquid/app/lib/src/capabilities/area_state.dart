@@ -9,7 +9,6 @@ import '../session/agents_state.dart' show HostAgent;
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
 import 'catalog.dart';
-import 'server_tools.dart';
 
 export 'catalog.dart';
 
@@ -37,7 +36,6 @@ class const CapabilitySeams({
   final List<String> Function() hosts = _noHosts,
   final Widget? Function() hostLine = _nothing,
   final Widget Function(List<HostAgent> agents)? question,
-  final ServerToolLists? tools,
   final Listenable? changes,
 });
 

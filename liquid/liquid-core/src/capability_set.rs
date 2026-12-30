@@ -1,15 +1,14 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 
 use crate::capability::{CapabilityEdit, CapabilityRef, Content, Kind};
 use crate::capability_named::Named;
-use crate::capability_tools::{choice, choose};
 use crate::model::{self, NAME};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::{BlockId, Changed, Created, Document, Error, PageId, SetId, ToolChoice};
+use crate::{BlockId, Changed, Created, Document, Error, PageId, SetId};
 
 pub(crate) const DEFAULT_SET: &str = "default-set";
 const SKILLS: &str = "skills";
@@ -29,7 +28,7 @@ pub struct CapabilitySet {
     pub name: String,
     pub skills: Vec<PageId>,
     pub servers: Vec<BlockId>,
-    pub tools: BTreeMap<BlockId, ToolChoice>,
+    pub switched_off: Vec<BlockId>,
     pub edited: Option<CapabilityEdit>,
 }
 
@@ -39,7 +38,7 @@ pub struct ExportedSet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
-    pub tools: BTreeMap<String, ToolChoice>,
+    pub switched_off: BTreeSet<String>,
 }
 
 pub(crate) fn members(kind: Kind) -> Result<&'static str, Error> {
@@ -61,10 +60,21 @@ pub(crate) fn switch(
     id: &str,
     on: bool,
 ) -> Result<(), Error> {
+    let members = model::child(doc, set, key).ok_or(Error::NotFound)?;
+    if key == SERVERS {
+        let start = format!("{id}/");
+        let range = start.clone()..=format!("{start}{}", char::MAX);
+        let old: Vec<_> = doc
+            .map_range(&members, range)
+            .map(|item| item.key.to_string())
+            .collect();
+        for key in old {
+            doc.delete(&members, key)?;
+        }
+    }
     if holds(doc, set, key, id) == on {
         return Ok(());
     }
-    let members = model::child(doc, set, key).ok_or(Error::NotFound)?;
     if on {
         doc.put(&members, id, true)?;
     } else {
@@ -109,7 +119,6 @@ pub(crate) fn leave_sets(doc: &mut AutoCommit, id: &str) -> Result<(), Error> {
         for key in [SKILLS, SERVERS] {
             switch(doc, &set, key, id, false)?;
         }
-        choose(doc, &set, id, &ToolChoice::All)?;
     }
     Ok(())
 }
@@ -125,20 +134,16 @@ pub(crate) fn sets(doc: &AutoCommit, content: &Content) -> Vec<CapabilitySet> {
             held.retain(|held| holds(doc, &set, key, held.id.as_str()));
             held.into_iter()
         };
-        let servers: Vec<BlockId> = on(Kind::McpServer, SERVERS)
+        let (switched_off, servers) = on(Kind::McpServer, SERVERS)
             .filter_map(|held| held.id.code().ok().cloned())
-            .collect();
-        let limit = |server: &BlockId| {
-            let choice = choice(doc, &set, server.as_str());
-            (choice != ToolChoice::All).then(|| (server.clone(), choice))
-        };
+            .partition(|server| holds(doc, &set, SERVERS, &format!("{server}/")));
         found.push(CapabilitySet {
             id: SetId::stored(&entry.id),
             name: entry.get(NAME).unwrap_or_default().to_owned(),
             skills: on(Kind::Skill, SKILLS)
                 .filter_map(|held| held.id.page().ok().cloned())
                 .collect(),
-            tools: servers.iter().filter_map(limit).collect(),
+            switched_off,
             servers,
             edited: None,
         });
@@ -170,8 +175,8 @@ pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<Exported
         servers: (set.servers.into_iter())
             .filter_map(|code| named(&CapabilityRef::Code(code)))
             .collect(),
-        tools: (set.tools.into_iter())
-            .filter_map(|(code, choice)| Some((named(&CapabilityRef::Code(code))?, choice)))
+        switched_off: (set.switched_off.into_iter())
+            .filter_map(|code| named(&CapabilityRef::Code(code)))
             .collect(),
     })
     .collect()
@@ -261,21 +266,6 @@ impl<S: Store> Workspace<S> {
         let (doc, written) = self.catalog_doc()?;
         let set = SETS.find(doc, set.as_str())?;
         switch(doc, &set, key, entry.as_str(), on)?;
-        Ok(written)
-    }
-
-    pub(crate) fn write_set_tools(
-        &mut self,
-        set: &SetId,
-        server: &BlockId,
-        tools: &ToolChoice,
-    ) -> Result<Written, Error> {
-        let (doc, written) = self.catalog_doc()?;
-        let set = SETS.find(doc, set.as_str())?;
-        if !holds(doc, &set, SERVERS, server.as_str()) {
-            return Err(Error::NotFound);
-        }
-        choose(doc, &set, server.as_str(), tools)?;
         Ok(written)
     }
 

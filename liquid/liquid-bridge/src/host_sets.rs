@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    BlockId, CapabilityExport, ExportedSet, MAX_TOOLS, PageId, SetId, TakenSet, TakenSets,
-    ToolChoice, cut_name, unlike,
+    BlockId, CapabilityExport, ExportedSet, PageId, SetId, TakenSet, TakenSets, cut_name, unlike,
 };
 use meta_harness_core::visible_name;
 
@@ -22,17 +21,6 @@ fn taken_name(name: &str) -> String {
     }
 }
 
-fn taken_choice(choice: ToolChoice) -> ToolChoice {
-    let ToolChoice::Selected(tools) = choice else {
-        return choice;
-    };
-    let named = |tool: &String| tool.trim() == tool && visible_name(tool) == *tool;
-    let mut tools: Vec<_> = tools.into_iter().filter(|(tool, _)| named(tool)).collect();
-    tools.sort_by_key(|(_, on)| !on);
-    tools.truncate(MAX_TOOLS);
-    ToolChoice::Selected(tools.into_iter().collect())
-}
-
 pub(crate) fn host_sets(export: &CapabilityExport) -> BridgeHostSets {
     let mut sets: Vec<BridgeHostSet> = Vec::new();
     for ExportedSet {
@@ -40,7 +28,7 @@ pub(crate) fn host_sets(export: &CapabilityExport) -> BridgeHostSets {
         name,
         skills,
         servers,
-        tools,
+        switched_off,
     } in export.sets.clone()
     {
         let taken = |name: &str| sets.iter().any(|set| set.name.to_lowercase() == name);
@@ -50,9 +38,7 @@ pub(crate) fn host_sets(export: &CapabilityExport) -> BridgeHostSets {
             name,
             skills: skills.into_iter().collect(),
             servers: servers.into_iter().collect(),
-            tools: (tools.into_iter())
-                .map(|(server, choice)| (server, taken_choice(choice)).mirror())
-                .collect(),
+            switched_off: switched_off.into_iter().collect(),
         });
     }
     BridgeHostSets {
@@ -76,7 +62,7 @@ pub(crate) fn taken_sets(held: &BridgeHostSets) -> TakenSets {
             name: set.name.clone(),
             skills: set.skills.iter().cloned().collect(),
             servers: set.servers.iter().cloned().collect(),
-            tools: set.tools.clone().mirror(),
+            switched_off: set.switched_off.iter().cloned().collect(),
         })
     };
     TakenSets {
@@ -103,7 +89,11 @@ pub(crate) fn left_out<S, M>(
         }
         let skills =
             (set.skills.into_iter()).filter(|entry| !is_ours(entry) && !skills.contains_key(entry));
-        let servers = (set.servers.into_iter()).filter(|entry| !servers.contains_key(entry));
+        let servers = set
+            .servers
+            .into_iter()
+            .chain(set.switched_off)
+            .filter(|entry| !servers.contains_key(entry));
         left.extend(skills.chain(servers).map(|entry| BridgeSetLeft {
             name: name.clone(),
             entry: Some(entry),
