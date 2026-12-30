@@ -30,4 +30,3 @@ def split(program, symbols, built=None):
     elif (pdb := (built or program).with_name(program.stem.replace("-", "_") + ".pdb")).is_file():
         symbols.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(pdb, symbols / pdb.name)
-
