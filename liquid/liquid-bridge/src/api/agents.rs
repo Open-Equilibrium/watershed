@@ -114,7 +114,7 @@ impl AgentHost {
             name: None,
             root,
             model: convert::to_model_choice(model)?,
-            permissions: permissions.mirror(),
+            permissions: permissions.for_creation()?,
             instructions: String::new(),
             request: Some(request),
             thread,
@@ -140,6 +140,9 @@ impl AgentHost {
         permissions: Option<BridgePermissions>,
         choice: Option<BridgeSetChoice>,
     ) -> Result<BridgeAgent, String> {
+        if permissions.is_some() {
+            return Err("Manage agent permissions in T3 Code.".into());
+        }
         let rename = rename.map(|title| from_visible(&title));
         let model = model.map(convert::to_model_choice).transpose()?;
         let set = choice.map(|choice| choice.to_core()).transpose()?;
@@ -148,7 +151,7 @@ impl AgentHost {
             rename.as_deref(),
             icon.as_deref(),
             model.as_ref(),
-            permissions.mirror(),
+            None,
             set,
         ))
         .map(Mirror::mirror)
@@ -174,6 +177,18 @@ impl AgentHost {
         run(self.host.agent_undo(&name, change))
     }
 
+    fn check_agent(&self, name: &str) -> Result<(), String> {
+        let agent = self
+            .agents()?
+            .into_iter()
+            .find(|a| a.id == name || a.name == name)
+            .ok_or("This agent is no longer available.")?;
+        agent.permissions.for_creation()?;
+        self.project(agent.root)?
+            .open(agent.thread)?
+            .require_full_access()
+    }
+
     pub fn agent_routine_add(
         &self,
         name: String,
@@ -183,6 +198,7 @@ impl AgentHost {
         schedule: BridgeSchedule,
         delivery: BridgeDelivery,
     ) -> Result<BridgeAddedRoutine, String> {
+        self.check_agent(&name)?;
         run(self.host.agent_routine_add(
             &name,
             NewRoutine {
@@ -203,6 +219,10 @@ impl AgentHost {
         thread: String,
         text: String,
     ) -> Result<String, String> {
+        self.check_agent(&name)?;
+        self.project(root.clone())?
+            .open(thread.clone())?
+            .require_full_access()?;
         run(self.host.agent_mention(&name, &root, &thread, &text))
     }
 
@@ -212,9 +232,5 @@ impl AgentHost {
 }
 
 pub(crate) fn bridge_permissions(permissions: Permissions) -> BridgePermissions {
-    permissions.mirror()
-}
-
-pub(crate) fn permissions_of(permissions: BridgePermissions) -> Permissions {
     permissions.mirror()
 }

@@ -30,7 +30,7 @@ impl ThreadPermissions {
             Self::Supervised => "Supervised",
             Self::AutoAcceptEdits => "Auto-accept edits",
             Self::Auto => "Auto",
-            Self::FullAccess => "Full access",
+            Self::FullAccess => "Full Access",
         }
     }
 }
@@ -376,11 +376,15 @@ pub(crate) fn assign_summary(assign: &Assign) -> String {
         true => "the rows one change brings together to a new thread",
         false => "rows to a new thread",
     };
+    let mode = thread.permissions.label();
+    let mode = match thread.permissions {
+        ThreadPermissions::FullAccess => mode.to_owned(),
+        _ => format!("{mode} (cannot start until configured anew with Full Access)"),
+    };
     format!(
-        "assigns {rows} in {} on {host} with {}, permissions {}, {access}",
+        "assigns {rows} in {} on {host} with {}, {mode}, {access}",
         told_name::quoted(&thread.project),
         told_name::quoted(&thread.model.model),
-        thread.permissions.label(),
     )
 }
 

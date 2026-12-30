@@ -166,14 +166,13 @@ void main() {
   });
 
   testWidgets('one prompt with its files starts a thread per model with the '
-      'permissions shown, and the models stay chosen', (tester) async {
+      'same access, and the models stay chosen', (tester) async {
     final chat = await show(tester);
-    await chat.state.thread.setPermissions(.supervised);
     await choose(tester, [_sonnet, _codex]);
     await attach(tester, chat);
     await chat.submit('Fix login');
     expect(starts(), hasLength(3));
-    expect(starts().every((call) => call.contains('supervised')), isTrue);
+    expect(starts().every((call) => call.contains('fullAccess')), isTrue);
     expect(starts().every((call) => call.contains('att-1')), isTrue);
     expect(host.startThreads.toSet(), hasLength(3));
     expect(chat.draft.text, isEmpty);
@@ -268,10 +267,7 @@ void main() {
     ('prompt', (chat) => chat.type('Fix the logout')),
     ('set of files', (chat) => attach(chat.tester, chat)),
     ('base branch', (chat) async => chat.state.thread.base.value = 'develop'),
-    (
-      'permission mode',
-      (chat) => chat.state.thread.setPermissions(.supervised),
-    ),
+    ('worktree', (chat) async => chat.state.thread.base.value = 'feature'),
     ('model option', (chat) => chat.state.thread.setModel(opusAt('high'))),
     ('tool set', (chat) => chat.state.thread.tools.pick(null)),
     (
@@ -373,7 +369,7 @@ void main() {
     final chat = await show(tester);
     final earlier = await loseOpus(tester, chat);
     host.threadList = [threadOf(earlier)];
-    await chat.state.thread.setPermissions(.supervised);
+    await chat.state.thread.setModel(opusAt('high'));
     final retry = host.gates['start'] = Completer<void>();
     await tester.sendKeyEvent(.enter);
     await tester.pump();

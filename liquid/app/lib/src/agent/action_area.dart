@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'chat_settings.dart';
 import 'composer.dart';
@@ -70,6 +71,7 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
         Flexible(
           child: ListenableBuilder(
             listenable: .merge([
+              state.thread.restricted,
               state.thread.request,
               state.thread.handoff,
               (state.main ?? state).recent,
@@ -104,6 +106,25 @@ class _ActionAreaState() extends State<ActionArea> with Listening {
               if (state.thread.listed?.thread.signals.providerSubagent ??
                   false) {
                 return ProviderSubagentBar(state: state);
+              }
+              if (state.thread.restricted.value) {
+                return SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    children: [
+                      Text(
+                        'This thread can’t continue in Liquid',
+                        style: TextStyle(
+                          color: context.ws.warning,
+                          fontWeight: WsMetrics.fwSemibold,
+                        ),
+                      ),
+                      const Text(
+                        'This thread started with restricted access. Continuing would require Full Access. Liquid left its restrictions in place and sent no message.',
+                      ),
+                    ],
+                  ),
+                );
               }
               final request = state.thread.request.value;
               return request != null && request.approval == null

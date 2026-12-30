@@ -37,7 +37,6 @@ class const ChatSettings({
   final FollowUp followUp = .steer,
   final bool autoShowFloatingPreview = true,
   final BridgeModelChoice? newThreadModel,
-  final BridgePermissions? newThreadPermissions,
   final String? lastMergeMethod,
   final bool openAtLastMessage = false,
   final bool richTextComposer = true,
@@ -53,7 +52,6 @@ class const ChatSettings({
     followUp: .values.asNameMap()[json['followUp']] ?? .steer,
     autoShowFloatingPreview: json['autoShowFloatingPreview'] != false,
     newThreadModel: _choiceOf(json['newThreadModel']),
-    newThreadPermissions: .values.asNameMap()[json['newThreadPermissions']],
     lastMergeMethod: switch (json['lastMergeMethod']) {
       final String method => method,
       _ => null,
@@ -73,7 +71,6 @@ class const ChatSettings({
     FollowUp? followUp,
     bool? autoShowFloatingPreview,
     ValueGetter<BridgeModelChoice?>? newThreadModel,
-    ValueGetter<BridgePermissions?>? newThreadPermissions,
     String? lastMergeMethod,
     bool? openAtLastMessage,
     bool? richTextComposer,
@@ -91,9 +88,6 @@ class const ChatSettings({
     newThreadModel: newThreadModel == null
         ? this.newThreadModel
         : newThreadModel(),
-    newThreadPermissions: newThreadPermissions == null
-        ? this.newThreadPermissions
-        : newThreadPermissions(),
     lastMergeMethod: lastMergeMethod ?? this.lastMergeMethod,
     openAtLastMessage: openAtLastMessage ?? this.openAtLastMessage,
     richTextComposer: richTextComposer ?? this.richTextComposer,
@@ -117,8 +111,6 @@ class const ChatSettings({
     'followUp': followUp.name,
     'autoShowFloatingPreview': autoShowFloatingPreview,
     if (newThreadModel case final choice?) 'newThreadModel': _jsonOf(choice),
-    if (newThreadPermissions case final mode?)
-      'newThreadPermissions': mode.name,
     'lastMergeMethod': ?lastMergeMethod,
     'openAtLastMessage': openAtLastMessage,
     'richTextComposer': richTextComposer,

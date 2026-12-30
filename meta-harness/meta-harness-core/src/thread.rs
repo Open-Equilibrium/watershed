@@ -521,6 +521,7 @@ impl Thread {
             &text,
             dispatch,
             &outgoing.attachments,
+            outgoing.model.as_deref(),
             context,
         )
         .await
@@ -548,6 +549,7 @@ impl Thread {
                 Dispatch::Compaction,
                 &[],
                 None,
+                None,
             )
             .await;
         if posted.is_err() {
@@ -562,7 +564,7 @@ impl Thread {
         if self.recollect(|thread| thread.told(id)).await?.is_some() {
             return Ok(());
         }
-        self.post(id, text, Dispatch::Auto { steer }, &[], None)
+        self.post(id, text, Dispatch::Auto { steer }, &[], None, None)
             .await
     }
 
@@ -580,9 +582,13 @@ impl Thread {
         text: &str,
         dispatch: Dispatch,
         attachments: &[Attachment],
+        model: Option<&crate::ModelChoice>,
         context: Option<Value>,
     ) -> Result<(), String> {
-        let using = self.using().await?;
+        let using = match model {
+            Some(choice) => self.client.using(&choice.instance).await?,
+            None => self.using().await?,
+        };
         let running = self.state().projection.runs.iter().any(active);
         let queued = match dispatch {
             Dispatch::Queued => true,
@@ -603,6 +609,9 @@ impl Thread {
             "creationSource": "web",
             "dispatchMode": mode,
         });
+        if let Some(model) = model {
+            command["modelSelection"] = model.to_t3();
+        }
         if let Some(intent) = intent {
             command["deliveryIntent"] = json!(intent);
         }
@@ -628,6 +637,7 @@ impl Thread {
             text,
             Dispatch::Auto { steer: false },
             &[],
+            None,
             Some(context),
         )
         .await

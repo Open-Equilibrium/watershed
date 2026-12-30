@@ -231,6 +231,22 @@ void main() {
     await openAgentHosts(tester);
   }
 
+  testWidgets('host setup explains isolation once across settings reloads', (
+    tester,
+  ) async {
+    final hosts = controller();
+    await show(tester, hosts);
+    expectOne(find.text('Isolate the agent host before use'));
+    expectOne(
+      find.textContaining('Liquid enforces Workspace rights separately.'),
+    );
+    await hosts.pin(null, pinned: true);
+    final settings = AgentHostsSettings.fromJson(saved.last.toJson());
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, controller(settings: settings));
+    expectNone(find.text('Isolate the agent host before use'));
+  });
+
   Future<void> pumpSessions(WidgetTester tester, SessionState state) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     await tester.pumpWidget(LiquidApp(launch: ValueNotifier(Launch(state))));
@@ -410,7 +426,9 @@ void main() {
         'Could not add the agent host; nothing changed in Liquid. That pairing code is wrong, already used or expired.',
       ),
     );
-    expect(saved, isEmpty);
+    expect(saved.single.isolationShown, isTrue);
+    expect(saved.single.hosts, isEmpty);
+    saved.clear();
 
     bridge.pairError = null;
     await tap(tester, find.widgetWithText(PrimaryButton, 'Add agent host'));
@@ -442,7 +460,7 @@ void main() {
         'Could not use Studio mini for threads; nothing changed. Liquid could not connect to the agent host $remote: no answer.',
       ),
     );
-    expect(saved.map((next) => next.activeAddress), [remote, null]);
+    expect(saved.map((next) => next.activeAddress), [null, remote, null]);
   });
 
   testWidgets('an agent on another host that names itself updates the sidebar '
@@ -684,11 +702,13 @@ void main() {
     );
     expect(tester.getSemantics(check('This Mac')), on(true));
     expect(tester.getSemantics(check('Studio mini')), on(false));
+    await tester.ensureVisible(check('Studio mini'));
     await tap(tester, check('Studio mini'));
     expect(links.versionChecks, {null: true, remote: true});
     expect(tester.getSemantics(check('Studio mini')), on(true));
 
     links.versionCheckError = StateError('locked');
+    await tester.ensureVisible(check('This Mac'));
     await tap(tester, check('This Mac'));
     expect(tester.getSemantics(check('This Mac')), on(true));
     expectOne(
@@ -720,6 +740,7 @@ void main() {
       ..versionChecks.addAll({remote: true, twin: true});
     bridge.reaches[twin] = .connected;
     await show(tester, hosts);
+    await tester.ensureVisible(find.byKey(const Key('version check $twin')));
     await tap(tester, find.byKey(const Key('version check $twin')));
     expect(links.versionChecks, containsPair(remote, true));
     expect(links.versionChecks, containsPair(twin, false));
@@ -746,6 +767,7 @@ void main() {
       find.widgetWithText(PrimaryButton, 'Follow Studio North'),
     );
     expect(followed, isEmpty);
+    await tester.ensureVisible(find.byWidget(check()));
     await tap(tester, find.byWidget(check()));
     expect(links.versionChecks[remote], isTrue);
 
@@ -753,6 +775,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
     expect(check().on, isFalse);
+    await tester.ensureVisible(find.byWidget(check()));
     await tap(tester, find.byWidget(check()));
     expect(links.versionChecks[remote], isTrue);
   });

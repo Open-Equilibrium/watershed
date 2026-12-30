@@ -387,11 +387,6 @@ enum Command {
   projectSearch('Project search', .app, Keys(.keyF, meta: true, shift: true)),
   chooseModel('Choose the model', .app, Keys(.keyM, meta: true, shift: true)),
   chooseEffort('Choose the effort', .app, Keys(.keyE, meta: true, shift: true)),
-  choosePermissions(
-    'Choose the permissions',
-    .app,
-    Keys(.keyA, meta: true, shift: true),
-  ),
   chooseWorkspace(
     'Choose the checkout or a new worktree',
     .app,

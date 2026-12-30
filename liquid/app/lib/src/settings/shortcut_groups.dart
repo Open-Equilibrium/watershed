@@ -83,7 +83,6 @@ const List<ShortcutGroup> leftGroups = [
       .fixed(.newLine),
       ShortcutEntry(.chooseModel),
       ShortcutEntry(.chooseEffort),
-      ShortcutEntry(.choosePermissions),
       ShortcutEntry(.chooseWorkspace),
       ShortcutEntry(.chooseBranch),
       ShortcutEntry(.chooseHost),

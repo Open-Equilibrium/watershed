@@ -43,7 +43,7 @@ while True:
     request = json.loads(received())
     call = request["call"]
     answer = [] if call.get("project", {}).get("call") == "threads" else None
-    call = call.get("thread", {}).get("call", {})
+    call = call.get("liquid", call).get("thread", {}).get("call", {})
     if asked := call.get("browser_download"):
         body = base64.b64encode("{tab}/{id}".format(**asked).encode()).decode()
         answer = {"mime_type": "text/plain", "bytes": body}

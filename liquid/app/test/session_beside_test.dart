@@ -170,83 +170,24 @@ void main() {
         if (RegExp('^(permissions|send) ').hasMatch(call)) call,
     ];
 
-    BridgePermissions shownIn(SessionState view) =>
-        view.thread.permissions.value;
-
-    testWidgets('permissions turned down in one view stay down in the other', (
-      tester,
-    ) async {
-      await start(tester);
-      login.mode = .fullAccess;
-      await placeTwice();
-      await beside.thread.setPermissions(.supervised);
-      expect(shownIn(state), BridgePermissions.supervised);
-      expect(await beside.thread.send('Careful'), isTrue);
-      expect(await state.thread.send('Go on'), isTrue);
-      expect(writes(), [
-        'permissions supervised',
-        'send Careful',
-        'send Go on',
-      ]);
-    });
-
-    testWidgets('permissions turned down but not sent yet survive the view '
-        'they were chosen in', (tester) async {
-      await start(tester);
-      login.mode = .fullAccess;
-      await beside.place(listed('thread-1'));
-      await beside.thread.setPermissions(.supervised);
-      await beside.dispose();
-      await state.openListed(listed('thread-1'));
-      expect(await state.thread.send('Go on'), isTrue);
-      expect(writes(), ['permissions supervised', 'send Go on']);
-    });
-
-    testWidgets('only the view where more permissions were chosen turns them '
-        'up', (tester) async {
-      await start(tester);
-      login.mode = .supervised;
-      await state.openListed(listed('thread-1'));
-      await state.thread.setPermissions(.fullAccess);
-      await beside.place(listed('thread-1'));
-      expect(shownIn(beside), BridgePermissions.supervised);
-      expect(await beside.thread.send('From the Page'), isTrue);
-      expect(shownIn(state), BridgePermissions.fullAccess);
-      expect(await state.thread.send('From Messages'), isTrue);
-      expect(shownIn(beside), BridgePermissions.fullAccess);
-      expect(writes(), [
-        'send From the Page',
-        'permissions fullAccess',
-        'send From Messages',
-      ]);
-    });
-
-    testWidgets(
-      'permissions turned down in one view while the other turns them '
-      'up hold for the message on its way',
-      (tester) async {
+    for (final mode in [
+      null,
+      BridgePermissions.supervised,
+      BridgePermissions.autoAcceptEdits,
+      BridgePermissions.auto,
+    ]) {
+      testWidgets('neither view can raise $mode or continue', (tester) async {
         await start(tester);
-        login.mode = .supervised;
+        login.mode = mode;
         await placeTwice();
-        await state.thread.setPermissions(.fullAccess);
-        final raising = login.gates['setPermissions'] = Completer();
-        final sent = state.thread.send('Go on');
-        await tester.pump();
-        await beside.thread.setPermissions(.supervised);
-        raising.complete();
-        expect(await sent, isTrue);
-        expect(writes(), [
-          'permissions fullAccess',
-          'permissions supervised',
-          'send Go on',
-        ]);
-        expect(shownIn(state), BridgePermissions.supervised);
-        expect(shownIn(beside), BridgePermissions.supervised);
-        expect(await state.thread.send('And on'), isTrue);
-        expect(login.mode, BridgePermissions.supervised);
-      },
-    );
-
+        for (final view in [state, beside]) {
+          expect(view.thread.restricted.value, isTrue);
+          expect(await view.thread.send('Continue'), isFalse);
+          expect(login.mode, mode);
+        }
+        expect(writes(), isEmpty);
+      });
+    }
     testWidgets('permissions turned down while a picture uploads hold for its '
         'message', (tester) async {
       await start(tester);
@@ -272,10 +213,10 @@ void main() {
         previewAnnotations: const [annotation],
       );
       await tester.pump();
-      await beside.thread.setPermissions(.supervised);
+      login.mode = .supervised;
       uploading.complete();
-      expect(await sent, isTrue);
-      expect(writes().first, 'permissions supervised');
+      expect(await sent, isFalse);
+      expect(writes(), isEmpty);
     });
 
     testWidgets(
@@ -285,10 +226,10 @@ void main() {
         login.mode = .fullAccess;
         await placeTwice();
         login.mode = .supervised;
-        expect(await beside.thread.send('Go on'), isTrue);
-        expect(writes(), ['send Go on']);
-        expect(shownIn(beside), BridgePermissions.supervised);
-        expect(shownIn(state), BridgePermissions.supervised);
+        expect(await beside.thread.send('Go on'), isFalse);
+        expect(await state.thread.send('Go on'), isFalse);
+        expect(writes(), isEmpty);
+        expect(login.mode, BridgePermissions.supervised);
       },
     );
 
@@ -302,8 +243,8 @@ void main() {
       await state.agents.load();
       login.mode = .supervised;
       await beside.place(listed('thread-1'));
-      expect(await beside.thread.send('Go on'), isTrue);
-      expect(writes(), ['send Go on']);
+      expect(await beside.thread.send('Go on'), isFalse);
+      expect(writes(), isEmpty);
     });
 
     testWidgets('the model, its favorites, the tools, the name and the branch '

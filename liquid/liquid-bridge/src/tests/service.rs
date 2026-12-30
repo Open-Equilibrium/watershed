@@ -21,17 +21,26 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     let home = Home::new("agent");
     let (service, host) = start(&home.0);
     let root = home.0.to_string_lossy().into_owned();
-    let full = BridgePermissions::FullAccess;
-    let agent = host.agent_start_in(
-        &home.0,
-        root.clone(),
-        scripted(),
-        full,
-        "hello".into(),
-        None,
-        BridgeSetChoice::no_set(),
-    );
-    let agent = agent.unwrap();
+    let create = |mode| {
+        host.agent_start_in(
+            &home.0,
+            root.clone(),
+            scripted(),
+            mode,
+            "hello".into(),
+            None,
+            BridgeSetChoice::no_set(),
+        )
+    };
+    for mode in [
+        BridgePermissions::Supervised,
+        BridgePermissions::Auto,
+        BridgePermissions::AutoAcceptEdits,
+    ] {
+        assert!(create(mode).unwrap_err().contains("new configuration"));
+        assert!(host.agents().unwrap().is_empty());
+    }
+    let agent = create(BridgePermissions::FullAccess).unwrap();
     let name = || agent.name.clone();
     host.agent_set_instructions(name(), "Be brief.".into())
         .unwrap();
@@ -61,6 +70,52 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     add(1).unwrap();
     let due = || host.agents().unwrap()[0].next_run_ms;
     assert!(due().is_some());
+    assert_eq!(agent.permissions, BridgePermissions::FullAccess);
+    let current = host
+        .project(root.clone())
+        .unwrap()
+        .open(agent.thread.clone())
+        .unwrap();
+    until(|| {
+        current
+            .turns()
+            .unwrap()
+            .last()
+            .is_some_and(|turn| turn.status == BridgeTurnStatus::Completed)
+    });
+    let operator_change = |mode| {
+        crate::api::session::run(current.thread.set_permissions(mode)).unwrap();
+        until(|| {
+            current.permissions().unwrap() == Some(crate::api::agents::bridge_permissions(mode))
+        });
+    };
+    #[track_caller]
+    fn blocked(result: Result<(), String>) {
+        assert!(result.unwrap_err().contains("Full Access"));
+    }
+    let task = || "routine-1".to_string();
+    operator_change(meta_harness_core::Permissions::Supervised);
+    blocked(
+        host.agent_mention(name(), root.clone(), agent.thread.clone(), "blocked".into())
+            .map(|_| ()),
+    );
+    blocked(current.recover_from_limit(Some(true), None));
+    for (resume, snooze) in [(Some(false), None), (None, Some(true)), (None, Some(false))] {
+        assert!(
+            current
+                .recover_from_limit(resume, snooze)
+                .unwrap_err()
+                .contains("not stopped at a usage limit")
+        );
+    }
+    blocked(host.set_scheduled_task_delivery(task(), BridgeDelivery::SteerOrStart));
+    blocked(host.run_scheduled_task(task()));
+    blocked(add(2).map(|_| ()));
+    assert_eq!(
+        current.permissions().unwrap(),
+        Some(BridgePermissions::Supervised)
+    );
+    operator_change(meta_harness_core::Permissions::FullAccess);
     host.agent_mention(name(), root, agent.thread.clone(), "hi".into())
         .unwrap();
     let mentions = host.agent_mentions(agent.thread.clone()).unwrap();
@@ -320,5 +375,48 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
         tabs.follow("browser tabs", &session.thread, open, |_| true),
         Err(unheld)
     );
+    stop(service);
+}
+
+#[test]
+fn a_restricted_task_setup_needs_fresh_settings() {
+    use crate::api::scheduled_tasks::{BridgeNewTask, BridgeTaskSetup, BridgeTaskWorkspace};
+    let home = Home::new("setup");
+    let (service, host) = start(&home.0);
+    let _project = host.project(home.0.to_string_lossy().into_owned()).unwrap();
+    let mut task = BridgeNewTask {
+        id: "never-upgrade".into(),
+        title: "Reminder".into(),
+        prompt: "Read.".into(),
+        schedule: BridgeSchedule {
+            kind: BridgeScheduleKind::Interval,
+            every_ms: Some(3600000),
+            time_of_day: None,
+            weekdays: Vec::new(),
+            run_at: None,
+        },
+        delivery: BridgeDelivery::Queue,
+        filters: Vec::new(),
+        signature: None,
+        setup: BridgeTaskSetup {
+            project: host.scheduled_task_projects().unwrap().remove(0).id,
+            destination: meta_harness_core::TaskDestination::NewThread,
+            workspace: BridgeTaskWorkspace {
+                base: None,
+                from_origin: false,
+                path: None,
+            },
+            model: scripted(),
+            permissions: BridgePermissions::Auto,
+        },
+    };
+    assert!(
+        host.add_scheduled_task(task.clone())
+            .unwrap_err()
+            .contains("new configuration")
+    );
+    task.setup.permissions = BridgePermissions::FullAccess;
+    let added = host.add_scheduled_task(task).unwrap();
+    host.delete_scheduled_task(added.id).unwrap();
     stop(service);
 }

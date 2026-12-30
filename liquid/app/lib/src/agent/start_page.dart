@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../menu.dart';
 import '../rust/api/git.dart';
-import '../rust/api/session.dart';
 import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
@@ -58,7 +57,6 @@ class const StartPage({super.key, required final SessionState state})
 const composerMenuCommands = {
   Command.chooseModel: ComposerMenu.model,
   Command.chooseEffort: ComposerMenu.effort,
-  Command.choosePermissions: ComposerMenu.permissions,
   Command.chooseWorkspace: ComposerMenu.workspace,
   Command.chooseBranch: ComposerMenu.branch,
   Command.chooseHost: ComposerMenu.host,
@@ -66,8 +64,6 @@ const composerMenuCommands = {
 
 class ComposerMenus() {
   final model = GlobalKey<ModelMenuState>();
-  final permissions = GlobalKey<MenuButtonState<BridgePermissions>>();
-  final startPermissions = GlobalKey<MenuButtonState<BridgePermissions>>();
   final workspace = GlobalKey<MenuButtonState<bool>>();
   final base = GlobalKey<BasePickerState>();
   final host = GlobalKey<MenuButtonState<String?>>();
@@ -78,9 +74,6 @@ class ComposerMenus() {
         model.currentState?.toggle();
       case .effort:
         model.currentState?.showLevels();
-      case .permissions:
-        final chip = permissions.currentState ?? startPermissions.currentState;
-        chip == null ? model.currentState?.showPermissions() : chip.toggle();
       case .workspace:
         workspace.currentState?.toggle();
       case .branch:
@@ -99,7 +92,7 @@ class const ComposerChips({
   required final SessionState state,
   required final ComposerMenus menus,
 }) extends StatelessWidget {
-  static const _roomForPermissionsLabel = 340.0;
+  static const _roomForSetLabel = 340.0;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -109,20 +102,13 @@ class const ComposerChips({
       state.agents.composing,
       state.thread.providers,
       state.thread.favorites,
-      state.thread.permissions,
       state.thread.status,
       state.thread.items,
       state.thread.tools,
     ]),
     builder: (context, _) {
       final thread = state.thread;
-      final permissions = thread.permissions.value;
       final several = thread.takesSeveralModels;
-      final note = _permissionsNote(state);
-      final root = thread.root;
-      final usual = state.defaultPermissionsFor(
-        root == null || state.isNoProjectRoot(root) ? null : root,
-      );
       return LayoutBuilder(
         builder: (context, room) => Row(
           mainAxisAlignment: .end,
@@ -136,9 +122,6 @@ class const ComposerChips({
                 choice: thread.model.value,
                 onChanged: (next) => unawaited(thread.setModel(next)),
                 onFavorite: (model) => unawaited(thread.toggleFavorite(model)),
-                permissions: permissions,
-                permissionsNote: note,
-                onPermissions: (next) => unawaited(thread.setPermissions(next)),
                 docked: true,
                 several: several ? thread.models.value : null,
                 onSeveral: several ? thread.chooseModels : null,
@@ -149,16 +132,8 @@ class const ComposerChips({
                 key: ObjectKey(thread),
                 state: state,
                 thread: thread,
-                iconOnly: room.maxWidth < _roomForPermissionsLabel,
+                iconOnly: room.maxWidth < _roomForSetLabel,
                 maxWidth: room.maxWidth / 2,
-              ),
-            if (thread.items.value.isNotEmpty && permissions != usual)
-              PermissionsMenu(
-                menu: menus.permissions,
-                value: permissions,
-                note: note,
-                iconOnly: room.maxWidth < _roomForPermissionsLabel,
-                onChanged: (next) => unawaited(thread.setPermissions(next)),
               ),
           ],
         ),
@@ -166,12 +141,6 @@ class const ComposerChips({
     },
   );
 }
-
-String? _permissionsNote(SessionState state) =>
-    state.thread.status.value == RunStatus.idle
-    ? null
-    : 'Applies from your next message. '
-          'Some providers need the turn stopped first.';
 
 class const StartStrip({
   super.key,
@@ -185,7 +154,6 @@ class const StartStrip({
       listenable: .merge([
         state.agents.composing,
         state.startRoot,
-        thread.permissions,
         thread.status,
       ]),
       builder: (context, _) => GitStatusBuilder(
@@ -214,12 +182,6 @@ class const StartStrip({
                   ],
                 ],
               ),
-            ),
-            PermissionsMenu(
-              menu: menus.startPermissions,
-              value: thread.permissions.value,
-              note: _permissionsNote(state),
-              onChanged: (next) => unawaited(thread.setPermissions(next)),
             ),
           ],
         ),

@@ -166,44 +166,50 @@ Finder _inCell(String text) =>
     find.descendant(of: _agentCell, matching: find.text(text));
 
 void main() {
-  testWidgets('the step starts supervised, in a project, with the access it '
-      'shows', (tester) async {
-    final desk = await _desk(tester);
-    await _openEditor(tester, desk);
-    expectOne(find.text('A person’s change or click, never an agent’s'));
-    await _choose(tester, 'add action', 'assign to an agent');
+  testWidgets(
+    'the step starts with Full Access, in a project, with the access it '
+    'shows',
+    (tester) async {
+      final desk = await _desk(tester);
+      await _openEditor(tester, desk);
+      expectOne(find.text('A person’s change or click, never an agent’s'));
+      await _choose(tester, 'add action', 'assign to an agent');
 
-    final thread = desk.assign.thread!;
-    expect(desk.assign.host, 'env-desk');
-    expect((thread.root, thread.project), ('/work/acme-api', 'acme-api'));
-    expect(thread.permissions, BridgePermissions.supervised);
-    expect(thread.role, canEdit);
-    expect(thread.model.model, isNotEmpty);
-    expectOne(find.text('until the thread is archived'));
-    expectOne(find.text('Ask before commands and file changes.'));
+      final thread = desk.assign.thread!;
+      expect(desk.assign.host, 'env-desk');
+      expect((thread.root, thread.project), ('/work/acme-api', 'acme-api'));
+      expect(thread.permissions, BridgePermissions.fullAccess);
+      expect(thread.role, canEdit);
+      expect(thread.model.model, isNotEmpty);
+      expectOne(find.text('until the thread is archived'));
+      expectNone(find.byKey(const Key('token assign permissions 0')));
 
-    await _choose(tester, 'assign project 0', 'site');
-    expect(desk.assign.thread!.root, '/work/site');
-    await _choose(tester, 'assign role 0', 'Can view');
-    expect(desk.assign.thread!.role, canView);
-    await _choose(tester, 'assign role 0', 'nobody');
-    expect((desk.assign.thread!.role, desk.assign.thread!.area), (null, null));
+      await _choose(tester, 'assign project 0', 'site');
+      expect(desk.assign.thread!.root, '/work/site');
+      await _choose(tester, 'assign role 0', 'Can view');
+      expect(desk.assign.thread!.role, canView);
+      await _choose(tester, 'assign role 0', 'nobody');
+      expect(
+        (desk.assign.thread!.role, desk.assign.thread!.area),
+        (null, null),
+      );
 
-    expectNone(find.textContaining('runs commands without asking'));
-    await _choose(tester, 'assign permissions 0', 'Full access');
-    expect(desk.assign.thread!.permissions, BridgePermissions.fullAccess);
-    expectOne(
-      find.text(
-        'This thread runs commands without asking. Anyone who can write in '
-        'Expenses can put text in front of it.',
-      ),
-    );
-    final add = find.byKey(const Key('token add action'));
-    await tester.ensureVisible(add);
-    await tester.pumpAndSettle();
-    await tap(tester, add);
-    expectNone(find.text('assign to an agent'));
-  });
+      expectNone(find.byKey(const Key('token assign permissions 0')));
+      expect(desk.assign.thread!.permissions, BridgePermissions.fullAccess);
+      expectOne(
+        find.text(
+          'Anyone who can edit Expenses can provide text to the agent. '
+          'It can run commands on This Mac without asking.',
+        ),
+      );
+      final add = find.byKey(const Key('token add action'));
+      await tester.ensureVisible(add);
+      await tester.pumpAndSettle();
+      await tap(tester, add);
+      expectOne(find.text('set a field'));
+      expectNone(find.text('assign to an agent'));
+    },
+  );
 
   testWidgets('the rows one change brings get a thread each until a person '
       'chooses one for all, which says what that risks', (tester) async {
@@ -331,8 +337,34 @@ void main() {
     await tester.pumpAndSettle();
     await _openEditor(tester, desk);
     expectOne(find.text('until the thread is archived'));
-    expectNone(find.byType(WarningNotice));
+    expectOne(find.byType(WarningNotice));
+    expectOne(
+      find.textContaining('It can run commands on This Mac without asking.'),
+    );
   });
+
+  for (final persistent in [false, true]) {
+    testWidgets('a restricted ${persistent ? 'agent' : 'assignment'} shows its '
+        'permission mode and the new configuration it needs', (tester) async {
+      final desk = await _desk(
+        tester,
+        agents: [agentOf('builder', permissions: .autoAcceptEdits)],
+        assign: assignOf(agent: persistent, permissions: .autoAcceptEdits),
+      );
+      await _openEditor(tester, desk);
+      expectOne(
+        find.textContaining(
+          'Permission mode: Auto-accept edits. This assignment needs a new '
+          'configuration with Full Access in Liquid.',
+        ),
+      );
+      expectNone(find.textContaining('without asking'));
+      await _choose(tester, 'assign to 0', 'a new thread');
+      expect(desk.assign.thread!.permissions, BridgePermissions.fullAccess);
+      expectOne(find.textContaining('without asking'));
+      expectNone(find.textContaining('Permission mode'));
+    });
+  }
 
   testWidgets('hosts of one name show their addresses, but are saved by name', (
     tester,
@@ -378,7 +410,7 @@ void main() {
     expectOne(find.widgetWithText(WarningNotice, other));
     expectNone(find.text(given));
     expectNone(find.textContaining('everyone who controls it'));
-    await _choose(tester, 'assign permissions 0', 'Full access');
+    await _choose(tester, 'assign project 0', 'site');
     expectOne(find.text(other));
 
     await _choose(tester, 'assign role 0', 'Can view');
@@ -417,7 +449,9 @@ void main() {
     expect(desk.assign.agent!.name, 'builder');
     expect((desk.assign.thread, desk.assign.task), (null, 'Fix it'));
     expectOne(find.textContaining('its own settings: acme-api on This Mac'));
-    expectOne(find.textContaining('builder runs commands without asking.'));
+    expectOne(
+      find.textContaining('It can run commands on This Mac without asking.'),
+    );
     expectOne(find.text('Open builder'));
     expectNone(find.text('until the thread is archived'));
   });
@@ -481,7 +515,7 @@ void main() {
       onlyIf: (kit) => [BridgeFilter(field: kit.id('name'), matches: .empty)],
     );
     await _openEditor(tester, desk);
-    await _choose(tester, 'assign permissions 0', 'Full access');
+    await _choose(tester, 'assign project 0', 'site');
     expect(desk.setup.steps.first.onlyIf.single.field, desk.kit.id('name'));
     await tap(tester, find.text('Test'));
     expectOne(

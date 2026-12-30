@@ -14,7 +14,7 @@ use meta_harness_core::{
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
-use crate::api::agents::{bridge_permissions, permissions_of};
+use crate::api::agents::bridge_permissions;
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{
     BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
@@ -321,6 +321,15 @@ pub enum BridgePermissions {
     AutoAcceptEdits,
     Auto,
     FullAccess,
+}
+
+impl BridgePermissions {
+    pub(crate) fn for_creation(self) -> Result<meta_harness_core::Permissions, String> {
+        if self != Self::FullAccess {
+            return Err("This needs a new configuration with Full Access in Liquid.".into());
+        }
+        Ok(meta_harness_core::Permissions::FullAccess)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -862,15 +871,23 @@ pub struct AgentProject {
 
 #[derive(Debug, Clone, Default)]
 pub struct BridgeOutgoing {
+    pub model: Option<BridgeModelChoice>,
     pub attachments: Vec<BridgeAttachment>,
     pub review_comments: Vec<BridgeReviewComment>,
     pub preview_annotations: Vec<BridgePreviewAnnotation>,
     pub threads: Vec<BridgeThreadReference>,
 }
 
-impl From<BridgeOutgoing> for Outgoing {
-    fn from(outgoing: BridgeOutgoing) -> Self {
-        Self {
+impl TryFrom<BridgeOutgoing> for Outgoing {
+    type Error = String;
+
+    fn try_from(outgoing: BridgeOutgoing) -> Result<Self, String> {
+        Ok(Self {
+            model: outgoing
+                .model
+                .map(convert::to_model_choice)
+                .transpose()?
+                .map(Box::new),
             attachments: outgoing
                 .attachments
                 .into_iter()
@@ -896,7 +913,7 @@ impl From<BridgeOutgoing> for Outgoing {
                 })
                 .collect(),
             ..Self::default()
-        }
+        })
     }
 }
 
@@ -929,14 +946,14 @@ impl AgentProject {
                 (None, Some(path)) => Workspace::Worktree { path: path.into() },
                 (None, None) => Workspace::Checkout,
             },
-            permissions: permissions_of(session.permissions),
+            permissions: session.permissions.for_creation()?,
             message_id: None,
             thread: Some(session.thread),
             device_calls: session.passes_calls,
             title: session.title,
             set: session.choice.to_core()?,
             changes: session.changes.mirror(),
-            outgoing: session.outgoing.into(),
+            outgoing: session.outgoing.try_into()?,
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
     }
@@ -1384,10 +1401,11 @@ impl AgentSession {
         fresh: bool,
         compact: bool,
     ) -> Result<(), String> {
+        self.require_full_access()?;
         let outgoing = Outgoing {
             fresh,
             compact,
-            ..outgoing.into()
+            ..outgoing.try_into()?
         };
         run(self.thread.send_with(&text, steer, outgoing))
     }
@@ -1397,10 +1415,12 @@ impl AgentSession {
     }
 
     pub fn retry_setup(&self, turn: i64) -> Result<(), String> {
+        self.require_full_access()?;
         run(self.thread.retry_setup(u64::try_from(turn).unwrap_or(0)))
     }
 
     pub fn move_queued(&self, turn: i64, before: Option<i64>) -> Result<(), String> {
+        self.require_full_access()?;
         let number = |turn: i64| u64::try_from(turn).unwrap_or(0);
         run(self.thread.move_queued(number(turn), before.map(number)))
     }
@@ -1443,15 +1463,20 @@ impl AgentSession {
     }
 
     pub fn fork(&self, turn: i64, thread: String) -> Result<(), String> {
+        self.require_full_access()?;
         let turn = u64::try_from(turn).map_err(|_| "Turns start at 1.".to_owned())?;
         run(self.thread.fork(turn, Some(thread))).map(drop)
     }
 
     pub fn side_chat(&self, thread: String) -> Result<(), String> {
+        self.require_full_access()?;
         run(self.thread.side_chat(Some(thread))).map(drop)
     }
 
     pub fn respond(&self, request: String, decision: String) -> Result<(), String> {
+        if decision != "decline" {
+            self.require_full_access()?;
+        }
         run(self
             .thread
             .respond(&meta_harness_core::RequestId(request), &decision))
@@ -1462,6 +1487,7 @@ impl AgentSession {
         request: String,
         answers: Vec<BridgeQuestionAnswer>,
     ) -> Result<(), String> {
+        self.require_full_access()?;
         let asked = run(self.thread.requests())?
             .into_iter()
             .find_map(|pending| match pending.request {
@@ -1492,6 +1518,7 @@ impl AgentSession {
         request: String,
         values: Vec<BridgeSecretValue>,
     ) -> Result<(), String> {
+        self.require_full_access()?;
         let values: Vec<_> = values
             .into_iter()
             .map(|v| (v.field, meta_harness_core::Secret::from(v.value)))
@@ -1549,17 +1576,23 @@ impl AgentSession {
         run(self.thread.set_model(&convert::to_model_choice(model)?))
     }
 
-    pub fn set_permissions(&self, permissions: BridgePermissions) -> Result<(), String> {
-        run(self.thread.set_permissions(permissions_of(permissions)))
+    pub(crate) fn require_full_access(&self) -> Result<(), String> {
+        if self.permissions()? == Some(BridgePermissions::FullAccess) {
+            Ok(())
+        } else {
+            Err("This thread can’t continue in Liquid. The host operator must confirm Full Access in T3 Code.".into())
+        }
     }
 
     pub fn send_queued_now(&self, turn: i64) -> Result<(), String> {
+        self.require_full_access()?;
         run(self
             .thread
             .send_queued_now(u64::try_from(turn).unwrap_or(0)))
     }
 
     pub fn edit_queued(&self, turn: i64, text: String) -> Result<(), String> {
+        self.require_full_access()?;
         run(self
             .thread
             .edit_queued(u64::try_from(turn).unwrap_or(0), &text))
@@ -1640,7 +1673,20 @@ impl AgentSession {
         self.automations.stop();
     }
 
+    fn check_automation(&self, id: &str) -> Result<(), String> {
+        self.require_full_access()?;
+        let tasks = run(self.thread.automations())?.current();
+        let task = tasks
+            .iter()
+            .find(|task| task.id == id)
+            .ok_or("This thread no longer has that automation.")?;
+        crate::api::scheduled_tasks::require_task_access(task)
+    }
+
     pub fn set_automation_enabled(&self, id: String, enabled: bool) -> Result<(), String> {
+        if enabled {
+            self.check_automation(&id)?;
+        }
         run(self.thread.set_automation_enabled(&id, enabled))
     }
 
@@ -1653,6 +1699,7 @@ impl AgentSession {
     }
 
     pub fn run_automation_now(&self, id: String) -> Result<(), String> {
+        self.check_automation(&id)?;
         run(self.thread.run_automation_now(&id))
     }
 
@@ -1932,6 +1979,9 @@ impl AgentSession {
         resume: Option<bool>,
         snooze: Option<bool>,
     ) -> Result<(), String> {
+        if resume == Some(true) {
+            self.require_full_access()?;
+        }
         run(self.thread.recover_from_limit(resume, snooze))
     }
 

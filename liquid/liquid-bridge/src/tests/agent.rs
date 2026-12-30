@@ -903,43 +903,99 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             .is_err()
     );
 
+    let unsupported = project.start(BridgeNewSession {
+        permissions: BridgePermissions::Supervised,
+        ..new_session(fresh_thread(), "never start this")
+    });
+    assert!(
+        unsupported
+            .err()
+            .is_some_and(|error| error.contains("new configuration"))
+    );
     let asked = project
         .start(BridgeNewSession {
             base: Some("main".to_owned()),
-            permissions: BridgePermissions::Supervised,
-            ..new_session(fresh_thread(), "ask")
+            ..new_session(fresh_thread(), "append first")
         })
         .expect("session starts");
-    follow(&asked, |s| {
-        !s.snapshot().expect("the snapshot").requests.is_empty()
-    });
-    let request = asked.snapshot().expect("the snapshot").requests.remove(0);
-    let decision = request
-        .approval
-        .expect("an approval")
-        .options
-        .remove(0)
-        .decision;
-    asked.respond(request.id, decision).expect("answered");
-    until(|| asked.turns().expect("the turns")[0].status == BridgeTurnStatus::Completed);
+    follow_turns(&asked, 1);
     asked.set_model(scripted()).expect("model set");
     assert_eq!(
         asked.permissions().expect("the permissions"),
-        Some(BridgePermissions::Supervised)
+        Some(BridgePermissions::FullAccess)
     );
-    for permissions in [
-        BridgePermissions::AutoAcceptEdits,
-        BridgePermissions::Auto,
-        BridgePermissions::FullAccess,
+    let operator_change = |mode| {
+        crate::api::session::run(asked.thread.set_permissions(mode)).unwrap();
+        until(|| {
+            asked.permissions().unwrap() == Some(crate::api::agents::bridge_permissions(mode))
+        });
+    };
+    operator_change(meta_harness_core::Permissions::Supervised);
+    crate::api::session::run(async {
+        let operator =
+            meta_harness_core::remote::Host::connect(&fixture.home(), "operator").await?;
+        let thread = operator
+            .project(&fixture.repo())
+            .await?
+            .open(&asked.id())
+            .await?;
+        thread.send_with("ask", false, Default::default()).await
+    })
+    .unwrap();
+    follow(&asked, |s| !s.snapshot().unwrap().requests.is_empty());
+    let request = asked.snapshot().unwrap().requests.remove(0);
+    assert!(request.approval.is_some());
+    assert!(
+        asked
+            .respond(request.id.clone(), "accept".into())
+            .unwrap_err()
+            .contains("Full Access")
+    );
+    asked.respond(request.id, "decline".into()).unwrap();
+    until(|| asked.turns().unwrap()[1].status == BridgeTurnStatus::Completed);
+    for mode in [
+        meta_harness_core::Permissions::Supervised,
+        meta_harness_core::Permissions::AutoAcceptEdits,
+        meta_harness_core::Permissions::Auto,
     ] {
-        asked.set_permissions(permissions).expect("permissions set");
-        until(|| asked.permissions().expect("the permissions") == Some(permissions));
+        operator_change(mode);
+        let restricted = project.open(asked.id()).unwrap();
+        for steer in [false, true] {
+            assert!(
+                restricted
+                    .send(
+                        "blocked".into(),
+                        steer,
+                        BridgeOutgoing::default(),
+                        false,
+                        false
+                    )
+                    .unwrap_err()
+                    .contains("Full Access")
+            );
+        }
+        assert!(restricted.side_chat(fresh_thread()).is_err());
+        assert!(restricted.fork(1, fresh_thread()).is_err());
+        assert!(
+            restricted
+                .retry_setup(1)
+                .unwrap_err()
+                .contains("Full Access")
+        );
+        assert_eq!(restricted.turns().unwrap().len(), 2);
+        assert_eq!(
+            restricted.permissions().unwrap(),
+            Some(crate::api::agents::bridge_permissions(mode))
+        );
     }
+    operator_change(meta_harness_core::Permissions::FullAccess);
     let reopened = project.open(asked.id()).expect("reopened");
     assert_eq!(
         reopened.permissions().expect("the permissions"),
         Some(BridgePermissions::FullAccess)
     );
+    send(&reopened, "append resumed");
+    follow_turns(&reopened, 3);
     stop(service);
 }
 

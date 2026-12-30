@@ -13,6 +13,67 @@ import 'fake_backend.dart';
 import 'row_agents_kit.dart';
 
 void main() {
+  for (final persistent in [false, true]) {
+    testWidgets(
+      'a restricted saved assignment requires a fresh configuration, persistent=$persistent',
+      (tester) async {
+        final b = await agentsBench(tester, agent: persistent);
+        if (persistent) {
+          b.host.agentList = [
+            agentOf('builder', thread: 'earlier', permissions: .supervised),
+          ];
+          b.host.threadList = [threadOf('earlier', state: .completed)];
+        } else {
+          b.table.cameAlong(assignOf(permissions: .supervised));
+        }
+        b.press('r1');
+        await settleStarts(tester);
+        expect(b.of('r1')!.stage, RowStage.refused);
+        expect(b.started, isEmpty);
+        expect(b.host.session.calls, isEmpty);
+        expect(b.startCalls.last, contains('new configuration'));
+      },
+    );
+  }
+
+  for (final agent in [false, true]) {
+    for (final mode in [
+      null,
+      BridgePermissions.supervised,
+      BridgePermissions.auto,
+      BridgePermissions.autoAcceptEdits,
+    ]) {
+      testWidgets(
+        'no escalation on reuse or retry with $mode and persistent=$agent',
+        (tester) async {
+          final b = await agentsBench(tester, agent: agent);
+          if (agent) {
+            b.host.agentList = [
+              agentOf('builder', thread: 'earlier', permissions: .fullAccess),
+            ];
+          } else {
+            b.table.accept('r1', 'earlier');
+            b.table.cameAlong(assignOf(task: 'Check the fix'));
+          }
+          b.host.threadList = [threadOf('earlier', state: .completed)];
+          final session = b.host.session..mode = mode;
+          b.press('r1');
+          await settleStarts(tester);
+          for (var attempt = 0; attempt < 2; attempt++) {
+            expect(session.mode, mode);
+            expect(session.calls, isEmpty);
+            expect(b.started, isEmpty);
+            expect(b.of('r1')!.stage, RowStage.refused);
+            if (attempt == 1) session.mode = .fullAccess;
+            b.agents.retry(b.table.starts.single);
+            await settleStarts(tester);
+          }
+          expect(session.calls.single, startsWith('send '));
+        },
+      );
+    }
+  }
+
   testWidgets('an asked start becomes one thread with the step’s settings, '
       'and only then the row changes', (tester) async {
     final bench = await agentsBench(tester);
@@ -24,7 +85,7 @@ void main() {
     expect(bench.started.single, contains('Assignment: ${start.id}'));
     expect(bench.started.single, contains('opus'));
     expect(bench.started.single, contains('base=main'));
-    expect(bench.started.single, contains('supervised'));
+    expect(bench.started.single, contains('fullAccess'));
     expect(bench.started.single, endsWith('title=Ticket r1'));
     expect(bench.host.startRoots.single, '/work/acme-api');
     expect(bench.startCalls, ['send r1', 'accept r1']);
@@ -134,26 +195,31 @@ void main() {
   for (final (stopped, during) in [
     ('rejected', null),
     ('stale', 'permissions'),
-    ('stale', 'setModel'),
-    ('canceled', 'setModel'),
-    ('canceled', 'setPermissions'),
+    ('stale', 'open'),
+    ('canceled', 'permissions'),
+    ('canceled', 'open'),
     ('refused', null),
     ('canceled', 'send'),
   ]) {
     final when = during == null ? '' : ' during $during';
-    testWidgets('a start $stopped$when keeps the earlier permissions', (
+    testWidgets('a start $stopped$when keeps the earlier thread settings', (
       tester,
     ) async {
       final bench = await agentsBench(tester);
       final previous = bench.table.accept('r1', 'earlier');
-      bench.table.cameAlong(assignOf(permissions: .fullAccess));
+      bench.table.cameAlong(assignOf(task: 'Check the fix'));
       bench.host.threadList = [threadOf('earlier', state: .completed)];
+      final model = choiceOf('sonnet');
       final session = bench.host.session
-        ..mode = .supervised
-        ..chosen = choiceOf('sonnet');
+        ..mode = .fullAccess
+        ..chosen = model;
       final gate = Completer<void>();
       if (during != null) {
-        session.gates[during] = gate;
+        if (during == 'open') {
+          bench.host.hold = gate;
+        } else {
+          session.gates[during] = gate;
+        }
       } else if (stopped == 'rejected') {
         bench.core.failures['send_starts'] = 'the disk is full';
       } else {
@@ -171,14 +237,13 @@ void main() {
         gate.complete();
         await settleStarts(tester);
       }
-      expect(session.mode, BridgePermissions.supervised);
-      final untouched = stopped == 'rejected' || during == 'permissions';
-      expect(session.chosen!.model, untouched ? 'sonnet' : 'opus');
+      expect(session.mode, BridgePermissions.fullAccess);
+      expect(session.chosen, model);
       expect(bench.table.workerOf('r1'), previous);
-      if (untouched) expect(session.calls, isEmpty);
-      if (during == 'setModel') {
-        expect(session.calls, isNot(contains('permissions fullAccess')));
+      if (stopped == 'rejected' || during == 'permissions') {
+        expect(session.calls, isEmpty);
       }
+      expect(session.calls, isNot(contains(startsWith('model '))));
       if (stopped != 'refused' && during != 'send') {
         expect(
           session.calls.where((call) => call.startsWith('send ')),
@@ -190,23 +255,24 @@ void main() {
         await tester.pump(RowAgents.again);
         await tester.pumpAndSettle();
         expect(session.mode, BridgePermissions.fullAccess);
-        expect(session.chosen!.model, 'opus');
+        expect(session.sentModels.single!.model, 'opus');
         expect(bench.startCalls.last, 'accept r1');
       }
     });
   }
 
   for (final edited in [false, true]) {
-    testWidgets('a failed stop keeps the reused thread supervised until '
+    testWidgets('a failed stop leaves the reused thread untouched until '
         'the turn ends ${edited ? 'with later edits' : 'without edits'}', (
       tester,
     ) async {
       final bench = await agentsBench(tester);
       final previous = bench.table.accept('r1', 'earlier');
       bench.host.threadList = [threadOf('earlier', state: .completed)];
+      final model = choiceOf('sonnet');
       final session = bench.host.session
         ..mode = .fullAccess
-        ..chosen = choiceOf('sonnet');
+        ..chosen = model;
       final sending = session.gates['send'] = Completer<void>();
       final start = bench.press('r1');
       await settleStarts(tester);
@@ -217,17 +283,18 @@ void main() {
       await settleStarts(tester);
 
       expect(session.calls, contains('stop'));
-      expect(session.mode, BridgePermissions.supervised);
-      expect(session.chosen!.model, 'opus');
+      expect(session.mode, BridgePermissions.fullAccess);
+      expect(session.sentModels.single!.model, 'opus');
       expect(bench.of('r1')!.stage, RowStage.canceling);
       await tester.pump(RowAgents.again);
       await tester.pumpAndSettle();
       expect(session.calls, isNot(contains('permissions fullAccess')));
       expect(bench.of('r1')!.stage, RowStage.canceling);
 
+      final newer = choiceOf('haiku');
       if (edited) {
         session
-          ..chosen = choiceOf('haiku')
+          ..chosen = newer
           ..mode = .autoAcceptEdits;
       }
       session.turnList = [workTurn(1, .aborted, start.id)];
@@ -235,7 +302,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(bench.table.starts, isEmpty);
       expect(bench.table.workerOf('r1'), previous);
-      expect(session.chosen!.model, edited ? 'haiku' : 'opus');
+      expect(session.chosen, edited ? newer : model);
       expect(
         session.mode,
         edited
@@ -276,10 +343,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(bench.table.starts, isEmpty);
       expect(bench.table.workerOf('r1'), previous);
-      expect(
-        session.mode,
-        deleted ? BridgePermissions.supervised : BridgePermissions.fullAccess,
-      );
+      expect(session.mode, BridgePermissions.fullAccess);
     });
   }
 
@@ -289,8 +353,9 @@ void main() {
       final bench = await agentsBench(tester);
       final previous = bench.table.accept('r1', 'earlier');
       bench.host.threadList = [threadOf('earlier', state: .completed)];
+      final model = choiceOf('sonnet');
       final session = bench.host.session
-        ..chosen = choiceOf('sonnet')
+        ..chosen = model
         ..mode = .fullAccess
         ..sendError = 'answer lost';
       final sending = session.gates['send'] = Completer<void>();
@@ -301,7 +366,7 @@ void main() {
       await settleStarts(tester);
       final sends = session.calls.where((call) => call.startsWith('send '));
       expect(sends, hasLength(1));
-      expect(session.mode, BridgePermissions.supervised);
+      expect(session.mode, BridgePermissions.fullAccess);
       expect(bench.table.starts.single.state, BridgeStartState.sending);
 
       bench.host.openError = null;
@@ -311,25 +376,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(session.gates, isEmpty);
       expect(sends, hasLength(1));
-      expect(session.mode, BridgePermissions.supervised);
+      expect(session.mode, BridgePermissions.fullAccess);
       lookup.complete();
       await settleStarts(tester);
       if (received) {
         expect(sends, hasLength(1));
         expect(bench.table.workerOf('r1')!.assignment, start.id);
-        expect(session.mode, BridgePermissions.supervised);
+        expect(session.mode, BridgePermissions.fullAccess);
+        expect(session.sentModels.single!.model, 'opus');
       } else {
         expect(sends, hasLength(2));
+        expect(session.sentModels.map((m) => m!.model), ['opus', 'opus']);
         expect(bench.of('r1')!.stage, RowStage.refused);
         expect(bench.table.workerOf('r1'), previous);
         expect(session.mode, BridgePermissions.fullAccess);
+        expect(session.chosen, model);
       }
-      expect(session.chosen!.model, 'opus');
     });
   }
 
-  testWidgets('a row goes on in its earlier thread with the step’s '
-      'permissions, unless that thread is at work or archived', (tester) async {
+  testWidgets('a row goes on in its earlier thread with its own '
+      'access, unless that thread is at work or archived', (tester) async {
     final bench = await agentsBench(tester);
     bench.table.accept('r1', 'earlier');
     bench.host.threadList = [threadOf('earlier', running: true)];
@@ -343,7 +410,7 @@ void main() {
     bench.press('r1');
     await settleStarts(tester);
     expect(bench.started, isEmpty);
-    expect(bench.host.session.calls, contains('permissions supervised'));
+    expect(bench.host.session.mode, BridgePermissions.fullAccess);
     expect(
       bench.host.session.calls.where((call) => call.startsWith('send ')),
       hasLength(1),
@@ -367,6 +434,7 @@ void main() {
       allOf(startsWith('send '), contains('Assignment: ${first.id}')),
       allOf(startsWith('send '), contains('Assignment: ${second.id}')),
     ]);
+    expect(bench.host.session.sentModels, [null, null]);
     expect(bench.startCalls, ['send r1', 'accept r1', 'send r2', 'accept r2']);
 
     bench.host.agentList = [];

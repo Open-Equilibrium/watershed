@@ -27,9 +27,6 @@ class const ModelMenu({
   required final BridgeModelChoice? choice,
   required final ValueChanged<BridgeModelChoice> onChanged,
   required final ValueChanged<BridgeModelFavorite> onFavorite,
-  final BridgePermissions? permissions,
-  final String? permissionsNote,
-  final ValueChanged<BridgePermissions>? onPermissions,
   final bool docked = false,
   final String unset = 'Choose model',
   final List<BridgeModelChoice>? several,
@@ -52,7 +49,6 @@ class ModelMenuState() extends State<ModelMenu> {
   final _menu = OverlayPortalController();
   final _query = TextEditingController();
   final _options = GlobalKey<ModelOptionsColumnState>();
-  final _permissionsMenu = GlobalKey<MenuButtonState<BridgePermissions>>();
   var _chosen = 0;
   var _section = _favoritesSection;
   var _legacy = false;
@@ -306,11 +302,6 @@ class ModelMenuState() extends State<ModelMenu> {
   void showLevels() {
     show();
     afterBuild(() => _options.currentState?.focusLevels(orOptions: true));
-  }
-
-  void showPermissions() {
-    show();
-    afterBuild(() => _permissionsMenu.currentState?.toggle());
   }
 
   void show() {
@@ -601,7 +592,6 @@ class ModelMenuState() extends State<ModelMenu> {
                   model: model,
                   choice: choice,
                   onChanged: widget.onChanged,
-                  permissions: _permissions(),
                 ),
               ],
             ),
@@ -610,18 +600,6 @@ class ModelMenuState() extends State<ModelMenu> {
       ),
     );
   }
-
-  Widget? _permissions() =>
-      switch ((widget.permissions, widget.onPermissions)) {
-        (final value?, final onChanged?) => PermissionsMenu(
-          value: value,
-          note: widget.permissionsNote,
-          onChanged: onChanged,
-          group: modelPickerGroup,
-          menu: _permissionsMenu,
-        ),
-        _ => null,
-      };
 
   List<String> get _names => [
     for (final choice in widget.several ?? const <BridgeModelChoice>[])

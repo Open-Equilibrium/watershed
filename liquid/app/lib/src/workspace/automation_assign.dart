@@ -10,14 +10,13 @@ BridgeNewThread _threadWith(
   BridgeNewThread now, {
   (String, String)? project,
   BridgeModelChoice? model,
-  BridgePermissions? permissions,
   (String?, String?)? access,
   bool? together,
 }) => BridgeNewThread(
   root: project?.$1 ?? now.root,
   project: project?.$2 ?? now.project,
   model: model ?? now.model,
-  permissions: permissions ?? now.permissions,
+  permissions: now.permissions,
   role: access == null ? now.role : access.$1,
   area: access == null ? now.area : access.$2,
   askAccess: now.askAccess && access == null,
@@ -130,7 +129,7 @@ extension _AssignEditing on _AutomationEditorState {
                 ),
               (
                 'a new thread',
-                assign.thread != null,
+                assign.thread?.permissions == .fullAccess,
                 () => unawaited(_toNewThread(set, assign)),
               ),
             ],
@@ -284,7 +283,6 @@ extension _AssignEditing on _AutomationEditorState {
     AssignHost? host,
     (String, String)? project,
     BridgeModelChoice? model,
-    BridgePermissions? permissions,
     (String?, String?)? access,
     bool? together,
   }) => set(
@@ -295,7 +293,6 @@ extension _AssignEditing on _AutomationEditorState {
         now.thread!,
         project: project,
         model: model,
-        permissions: permissions,
         access: access,
         together: together,
       ),
@@ -310,7 +307,6 @@ extension _AssignEditing on _AutomationEditorState {
     void Function(BridgeAssign Function(BridgeAssign now)) set,
   ) {
     final choices = _choicesFor(assign);
-    final (name, description) = permissionsText(thread.permissions);
     return _Line(
       keyword: 'with',
       children: [
@@ -324,20 +320,6 @@ extension _AssignEditing on _AutomationEditorState {
             _star(_hostFor(assign)?.environment ?? assign.host, model),
           ),
         ),
-        const Text('and permissions'),
-        Token(
-          name: 'assign permissions $index',
-          label: name,
-          choices: [
-            for (final mode in BridgePermissions.values)
-              (
-                permissionsText(mode).$1,
-                mode == thread.permissions,
-                () => _setThread(set, permissions: mode),
-              ),
-          ],
-        ),
-        Text(description, style: compactStyle(context.ws.textMuted)),
       ],
     );
   }
@@ -482,7 +464,7 @@ extension _AssignEditing on _AutomationEditorState {
     }
     return Text(
       'its own settings: ${projectName(agent.root)} on ${assign.hostName}, '
-      '${agent.model.model}, ${permissionsText(agent.permissions).$1}. '
+      '${agent.model.model}. '
       'Rows wait in its thread and are worked on one after the other.',
       style: muted,
     );
@@ -607,12 +589,16 @@ extension _AssignEditing on _AutomationEditorState {
   }
 
   String? _warning(BridgeAssign assign) {
-    final agent = _agents?.hosted(assign)?.agent;
-    final permissions = assign.thread?.permissions ?? agent?.permissions;
-    if (permissions != .fullAccess) return null;
-    final who = agent?.title ?? 'This thread';
+    final mode =
+        assign.thread?.permissions ??
+        _agents?.hosted(assign)?.agent.permissions;
+    if (mode != null && mode != .fullAccess) {
+      return 'Permission mode: ${permissionName(mode)}. $needsFullAccess'
+          '${assign.thread == null ? '' : ' Choose “a new thread” again to '
+                    'create it.'}';
+    }
     final table = _table == null ? 'the Table' : tableName(_state, _table!);
-    return '$who runs commands without asking. Anyone who can write in '
-        '$table can put text in front of it.';
+    return 'Anyone who can edit $table can provide text to the agent. '
+        'It can run commands on ${assign.hostName} without asking.';
   }
 }

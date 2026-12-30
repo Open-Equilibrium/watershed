@@ -191,7 +191,6 @@ class SessionState {
       environment: shown._startDraft.startEnvironment,
       root: root,
     );
-    _current.permissions.value = defaultPermissionsFor(root);
     shown._beside.add(this);
     _start();
     composerDrafts;
@@ -220,7 +219,6 @@ class SessionState {
   void _start() {
     _lastDraft = _current;
     hideWhitespace.addListener(() => unawaited(thread.readChanges()));
-    _permissionSetting = chatSettings?.value.newThreadPermissions;
     _modelSetting = chatSettings?.value.newThreadModel;
     chatSettings?.addListener(_chatDefaultsChanged);
     agents.composing.addListener(_syncDraftKey);
@@ -265,8 +263,6 @@ class SessionState {
   late final Map<String?, int> _gitProjectReads = main?._gitProjectReads ?? {};
 
   final _drafts = <ThreadSession>[];
-  late final Map<ThreadKey, Map<SessionState, BridgePermissions>>
-  _permissionPicks = main?._permissionPicks ?? {};
 
   ValueNotifier<String?> get startRoot => _startDraft.startRoot;
 
@@ -311,13 +307,8 @@ class SessionState {
 
   String? get startAddress => _startDraft.startAddress;
 
-  BridgePermissions defaultPermissionsFor(String? root) =>
-      chatSettings?.value.newThreadPermissions ??
-      (root == null ? .supervised : .fullAccess);
-
   BridgeModelChoice? get defaultModel => chatSettings?.value.newThreadModel;
 
-  BridgePermissions? _permissionSetting;
   BridgeModelChoice? _modelSetting;
 
   BridgeModelChoice? _offeredDefault(List<BridgeProvider> offered) {
@@ -337,15 +328,6 @@ class SessionState {
       _offeredDefault(offered) ?? _firstModel(offered);
 
   void _chatDefaultsChanged() {
-    final setting = chatSettings?.value.newThreadPermissions;
-    if (setting != _permissionSetting) {
-      _permissionSetting = setting;
-      if (thread.draft) {
-        thread.permissions.value = defaultPermissionsFor(
-          thread.startRoot.value,
-        );
-      }
-    }
     final choice = chatSettings?.value.newThreadModel;
     if (choice != _modelSetting) {
       _modelSetting = choice;

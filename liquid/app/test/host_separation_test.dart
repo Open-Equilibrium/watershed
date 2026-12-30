@@ -303,13 +303,6 @@ void main() {
       inThread: false,
     ),
     _Action(
-      'the agent’s Permissions',
-      hosting,
-      'agent update agent-news-bot rename=null model=null permissions=fullAccess',
-      find.text('Full access').last,
-      open: (chat) => tap(chat.tester, find.text('Permissions')),
-    ),
-    _Action(
       'the agent’s Instructions',
       hosting,
       'agent instructions agent-news-bot',

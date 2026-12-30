@@ -548,7 +548,6 @@ class const ModelPickerFooter({
   required final BridgeModel? model,
   required final BridgeModelChoice? choice,
   required final ValueChanged<BridgeModelChoice> onChanged,
-  final Widget? permissions,
 }) extends StatelessWidget {
   List<Widget> _speed(BridgeModelOption option, BridgeModelChoice choice) {
     final value = option.valueIn(choice);
@@ -603,7 +602,7 @@ class const ModelPickerFooter({
           ),
         ]),
     ];
-    if (controls.isEmpty && permissions == null) return const SizedBox.shrink();
+    if (controls.isEmpty) return const SizedBox.shrink();
     return Container(
       padding: const .symmetric(
         horizontal: WsMetrics.space4,
@@ -623,7 +622,6 @@ class const ModelPickerFooter({
               children: controls,
             ),
           ),
-          ?permissions,
         ],
       ),
     );

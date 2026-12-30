@@ -11,6 +11,8 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 
+import 'package:liquid/src/session/session_state.dart' show ThreadActions;
+
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -250,19 +252,16 @@ void main() {
     expectOne(find.text('Avalon'));
   });
 
-  testWidgets('a thread opened from its agent shows the agent’s permissions', (
+  testWidgets('opening a restricted agent leaves its thread blocked', (
     tester,
   ) async {
     final chat = await show(tester, open: null);
     final state = chat.state;
-    expect(
-      state.defaultPermissionsFor(state.thread.startRoot.value),
-      isNot(BridgePermissions.supervised),
-      reason: 'the agent must differ from the new-thread default',
-    );
+    chat.session.mode = .supervised;
     await state.agents.show(state.agents.list.value.single);
     await tester.pumpAndSettle();
-    expect(state.thread.permissions.value, BridgePermissions.supervised);
+    expect(state.thread.restricted.value, isTrue);
+    expect(await state.thread.send('Go'), isFalse);
   });
 
   testWidgets('removing an agent asks first, then removes it and says where '

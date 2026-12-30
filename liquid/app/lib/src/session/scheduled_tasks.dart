@@ -116,7 +116,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
           destination: task.destination!,
           workspace: task.workspace!,
           model: task.model!,
-          permissions: task.permissions!,
+          permissions: .fullAccess,
         ),
       ),
     ),

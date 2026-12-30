@@ -98,7 +98,7 @@ BridgeAssign assignNewThread(
       root: project?.root ?? '',
       project: project?.name ?? '',
       model: choices.model ?? noModel,
-      permissions: .supervised,
+      permissions: .fullAccess,
       role: access ? canEditRole : null,
       area: access ? area : null,
       askAccess: local && askAccess,

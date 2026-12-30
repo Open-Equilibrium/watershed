@@ -112,7 +112,6 @@ extension SessionLifecycle on SessionState {
     } else {
       final left = !previous.draft;
       final carried = previous.wantedModel;
-      final kept = previous.permissions.value;
       final next = _newDraft(
         address: address,
         environment: home,
@@ -122,9 +121,6 @@ extension SessionLifecycle on SessionState {
       );
       next.builtIn = builtIn;
       _adopt(next);
-      next.permissions.value = left || start != null
-          ? defaultPermissionsFor(root)
-          : kept;
       final before = left ? previous.address : source.startHostAddress;
       if (before != next.startHostAddress) {
         next._startWith(null);

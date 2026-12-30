@@ -139,7 +139,6 @@ class AgentsState(final SessionState _state) {
       _state.notify(.error, 'No model is available.');
       return false;
     }
-    final mode = draft.permissions.value;
     final project = draft.startRoot.value != null;
     draft.newAgent = true;
     draft.sessionTitle.value = 'New agent';
@@ -162,7 +161,7 @@ class AgentsState(final SessionState _state) {
           agent = await host.agentStart(
             target.root,
             model,
-            mode,
+            .fullAccess,
             request,
             thread: draft.key.thread,
             choice: draft.tools.given.choice,
@@ -264,7 +263,6 @@ class AgentsState(final SessionState _state) {
     String? rename,
     String? icon,
     BridgeModelChoice? model,
-    BridgePermissions? permissions,
     BridgeSetChoice? choice,
   }) => _changeOf(
     hosted,
@@ -274,7 +272,6 @@ class AgentsState(final SessionState _state) {
       rename: rename,
       icon: icon,
       model: model,
-      permissions: permissions,
       choice: choice,
     ),
   );

@@ -61,7 +61,7 @@ impl Assign {
                 root: String::new(),
                 project: String::new(),
                 model: ModelPick::default(),
-                permissions: ThreadPermissions::Supervised,
+                permissions: ThreadPermissions::FullAccess,
                 access: None,
                 ask_access: true,
                 together: false,

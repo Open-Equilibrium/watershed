@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/agent/scheduled_tasks_pane.dart';
 import 'package:liquid/src/rust/api/details.dart';
@@ -260,7 +259,7 @@ void main() {
   }
 
   testWidgets('a new task without a persistent agent starts like a new thread '
-      'and shows its permissions before it is saved', (tester) async {
+      'with Full Access', (tester) async {
     await show(tester, const []);
     await tap(tester, find.text('New task'));
     expectOne(find.bySemanticsLabel('Project: Acme API'));
@@ -268,11 +267,7 @@ void main() {
     expectOne(find.bySemanticsLabel('Workspace: Create a new worktree'));
     expectOne(find.bySemanticsLabel('Base branch: main, from origin'));
     expectOne(find.text('Claude Opus 5.5'));
-    final (name, meaning) = permissionsText(
-      state.defaultPermissionsFor(acmeRoot),
-    );
-    expectOne(find.text(name));
-    expectOne(find.text(meaning));
+    expectNone(find.byKey(const Key('permissions')));
     expectNone(find.text('Steer or start'));
 
     await tap(tester, find.text('Create task'));
@@ -281,9 +276,6 @@ void main() {
       find.byKey(const Key('routine-prompt')),
       'Triage the issues.',
     );
-    await tester.ensureVisible(find.byKey(const Key('permissions')));
-    await tap(tester, find.byKey(const Key('permissions')));
-    await tap(tester, find.text('Supervised').last);
     await pick(tester, 'Workspace', 'Use a specific checkout');
     await tap(tester, find.text('Create task'));
     expectOne(
@@ -314,7 +306,7 @@ void main() {
       const BridgeTaskWorkspace(fromOrigin: false, path: '/work/two'),
     );
     expect(setup.model.model, 'claude-opus-5-5');
-    expect(setup.permissions, BridgePermissions.supervised);
+    expect(setup.permissions, BridgePermissions.fullAccess);
     expectNone(find.text('Create task'));
   });
 
@@ -360,18 +352,19 @@ void main() {
     ]);
     await choose(tester, 'Morning', 'Edit');
     expectOne(find.bySemanticsLabel('Workspace: Use the project checkout'));
-    expectOne(find.text('Supervised'));
-    await tester.ensureVisible(find.byKey(const Key('permissions')));
-    await tap(tester, find.byKey(const Key('permissions')));
-    await tap(tester, find.text('Auto').last);
+    expectNone(find.byKey(const Key('permissions')));
+    await tester.enterText(
+      find.byKey(const Key('routine-prompt')),
+      'New prompt',
+    );
     await tap(tester, find.text('Save'));
-    expect(mac.taskEdits.single, const BridgeTaskEdit(permissions: .auto));
+    expect(mac.taskEdits.single, const BridgeTaskEdit(prompt: 'New prompt'));
 
     await choose(tester, 'Digest', 'Edit');
     expectOne(find.textContaining('Each run continues this conversation'));
     expectNone(find.byKey(const Key('permissions')));
     await pick(tester, 'Destination', 'New thread each run');
-    expectOne(find.text('Supervised'));
+    expectNone(find.byKey(const Key('permissions')));
     await tap(tester, find.text('Save'));
     expect(
       mac.taskEdits.last,
@@ -453,7 +446,7 @@ void main() {
     expectOne(find.widgetWithText(TextField, 'Read the feeds of Triage.'));
     expectOne(find.bySemanticsLabel('Project: Acme API'));
     expectOne(find.bySemanticsLabel(RegExp('^Destination: ')));
-    expectOne(find.byKey(const Key('permissions')));
+    expectNone(find.byKey(const Key('permissions')));
     expectOne(find.textContaining('/api/hooks/a/token-0'));
     expectOne(find.text('x-hub-signature-256'));
     expectOne(find.text('opened, edited'));

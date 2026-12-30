@@ -16,8 +16,6 @@ class ThreadSession._(
   var HostBackend? host,
   var bool draft = false,
 }) {
-  this : permissions = ValueNotifier(_state.defaultPermissionsFor(null));
-
   LinkedThread? linked;
   bool startAttempted = false;
   int _issuePicks = 0;
@@ -84,7 +82,15 @@ class ThreadSession._(
     _modelPicked = false;
   }
 
-  final ValueNotifier<BridgePermissions> permissions;
+  final restricted = ValueNotifier(false);
+
+  Future<bool> _canContinue(SessionBackend session) async {
+    final mode = await session.permissions();
+    if (_left || !identical(session, _session)) return false;
+    restricted.value = mode != .fullAccess;
+    return !restricted.value;
+  }
+
   String? startAddress;
   String? startEnvironment;
   final startRoot = ValueNotifier<String?>(null);
@@ -204,7 +210,7 @@ class ThreadSession._(
 
   bool _activate(SessionBackend next, _Opened opened) {
     _session = next;
-    permissions.value = _startingPermissions(opened.mode);
+    restricted.value = opened.mode != .fullAccess;
     _state._updateSessionProblem();
     readingChat.value = true;
     lastVisit.value = listed?.thread.visitedMs;

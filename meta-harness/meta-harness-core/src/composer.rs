@@ -15,6 +15,8 @@ pub struct Outgoing {
     pub review_comments: Vec<ReviewComment>,
     pub preview_annotations: Vec<PreviewAnnotation>,
     pub threads: Vec<ThreadReference>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<Box<crate::ModelChoice>>,
     pub fresh: bool,
     pub compact: bool,
 }

@@ -51,7 +51,7 @@ void main() {
       'close with their keys', (tester) async {
     final chat = await show(tester);
     await toggles(chat, .keyM, picker);
-    await toggles(chat, .keyA, find.text('Supervised'));
+    expectNone(find.text('Supervised'));
     await toggles(chat, .keyX, find.text('Current checkout'));
     await toggles(chat, .keyH, find.text(chat.state.hostNameOf(null)));
   });
@@ -81,17 +81,12 @@ void main() {
     expectOne(find.byKey(const Key('branch-search')));
   });
 
-  testWidgets('the permissions key opens them in the model picker where the '
-      'composer shows no chip, also from another page', (tester) async {
+  testWidgets('the former permissions key opens no menu', (tester) async {
     final chat = await show(tester, open: 'thread-1');
-    chat.state.thread.permissions.value = chat.state.defaultPermissionsFor(
-      acmeRoot,
-    );
-    await tester.pumpAndSettle();
     await chat.press(.keyU);
     await chat.press(.keyA, shift: true);
-    expectOne(picker);
-    expect(find.text('Supervised'), findsWidgets);
+    expectNone(picker);
+    expectNone(find.text('Supervised'));
   });
 
   testWidgets('a menu key pressed with text selected on a Page opens the '

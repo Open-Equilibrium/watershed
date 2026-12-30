@@ -291,7 +291,6 @@ class _RoutineDialogState() extends State<RoutineDialog> {
         destination: setup?.destination,
         workspace: setup?.workspace,
         model: setup?.model,
-        permissions: setup?.permissions,
       ),
     );
     if (!mounted) return;

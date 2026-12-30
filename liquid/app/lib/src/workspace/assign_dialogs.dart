@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
-import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../format.dart' show plural;
 import '../owned_subtree.dart';
@@ -23,8 +22,7 @@ String assignedTo(
   BridgeAssign(:final thread?) =>
     '${threads == 1 ? 'a new thread' : '$threads new threads'}'
         '${perRow ? ' per row' : ''} in ${thread.project.isEmpty ? 'no project yet' : thread.project} '
-        'on ${to.hostName} with ${thread.model.model} and '
-        '${permissionsText(thread.permissions).$1} permissions',
+        'on ${to.hostName} with ${thread.model.model}',
   _ => 'nobody',
 };
 

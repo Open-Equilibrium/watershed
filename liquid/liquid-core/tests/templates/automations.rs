@@ -408,7 +408,7 @@ fn an_agent_step_forgets_where_and_as_whom_it_ran_and_asks_again() {
     let assigns = r.of(&page).remove(0);
     assert_eq!(assigns.role, Template::CanView.id());
     let made = thread(&assigns);
-    assert_eq!(made.permissions, ThreadPermissions::Supervised);
+    assert_eq!(made.permissions, ThreadPermissions::FullAccess);
     assert_eq!((made.access, made.ask_access), (None, true));
     assert_eq!(made.model, ModelPick::default());
     let step = assigns.setup.assigns().unwrap();

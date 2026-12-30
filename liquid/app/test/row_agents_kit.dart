@@ -19,7 +19,7 @@ BridgeAssign assignOf({
   bool agent = false,
   String host = desk,
   String hostName = 'This Mac',
-  BridgePermissions permissions = .supervised,
+  BridgePermissions permissions = .fullAccess,
   String task = 'Fix it',
   String? role,
   String? area,

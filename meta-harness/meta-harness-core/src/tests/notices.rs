@@ -615,3 +615,40 @@ async fn a_thread_tells_the_error_its_session_or_its_latest_turn_ended_with() {
     limited["turnItems"][0]["failure"]["class"] = json!("usage_limit");
     assert_eq!(told(limited).await, None);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn assignment_model_travels_with_immediate_and_queued_messages() {
+    for running in [false, true] {
+        let runs = if running {
+            json!([run("r", 1, "running", "m")])
+        } else {
+            json!([])
+        };
+        let (fake, thread) = follow(projection(json!({"runs": runs})), 0).await;
+        let mut wire = serde_json::to_value(Outgoing::default()).unwrap();
+        wire["model"] = json!({"instance":"claude","model":"opus","options":[["effort","high"]]});
+        thread
+            .send_with("assign", false, &serde_json::from_value(wire).unwrap())
+            .await
+            .unwrap();
+        thread
+            .send_with("ordinary", false, &Outgoing::default())
+            .await
+            .unwrap();
+        let calls = fake.payloads(COMMAND);
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            calls[0]["dispatchMode"]["type"],
+            if running {
+                "queue_after_active"
+            } else {
+                "start_immediately"
+            }
+        );
+        assert_eq!(
+            calls[0]["modelSelection"],
+            json!({"instanceId":"claude","model":"opus","options":[{"id":"effort","value":"high"}]})
+        );
+        assert!(calls[1].get("modelSelection").is_none());
+    }
+}

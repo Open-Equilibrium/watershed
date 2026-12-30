@@ -148,7 +148,8 @@ void main() {
           assign: assignOf(
             host: odd == 18 ? 'h' : desk,
             task: odd == 19 ? 't' : '',
-            permissions: odd == 20 ? .fullAccess : .supervised,
+            permissions: odd == 25 ? .fullAccess : .supervised,
+            together: odd == 20,
             role: odd == 21 ? 'r' : null,
             area: odd == 22 ? 'a' : null,
             effort: odd == 23 ? 'high' : 'low',
@@ -171,6 +172,11 @@ void main() {
       ],
       folded: [if (odd != 9) numberValue(1)],
       totals: [if (odd == 10) const BridgeFieldTotal(field: 'f', total: .sum)],
+    );
+    expect(
+      sameContent(setup(), setup(25)),
+      isTrue,
+      reason: 'Legacy modes are not Automation edits',
     );
     expect(sameContent(tab(), tab(10)), isTrue);
     for (final (make, parts) in [(setup, 25), (tab, 10)]) {

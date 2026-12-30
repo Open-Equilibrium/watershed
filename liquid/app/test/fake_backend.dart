@@ -1463,7 +1463,7 @@ BridgeAgent agentOf(
   List<String>? threads,
   int? nextRunMs,
   String? set,
-  BridgePermissions permissions = .supervised,
+  BridgePermissions permissions = .fullAccess,
 }) => BridgeAgent(
   id: id ?? 'agent-$name',
   setId: set,
@@ -1509,7 +1509,6 @@ class FakeSession({@override var String id = 'thread-1'})
   FakeGit gitBackend = FakeGit();
   String revertedPrompt = '';
   Object? sendError;
-  Object? permissionsError;
   Object? modelError;
   final confirmed = <int>[];
   final _firstRead = <String>{};
@@ -1621,6 +1620,7 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   void dropEarlier() => calls.add('drop earlier');
 
+  final sentModels = <BridgeModelChoice?>[];
   final reviewComments = <BridgeReviewComment>[];
   final previewAnnotations = <BridgePreviewAnnotation>[];
   final threads = <BridgeThreadReference>[];
@@ -1635,11 +1635,13 @@ class FakeSession({@override var String id = 'thread-1'})
     List<BridgeThreadReference> threads = const [],
     bool fresh = false,
     bool compact = false,
+    BridgeModelChoice? model,
   }) async {
     calls.add(
       '${steer ? 'steer' : 'send'}${fresh ? ' fresh' : ''}'
       '${compact ? ' compact' : ''} $text${_attached(attachments)}',
     );
+    sentModels.add(model);
     await hook('send');
     if (sendError case final error?) throw error;
     this.reviewComments.addAll(reviewComments);
@@ -1803,7 +1805,7 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<BridgeModelChoice?> model() async => chosen;
 
-  BridgePermissions? mode;
+  BridgePermissions? mode = .fullAccess;
 
   @override
   Future<BridgePermissions?> permissions() async {
@@ -1834,14 +1836,6 @@ class FakeSession({@override var String id = 'thread-1'})
       changes: changes,
       pending: false,
     );
-  }
-
-  @override
-  Future<void> setPermissions(BridgePermissions permissions) async {
-    await hook('setPermissions');
-    calls.add('permissions ${permissions.name}');
-    if (permissionsError case final error?) throw error;
-    mode = permissions;
   }
 
   @override

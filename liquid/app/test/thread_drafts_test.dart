@@ -84,8 +84,9 @@ void main() {
       expect(chat.draft.text, isEmpty);
     }, variant: TargetPlatformVariant.only(.macOS));
 
-    testWidgets('deleted for good takes its unsent text, failed upload and '
-        'permission choice with it', (tester) async {
+    testWidgets('deleting a thread clears drafts and leaves access alone', (
+      tester,
+    ) async {
       final pickFiles = MediaPlatform.pickFiles;
       addTearDown(() => MediaPlatform.pickFiles = pickFiles);
       MediaPlatform.pickFiles = () async => [.bytes('notes.txt', Uint8List(3))];
@@ -96,7 +97,7 @@ void main() {
         chat.host.failures['upload notes.txt'] = 'the host is busy';
         await chat.attachFiles();
         await chat.type(_feedsDraft);
-        await chat.state.thread.setPermissions(.fullAccess);
+        final original = chat.session..mode = .supervised;
         if (left) await tap(tester, thread('Ops'));
         await chat.state.archive(listed, archived: true);
         await chat.open('thread-1');
@@ -107,10 +108,8 @@ void main() {
         await chat.open('thread-1');
         expect(chat.draft.text, isEmpty);
         expectNone(notes);
-        expect(
-          chat.state.thread.permissions.value,
-          isNot(BridgePermissions.fullAccess),
-        );
+        expect(original.mode, BridgePermissions.supervised);
+        expect(chat.state.thread.restricted.value, isFalse);
       }
     });
 

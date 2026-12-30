@@ -122,7 +122,7 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
     assert_eq!(saved.destination, Some(setup.destination));
     assert_eq!(saved.workspace, Some(setup.workspace));
     assert_eq!(saved.model, Some(setup.model));
-    assert_eq!(saved.permissions, Some(setup.permissions));
+    assert_eq!(saved.permissions, None);
 }
 
 #[test]

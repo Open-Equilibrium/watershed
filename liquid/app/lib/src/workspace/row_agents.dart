@@ -12,9 +12,11 @@ import '../session/backend.dart';
 import '../session/session_state.dart';
 import 'known_agents.dart';
 import 'lookup.dart';
-import 'same_content.dart';
 import 'shared_threads.dart';
 import 'workspace_state.dart';
+
+const needsFullAccess =
+    'This assignment needs a new configuration with Full Access in Liquid.';
 
 class ManyRows(
   final List<BridgeStart> starts,
@@ -109,7 +111,6 @@ class _Pending(
   final String thread,
   final String? pairing,
 ) {
-  Future<void> Function(HostBackend)? restore;
   bool checkingReceipt = true;
 }
 
@@ -580,7 +581,8 @@ class RowAgents(
         if (_goesOn(await _turnOn(at.host, pending.thread, asked.id))) {
           return _tryLater();
         }
-        return await _restore(asked.id, at.host);
+        _pending.remove(asked.id);
+        return;
       }
       final group = [
         for (final known in starts)
@@ -628,7 +630,7 @@ class RowAgents(
           )) {
         return;
       }
-      await _restore(start.id, host);
+      _pending.remove(start.id);
     }
     final order = await _workspace.workspace.startOrder(
       start: start.id,
@@ -666,7 +668,7 @@ class RowAgents(
       return _tellBusy(start.to.agent, order.title, order.previous!);
     }
     for (final other in _pending.values) {
-      if (other.restore != null &&
+      if (other.start.id != start.id &&
           other.start.to.host == start.to.host &&
           other.thread == target.thread) {
         if (_reached(start.to.host, other.start) != null) _tryLater();
@@ -684,19 +686,6 @@ class RowAgents(
     Future<bool> ready() async {
       if (_disposed || !_connects(start.to.host, host)) return false;
       checking = true;
-      if (sending) {
-        final current = await _workspace.workspace.startOrder(
-          start: start.id,
-          over: host.pairing,
-        );
-        checking = false;
-        return current != null &&
-            !current.fresh &&
-            current.previous == order.previous &&
-            current.message == order.message &&
-            !_disposed &&
-            _connects(start.to.host, host);
-      }
       sending = await _workspace.workspace.sendStarts(
         starts: [for (final start in going) start.id],
         thread: target.thread,
@@ -710,9 +699,11 @@ class RowAgents(
     bool sent;
     try {
       sent = await target.send(ready);
+    } on _Refusal catch (refusal) {
+      return _refuse(group, host, refusal.reason);
     } on Object catch (error) {
       if (checking) {
-        await _restore(start.id, host);
+        _pending.remove(start.id);
         rethrow;
       }
       final taken = await _taken(host, target.thread, start.id);
@@ -732,7 +723,7 @@ class RowAgents(
     }
     if (!sent) {
       if (sending) {
-        await _restore(start.id, host);
+        _pending.remove(start.id);
         if (!_disposed) {
           await _workspace.workspace.unsendStart(
             start: start.id,
@@ -901,6 +892,10 @@ class RowAgents(
             _goesOn(await _turnOn(host, previous.thread, previous.assignment)),
         before: null,
         send: (ready) => _in(host, agent.root, agent.thread, (session) async {
+          if (agent.permissions != .fullAccess) {
+            throw const _Refusal(needsFullAccess);
+          }
+          await _checkThread(session);
           if (!await ready()) return false;
           await session.send(order.message, steer: false);
           return true;
@@ -908,6 +903,9 @@ class RowAgents(
       );
     }
     final wanted = start.to.thread!;
+    if (wanted.permissions != .fullAccess) {
+      throw const _Refusal(needsFullAccess);
+    }
     if (wanted.root.isEmpty) {
       throw const _Refusal('the step names no project yet');
     }
@@ -924,7 +922,7 @@ class RowAgents(
     if (earlier != null &&
         !earlier.thread.archived &&
         (busy || !order.fresh && !previous!.shared)) {
-      return _goOn(start, host, earlier, wanted, order.message, busy);
+      return _goOn(host, earlier, wanted, order.message, busy);
     }
     final sent = start.thread == previous?.thread ? null : start.thread;
     final elsewhere = listed.any(
@@ -939,15 +937,16 @@ class RowAgents(
     );
   }
 
-  Future<void> _restore(String id, HostBackend host) async {
-    final pending = _pending[id];
-    if (pending == null) return;
-    await pending.restore?.call(host);
-    _pending.remove(id);
+  static const _blocked =
+      'This thread can’t continue in Liquid. The host operator must confirm Full Access in T3 Code';
+
+  Future<void> _checkThread(SessionBackend session) async {
+    if (await session.permissions() != .fullAccess) {
+      throw const _Refusal(_blocked);
+    }
   }
 
   _Target _goOn(
-    BridgeStart start,
     HostBackend host,
     BridgeHostThread earlier,
     BridgeNewThread wanted,
@@ -955,36 +954,14 @@ class RowAgents(
     bool busy,
   ) {
     final thread = earlier.thread.id;
-    Future<void> restore(HostBackend current, BridgePermissions prior) async {
-      if ((await _listedOn(current, thread))?.root != earlier.root) return;
-      await _in(current, earlier.root, thread, (session) async {
-        if (await session.permissions() == wanted.permissions) {
-          await session.setPermissions(prior);
-        }
-      });
-    }
-
     return (
       thread: thread,
       busy: busy,
       before: earlier.thread.updatedMs,
       send: (ready) => _in(host, earlier.root, thread, (session) async {
-        final permissions = await session.permissions();
-        final model = await session.model();
+        await _checkThread(session);
         if (!await ready()) return false;
-        if (!sameContent(model, wanted.model)) {
-          await session.setModel(wanted.model);
-          if (!await ready()) return false;
-        }
-        if (permissions != wanted.permissions) {
-          if (permissions != null) {
-            _pending[start.id] = _Pending(start, thread, host.pairing)
-              ..restore = (current) => restore(current, permissions);
-          }
-          await session.setPermissions(wanted.permissions);
-          if (!await ready()) return false;
-        }
-        await session.send(message, steer: false);
+        await session.send(message, steer: false, model: wanted.model);
         return true;
       }),
     );
@@ -1013,7 +990,7 @@ class RowAgents(
       thread: thread,
       title: order.title.isEmpty ? null : order.title,
       base: base,
-      permissions: wanted.permissions,
+      permissions: .fullAccess,
       passesCalls: order.calls,
     );
     started.close();
@@ -1097,9 +1074,12 @@ class RowAgents(
   ) async {
     final start = group.first;
     final result = await _withdrawTurn(host, thread, start.id);
-    if (result == null) return _tryLater();
+    if (result == null) {
+      _pending[start.id] ??= _Pending(start, thread, host.pairing);
+      return _tryLater();
+    }
     final turn = result.turn;
-    await _restore(start.id, host);
+    _pending.remove(start.id);
     for (final start in group) {
       await _workspace.workspace.dropStart(start: start.id);
     }
@@ -1189,13 +1169,15 @@ class RowAgents(
         }
         return _recover(group, host, pending.thread);
       }
+      final current = await _workspace.workspace.starts();
+      if (_disposed) return;
       pending.checkingReceipt = false;
       _tell();
       notifyListeners();
-      await _restore(start.id, host);
+      _pending.remove(start.id);
       if (start.together != null) _advance();
       if (_disposed ||
-          !_starts.any((s) => s.id == start.id && s.state == .refused)) {
+          !current.any((s) => s.id == start.id && s.state == .refused)) {
         return;
       }
     }

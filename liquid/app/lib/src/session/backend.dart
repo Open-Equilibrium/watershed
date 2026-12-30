@@ -722,10 +722,12 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     List<BridgeThreadReference> threads = const [],
     bool fresh = false,
     bool compact = false,
+    BridgeModelChoice? model,
   }) => _session.send(
     text: text,
     steer: steer,
     outgoing: BridgeOutgoing(
+      model: model,
       attachments: attachments,
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
@@ -785,8 +787,6 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<BridgePermissions?> permissions() => _session.permissions();
   Future<void> setModel(BridgeModelChoice model) =>
       _session.setModel(model: model);
-  Future<void> setPermissions(BridgePermissions permissions) =>
-      _session.setPermissions(permissions: permissions);
   Future<void> setTools(
     BridgeSetChoice choice,
     BridgeToolChanges changes,

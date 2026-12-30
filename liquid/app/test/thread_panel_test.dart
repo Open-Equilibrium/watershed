@@ -73,27 +73,16 @@ void main() {
     expectNone(find.text('Initialize Git'));
   });
 
-  testWidgets('the permission menu of a running thread says when a change '
-      'applies and that some providers must stop first', (tester) async {
+  testWidgets('a restricted thread explains why the composer is blocked', (
+    tester,
+  ) async {
     final chat = await showChat(tester);
-    chat.state.thread.permissions.value = .autoAcceptEdits;
-    for (final status in [RunStatus.idle, RunStatus.running]) {
-      chat.state.thread.status.value = status;
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Auto-accept edits'));
-      expect(
-        find
-            .text(
-              'Applies from your next message. '
-              'Some providers need the turn stopped first.',
-            )
-            .evaluate()
-            .isNotEmpty,
-        status == RunStatus.running,
-      );
-      await tester.tapAt(.zero);
-      await tester.pumpAndSettle();
-    }
+    chat.host.session.mode = .supervised;
+    expect(await chat.state.thread.send('Go on'), isFalse);
+    await tester.pumpAndSettle();
+    expectOne(find.text('This thread can’t continue in Liquid'));
+    expectNone(find.byKey(const Key('permissions')));
+    expect(chat.host.session.calls, isNot(contains('send Go on')));
   });
 
   testWidgets('the Pull request tab shows the thread’s pull request', (

@@ -449,28 +449,21 @@ void main() {
     });
   });
 
-  testWidgets('a Chat default starts every new thread with its permissions '
-      'and its model, unless the host does not offer that model', (
+  testWidgets('a new chat uses Full Access with the chosen or fallback model', (
     tester,
   ) async {
     final defaults = ChatSettings(
       newThreadModel: choiceOf('claude-sonnet-5-5'),
-      newThreadPermissions: .auto,
     );
     for (final (providers, model) in [
       (null, 'claude-sonnet-5-5'),
       ([codexOf()], 'gpt-6'),
     ]) {
       final chat = await show(tester, providers: providers, chat: defaults);
-      expectOne(
-        find.descendant(
-          of: find.byType(PermissionsMenu),
-          matching: find.text('Auto'),
-        ),
-      );
+      expectNone(find.byKey(const Key('permissions')));
       await chat.submit('Fix login');
       expect(project.calls.single, startsWith('start Fix login $model '));
-      expect(project.calls.single, endsWith(' auto'));
+      expect(project.calls.single, endsWith(' fullAccess'));
     }
   });
 
@@ -631,16 +624,14 @@ void main() {
       expectOne(inSettings(find.text('Fix the login')));
     });
 
-    testWidgets('Chat sets the permissions a new thread starts with', (
-      tester,
-    ) async {
+    testWidgets('Chat no longer offers a permission default', (tester) async {
       final chat = await show(tester);
       await openSettings(tester, 'Chat');
-      await tapShown(tester, inSettings(find.text('Auto')));
+      expectNone(inSettings(find.text('Permissions')));
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
       await chat.submit('Fix login');
-      expect(project.calls.single, endsWith(' auto'));
+      expect(project.calls.single, endsWith(' fullAccess'));
     });
 
     testWidgets('search opens the page of the setting it finds', (
