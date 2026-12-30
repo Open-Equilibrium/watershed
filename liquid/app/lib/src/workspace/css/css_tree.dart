@@ -184,7 +184,7 @@ final class _Builder(
       }
       return box;
     }
-    if (box.replaced) {
+    if (box.replaced && !box.ticks) {
       if (tag == 'select') box.choosing = node;
       return box;
     }

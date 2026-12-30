@@ -489,3 +489,18 @@ input:checked { width: 60px; } :disabled { width: 80px; } input:read-only { heig
   <div><input type="text" className="b" /><i></i></div><div><input type="time" className="low" /><i></i></div>
   <div><span className="in"><input type="date" className="c" /></span></div>
 </div>
+
+=== marks-on-fields paint=1 widths=300
+.page { padding: 5px; font: 10px/20px Ahem; } input, textarea { font: inherit; margin: 4px; }
+.s { appearance: none; width: 40px; height: 20px; border-radius: 10px; background: #ccc; position: relative; } .s::after { content: ""; position: absolute; width: 16px; height: 16px; top: 2px; left: 2px; background: #06c; } .s:checked::after { left: 22px; }
+.g { appearance: none; width: 20px; height: 20px; border: 2px solid #393; display: inline-grid; place-items: center; } .g:checked::before { content: ""; width: 6px; height: 10px; background: #c33; }
+.f { appearance: none; } .f::before { content: "xx"; color: #909; } .n { width: 30px; height: 30px; } .n::after { content: "x"; display: block; width: 8px; height: 8px; background: #f80; color: #0c9; }
+.t { width: 60px; } .t::before, .t::after { content: "x"; color: #f00; }
+---
+<div className="page"><input type="checkbox" className="s" /><input type="checkbox" className="s" defaultChecked={true} /><input type="radio" className="g" defaultChecked={true} /><input type="checkbox" className="g" /><input type="checkbox" className="f" /><i>x</i><input type="checkbox" className="n" /><br /><input className="t" defaultValue="p" /><textarea className="t" defaultValue="p" /></div>
+
+=== letters-of-fields paint=1 widths=300
+input, textarea { display: block; font: 20px/30px Ahem; color: #369; border: 0; padding: 0; margin: 0 0 6px; width: 160px; height: 30px; background: #fff; resize: none; } ::placeholder { color: #c63; }
+.up { text-transform: uppercase; } .faint::placeholder { opacity: .4; } .struck { text-decoration: line-through #f00; } .cut { text-overflow: ellipsis; }
+---
+<div className="page"><input className="up" defaultValue="xpx" /><input className="up" placeholder="xpx" /><textarea className="up" defaultValue="xpx" /><input className="faint" placeholder="xpx" /><textarea className="faint" placeholder="xpx" /><input className="struck" defaultValue="p p" /><textarea className="struck" defaultValue="p p" /><input className="cut" defaultValue="pppppppppppp" /></div>

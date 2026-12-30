@@ -69,6 +69,9 @@ Json controlStyle(Box box, Control control) => {
   ...box.style.layout,
   if (control == .list && box.style.map['height'] == null)
     'height': _listHeight(box),
+  if (control == .tick && !box.replaced && hasLook(box.style))
+    for (final side in const ['width', 'height'])
+      side: box.style.layout[side] ?? 13 * box.style.zoom,
   if (control != .bar && !box.isPart) 'shrinks': true,
   if (control != .bar && control != .push && !box.isPart) 'squeezes': true,
   if (control == .push && !_aside.contains(box.style.display))

@@ -11,6 +11,7 @@ import 'css_limits.dart';
 import 'css_standing.dart';
 import 'css_style.dart';
 import 'css_symbols.dart';
+import 'css_value.dart';
 import 'css_weight.dart';
 
 const _probe = 1000.0;
@@ -341,9 +342,20 @@ final class TextShaper(final AppInk ink) {
 
   static double _whole(double units) => (units + 1 / 64).roundToDouble();
 
-  TextSpan written(String text, CssStyle style, TextStyle look) {
+  TextSpan written(String given, CssStyle style, TextStyle look) {
+    final cased = style.cased(given);
+    final text = cased.length == given.length
+        ? cased
+        : [
+            for (final letter in given.split(''))
+              if (style.cased(letter) case final one when one.length == 1)
+                one
+              else
+                letter,
+          ].join();
     final fonts = ink.fonts.lending(style.faces, text);
     final strangers = _strangers(text, style, fonts).keys.toSet();
+    final lines = style.str('text-decoration-line', 'none');
     return TextSpan(
       style: look,
       children: [
@@ -359,6 +371,17 @@ final class TextShaper(final AppInk ink) {
               color: look.color,
               height: look.height,
               fontSize: math.max(font.fontSize!, look.fontSize!),
+              decoration: look.color!.a == 0 || lines == 'none'
+                  ? null
+                  : .combine([
+                      if (lines.contains('underline')) .underline,
+                      if (lines.contains('overline')) .overline,
+                      if (lines.contains('through')) .lineThrough,
+                    ]),
+              decorationColor: colourOf(style.map['text-decoration-color']),
+              decorationStyle: .values.byName(
+                style.str('text-decoration-style', 'solid'),
+              ),
             ),
           ),
       ],
