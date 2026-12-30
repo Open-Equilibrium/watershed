@@ -13,21 +13,22 @@ PLAIN = {
         AccountCandidate.account AccountCandidate.name AccountOverride.account AccountOverride.name
         AccountProject.inherited AccountProject.repository AccountProject.root ArrivedChoice.id
         ArtifactPage.head BackgroundTask.id BackgroundTask.thread BranchCommit.sha
-        BrokenAccount.account FileEntry.path GitHubAccountHost.active
-        GitHubAccountHost.default_account GitHubAccountHost.environment_variable
-        GitHubAccountHost.host GitHubAccountHost.logins HandoffOption.environment_id
-        HandoffOption.project_id HandoffProject.id HandoffProject.workspace_root
-        HandoffRequest.environment HandoffRequest.id HandoffRequest.project HostProject.remote_url
-        HostProject.root IssueComment.id IssueEvent.id IssueRef.host IssueRef.key
-        IssueRef.project_id IssueRef.scope IssueRef.tracker IssueScope.host IssueScope.project_id
-        IssueScope.scope IssueScope.tracker IssueThread.id IssueThread.project_id IssueTracker.host
-        IssueTracker.tracker LimitSource.account LimitSource.id LimitSource.instance
-        LimitsAccount.instance LineageRow.stop_subagent LineageRow.thread MediaSize.source
-        MissingRoutines.agent ModelLabel.id ProjectScript.id ProjectScriptConfig.id
-        PromptSuggestion.run ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
-        ProviderStatus.driver ProviderStatus.instance ProviderUpdate.driver ProviderUpdate.instance
-        PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
-        PullRequestKey.host PullRequestKey.repository PullRequestSummary.project Repository.branch
+        BrokenAccount.account ContentMatch.path FileContents.path FileEntry.path FileShell.folder
+        GitHubAccountHost.active GitHubAccountHost.default_account
+        GitHubAccountHost.environment_variable GitHubAccountHost.host GitHubAccountHost.logins
+        HandoffOption.environment_id HandoffOption.project_id HandoffProject.id
+        HandoffProject.workspace_root HandoffRequest.environment HandoffRequest.id
+        HandoffRequest.project HostProject.remote_url HostProject.root IssueComment.id IssueEvent.id
+        IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
+        IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
+        IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
+        LimitSource.id LimitSource.instance LimitsAccount.instance LineageRow.stop_subagent
+        LineageRow.thread MediaSize.source MissingRoutines.agent ModelLabel.id ProjectScript.id
+        ProjectScriptConfig.id PromptSuggestion.run ProviderInstall.operation ProviderLabel.driver
+        ProviderLabel.instance ProviderStatus.driver ProviderStatus.instance ProviderUpdate.driver
+        ProviderUpdate.instance PullRequestArtifact.commit PullRequestAt.project
+        PullRequestAt.repository PullRequestKey.host PullRequestKey.repository
+        PullRequestSummary.project RemoteOpenTarget.host RemoteOpenTarget.username Repository.branch
         Repository.cwd Repository.name Repository.repository_path ResetCreditOption.credit_id
         ResetCredits.next_credit_id SavedLimitSource.id SetupScript.terminal SignInMethod.id
         Signals.request Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
@@ -42,13 +43,14 @@ PLAIN = {
         LocalServer.url PullRequestCheck.url PullRequestSummary.url ResolvedPullRequest.url
     """,
     "one of T3's own words, which the app translates": """
-        BranchPullRequest.state IssueEvent.kind IssueLinkedPullRequest.state LinkedIssue.source
-        LinkedPullRequest.source ProjectScript.icon ProjectScriptConfig.icon
+        BranchPullRequest.state FileShell.reveal IssueEvent.kind IssueLinkedPullRequest.state
+        LinkedIssue.source LinkedPullRequest.source ProjectScript.icon ProjectScriptConfig.icon
         PullRequestAbilities.actions PullRequestAbilities.denied PullRequestAbilities.update_methods
         PullRequestAbilities.verdicts PullRequestAbilities.viewed_files PullRequestCheck.status
         PullRequestSummary.checks_state PullRequestSummary.review_decision PullRequestSummary.state
-        Reaction.content ResetCreditUse.outcome ResolvedPullRequest.state StackLayer.state
-        TimelineEvent.kind TimelineEvent.state UsageWindow.kind WebhookSignature.encoding
+        Reaction.content RemoteOpenTarget.kind ResetCreditUse.outcome ResolvedPullRequest.state
+        StackLayer.state TimelineEvent.kind TimelineEvent.state UsageWindow.kind
+        WebhookSignature.encoding
     """,
     "a time or a color, which the app parses": """
         ArrivedChoice.created_at IssueComment.at IssueEvent.at LimitsAccount.accent_color
@@ -58,8 +60,8 @@ PLAIN = {
         UsagePeriod.time_zone UsagePeriod.until_day UsagePeriod.until_time
     """,
     "what the person writes here": """
-        IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title PullRequestEdit.body
-        PullRequestEdit.title
+        FileContents.text IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title
+        PullRequestEdit.body PullRequestEdit.title
     """,
     "what the app compares and never shows": """
         ArrivedChoice.version FileAsset.mime_type LimitSource.endpoint LimitSource.models
@@ -76,9 +78,9 @@ PLAIN = {
         ProjectScriptConfig.name ProjectScriptConfig.preview_url
     """,
     "shown as it is, as before the type was shared; spelling it out is a change of its own": """
-        HandoffOption.label HandoffOption.reason HandoffProject.title HostProject.title
-        ProviderStatus.detail ProviderStatus.headline ProviderStatus.name ProviderStatus.version
-        UnfinishedMove.label UnusedHome.holds
+        ContentMatch.text ContentSearch.regex_error HandoffOption.label HandoffOption.reason
+        HandoffProject.title HostProject.title ProviderStatus.detail ProviderStatus.headline
+        ProviderStatus.name ProviderStatus.version UnfinishedMove.label UnusedHome.holds
     """,
 }
 

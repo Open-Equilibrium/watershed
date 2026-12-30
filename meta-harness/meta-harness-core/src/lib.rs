@@ -156,7 +156,8 @@ pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{FIRST_WAIT, Watch, in_time, running_t3, t3_version};
 pub(crate) use thread::Thread;
 pub use thread::files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Media, Span,
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, FileListing, MatchSpan,
+    Media,
 };
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
@@ -199,12 +200,13 @@ pub mod shared_types {
     pub use crate::{
         AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, AgentChangeKind,
         AttachmentKind, BackgroundKind, BackgroundTask, BrokenAccount, ChangeDirection,
-        ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContextWindow, Delivery,
-        EarlierTurns, FileAsset, FileChange, FileOperation, GitHubAccountHost, HandoffOption,
-        HandoffProject, HandoffRequest, HostProject, HostResources, InstructionOrigin, ItemKind,
-        Lineage, LineageGroup, LineageRelation, LineageRow, LinkedThreadProblem, LocalServer,
-        McpSignIn, MediaSize, MissingRoutines, Pace, PastedBack, Placement, ProjectScript,
-        PromptSuggestion, ProviderProblem, ProviderStatus, ProviderStatusKey, PullRequestState,
+        ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContentMatch, ContentSearch,
+        ContextWindow, Delivery, EarlierTurns, FileAsset, FileChange, FileContents, FileListing,
+        FileOperation, FileShell, GitHubAccountHost, HandoffOption, HandoffProject, HandoffRequest,
+        HostProject, HostResources, InstructionOrigin, ItemKind, Lineage, LineageGroup,
+        LineageRelation, LineageRow, LinkedThreadProblem, LocalServer, MatchSpan, McpSignIn,
+        MediaSize, MissingRoutines, Pace, PastedBack, Placement, ProjectScript, PromptSuggestion,
+        ProviderProblem, ProviderStatus, ProviderStatusKey, PullRequestState, RemoteOpenTarget,
         Repository, Revertible, RunPhase, ScheduleKind, SetupPhase, SetupScript, SetupStage,
         SetupStageKind, SetupStatus, SignInMethod, SignInPhase, Signals, SubagentAsk, SubagentRow,
         SubagentState, ThreadFailure, ThreadPullRequest, ThreadState, TokenUsage, ToolAction,

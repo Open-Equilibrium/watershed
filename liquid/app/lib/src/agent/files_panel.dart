@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../diff/file_comparison.dart';
 import '../editing/line_history.dart';
-import '../rust/api/files.dart';
 import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -41,7 +40,7 @@ class FilesController() extends ChangeNotifier {
   int opens = 0;
   final edits = <String, FileEdit>{};
   final _written = <String, String>{};
-  final _conflicts = <String, BridgeFileContents?>{};
+  final _conflicts = <String, FileContents?>{};
   final _choosing = <String>{};
   bool changed(String path) => _conflicts.containsKey(path);
   Future<Object?> _writes = Future.value();
@@ -129,7 +128,7 @@ class _FilesPanelState() extends State<FilesPanel> {
   bool? _wrap;
   var _copied = false;
   Timer? _uncopied;
-  Future<({SessionBackend from, BridgeFileContents file})>? _reading;
+  Future<({SessionBackend from, FileContents file})>? _reading;
   Future<FileAsset>? _asset;
   bool _pdf = false;
   bool _notebook = false;
@@ -290,7 +289,7 @@ class _FilesPanelState() extends State<FilesPanel> {
         ? null
         : widget.files._writes.then((_) async {
             final draft = files.edits[path];
-            BridgeFileContents? disk;
+            FileContents? disk;
             try {
               disk = await from.readFile(path);
               if (draft == null) {
@@ -317,7 +316,7 @@ class _FilesPanelState() extends State<FilesPanel> {
             }
             return (
               from: from,
-              file: BridgeFileContents(
+              file: FileContents(
                 path: path,
                 text: draft.baseline,
                 truncated: false,
@@ -454,7 +453,7 @@ class _FilesPanelState() extends State<FilesPanel> {
 
   Future<void> _tick(
     SessionBackend from,
-    BridgeFileContents file,
+    FileContents file,
     int task,
     bool done,
   ) async {
@@ -580,7 +579,7 @@ class _FilesPanelState() extends State<FilesPanel> {
     if (_own case final own?) return _under(_withFind(own));
     if (asset != null) return _under(_assetPreview(asset));
     if (reading == null) return const SizedBox.shrink();
-    return FutureBuilder<({SessionBackend from, BridgeFileContents file})>(
+    return FutureBuilder<({SessionBackend from, FileContents file})>(
       key: ObjectKey(reading),
       future: reading,
       builder: (context, snapshot) {
@@ -622,7 +621,7 @@ class _FilesPanelState() extends State<FilesPanel> {
 
   bool get _wraps => _wrap ?? widget.wrap;
 
-  Widget _under(Widget child, {BridgeFileContents? file, bool saves = true}) {
+  Widget _under(Widget child, {FileContents? file, bool saves = true}) {
     final path = widget.files.path!;
     final markdown = _isMarkdown(path);
     final diagram = _showsDiagram(path);
@@ -766,7 +765,7 @@ class _FilesPanelState() extends State<FilesPanel> {
     );
   }
 
-  Widget _contents(SessionBackend from, BridgeFileContents file) {
+  Widget _contents(SessionBackend from, FileContents file) {
     final files = widget.files;
     final path = file.path;
     final conflict = files.changed(path);

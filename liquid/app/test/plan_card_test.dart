@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/plan_text.dart';
-import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/workspace/markdown_export.dart';
 
 import 'chat_kit.dart';
@@ -57,7 +57,7 @@ void main() {
     ExportPlatform.write = (path, text) async => downloaded = text;
     await act(tester, 'Download as markdown');
     expect(downloaded, '$_long\n');
-    chat.session.fileShellValue = const BridgeFileShell(
+    chat.session.fileShellValue = const FileShell(
       folder: '/trees/login',
       reveal: 'finder',
       remoteTargets: [],

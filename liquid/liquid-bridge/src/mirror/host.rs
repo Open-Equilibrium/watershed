@@ -1,11 +1,10 @@
 use meta_harness_core::{
-    AddedRoutine, Agent, AgentChange, ArrivedRoutine, Attachment, Change, ContentMatch,
-    ContentSearch, Difference, Elsewhere, FileContents, HostSettings, HostSettingsPatch, Listing,
-    Mention, ModelFallback, Permissions, ProjectFile, ProjectSettings, ProjectSettingsPatch,
-    ProviderLimits, Retention, Schedule, ScheduledTask, ScheduledTasks, Secret, SettleAfter,
-    SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace, UsageSource, UsageSummary,
-    WebhookRequest, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
+    AddedRoutine, Agent, AgentChange, ArrivedRoutine, Attachment, Change, Difference, Elsewhere,
+    HostSettings, HostSettingsPatch, Mention, ModelFallback, Permissions, ProjectFile,
+    ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduledTask,
+    ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, TaskSetup, TaskWorkspace,
+    UsageSource, UsageSummary, WebhookRequest, WorkflowChoice, WorkflowDefinitions, WorkflowFile,
+    WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -16,9 +15,6 @@ use crate::api::agents::{
 };
 use crate::api::attachments::BridgeAttachment;
 use crate::api::details::BridgeSchedule;
-use crate::api::files::{
-    BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
-};
 use crate::api::handoff::{BridgeConfigChange, BridgeConfigKind};
 use crate::api::host_settings::{
     BridgeHostSettings, BridgeHostSettingsPatch, BridgeRetention, BridgeSnoozeKind,
@@ -49,9 +45,6 @@ from_mirror! {
     Attachment => BridgeAttachment,
     HostSettings => BridgeHostSettings,
     BridgeHostSettingsPatch => HostSettingsPatch,
-    Listing => BridgeFileListing,
-    FileContents => BridgeFileContents,
-    ContentSearch => BridgeContentSearch,
 }
 
 mirrors! {
@@ -148,11 +141,6 @@ mirrors! {
         kind, id, name, mime_type,
         size_bytes: u64::try_from(attachment.size_bytes).unwrap_or_default(),
     }
-    (listing: Listing) -> BridgeFileListing { entries, truncated }
-    (file: FileContents) -> BridgeFileContents { path, text, truncated, read_only }
-    (search: ContentSearch) -> BridgeContentSearch { matches, truncated, regex_error }
-    (found: ContentMatch) -> BridgeContentMatch { path, line, text, spans }
-    (span: Span) -> BridgeTextSpan { start, end }
     (settings: ProjectSettings) -> BridgeProjectSettings {
         actions: settings.scripts, auto_pull, file,
     }

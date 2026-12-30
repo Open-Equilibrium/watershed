@@ -14,7 +14,6 @@ import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/file_database.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -2395,7 +2394,7 @@ class FakeSession({@override var String id = 'thread-1'})
   final assets = <String, FileAsset>{};
 
   @override
-  Future<BridgeFileListing> listFiles(String? directory) async {
+  Future<FileListing> listFiles(String? directory) async {
     calls.add('list files ${directory ?? ''}');
     final prefix = directory == null ? '' : '$directory/';
     final children = <String, bool>{};
@@ -2409,7 +2408,7 @@ class FakeSession({@override var String id = 'thread-1'})
         children['$prefix${rest.substring(0, slash)}'] = true;
       }
     }
-    return BridgeFileListing(
+    return FileListing(
       entries: [
         for (final child in children.entries)
           FileEntry(path: child.key, directory: child.value, ignored: false),
@@ -2419,12 +2418,12 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeFileContents?> readFile(String path) async {
+  Future<FileContents?> readFile(String path) async {
     calls.add('read file $path');
     await hook('read');
     final text = files[path];
     if (text == null) return null;
-    return BridgeFileContents(
+    return FileContents(
       path: path,
       text: text,
       truncated: truncatedFiles.contains(path),
@@ -2453,7 +2452,7 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeContentSearch> searchContents(
+  Future<ContentSearch> searchContents(
     String query, {
     required bool caseSensitive,
     required bool wholeWord,
@@ -2468,27 +2467,27 @@ class FakeSession({@override var String id = 'thread-1'})
         caseSensitive: caseSensitive,
       );
     } on FormatException {
-      return const BridgeContentSearch(
+      return const ContentSearch(
         matches: [],
         truncated: false,
         regexError: 'Invalid regular expression',
       );
     }
-    final matches = <BridgeContentMatch>[
+    final matches = <ContentMatch>[
       for (final path in files.keys.toList()..sort())
         for (final (index, line) in files[path]!.split('\n').indexed)
           if (pattern.hasMatch(line))
-            BridgeContentMatch(
+            ContentMatch(
               path: path,
               line: index + 1,
               text: line,
               spans: [
                 for (final found in pattern.allMatches(line))
-                  BridgeTextSpan(start: found.start, end: found.end),
+                  MatchSpan(start: found.start, end: found.end),
               ],
             ),
     ];
-    return BridgeContentSearch(
+    return ContentSearch(
       matches: matches.take(200).toList(),
       truncated: matches.length > 200,
       regexError: null,
@@ -2561,14 +2560,14 @@ class FakeSession({@override var String id = 'thread-1'})
     files[path] = contents;
   }
 
-  BridgeFileShell fileShellValue = const BridgeFileShell(
+  FileShell fileShellValue = const FileShell(
     folder: '/work/acme',
     reveal: 'finder',
     remoteTargets: [],
   );
 
   @override
-  Future<BridgeFileShell> fileShell() async => fileShellValue;
+  Future<FileShell> fileShell() async => fileShellValue;
 
   @override
   Future<void> openPath(

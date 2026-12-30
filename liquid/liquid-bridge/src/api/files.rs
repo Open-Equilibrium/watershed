@@ -1,12 +1,12 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::{FileEntry, visible_name};
+use meta_harness_core::{FileContents, visible_name};
 
 pub(crate) fn save_contents(
     downloads: &Path,
     name: &str,
-    file: &BridgeFileContents,
+    file: &FileContents,
 ) -> Result<PathBuf, String> {
     if file.truncated {
         return Err(format!(
@@ -130,53 +130,4 @@ pub(crate) fn first_free<T>(
         }
         path = folder.join(format!("{stem} {number}{extension}"));
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeFileListing {
-    pub entries: Vec<FileEntry>,
-    pub truncated: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeFileContents {
-    pub path: String,
-    pub text: String,
-    pub truncated: bool,
-    pub read_only: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeFileShell {
-    pub folder: String,
-    pub reveal: Option<String>,
-    pub remote_targets: Vec<BridgeRemoteOpenTarget>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeRemoteOpenTarget {
-    pub kind: String,
-    pub host: String,
-    pub username: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeTextSpan {
-    pub start: i64,
-    pub end: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeContentMatch {
-    pub path: String,
-    pub line: i64,
-    pub text: String,
-    pub spans: Vec<BridgeTextSpan>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeContentSearch {
-    pub matches: Vec<BridgeContentMatch>,
-    pub truncated: bool,
-    pub regex_error: Option<String>,
 }

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
-import '../rust/api/files.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -30,7 +30,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
   bool _caseSensitive = false;
   bool _wholeWord = false;
   bool _regex = false;
-  BridgeContentSearch? _result;
+  ContentSearch? _result;
   bool _searching = false;
   Timer? _pending;
   int _request = 0;
@@ -60,7 +60,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
       return;
     }
     setState(() => _searching = true);
-    final BridgeContentSearch result;
+    final ContentSearch result;
     try {
       result = await widget.session.searchContents(
         query,
@@ -91,7 +91,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
   }
 
   Picker _choices(
-    List<BridgeContentMatch> matches,
+    List<ContentMatch> matches,
     Map<int, MenuEntry> before,
   ) => Picker(
     count: matches.length,
@@ -104,7 +104,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     onEscape: widget.onClose,
   );
 
-  TextSpan _line(BuildContext context, BridgeContentMatch match) {
+  TextSpan _line(BuildContext context, ContentMatch match) {
     final ws = context.ws;
     final text = match.text;
     final children = <TextSpan>[];
@@ -152,7 +152,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     );
   }
 
-  String _summary(BridgeContentSearch result) {
+  String _summary(ContentSearch result) {
     final files = result.matches.map((match) => match.path).toSet().length;
     final plus = result.truncated ? '+' : '';
     return '${result.matches.length}$plus results in $files '
@@ -188,7 +188,7 @@ class _ProjectSearchState() extends State<ProjectSearch> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final matches = _result?.matches ?? const <BridgeContentMatch>[];
+    final matches = _result?.matches ?? const <ContentMatch>[];
     final before = <int, MenuEntry>{};
     for (final (index, match) in matches.indexed) {
       if (index == 0 || matches[index - 1].path != match.path) {

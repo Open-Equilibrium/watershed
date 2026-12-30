@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/system_open.dart';
 
@@ -24,11 +23,11 @@ void main() {
     };
     addTearDown(() => runOpener = Process.run);
     final session = FakeSession()
-      ..fileShellValue = const BridgeFileShell(
+      ..fileShellValue = const FileShell(
         folder: '/srv/acme',
         reveal: 'finder',
         remoteTargets: [
-          BridgeRemoteOpenTarget(kind: 'mdns', host: 'box.local'),
+          RemoteOpenTarget(kind: 'mdns', host: 'box.local'),
         ],
       );
     final computer = FakeAgentHost()

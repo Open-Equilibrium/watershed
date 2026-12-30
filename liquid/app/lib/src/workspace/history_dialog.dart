@@ -8,7 +8,6 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../menu.dart';
-import '../rust/api/files.dart' show BridgeTextSpan;
 import '../rust/api/history.dart';
 import '../rust/api/moving.dart';
 import '../rust/api/section.dart' show BridgeMark;

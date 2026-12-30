@@ -13,7 +13,6 @@ import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/file_database.dart';
-import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart' as handoff;
@@ -1066,9 +1065,9 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<void> terminalClose(String terminal) =>
       _session.terminalClose(terminal: terminal);
 
-  Future<BridgeFileListing> listFiles(String? directory) =>
+  Future<FileListing> listFiles(String? directory) =>
       _session.filesList(directory: directory);
-  Future<BridgeFileContents?> readFile(String path) =>
+  Future<FileContents?> readFile(String path) =>
       _session.filesRead(path: path);
   Future<FileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
@@ -1076,10 +1075,10 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents, {String? expected}) =>
       _session.filesWrite(path: path, contents: contents, expected: expected);
-  Future<BridgeFileShell> fileShell() => _session.fileShell();
+  Future<FileShell> fileShell() => _session.fileShell();
   Future<void> openPath(String path, String editor, {required bool reveal}) =>
       _session.openPath(path: path, editor: editor, reveal: reveal);
-  Future<BridgeContentSearch> searchContents(
+  Future<ContentSearch> searchContents(
     String query, {
     required bool caseSensitive,
     required bool wholeWord,

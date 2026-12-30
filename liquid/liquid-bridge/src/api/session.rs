@@ -6,11 +6,12 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, AttachmentKind, ContextWindow, Delivery, FileAsset, HostResources, Lineage,
-    LineageChanges, LocalServer, ModelFavorite, Outgoing, Placement, ProjectScript, ProviderStatus,
-    Reach, Repository, Resumed, ReviewComment, Signals, StartThread, StreamPoint, ThreadChange,
-    ThreadEvent, ThreadPullRequest, ThreadReference, ThreadState, ThreadSummary, TurnStatus,
-    UsageLimits, Workspace, default_home, from_visible, visible, visible_name,
+    Attachment, AttachmentKind, ContentSearch, ContextWindow, Delivery, FileAsset, FileContents,
+    FileListing, FileShell, HostResources, Lineage, LineageChanges, LocalServer, ModelFavorite,
+    Outgoing, Placement, ProjectScript, ProviderStatus, Reach, Repository, Resumed, ReviewComment,
+    Signals, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest,
+    ThreadReference, ThreadState, ThreadSummary, TurnStatus, UsageLimits, Workspace, default_home,
+    from_visible, visible, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -19,7 +20,6 @@ use crate::api::attachments::BridgeAttachment;
 use crate::api::details::BridgeAutomation;
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFilePatch, BridgeTurnDiff};
 use crate::api::file_database::FileDatabase;
-use crate::api::files::{BridgeContentSearch, BridgeFileContents, BridgeFileListing};
 use crate::api::git::GitCheckout;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
@@ -1568,13 +1568,13 @@ impl AgentSession {
         }
     }
 
-    pub fn files_list(&self, directory: Option<String>) -> Result<BridgeFileListing, String> {
-        run(self.thread.list_files(directory.as_deref())).map(BridgeFileListing::from)
+    pub fn files_list(&self, directory: Option<String>) -> Result<FileListing, String> {
+        run(self.thread.list_files(directory.as_deref()))
     }
 
-    pub fn files_read(&self, path: String) -> Result<Option<BridgeFileContents>, String> {
+    pub fn files_read(&self, path: String) -> Result<Option<FileContents>, String> {
         let file = run(self.thread.read_file(&path))?;
-        Ok((file.exists != Some(false)).then(|| file.into()))
+        Ok((file.exists != Some(false)).then_some(file))
     }
 
     pub fn files_write(
@@ -1587,7 +1587,7 @@ impl AgentSession {
             Some(text) => run(self.thread.write_file_if(
                 &path,
                 &contents,
-                &meta_harness_core::FileContents::revision(&text),
+                &FileContents::revision(&text),
             )),
             None => run(self.thread.write_file(&path, &contents)),
         }
@@ -1597,20 +1597,8 @@ impl AgentSession {
         run(self.thread.html_render_page(&attachment, &title))
     }
 
-    pub fn file_shell(&self) -> Result<crate::api::files::BridgeFileShell, String> {
-        run(self.thread.file_shell()).map(|shell| crate::api::files::BridgeFileShell {
-            folder: shell.folder,
-            reveal: shell.reveal,
-            remote_targets: shell
-                .remote_targets
-                .into_iter()
-                .map(|target| crate::api::files::BridgeRemoteOpenTarget {
-                    kind: target.kind,
-                    host: target.host,
-                    username: target.username,
-                })
-                .collect(),
-        })
+    pub fn file_shell(&self) -> Result<FileShell, String> {
+        run(self.thread.file_shell())
     }
 
     pub fn open_path(&self, path: String, editor: String, reveal: bool) -> Result<(), String> {
@@ -1692,7 +1680,7 @@ impl AgentSession {
         case_sensitive: bool,
         whole_word: bool,
         regex: bool,
-    ) -> Result<BridgeContentSearch, String> {
+    ) -> Result<ContentSearch, String> {
         let query = meta_harness_core::ContentQuery {
             query,
             limit: u64::try_from(limit).unwrap_or(200),
@@ -1700,7 +1688,7 @@ impl AgentSession {
             whole_word,
             regex,
         };
-        run(self.thread.search_files(query)).map(BridgeContentSearch::from)
+        run(self.thread.search_files(query))
     }
 
     pub fn host_resources(&self) -> Result<HostResources, String> {

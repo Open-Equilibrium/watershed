@@ -8,7 +8,6 @@ import '../controls.dart';
 import '../double_tap.dart';
 import '../format.dart';
 import '../menu.dart';
-import '../rust/api/files.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
@@ -167,11 +166,11 @@ class _FileTreeState() extends State<FileTree> {
   final _picked = <String>{};
   final _taps = DoubleTap();
   String? _anchor;
-  late Future<BridgeFileShell?> _shell = _readShell();
+  late Future<FileShell?> _shell = _readShell();
 
-  Future<BridgeFileShell?> _readShell() => widget.session
+  Future<FileShell?> _readShell() => widget.session
       .fileShell()
-      .then<BridgeFileShell?>((shell) => shell, onError: (Object _) => null);
+      .then<FileShell?>((shell) => shell, onError: (Object _) => null);
 
   @override
   void didUpdateWidget(FileTree old) {

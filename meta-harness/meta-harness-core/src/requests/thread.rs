@@ -6,8 +6,8 @@ use serde_json::Value;
 use crate::requests::Begins::{self, *};
 use crate::{
     BrowserAdjust, BrowserFile, BrowserLook, BrowserViewport, CommandOutputFrame, ContentQuery,
-    ContentSearch, ContextWindow, Delivery, EarlierItems, FileAsset, FileContents, FilePatch,
-    FileShell, Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing, McpSignInPage,
+    ContentSearch, ContextWindow, Delivery, EarlierItems, FileAsset, FileContents, FileListing,
+    FilePatch, FileShell, Handoff, HandoffOption, HostResources, ItemId, Lineage, McpSignInPage,
     Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits, Reach,
     Repository, RequestId, Secret, ServerBrowserTab, SetChoice, Snapshot, Statistics, ToolChanges,
     Turn, TurnDiff, TurnFile, UsageLimits,
@@ -87,7 +87,7 @@ requests! {
         [Nothing] BrowserDownload { tab: String, id: String } => browser_download -> FileAsset;
         [Nothing] BrowserUpload { tab: String, chooser: String, files: Vec<BrowserFile> }
             => browser_upload -> ();
-        [Nothing] ListFiles(directory: Option<String>) => list_files -> Listing;
+        [Nothing] ListFiles(directory: Option<String>) => list_files -> FileListing;
         [Nothing] ReadFile(path: String) => read_file -> FileContents;
         [Nothing] WriteFileIf { path: String, contents: String, revision: String } => write_file_if -> ();
         [Nothing] WriteFile { path: String, contents: String } => write_file -> ();
