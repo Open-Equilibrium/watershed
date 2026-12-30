@@ -3,7 +3,7 @@ use crate::common;
 use common::*;
 use liquid_core::{
     Actor, Document, Error, Found, MAX_FIELDS, MAX_SOURCE_FILE, Mutation, PageId, PersonId, Purge,
-    Shown, SourceId, SourceKind, SourceTable, Store, list_source, read_source,
+    Shown, SourceId, SourceKind, Store, list_source, read_source,
 };
 
 const BANK: &str = "Date,Text,Amount\n\
