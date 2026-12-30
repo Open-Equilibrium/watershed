@@ -13,10 +13,10 @@ import 'row_page_mark.dart';
 
 List<Suggestion> linkedSuggestions(BridgeDatabase database) => [
   for (final field in database.fields)
-    Suggestion(
+    suggestReference(
       '${database.name}.${field.name}',
       'Field',
-      reference: Reference('{${field.id}}', '${database.name}.${field.name}'),
+      '{${field.id}}',
     ),
 ];
 

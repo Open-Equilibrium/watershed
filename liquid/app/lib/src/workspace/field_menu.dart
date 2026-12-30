@@ -604,11 +604,7 @@ class FieldMenus({
         known: () => [
           for (final other in fields())
             if (other.id != field.id)
-              Suggestion(
-                other.name,
-                'Field',
-                reference: Reference('{${other.id}}', other.name),
-              ),
+              suggestReference(other.name, 'Field', '{${other.id}}'),
           for (final name in formulaFunctions) Suggestion(name, 'Function'),
         ],
         write: (formula) => this.formula(field.id, formula),
