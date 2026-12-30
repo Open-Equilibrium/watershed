@@ -173,41 +173,32 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                         ),
                       ),
                     ),
-                    if (working?.cancel case final cancel?) ...[
-                      const SizedBox(width: WsMetrics.space3),
-                      InkButton(
-                        key: const Key('status cancel'),
-                        onTap: cancel,
-                        child: Text(
-                          'Cancel',
-                          style: text.copyWith(color: context.ws.accent),
-                        ),
+                    for (final (key, label, onTap) in [
+                      ('status cancel', 'Cancel', working?.cancel),
+                      (
+                        'status undo',
+                        notice?.until == null
+                            ? 'Undo ${shownKeys('⌘Z')}'
+                            : 'Undo',
+                        notice?.undo,
                       ),
-                    ],
-                    if (notice?.undo case final undo?) ...[
-                      const SizedBox(width: WsMetrics.space3),
-                      InkButton(
-                        key: const Key('status undo'),
-                        onTap: undo,
-                        child: Text(
-                          notice?.until == null
-                              ? 'Undo ${shownKeys('⌘Z')}'
-                              : 'Undo',
-                          style: text.copyWith(color: context.ws.accent),
-                        ),
+                      (
+                        'status open',
+                        notice?.openLabel ?? 'Open',
+                        notice?.open,
                       ),
-                    ],
-                    if (notice?.open case final open?) ...[
-                      const SizedBox(width: WsMetrics.space3),
-                      InkButton(
-                        key: const Key('status open'),
-                        onTap: open,
-                        child: Text(
-                          notice?.openLabel ?? 'Open',
-                          style: text.copyWith(color: context.ws.accent),
+                    ])
+                      if (onTap != null) ...[
+                        const SizedBox(width: WsMetrics.space3),
+                        InkButton(
+                          key: Key(key),
+                          onTap: onTap,
+                          child: Text(
+                            label,
+                            style: text.copyWith(color: ws.accent),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
                     const SizedBox(width: WsMetrics.space6),
                     Text(
                       '${formatTokens(totals.input)} in · ${formatTokens(totals.output)} out',
