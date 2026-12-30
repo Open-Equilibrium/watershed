@@ -34,16 +34,6 @@ pub struct ActionRun {
 }
 
 impl<S: Store> Workspace<S> {
-    pub fn run_query(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        call: &AppCall,
-        query: &str,
-    ) -> Result<QueryRun, Error> {
-        self.run_query_with(page, block, call, query, Value::Null)
-    }
-
     pub fn run_query_with(
         &mut self,
         page: &PageId,
