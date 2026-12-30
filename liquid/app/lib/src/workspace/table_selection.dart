@@ -741,7 +741,7 @@ class CellSelection({
       );
       return .handled;
     }
-    if (!cellsFocus.hasPrimaryFocus || _letters.composing) return .ignored;
+    if (!cellsFocus.hasPrimaryFocus || _letters.takes(event)) return .ignored;
     if (rangeKeys?.call(event) case final done?) return done;
     final row = _selectedRow;
     if (row == null || fields().isEmpty) return .ignored;

@@ -14,14 +14,35 @@ class FirstLetters({
   TextInputConnection? _connection;
   var _value = TextEditingValue.empty;
 
-  bool get composing => _value.composing.isValid && _value.text.isNotEmpty;
+  var _accented = false;
+
+  bool get _composing => _value.composing.isValid && _value.text.isNotEmpty;
+
+  bool takes(KeyEvent event) {
+    if (_connection == null || _composing) return _composing;
+    if (event is! KeyDownEvent || _modifiers.contains(event.logicalKey)) {
+      return _accented;
+    }
+    final followed = _accented;
+    _accented = _isDead(event.logicalKey);
+    return followed || _accented;
+  }
+
+  static final _modifiers = {
+    ...LogicalKeyboardKey.expandSynonyms({.shift, .alt, .control}),
+    LogicalKeyboardKey.altGraph,
+  };
+
+  static bool _isDead(LogicalKeyboardKey key) =>
+      key.keyId >= 0x150000fe50 && key.keyId <= 0x150000fe93;
 
   void _listen() {
-    if (!plainInsertions || focus.hasPrimaryFocus == (_connection != null))
-      return;
+    if (!plainInsertions) return;
+    if (focus.hasPrimaryFocus == (_connection != null)) return;
     if (_connection case final open?) {
       _connection = null;
       _value = .empty;
+      _accented = false;
       return open.close();
     }
     _connection = TextInput.attach(
@@ -33,7 +54,8 @@ class FirstLetters({
   @override
   void updateEditingValue(TextEditingValue value) {
     _value = value;
-    if (composing || value.text.isEmpty) return;
+    _accented = false;
+    if (_composing || value.text.isEmpty) return;
     _value = .empty;
     _connection?.setEditingState(_value);
     onText(value.text);
