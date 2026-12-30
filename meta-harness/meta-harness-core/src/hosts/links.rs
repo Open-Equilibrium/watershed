@@ -95,8 +95,7 @@ fn pairing_name(host: &str) -> String {
 
 pub(crate) struct Links {
     name: String,
-    t3: t3::Verified,
-    t3_home: PathBuf,
+    t3: t3::Cli,
     serial: tokio::sync::Mutex<()>,
     pairing: tokio::sync::Semaphore,
 }
@@ -105,8 +104,7 @@ impl Links {
     pub(crate) fn new(name: String, t3: &t3::Verified, t3_home: PathBuf) -> Self {
         Self {
             name,
-            t3: t3.clone(),
-            t3_home,
+            t3: t3::Cli::new(t3.clone(), t3_home),
             serial: tokio::sync::Mutex::default(),
             pairing: tokio::sync::Semaphore::new(1),
         }
@@ -172,12 +170,12 @@ impl Links {
         let _serial = self.serial.lock().await;
         let host = linked_by(&store.db(), "name", name)?
             .ok_or_else(|| format!("There is no linked host named {name}."))?;
-        let listed = t3::links(&self.t3, &self.t3_home).await?;
+        let listed = self.t3.links().await?;
         if listed
             .iter()
             .any(|link| link.environment_id == host.environment)
         {
-            t3::unlink(&self.t3, &self.t3_home, &host.environment).await?;
+            self.t3.unlink(&host.environment).await?;
         }
         store
             .db()
@@ -204,23 +202,23 @@ impl Links {
     }
 
     async fn end_pairing_codes(&self) -> Result<(), String> {
-        for code in t3::pairing_codes(&self.t3, &self.t3_home).await? {
+        for code in self.t3.pairing_codes().await? {
             if code.label.as_deref() == Some(t3::LINK_PAIRING_LABEL) {
-                t3::revoke_pairing_code(&self.t3, &self.t3_home, &code.id).await?;
+                self.t3.revoke_pairing_code(&code.id).await?;
             }
         }
         Ok(())
     }
 
     async fn end_unkept_sessions(&self, kept: &[String]) -> Result<(), String> {
-        for session in t3::sessions(&self.t3, &self.t3_home).await? {
+        for session in self.t3.sessions().await? {
             let kept_session = session
                 .client
                 .label
                 .as_deref()
                 .is_some_and(|label| kept.iter().any(|kept| kept == label));
             if session.subject == "mcp-client" && !kept_session {
-                t3::end_session(&self.t3, &self.t3_home, &session.id).await?;
+                self.t3.end_session(&session.id).await?;
             }
         }
         Ok(())
@@ -235,7 +233,7 @@ impl Links {
         let Some(label) = own_session_label(&store.db(), client)? else {
             return Ok(false);
         };
-        let listed = t3::sessions(&self.t3, &self.t3_home).await?;
+        let listed = self.t3.sessions().await?;
         Ok(listed.iter().any(|listed| {
             listed.id == session
                 && listed.subject == "mcp-client"
@@ -244,7 +242,7 @@ impl Links {
     }
 
     pub(crate) async fn list(&self, store: &Store) -> Result<HostList, String> {
-        let listed = t3::links(&self.t3, &self.t3_home).await?;
+        let listed = self.t3.links().await?;
         let hosts = linked(&store.db())?
             .into_iter()
             .map(|host| LinkedHostInfo {
@@ -287,9 +285,7 @@ impl Links {
         };
         Ok(T3Pairing {
             url,
-            code: t3::pairing_code(&self.t3, &self.t3_home, access)
-                .await?
-                .into(),
+            code: self.t3.pairing_code(access).await?.into(),
             environment,
             label,
         })
@@ -302,15 +298,9 @@ impl Links {
         })
         .await
         .map_err(|_| format!("{} did not answer in time.", host.name))??;
-        t3::link(
-            &self.t3,
-            &self.t3_home,
-            &other.url,
-            &other.code,
-            host.access.as_str(),
-            &other.label,
-        )
-        .await?;
+        self.t3
+            .link(&other.url, &other.code, host.access.as_str(), &other.label)
+            .await?;
         host.environment = other.environment;
         Ok(())
     }
@@ -321,8 +311,7 @@ impl Links {
     pub(crate) fn disconnected(t3: t3::Verified) -> Self {
         Self {
             name: String::new(),
-            t3,
-            t3_home: PathBuf::new(),
+            t3: t3::Cli::new(t3, PathBuf::new()),
             serial: Default::default(),
             pairing: tokio::sync::Semaphore::new(0),
         }

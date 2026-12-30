@@ -108,8 +108,11 @@ impl Server {
     pub fn issuer(
         &self,
     ) -> impl Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync + 'static {
-        let (binary, home) = (self.binary.clone(), self.home.clone());
-        move || Box::pin(super::cli::issue(binary.clone(), home.clone()))
+        let t3 = super::Cli::new(self.binary.clone(), self.home.clone());
+        move || {
+            let t3 = t3.clone();
+            Box::pin(async move { t3.issue().await })
+        }
     }
 
     #[cfg(all(test, unix))]
