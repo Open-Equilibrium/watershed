@@ -125,8 +125,7 @@ pub fn fields(repeated: &mut Repeated) {
         pair(
             "a Field set up and removed",
             || {
-                let stage =
-                    json!({ "name": "Stage", "kind": "Select", "options": ["Early", "Late"] });
+                let stage = json!({ "name": "Stage", "kind": "Select", "several": false, "options": ["Early", "Late"] });
                 change("AddFields", json!({ "block": table, "fields": [stage] }))
             },
             remove,
@@ -161,7 +160,7 @@ pub fn fields(repeated: &mut Repeated) {
             on(
                 "SetFieldKind",
                 &date,
-                json!({ "kind": one_of(at, ["Text", "Date"]) }),
+                json!({ "kind": one_of(at, ["Text", "Date"]), "several": false }),
             )
         }),
         same("the same Field for another address", |at| {
