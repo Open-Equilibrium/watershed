@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/text.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -265,5 +266,27 @@ void main() {
 
     expect(rendered, contains(0));
     expect(rendered.length, lessThan(10));
+  });
+
+  testWidgets('a PDF that Liquid cannot show offers the default app', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('October')]);
+    PdfPages.opener = (_) async => throw const PdfUnsupported();
+    final opened = <String>[];
+    SystemOpener.run = (_, arguments) async {
+      opened.addAll(arguments);
+      return ProcessResult(0, 0, '', '');
+    };
+    addTearDown(() => SystemOpener.run = Process.run);
+    write('plan.pdf', '%PDF-1.4');
+    await addFrom(tester, 'add file source');
+    await tester.tap(inSidebar('plan.pdf'));
+    await settle(tester);
+    await settle(tester);
+
+    expectOne(find.text(noPdfOnLinux));
+    await tester.tap(find.text('Open in default app'));
+    expect(opened.single, endsWith('plan.pdf'));
   });
 }

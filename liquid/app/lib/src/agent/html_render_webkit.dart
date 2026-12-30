@@ -38,8 +38,9 @@ Future<void> loadRenderedPage(
   await controller.loadHtmlString(page.html);
 }
 
-Widget webKitHtmlRenderView(HtmlRenderPage page) =>
-    _WebKitHtmlRenderView(page: page);
+Widget webKitHtmlRenderView(HtmlRenderPage page) => drawsPages
+    ? _WebKitHtmlRenderView(page: page)
+    : PageNotDrawn(onHeight: page.onHeight);
 
 class const _WebKitHtmlRenderView({required final HtmlRenderPage page})
     extends StatefulWidget {

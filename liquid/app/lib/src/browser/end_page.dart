@@ -1,9 +1,37 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
+import '../after_build.dart';
+import '../text.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+
 const _native = MethodChannel('liquid/pages');
 final _open = <int>{};
+
+bool get drawsPages => WebViewPlatform.instance != null;
+
+class const PageNotDrawn({super.key, final ValueChanged<double>? onHeight})
+    extends StatefulWidget {
+  @override
+  State<PageNotDrawn> createState() => _PageNotDrawnState();
+}
+
+class _PageNotDrawnState() extends State<PageNotDrawn> {
+  @override
+  void initState() {
+    super.initState();
+    afterBuild(() => widget.onHeight?.call(1));
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const .all(WsMetrics.space3),
+    child: Text(notOnLinux, style: smallStyle(context.ws.textMuted)),
+  );
+}
 
 int? _identifier(WebViewController controller) => switch (controller.platform) {
   final WebKitWebViewController page => page.webViewIdentifier,

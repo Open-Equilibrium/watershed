@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -76,8 +77,12 @@ class _DocumentBlockState() extends State<DocumentBlock> {
         ..title = widget.media.name
         ..pages = .pdf(pdf, onDrawn: _board.notifyListeners);
       setState(() {});
-    } on PdfUnreadable {
-      if (mounted) widget.onUnreadable();
+    } on PdfUnreadable catch (error) {
+      if (!mounted) return;
+      if (error is PdfUnsupported) {
+        state.report('$noPdfOnLinux Save a copy to open it in another app.');
+      }
+      widget.onUnreadable();
     } on Object catch (error) {
       if (mounted) {
         state.report('Liquid could not show “${widget.media.name}”: $error');

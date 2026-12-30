@@ -1,10 +1,17 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart'
     show AnyhowException;
 
-const thisMacName = 'This Mac';
+String get thisMacName =>
+    defaultTargetPlatform == .linux || defaultTargetPlatform == .windows
+    ? 'This computer'
+    : 'This Mac';
+
+const notOnLinux = 'Liquid cannot show this on Linux yet.';
+const noPdfOnLinux = 'Liquid cannot show PDFs on Linux yet.';
 
 bool writeText(TextEditingController controller, TextEditingValue value) {
   if (controller.text != value.text) {

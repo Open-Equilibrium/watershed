@@ -4,19 +4,27 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../text.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'pdf_pages.dart';
+import 'source_cards.dart';
 
-class const SourcePdf({super.key, required final Uint8List bytes})
-    extends StatefulWidget {
+const _unshown = 'Liquid could not show this PDF.';
+
+class const SourcePdf({
+  super.key,
+  required final Uint8List bytes,
+  required final String path,
+  required final VoidCallback onOpen,
+}) extends StatefulWidget {
   @override
   State<SourcePdf> createState() => _PdfSourceState();
 }
 
 class _PdfSourceState() extends State<SourcePdf> {
   PdfPages? _pdf;
-  bool _failed = false;
+  String? _failure;
 
   @override
   void initState() {
@@ -32,9 +40,13 @@ class _PdfSourceState() extends State<SourcePdf> {
         return;
       }
       setState(() => _pdf = pdf);
-    } on Object {
-      if (mounted) setState(() => _failed = true);
+    } on Object catch (error) {
+      _fail(error is PdfUnsupported ? noPdfOnLinux : _unshown);
     }
+  }
+
+  void _fail(String failure) {
+    if (mounted) setState(() => _failure = failure);
   }
 
   @override
@@ -45,11 +57,14 @@ class _PdfSourceState() extends State<SourcePdf> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
-    if (_failed) {
-      return Text(
-        'Liquid could not show this PDF.',
-        style: TextStyle(color: ws.textFaint),
+    if (_failure case final failure?) {
+      return Align(
+        alignment: .topStart,
+        child: SourceCard(
+          text: failure,
+          path: widget.path,
+          onOpen: widget.onOpen,
+        ),
       );
     }
     final pdf = _pdf;
@@ -63,7 +78,7 @@ class _PdfSourceState() extends State<SourcePdf> {
           pdf: pdf,
           at: at,
           size: pdf.sizes[at],
-          onFailed: () => setState(() => _failed = true),
+          onFailed: () => _fail(_unshown),
         ),
       ),
     );

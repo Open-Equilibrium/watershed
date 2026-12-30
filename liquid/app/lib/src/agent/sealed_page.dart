@@ -15,8 +15,9 @@ class const SealedPage({
   required final VoidCallback onFailure,
 }) extends StatefulWidget {
   static Widget Function(String document, String label, VoidCallback onFailure)
-  view = (document, label, onFailure) =>
-      SealedPage(document: document, label: label, onFailure: onFailure);
+  view = (document, label, onFailure) => drawsPages
+      ? SealedPage(document: document, label: label, onFailure: onFailure)
+      : const PageNotDrawn();
 
   @override
   State<SealedPage> createState() => _SealedPageState();

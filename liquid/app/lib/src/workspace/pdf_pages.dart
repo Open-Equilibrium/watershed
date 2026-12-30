@@ -86,6 +86,8 @@ class const PdfUnreadable() implements Exception {
   String toString() => 'PdfUnreadable';
 }
 
+class const PdfUnsupported() extends PdfUnreadable;
+
 const _pdfChannel = MethodChannel('liquid/pdf');
 
 final _readers = <int, AttachmentParts>{};
@@ -117,7 +119,7 @@ Future<PdfPages> _openThroughChannel(Uint8List bytes) async {
     if (error.code == 'unreadable') throw const PdfUnreadable();
     rethrow;
   } on MissingPluginException {
-    throw const PdfUnreadable();
+    throw const PdfUnsupported();
   }
   final id = opened['id'] as int;
   return PdfPages(
@@ -169,7 +171,7 @@ Future<PdfPages> _openRangedThroughChannel(
     rethrow;
   } on MissingPluginException {
     _readers.remove(reader);
-    throw const PdfUnreadable();
+    throw const PdfUnsupported();
   }
   final id = opened['id'] as int;
   return PdfPages(

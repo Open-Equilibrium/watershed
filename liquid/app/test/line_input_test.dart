@@ -559,6 +559,26 @@ void main() {
     }
   }, variant: TargetPlatformVariant.only(.macOS));
 
+  testWidgets('a composition over a selection replaces it on Linux, whose '
+      'engine reports only an insertion', (tester) async {
+    final kit = LineKit('one two three');
+    kit.text.selection = const TextSelection(baseOffset: 4, extentOffset: 7);
+    final system = MacInput(tester);
+    await kit.show(tester, lineApp(kit.field()));
+    system.hear();
+    await system.compose('´', plainInsertion: true);
+    await tester.pump();
+    expect(kit.text.text, 'one ´ three');
+    system.hear();
+    await system.compose('é');
+    await system.confirm();
+    await tester.pump();
+    system.hear();
+    expect(kit.text.text, 'one é three');
+    expect(system.text, kit.text.text);
+    expect(kit.text.selection, const TextSelection.collapsed(offset: 5));
+  });
+
   testWidgets('typing in a read-only text keeps its selection', (tester) async {
     final kit = LineKit('one two');
     kit.text.selection = const TextSelection(baseOffset: 4, extentOffset: 7);

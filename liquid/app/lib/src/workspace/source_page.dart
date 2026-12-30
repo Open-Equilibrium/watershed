@@ -504,6 +504,8 @@ class _SourcePageState() extends State<SourcePage> with NamedState<SourcePage> {
             child: SourcePdf(
               key: ValueKey((shown.path, _generation)),
               bytes: shown.bytes!,
+              path: shown.path,
+              onOpen: launch,
             ),
           ),
         );

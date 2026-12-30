@@ -362,6 +362,12 @@ class LineInput({
       }
     }
     return switch (delta) {
+      TextEditingDeltaInsertion(:final insertionOffset, :final textInserted)
+          when !_filled(marked) &&
+              _filled(selection) &&
+              now.isValid &&
+              insertionOffset == selection.start =>
+        (start: selection.start, end: selection.end, inserted: textInserted),
       TextEditingDeltaInsertion(:final insertionOffset, :final textInserted) =>
         (start: insertionOffset, end: insertionOffset, inserted: textInserted),
       TextEditingDeltaDeletion(:final deletedRange) => (

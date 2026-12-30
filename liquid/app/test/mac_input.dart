@@ -127,6 +127,7 @@ class MacInput(final WidgetTester tester) {
     String composed, {
     TextSelection? clause,
     TextRange? over,
+    bool plainInsertion = false,
   }) {
     final old = text;
     final chosen = TextRange(start: start, end: end);
@@ -136,7 +137,9 @@ class MacInput(final WidgetTester tester) {
       _base = _extent = over.start;
     }
     final before = _marked;
-    final reported = over == null && !chosen.isCollapsed ? chosen : before;
+    final reported = over == null && !chosen.isCollapsed && !plainInsertion
+        ? chosen
+        : before;
     if (composed.isNotEmpty || !before.isCollapsed) {
       final range = before.isCollapsed
           ? TextRange(start: start, end: end)
