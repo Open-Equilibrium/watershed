@@ -21,6 +21,7 @@ abstract interface class LineOwner() {
   LineInk inkOf(int id);
   Color get selectionColor;
   Color get caretColor;
+  double get pixelRatio;
   ViewportOffset? get sideways;
   void added(RenderLineText text);
   void laidOut(RenderLineText text);
@@ -176,13 +177,23 @@ class RenderLineText(
   Rect caretRect(int column, [TextAffinity affinity = .downstream]) {
     final at = TextPosition(offset: map.toDrawn(column), affinity: affinity);
     final row = paragraph.getFullHeightForCaret(at);
-    final height = _letters ?? row;
-    final Offset(:dx, :dy) = paragraph.getOffsetForCaret(
-      at,
-      Offset.zero & Size(caretWidth, row),
+    final caret =
+        (paragraph.getOffsetForCaret(at, Offset.zero & Size(caretWidth, row)) +
+            shift) &
+        Size(caretWidth, row);
+    final letters = _letters;
+    if (letters == null) return caret;
+    final middle = caret.center.dy;
+    final nearby = boxes(max(0, column - 2), min(map.text.length, column + 2));
+    final line = nearby.firstWhere(
+      (box) => box.top <= middle && box.bottom > middle,
+      orElse: () => boxes(
+        0,
+        map.text.length,
+      ).firstWhere((box) => box.bottom > middle, orElse: () => caret),
     );
-    return (Offset(dx, dy + (row - height) / 2) + shift) &
-        Size(caretWidth, height);
+    final dy = line.center.dy;
+    return .fromLTWH(caret.left, dy - letters / 2, caretWidth, letters);
   }
 
   TextPosition positionAt(Offset local) {
@@ -283,8 +294,17 @@ class RenderLineText(
       ], host.caretColor);
     }
     if (ink.caret case final caret?) {
-      fill([caretRect(caret, ink.affinity)], host.caretColor);
+      fill([_onPixels(caretRect(caret, ink.affinity))], host.caretColor);
     }
+  }
+
+  Rect _onPixels(Rect rect) {
+    final ratio = host.pixelRatio;
+    double whole(double length) => (length * ratio).roundToDouble() / ratio;
+    final at = localToGlobal(rect.topLeft);
+    if (!at.isFinite) return rect;
+    return (rect.topLeft + Offset(whole(at.dx), whole(at.dy)) - at) &
+        Size(whole(rect.width), whole(rect.height));
   }
 
   static void _wave(Canvas canvas, Rect box, Color color) {

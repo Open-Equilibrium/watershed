@@ -316,18 +316,21 @@ class RowHandles({
         link: handleAnchor,
         showWhenUnlinked: false,
         followerAnchor: .topRight,
-        child: HoverRegion(
-          onHover: hoverHandle,
-          child: TapRegion(
-            groupId: menu,
-            child: RowHandle(
-              height: WsMetrics.rowTable,
-              box: box(row),
-              onInsert: (above) => unawaited(insertNext(row, above: above)),
-              menu: menuAnchor,
-              menuOpen: menuRow != null,
-              onMenu: toggleMenu,
-              row: row,
+        child: MouseRegion(
+          opaque: false,
+          child: HoverRegion(
+            onHover: hoverHandle,
+            child: TapRegion(
+              groupId: menu,
+              child: RowHandle(
+                height: WsMetrics.rowTable,
+                box: box(row),
+                onInsert: (above) => unawaited(insertNext(row, above: above)),
+                menu: menuAnchor,
+                menuOpen: menuRow != null,
+                onMenu: toggleMenu,
+                row: row,
+              ),
             ),
           ),
         ),

@@ -180,6 +180,12 @@ class PageViews(final WorkspaceState state, final String page)
   final selected = ValueNotifier<String?>(null);
   void select(String view) => selected.value = view;
 
+  final hovered = ValueNotifier<String?>(null);
+  void hover(String view, bool over) {
+    if (_disposed || !over && hovered.value != view) return;
+    hovered.value = over ? view : null;
+  }
+
   final tileTops = <String, double>{};
 
   final blockRange = ValueNotifier<BlockRange?>(null);
@@ -738,6 +744,7 @@ class PageViews(final WorkspaceState state, final String page)
     pastedCopy.dispose();
     arranging.dispose();
     blockRange.dispose();
+    hovered.dispose();
     narrowPreview.dispose();
     selected.dispose();
     uploads.dispose();
