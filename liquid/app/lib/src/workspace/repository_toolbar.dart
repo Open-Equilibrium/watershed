@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/pull_request_checks.dart' show reviewDecisions;
 import '../agent/pull_request_order.dart';
+import '../choice_rows.dart';
 import '../controls.dart';
 import '../hidden_characters.dart';
 import '../menu.dart';
@@ -15,12 +16,12 @@ import 'repository_columns.dart';
 import 'repository_rows.dart';
 import 'table_query.dart' show QueryChip;
 
-const _untold = {'state': 'open', 'involvement': 'all'};
-
-class const FilterSection({
-  required final String field,
-  required final String title,
-  required final List<(String value, String label)> choices,
+class const FilterSection(
+  final String field,
+  final String title,
+  final List<(String value, String label)> choices, {
+  final String? initial,
+  final String? chipTitle,
   final String? any,
   final bool several = false,
   final Map<String, String> blocked = const {},
@@ -74,86 +75,69 @@ List<FilterSection> filtersOf(
     return [for (final value in values.toList()..sort()) (value, value)];
   }
 
+  if (kind == .branches) return const [];
+  final pulls = kind == .pullRequests;
   final trackers = projects ? _trackersOf(listing) : const <IssueTracker>[];
-  return switch (kind) {
-    .pullRequests => const [
+  return [
+    FilterSection('state', 'State', [
+      ('open', 'Open'),
+      ('closed', 'Closed'),
+      if (pulls) ('merged', 'Merged'),
+      ('all', 'All'),
+    ], initial: 'open'),
+    FilterSection('involvement', 'Involvement', [
+      ('all', 'Everyone'),
+      if (pulls) ...[
+        ('reviewing', 'Reviewing'),
+        ('authored', 'Authored'),
+      ] else ...[
+        ('assigned', 'Assigned to me'),
+        ('authored', 'Opened by me'),
+        ('mentioned', 'Mentioning me'),
+      ],
+    ], initial: 'all'),
+    if (pulls) ...const [
+      FilterSection('draft', 'Draft', [
+        ('only', 'Drafts only'),
+        ('hide', 'Hide drafts'),
+      ]),
+      FilterSection('review', 'Review', reviewDecisions),
+      FilterSection('checks', 'Checks', [
+        ('passing', 'Passing'),
+        ('failing', 'Failing'),
+      ]),
+    ] else ...[
       FilterSection(
-        field: 'state',
-        title: 'State',
-        choices: [
-          ('open', 'Open'),
-          ('closed', 'Closed'),
-          ('merged', 'Merged'),
-          ('all', 'All'),
-        ],
-      ),
-      FilterSection(
-        field: 'involvement',
-        title: 'Involvement',
-        choices: [
-          ('all', 'Everyone'),
-          ('reviewing', 'Reviewing'),
-          ('authored', 'Authored'),
-        ],
-      ),
-      FilterSection(
-        field: 'draft',
-        title: 'Draft',
-        choices: [('only', 'Drafts only'), ('hide', 'Hide drafts')],
-      ),
-      FilterSection(field: 'review', title: 'Review', choices: reviewDecisions),
-      FilterSection(
-        field: 'checks',
-        title: 'Checks',
-        choices: [('passing', 'Passing'), ('failing', 'Failing')],
-      ),
-    ],
-    .issues => [
-      FilterSection(
-        field: 'state',
-        title: 'State',
-        choices: [('open', 'Open'), ('closed', 'Closed'), ('all', 'All')],
-      ),
-      FilterSection(
-        field: 'involvement',
-        title: 'Involvement',
-        choices: [
-          ('all', 'Everyone'),
-          ('assigned', 'Assigned to me'),
-          ('authored', 'Opened by me'),
-          ('mentioned', 'Mentioning me'),
-        ],
-      ),
-      FilterSection(
-        field: 'labels',
-        title: 'Labels',
+        'labels',
+        'Labels',
+        offered(candidates?.labels, (issue) => issue.labels),
+        chipTitle: 'Label',
         several: true,
-        choices: offered(candidates?.labels, (issue) => issue.labels),
       ),
       FilterSection(
-        field: 'assignee',
-        title: 'Assignee',
+        'assignee',
+        'Assignee',
+        offered(candidates?.assignees, (issue) => issue.assignees),
         any: 'Anyone',
-        choices: offered(candidates?.assignees, (issue) => issue.assignees),
       ),
       if (held.contains('hidden') ||
           projects && (listing?.projects.isNotEmpty ?? false))
         FilterSection(
-          field: 'hidden',
-          title: 'Projects',
-          several: true,
-          choices: [
+          'hidden',
+          'Projects',
+          [
             for (final project
                 in listing?.projects ?? const <BridgeIssueProject>[])
               (project.id, project.title),
           ],
+          chipTitle: 'Hidden',
+          several: true,
         ),
       if (trackers.isNotEmpty || held.contains('host'))
         FilterSection(
-          field: 'host',
-          title: 'Tracker',
-          any: 'All',
-          choices: [
+          'host',
+          'Tracker',
+          [
             for (final IssueTracker(:tracker, :host) in trackers)
               (
                 host,
@@ -162,6 +146,7 @@ List<FilterSection> filtersOf(
                     : '${trackerNameOf(tracker)} (${escapeHidden(host)})',
               ),
           ],
+          any: 'All',
           blocked: {
             for (final tracker in trackers)
               if (!tracker.configured)
@@ -169,8 +154,7 @@ List<FilterSection> filtersOf(
           },
         ),
     ],
-    .branches => const [],
-  };
+  ];
 }
 
 class const BoundedStrip({
@@ -190,8 +174,6 @@ class const BoundedStrip({
   );
 }
 
-const _chipTitles = {'labels': 'Label', 'hidden': 'Hidden'};
-
 typedef FilterChip = ({String field, String value, String label});
 
 List<FilterChip> chipsOf(
@@ -199,14 +181,14 @@ List<FilterChip> chipsOf(
   List<BridgeSourceFilter> held,
 ) => [
   for (final section in filters)
-    if (!_untold.containsKey(section.field))
+    if (section.initial == null)
       for (final filter in held)
         if (filter.field == section.field)
           (
             field: filter.field,
             value: filter.value,
             label:
-                '${_chipTitles[section.field] ?? section.title}: '
+                '${section.chipTitle ?? section.title}: '
                 '${section.labelOf(filter.value)}',
           ),
 ];
@@ -262,7 +244,7 @@ class const RepositoryToolbar({
   MenuRow _filterRow(FilterSection section, ValueChanged<VoidCallback> choose) {
     final field = section.field;
     final values = _valuesOf(field);
-    final shown = values.isEmpty ? [?_untold[field]] : values;
+    final shown = values.isEmpty ? [?section.initial] : values;
     final several = section.several;
     final offered = [
       for (final value in values)
@@ -401,12 +383,7 @@ class const RepositoryToolbar({
                 onSelected: (run) => run(),
                 entries: (choose) => [
                   const MenuHeading('Sorts the loaded rows'),
-                  for (final (by, label) in sorts)
-                    MenuRow(
-                      label: label,
-                      checked: by == sort,
-                      onTap: () => choose(() => onSort(by)),
-                    ),
+                  ...choiceRows(sorts, sort, (by) => choose(() => onSort(by))),
                   if (groups.isNotEmpty) ...[
                     const MenuDivider(),
                     const MenuHeading('Group'),
