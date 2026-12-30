@@ -1,7 +1,7 @@
 use super::opening::{Memory, Scripted};
 use super::workspace::Folder;
 use crate::api::private_text::LiquidPrivateText;
-use crate::keys::{Keychain, private_text_key};
+use crate::keys::{KEY_STORE, Keychain, private_text_key};
 
 const NAME: &str = "recent-searches";
 
@@ -63,7 +63,7 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
     let forgetful = LiquidPrivateText::open_with(&folder.0, &Scripted::default()).err();
     assert_eq!(
         forgetful.as_deref(),
-        Some("the system keyring did not keep the key")
+        Some(format!("the {KEY_STORE} did not keep the key").as_str())
     );
     assert!(sealed(&folder).exists());
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();

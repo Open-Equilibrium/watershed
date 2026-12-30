@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../reveal_file.dart';
 import '../rust/api/replica.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -44,12 +45,12 @@ class const UnopenedWorkspace({
                   'It is open in another Liquid. Close it there, then try '
                       'again.',
                 .noKey =>
-                  'Liquid did not find its key in the system keyring. If the '
+                  'Liquid did not find its key in the $keyStoreName. If the '
                       'key was removed, put it back, then try again. A Workspace '
                       'from an older version of Liquid cannot be opened; '
                       'choose New Workspace in the sidebar to start a new one.',
                 .wrongKey =>
-                  'The key in the system keyring does not open its file, or the '
+                  'The key in the $keyStoreName does not open its file, or the '
                       'file is damaged. The file is here:',
                 .other => unopened.text,
               }, style: compactStyle(ws.text)),
@@ -130,7 +131,7 @@ class const UnopenedWorkspace({
       action: 'Start a new, empty Workspace',
       text:
           'The missing file stays as it is, and its key stays in the '
-          'system keyring, so the Workspace opens again if the file comes back. '
+          '$keyStoreName, so the Workspace opens again if the file comes back. '
           'The new Workspace starts empty in its own folder.',
     );
     if (confirmed) onStartNew();

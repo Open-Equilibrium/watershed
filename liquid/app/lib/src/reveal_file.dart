@@ -10,6 +10,8 @@ abstract final class SystemOpener() {
 String get revealLabel =>
     Platform.isMacOS ? 'Show in Finder' : 'Show in file manager';
 
+String get keyStoreName => Platform.isMacOS ? 'keychain' : 'system keyring';
+
 Future<String?> runOpener((String, List<String>) command) async {
   try {
     final result = await SystemOpener.run(command.$1, command.$2);

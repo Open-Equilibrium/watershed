@@ -8,7 +8,9 @@ use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Unopened, 
 use liquid_storage::Sqlite;
 
 use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
-use crate::keys::{DATABASE_FILE, Keys, end_creation, held_key, random_hex, replica_key};
+use crate::keys::{
+    DATABASE_FILE, KEY_STORE, Keys, end_creation, held_key, random_hex, replica_key,
+};
 use crate::message::message;
 use crate::pieces::Pieces;
 use crate::replica_store::Replica;
@@ -193,7 +195,7 @@ impl LiquidWorkspace {
             return Err(format!("the Workspace file {} is present", path.display()));
         }
         let key = held_key(dir, keys)?
-            .ok_or_else(|| "the system keyring holds no key for this Workspace".to_string())?;
+            .ok_or_else(|| format!("the {KEY_STORE} holds no key for this Workspace"))?;
         let staging = dir.join(format!("{DATABASE_FILE}{CHOSEN}{}", random_hex()?));
         std::fs::create_dir(&staging).map_err(|error| error.to_string())?;
         let adopted = stage(&staging, file, &key, &path);
