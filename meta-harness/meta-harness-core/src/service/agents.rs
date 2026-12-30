@@ -208,7 +208,9 @@ async fn observe(shared: &Shared, agent: &Agent, mut routines: Vec<Value>) -> Re
         if thread.exists().await?
             && rollback::at_rest(&shared.store, &shared.agents, &agent.id, &agent.thread)?.is_some()
         {
-            absorb(shared, agent, |seen| seen.routines.clone_from(&now))?;
+            let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
+            let known = rollback::besides_open(&seen.routines, &now, &pending)?;
+            absorb(shared, agent, |seen| seen.routines = known)?;
             routines = now;
         }
     }
