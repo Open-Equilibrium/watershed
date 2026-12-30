@@ -63,7 +63,7 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
     let forgetful = LiquidPrivateText::open_with(&folder.0, &Scripted::default()).err();
     assert_eq!(
         forgetful.as_deref(),
-        Some("the keychain did not keep the key")
+        Some("the system keyring did not keep the key")
     );
     assert!(sealed(&folder).exists());
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();

@@ -319,7 +319,7 @@ class AgentHostsController({
         await bridge.forget(address);
       } on Object catch (forgetting) {
         throw AgentHostsError(
-          'Could not add the agent host. $kept Its device token could not be forgotten, so the keychain still holds it. ${messageOf(forgetting)}',
+          'Could not add the agent host. $kept Its device token could not be forgotten, so the system keyring still holds it. ${messageOf(forgetting)}',
         );
       }
       throw AgentHostsError(

@@ -45,7 +45,7 @@ pub(crate) fn replica_key(
         None if has_database => {
             return Err(BridgeUnopened {
                 why: BridgeUnopenedWhy::NoKey,
-                text: "the replica's key is missing from the keychain".into(),
+                text: "the replica's key is missing from the system keyring".into(),
                 untouched: true,
             });
         }
@@ -74,7 +74,7 @@ pub(crate) fn private_text_key(keys: &dyn Keys) -> Result<[u8; 32], String> {
     getrandom::fill(&mut key).map_err(|error| error.to_string())?;
     keys.write(NAME, &key)?;
     keys.read(NAME)?
-        .ok_or_else(|| "the keychain did not keep the key".into())
+        .ok_or_else(|| "the system keyring did not keep the key".into())
 }
 
 pub(crate) fn is_creating(dir: &Path) -> Result<bool, String> {
@@ -200,7 +200,7 @@ fn connected_again() -> bool {
 }
 
 fn kept(written: Option<()>) -> Result<(), String> {
-    written.ok_or_else(|| "the keychain did not keep it".into())
+    written.ok_or_else(|| "the system keyring did not keep it".into())
 }
 
 impl Keychain {
@@ -233,7 +233,7 @@ impl Keys for Keychain {
         Self::entry(self.0, name, keyring::Entry::get_secret)?
             .map(|secret| secret.try_into())
             .transpose()
-            .map_err(|_| "the keychain holds a key of the wrong length".into())
+            .map_err(|_| "the system keyring holds a key of the wrong length".into())
     }
 
     fn write(&self, name: &str, key: &[u8; 32]) -> Result<(), String> {
