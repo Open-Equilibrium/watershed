@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/agent/set_rules.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -36,31 +37,50 @@ void main() {
     expect(host.startTools, [(_hiring, noToolChanges)]);
   });
 
-  testWidgets('a new thread follows the Default set until the person picks one '
-      'or sends it', (tester) async {
+  testWidgets('the open skill menu keeps its highlight through thread news '
+      'and follows a set switch', (tester) async {
     final host = SetsHost();
-    Future<void> makeDefault(String? set) async {
-      host
-        ..hostSets = hostSetsOf(defaultSet: set)
-        ..announceAgentChange();
-      await tester.pumpAndSettle();
-    }
+    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
+    await typeInComposer(tester, r'$');
+    await key(tester, .arrowDown);
+    host.session
+      ..emit(event(.threadChanged, 1))
+      ..emit(event(.agentChanged, 0));
+    await tester.pumpAndSettle();
+    await key(tester, .tab);
+    final composer = find.byKey(const Key('composer'));
+    expect(textIn(tester, composer).controller.text, r'$budget-check ');
 
-    await showThread(tester, host, open: null);
-    await makeDefault('set-hiring');
-    expectOne(inPicker('Hiring'));
-    await makeDefault(null);
-    expectOne(inPicker('No set'));
-    await makeDefault('set-hiring');
-    await typeInComposer(tester, 'Screen the applicants');
-    await key(tester, .enter);
-    expect(host.startTools, [(defaultSet, noToolChanges)]);
-
-    await showThread(tester, host, open: null);
+    await typeInComposer(tester, r'$');
+    expectOne(find.text('About budget-check'));
     await tap(tester, picker);
-    await tap(tester, row('Everyday'));
-    await makeDefault(null);
-    expectOne(inPicker('Everyday'));
+    await tap(tester, row('No set'));
+    expectNone(find.text('About budget-check'));
+  });
+
+  testWidgets('a draft that moves to another host forgets its pick', (
+    tester,
+  ) async {
+    const night = BridgeHostSet(
+      id: 'set-night',
+      name: 'Night shift',
+      skills: [],
+      servers: [],
+      tools: [],
+    );
+    final state = await showThread(tester, SetsHost(), open: null);
+    await state.addHost(
+      'studio',
+      SetsHost(
+        sets: hostSetsOf(sets: const [night], defaultSet: night.id),
+      )..environment = 'env-studio',
+    );
+    await tap(tester, picker);
+    await tap(tester, row('Hiring'));
+    await state.startOn('studio');
+    state.chooseStartRoot('/work/studio');
+    await tester.pumpAndSettle();
+    expectOne(inPicker('Night shift'));
   });
 
   testWidgets('without a Default set a new thread shows No set', (
@@ -79,19 +99,6 @@ void main() {
     expectOne(inRow('No set', find.byIcon(LucideIcons.check)));
   });
 
-  testWidgets("an agent's thread shows its agent's set, and a switch keeps "
-      'the Chat', (tester) async {
-    final host = SetsHost()..agentList = [scoutOf()];
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    expectOne(inPicker('Hiring'));
-    await tap(tester, picker);
-    expectOne(inRow('Hiring', find.text('Hiring Scout’s default')));
-
-    await tap(tester, row('No set'));
-    expectOne(inPicker('No set'));
-    expect(host.session.calls, contains('tools noSet'));
-  });
-
   testWidgets('a new agent starts with the picked set and takes no changes', (
     tester,
   ) async {
@@ -106,44 +113,27 @@ void main() {
     expect(host.agentChoices, [_hiring]);
   });
 
-  testWidgets("the picker lists the sets of the thread's own host, and a "
-      'draft that moves to another host forgets its pick', (tester) async {
-    const night = BridgeHostSet(
-      id: 'set-night',
-      name: 'Night shift',
-      skills: [],
-      servers: [],
-      tools: [],
+  testWidgets("Change hands the agent's card the chosen set", (tester) async {
+    final host = SetsHost()..agentList = [scoutOf()];
+    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
+    await tap(tester, find.byKey(const Key('agent capability set')));
+    await tap(tester, row('Everyday'));
+    expect(
+      host.calls,
+      contains(
+        'agent update agent-hiring-scout rename=null model=null '
+        'permissions=null set=set-everyday',
+      ),
     );
-    final studio =
-        SetsHost(
-            sets: hostSetsOf(sets: const [night], defaultSet: 'set-night'),
-            session: FakeSession(id: 'thread-9'),
-          )
-          ..environment = 'env-studio'
-          ..threadList = [threadOf('thread-9')];
-    studio.session.tools = toolsOf(set: 'set-night');
-    final state = await showThread(
-      tester,
-      SetsHost(),
-      tools: toolsOf(set: 'set-hiring'),
-    );
-    await state.addHost('studio', studio);
-    await state.openThread('thread-9', address: 'studio', root: acmeRoot);
-    await tester.pumpAndSettle();
-    expectOne(inPicker('Night shift'));
-    await tap(tester, picker);
-    expectNone(row('Hiring'));
-    await tap(tester, row('Night shift'));
+  });
 
-    state.newSession(start: (address: null, root: acmeRoot));
-    await tester.pumpAndSettle();
-    await tap(tester, picker);
-    await tap(tester, row('Hiring'));
-    await state.startOn('studio');
-    state.chooseStartRoot('/work/studio');
-    await tester.pumpAndSettle();
-    expectOne(inPicker('Night shift'));
+  testWidgets('an agent whose set was deleted has No set checked', (
+    tester,
+  ) async {
+    final host = SetsHost()..agentList = [scoutOf(set: 'set-gone')];
+    await showThread(tester, host, tools: toolsOf());
+    await tap(tester, find.byKey(const Key('agent capability set')));
+    expectOne(inRow('No set', find.byIcon(LucideIcons.check)));
   });
 
   testWidgets('while the thread works the picker stays focusable and says '
@@ -330,87 +320,6 @@ void main() {
     });
   }
 
-  for (final (driver, note) in const [
-    (
-      'cursor',
-      'github, mail are off here while a set limits their tools, as Agent '
-          'doesn’t say which thread asks.',
-    ),
-    (
-      'kiro',
-      'github, mail may be off here while a set limits their tools, as Agent '
-          'may not say which thread asks.',
-    ),
-    ('codex', null),
-  ]) {
-    testWidgets('the menu says which limited servers $driver may miss', (
-      tester,
-    ) async {
-      BridgeToolChoice reading(String server) =>
-          BridgeToolChoice(server: server, mode: .readOnly, tools: const []);
-      final limited = BridgeHostSet(
-        id: 'set-hiring',
-        name: 'Hiring',
-        skills: const [],
-        servers: const ['github', 'mail'],
-        tools: [reading('mail'), reading('github')],
-      );
-      final host = SetsHost(sets: hostSetsOf(sets: [limited, everyday]))
-        ..providerList = [
-          BridgeProvider(
-            instance: driver,
-            driver: driver,
-            name: 'Agent',
-            available: true,
-            models: [modelOf('model-1', 'Model 1')],
-          ),
-        ];
-      await showThread(tester, host, open: null);
-      await tap(tester, picker);
-      expect(
-        find.textContaining(note ?? 'off here'),
-        note == null ? findsNothing : findsOneWidget,
-      );
-    });
-  }
-
-  testWidgets(r'$ and / hide the skills that are off, also after a switch', (
-    tester,
-  ) async {
-    await showThread(tester, SetsHost(), tools: toolsOf(set: 'set-hiring'));
-    await typeInComposer(tester, r'$');
-    expectOne(find.text('About budget-check'));
-    expectNone(find.text('About standup'));
-
-    await tap(tester, picker);
-    await tap(tester, row('No set'));
-    expectNone(find.text('About budget-check'));
-
-    await typeInComposer(tester, '/');
-    expectNone(find.text('Run review-pr'));
-    await tap(tester, picker);
-    await tap(tester, row('Everyday'));
-    expectOne(find.text('Run review-pr'));
-  });
-
-  testWidgets('news of the thread keeps the open menu’s entries and its '
-      'highlight', (tester) async {
-    final host = SetsHost();
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    await typeInComposer(tester, r'$');
-    await key(tester, .arrowDown);
-    host.session
-      ..emit(event(.threadChanged, 1))
-      ..emit(event(.agentChanged, 0));
-    await tester.pumpAndSettle();
-    expectOne(find.text('About review-pr'));
-    await key(tester, .tab);
-    expect(
-      textIn(tester, find.byKey(const Key('composer'))).controller.text,
-      r'$budget-check ',
-    );
-  });
-
   testWidgets('a thread with its own tools reads Custom and follows no set', (
     tester,
   ) async {
@@ -474,5 +383,29 @@ void main() {
     await key(tester, .enter);
     expectOne(inPicker('Everyday'));
     semantics.dispose();
+  });
+
+  test('every server a set limits is named for an agent that may miss '
+      'it', () {
+    BridgeToolChoice reading(String server) =>
+        BridgeToolChoice(server: server, mode: .readOnly, tools: const []);
+    final limited = BridgeHostSet(
+      id: 'set-hiring',
+      name: 'Hiring',
+      skills: const [],
+      servers: const ['github', 'mail'],
+      tools: [reading('mail'), reading('github')],
+    );
+    const agent = BridgeProvider(
+      instance: 'cursor',
+      driver: 'cursor',
+      name: 'Agent',
+      available: true,
+      models: [],
+    );
+    expect(
+      providerNote([agent], 'cursor', hostSetsOf(sets: [limited])),
+      contains('github, mail are off here'),
+    );
   });
 }

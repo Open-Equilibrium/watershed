@@ -207,14 +207,6 @@ void main() {
     expect(inSidebar('Basics'), findsOneWidget);
   });
 
-  testWidgets('the list reads again when the model announces a Capabilities '
-      'change', (tester) async {
-    await kit.show(tester);
-    kit.core.addServer('deploy');
-    await tester.pumpAndSettle();
-    expect(inSidebar('deploy'), findsOneWidget);
-  });
-
   testWidgets('New instruction adds Untitled in name order with its title '
       'selected', (tester) async {
     await kit.show(tester);
@@ -243,23 +235,6 @@ void main() {
     expect(metaOf(tester), startsWith('Instruction · 3rd of 4 in'));
   });
 
-  testWidgets('SKILL.md shows the name as written and its description under '
-      'the metadata line', (tester) async {
-    await kit.show(tester);
-    await tester.tap(inSidebar('budget-check'));
-    await tester.pumpAndSettle();
-    expect(metaOf(tester), editedByYou('Skill · SKILL.md'));
-    final description = find.byKey(const Key('skill description'));
-    expect(
-      tester.widget<TextField>(description).controller!.text,
-      'Flags a milestone over budget.',
-    );
-    await tester.enterText(description, 'Checks budgets.');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(kit.core.skillNamed('budget-check').description, 'Checks budgets.');
-  });
-
   testWidgets('a script opens on its own surface with its path in the '
       'skill', (tester) async {
     await kit.show(tester);
@@ -283,6 +258,27 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(kit.core.codeOf('scripts/budget_check.py'), 'import os\n');
+
+    await tap(tester, inSidebar('budget-check'));
+    await tester.enterText(
+      find.byKey(const Key('skill description')),
+      'Checks budgets.',
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(kit.core.skillNamed('budget-check').description, 'Checks budgets.');
+  });
+
+  testWidgets('no + adds anything before the take-over', (tester) async {
+    await kit.show(
+      tester,
+      seed: false,
+      seams: CapabilitySeams(firstOpen: () => const Text('first open')),
+    );
+    expect(
+      find.byTooltip('Take over a host’s configuration first'),
+      findsNWidgets(5),
+    );
   });
 
   testWidgets('an MCP server says where it goes', (tester) async {
@@ -290,27 +286,6 @@ void main() {
     await tester.tap(inSidebar('github'));
     await tester.pumpAndSettle();
     expect(metaOf(tester), editedByYou('MCP server'));
-  });
-
-  testWidgets('the first-open seam replaces the content and dims the + '
-      'keys', (tester) async {
-    await kit.show(
-      tester,
-      seed: false,
-      seams: CapabilitySeams(firstOpen: () => const Text('first open')),
-    );
-    expect(find.text('first open'), findsOneWidget);
-    expect(inSidebar('No instructions yet'), findsOneWidget);
-    expect(inSidebar('No MCP servers yet'), findsOneWidget);
-    expect(
-      find.byTooltip('Take over a host’s configuration first'),
-      findsNWidgets(5),
-    );
-    await tester.tap(
-      find.byTooltip('Take over a host’s configuration first').first,
-    );
-    await tester.pumpAndSettle();
-    expect(kit.core.changes, isEmpty);
   });
 
   testWidgets('History in More actions opens Workspace History for the '

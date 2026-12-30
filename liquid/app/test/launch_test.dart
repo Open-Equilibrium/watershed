@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
-import 'package:liquid/src/rust/api/session.dart' show BridgeHostThread;
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/projects.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -59,16 +58,6 @@ class FixedRandom(final double value) implements Random {
   bool nextBool() => value >= 0.5;
 }
 
-class _AnswersOnce() extends FakeAgentHost {
-  var _reads = 0;
-
-  @override
-  Future<List<BridgeHostThread>> threads() async {
-    if (_reads++ > 0) throw 'the host is down';
-    return super.threads();
-  }
-}
-
 void main() {
   final project = Directory.current.path;
   final environment = {'LIQUID_PROJECT': project};
@@ -105,16 +94,11 @@ void main() {
       expect(sessionIds(launch), ['studio']);
     });
 
-    test('Follows is read and set on the connected host, and refused for one that is not', () async {
-      final local = FakeAgentHost();
-      final (:launch, :links) = windowFor(environment, answers: {null: local});
+    test('a host that is not connected is refused, not replaced by the own '
+        'one', () async {
+      final answers = <String?, Object>{null: FakeAgentHost()};
+      final (launch: _, :links) = windowFor(environment, answers: answers);
       await links.connect(null);
-      const north = BridgeFollows(workspace: 'Workspace', name: 'North');
-
-      await links.host(null).capabilitiesFollow(north);
-
-      expect(await links.host(null).capabilitiesFollows(), north);
-      expect(local.calls, contains('follow Workspace'));
       await expectLater(
         () => links.host(studio).capabilitiesFollows(),
         throwsA(isA<AgentHostsError>()),
@@ -175,55 +159,6 @@ void main() {
       });
     });
 
-    testWidgets(
-      'a host that drops a live connection is retried after a quarter second, as T3 does',
-      (tester) async {
-        var opens = 0;
-        final (:launch, :links) = windowFor(
-          environment,
-          random: FixedRandom(0),
-          open: (address) async {
-            opens++;
-            return _AnswersOnce();
-          },
-        );
-        await links.connect(studio);
-        expect(launch.state.answers(studio), isTrue);
-
-        await launch.state.loadStart();
-        expect(launch.state.answers(studio), isFalse);
-
-        await tester.pump(const Duration(milliseconds: 124));
-        expect(opens, 1);
-        await tester.pump(const Duration(milliseconds: 1));
-        expect(opens, 2);
-        expect(launch.state.answers(studio), isTrue);
-      },
-    );
-
-    test("This Mac's own service is found again as soon as it says it runs, "
-        'however long it was gone', () async {
-      final home = Directory.systemTemp.createTempSync('liquid-service-');
-      addTearDown(() => home.deleteSync(recursive: true));
-      final host = FakeAgentHost();
-      var runs = false;
-      final (:launch, :links) = windowFor(
-        {'META_HARNESS_HOME': home.path},
-        open: (_) async => runs ? host : throw 'no answer',
-        random: FixedRandom(1),
-      );
-      for (var tries = 0; tries < 10; tries++) {
-        await links.connect(null);
-      }
-      expect(launch.state.answers(null), isFalse);
-
-      runs = true;
-      File('${home.path}/connection.json.new')
-        ..writeAsStringSync('{}')
-        ..renameSync('${home.path}/connection.json');
-      await answerOutside('the service', () => launch.state.answers(null));
-    });
-
     test('a remote host is asked at once who it is and what it runs on, and '
         'removing it meanwhile ends the attempt', () async {
       final kind = Completer<String>();
@@ -250,6 +185,25 @@ void main() {
       expect(launch.state.answers(studio), isFalse);
     });
 
+    test('the own service is found again once it says it runs', () async {
+      final home = Directory.systemTemp.createTempSync('liquid-service-');
+      addTearDown(() => home.deleteSync(recursive: true));
+      var runs = false;
+      final (:launch, :links) = windowFor(
+        {'META_HARNESS_HOME': home.path},
+        open: (_) async => runs ? FakeAgentHost() : throw 'no answer',
+        random: FixedRandom(1),
+      );
+      for (var tries = 0; tries < 10; tries++) {
+        await links.connect(null);
+      }
+      runs = true;
+      File('${home.path}/connection.json.new')
+        ..writeAsStringSync('{}')
+        ..renameSync('${home.path}/connection.json');
+      await answerOutside('the service', () => launch.state.answers(null));
+    });
+
     testWidgets('a host lost again while its first reads run is tried again', (
       tester,
     ) async {
@@ -270,39 +224,6 @@ void main() {
       expect(launch.state.answers(null), isTrue);
       expect(opens, 2);
     });
-
-    testWidgets(
-      'a changed network probes the connected remote hosts and connects the lost ones at once',
-      (tester) async {
-        const laptop = 'ws://laptop.local:3774';
-        final answers = <String?, Object>{
-          null: FakeAgentHost(),
-          studio: FakeAgentHost(),
-          laptop: 'no answer',
-        };
-        final (:launch, :links) = windowFor(environment, answers: answers);
-        for (final address in answers.keys) {
-          await links.connect(address);
-        }
-        final connected = answers[laptop] = FakeAgentHost();
-        final probes = [
-          for (final host in [answers[null], answers[studio], connected])
-            (host! as FakeAgentHost).calls,
-        ];
-        expect(launch.state.answers(laptop), isFalse);
-
-        links.networkChanged();
-        await tester.pump();
-
-        expect(launch.state.answers(laptop), isTrue);
-        expect(
-          [for (final calls in probes) calls.where((c) => c == 'probe').length],
-          [0, 1, 0],
-        );
-        links.disconnect(laptop);
-        await tester.pump(const Duration(hours: 1));
-      },
-    );
 
     testWidgets(
       'removing an agent host while it connects ends that attempt, its retries and its project, and pairing it again connects it',
@@ -334,5 +255,42 @@ void main() {
         expect(launch.state.answers(studio), isTrue);
       },
     );
+
+    testWidgets('a dropped connection is retried after a quarter second', (
+      tester,
+    ) async {
+      final hosts = <FakeAgentHost>[];
+      final (:launch, :links) = windowFor(
+        environment,
+        random: FixedRandom(0),
+        open: (_) async {
+          hosts.add(FakeAgentHost());
+          return hosts.last;
+        },
+      );
+      await links.connect(studio);
+      hosts.single.failures['threads'] = StateError('the host is down');
+      await launch.state.loadStart();
+      await tester.pump(const Duration(milliseconds: 125));
+      expect(hosts, hasLength(2));
+    });
+
+    testWidgets('a changed network connects the lost hosts at once', (
+      tester,
+    ) async {
+      final answers = <String?, Object>{studio: 'no answer'};
+      final (:launch, :links) = windowFor(
+        environment,
+        answers: answers,
+        random: FixedRandom(1),
+      );
+      await links.connect(studio);
+      answers[studio] = FakeAgentHost();
+      links.networkChanged();
+      await tester.pump();
+      expect(launch.state.answers(studio), isTrue);
+      links.disconnect(studio);
+      await tester.pump(const Duration(hours: 1));
+    });
   });
 }

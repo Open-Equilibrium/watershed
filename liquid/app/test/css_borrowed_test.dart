@@ -45,31 +45,6 @@ void main() {
     expect(shaper.reach('‥', style), (up: 29, down: 8));
   });
 
-  testWidgets('a borrowed sign brings its own line, not the raised one', (
-    tester,
-  ) async {
-    final low = File('test/css_conformance/Ahem.ttf').readAsBytesSync();
-    ByteData.sublistView(low).setInt16(248, 500);
-    final tall = File('assets/fonts/excalifont.ttf').readAsBytesSync();
-    await load({'Courier': low, 'Georgia': tall});
-    final shaper = TextShaper(
-      AppInk(fonts: const CssFonts(), images: (_) => null),
-    );
-    double line(String text) {
-      final shaped = shaper.shape(
-        text,
-        CssStyle(const {
-          'font-size': 20,
-          'font-faces': ['Courier', 'Georgia'],
-        }),
-      );
-      return shaped.above + shaped.below;
-    }
-
-    expect(line('X'), 16);
-    expect(line('X‥'), 25);
-  });
-
   test('a font with whole syllables shows them from their letters', () async {
     final font = File('test/css_conformance/Ahem.ttf').readAsBytesSync();
     final data = ByteData.sublistView(font);

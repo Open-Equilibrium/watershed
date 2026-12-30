@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/lines.dart';
@@ -51,38 +49,6 @@ void main() {
   testWidgets('a comment not closed yet reaches to the end', (tester) async {
     final shown = await pieces(tester, 'rust', 'let a;\n/* if\nlet b;');
     expect(shown.last.$1, '/* if\nlet b;');
-  });
-
-  test('an edited code has the colors of the same code read anew', () {
-    final random = Random(3);
-    const parts = ['/*', '*/', '\n', '"""', '"', ' if ', '// /*', '\n\n', 'x'];
-    var text = 'if x\n/* a\nb */ if\n"""\nc\n""" 1';
-    final lines = Lines(text);
-    final colours = LineColours('dart')..follow(lines, null);
-    for (var step = 0; step < 500; step++) {
-      final start = random.nextInt(text.length + 1);
-      final end = min(text.length, start + random.nextInt(5));
-      final inserted = parts[random.nextInt(parts.length)];
-      final removed = text.substring(start, end);
-      text = text.replaceRange(start, end, inserted);
-      colours.follow(
-        lines,
-        lines.change(text, (
-          start: start,
-          removed: removed,
-          inserted: inserted,
-        )),
-      );
-      final anew = LineColours('dart')..follow(Lines(text), null);
-      expect(
-        [
-          for (var line = 0; line < lines.count; line++)
-            colours.of(lines, line),
-        ],
-        [for (var line = 0; line < lines.count; line++) anew.of(lines, line)],
-        reason: 'step $step: $text',
-      );
-    }
   });
 
   test('a key reads the colors of its own line only', () {

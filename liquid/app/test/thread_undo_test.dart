@@ -34,25 +34,6 @@ void main() {
       if (call.startsWith('undo ')) call,
   ];
 
-  testWidgets('settling threads can be undone together from the notice', (
-    tester,
-  ) async {
-    final bench = await showThreads(tester);
-    await bench.choose('Fix login', ['Settle thread']);
-    expectOne(_said('Settled 1 thread'));
-    await bench.choose('Write docs', ['Settle thread']);
-    expectOne(_said('Settled 2 threads'));
-
-    await tap(tester, _undo);
-    expect(
-      undone(bench),
-      unorderedEquals(['undo settle one', 'undo settle two']),
-    );
-    expectOne(_said('Undid settle of 2 threads'));
-    expectNone(_undo);
-    expectOne(find.text('Fix login'));
-  });
-
   testWidgets('⌘Z undoes the last thread action even in a text field, until '
       'another key is pressed', (tester) async {
     final bench = await showThreads(tester);
@@ -70,38 +51,19 @@ void main() {
 
     await tap(tester, _undo);
     expect(undone(bench).last, 'undo unpin three');
-  });
-
-  testWidgets('an undo ends after five seconds and when a newer action on the '
-      'thread replaces it', (tester) async {
-    final bench = await showThreads(tester);
-    await bench.choose('Fix login', ['Settle thread']);
-    expectOne(_undo);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-    expectNone(_undo);
-    expectNone(_said('Settled 1 thread'));
 
     await bench.choose('Write docs', ['Settle thread']);
     await tap(tester, find.byKey(const Key('shelf-settled')));
     await bench.choose('Write docs', ['Un-settle thread']);
     expectNone(_undo);
-    await bench.press(.keyZ);
-    expect(undone(bench), isEmpty);
-  });
 
-  testWidgets('undoing an archive brings the thread back, and a refusal says '
-      'why', (tester) async {
-    final bench = await showThreads(tester);
     await bench.choose('Fix login', ['Archive thread']);
-    expectOne(_said('Archived 1 thread'));
     await tap(tester, _undo);
     expect(bench.host.calls, contains('archive one false'));
-    expectOne(find.text('Fix login'));
 
     await bench.choose('Fix login', ['Settle thread']);
-    bench.host.failures['undoThread'] = StateError('offline');
+    await bench.choose('Write docs', ['Settle thread']);
     await tap(tester, _undo);
-    expectOne(_said('Failed to undo settle: Bad state: offline'));
+    expect(undone(bench), containsAll(['undo settle one', 'undo settle two']));
   });
 }

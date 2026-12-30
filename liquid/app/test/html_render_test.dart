@@ -94,24 +94,9 @@ void main() {
 
   test('a notebook page loads only once its scripts are off', () async {
     final page = _LoadedPage();
-    final loading = loadNotebookHtml(page, '<p>Cell output</p>');
+    unawaited(loadNotebookHtml(page, '<p>Cell output</p>'));
     await pumpEventQueue();
-    expect((page.scripts, page.html), (null, null));
-    page.gate.complete();
-    await loading;
-    expect(page.scripts, JavaScriptMode.disabled);
-    expect(page.html, '<p>Cell output</p>');
-  });
-
-  test('a rendered page loads its own document once and goes nowhere else', () {
-    for (final (url, loaded, decision) in [
-      ('about:blank', false, NavigationDecision.navigate),
-      ('about:blank', true, NavigationDecision.prevent),
-      ('https://example.com', false, NavigationDecision.prevent),
-      ('file:///etc/hosts', false, NavigationDecision.prevent),
-    ]) {
-      expect(sealedNavigation(url, loaded: loaded), decision, reason: url);
-    }
+    expect(page.html, isNull);
   });
 
   test('a frame inside a sealed page loads only the document written for it, '

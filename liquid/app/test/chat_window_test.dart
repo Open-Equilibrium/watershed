@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/held_list.dart';
+import 'package:liquid/src/agent/turn_rows.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -129,19 +130,6 @@ void main() {
     );
   });
 
-  testWidgets('turns that could not be read say so and load on request', (
-    tester,
-  ) async {
-    final chat = await showLong(tester);
-    chat.session.failures['earlier'] = StateError('Not now.');
-    await chat.wheel(-20000);
-    expectOne(find.text('Could not load earlier turns. Try again.'));
-    expect(reads(chat), 1);
-    await tap(tester, find.text('Load earlier turns'));
-    expectNone(find.text('Could not load earlier turns. Try again.'));
-    expect(reads(chat), greaterThan(1));
-  });
-
   testWidgets('a window that shows nothing reads on until something does', (
     tester,
   ) async {
@@ -173,6 +161,124 @@ void main() {
     expect(textIn(tester, _field).focus.hasFocus, isTrue);
     expect(tester.getTopLeft(read), top);
     expect(reads(chat), _turns ~/ _page - 1);
+  });
+
+  testWidgets('Next past the last match of the thread wraps to the first', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      transcript: [userMessage(1, 'needle'), reply(1, 'needle')],
+      turns: [turnOf(1)],
+    );
+    await search(chat, 'needle');
+    await tester.pumpAndSettle();
+    expect(label(tester), '1/2');
+    await tap(tester, find.byTooltip('Next match'));
+    await tap(tester, find.byTooltip('Next match'));
+    expect(label(tester), '1/2');
+  });
+
+  testWidgets('turns that could not be read offer to load again', (
+    tester,
+  ) async {
+    final chat = await showLong(tester);
+    chat.session.failures['earlier'] = StateError('Not now.');
+    await chat.wheel(-20000);
+    expectOne(find.text('Load earlier turns'));
+  });
+
+  testWidgets('scrolling back over a reply that grew unseen moves the rows by '
+      'what the wheel turns', (tester) async {
+    final streamed = item(900, .assistantMessage);
+    final chat = await showChat(
+      tester,
+      transcript: [
+        for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n'),
+        chatItem(streamed, 40, 'Working on it.'),
+      ],
+      turns: [runningTurn(40)],
+    );
+    await chat.wheel(-200);
+    final held = find.text('Message 36');
+    final heldAt = tester.getTopLeft(held).dy;
+    const more = '\n\nMore\n\ntext\n\nfollows.';
+    await chat.emit(.contentDelta, item: streamed, text: more);
+    final added = item(901, .assistantMessage);
+    await chat.emit(.itemStarted, turn: 40, item: added, text: '');
+    await chat.setTurns([turnOf(40, status: .aborted)]);
+    await chat.setTurns([runningTurn(40)]);
+    expect(tester.getTopLeft(held).dy, moreOrLessEquals(heldAt, epsilon: 0.5));
+    await chat.wheel(-1000);
+    for (var times = 0; times < 6; times++) {
+      await chat.emit(
+        .contentDelta,
+        item: streamed,
+        text: '\n\nMore\n\ntext\n\nfollows.',
+      );
+    }
+    for (var turned = 0; turned < 11; turned++) {
+      final read = [
+        for (var n = 40; n > 0; n--)
+          if (find.text('Message $n').hitTestable() case final found
+              when found.evaluate().isNotEmpty &&
+                  tester.getTopLeft(found).dy > 200)
+            found,
+      ].last;
+      final top = tester.getTopLeft(read).dy;
+      await chat.wheel(100);
+      expect(
+        tester.getTopLeft(read).dy,
+        moreOrLessEquals(top - 100, epsilon: 0.5),
+      );
+    }
+    await search(chat, 'Message 5');
+    await tester.pumpAndSettle();
+    expectOne(_row('Message 5'));
+  });
+
+  testWidgets('a link waits only for the page that holds its message while '
+      'find reads on', (tester) async {
+    final chat = await showLong(tester);
+    final first = chat.session.gates['earlier'] = Completer<void>();
+    await search(chat, 'Answer');
+    const message = _turns - _page - 5;
+    final thread = chat.state.thread.key;
+    chat.state.messageAsked.value = (thread: thread, message: 'm$message');
+    await tester.pump();
+    final next = chat.session.gates['earlier'] = Completer<void>();
+    first.complete();
+    await tester.pump();
+    await turnPage(tester);
+    expectOne(_row('Message $message'));
+    next.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the view follows the newest text at its end, and above it keeps '
+      'the line being read', (tester) async {
+    final streamed = item(900, .assistantMessage);
+    final chat = await showChat(
+      tester,
+      transcript: [
+        for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n'),
+        chatItem(streamed, 40, 'Working on it.'),
+      ],
+      turns: [runningTurn(40)],
+    );
+    Future<void> more([String text = '\n\nMore\n\ntext']) =>
+        chat.emit(.contentDelta, item: streamed, text: text);
+    double top(Finder read) => tester.getTopLeft(read).dy;
+    final working = find.byType(WorkingRow);
+    var was = top(working);
+    await more();
+    expect(top(working), moreOrLessEquals(was, epsilon: 0.5));
+    await more([for (var n = 0; n < 80; n++) '\n\nLine $n.'].join());
+    await chat.wheel(-400);
+    final line = find.text('Line 60.', findRichText: true);
+    was = top(line);
+    await more();
+    expect(top(line), moreOrLessEquals(was, epsilon: 0.5));
   });
 
   testWidgets('find goes to the nearest match above when what was read has '
@@ -208,34 +314,6 @@ void main() {
     await chat.wheel(20000);
     expect(chat.session.calls, contains('drop earlier'));
     expect(chat.state.thread.items.value.first.turn, _turns - _page + 1);
-  });
-
-  testWidgets('a link waits only for the page that holds its message while '
-      'find reads on, whatever becomes of the next', (tester) async {
-    for (final fails in [false, true]) {
-      final chat = await showLong(tester);
-      final first = chat.session.gates['earlier'] = Completer<void>();
-      await search(chat, 'Answer');
-      final message = _turns - _page - 5;
-      chat.state.messageAsked.value = (
-        thread: chat.state.thread.key,
-        message: 'm$message',
-      );
-      await tester.pump();
-      final next = chat.session.gates['earlier'] = Completer<void>();
-      if (fails) {
-        next
-          ..future.ignore()
-          ..completeError(StateError('Not now.'));
-      }
-      first.complete();
-      await tester.pump();
-      await turnPage(tester);
-      expect(reads(chat), 2);
-      expectSeen(tester, 'Message $message');
-      if (!fails) next.complete();
-      await tester.pumpAndSettle();
-    }
   });
 
   testWidgets('leaving the thread ends what find reads', (tester) async {

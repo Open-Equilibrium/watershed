@@ -218,3 +218,13 @@ pen.drawImage(tile, 0, 0); pen.drawImage(tile, 16, 0); pen.fillRect(0, 0, 4, 4);
 c.drawImage(off, 128, 88); c.drawImage(off, 160, 104);
 c.drawImage(canvas, 128, 120);
 c.clearRect(200, 130, 20, 20);
+
+=== pixels-that-clear paint=2
+canvas { display: block; }
+---
+<div className="page"><canvas width="100" height="60" /></div>
+---
+---
+const c = canvas.getContext("2d");
+c.fillStyle = "#c22"; c.fillRect(0, 0, 100, 60);
+c.putImageData(c.createImageData(40, 30), 10, 10);

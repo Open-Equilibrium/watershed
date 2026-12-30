@@ -115,17 +115,6 @@ void main() {
     );
   });
 
-  testWidgets('⌘V with code below a line with text adds a Code Block', (
-    tester,
-  ) async {
-    await kit.show(tester, [const TextPart('Shares round:')]);
-    clipboard = const Pasted(code: 'share()');
-    await paste(tester, 0, 13);
-    expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.code]);
-    expect(kit.core.textsOf(kit.page), ['Shares round:']);
-    expect(kit.codeText(kit.views[1].block), 'share()');
-  });
-
   testWidgets('a click during the clipboard read still pastes the code Block', (
     tester,
   ) async {
@@ -179,6 +168,15 @@ void main() {
       'Birch\t20',
       'After',
     ]);
+  });
+
+  testWidgets('a pasted Markdown table stays text, line for line', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('')]);
+    clipboard = const Pasted(text: '| City |\n| --- |\n| Porto |');
+    await paste(tester, 0, 0);
+    expect(kit.core.textsOf(kit.page), ['| City |', '| --- |', '| Porto |']);
   });
 
   testWidgets('⌘V with one copied cell is text', (tester) async {

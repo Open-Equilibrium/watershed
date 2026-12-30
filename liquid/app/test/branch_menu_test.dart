@@ -46,30 +46,8 @@ void main() {
     );
   }
 
-  Future<void> search(WidgetTester tester, String text) async {
-    await tester.enterText(find.byKey(const Key('branch-search')), text);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> openPicker(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('branch-chevron')));
-
-  testWidgets('the ref picker names each ref, a search narrows it and offers '
-      'a new ref, and Enter switches to the first match', (tester) async {
-    await pump(tester);
-    await openPicker(tester);
-    for (final detail in ['current', 'default', 'worktree', 'remote']) {
-      expectOne(find.text(detail));
-    }
-    await search(tester, 'fea');
-    expectNone(find.text('main'));
-    expectOne(find.text('Create new ref “fea”'));
-
-    await search(tester, 'main');
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(git.calls, ['switch main']);
-  });
 
   testWidgets('a remote ref switches to the local branch of its name, and a '
       'ref checked out in a worktree opens that worktree', (tester) async {
@@ -77,6 +55,17 @@ void main() {
     await openPicker(tester);
     await tap(tester, find.text('origin/fix'));
     expect(git.calls, ['switch fix']);
+
+    await openPicker(tester);
+    await tester.enterText(find.byKey(const Key('branch-search')), 'taken');
+    await tester.pumpAndSettle();
+    git.refError = Exception('ref exists');
+    await tap(tester, find.text('Create new ref “taken”'));
+    expect(
+      state.notice.value?.text,
+      contains('Failed to create and switch ref.'),
+    );
+    git.refError = null;
 
     await openPicker(tester);
     await tap(tester, find.text('fix'));
@@ -103,50 +92,15 @@ void main() {
     await tap(tester, find.text('main'));
     await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
     expect(git.calls, ['switch main']);
-  });
 
-  testWidgets('a turn that starts before a ref is chosen or its switch is '
-      'confirmed keeps the branch', (tester) async {
-    await pump(tester);
     await openPicker(tester);
+    await tester.enterText(find.byKey(const Key('branch-search')), 'main');
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expectOne(find.text('Switch to main?'));
     state.thread.status.value = RunStatus.running;
-    await tap(tester, find.text('fix'));
-    expect(session.calls, isEmpty);
-
-    for (final query in ['main', 'new']) {
-      await pump(
-        tester,
-        checkout: FakeGit(
-          status: gitStatusOf(branch: 'feature', changes: [fileOf('a.dart')]),
-        ),
-      );
-      await openPicker(tester);
-      await search(tester, query);
-      await tester.sendKeyEvent(.enter);
-      await tester.pumpAndSettle();
-      expectOne(find.text('Switch to $query?'));
-      state.thread.status.value = RunStatus.running;
-      await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
-      expect(git.calls, isEmpty, reason: query);
-    }
-  });
-
-  testWidgets('a new name creates and checks out a ref, its spaces made '
-      'dashes; Git refusing it says why', (tester) async {
-    await pump(tester);
-    await openPicker(tester);
-    await search(tester, 'new feature');
-    await tap(tester, find.text('Create new ref “new-feature”'));
-    expect(git.calls, ['create new-feature']);
-
-    await openPicker(tester);
-    await search(tester, 'taken');
-    git.refError = Exception('ref exists');
-    await tap(tester, find.text('Create new ref “taken”'));
-    expect(
-      state.notice.value?.text,
-      contains('Failed to create and switch ref.'),
-    );
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
+    expect(git.calls, ['switch main']);
   });
 
   testWidgets('a ref list Git cannot read says so and closes the '

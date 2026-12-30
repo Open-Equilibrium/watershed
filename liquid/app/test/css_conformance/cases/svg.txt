@@ -687,3 +687,18 @@ svg { display: block; width: 200px; height: 100px; background: #eee; }
 .share { transform-origin: 50% 50%; transform: rotate(45deg); }
 ---
 <div className="page"><svg viewBox="40 20 200 100"><rect className="at" x="90" y="50" width="20" height="20" fill="#c33" /><rect className="share" x="100" y="50" width="30" height="10" fill="#36c" /></svg></div>
+
+=== lines-thinner-than-a-dot widths=300 paint=1
+svg { display: block; }
+---
+<div className="page"><svg width="60" height="20" fill="none" stroke="#777"><path d="M4 4L50 16" strokeWidth=".1" /></svg></div>
+
+=== a-path-that-starts-straight paint=2
+svg { display: block; }
+---
+<div className="page"><svg width="120" height="60"><path d="M4 4L40 8M50 10C60 60 100 60 110 10Z" fill="#36c" /><path d="M4 20L40 20L20 50" fill="#c33" /></svg></div>
+
+=== shades-fit-the-height-of-a-curve paint=5
+svg { display: block; }
+---
+<div className="page"><svg width="120" height="120"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stopColor="#c33" /><stop offset=".5" stopColor="#36c" /></linearGradient></defs><path d="M10 40C40 0 80 0 110 40L110 80L10 80Z" fill="url(#g)" /></svg></div>

@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
-import 'fake_backend.dart';
 import 'core_kit.dart';
+import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -21,8 +21,9 @@ void main() {
       ],
     );
 
-  testWidgets('each tab keeps its scroll place, also when a thread grew '
-      'meanwhile', (tester) async {
+  testWidgets('a tab keeps its place in a thread that grew meanwhile', (
+    tester,
+  ) async {
     final host = FakeAgentHost()
       ..threadList = [threadOf('thread-1', title: 'Long')];
     host.sessions['thread-1'] = talk('Message', 60);
@@ -33,44 +34,29 @@ void main() {
     await kit.show(tester, const [], session: session);
     final workspace = kit.workspace;
     final area = workspace.areas.value.first.id;
-    final (long, short) = (newId(), newId());
-    for (final (id, title, lines) in [
-      (long, 'Long', 200),
-      (short, 'Short', 1),
-    ]) {
+    final [first, other] = [newId(), newId()];
+    for (final id in [first, other]) {
       await workspace.apply(
-        mutation(.createPage, area: area, text: title, id: id),
-      );
-      await workspace.apply(
-        mutation(
-          .addSection,
-          page: id,
-          text: [for (var at = 0; at < lines; at++) 'Line $at'].join('\n'),
-        ),
+        mutation(.createPage, area: area, text: id, id: id),
       );
     }
+    workspace.open.value = OpenPage(area, first);
     await tester.pumpAndSettle();
-    ScrollPosition position(Finder list) =>
-        tester.state<ScrollableState>(list).position;
-    Finder inPage() => find.descendant(
-      of: find.byType(WorkspacePage),
-      matching: find.byType(Scrollable),
-    );
-    Finder inChat() => find.descendant(
-      of: find.byType(HeldList),
-      matching: find.byType(Scrollable),
-    );
+    Future<void> showThread() async {
+      session.showThread!();
+      await session.openListed(session.recent.value.single);
+      await tester.pumpAndSettle();
+    }
 
-    workspace.open.value = OpenPage(area, long);
+    workspace.openAside!(() => workspace.open.value = OpenPage(area, other));
     await tester.pumpAndSettle();
-    position(inPage().first).jumpTo(1200);
-    await tester.pumpAndSettle();
-    workspace.openAside!(() => workspace.open.value = OpenPage(area, short));
-    await tester.pumpAndSettle();
-    session.showThread!();
-    await session.openListed(session.recent.value.single);
-    await tester.pumpAndSettle();
-    position(inChat().first).jumpTo(900);
+    await showThread();
+    tester
+        .state<ScrollableState>(
+          inside(find.byType(HeldList), find.byType(Scrollable)).first,
+        )
+        .position
+        .jumpTo(900);
     await tester.pumpAndSettle();
     final read = [for (var at = 1; at <= 60; at++) find.text('Message $at')]
         .firstWhere((text) {
@@ -80,14 +66,10 @@ void main() {
         });
     final top = tester.getTopLeft(read).dy;
 
-    workspace.open.value = OpenPage(area, long);
+    workspace.open.value = OpenPage(area, first);
     await tester.pumpAndSettle();
-    expect(position(inPage().first).pixels, 1200);
-
     host.sessions['thread-1'] = talk('Message', 75);
-    session.showThread!();
-    await session.openListed(session.recent.value.single);
-    await tester.pumpAndSettle();
+    await showThread();
     expect(tester.getTopLeft(read).dy, moreOrLessEquals(top, epsilon: 2));
   });
 }

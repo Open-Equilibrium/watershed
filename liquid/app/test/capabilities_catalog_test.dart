@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/sidebar_row.dart';
 import 'package:liquid/src/controls.dart';
@@ -117,32 +116,24 @@ void main() {
     expectNone(inSidebar('budget-check'));
     expectOne(find.bySemanticsLabel('Finance, folder, collapsed'));
 
+    final more = find.descendant(
+      of: find.ancestor(
+        of: inSidebar('Finance'),
+        matching: find.byType(CapabilitySideRow),
+      ),
+      matching: find.byType(MenuButton<VoidCallback>),
+    );
+    await tabTo(tester, more);
+    await key(tester, .enter);
+    expectOne(find.text('Delete folder…'));
+    await key(tester, .escape);
+
     await _menu(tester, 'Finance');
     await tap(tester, find.text('Delete folder…'));
     expectOne(find.text('Its entries stay, outside the folder.'));
     await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expectOne(inSidebar('budget-check'));
     expect(kit.core.tree.folders, isEmpty);
-  });
-
-  testWidgets('Enter and Space on a row’s More open its menu and leave the '
-      'row alone', (tester) async {
-    await kit.show(tester, arrange: _office);
-    final more = find.descendant(
-      of: find.ancestor(
-        of: inSidebar('Office'),
-        matching: find.byType(CapabilitySideRow),
-      ),
-      matching: find.byType(MenuButton<VoidCallback>),
-    );
-    for (final press in [LogicalKeyboardKey.enter, LogicalKeyboardKey.space]) {
-      await tabTo(tester, more);
-      await key(tester, press);
-      expectOne(find.text('Delete folder…'));
-      await key(tester, .escape);
-      expectNone(find.text('Delete folder…'));
-      expectOne(inSidebar('calendar'));
-    }
   });
 
   testWidgets('Liquid’s own entries offer no edits', (tester) async {
@@ -157,6 +148,12 @@ void main() {
     expect(metaOf(tester), 'CLI · Taught by Liquid’s skills');
     expectNone(moreActions);
     expectNone(find.text('Edit…'));
+
+    final asked = <String>[];
+    kit.workspace.askTide = (request) async => asked.add(request);
+    await _menu(tester, 'sync_invoices.sh');
+    await tap(tester, find.text('Make a skill with Tide', findRichText: true));
+    expect(asked.single, contains('`~/bin/sync_invoices.sh`'));
   });
 
   testWidgets('a CLI is added and edited by hand and promises nothing about '
@@ -198,34 +195,6 @@ void main() {
         'names it.',
       ),
     );
-  });
-
-  testWidgets('Make a skill with Tide starts the skill and asks Tide to '
-      'write it', (tester) async {
-    final asked = <String>[];
-    await kit.show(tester, arrange: catalog);
-    kit.workspace.askTide = (request) async => asked.add(request);
-    await _menu(tester, 'gh');
-    expectNone(find.text('Make a skill with Tide', findRichText: true));
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-
-    await _menu(tester, 'sync_invoices.sh');
-    expectOne(find.text('Copy name'));
-    await tap(tester, find.text('Make a skill with Tide', findRichText: true));
-    expect(kit.core.changes, ['capabilities_new_skill']);
-    expect(
-      kit.core.skillNamed('sync-invoices').description,
-      'Copies invoices to the budget Table.',
-    );
-    expect(
-      asked.single,
-      allOf(
-        contains('[sync-invoices](liquid://page/'),
-        contains('`~/bin/sync_invoices.sh`'),
-      ),
-    );
-    expect(kit.caps.selected.value, kit.core.idOf('sync-invoices'));
   });
 
   testWidgets('“prompt” and “command” find every skill in the Command Center, '

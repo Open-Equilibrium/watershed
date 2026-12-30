@@ -49,30 +49,13 @@ void main() {
     expect(() => browserAddressOf('file:///etc/hosts'), throwsFormatException);
   });
 
-  test('words go to the chosen search engine, a custom one only where its '
-      'address keeps the host fixed', () {
-    expect(
-      browserAddressOf('two words'),
-      Uri.parse('https://duckduckgo.com/?q=two%20words'),
-    );
-    const kagi = BrowserDefaults(search: .kagi);
-    expect(
-      browserAddressOf('a&b', search: kagi.searchTemplate),
-      Uri.parse('https://kagi.com/search?q=a%26b'),
-    );
-    String custom(String template) =>
-        BrowserDefaults(search: .custom, customSearch: template).searchTemplate;
-    const own = 'https://find.example/%s?l=en';
-    expect(custom(own), own);
-    for (final unusable in [
-      '',
-      'https://find.example/',
-      'ftp://find.example/%s',
-      'https://%s.example/',
-      'https://%s@find.example/',
-    ]) {
-      expect(custom(unusable), duckDuckGoSearch, reason: unusable);
-    }
+  test('a custom search engine is saved, and never takes words in its '
+      'host', () {
+    expect(isSearchTemplate('https://%s.example/'), isFalse);
+    const own = 'https://find.example/%s';
+    const saved = BrowserDefaults(search: .custom, customSearch: own);
+    final read = BrowserDefaults.fromJson(jsonDecode(jsonEncode(saved)));
+    expect(read.searchTemplate, own);
   });
 
   test('saved browser defaults survive, and unusable values fall back', () {

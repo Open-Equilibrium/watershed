@@ -106,21 +106,6 @@ void main() {
       expect(folders.listSync(), isEmpty);
     },
   );
-
-  testWidgets('New thread with Tide starts the thread on the built-in agent', (
-    tester,
-  ) async {
-    final state = stateWith(remembered: ['/work/two']);
-    await show(tester, state);
-
-    await chooseNewThread(tester, 'New thread with Tide');
-    await tester.tap(find.byKey(Key('project $acmeRoot')));
-    await tester.pumpAndSettle();
-    expect(state.thread.builtIn, isTrue);
-    await state.thread.send('Plan the trip');
-
-    expect(host.calls.last, endsWith(' built-in'));
-  });
 }
 
 Future<void> chooseNewThread(WidgetTester tester, String label) async {

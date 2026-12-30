@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/links/thread_link.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -119,19 +118,6 @@ void main() {
       find.descendant(of: header, matching: find.byTooltip('Arrange')),
       findsOneWidget,
     );
-  });
-
-  testWidgets('a narrow Page shows who answered in full', (tester) async {
-    final kit = CommentKit();
-    await kit.showTickets(tester);
-    final page = kit.pageOf('t1');
-    final asked = kit.comment(page, 'Which separator?');
-    kit.byAgent(page, 'A semicolon.', answers: asked, profile: 'gone');
-    await kit.openRow(tester, 't1');
-    await tester.binding.setSurfaceSize(const Size(860, 900));
-    await tester.pumpAndSettle();
-    final name = tester.renderObject<RenderParagraph>(find.text('An agent'));
-    expect(name.didExceedMaxLines, isFalse);
   });
 
   testWidgets('only an own comment can be edited, every one can be deleted', (

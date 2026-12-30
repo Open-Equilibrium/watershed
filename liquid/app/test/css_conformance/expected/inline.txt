@@ -2682,3 +2682,30 @@ div.page 0 0 400 180
 1x fc0002 f80007 f3000b ef000f - 000*49 - 0e00f0 0a00f4 0600f9 0100fd
 1x fc0002 f80007 f3000b ef000f -*51 0e00f0 0a00f4 0600f9 0100fd
 1x -*59
+=== a-scrolled-part-that-moves-to-another-line d53225a9
+# 400
+div.page 0 0 300 109 | 0 5 20 20
+ b.x 0 30 300 30 | 0 35 20 20
+ span.s 0 60 60 40
+  i 0 30 60 30
+  i 0 60 60 90
+:
+1x fff
+4x 000*4
+2x fff
+4x 000*4
+1x fff
+8x 36c*12
+# 400 2x
+div.page 0 0 300 109 | 0 5 20 20
+ b.x 0 30 300 30 | 0 35 20 20
+ span.s 0 60 60 40
+  i 0 30 60 30
+  i 0 60 60 90
+:
+1x fff
+4x 000*4
+2x fff
+4x 000*4
+1x fff
+8x 36c*12

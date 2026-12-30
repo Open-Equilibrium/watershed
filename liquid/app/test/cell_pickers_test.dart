@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/theme/icons.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -16,19 +16,9 @@ void main() {
   final picker = find.byKey(const Key('select picker'));
   Finder inPicker(Finder finder) => inside(picker, finder);
 
-  List<(String, String?)> chosen() => [
-    for (final set in kit.applied(.setCell))
-      (kit.nameOf(set.row)!, kit.nameOf(set.cell!.text)),
-  ];
-
   List<BridgeRow> namedRows(int from, int to) => [
     for (var number = from; number <= to; number++) namedRow(number),
   ];
-
-  Future<void> open(WidgetTester tester, String row) async {
-    await tap(tester, cellOf(row, 'category'));
-    await key(tester, .enter);
-  }
 
   Future<void> showExpenses(
     WidgetTester tester, {
@@ -37,39 +27,6 @@ void main() {
   }) => kit.show(tester, [
     TablePart([...expenses, ...namedRows(3, lastRow)], fields: fields),
   ]);
-
-  testWidgets(
-    'picking the option a cell holds writes nothing and warns of nothing',
-    (tester) async {
-      await showExpenses(tester);
-      await open(tester, 'r1');
-      await key(tester, .enter);
-      expectNone(picker);
-      expect(chosen(), isEmpty);
-      expect(kit.workspace.problem.value, isNull);
-    },
-  );
-
-  testWidgets('⏎ on a new name creates it in the next color', (tester) async {
-    await showExpenses(tester);
-    await open(tester, 'r1');
-    await typeInto(tester, inPicker(find.byType(TextField)), 'Travel');
-    expectOne(inPicker(find.text('Create')));
-    await key(tester, .enter);
-    final added = kit.applied(.addOption).single;
-    expect(
-      (kit.nameOf(added.field), added.text, added.color),
-      ('category', 'Travel', 7),
-    );
-    final travel = kit.core
-        .database(kit.views.single.block)
-        .fields
-        .firstWhere((field) => field.id == kit.id('category'))
-        .options
-        .last;
-    expect(chosen(), [('r1', travel.id)]);
-    expectOne(kit.inTable(find.text('Travel')));
-  });
 
   testWidgets('keys typed before the options still filter', (tester) async {
     await showExpenses(tester);
@@ -82,28 +39,6 @@ void main() {
           .controller!
           .text,
       'ho',
-    );
-  });
-
-  testWidgets('⇥ in the options keeps the value, selects next', (tester) async {
-    await showExpenses(tester);
-    await open(tester, 'r1');
-    await key(tester, .tab);
-    expectNone(picker);
-    await key(tester, .enter);
-    await tester.enterText(
-      kit.inTable(
-        inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
-      ),
-      '12',
-    );
-    await key(tester, .enter);
-    expect(
-      [
-        for (final set in kit.applied(.setCell))
-          (kit.nameOf(set.row), kit.nameOf(set.field), set.cell!.number),
-      ],
-      [('r1', 'amount', 12.0)],
     );
   });
 
@@ -233,24 +168,35 @@ void main() {
     });
   }
 
-  testWidgets('a link chosen from an older row keeps one added elsewhere', (
-    tester,
-  ) async {
-    await showHosts(tester);
-    await tap(tester, cellOf('r1', 'host'));
-    await tap(tester, cellOf('r1', 'host'));
-    kit.change(
-      mutation(
-        .linkRow,
-        block: kit.views.single.block,
-        row: kit.id('r1'),
-        field: kit.id('host'),
-        link: kit.id('bo'),
-        on: true,
-      ),
-    );
+  testWidgets('a picker writes only a new choice, sets the option it creates '
+      'and moves on with ⇥', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    final picker = find.byKey(const Key('select picker'));
+    await tap(tester, cellOf('r1', 'category'));
+    await key(tester, .enter);
+    await key(tester, .enter);
+    expect(kit.applied(.setCell), isEmpty);
 
-    await tap(tester, find.byKey(ValueKey('link choice ${kit.id('ana')}')));
-    expect(links(), ['bo', 'ana']);
+    await key(tester, .enter);
+    await typeInto(tester, inside(picker, find.byType(TextField)), 'Travel');
+    await key(tester, .enter);
+    expectOne(inside(cellOf('r1', 'category'), find.text('Travel')));
+
+    await key(tester, .enter);
+    await key(tester, .tab);
+    await key(tester, .enter);
+    expectNone(picker);
+    await tester.enterText(
+      kit.inTable(
+        inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
+      ),
+      '12',
+    );
+    await key(tester, .enter);
+    final set = kit.applied(.setCell).last;
+    expect(
+      (kit.nameOf(set.row), kit.nameOf(set.field), set.cell!.number),
+      ('r1', 'amount', 12.0),
+    );
   });
 }

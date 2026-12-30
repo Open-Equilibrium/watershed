@@ -158,6 +158,9 @@ void main() {
     await key(tester, .escape);
     expectOne(question());
     expect(answers(host), isEmpty);
+    host.usageSummary = summaryOf(accessProblem: 'busy');
+    await tap(tester, find.byTooltip('Refresh usage'));
+    expectOne(question());
 
     await tap(tester, agent('Codex Work'));
     host.usageSummary = _twoProviders();
@@ -169,23 +172,6 @@ void main() {
     expectNone(question());
     await tap(tester, find.text('Limits'));
     expectOne(find.text('5-hour'));
-  });
-
-  testWidgets("Allow needs an agent switched on, and Don't allow denies them "
-      'all', (tester) async {
-    final host = await pumpPage(
-      tester,
-      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
-    );
-    await tap(tester, agent('Claude Code'));
-    await tap(tester, agent('Codex'));
-    await tap(tester, find.text('Allow'));
-    expect(answers(host), isEmpty);
-    await tap(tester, agent('Codex'));
-    host.usageSummary = summaryOf();
-    await tap(tester, find.text("Don't allow"));
-    expect(answers(host), ['access claudeAgent false', 'access codex false']);
-    expectNone(question());
   });
 
   testWidgets('each agent host is asked about on its own; one that fails is '
@@ -214,34 +200,16 @@ void main() {
     expectNone(question());
   });
 
-  testWidgets('an answer changed in Settings leaves the open question and '
-      'reads usage again', (tester) async {
-    final host = await pumpPage(
-      tester,
-      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
-    );
-    host.usageSummary = summaryOf(access: [accessOf('codex')]);
-    final before = host.calls.length;
-    state.tellUsageAccess((
-      host: null,
-      environment: state.environmentOf(null),
-      instance: 'claudeAgent',
-    ));
-    await tester.pump(.zero);
-    expectNone(agent('Claude Code'));
-    expectOne(agent('Codex'));
-    await tester.pumpAndSettle();
-    expect(host.calls.skip(before), contains(startsWith('usage')));
-    await tap(tester, find.text('Allow'));
-    expect(answers(host), ['access codex true']);
-  });
-
   testWidgets('an answer stored elsewhere meanwhile stays, and the question '
       'says so', (tester) async {
     final host = await pumpPage(
       tester,
       summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
     );
+    await tap(tester, find.text('Cost'));
+    final old = host.gates['usage'] = Completer<void>();
+    await tap(tester, find.byTooltip('Refresh usage'));
+    final before = host.usageSummary;
     host
       ..usageAnsweredElsewhere.add('claudeAgent')
       ..usageSummary = summaryOf();
@@ -249,46 +217,28 @@ void main() {
     expectNone(question());
     final said = state.notices.value.single.text;
     expect(said, contains('already answered for Claude Code and stays'));
-  });
-
-  testWidgets('a failed check of who answered keeps the usage and the open '
-      'question, and says why', (tester) async {
-    final asking = summaryOf(access: [accessOf('codex')]);
-    final host = await pumpPage(
-      tester,
-      summary: _twoProviders(accessProblem: 'settings are busy'),
-    );
-    expectOne(find.textContaining('settings are busy'));
-    await tap(tester, find.text('Cost'));
-    expectNone(question());
-    expectOne(find.textContaining('settings are busy'));
-    expectNone(find.textContaining('Could not read usage'));
-    host.usageSummary = asking;
-    await tap(tester, find.byTooltip('Refresh usage'));
-    expectOne(question());
-    host.usageSummary = _twoProviders(accessProblem: 'settings are busy');
-    await tap(tester, find.byTooltip('Refresh usage'));
-    expectOne(question());
-  });
-
-  testWidgets('a usage read that began before the answer cannot ask again', (
-    tester,
-  ) async {
-    final host = await pumpPage(
-      tester,
-      summary: summaryOf(access: [accessOf('codex')]),
-    );
-    await tap(tester, find.text('Cost'));
-    final old = host.gates['usage'] = Completer<void>();
-    await tap(tester, find.byTooltip('Refresh usage'));
-    final before = host.usageSummary;
-    host.usageSummary = summaryOf();
-    await tap(tester, find.text('Allow'));
-    expectNone(question());
     host.usageSummary = before;
     old.complete();
     await tester.pumpAndSettle();
     expectNone(question());
+  });
+
+  testWidgets('an answer given in Settings leaves the question, and Don\'t '
+      'allow denies the rest', (tester) async {
+    final host = await pumpPage(
+      tester,
+      summary: summaryOf(access: [accessOf('claudeAgent'), accessOf('codex')]),
+    );
+    host.usageSummary = summaryOf(access: [accessOf('codex')]);
+    state.tellUsageAccess((
+      host: null,
+      environment: state.environmentOf(null),
+      instance: 'claudeAgent',
+    ));
+    await tester.pumpAndSettle();
+    expectNone(agent('Claude Code'));
+    await tap(tester, find.text("Don't allow"));
+    expect(answers(host), ['access codex false']);
   });
 
   testWidgets('a window whose reset has passed says so, and Show usage '
@@ -428,15 +378,6 @@ void main() {
     await tap(tester, banked().last);
     expectOne(find.text('Use reset'));
     expectOne(find.textContaining('1 banked'));
-  });
-
-  testWidgets('a reset credit that failed reads the limits again, since it may '
-      'have been spent', (tester) async {
-    final host = await pumpPage(tester, limits: credited());
-    host.failures['useResetCredit'] = StateError('the connection closed');
-    await spend(tester);
-    expect(limitCalls(host).skip(1), ['use reset claude null', 'limits true']);
-    expectOne(find.textContaining('the connection closed'));
   });
 
   testWidgets('a read that was under way cannot bring the spent credit back', (

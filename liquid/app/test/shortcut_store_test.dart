@@ -27,6 +27,11 @@ void main() {
     );
   });
 
+  test('a command the App menu runs keeps a fixed key of another area', () {
+    const keys = Keys(.keyF, meta: true);
+    expect(reserved(.newSession, keys), 'Find in the document');
+  });
+
   test('shortcuts of a newer version are told and kept', () async {
     await file.parent.create(recursive: true);
     await file.writeAsString('{"version":2}');

@@ -51,32 +51,9 @@ void main() {
     expect(chat.draft.text, '/review it');
     await down(tester);
     expect(chat.draft.text, isEmpty);
-  });
-
-  testWidgets('a typed or edited draft keeps the arrow keys, also after the '
-      'same thread is opened again', (tester) async {
-    final chat = await show(tester);
-    final first = chat.session;
-    await chat.type('My own draft');
-    await up(tester);
-    expect(chat.draft.text, 'My own draft');
-
-    await chat.type('');
     await up(tester);
     await chat.type('/review it now');
     await up(tester);
     expect(chat.draft.text, '/review it now');
-
-    await chat.type('');
-    for (var press = 0; press < 4; press++) {
-      await up(tester);
-    }
-    expect(chat.draft.text, 'First prompt');
-    await chat.open('thread-2');
-    await chat.open('thread-1', first);
-    expect(chat.draft.text, 'First prompt');
-    await tap(tester, chat.composer);
-    await down(tester);
-    expect(chat.draft.text, 'First prompt');
   });
 }

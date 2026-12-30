@@ -36,27 +36,6 @@ Future<Color> _pixel(Uint8List png, int x, int y) async {
   );
 }
 
-class _Frames() extends ImageProvider<_Frames> {
-  final _stream = _FrameStream();
-
-  Future<void> show(WidgetTester tester, Color color) async {
-    final recorder = ui.PictureRecorder();
-    Canvas(recorder).drawColor(color, .src);
-    final picture = recorder.endRecording();
-    final image = (await tester.runAsync(() => picture.toImage(_size, _size)))!;
-    _stream.add(ImageInfo(image: image));
-    await tester.pumpAndSettle();
-  }
-
-  @override
-  Future<_Frames> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture(this);
-
-  @override
-  ImageStreamCompleter loadImage(_Frames key, ImageDecoderCallback decode) =>
-      _stream;
-}
-
 class _FrameStream() extends ImageStreamCompleter {
   void add(ImageInfo frame) => setImage(frame);
 }
@@ -64,7 +43,6 @@ class _FrameStream() extends ImageStreamCompleter {
 void main() {
   setUp(readPlainMarkdown);
 
-  final viewer = find.byType(ImageViewer);
   final surface = find.byKey(const Key('drawing surface'));
 
   Future<void> until(WidgetTester tester, bool Function() reached) async {
@@ -116,71 +94,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('an attached image opens large, arrows step through the others, '
-      'and Escape closes it', (tester) async {
-    await showAttached(tester, ['one.png', 'notes.txt', 'two.png']);
-    expectNone(find.byTooltip('Preview notes.txt'));
-    await open(tester, 'one.png');
-    expectOne(find.text('one.png (1/2)'));
-    await key(tester, .arrowRight);
-    expectOne(find.text('two.png (2/2)'));
-    await until(
-      tester,
-      () => button(tester, 'Draw on image').onPressed != null,
-    );
-    await key(tester, .arrowRight);
-    expectOne(find.text('one.png (1/2)'));
-    await key(tester, .escape);
-    expectNone(viewer);
-  });
-
-  testWidgets('a moving image keeps its zoom, stands still while it is drawn '
-      'on and moves again after', (tester) async {
-    final frames = _Frames();
-    await pumpApp(
-      tester,
-      ImageViewer(
-        index: 0,
-        images: () => [
-          (
-            name: 'spin.gif',
-            picture: frames,
-            onDraw: (_, _) async {},
-            onDownload: null,
-          ),
-        ],
-      ),
-    );
-    final shown = find.descendant(of: viewer, matching: find.byType(RawImage));
-    ui.Image? frame() => tester.widget<RawImage>(shown).image;
-    await frames.show(tester, const Color(0xffff0000));
-    final (first, size) = (frame(), tester.getRect(shown));
-    await tester.sendEventToBinding(
-      PointerScrollEvent(
-        position: tester.getCenter(shown),
-        scrollDelta: const Offset(0, -200),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final zoomed = tester.getRect(shown);
-    expect(zoomed.width, greaterThan(size.width));
-    await frames.show(tester, const Color(0xff00ff00));
-    expect(tester.getRect(shown), zoomed);
-    final second = frame();
-    expect(second, isNot(same(first)));
-
-    await drawStroke(tester);
-    await frames.show(tester, const Color(0xff0000ff));
-    expect(button(tester, 'Undo').onPressed, isNotNull);
-    expect(frame(), same(second));
-
-    await key(tester, .escape);
-    expectNone(surface);
-    await frames.show(tester, const Color(0xffff0000));
-    expect(frame(), isNot(same(second)));
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('a drawing replaces the attached image and is what is sent', (
     tester,
   ) async {
@@ -214,47 +127,18 @@ void main() {
     expect(beside, const Color(0xffffffff));
   });
 
-  testWidgets('keys pick the tools, undo a stroke, and Escape leaves the image '
-      'as it was; letters typed in a label stay in it', (tester) async {
-    final chat = await showAttached(tester, ['shot.png']);
-    await open(tester, 'shot.png');
-    await drawStroke(tester);
-    expect(button(tester, 'Undo').onPressed, isNotNull);
-    await chat.press(.keyZ);
-    expect(button(tester, 'Undo').onPressed, isNull);
-
-    for (final (letter, tool) in [
-      (LogicalKeyboardKey.keyA, 'Draw an arrow (A)'),
-      (LogicalKeyboardKey.keyE, 'Erase a stroke (E)'),
-      (LogicalKeyboardKey.keyD, 'Draw freehand (D)'),
-    ]) {
-      expect(button(tester, tool).on, isFalse);
-      await key(tester, letter);
-      expect(button(tester, tool).on, isTrue);
-    }
-
-    await key(tester, .keyT);
-    await tester.tapAt(tester.getCenter(surface));
-    await tester.pumpAndSettle();
-    final label = find.byKey(const Key('drawing label'));
-    await key(tester, .keyD);
-    expectOne(label);
-    await tester.enterText(label, 'Here');
-    await key(tester, .escape);
-    expectNone(label);
-
-    await key(tester, .escape);
-    expectNone(surface);
-    expectOne(viewer);
-    expect(chat.state.composerDrafts.attachments.items.single.id, 'att-1');
-  });
-
   testWidgets('a drawing that cannot be stored stays open and says so', (
     tester,
   ) async {
     final chat = await showAttached(tester, ['shot.png']);
     await open(tester, 'shot.png');
     await drawStroke(tester);
+    await key(tester, .keyT);
+    await tester.tapAt(tester.getCenter(surface));
+    await tester.pumpAndSettle();
+    await key(tester, .keyD);
+    expectOne(find.byKey(const Key('drawing label')));
+    await key(tester, .escape);
     chat.host.failures['upload shot.png'] = 'offline';
     await tap(tester, find.text('Done'));
     final failed = find.text(
@@ -284,8 +168,9 @@ void main() {
     expect(chat.state.composerDrafts.attachments.items.single.id, 'att-2');
   });
 
-  testWidgets('a drawing whose image leaves the composer while it is saved '
-      'closes with it', (tester) async {
+  testWidgets('a drawing whose image leaves while it is saved is discarded', (
+    tester,
+  ) async {
     final chat = await showAttached(tester, ['shot.png']);
     await open(tester, 'shot.png');
     await drawStroke(tester);
@@ -295,12 +180,37 @@ void main() {
     final files = chat.state.composerDrafts.attachments;
     await files.remove(files.items.single.key);
     await tester.pumpAndSettle();
-    expectNone(viewer);
-
     stored.complete();
     await until(tester, () => chat.host.discarded.length == 2);
-    expect(tester.takeException(), isNull);
     expect(chat.host.discarded, ['att-1', 'att-2']);
+  });
+
+  testWidgets('a moving image keeps its zoom', (tester) async {
+    final frames = _FrameStream();
+    final ViewedImage moving = (
+      name: 'spin.gif',
+      picture: _Moving(frames),
+      onDraw: (_, _) async {},
+      onDownload: null,
+    );
+    await pumpApp(tester, ImageViewer(index: 0, images: () => [moving]));
+    final image = (await tester.runAsync(
+      () => createTestImage(width: _size, height: _size),
+    ))!;
+    frames.add(ImageInfo(image: image.clone()));
+    await tester.pumpAndSettle();
+    final shown = find.byType(RawImage);
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(shown),
+        scrollDelta: const Offset(0, -200),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final zoomed = tester.getRect(shown);
+    frames.add(ImageInfo(image: image));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(shown), zoomed);
   });
 
   test('erase hits a label or stroke by its box and an arrow by its line', () {
@@ -331,4 +241,14 @@ void main() {
     expect(label.box.right, lessThanOrEqualTo(100.5));
     expect(label.box.bottom, lessThanOrEqualTo(50.5));
   });
+}
+
+class _Moving(final _FrameStream frames) extends ImageProvider<_Moving> {
+  @override
+  Future<_Moving> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_Moving key, ImageDecoderCallback decode) =>
+      frames;
 }

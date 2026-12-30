@@ -536,3 +536,7 @@
 .page .gone { animation: gone 1s linear infinite; } @keyframes gone { 0%, 30% { opacity: 1; } 31%, 70% { display: none; } 71%, 100% { opacity: 1; } } .flex { display: flex; gap: 10px; }
 ---
 <div className="page"><p>xx<span className="big">xx</span>xx</p><p>xx<span className="gone">xx<b>xx</b></span>xx</p><div className="flex"><span className="gone">xx</span><i>xx</i><span className="big">xx</span></div><div><span className="gone"><p>xx</p></span><p>xx</p></div></div>
+=== a-jump-at-the-start hover=.page at=0
+.page { width: 200px; height: 20px; } .row { height: 5px; width: 0; transition: width 1s steps(4, start); } .page:hover .row { width: 200px; }
+---
+<div className="page"><div className="row" /></div>

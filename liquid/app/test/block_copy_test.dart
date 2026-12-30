@@ -4,22 +4,15 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
-  String? copied;
-  var change = 0;
 
-  setUp(() {
-    copied = null;
-    writeClipboard = (text) async {
-      copied = text;
-      change++;
-    };
-    readClipboard = () async => Pasted(text: copied, change: change);
-  });
+  String? copied;
+
+  var change = 0;
 
   List<BridgeView> views() => kit.views;
 
@@ -51,26 +44,23 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Duplicate puts a copy of a Block right below it', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      const TextPart('Plan'),
-      const CodePart('x'),
-      const TextPart('Ideas'),
-    ]);
-    final code = views()[1];
-    await blockAction(tester, code, 'Duplicate');
-    final duplicated = kit.applied(.copyBlock).single;
-    expect(
-      (duplicated.after, duplicated.source, duplicated.view),
-      (code.id, kit.page, code.id),
-    );
-    final copy = views()[2];
-    expect(copy.kind, BridgeBlockKind.code);
-    expect(copy.block, isNot(code.block));
-    expect(kit.codeText(copy.block), 'x');
-    expect(views(), hasLength(4));
+  List<BridgeView> tables() => [
+    for (final view in views())
+      if (view.kind == .database) view,
+  ];
+
+  Future<void> viewAction(WidgetTester tester, String action) async {
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tap(tester, find.text(action));
+  }
+
+  setUp(() {
+    copied = null;
+    writeClipboard = (text) async {
+      copied = text;
+      change++;
+    };
+    readClipboard = () async => Pasted(text: copied, change: change);
   });
 
   testWidgets('a Block copied and deleted since pastes from the clipboard', (
@@ -85,33 +75,16 @@ void main() {
     expect(kit.codeText(views().last.block), 'x');
   });
 
-  List<BridgeView> tables() => [
-    for (final view in views())
-      if (view.kind == .database) view,
-  ];
-
-  Future<void> viewAction(WidgetTester tester, String action) async {
-    await tap(tester, find.byKey(const Key('view actions')));
-    await tap(tester, find.text(action));
-  }
-
-  testWidgets('Duplicate puts a new Table with the same tabs right below', (
+  testWidgets('Duplicate puts a Block right below it and copies a Table', (
     tester,
   ) async {
-    await kit.show(tester, [TablePart(expenses), const TextPart('Below')]);
-    final original = tables().single;
+    await kit.show(tester, [const CodePart('x'), TablePart(expenses)]);
+    final code = views().first;
+    final table = tables().single;
+    await blockAction(tester, code, 'Duplicate');
+    expect(kit.applied(.copyBlock).single.after, code.id);
     await viewAction(tester, 'Duplicate');
-    final duplicated = kit.applied(.duplicateTable).single;
-    expect(
-      (duplicated.after, duplicated.block, duplicated.text),
-      (original.id, original.block, 'Expenses copy'),
-    );
-    expect(tables(), hasLength(2));
-    expect(kit.views[1].block, isNot(original.block));
-    expect(kit.core.tables.map((table) => table.name), [
-      'Expenses',
-      'Expenses copy',
-    ]);
+    expect(kit.applied(.duplicateTable).single.block, table.block);
   });
 
   testWidgets('Copy, then ⌘V pastes a copy; the chip offers Paste as View', (

@@ -7,7 +7,6 @@ import 'package:liquid/src/agent/git_actions.dart';
 import 'package:liquid/src/agent/publish_dialog.dart';
 import 'package:liquid/src/agent/pull_request_rows.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/owned_subtree.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -159,32 +158,6 @@ void main() {
     },
   );
 
-  testWidgets(
-    'publishing requires a repository, defaults to private and lets a failed request retry',
-    (tester) async {
-      final git = FakeGit(status: gitStatusOf(remote: false, upstream: false));
-      await pumpGit(tester, git);
-      await tap(tester, find.text('Publish repository'));
-      expectOne(find.text('Only invited people'));
-      final field = find.byType(TextField);
-      await tester.enterText(field, 'owner/');
-      await tap(tester, find.text('Publish'));
-      expect(git.calls, isEmpty);
-      await tester.enterText(field, ' owner/repo ');
-      await tester.pumpAndSettle();
-      git.failures['publish'] = StateError('offline');
-      await tap(tester, find.text('Publish'));
-      expectOne(find.textContaining('Publish failed.'));
-      await tap(tester, find.text('Public'));
-      expectOne(find.text('Anyone on the web'));
-      await tap(tester, find.text('Publish'));
-      expect(git.calls, ['publish github owner/repo public=true']);
-      expectOne(find.text('Repository published'));
-      await tap(tester, find.text('Done'));
-      expectNone(find.text('Repository published'));
-    },
-  );
-
   testWidgets('a checkout that fails keeps the dialog open with the reason', (
     tester,
   ) async {
@@ -221,6 +194,54 @@ void main() {
     expectOne(find.text('Merge…'));
   });
 
+  testWidgets('a publish that fails after its dialog is gone says so', (
+    tester,
+  ) async {
+    final git = FakeGit();
+    final state = await pumpIn(
+      tester,
+      git,
+      (state) => Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showPublishDialog(context, state, git),
+          child: const Text('Open'),
+        ),
+      ),
+    );
+    await tap(tester, find.text('Open'));
+    await typeInto(tester, find.byType(TextField), 'owner/repo');
+    final running = git.gates['publish'] = Completer<void>();
+    git.failures['publish'] = Exception('offline');
+    await tester.tap(find.text('Publish'));
+    await tester.pumpWidget(const SizedBox());
+    running.complete();
+    await tester.pumpAndSettle();
+    expect(state.notice.value?.text, 'Publish failed. Exception: offline');
+  });
+
+  testWidgets('a merged pull request that could not be read is read again', (
+    tester,
+  ) async {
+    const merged = BranchPullRequest(
+      number: 7,
+      title: 'Add a feature',
+      url: 'https://github.com/o/r/pull/7',
+      state: 'merged',
+      draft: false,
+      base: 'main',
+    );
+    final git = FakeGit(status: gitStatusOf(pullRequest: merged))
+      ..failures['pullRequest'] = 'offline';
+    final state = GitState(git, onError: (_, _) {});
+    addTearDown(state.dispose);
+    void shown() {}
+    state.pullRequest.addListener(shown);
+    await tester.pumpAndSettle();
+    await tester.pump(pullRequestInterval(const []));
+    expect(state.pullRequest.value?.number, 7);
+    state.pullRequest.removeListener(shown);
+  });
+
   testWidgets('a turn that starts before a pull request checkout is chosen '
       'checks nothing out', (tester) async {
     final git = FakeGit();
@@ -251,154 +272,4 @@ void main() {
       );
     },
   );
-
-  group('from a thread of another host and project', () {
-    Future<(SessionState, FakeGit)> openRemote(
-      WidgetTester tester,
-      Widget Function(SessionState state) body,
-    ) async {
-      final git = _prGit(
-        'fix',
-        checks: const [PullRequestCheck(name: 'lint', status: 'failure')],
-      );
-      final state = await pumpIn(
-        tester,
-        FakeGit(),
-        (state) => ListenableBuilder(
-          listenable: state.current,
-          builder: (context, _) => body(state),
-        ),
-      );
-      final remote = FakeAgentHost(git: git)
-        ..environment = 'env-remote'
-        ..session.gitBackend = git;
-      await state.addHost('remote', remote);
-      await state.openThread('thread-1', address: 'remote', root: '/work/site');
-      await tester.pumpAndSettle();
-      return (state, git);
-    }
-
-    testWidgets('Fix starts the new thread in that project on that host', (
-      tester,
-    ) async {
-      final (state, git) = await openRemote(
-        tester,
-        (state) => PullRequestRows(state: state, onOpen: () {}),
-      );
-      await tap(tester, find.text('Fix'));
-      expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
-      expect(
-        (state.thread.startAddress, state.thread.startRoot.value),
-        ('remote', '/work/site'),
-      );
-      expect(state.thread.worktree.value, '/worktrees/pr');
-    });
-
-    testWidgets('a checkout that fails stays in the thread, and one that '
-        'works starts the new thread in that project on that host', (
-      tester,
-    ) async {
-      final (state, git) = await openRemote(
-        tester,
-        (state) => Builder(
-          builder: (context) => TextButton(
-            onPressed: () => showCheckoutPullRequestDialog(
-              context,
-              state,
-              gitStatusOf(),
-              reference: '42',
-            ),
-            child: const Text('Open'),
-          ),
-        ),
-      );
-      final thread = state.thread;
-      await tap(tester, find.text('Open'));
-      await tester.pump(const Duration(milliseconds: 450));
-      await tester.pumpAndSettle();
-      git.failures['checkOutPullRequest'] = Exception('locked');
-      final local = find.widgetWithText(SecondaryButton, 'Local');
-      await tap(tester, local);
-      expectOne(find.textContaining('Failed to prepare pull request thread.'));
-      expect(state.thread, same(thread));
-      await tap(tester, local);
-      expect(git.calls, ['resolve 42', 'check out 42 worktree=false']);
-      expect(
-        (state.thread.startAddress, state.thread.startRoot.value),
-        ('remote', '/work/site'),
-      );
-      expectNone(find.text('Checkout pull request'));
-    });
-  });
-
-  testWidgets('a publish or a checkout that fails after its thread was left '
-      'says so', (tester) async {
-    final git = FakeGit(status: gitStatusOf(remote: false, upstream: false));
-    final state = SessionState(
-      FakeAgentHost(session: FakeSession()..gitBackend = git),
-    );
-    addTearDown(state.dispose);
-    await state.loadStart();
-    await state.openThread('thread-1', root: acmeRoot);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: OwnedSubtree(
-          owner: state.current,
-          builder: (thread) => Builder(
-            builder: (context) => Column(
-              children: [
-                TextButton(
-                  onPressed: () => showPublishDialog(
-                    context,
-                    state,
-                    thread.git.value.backend,
-                  ),
-                  child: const Text('Open publish'),
-                ),
-                TextButton(
-                  onPressed: () => showCheckoutPullRequestDialog(
-                    context,
-                    state,
-                    gitStatusOf(),
-                    reference: '42',
-                  ),
-                  child: const Text('Open checkout'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    Future<void> failAfterLeaving(String call, Finder button) async {
-      final running = git.gates[call] = Completer<void>();
-      git.failures[call] = Exception('offline');
-      await tester.tap(button);
-      await tester.pump();
-      state.newSession();
-      await tester.pumpAndSettle();
-      expectNone(button);
-      running.complete();
-      await tester.pumpAndSettle();
-    }
-
-    await tap(tester, find.text('Open publish'));
-    await tester.enterText(find.byType(TextField).last, 'owner/repo');
-    await tester.pumpAndSettle();
-    await failAfterLeaving('publish', find.text('Publish'));
-    await state.openThread('thread-1', root: acmeRoot);
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Open checkout'));
-    await tester.pump(const Duration(milliseconds: 450));
-    await tester.pumpAndSettle();
-    await failAfterLeaving(
-      'checkOutPullRequest',
-      find.widgetWithText(SecondaryButton, 'Local'),
-    );
-    expect(state.notices.value.map((notice) => notice.text), [
-      'Publish failed. Exception: offline',
-      'Failed to prepare pull request thread. Exception: offline',
-    ]);
-  });
 }

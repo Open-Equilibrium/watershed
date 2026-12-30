@@ -87,16 +87,6 @@ void main() {
     return mouse;
   }
 
-  Future<String> selected(WidgetTester tester) async {
-    await key(tester, .enter);
-    final editor = tester.widget<TextField>(
-      inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
-    );
-    final text = editor.controller!.text;
-    await key(tester, .escape);
-    return text;
-  }
-
   testWidgets('the kind menu turns text into addresses and back without '
       'changing a value', (tester) async {
     await show(tester, ['example.com/a', 'ask Ben']);
@@ -111,29 +101,6 @@ void main() {
       expectOne(inside(cellAt(0), find.text('example.com/a')));
       expectOne(inside(cellAt(1), find.text('ask Ben')));
     }
-  });
-
-  testWidgets('a click on an address opens it, a click beside it selects the '
-      'cell, and what is no address opens nothing', (tester) async {
-    await show(tester, ['example.com/a', 'ask Ben']);
-    await tap(tester, inside(cellAt(0), find.text('example.com/a')));
-    expect(opened, isEmpty);
-
-    await choose(tester, 'URL');
-    await tap(tester, link(0));
-    expect(opened, ['browse https://example.com/a']);
-    opened.clear();
-
-    expectNone(link(1));
-    await tap(tester, inside(cellAt(1), find.text('ask Ben')));
-    expect(opened, isEmpty);
-    expect(await selected(tester), 'ask Ben');
-
-    final cell = tester.getRect(cellAt(0));
-    await tester.tapAt(cell.centerRight - const Offset(6, 0));
-    await tester.pumpAndSettle();
-    expect(await selected(tester), 'example.com/a');
-    expect(opened, isEmpty);
   });
 
   testWidgets('hovering an address offers Copy, and the cell’s menu opens it', (

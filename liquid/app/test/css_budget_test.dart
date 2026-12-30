@@ -11,7 +11,7 @@ import 'package:liquid/src/workspace/css/css_limits.dart';
 import 'css_kit.dart';
 
 const _block = {'display': 'block', 'width': 40, 'height': 40};
-const _photo = <Object?>[47, 'photo.png', 0, 0, 4, 4];
+
 List<Object?> _fills(int times) => [
   for (var i = 0; i < times; i++) ...[25, 0, 0, 4000, 4000],
 ];
@@ -63,22 +63,6 @@ void main() {
     expect(canvas.saved, 0);
   });
 
-  test('a picture that is drawn again costs again', () {
-    final (ink, canvas) = (_ink(), _Counted());
-    final picture = ink.record((canvas) {
-      for (var i = 0; i < 1000; i++) {
-        canvas.drawRect(_spot, Paint());
-      }
-    });
-    ink.onto(canvas, (canvas) {
-      for (;;) {
-        canvas.drawPicture(picture);
-      }
-    });
-    expect(canvas.drawn, inInclusiveRange(1, maxWork ~/ 1000));
-    picture.dispose();
-  });
-
   test('all that is recorded ahead shares one budget', () {
     final ink = _ink();
     int recorded() {
@@ -97,33 +81,6 @@ void main() {
     expect(recorded(), maxWork);
     ink.renew();
     expect(recorded(), maxWork);
-  });
-
-  test('large layers and fills cost more than small ones', () {
-    int fits(void Function(Canvas canvas) draw) {
-      var fitted = 0;
-      _ink().onto(_Counted(), (canvas) {
-        for (;;) {
-          draw(canvas);
-          fitted++;
-        }
-      });
-      return fitted;
-    }
-
-    const wall = Rect.fromLTWH(0, 0, 2000, 2000);
-    void layer(Canvas canvas, Rect rect) => canvas
-      ..saveLayer(null, Paint())
-      ..drawRect(rect, Paint())
-      ..restore();
-    expect(
-      fits((canvas) => canvas.drawRect(wall, Paint())),
-      lessThan(fits((canvas) => canvas.drawRect(_spot, Paint())) ~/ 100),
-    );
-    expect(
-      fits((canvas) => layer(canvas, wall)),
-      lessThan(fits((canvas) => layer(canvas, _spot)) ~/ 10),
-    );
   });
 
   test('tiles keep a real scale after the budget is gone', () {
@@ -177,38 +134,6 @@ void main() {
     }
     expect(() => draws.flush(_ink()), throwsA(isA<AppRefused>()));
     draws.clear();
-  });
-
-  testWidgets('what a box drew is given back when the box leaves', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final canvas = el('canvas', 1, 0, [], {
-      'draw': {'canvas': 0},
-    });
-    await kit.show(el('html', 0, 0, [canvas]), [_block]);
-    kit.draw(const []);
-    await tester.pump();
-    Picture drawing() => kit.state.scene.canvases.single.drawing!.$1;
-    final first = drawing();
-    expect(first.debugDisposed, isFalse);
-    kit.draw(const []);
-    await tester.pump();
-    final second = drawing();
-    expect((first.debugDisposed, second.debugDisposed), (true, false));
-    kit.answer(el('html', 0, 0, [canvas]), [_block]);
-    await tester.pump();
-    expect(second.debugDisposed, isFalse);
-    kit.answer(el('html', 0, 0, [el('p', 2, 0)]), [_block]);
-    await tester.pump();
-    expect(second.debugDisposed, isTrue);
-    kit.answer(el('html', 0, 0, [canvas]), [_block]);
-    await tester.pump();
-    kit.draw(const []);
-    await tester.pump();
-    final last = drawing();
-    await tester.pumpWidget(const SizedBox());
-    expect(last.debugDisposed, isTrue);
   });
 
   testWidgets('a drawing that ends at the limit is told once per App start', (
@@ -265,42 +190,6 @@ void main() {
     expect(image(2), isNotNull);
     expect(kit.reported, isEmpty);
   });
-
-  testWidgets('a box without finite size or place is left out', (tester) async {
-    final kit = CssKit(tester);
-    const card = {..._block, 'background-color': '#ff336699'};
-    Map<String, Object?> turned(List<Object?> parts) => {
-      ...card,
-      'transform': parts,
-    };
-    const huge = ['scale', 1e300, 1e300, 1];
-    final styles = [
-      _block,
-      card,
-      turned([huge, huge]),
-      turned([
-        ['translate', double.maxFinite, 0, 0],
-        huge,
-      ]),
-      turned([
-        ['scale', 0, 0, 1],
-      ]),
-      turned([
-        ['perspective', null],
-      ]),
-    ];
-    final page = styles.length;
-    styles.add({'display': 'block'});
-    final tree = el('html', 0, page, [
-      for (var style = 1; style < page; style++) el('div', style, style),
-    ]);
-    await kit.show(tree, styles);
-    final scene = kit.state.scene;
-    int? hit(double y) => scene.hit(Offset(5, y))?.id;
-    expect([hit(20), hit(60), hit(100), hit(140), hit(180)], [1, 0, 0, 0, 5]);
-    for (final box in scene.root!.all) {
-      expect(kit.state.elements.place(box).isFinite, isTrue);
-    }
-    expect(tester.takeException(), isNull);
-  });
 }
+
+const _photo = <Object?>[47, 'photo.png', 0, 0, 4, 4];

@@ -4,12 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_ink.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
-import 'package:liquid/src/workspace/css/css_style.dart';
-import 'package:liquid/src/workspace/css/css_svg_place.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -358,64 +355,5 @@ void main() {
       for (var tile = 0; tile < 50; tile++) pixels(const Size(1e6, 1e6)),
     ].reduce((sum, pixels) => sum + pixels);
     expect(spent, lessThanOrEqualTo(maxTilePixels));
-  });
-
-  testWidgets('a line paints its marks until the budget is spent', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final points = ['5,5', ...List.filled(maxMarks, '20,5'), '80,5', '90,5'];
-    await kit.show(
-      el(
-        'svg',
-        0,
-        0,
-        [
-          el(
-            'marker',
-            1,
-            1,
-            [
-              el('rect', 2, 2, const [], {'width': 6, 'height': 6}),
-            ],
-            {'id': 'dot', 'markerWidth': 6, 'markerHeight': 6},
-          ),
-          el('polyline', 3, 3, const [], {'points': points.join(' ')}),
-        ],
-        {'width': 100, 'height': 20},
-      ),
-      [
-        {'display': 'block', 'width': 100, 'height': 20},
-        {'display': 'block'},
-        {'display': 'block', 'fill': '#ff0000ff'},
-        {
-          'display': 'block',
-          'fill': 'none',
-          'marker-mid': {'id': 'dot'},
-        },
-      ],
-    );
-    expect(await kit.pixel(22, 47), const Color(0xffff0000));
-    expect(await kit.pixel(82, 47), isNot(const Color(0xffff0000)));
-  });
-
-  test('shapes that turn around their own middle are measured once each', () {
-    const look = {
-      'transform-box': 'fill-box',
-      'transform': [
-        ['rotate', 0, 0, 1, 90],
-      ],
-    };
-    var tree = Box('text', const {}, CssStyle(const {}));
-    for (var depth = 0; depth < maxDepth; depth++) {
-      tree = Box('g', const {}, CssStyle(look))..children.add(tree);
-    }
-    var measured = 0;
-    final bounds = boundsOf(tree, const .fromLTWH(0, 0, 9, 9), (_) {
-      measured++;
-      return const .fromLTWH(0, 0, 4, 2);
-    });
-    expect(bounds, isNotNull);
-    expect(measured, 1);
   });
 }

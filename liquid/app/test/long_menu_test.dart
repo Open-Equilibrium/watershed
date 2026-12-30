@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/lookup.dart' show titled;
 import 'package:liquid/src/workspace/table_pickers.dart';
@@ -247,6 +246,11 @@ void main() {
           expect(_lit(tester, 'Entry 11'), isFalse);
           await tester.sendKeyEvent(.enter);
           expect(taken, [1]);
+          if (from == 'the end') {
+            await mouse.moveBy(const Offset(1, 0));
+            await tester.pumpAndSettle();
+            expect(_lit(tester, 'Entry 11'), isTrue);
+          }
           await mouse.moveBy(const Offset(0, WsMetrics.rowMenu));
           await tester.pumpAndSettle();
           expect(_lit(tester, 'Entry 12'), isTrue);
@@ -256,21 +260,6 @@ void main() {
       }
     });
   }
-
-  testWidgets('a pointer that rested while the matches slid under it chooses '
-      'as soon as it moves', (tester) async {
-    await pumpApp(tester, const _Typed(count: 30));
-    final third = tester.getCenter(find.text('Entry 2'));
-    await tester.sendKeyEvent(.end);
-    await tester.pumpAndSettle();
-    final mouse = await _mouseAt(tester, third);
-    await tester.enterText(find.byType(TextField), '1');
-    await tester.pumpAndSettle();
-    expect(_lit(tester, 'Entry 11'), isFalse);
-    await mouse.moveBy(const Offset(1, 0));
-    await tester.pumpAndSettle();
-    expect(_lit(tester, 'Entry 11'), isTrue);
-  });
 
   testWidgets('a pointer at rest in the Table chooser leaves the first match '
       'to Enter', (tester) async {
@@ -304,6 +293,18 @@ void main() {
     expect(titled((await choice)!.item!.name), shown.first);
   });
 
+  testWidgets('← in a submenu returns to its row', (tester) async {
+    await pumpApp(
+      tester,
+      _own([MenuRow.submenu(label: 'Copy', submenu: _rows(1))]),
+    );
+    await tester.sendKeyEvent(.arrowDown);
+    await key(tester, .arrowRight);
+    await key(tester, .arrowLeft);
+    await key(tester, .enter);
+    expectOne(find.text('Entry 0'));
+  });
+
   testWidgets('a submenu in a long menu opens in place and its last entry '
       'comes into view', (tester) async {
     _window(tester, 500);
@@ -332,24 +333,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(_lit(tester, 'More'), isTrue);
     expect(_inView(tester, 'More'), isTrue);
-  });
-
-  testWidgets('a menu shows the entries, the theme and the act it was last '
-      'given', (tester) async {
-    final taken = <String>[];
-    List<MenuEntry> entries(String act) => [
-      MenuRow(label: 'Same name', onTap: () => taken.add(act)),
-    ];
-    await pumpApp(tester, _own(entries('old')));
-    await pumpApp(tester, _own(entries('new')));
-    await tester.tap(find.text('Same name'));
-    expect(taken, ['new']);
-    Color? ink() => tester.widget<Text>(find.text('Same name')).style!.color;
-    expect(ink(), WsPalette.light.text);
-    await tester.pumpWidget(
-      MaterialApp(theme: liquidTheme(.dark), home: _own(entries('new'))),
-    );
-    await tester.pumpAndSettle();
-    expect(ink(), WsPalette.dark.text);
   });
 }

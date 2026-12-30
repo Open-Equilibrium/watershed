@@ -3,11 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/right_panel.dart';
-import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
-import 'package:liquid/src/settings/client_pages.dart';
-import 'package:liquid/src/settings/host_settings_pane.dart';
 import 'package:liquid/src/theme/icons.dart';
 
 import 'chat_kit.dart';
@@ -16,7 +13,6 @@ import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
 
 final _macOS = TargetPlatformVariant.only(.macOS);
-final _rich = find.byType(LineField);
 
 void main() {
   setUp(readPlainMarkdown);
@@ -44,37 +40,6 @@ void main() {
     expect(ChatSettings.fromJson(const {}).richTextComposer, isTrue);
     final off = const ChatSettings().copyWith(richTextComposer: false);
     expect(ChatSettings.fromJson(off.toJson()).richTextComposer, isFalse);
-  });
-
-  testWidgets('the switch in Settings goes to plain text and back, with the '
-      'same draft and message', (tester) async {
-    final settings = ChatSettingsController(const ChatSettings());
-    const typed = '# Plan\n- **one**\n- two';
-    var chat = await show(tester, settings);
-    await chat.type(typed);
-    expectNone(chat.inComposer(find.textContaining('**', findRichText: true)));
-    await pumpApp(tester, Scaffold(body: ChatPane(settings: settings)));
-    await tap(
-      tester,
-      inside(
-        find.widgetWithText(SettingRow, 'Rich text composer'),
-        find.byType(SettingSwitch),
-      ),
-    );
-    expect(settings.value.richTextComposer, isFalse);
-
-    for (final rich in [false, true]) {
-      settings.change(settings.value.copyWith(richTextComposer: rich));
-      chat = await show(tester, settings);
-      await chat.type(typed);
-      expect(_rich, rich ? findsOneWidget : findsNothing);
-      settings.change(settings.value.copyWith(richTextComposer: !rich));
-      await tester.pumpAndSettle();
-      expect(_rich, rich ? findsNothing : findsOneWidget);
-      expect(chat.draft.text, typed);
-      await chat.submit();
-      expect(chat.actions, ['send $typed']);
-    }
   });
 
   testWidgets('files, offered skills and agents are chips, other names stay '
@@ -145,7 +110,8 @@ void main() {
   testWidgets('a box is ticked and a code language chosen with the mouse', (
     tester,
   ) async {
-    final chat = await show(tester);
+    final settings = ChatSettingsController(const ChatSettings());
+    final chat = await show(tester, settings);
     await chat.type('- [ ] a\n- [x] b\n\n```\nlet c\n```\nend');
     await tap(tester, chat.inComposer(find.byIcon(LucideIcons.square)));
     expect(chat.draft.text, startsWith('- [x] a\n- [x] b\n'));
@@ -159,6 +125,9 @@ void main() {
     expect(chat.draft.text, contains('```rust\nlet c\n```'));
     expect(chat.draft.selection.textBefore(chat.draft.text), endsWith('let c'));
     expect(chat.composerFocused, isTrue);
+    settings.change(settings.value.copyWith(richTextComposer: false));
+    await tester.pumpAndSettle();
+    expect(chat.draft.text, contains('```rust\nlet c\n```'));
   }, variant: _macOS);
 
   testWidgets('each thread keeps its own steps back', (tester) async {

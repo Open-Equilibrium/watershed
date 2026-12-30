@@ -1201,3 +1201,40 @@ div.page 0 0 400 180
 6x fff
 6x fff*6 - 0a0*7
 2x fff*7 00f*7
+=== measured-where-it-is-drawn 817a2f6c
+# 400
+div.page 0 0 400 60
+ div.a 40 0 120 30
+ div.bar 40 20 120 10
+ canvas 0 41 10 10
+# 400 2x
+div.page 0 0 400 60
+ div.a 40 0 120 30
+ div.bar 40 20 120 10
+ canvas 0 41 10 10
+=== moved-into-view f9cce213
+# 400
+div.page 0 0 400 100
+ div.a 0 20 80 40
+:
+4x fff
+8x 36c*16
+# 400 2x
+div.page 0 0 400 100
+ div.a 0 20 80 40
+:
+4x fff
+8x 36c*16
+=== boxes-too-large-to-draw 1a225992
+# 400
+div.page 0 0 400 60
+ div.b 0 0 40 20
+ div 0 20 400 20
+  div.a 0 20 0 0
+ div.b 0 40 40 20
+# 400 2x
+div.page 0 0 400 60
+ div.b 0 0 40 20
+ div 0 20 400 20
+  div.a 0 20 0 0
+ div.b 0 40 40 20

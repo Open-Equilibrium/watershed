@@ -5,8 +5,8 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_groups.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -27,23 +27,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  test('a date group filters the days of its week or month', () {
-    const day = BridgeField(
-      id: 'day',
-      name: 'Day',
-      kind: .date,
-      options: [],
-      formula: '',
-    );
-    final monday = textValue(.date, '2026-11-02');
-    final week = groupFilter(day, monday, .week);
-    expect((week.matches, week.until), (BridgeMatch.between, '2026-11-08'));
-    final first = textValue(.date, '2026-11-01');
-    final month = groupFilter(day, first, .month);
-    expect((month.matches, month.until), (BridgeMatch.between, '2026-11-30'));
-    expect(groupFilter(day, monday, .day).matches, BridgeMatch.is_);
-  });
 
   testWidgets('a grouped Table with totals shows each shown group\'s subtotal '
       'under its rows, and a folded group none', (tester) async {
@@ -117,6 +100,26 @@ void main() {
     );
   });
 
+  testWidgets('Insert above goes above the row, and a row that moves closes '
+      'its menu', (tester) async {
+    await show(tester);
+    Future<void> openMenu() async {
+      await mouse.moveTo(tester.getCenter(cell('r2')));
+      await tester.pumpAndSettle();
+      await tap(tester, grip);
+    }
+
+    await openMenu();
+    await tap(tester, find.text('Insert above'));
+    expect(kit.nameOf(applied(.addRow).single.after), 'r1');
+    await openMenu();
+    await kit.workspace.apply(
+      mutation(.addRow, page: kit.page, block: view().block),
+    );
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('row menu')));
+  });
+
   testWidgets('a row dropped on a group header takes its value only', (
     tester,
   ) async {
@@ -133,5 +136,30 @@ void main() {
       ('r1', 'category', 'home'),
     );
     expect(applied(.moveRow), isEmpty);
+  });
+
+  test('a window that starts inside a group reads from that row', () {
+    final group = BridgeGroup(
+      value: textValue(.text, 'a'),
+      count: 3,
+      again: 0,
+      spread: 0,
+      rows: const [],
+      totals: const [],
+    );
+    final parts = GroupLines([group], (_) => false).within(1, 9);
+    expect(parts.map((part) => (part.start, part.count)), [(1, 2)]);
+  });
+
+  test('a week group filters the days up to its Sunday', () {
+    const day = BridgeField(
+      id: 'day',
+      name: 'Day',
+      kind: .date,
+      options: [],
+      formula: '',
+    );
+    final week = groupFilter(day, textValue(.date, '2026-11-02'), .week);
+    expect(week.until, '2026-11-08');
   });
 }

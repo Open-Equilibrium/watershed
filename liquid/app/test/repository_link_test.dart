@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/github_notice.dart';
 import 'package:liquid/src/rust/api/github.dart';
@@ -57,41 +56,6 @@ void main() {
     expect(sourceReference('liquid://page/page-1'), isNull);
   });
 
-  testWidgets('a View tab menu copies a link a Page can paste', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String?;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    final core = _repository();
-    final workspace = WorkspaceState(core.bridge);
-    addTearDown(workspace.dispose);
-    await _mount(tester, workspace, core.page());
-
-    await tester.tap(
-      find.byKey(Key('view ${core.tab('Reviewing')}')),
-      buttons: kSecondaryMouseButton,
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Copy link'));
-
-    expect(
-      copied,
-      '[Reviewing](liquid://source/${core.source}/pulls/${core.tab('Reviewing')})',
-    );
-  });
-
   testWidgets('a link opens its list on its View tab', (tester) async {
     final core = _repository();
     final workspace = WorkspaceState(core.bridge);
@@ -105,6 +69,11 @@ void main() {
       ),
     );
     expect(closed.style?.fontWeight, WsMetrics.fwMedium);
+
+    await workspace.start(show: false);
+    await tester.pumpAndSettle();
+    workspace.openSourceTab(core.source, .pullRequests, core.tab('Closed'));
+    expect(workspace.open.value?.tab, core.tab('Closed'));
   });
 
   testWidgets('a link to another View tab of the open list selects that tab', (
@@ -125,32 +94,17 @@ void main() {
         ?.fontWeight;
     expect(weight('Closed'), WsMetrics.fwMedium);
     expect(weight('Open'), isNot(WsMetrics.fwMedium));
-  });
 
-  testWidgets('a Page link to a View tab opens that Source list on the tab', (
-    tester,
-  ) async {
-    final core = _repository();
-    final workspace = WorkspaceState(core.bridge);
-    addTearDown(workspace.dispose);
-    await workspace.start(show: false);
-    await tester.pumpAndSettle();
-
-    expect(
-      workspace.openSourceTab(core.source, .pullRequests, core.tab('Closed')),
-      isTrue,
-    );
-
-    final open = workspace.open.value!;
-    expect(
-      (open.area, open.source, open.list, open.tab),
-      (
-        core.area,
-        core.source,
-        BridgeSourceList.pullRequests,
-        core.tab('Closed'),
-      ),
-    );
+    final link = await copied(tester, () async {
+      await tap(
+        tester,
+        find.byKey(Key('view ${core.tab('Reviewing')}')),
+        buttons: kSecondaryMouseButton,
+      );
+      await tap(tester, find.text('Copy link'));
+    });
+    final at = '${core.source}/pulls/${core.tab('Reviewing')}';
+    expect(link, '[Reviewing](liquid://source/$at)');
   });
 
   testWidgets('a host without a GitHub login gets a notice under the page', (

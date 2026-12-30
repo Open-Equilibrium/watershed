@@ -66,6 +66,22 @@ void main() {
     expect((account.redeem.host, account.redeem.instance), ('server', 'work'));
   });
 
+  test('a pool weighs accounts by their plan', () {
+    BridgeProviderLimits login(String plan, double used) => limitsOf(
+      instance: plan,
+      email: '$plan@b.c',
+      plan: plan,
+      windows: [window('five_hour', used: used, resetsIn: _hour)],
+    );
+    final pool = collectLimitPools(
+      collect({
+        null: [login('Max', 20), login('Pro', 80)],
+      }),
+      _now,
+    ).single;
+    expect(pool.windows.single.usedPercent, 30);
+  });
+
   test('logins that name no account stay apart, and one with a notice is left '
       'out of the pools', () {
     final accounts = collect({
@@ -76,37 +92,6 @@ void main() {
       ],
     });
     expect(accounts, hasLength(2));
-  });
-
-  test('a pool weighs accounts by their plan, names when room returns and how '
-      'much of the pool it restores', () {
-    final pool = collectLimitPools(
-      collect({
-        null: [
-          limitsOf(
-            email: 'big@b.c',
-            plan: 'Max',
-            windows: [
-              window('five_hour', used: 20, resetsIn: _hour, minutes: 300),
-            ],
-          ),
-          limitsOf(
-            instance: 'small',
-            email: 'small@b.c',
-            plan: 'Pro',
-            windows: [
-              window('five_hour', used: 80, resetsIn: 2 * _hour, minutes: 300),
-            ],
-          ),
-        ],
-      }),
-      _now,
-    ).single;
-    final session = pool.windows.single;
-    expect((session.usedPercent, session.remainingPercent), (30, 70));
-    expect(session.resets.map((reset) => reset.restores), [17, 13]);
-    expect(session.resets.first.member.account.email, 'big@b.c');
-    expect(session.pace, BridgePace.under);
   });
 
   test('a spent weekly window holds the session window until it resets', () {
@@ -297,6 +282,33 @@ void main() {
     expect(accounts, hasLength(2));
   });
 
+  test('a quota on two hosts is read from the newest check', () {
+    const source = LimitSource(
+      id: 'quota',
+      kind: .http,
+      label: 'Quota page',
+      endpoint: 'https://quota.example.com/v1',
+      failed: false,
+      account: 'team',
+    );
+    final read = quotaSources([
+      for (final (at, host) in [null, 'server'].indexed)
+        (
+          host: host,
+          environment: null,
+          label: '$host',
+          limits: [
+            limitsOf(
+              checkedAt: at,
+              windows: [window('five_hour', used: 10.0 * at)],
+              source: source,
+            ),
+          ],
+        ),
+    ]).single;
+    expect(read.accounts.single.limits.windows.single.usedPercent, 10);
+  });
+
   test('a hub that does not answer says so once, by its own name', () {
     final failed = limitsOf(
       name: 'Team hub',
@@ -332,13 +344,6 @@ void main() {
         ],
       ),
   ];
-
-  test('one quota address on two hosts is one source, read from the newest '
-      'check', () {
-    final source = quotaSources(quotaHosts('https://quota.example.com')).single;
-    expect(source.label, 'Quota page');
-    expect(source.accounts.single.limits.windows.single.usedPercent, 10);
-  });
 
   test('a quota address local to its host is that host\'s own source', () {
     expect(

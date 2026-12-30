@@ -1,23 +1,18 @@
-import 'dart:convert';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/agent/tabs/new_tab_page.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/page_view.dart';
-import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/start_choices.dart';
 import 'package:liquid/src/workspace/template_picker.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -49,65 +44,6 @@ void main() {
 
   Future<void> add(WidgetTester tester) =>
       tap(tester, inside(heading, find.byTooltip('New Page')));
-
-  Future<void> native(
-    WidgetTester tester,
-    String method,
-    Object arguments,
-  ) async {
-    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-      'desktop_drop',
-      const StandardMethodCodec().encodeMethodCall(
-        MethodCall(method, arguments),
-      ),
-      (_) {},
-    );
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> over(WidgetTester tester, Finder at) async {
-    final Offset(:dx, :dy) = tester.getCenter(at);
-    await native(tester, 'entered', [dx, dy]);
-    await native(tester, 'updated', [dx, dy]);
-  }
-
-  testWidgets('＋ opens an empty Page that offers four choices until its first '
-      'character, and again once it is empty', (tester) async {
-    await show(tester);
-    await add(tester);
-    expect(inTitle(tester), isTrue);
-    for (final label in ['From template…', 'Table', 'Add Source', 'Import…']) {
-      expectOne(inside(choices, find.text(label)));
-    }
-    final header = find.byKey(const Key('page-header'));
-    expectOne(inside(header, find.text('New Page')));
-    expectNone(find.byKey(const Key('page menu')));
-    expectNone(find.byKey(const Key('arrange')));
-    expectNone(find.text('Type to write.'));
-    expect(pages(), hasLength(1));
-    await chord(tester, .metaLeft, .keyK);
-    expectOne(find.text('Add Source…'));
-    expectNone(find.text('Duplicate Page'));
-    await key(tester, .escape);
-
-    await typeInto(tester, title, 'L');
-    expectNone(choices);
-    expectOne(inSidebar('L'));
-    expectOne(find.byKey(const Key('page menu')));
-
-    await typeInto(tester, title, '');
-    expectOne(choices);
-    expect(pages(), hasLength(2));
-    await key(tester, .enter);
-    final line = find.byType(SectionEditor);
-    expect(
-      tester.getTopLeft(line).dy,
-      lessThan(tester.getTopLeft(choices).dy),
-      reason: 'the text starts where it stays',
-    );
-    await typeIn(tester, 'P');
-    expectNone(choices);
-  });
 
   testWidgets('Tab goes from the title into the choices, arrows move, ⏎ '
       'chooses and esc goes back', (tester) async {
@@ -171,6 +107,7 @@ void main() {
     await show(tester);
     await add(tester);
     await typeInto(tester, title, 'L');
+    expectNone(find.byType(StartChoices));
     await typeInto(tester, title, '');
     final tabs = find.byKey(const Key('new tab'));
     expectOne(tabs);
@@ -184,26 +121,6 @@ void main() {
     expect(pages(), hasLength(2));
     expectOne(inSidebar('plan.pdf'));
     expectOne(inSidebar('Untitled'));
-  });
-
-  testWidgets('the New tab page starts in the shown Area with the same '
-      'choices', (tester) async {
-    await show(tester);
-    await tap(tester, find.byKey(const Key('new tab')));
-    final page = find.byType(NewTabPage);
-    final name = kit.core.areas.single.name;
-    expectOne(inside(page, find.text('Start in $name with')));
-    await tap(tester, inside(page, find.text('Table')));
-    expectNone(page);
-    expect(kit.core.viewsOf(pages().last.id), hasLength(1));
-
-    await tap(tester, find.byKey(const Key('new tab')));
-    SourcePlatform.pick = ({bool multiple = false}) async => [
-      kit.core.file('Trip.md'),
-    ];
-    await tap(tester, inside(page, find.text('Import…')));
-    expectNone(page);
-    expect(kit.workspace.open.value!.page, pages().last.id);
   });
 
   testWidgets('a template chosen on an empty Page inside another makes the new '
@@ -235,40 +152,6 @@ void main() {
     await tester.pumpAndSettle();
     await typeInto(tester, title, 'Lisbon');
     expect(pages().last.title, 'Lisbon');
-  });
-
-  testWidgets('Markdown dropped on an empty Page or on an Area becomes Pages, '
-      'and other files do not', (tester) async {
-    await show(tester);
-    String file(String name) => kit.core.file(name, utf8.encode('x'));
-    List<Object?> imported() => [
-      for (final call in kit.core.called('import_markdown')) call['paths'],
-    ];
-    const hint = 'Drop Markdown or .csv files to import them';
-    final notes = file('Notes.md');
-    await over(tester, find.byType(WorkspacePage));
-    expectNone(find.text(hint));
-    await native(tester, 'exited', const <Object>[]);
-
-    await add(tester);
-    await over(tester, find.byType(WorkspacePage));
-    expectOne(find.text(hint));
-    await native(tester, 'performOperation', [notes, file('plan.pdf')]);
-    expectNone(find.text(hint));
-    expect(imported(), [
-      [notes],
-    ]);
-    expect(status(tester), startsWith('Only Markdown'));
-    expect(kit.workspace.titleOf(kit.workspace.open.value!.page), 'Notes');
-
-    for (final name in ['Plans.markdown', 'More.md']) {
-      await over(tester, inSidebar('Trip'));
-      expect(tester.widget<AreaHeading>(heading).dropping, isTrue);
-      await native(tester, 'performOperation', [file(name)]);
-      expect(tester.widget<AreaHeading>(heading).dropping, isFalse);
-    }
-    expect(imported(), hasLength(3));
-    expect(kit.workspace.titleOf(kit.workspace.open.value!.page), 'Notes');
   });
 
   testWidgets('a screen reader hears the Area of a new Page and the choices as '

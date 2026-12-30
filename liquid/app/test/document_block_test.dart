@@ -14,8 +14,8 @@ import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -157,19 +157,6 @@ void main() {
     expectOne(find.text('3 / 3'));
   });
 
-  testWidgets('a PDF that fails to open is shown as its file, not as loading', (
-    tester,
-  ) async {
-    PdfPages.opener = (_) async => throw PlatformException(code: 'boom');
-    await kit.show(tester, [
-      const TextPart('The flat, signed:'),
-      const MediaPart('Rental agreement.pdf', [37, 80, 68, 70]),
-    ], pdfRenderer: true);
-    expectNone(find.byKey(const Key('document loading')));
-    expectOne(find.textContaining('Liquid could not show'));
-    expectOne(find.text('Rental agreement.pdf'));
-  });
-
   testWidgets('Save as writes the notes into a copy of the PDF', (
     tester,
   ) async {
@@ -287,6 +274,16 @@ void main() {
         .elements
         .single;
     expect((moved.docPage, moved.media), (1, media));
+  });
+
+  testWidgets('a PDF that fails to open is not shown as loading', (
+    tester,
+  ) async {
+    PdfPages.opener = (_) async => throw PlatformException(code: 'boom');
+    await kit.show(tester, [
+      const MediaPart('Rental agreement.pdf', [37, 80, 68, 70]),
+    ], pdfRenderer: true);
+    expectNone(find.byKey(const Key('document loading')));
   });
 
   testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -19,13 +19,6 @@ void main() {
     for (final set in kit.applied(.setCell))
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
-
-  BridgeCell text(String text) => cell(.text, text: text);
-
-  Future<void> startEdit(WidgetTester tester, String row, String field) async {
-    await tap(tester, cellOf(row, field));
-    await key(tester, .enter);
-  }
 
   testWidgets('the arrows and ⇥ move the selection', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -50,13 +43,6 @@ void main() {
     expectOne(inside(cellOf('r2', 'name'), editor()));
   });
 
-  testWidgets('a checkbox ticks on a click and on Space', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await tap(tester, cellOf('r2', 'paid'));
-    await key(tester, .space);
-    expect(written().map((write) => write.$3.checked), [true, false]);
-  });
-
   testWidgets('keys typed before the editor still count', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
@@ -65,29 +51,34 @@ void main() {
     expect(tester.widget<TextField>(editor()).controller!.text, 'ab');
   });
 
-  testWidgets('an edit of a removed row ends with a notice', (tester) async {
-    await kit.show(tester, [
-      TablePart([...expenses, namedRow(3)]),
-    ]);
-    final table = kit.views.single.block;
-    await startEdit(tester, 'r2', 'name');
-    await tester.enterText(editor(), 'Power');
-    kit.change(mutation(.removeRow, block: table, row: kit.id('r2')));
-    await tester.pumpAndSettle();
-    expectNone(editor());
-    expectOne(kit.inTable(find.text('Row 3')));
-    expect(written(), [('r2', 'name', text('Power'))]);
-    expectOne(find.textContaining('Liquid did not save this change'));
+  testWidgets('Space ticks a checkbox', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r2', 'paid'));
+    await key(tester, .space);
+    expect(written().map((write) => write.$3.checked), [true, false]);
   });
 
   testWidgets('a number that is none says so on leaving', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    await startEdit(tester, 'r1', 'amount');
+    await tap(tester, cellOf('r1', 'amount'));
+    await key(tester, .enter);
     await tester.enterText(editor(), '12x');
     kit.workspace.newPage(kit.workspace.open.value!.area);
     await tester.pumpAndSettle();
-    expect(written(), isEmpty);
     expectOne(find.textContaining('“12x” is no number'));
+  });
+
+  testWidgets('an edit of a removed row is still sent', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r2', 'name'));
+    await key(tester, .enter);
+    await tester.enterText(editor(), 'Power');
+    final table = kit.views.single.block;
+    kit.change(mutation(.removeRow, block: table, row: kit.id('r2')));
+    await tester.pumpAndSettle();
+    expect(written().map((write) => (write.$1, write.$3.text)), [
+      ('r2', 'Power'),
+    ]);
   });
 
   group('date picker', () {

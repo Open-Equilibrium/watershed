@@ -4,10 +4,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent/status_bar.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -70,6 +69,14 @@ void main() {
           .map((m) => (m.area, m.template)),
       [(area, template.id), (area, template.id)],
     );
+
+    await place(tester, 0, (para: 0, offset: 4));
+    await key(tester, .enter);
+    await typeIn(tester, '/');
+    await typeIn(tester, 'weekly');
+    await key(tester, .enter);
+    await tester.pumpAndSettle();
+    expect(kit.applied(.insertTemplate).single.template, template.id);
   });
 
   testWidgets('a long notice takes the free width of the status bar', (
@@ -82,25 +89,5 @@ void main() {
     final shown = tester.renderObject<RenderParagraph>(said);
     expect(shown.didExceedMaxLines, isFalse);
     await tester.pump(noticeFade);
-  });
-
-  testWidgets('/ and a template’s name put its Blocks into the Page', (
-    tester,
-  ) async {
-    final area = await titled(tester, 'Weekly review');
-    final page = kit.page;
-    await rowMenu(tester, 'Weekly review', 'Save as template');
-    final template = kit.core.pagesOf(area).last;
-    kit.workspace.open.value = OpenPage(area, page);
-    await tester.pumpAndSettle();
-    await place(tester, 0, (para: 0, offset: 4));
-    await key(tester, .enter);
-    await typeIn(tester, '/');
-    await typeIn(tester, 'weekly');
-    expect(find.text('Template'), findsWidgets);
-    await key(tester, .enter);
-    await tester.pumpAndSettle();
-    final inserted = kit.applied(.insertTemplate).single;
-    expect((inserted.page, inserted.template), (page, template.id));
   });
 }

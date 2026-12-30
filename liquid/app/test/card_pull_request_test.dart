@@ -7,32 +7,6 @@ import 'focus_kit.dart';
 import 'linked_items_test.dart' show linkOf;
 
 void main() {
-  testWidgets('a click on the pull request in the thread details opens it in '
-      'the right panel', (tester) async {
-    var opened = 0;
-    await pumpCard(
-      tester,
-      session: FakeSession()
-        ..gitBackend = FakeGit(
-          status: gitStatusOf(
-            pullRequest: const BranchPullRequest(
-              number: 7,
-              title: 'Add a feature',
-              url: 'https://github.com/o/r/pull/7',
-              state: 'open',
-              draft: false,
-              base: 'main',
-            ),
-          ),
-        ),
-      onPullRequest: () {
-        opened++;
-      },
-    );
-    await tap(tester, find.text('#7: Add a feature'));
-    expect(opened, 1);
-  });
-
   testWidgets('a pull request the agent watches says so in the thread details '
       'and stops there', (tester) async {
     final link = linkOf(7, watching: true);

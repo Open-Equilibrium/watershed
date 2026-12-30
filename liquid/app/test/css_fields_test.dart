@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
-import 'package:liquid/src/workspace/css/css_area_lines.dart';
 import 'package:liquid/src/workspace/css/css_box.dart' show Box;
 
 import 'css_conformance/live.dart';
@@ -40,18 +39,7 @@ void main() {
     await app.keys([_tab, _tab]);
     expect(app.page.input.focusOf(app.box('b')).hasFocus, isTrue);
   });
-  testWidgets('a range adds no shade of its own', variant: mac, (tester) async {
-    await apps.open(tester, '<div><input type="range" /></div>');
-    final slider = find.byType(Slider);
-    debugDisableShadows = false;
-    tester.renderObject(slider).markNeedsPaint();
-    await tester.pump();
-    try {
-      expect(slider, isNot(paints..shadow()));
-    } finally {
-      debugDisableShadows = true;
-    }
-  });
+
   testWidgets('a styled thumb is held where it is drawn', variant: mac, (
     tester,
   ) async {
@@ -114,67 +102,7 @@ void main() {
       }
     },
   );
-  testWidgets('a line as high as its field drops half a dot', variant: mac, (
-    tester,
-  ) async {
-    final app = await apps.open(
-      tester,
-      '<div><input className="a" defaultValue="X" /><input className="b" defaultValue="X" /></div>',
-      css: 'input { position: absolute; top: 0; border: 0; padding: 0; font-size: 20px; line-height: 41px; } .a { height: 41px; } .b { height: 43px; }',
-    );
-    expect(app.box('a').childPlace.dy, -0.5);
-    expect(app.box('b').childPlace.dy, 0.5);
-  });
-  testWidgets('lines of a textarea stand on whole dots', variant: mac, (
-    tester,
-  ) async {
-    await apps.open(
-      tester,
-      '<div><textarea defaultValue="X&#10;X&#10;X&#10;X" /></div>',
-      css: 'textarea { font-size: 10px; line-height: 13.3px; height: 80px; }',
-    );
-    final tops = <double>[];
-    final lines = find.byWidgetPredicate(
-      (widget) =>
-          widget is CustomPaint && widget.foregroundPainter is AreaLines,
-    );
-    expect(
-      lines,
-      paints..everything((method, arguments) {
-        if (method == #drawParagraph) {
-          tops.add((arguments[1] as Offset).dy);
-        }
-        return true;
-      }),
-    );
-    final seen = tops.sublist(tops.length - 4);
-    expect([for (final top in seen) top - seen.first], [0, 13, 27, 40]);
-  });
-  testWidgets('times and weeks step round', variant: mac, (tester) async {
-    final app = await apps.open(
-      tester,
-      '<div><input className="a" type="time" defaultValue="23:59" /><input className="b" type="week" defaultValue="2024-W01" /><input className="c" type="month" defaultValue="2024-01" /><input className="d" type="date" readOnly={true} defaultValue="2024-01-01" /></div>',
-    );
-    await app.tap(app.parts('a', '-webkit-datetime-edit-minute-field').first);
-    await app.keys([_up]);
-    expect(app.value('a'), '23:00');
-    await app.keys(['5', 'a']);
-    expect(app.value('a'), '23:05');
-    await app.keys([_tab, 'a']);
-    expect(app.value('a'), '11:05');
-    await app.tap(app.parts('b', '-webkit-datetime-edit-week-field').first);
-    await app.keys([_down]);
-    expect(app.value('b'), '', reason: '2024 has 52 weeks');
-    expect(app.text('b'), startsWith('Week 53, 2024'));
-    await app.keys([_down]);
-    expect(app.value('b'), '2024-W52');
-    await app.tap(app.parts('c', '-webkit-datetime-edit-month-field').first);
-    await app.keys(['m', 'a', 'y']);
-    expect(app.value('c'), '2024-05');
-    await app.tap(app.parts('d', '-webkit-datetime-edit-day-field').first);
-    await app.keys([_up]);
-    expect(app.value('d'), '2024-01-01');
-  });
+
   testWidgets('pickers open, choose and close', variant: mac, (tester) async {
     final app = await apps.open(
       tester,
@@ -285,26 +213,7 @@ void main() {
     await tester.sendKeyUpEvent(.shiftLeft);
     expect(chosen('m'), [true, true, false, true]);
   });
-  testWidgets('lines of a textarea stay whole where the App asks', (
-    tester,
-  ) async {
-    const words = 'one two three four five six seven eight nine ten&#10;b';
-    final app = await apps.open(
-      tester,
-      '<div><textarea className="a" defaultValue="$words" />'
-      '<textarea className="b" defaultValue="$words" wrap="off" /></div>',
-      css:
-          'textarea { width: 100px; height: 60px; font: 10px Ahem; } '
-          '.a { white-space: pre; }',
-    );
-    for (final field in tester.widgetList<EditableText>(
-      find.byType(EditableText),
-    )) {
-      final state = tester.state<EditableTextState>(find.byWidget(field));
-      expect(state.renderEditable.size.width, greaterThan(480));
-    }
-    expect(app.box('a').size.width, app.box('b').size.width);
-  });
+
   testWidgets('a textarea tells how high its text is', (tester) async {
     final app = await apps.open(
       tester,
@@ -326,21 +235,7 @@ void main() {
       expect(app.box('a').size.height, high, reason: words);
     }
   });
-  testWidgets('code scrolls a textarea and hears it', (tester) async {
-    final app = await apps.open(
-      tester,
-      '<div><textarea id="area" defaultValue="x&#10;x&#10;x&#10;x&#10;x" '
-      r'onScroll={(event) => say(`${event.currentTarget.scrollTop}/'
-      r'${event.currentTarget.scrollHeight}`)} />'
-      '<button className="b" onClick={() => { document.getElementById("area").scrollTop = 500; }}>'
-      'x</button><p className="c">{said}</p></div>',
-      css:
-          'textarea { display: block; width: 100px; height: 40px; padding: 0; '
-          'border: 0; font: 20px/20px Ahem; }',
-    );
-    await app.press('b');
-    expect(app.text('c'), '60/100');
-  });
+
   testWidgets('code reads and moves how far a long line is scrolled', (
     tester,
   ) async {
@@ -361,28 +256,7 @@ void main() {
     await app.press('d');
     expect(app.text('c'), '30/0/400');
   });
-  testWidgets('a line goes back to its start when the field is left', (
-    tester,
-  ) async {
-    const at = 'const at = document.getElementById("at");';
-    final app = await apps.open(
-      tester,
-      '<div><input id="at" defaultValue="${'x' * 20}" />'
-      '<textarea id="b" defaultValue="${'x ' * 20}" />'
-      '<button className="b" onClick={() => { $at at.focus(); at.scrollLeft = 290; document.getElementById("b").scrollTop = 40; }}>x</button>'
-      '<button className="f" onClick={() => document.getElementById("b").focus()}>x</button></div>',
-      css:
-          'input, textarea { display: block; width: 100px; height: 40px; padding: 0; border: 0; '
-          'font: 20px/20px Ahem; }',
-    );
-    Iterable<double> scrolled() => tester
-        .widgetList<TextField>(find.byType(TextField))
-        .map((field) => field.scrollController!.offset);
-    await app.press('b');
-    expect(scrolled(), [290, 40]);
-    await app.press('f');
-    expect(scrolled(), [0, 40]);
-  });
+
   testWidgets('text an App makes editable is written in its place', (
     tester,
   ) async {

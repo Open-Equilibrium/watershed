@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
-import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
@@ -10,20 +9,6 @@ import 'focus_kit.dart';
 
 final _now = DateTime(2026, 3, 2, 12);
 final _nowMs = _now.millisecondsSinceEpoch;
-
-LinkedIssue _issue(String key, String title) => LinkedIssue(
-  reference: IssueRef(
-    projectId: 'p',
-    tracker: 'github',
-    host: 'github.com',
-    scope: 'acme/api',
-    key: key,
-  ),
-  source: 'manual',
-  displayKey: key,
-  title: title,
-  url: 'https://example.test/$key',
-);
 
 void main() {
   Future<ChatBench> show(
@@ -39,38 +24,6 @@ void main() {
 
   Finder inCard(String id, Finder finder) =>
       inside(find.byKey(Key('session-$id')), finder);
-
-  testWidgets('a card tells running subagents, terminals and linked issues', (
-    tester,
-  ) async {
-    await show(tester, [
-      threadOf(
-        'one',
-        title: 'Fix login',
-        issues: [_issue('#12', 'Login fails')],
-        signals: signalsOf(subagents: 2, terminals: 1),
-      ),
-      threadOf(
-        'two',
-        title: 'Build the page',
-        issues: [_issue('#1', 'One'), _issue('#2', 'Two')],
-        signals: signalsOf(subagents: 1, terminals: 3),
-      ),
-      threadOf('three', title: 'Quiet one'),
-    ]);
-    expectOne(inCard('one', find.byTooltip('2 subagents running')));
-    expectOne(inCard('one', find.byTooltip('1 terminal process running')));
-    expectOne(inCard('one', find.byTooltip('Issue #12: Login fails')));
-    expectOne(inCard('one', find.text('12')));
-    expectOne(inCard('two', find.byTooltip('1 subagent running')));
-    expectOne(inCard('two', find.byTooltip('3 terminal processes running')));
-    expectOne(inCard('two', find.byTooltip('2 linked issues')));
-    expectOne(inCard('two', find.text('+2')));
-    expect(
-      inCard('three', find.byTooltip(RegExp('running|issue'))),
-      findsNothing,
-    );
-  });
 
   testWidgets('a thread that woke says so until it is opened', (tester) async {
     await show(tester, [

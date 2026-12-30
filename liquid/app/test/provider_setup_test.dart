@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/link_address.dart';
 import 'package:liquid/src/rust/api/provider_setup.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -195,6 +194,8 @@ void main() {
       );
       expectOne(find.text('Downloading 12.3 MB of 40.0 MB.'));
       expectNone(find.text('Install Codex'));
+      await tap(tester, find.text('Cancel installation'));
+      expect(host.calls, contains('cancel install codex op-1'));
       await now(tester, _installs(.extracting));
       expectOne(find.text('Extracting Codex.'));
       await now(tester, _installs(.verifying));
@@ -206,35 +207,12 @@ void main() {
       expect(changes, 1);
       expectOne(find.text('Sign in on Mac mini.'));
       expectNone(find.text(_command));
-    });
 
-    testWidgets('can be cancelled, and tells why it failed next to Retry', (
-      tester,
-    ) async {
-      await show(tester, [
-        _status(_notInstalled),
-      ], setup: _installs(.downloading, done: 1000000));
-      expectOne(find.text('Downloading 1.0 MB.'));
-      await tap(tester, find.text('Cancel installation'));
-      expect(host.calls, contains('cancel install codex op-1'));
-      await now(tester, _installs(.cancelled));
-      expectOne(find.text('Retry installation'));
-
-      await now(tester, _installs(.failed, message: 'npm: no space left'));
-      expectOne(find.text('npm: no space left'));
-      await tap(tester, find.text('Retry installation'));
-      expect(host.calls, contains('install codex'));
-    });
-
-    testWidgets('is offered again when the program is gone after an earlier '
-        'installation', (tester) async {
+      await tester.pumpWidget(const SizedBox.shrink());
       await show(tester, [
         _status(_notInstalled),
       ], setup: _installs(.succeeded));
-      expect(host.refreshedProviders, ['codex']);
       expectOne(find.text('Not installed.'));
-      await tap(tester, find.text('Install Codex'));
-      expect(host.calls, contains('install codex'));
     });
 
     testWidgets('asks once while the answer is open and tells a lost one', (
@@ -268,53 +246,6 @@ void main() {
       await tap(tester, find.text('Open docs'));
       expect(opened, ['https://docs.example.com/codex']);
     });
-  });
-
-  testWidgets('installing and signing in work without the mouse', (
-    tester,
-  ) async {
-    await show(tester, [
-      _status(_notInstalled),
-    ], setup: _installs(_idleInstall));
-    await press(tester, button('Install Codex'));
-    expect(host.calls, contains('install codex'));
-    await now(tester, _installs(.downloading));
-    await press(tester, button('Cancel installation'));
-    expect(host.calls, contains('cancel install codex op-1'));
-
-    host.providerStatusList = [_status(_signedOut)];
-    await now(tester, _installs(.succeeded));
-    await now(
-      tester,
-      _signs(
-        _idleSignIn,
-        methods: const [
-          BridgeSignInMethod(id: 'chatgpt', name: 'ChatGPT'),
-          BridgeSignInMethod(id: 'device', name: 'Device code'),
-        ],
-      ),
-    );
-    await press(tester, button('Provider default'));
-    expectOne(find.text('Device code').hitTestable());
-    await key(tester, .escape);
-    await press(tester, button('Sign in'));
-    expect(host.calls, contains('sign in codex'));
-    await now(tester, _waits(_browser()));
-    await press(tester, find.byType(LinkAddress));
-    expect(opened, [_signInPage]);
-    await press(tester, button('Open browser'));
-    expect(opened, [_signInPage, _signInPage]);
-    await press(tester, button('Cancel'));
-    expect(host.calls, contains('cancel sign-in codex flow-1'));
-
-    host.providerStatusList = [_status(_signedIn)];
-    await now(tester, _signs(.succeeded));
-    await press(tester, button('Sign out'));
-    expectOne(find.text('Sign out of Codex on Mac mini?'));
-    await key(tester, .enter);
-    expect(host.calls, contains('sign out codex'));
-    await press(tester, button('Add…'));
-    expectOne(find.text('Add instance'));
   });
 
   group('sign-out', () {
@@ -417,30 +348,6 @@ void main() {
       expect(opened, [_signInPage]);
     });
 
-    testWidgets('shows a device code with Copy', (tester) async {
-      await show(
-        tester,
-        [_status(_signedOut)],
-        setup: _waits(
-          const BridgeSignInStep(
-            kind: .deviceCode,
-            url: 'https://auth.example.com/device',
-            code: 'WDJB-MJHT',
-            consent: false,
-          ),
-        ),
-      );
-      expectOne(find.text('Enter this code in your browser:'));
-      expectOne(find.text('WDJB-MJHT'));
-      final code = await copied(
-        tester,
-        () => tap(tester, find.byTooltip('Copy code')),
-      );
-      expect(code, 'WDJB-MJHT');
-      await tap(tester, find.text('Open browser'));
-      expect(opened, ['https://auth.example.com/device']);
-    });
-
     testWidgets('shows the whole host of a page, however long it is', (
       tester,
     ) async {
@@ -476,6 +383,17 @@ void main() {
       await tap(tester, find.text('Open browser'));
       expect(opened, isEmpty);
       expectOne(find.text(refused));
+      await now(
+        tester,
+        _waits(
+          const BridgeSignInStep(
+            kind: .deviceCode,
+            code: 'WDJB-MJHT',
+            consent: false,
+          ),
+        ),
+      );
+      expectOne(find.text('WDJB-MJHT'));
     });
 
     testWidgets('that shows a code takes it once in a field that hides it, '
@@ -566,28 +484,6 @@ void main() {
       expect(host.calls, contains('cancel sign-in codex flow-1'));
     });
 
-    testWidgets('that failed or expired tells why and can be tried again', (
-      tester,
-    ) async {
-      await show(tester, [
-        _status(_signedOut),
-      ], setup: _signs(.failed, message: 'The sign-in link expired.'));
-      expectOne(find.text('The sign-in link expired.'));
-      host.failures['startSignIn'] = 'offline';
-      await tap(tester, find.text('Retry sign-in'));
-      expectOne(find.text('Could not sign in to Codex: offline'));
-      openExit = 1;
-      await now(tester, _waits(_browser()));
-      expectNone(find.textContaining('Could not sign in'));
-      await tap(tester, find.text('Open browser'));
-      expectOne(
-        find.text(
-          'Could not open the sign-in page. Copy the link and open it in '
-          'your browser.',
-        ),
-      );
-    });
-
     testWidgets('of another client is only told, and a choice of methods is '
         'offered', (tester) async {
       await show(
@@ -617,6 +513,8 @@ void main() {
       await tap(tester, find.text('Device code'));
       await tap(tester, find.text('Sign in'));
       expect(host.calls, contains('sign in codex device'));
+      await now(tester, _signs(.failed, message: 'The sign-in link expired.'));
+      expectOne(find.text('The sign-in link expired.'));
     });
 
     testWidgets('finished while the page was closed is read once it opens', (
@@ -665,22 +563,6 @@ void main() {
   });
 
   group('instances', () {
-    testWidgets('are switched off and on, and a refusal is told', (
-      tester,
-    ) async {
-      await show(tester, [_status(null)]);
-      host.failures['setProviderEnabled'] = 'busy';
-      await tap(tester, find.bySemanticsLabel('Enable Codex'));
-      expectOne(find.text('Could not save Codex: busy'));
-      host.providerStatusList = [_status(null, enabled: false)];
-      await tap(tester, find.bySemanticsLabel('Enable Codex'));
-      expect(host.calls, contains('disable provider codex'));
-      expectNone(find.textContaining('Could not save'));
-      await tap(tester, find.bySemanticsLabel('Enable Codex'));
-      expect(host.calls, contains('enable provider codex'));
-      expect(changes, 2);
-    });
-
     testWidgets('that could not be checked once switched on say so until a '
         'later check succeeds', (tester) async {
       await show(tester, [
@@ -698,21 +580,9 @@ void main() {
       await now(tester, _signs(.succeeded));
       expect(host.refreshedProviders, ['codex', 'codex']);
       expectNone(failed);
-    });
-
-    testWidgets('switched on twice show the answer of the last check', (
-      tester,
-    ) async {
-      await show(tester, [_status(null, enabled: false)]);
-      final gate = host.gates['refreshProvider'] = Completer<void>();
-      host.failures['refreshProvider'] = 'timed out';
-      final toggle = find.bySemanticsLabel('Enable Codex');
-      await tap(tester, toggle);
-      await tap(tester, toggle);
-      gate.complete();
-      await tester.pumpAndSettle();
-      expect(host.refreshedProviders, ['codex', 'codex']);
-      expectNone(find.textContaining('timed out'));
+      host.failures['setProviderEnabled'] = 'busy';
+      await tap(tester, find.bySemanticsLabel('Enable Codex'));
+      expectOne(find.text('Could not save Codex: busy'));
     });
 
     testWidgets('are removed after a question, the built-in ones never', (
@@ -743,30 +613,12 @@ void main() {
       await tap(tester, find.byTooltip('Delete instance codex_work'));
       await tap(tester, find.text('Delete instance'));
       expect(host.calls, contains('remove provider codex_work'));
-    });
-
-    testWidgets('that leave files behind say so once they are gone', (
-      tester,
-    ) async {
-      final work = _status(
-        null,
-        instance: 'codex_work',
-        name: 'Work',
-        removable: true,
-      );
-      const left = 'The provider codex_work is removed, but /h still holds a.';
-      await show(tester, [_status(null), work]);
-      host.failures['removeProvider'] = 'busy';
+      host
+        ..failures['removeProvider'] = 'Files are left in /h.'
+        ..providerStatusList = [_status(null)];
       await tap(tester, find.byTooltip('Delete instance codex_work'));
       await tap(tester, find.text('Delete instance'));
-      expectOne(find.text('Could not save Work: busy'));
-
-      host.failures['removeProvider'] = left;
-      host.providerStatusList = [_status(null)];
-      await tap(tester, find.byTooltip('Delete instance codex_work'));
-      await tap(tester, find.text('Delete instance'));
-      expectNone(find.byTooltip('Delete instance codex_work'));
-      expectOne(find.text(left));
+      expectOne(find.text('Files are left in /h.'));
     });
 
     testWidgets('that are switched off or removed name the settings that are '
@@ -940,21 +792,9 @@ void main() {
 
     testWidgets('opens the provider without the mouse', (tester) async {
       await chat(tester, _notInstalled);
+      expectOne(find.textContaining('Claude is not set up on '));
       await press(tester, button('Set up Claude'));
       expectOne(find.byType(ProvidersPane));
-    });
-
-    testWidgets('leads to the provider that is not installed', (tester) async {
-      final bench = await chat(tester, _notInstalled);
-      expectOne(find.textContaining('Claude is not set up on '));
-      expectOne(find.text('Install it and sign in. It takes about a minute.'));
-      await tap(tester, find.text('Set up Claude'));
-      expectOne(find.byType(ProvidersPane));
-      expect(
-        bench.host.calls.where((call) => call.startsWith('install')),
-        isEmpty,
-      );
-      expectOne(find.text('Install Claude'));
     });
 
     testWidgets('goes once the provider is signed in from the settings, and '

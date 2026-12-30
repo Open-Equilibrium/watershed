@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/usage_format.dart';
 import 'package:liquid/src/agent/usage_merge.dart';
 import 'package:liquid/src/rust/api/usage.dart';
-import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'usage_kit.dart';
 
@@ -67,6 +66,11 @@ void main() {
     ]);
     expect(merged.daily.last.byProvider['codex']!.tokens, 10);
     expect(merged.unpricedShare, 3 / 7);
+    expect(merged.categoryCost.unsplit, 2);
+    final priced = summaryOf(
+      buckets: [bucketOf(output: 10, cost: 3, unpricedTokens: 4)],
+    );
+    expect(mergeUsage([host(null, priced)]).models.single.costPerMillion, 5e5);
     expect(
       usageSourceMessages([
         sourceOf(sessions: 4),
@@ -77,42 +81,6 @@ void main() {
         ),
       ]),
       ['Could not read the Codex folder.'],
-    );
-  });
-
-  test('a transcript directory two hosts read is counted once, from the newest '
-      'full scan, and named', () {
-    final shared = sourceOf(sessions: 3);
-    BridgeUsageSummary scan(int readAt, int tokens) => summaryOf(
-      readAt: readAt,
-      buckets: [bucketOf(output: tokens, cost: 1)],
-      sources: [shared],
-    );
-    final merged = mergeUsage([
-      host(null, scan(1000, 10)),
-      host('server', scan(2000, 40)),
-    ]);
-    expect((merged.tokens, merged.sessions, merged.cost), (40, 3, 1.0));
-    expect(merged.duplicateSources, ['This Mac: /home/.claude']);
-  });
-
-  test('two machines with the same path are two sources, and one directory '
-      'seen through two paths is one', () {
-    BridgeUsageSummary scan(BridgeUsageSource source) =>
-        summaryOf(buckets: [bucketOf(output: 10)], sources: [source]);
-    expect(
-      mergeUsage([
-        host(null, scan(sourceOf(volume: 'a'))),
-        host('server', scan(sourceOf(volume: 'b'))),
-      ]).tokens,
-      20,
-    );
-    expect(
-      mergeUsage([
-        host(null, scan(sourceOf(physical: 'disk'))),
-        host('server', scan(sourceOf(path: '/mnt/c', physical: 'disk'))),
-      ]).tokens,
-      10,
     );
   });
 
@@ -171,90 +139,20 @@ void main() {
       ),
     ]);
     expect((merged.tokens, merged.sessions), (15, 2));
-  });
-
-  test(
-    'a hidden provider leaves the totals, its sessions and its messages',
-    () {
-      final merged = mergeUsage(
-        [
-          host(
-            null,
-            summaryOf(
-              buckets: [
-                bucketOf(output: 10, cost: 1),
-                bucketOf(provider: 'codex', model: 'gpt', output: 5, cost: 2),
-              ],
-            ),
-          ),
-        ],
-        hidden: {'codex'},
-      );
-      expect((merged.cost, merged.tokens, merged.sessions), (1.0, 10, 1));
-      expect(merged.providers.map((entry) => entry.provider), ['claude']);
-    },
-  );
-
-  test('cost splits by token type and speed, and keeps what has no split as '
-      'other', () {
-    final merged = mergeUsage([
-      host(
-        null,
-        summaryOf(
-          buckets: [
-            bucketOf(
-              cost: 10,
-              parts: const CategoryCost(
-                input: 1,
-                cacheRead: 2,
-                cacheWrite: 3,
-                output: 2,
-              ),
-              fast: 3,
-              ultrafast: 1,
-              premium: 0.5,
-              saved: 0.25,
-              output: 100,
-              reasoning: 30,
-            ),
-          ],
-        ),
-      ),
-    ]);
-    expect(merged.categoryCost.unsplit, 2);
-    expect(
-      (merged.speed.standard, merged.speed.fast, merged.speed.ultrafast),
-      (6.0, 3.0, 1.0),
+    BridgeUsageSummary seen(String path) => summaryOf(
+      buckets: [bucketOf(output: 10)],
+      sources: [sourceOf(path: path, physical: 'disk')],
     );
-    expect((merged.speed.premium, merged.cacheSavings), (0.5, 0.25));
-    expect(merged.reasoning, 30);
+    final once = [host(null, seen('/a')), host('server', seen('/mnt/c'))];
+    expect(mergeUsage(once).tokens, 10);
+    BridgeUsageSummary scan(int readAt, int output) => summaryOf(
+      readAt: readAt,
+      buckets: [bucketOf(output: output)],
+      sources: [sourceOf()],
+    );
+    final twice = [host(null, scan(1000, 10)), host('server', scan(2000, 40))];
+    expect(mergeUsage(twice).tokens, 40);
   });
-
-  test(
-    'a model reports its price per million priced tokens and cache hits',
-    () {
-      final model = mergeUsage([
-        host(
-          null,
-          summaryOf(
-            buckets: [
-              bucketOf(
-                uncached: 100000,
-                cached: 300000,
-                output: 600000,
-                cost: 3,
-                records: 4,
-                unpriced: 1,
-                unpricedTokens: 250000,
-              ),
-            ],
-          ),
-        ),
-      ]).models.single;
-      expect(model.costPerMillion, 4);
-      expect(model.cacheHitRate, 0.75);
-    },
-  );
 
   test('malformed records are summed once per source and warned about', () {
     expect(

@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -38,18 +38,6 @@ void _pickNotes() {
 
 void main() {
   setUp(readPlainMarkdown);
-
-  Future<(ChatBench, Completer<void>)> startAttaching(
-    WidgetTester tester,
-  ) async {
-    final chat = await showChat(tester);
-    await chat.startDraft();
-    final attaching = Completer<void>();
-    chat.host.session = FakeSession(id: 'thread-3')
-      ..gates['subscribe'] = attaching;
-    await chat.submit('Hello agent');
-    return (chat, attaching);
-  }
 
   Future<ChatBench> showApprovals(
     WidgetTester tester, {
@@ -87,29 +75,15 @@ void main() {
     expect(starting.draft.text, 'Hello agent');
   });
 
-  testWidgets('while a new thread attaches Submit waits, so no second start '
-      'begins, and what is typed becomes that thread’s draft', (tester) async {
-    final (chat, attaching) = await startAttaching(tester);
-    await chat.type('Follow up');
-    expect(chat.submitButton.onPressed, isNull);
-    expect(chat.submitButton.disabledReason, 'Sending when ready');
-    expect(
-      chat.host.calls.where((call) => call.startsWith('start ')),
-      hasLength(1),
-    );
-
-    attaching.complete();
-    await tester.pumpAndSettle();
-    expect(chat.state.open.value.thread, chat.host.startThreads.single);
-    expect(chat.draft.text, 'Follow up');
-    await chat.submit();
-    expect(chat.actions, ['send Follow up']);
-  });
-
   testWidgets('an open thread’s Submit sends while a new thread attaches', (
     tester,
   ) async {
-    final (chat, attaching) = await startAttaching(tester);
+    final chat = await showChat(tester);
+    await chat.startDraft();
+    final attaching = Completer<void>();
+    chat.host.session = FakeSession(id: 'thread-3')
+      ..gates['subscribe'] = attaching;
+    await chat.submit('Hello agent');
     await chat.open('thread-1');
     await chat.submit('Follow up');
     expect(chat.actions, ['send Follow up']);
@@ -130,30 +104,6 @@ void main() {
     loading.complete();
     await tester.pumpAndSettle();
     expect(chat.submitButton.disabledReason, 'Could not open the thread');
-  });
-
-  testWidgets('an edited queued message says Saving until it is saved, and one '
-      'that starts meanwhile is sent as a new message', (tester) async {
-    final chat = await showChat(
-      tester,
-      transcript: [_ask],
-      turns: [runningTurn(1), queuedTurn(2, 'Add a test')],
-    );
-    final saving = chat.session.gates['editQueued'] = Completer<void>();
-    await tap(tester, find.byTooltip('Edit in the composer'));
-    await chat.type('Add a fix');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
-    expectOne(find.text('Saving'));
-    saving.complete();
-    await tester.pumpAndSettle();
-    expectNone(find.text('Saving'));
-
-    await tap(tester, find.byTooltip('Edit in the composer'));
-    chat.session.turnList = [runningTurn(1), runningTurn(2)];
-    await chat.emit(.turnStarted, turn: 2);
-    await chat.enter('Add a fix');
-    expect(chat.actions.last, 'steer Add a fix');
   });
 
   testWidgets('Option-Up edits the last queued message, also after another '

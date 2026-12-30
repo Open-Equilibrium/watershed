@@ -687,106 +687,6 @@ void main() {
     );
   });
 
-  testWidgets('each choice of the sentence changes that part only', (
-    tester,
-  ) async {
-    final kit = await showSentence(tester);
-    await kit.workspace.createArea('Archive');
-    await kit.workspace.apply(
-      mutation(.addDatabaseBlock, page: kit.page, text: 'Trips'),
-    );
-    await tester.pumpAndSettle();
-    final written = <String>[];
-    var before = _described(saved(kit), kit);
-    Future<void> change(String what, Finder found, [String? choice]) async {
-      await tester.ensureVisible(found);
-      await tap(tester, found);
-      if (choice != null) {
-        await tap(tester, inside(find.byType(Menu), find.text(choice)));
-      }
-      final after = _described(lastSetup(kit), kit);
-      final left = [
-        for (final line in before)
-          if (!after.contains(line)) line,
-      ];
-      final came = [
-        for (final line in after)
-          if (!before.contains(line)) line,
-      ];
-      written.add('$what: ${left.join('; ')} → ${came.join('; ')}');
-      before = after;
-    }
-
-    for (final (token, choice) in [
-      ('condition field 0', 'Amount'),
-      ('test 0', 'is empty'),
-      ('test 0', 'is less than'),
-      ('test 1', 'is not'),
-      ('value 3', 'Home'),
-      ('test 4', 'is checked'),
-      ('add condition', 'Category'),
-      ('set value 0', 'empty'),
-      ('set field 0', 'Paid'),
-      ('set value 0', 'checked'),
-      ('cell source 1 1', 'a value'),
-      ('cell source 1 0', 'Name'),
-      ('cell field 1 0', 'Amount'),
-      ('add cell 1', 'Paid'),
-      ('page parent 2', 'no Page'),
-      ('page title 2', "the template's title"),
-      ('page title 2', 'Name'),
-      ('page area 2', 'A separate Page in Archive'),
-    ]) {
-      await change('$token, $choice', find.byKey(Key('token $token')), choice);
-    }
-    for (final line in ['condition 0', 'step 0']) {
-      await change('remove $line', find.byKey(Key('remove $line')));
-    }
-    await change('table', find.byKey(const Key('token table')), 'Trips');
-    await change('when', find.byKey(const Key('token when')), 'a row is added');
-    await change(
-      'row table',
-      find.byKey(const Key('token row table 0')),
-      'Trips',
-    );
-    expect(written, [
-      'condition field 0, Amount: name contains rent → amount notEmpty none',
-      'test 0, is empty: amount notEmpty none → amount empty none',
-      'test 0, is less than: amount empty none → amount below 0.0',
-      'test 1, is not: amount above 500.0 → amount isNot 500.0',
-      'value 3, Home: category is_ food → category is_ home',
-      'test 4, is checked: paid is_ false → paid is_ true',
-      'add condition, Category:  → category notEmpty none',
-      'set value 0, empty: set_ category home → set_ category empty',
-      'set field 0, Paid: set_ category empty → set_ paid empty',
-      'set value 0, checked: set_ paid empty → set_ paid true',
-      'cell source 1 1, a value: addRow Expenses name=Copy amount=<amount '
-          'date=<date → addRow Expenses name=Copy amount=0.0 date=<date',
-      'cell source 1 0, Name: addRow Expenses name=Copy amount=0.0 '
-          'date=<date → addRow Expenses name=<name amount=0.0 date=<date',
-      'cell field 1 0, Amount: addRow Expenses name=<name amount=0.0 '
-          'date=<date → addRow Expenses amount=0.0 amount=0.0 date=<date',
-      'add cell 1, Paid: addRow Expenses amount=0.0 amount=0.0 date=<date '
-          '→ addRow Expenses amount=0.0 amount=0.0 date=<date paid=false',
-      'page parent 2, no Page: createPage name in Private under a Page → '
-          'createPage name in Private',
-      "page title 2, the template's title: createPage name in Private → "
-          'createPage in Private',
-      'page title 2, Name: createPage in Private → createPage name in Private',
-      'page area 2, A separate Page in Archive: createPage name in Private → '
-          'createPage name in Archive',
-      'remove condition 0: amount below 0.0 → ',
-      'remove step 0: set_ paid true → ',
-      'table:  → ',
-      'when: when fieldChanged amount Expenses; amount isNot 500.0; date '
-          'below 2026-11-01; category is_ home; paid is_ true; category notEmpty none; addRow Expenses amount=0.0 amount=0.0 '
-          'date=<date paid=false; createPage name in Archive; notify Paid {name} → '
-          'when rowAdded Trips; addRow Expenses amount=0.0 amount=0.0 paid=false; '
-          'createPage in Archive; notify Paid {Name}',
-      'row table: addRow Expenses amount=0.0 amount=0.0 paid=false → addRow Trips',
-    ]);
-  });
-
   testWidgets('each step carries its own condition, which stays when the step '
       'changes and goes when the Table does', (tester) async {
     final kit = await showSentence(tester);
@@ -805,6 +705,8 @@ void main() {
         '${kit.nameOf(kept.field)} ${kept.matches.name} ${kept.value?.number}',
     ];
     final top = saved(kit).conditions.length;
+    await pick('test 1', 'is less than');
+    expect(lastSetup(kit).conditions[1].value?.number, 500);
 
     await pick('only if 0', 'Amount');
     await pick('test 0 0', 'is more than');
@@ -828,6 +730,9 @@ void main() {
     await pick('only if 1', 'Amount');
     await pick('add cell 1', 'Paid');
     expect(onlyIf(1), ['amount notEmpty null']);
+    await pick('only if 2', 'Amount');
+    await pick('page title 2', "the template's title");
+    expect(onlyIf(2), ['amount notEmpty null']);
     expect(lastSetup(kit).conditions, hasLength(top));
 
     await tester.ensureVisible(find.byKey(const Key('token table')));
@@ -998,68 +903,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  for (final (line, token, left) in [
-    (
-      'condition',
-      'condition field',
-      (BridgeAutomationSetup setup) =>
-          setup.conditions.map((condition) => condition.field),
-    ),
-    (
-      'step',
-      'set field',
-      (BridgeAutomationSetup setup) => setup.steps.map((step) => step.field),
-    ),
-  ]) {
-    List<String> shown(WidgetTester tester) => [
-      for (final shown in tester.widgetList<Token>(find.byType(Token)))
-        if (shown.name.startsWith(token)) shown.label,
-    ];
-    Finder remove(int index) => find.byKey(Key('remove $line $index'));
-    Future<void> removeOf(WidgetTester tester, String part) =>
-        tap(tester, remove(shown(tester).indexOf(part)));
-
-    testWidgets('each removed $line is the one shown while a save waits', (
-      tester,
-    ) async {
-      final kit = await showHeld(tester);
-      await removeOf(tester, 'Name');
-      expect(shown(tester), ['Amount', 'Paid']);
-      await removeOf(tester, 'Amount');
-      expect(shown(tester), ['Paid']);
-      await removeOf(tester, 'Paid');
-      expect(remove(0), findsNothing);
-      await release(tester, kit);
-      expect(left(saved(kit)), isEmpty);
-      expect(remove(0), findsNothing);
-    });
-
-    testWidgets('a second press on a removed $line removes nothing else', (
-      tester,
-    ) async {
-      final kit = await showHeld(tester);
-      await tester.tap(remove(0));
-      await tap(tester, remove(0));
-      expect(shown(tester), ['Amount', 'Paid']);
-      await tester.tap(remove(1));
-      await tap(tester, remove(1));
-      expect(shown(tester), ['Amount']);
-      await release(tester, kit);
-      expect(left(saved(kit)).map(kit.nameOf), ['amount']);
-    });
-
-    testWidgets('a refused removal of a $line shows it again', (tester) async {
-      final kit = await showHeld(tester);
-      kit.core.refuseNext = 1;
-      await removeOf(tester, 'Name');
-      await release(tester, kit);
-      expect(shown(tester), parts);
-      await removeOf(tester, 'Amount');
-      expect(left(saved(kit)).map(kit.nameOf), ['name', 'paid']);
-      expect(shown(tester), ['Name', 'Paid']);
-    });
-  }
-
   testWidgets('cells added to a new row while a save waits are all kept', (
     tester,
   ) async {
@@ -1082,127 +925,13 @@ void main() {
       _described(saved(kit), kit).last,
       'addRow Expenses name=Rent amount=0.0',
     );
-  });
 
-  testWidgets('a trigger chosen while an earlier one saves stays chosen', (
-    tester,
-  ) async {
-    final kit = await showHeld(tester);
-    Future<void> chooseField(String part) async {
-      await tap(tester, find.byKey(const Key('token field')));
-      await tap(tester, inside(find.byType(Menu), find.text(part)));
-    }
-
-    String field() => tester
-        .widgetList<Token>(find.byType(Token))
-        .singleWhere((token) => token.name == 'field')
-        .label;
-
-    await chooseField('Name');
-    await chooseField('Paid');
-    final earlier = kit.core.gate!;
-    kit.core.gate = Completer();
-    earlier.complete();
-    await tester.pumpAndSettle();
-    expect(field(), 'Paid');
-    await release(tester, kit);
-    expect(kit.nameOf(saved(kit).trigger!.field), 'paid');
-
-    kit.core.refuseNext = 1;
-    await chooseField('Name');
-    expect(field(), 'Paid', reason: 'a refused trigger is taken back');
-  });
-
-  Future<void> press(WidgetTester tester, String name) async {
-    final button = find.byKey(Key(name));
-    await tester.ensureVisible(button);
-    await tap(tester, button);
-  }
-
-  Iterable<String> conditions(CoreKit kit) =>
-      saved(kit).conditions.map((kept) => kit.nameOf(kept.field)!);
-
-  testWidgets(
-    'a name and an order given elsewhere survive removals saved late',
-    (tester) async {
-      final kit = await showHeld(tester);
-      final acknowledged = kit.core.ackGate = Completer();
-      await release(tester, kit);
-      for (final _ in parts) {
-        await press(tester, 'remove condition 0');
-      }
-      final now = saved(kit);
-      expect(now.conditions, hasLength(2));
-      kit.change(
-        mutation(
-          .setAutomation,
-          automation: automation(kit).id,
-          automationSetup: BridgeAutomationSetup(
-            name: 'Elsewhere',
-            trigger: now.trigger,
-            conditions: now.conditions.reversed.toList(),
-            steps: now.steps,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      kit.core.ackGate = null;
-      acknowledged.complete();
-      await tester.pumpAndSettle();
-      expect(saved(kit).name, 'Elsewhere');
-      expect(conditions(kit), ['paid', 'amount']);
-      expectOne(find.textContaining('Changes made after it were dropped too'));
-    },
-  );
-
-  testWidgets('a refused first trigger can be chosen again', (tester) async {
-    final kit = CoreKit(statusBar: true);
-    final table = await showBudget(tester, kit);
-    await openAutomations(tester);
-    await tap(tester, find.text('New Automation'));
-    kit.core.refuseNext = 1;
-    await choose(tester, 'when', 'a row is added');
-    await choose(tester, 'table', 'Expenses');
-    expect(saved(kit).trigger, isNull);
-    await choose(tester, 'table', 'Expenses');
-    expect(saved(kit).trigger?.table, table);
-  });
-
-  testWidgets('leaving an untouched name keeps the one given elsewhere', (
-    tester,
-  ) async {
-    final kit = await showHeld(tester);
-    await release(tester, kit);
-    final field = find.byKey(const Key('automation name'));
-    String? shown() => tester.widget<TextField>(field).controller?.text;
-    Future<void> renamedElsewhere(String name) async {
-      final now = saved(kit);
-      kit.change(
-        mutation(
-          .setAutomation,
-          automation: automation(kit).id,
-          automationSetup: BridgeAutomationSetup(
-            name: name,
-            trigger: now.trigger,
-            conditions: now.conditions,
-            steps: now.steps,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    await tap(tester, field);
-    await renamedElsewhere('Elsewhere');
-    expect(shown(), 'Elsewhere');
-    tester.binding.focusManager.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-    expect(saved(kit).name, 'Elsewhere');
-
-    await rename(tester, 'Mine');
-    expect(saved(kit).name, 'Mine');
-    await renamedElsewhere('Again');
-    expect(shown(), 'Again');
+    final first = find.byKey(const Key('remove condition 0'));
+    await tester.ensureVisible(first);
+    await tester.pump();
+    await tester.tap(first);
+    await tap(tester, first);
+    expect(saved(kit).conditions, hasLength(2));
   });
 
   testWidgets('a refused name gives way to the saved one', (tester) async {
@@ -1228,5 +957,36 @@ void main() {
     await tester.enterText(field, 'Newer');
     await release(tester, kit);
     expect(shown(), 'Newer');
+  });
+
+  testWidgets('a trigger chosen while an earlier one saves stays chosen, and '
+      'a rename elsewhere shows', (tester) async {
+    final kit = await showHeld(tester);
+    await choose(tester, 'field', 'Name');
+    await choose(tester, 'field', 'Paid');
+    final earlier = kit.core.gate!;
+    kit.core.gate = Completer();
+    earlier.complete();
+    await tester.pumpAndSettle();
+    final tokens = tester.widgetList<Token>(find.byType(Token));
+    expect(tokens.singleWhere((token) => token.name == 'field').label, 'Paid');
+
+    await release(tester, kit);
+    final now = saved(kit);
+    kit.change(
+      mutation(
+        .setAutomation,
+        automation: automation(kit).id,
+        automationSetup: BridgeAutomationSetup(
+          name: 'Elsewhere',
+          trigger: now.trigger,
+          conditions: now.conditions,
+          steps: now.steps,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final name = find.byKey(const Key('automation name'));
+    expect(tester.widget<TextField>(name).controller?.text, 'Elsewhere');
   });
 }

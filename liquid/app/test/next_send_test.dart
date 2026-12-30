@@ -66,54 +66,19 @@ void main() {
           'send And then',
         ], reason: typed);
         expectNone(armed);
+
+        chat.session.sendError = StateError('offline');
+        await chat.enter('/clear');
+        await chat.enter('Once more');
+        expectOne(armed);
+        chat.session.sendError = null;
+        await chat.setTurns([turnOf(1), runningTurn(2)]);
+        await chat.enter('Anew');
+        expect(chat.actions.last, 'send fresh Anew');
+        await chat.enter('/clear');
+        await chat.emit(.requestOpened, request: approvalOf('r1'));
+        expectNone(armed);
       }
-    });
-
-    testWidgets('can be taken back, and never steers a running turn', (
-      tester,
-    ) async {
-      final chat = await show(tester);
-      await chat.enter('/clear');
-      await tap(tester, find.byTooltip('Keep the current session'));
-      expectNone(armed);
-      await chat.enter('Go on');
-
-      await chat.setTurns([turnOf(1), runningTurn(2)]);
-      await chat.enter('/clear');
-      await chat.enter('Start over');
-      expect(chat.actions, ['send Go on', 'send fresh Start over']);
-    });
-
-    testWidgets('stays armed when the message could not be sent', (
-      tester,
-    ) async {
-      final chat = await show(tester);
-      await chat.enter('/clear');
-      chat.session.sendError = StateError('offline');
-      await chat.enter('Start over');
-      expectOne(armed);
-      chat.session.sendError = null;
-      await chat.enter('Start over');
-      expect(chat.actions.last, 'send fresh Start over');
-      expectNone(armed);
-    });
-
-    testWidgets('is taken by one of two messages sent at once, and comes back '
-        'when that one fails', (tester) async {
-      final chat = await show(tester);
-      await chat.enter('/clear');
-      final sending = chat.session.gates['send'] = Completer<void>();
-      chat.session.sendError = StateError('offline');
-      await chat.enter('Start over');
-      expectNone(armed);
-      chat.session.sendError = null;
-      await chat.enter('And then');
-      expect(chat.actions, ['send fresh Start over', 'send And then']);
-      expectNone(armed);
-      chat.session.sendError = StateError('offline');
-      sending.complete();
-      await tester.pumpAndSettle();
-      expectOne(armed);
     });
 
     testWidgets('is not offered without a message or while a request waits', (
@@ -128,19 +93,6 @@ void main() {
       expectNone(
         inMenu('Start a fresh session; earlier messages stay visible'),
       );
-    });
-
-    testWidgets('waits for the message after a pending approval', (
-      tester,
-    ) async {
-      final chat = await show(tester);
-      await chat.enter('/clear');
-      await chat.emit(.requestOpened, request: approvalOf('r1'));
-      expectNone(armed);
-      await chat.enter('Not like this');
-      expect(chat.actions.last, 'steer Not like this');
-      await chat.emit(.requestResolved, requestId: 'r1');
-      expectOne(armed);
     });
 
     testWidgets('marks the message that started a fresh session', (

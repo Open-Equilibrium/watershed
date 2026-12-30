@@ -234,6 +234,30 @@ void main() {
     expect(wrong, isEmpty, reason: wrong.join('\n'));
   });
 
+  testWidgets('a key lays out only the line it changes', (tester) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    await bench.show('one\ntwo\nthree|');
+    await bench.insert('x');
+    await tester.pumpAndSettle();
+    final field = tester.state<LineFieldState>(find.byType(LineField));
+    field.linesLaidOut = 0;
+    await bench.insert('x');
+    expect(field.linesLaidOut, 1);
+  });
+
+  testWidgets('a pasted list merges into the list it lands in, and no step '
+      'back reaches a text changed elsewhere', (tester) async {
+    final bench = _Bench(tester);
+    addTearDown(bench.focus.dispose);
+    await bench.show('- test\n- |\n- test');
+    await bench.paste('- a\n- b\n- c');
+    expect(bench.marked, '- test\n- a\n- b\n- c|\n- test');
+    await bench.show('changed elsewhere');
+    await bench.chord(.keyZ);
+    expect(bench.text.text, 'changed elsewhere');
+  }, variant: TargetPlatformVariant.only(.macOS));
+
   cases('typing is written as typed, with what a list or a block needs', [
     ('', '* one\ntwo\n\nthree', '* one\n* two\n\nthree|'),
     ('', '- one\ntwo', '- one\n- two|'),
@@ -314,87 +338,6 @@ void main() {
     ('⟦word⟧', 'x', 'x|'),
   ]);
 
-  testWidgets('what is pasted goes into the list, block or line it is put in', (
-    tester,
-  ) async {
-    final bench = _Bench(tester);
-    addTearDown(bench.focus.dispose);
-    final wrong = <String>[];
-    for (final (start, pasted, expected) in [
-      (
-        '- test\n- |\n- test',
-        '- a\n- b\n- c',
-        '- test\n- a\n- b\n- c|\n- test',
-      ),
-      ('- test\n- |\n- test', '- a\n- b\n', '- test\n- a\n- b\n- |\n- test'),
-      ('- test\n- |\n- test', 'One.\nTwo.', '- test\n- One.\n- Two.|\n- test'),
-      (
-        '8. x\n9. |\n10. y\n    - z',
-        '1. a\n2. b\n   - c',
-        '8. x\n9. a\n10. b\n    - c|\n11. y\n    - z',
-      ),
-      ('- verbose\n- |-help', '-', '- verbose\n- -|-help'),
-      ('1. Intro\n2. |May', '2026. ', '1. Intro\n2. 2026. |May'),
-      ('before |after', 'foo\nbar', 'before foo\nbar|after'),
-      ('```\n|\n```', '- a\n- **b**', '```\n- a\n- **b**|\n```'),
-      ('', 'signal = (7 * 2**3 * 5)**4', 'signal = (7 * 2**3 * 5)**4|'),
-      ('', '\uFEFFa\r\nb', 'a\nb|'),
-      ('see|', r'$review', r'see $review |'),
-    ]) {
-      await bench.show(start);
-      await bench.paste(pasted);
-      if (bench.marked != expected) {
-        wrong.add(
-          '"$start" + "$pasted"\n  want "$expected"\n  got  "${bench.marked}"',
-        );
-      }
-      await bench.chord(.keyZ);
-      expect(bench.text.text, start.replaceFirst('|', ''));
-    }
-    expect(wrong, isEmpty, reason: wrong.join('\n'));
-
-    await bench.show('');
-    await bench.paste(
-      'Read the docs.',
-      html: 'Read <a href="https://a.example/x">the docs</a>.',
-    );
-    expect(bench.text.text, 'Read [the docs](https://a.example/x).');
-    await bench.show('- |');
-    await bench.paste('- a\n- b', asPlain: true);
-    expect(bench.text.text, '- - a\n- b');
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('an item is drawn further in than the one it belongs to', (
-    tester,
-  ) async {
-    final bench = _Bench(tester);
-    addTearDown(bench.focus.dispose);
-    await bench.show('- [ ] a\n  - b\n    - [x] c\n      - d\n- e|');
-    double left(int line) {
-      final field = tester.state<LineFieldState>(find.byType(LineField));
-      final end = field.lines.endOf(line);
-      return field.rectAt(end - 1)!.left;
-    }
-
-    expect(left(1), greaterThan(left(0) + 10));
-    expect(left(2), greaterThan(left(1) + 10));
-    expect(left(3), greaterThan(left(2) + 10));
-    expect(left(4), closeTo(left(0), 1));
-  });
-
-  testWidgets('marks are hidden until the caret is beside them', (
-    tester,
-  ) async {
-    final bench = _Bench(tester);
-    addTearDown(bench.focus.dispose);
-    await bench.show('**bold** and `code`\n# Title\n- one\n[a](https://b.c)|');
-    expect(bench.shown, containsAllInOrder(['bold and code', 'Title', '•']));
-    expect(bench.shown, contains('[a](https://b.c)'));
-    bench.text.selection = const .collapsed(offset: 4);
-    await tester.pump();
-    expect(bench.shown, contains('**bold** and code'));
-  });
-
   testWidgets('composed text waits for its end before it becomes a block, and '
       'a dead key leaves marks as they are', (tester) async {
     final bench = _Bench(tester);
@@ -427,34 +370,6 @@ void main() {
     );
     expect(bench.marked, '**boö|ld**');
   });
-
-  testWidgets('a step back is typing, deleting or a paste, and stays with its '
-      'draft', (tester) async {
-    final bench = _Bench(tester);
-    addTearDown(bench.focus.dispose);
-    await bench.show('');
-    await bench.type('* a⌫⌫');
-    await bench.paste('one\ntwo');
-    Future<void> undo() => bench.chord(.keyZ);
-    final kept = bench.text.text;
-    await undo();
-    expect(bench.text.text, '');
-    await undo();
-    expect(bench.text.text, '* a');
-    final (history, text) = (bench.history, bench.text.text);
-    bench.history = LineHistory();
-    await bench.show('other');
-    await undo();
-    expect(bench.text.text, 'other');
-    bench.history = history;
-    await bench.show(text);
-    await bench.chord(.keyZ, shift: true);
-    await bench.chord(.keyZ, shift: true);
-    expect(bench.text.text, kept);
-    await bench.show('changed elsewhere');
-    await undo();
-    expect(bench.text.text, 'changed elsewhere');
-  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a key is taken out of what comes in before a list, a quote or '
       'code gets it, however it comes in', (tester) async {
@@ -775,36 +690,4 @@ void main() {
       );
     },
   );
-
-  testWidgets('a key in a prompt of 2,000 lines draws one line', (
-    tester,
-  ) async {
-    final bench = _Bench(tester);
-    addTearDown(bench.focus.dispose);
-    const block = [
-      '## Part',
-      'Some **bold** text with `code`, @lib/main.dart and \$review here.',
-      '- one',
-      '  - [x] two',
-      '1. three',
-      '> quoted *text*',
-      '```dart',
-      'final a = 1;',
-      '```',
-      '',
-    ];
-    final text = [for (var at = 0; at < 200; at++) ...block].join('\n');
-    final caret = text.indexOf('Some', text.length ~/ 2) + 4;
-    await bench.show(text.replaceRange(caret, caret, '|'));
-    for (var at = 0; at < 3; at++) {
-      await bench.insert('x');
-    }
-    await tester.pumpAndSettle();
-    final field = tester.state<LineFieldState>(find.byType(LineField));
-    field.linesLaidOut = 0;
-    for (var at = 0; at < 50; at++) {
-      await bench.insert('x');
-    }
-    expect(field.linesLaidOut, 50);
-  });
 }

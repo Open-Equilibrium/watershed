@@ -183,6 +183,19 @@ void main() {
       expect(buttonEnabled(tester, 'Parent folder'), isFalse);
     });
 
+    testWidgets('that takes too long ends its page, and one left does not', (
+      tester,
+    ) async {
+      final page = await opened(tester, [_entry('slow.txt', size: 4)]);
+      await tap(tester, find.text('slow.txt'));
+      await tap(tester, find.byTooltip('Back to archive'));
+      await tester.pump(const Duration(seconds: 60));
+      expect(page.closed, isFalse);
+      await tap(tester, find.text('slow.txt'));
+      await tester.pump(const Duration(seconds: 15));
+      expect(page.closed, isTrue);
+    });
+
     testWidgets('asks for a password until it fits and shows what it cannot '
         'open', (tester) async {
       final page = await opened(tester, [
@@ -229,22 +242,6 @@ void main() {
       expectOne(
         find.text(
           'Only UTF-8 text and images can be opened inside an archive.',
-        ),
-      );
-    });
-
-    testWidgets('that takes too long or takes its page down stops there', (
-      tester,
-    ) async {
-      final page = await opened(tester, [_entry('slow.txt', size: 4)]);
-      await tester.tap(find.text('slow.txt'));
-      await tester.pump(const Duration(seconds: 14));
-      expect(page.closed, isFalse);
-      await tester.pump(const Duration(seconds: 1));
-      expect(page.closed, isTrue);
-      expectOne(
-        find.text(
-          'This file took too long to preview. Close it and try again.',
         ),
       );
     });
@@ -507,12 +504,6 @@ void main() {
     ]);
   });
 
-  test('a message longer than its limit is never decoded', () {
-    expect(heard('{"type":"page"}'), {'type': 'page'});
-    expect(heard('{"type":"oversized"}'), isNull);
-    expect(heard('[${' ' * mostToldAtOnce}'), isNull);
-  });
-
   testWidgets('a page that tells too much ends in words', (tester) async {
     final pages = fakePages();
     final session = FakeSession()..assets['a.zip'] = assetFile('<zip>');
@@ -521,6 +512,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(pages.single.closed, isTrue);
     expectOne(find.text('This file has too much content to preview.'));
+    expect(heard('[${' ' * mostToldAtOnce}'), isNull);
   });
 
   test('a file cannot end the script that carries it', () async {

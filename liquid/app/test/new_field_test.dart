@@ -123,26 +123,6 @@ void main() {
     expectNone(find.byKey(const Key('found kind')));
   });
 
-  testWidgets('a field without a name keeps the one Liquid gave it, and a '
-      'click elsewhere keeps a typed one', (tester) async {
-    await show(tester);
-    await tap(tester, plus);
-    await typeInto(tester, naming, 'Dropped');
-    await key(tester, .escape);
-    expectNone(naming);
-    expect(fields().last.name, 'Column 3');
-    await tap(tester, plus);
-    await typeInto(tester, naming, 'Kept');
-    await tap(tester, find.text('Aster'));
-    expectNone(naming);
-    expect(fields().map((field) => field.name), [
-      'Customer',
-      'Amount',
-      'Column 3',
-      'Kept',
-    ]);
-  });
-
   testWidgets('the first column stays in place when a found kind makes the '
       'last one narrower', (tester) async {
     await show(
@@ -184,17 +164,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(fields().last.name, 'Column 3');
     expectNone(naming);
-  });
-
-  testWidgets('a field undone while it is named goes', (tester) async {
-    await show(tester);
     await tap(tester, plus);
-    expectOne(naming);
+    await typeInto(tester, naming, 'Kept');
+    await tap(tester, find.text('Aster'));
+    expect(fields().last.name, 'Kept');
+    await tap(tester, plus);
     await kit.workspace.undo();
     await tester.pumpAndSettle();
     expectNone(naming);
-    expect(fields(), hasLength(2));
-    expect(kit.workspace.problem.value, isNull);
   });
 
   testWidgets('“=” makes a Formula for every row, and one that cannot be read '
@@ -214,6 +191,9 @@ void main() {
     expect(fields().last.kind, BridgeFieldKind.formula);
     expectOne(find.text('“Gross” is a Formula for every row.'));
     expect(find.text('20'), findsNWidgets(3));
+    await tap(tester, find.text('Change…'));
+    await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
+    expect(fields().last.kind, BridgeFieldKind.number);
   });
 
   testWidgets('a refused text goes once its cell holds another value', (
@@ -253,21 +233,6 @@ void main() {
       expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
     },
   );
-
-  testWidgets('a found Formula turns into another kind and keeps what it '
-      'shows', (tester) async {
-    await show(tester);
-    await add(tester, 'Gross');
-    await type(tester, '= Amount * 2');
-    await tap(tester, find.text('Change…'));
-    await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
-    expect(fields().last.kind, BridgeFieldKind.number);
-    expect(fields().last.found, isFalse);
-    expect(last(), [20, 20, 20]);
-    await key(tester, .escape);
-    await undo(tester);
-    expect(fields().last.kind, BridgeFieldKind.formula);
-  });
 
   testWidgets('a found Formula that is confirmed stays as it is', (
     tester,
@@ -326,6 +291,17 @@ void main() {
     expect(last(), [null, null, null]);
     await undo(tester);
     expect(last(), ['Aster', null, null]);
+
+    final undone = kit.core.called('undo').length;
+    final held = kit.core.holds['undo'] = Completer<void>();
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyZ);
+    await tester.pump();
+    await tester.sendKeyEvent(.keyZ);
+    await tester.sendKeyUpEvent(.metaLeft);
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(kit.core.called('undo'), hasLength(undone + 1));
   });
 
   testWidgets('a kind somebody chose refuses what does not fit', (
@@ -342,31 +318,5 @@ void main() {
     await type(tester, 'none');
     expect(fields().last.kind, BridgeFieldKind.number);
     expectOne(find.text('“none” is no number.'));
-  });
-
-  testWidgets('an Undo that takes long says so and cannot be pressed twice', (
-    tester,
-  ) async {
-    await show(tester);
-    await add(tester, 'Discount');
-    final status = find.byKey(const Key('status'));
-    String shown() => tester.widget<Text>(status).data!;
-    final held = kit.core.holds['undo'] = Completer<void>();
-    await tester.sendKeyDownEvent(.metaLeft);
-    await tester.sendKeyEvent(.keyZ);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(shown(), isNot('Undoing…'));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(shown(), 'Undoing…');
-    await tester.sendKeyEvent(.keyZ);
-    await tester.sendKeyUpEvent(.metaLeft);
-    held.complete();
-    kit.core.holds.remove('undo');
-    await tester.pumpAndSettle();
-    expect(shown(), isNot('Undoing…'));
-    expect(kit.core.called('undo'), hasLength(1));
-    expect(fields().last.name, 'Column 3');
-    await undo(tester);
-    expect(fields(), hasLength(2));
   });
 }

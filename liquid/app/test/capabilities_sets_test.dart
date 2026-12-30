@@ -3,12 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_page.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_kit.dart';
+import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'sets_kit.dart';
@@ -29,6 +32,13 @@ HostAgent _hiringScout(String set) => HostAgent(
 );
 
 void main() {
+  BridgeInstructionSource shared({bool changed = false}) =>
+      BridgeInstructionSource(
+        origin: .everyAgent,
+        name: 'Code review',
+        changed: changed,
+      );
+
   final kit = CapsKit();
 
   Future<void> show(
@@ -127,42 +137,21 @@ void main() {
     expect(_bar(tester), 'In sets: Everyday');
   });
 
-  testWidgets('Default moves between sets and can be dropped', (tester) async {
+  testWidgets('the default can be dropped, a deletion names every set and a '
+      'new set refuses a taken name', (tester) async {
     await show(tester);
-    expectOne(find.bySemanticsLabel('Everyday, capability set, Default'));
-    await tap(tester, inSidebar('Hiring'));
-    expect(_bar(tester), 'No agent’s threads start with this set');
-    await tap(tester, find.text('Make default for new threads'));
-    expect(_bar(tester), 'Default for new threads without an agent');
-    expectNone(find.text('Make default for new threads'));
-    expectOne(find.bySemanticsLabel('Hiring, capability set, Default'));
-    expectOne(find.bySemanticsLabel('Everyday, capability set'));
-
+    await tap(tester, inSidebar('Everyday'));
     await _more(tester, 'Use No set for new threads');
     expect(kit.core.tree.defaultSet, isNull);
-    expectOne(find.bySemanticsLabel('Hiring, capability set'));
-  });
 
-  testWidgets('New capability set refuses a taken name as it is typed and '
-      'opens the empty set', (tester) async {
-    await show(tester);
+    await tap(tester, inSidebar('budget-check'));
+    await _more(tester, 'Delete skill…');
+    expectOne(find.text('The sets Hiring and Everyday lose it.'));
+    await key(tester, .escape);
+
     await tap(tester, find.byTooltip('New capability set…'));
-    final create = find.widgetWithText(PrimaryButton, 'Create set');
     await typeInto(tester, find.byKey(const Key('Name field')), 'hiring');
     expectOne(find.text('Another capability set has that name.'));
-    expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
-
-    await typeInto(tester, find.byKey(const Key('Name field')), 'Release');
-    await tap(tester, create);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('budget-check in Release')),
-      toggled(false),
-    );
-
-    await _more(tester, 'Rename…');
-    await typeInto(tester, find.byKey(const Key('Name field')), 'Releases');
-    await tap(tester, find.widgetWithText(PrimaryButton, 'Rename'));
-    expectOne(inSidebar('Releases'));
   });
 
   testWidgets('deleting a set names the agents that fall back to No set', (
@@ -186,25 +175,41 @@ void main() {
     expectNone(inSidebar('Hiring'));
   });
 
-  for (final (threads, agent, line) in const [
-    (0, false, 'No thread on a connected agent host uses it.'),
-    (1, false, '1 thread continues with No set.'),
-    (4, true, 'Hiring Scout and 4 threads continue with No set.'),
-    (0, true, 'Hiring Scout continues with No set.'),
-    (null, false, 'Threads that use it continue with No set.'),
-  ]) {
-    testWidgets('deleting a set says: $line', (tester) async {
-      final session = SessionState(null);
-      await show(tester, session: session, threads: threads);
-      if (agent) {
-        final hiring = kit.core.setNamed('Hiring').id;
-        session.agents.list.value = [_hiringScout(hiring)];
-      }
-      await tap(tester, inSidebar('Hiring'));
-      await _more(tester, 'Delete capability set…');
-      expectOne(find.text(line));
-    });
-  }
+  testWidgets('the panel marks a changed instruction', (tester) async {
+    final host = SetsHost()..agentList = [scoutOf()];
+    host.session.instructionSources = [shared(changed: true)];
+    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
+    expectOne(find.text('Changed since this thread started'));
+  });
+
+  testWidgets('a shared instruction opens only in the followed Capabilities', (
+    tester,
+  ) async {
+    for (final followed in [false, true]) {
+      await tester.pumpWidget(const SizedBox());
+      final core = CoreWorkspace();
+      final host = SetsHost()
+        ..threadList = [threadOf('thread-1')]
+        ..follows = BridgeFollows(
+          workspace: followed ? core.tree.area : 'another-workspace',
+          name: 'Studio',
+        );
+      host.session
+        ..tools = toolsOf()
+        ..instructionSources = [shared()];
+      final state = SessionState(host);
+      await state.loadStart();
+      await state.openThread('thread-1', root: acmeRoot);
+      await kit.show(tester, open: false, session: state, on: core);
+      kit.workspace.open.value = null;
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Code review'));
+      expect(
+        find.byKey(const Key('capability header')),
+        followed ? findsOneWidget : findsNothing,
+      );
+    }
+  });
 
   testWidgets('a set says who edited it last, and every page of the Area has '
       'its title at the same height', (tester) async {
@@ -250,14 +255,6 @@ void main() {
     final action = tester.getTopLeft(find.text('Make default for new threads'));
     expect(action.dx, line.dx);
     expect(action.dy, greaterThan(line.dy));
-  });
-
-  testWidgets('deleting an entry names the sets that lose it', (tester) async {
-    await show(tester);
-    await tap(tester, inSidebar('budget-check'));
-    await _more(tester, 'Delete skill…');
-    expectOne(find.text('The sets Hiring and Everyday lose it.'));
-    expectOne(find.text('It and its files leave This Mac and Build server.'));
   });
 
   testWidgets('Instructions and Liquid’s own skills say they are on without '

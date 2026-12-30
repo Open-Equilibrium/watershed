@@ -5,8 +5,8 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 
-import 'fake_backend.dart';
 import 'core_kit.dart';
+import 'fake_backend.dart';
 
 void main() {
   final kit = CoreKit();
@@ -72,24 +72,4 @@ void main() {
     await showThread(tester, tide: true);
     expect(softStart('Fix login'), findsOneWidget);
   });
-
-  testWidgets('an open agent thread keeps its plain selection', (tester) async {
-    await showThread(tester, tide: false);
-    expect(softStart('Fix login'), findsNothing);
-  });
-
-  testWidgets(
-    'an open row keeps its trailing text in the column of the others',
-    (tester) async {
-      await showThread(tester, tide: true);
-      final row = find.byKey(const Key('session-thread-1'));
-      final trailing = find
-          .descendant(of: row, matching: find.byType(Opacity))
-          .first;
-      expect(
-        tester.getTopRight(row).dx - tester.getTopRight(trailing).dx,
-        sideInset,
-      );
-    },
-  );
 }

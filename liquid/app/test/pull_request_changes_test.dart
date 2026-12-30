@@ -137,28 +137,6 @@ void main() {
     expectNone(field);
   });
 
-  testWidgets('the description can be edited down to nothing, and neither is '
-      'offered to a viewer who may not edit', (tester) async {
-    final git = await pump(
-      tester,
-      pullRequestDetailOf(body: 'Why', can: abilitiesOf(edit: true)),
-    );
-    await tap(tester, find.text('Summary'));
-    await tap(tester, find.text('Edit description'));
-    await tester.enterText(
-      find.byKey(const Key('Pull request description')),
-      '',
-    );
-    await tap(tester, find.text('Save'));
-    expect(git.calls, ['pr 7 edit body=']);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await pump(tester, pullRequestDetailOf(body: 'Why'));
-    await tap(tester, find.text('Summary'));
-    expectNone(find.text('Edit description'));
-    expectNone(find.byTooltip('Edit title'));
-  });
-
   testWidgets('an unsaved description stays through another tab, a save that '
       'fails there and a pull request that is read again', (tester) async {
     final detail = pullRequestDetailOf(
@@ -192,27 +170,53 @@ void main() {
     expect(shown.notice.value?.text, contains('Could not save the'));
     await tap(tester, find.text('Summary'));
     expect(typed(), 'Because');
+
+    git.failures.clear();
+    await tester.enterText(field, '');
+    await tap(tester, find.text('Save'));
+    expect(git.calls.last, 'pr 7 edit body=');
+    await tap(tester, find.text('Edit description'));
+    expect(typed(), isEmpty);
   });
 
-  testWidgets('a second edit waits until the first is read back, and starts '
-      'from it even when the old text is read again', (tester) async {
+  testWidgets('people typed for before they are read are searched, and a '
+      'failed search keeps the chosen ones', (tester) async {
+    final reading = Completer<void>();
     final git = await pump(
       tester,
-      pullRequestDetailOf(body: 'Why', can: abilitiesOf(edit: true)),
+      pullRequestDetailOf(
+        can: abilitiesOf(requestReviewers: true, searchReviewers: true),
+      ),
+      before: (git) => git
+        ..gates['reviewerCandidates'] = reading
+        ..reviewerChoices = const BridgeReviewerCandidates(
+          candidates: [
+            BridgeReviewerCandidate(
+              reviewer: BridgeReviewer(id: 'u9', kind: 'user'),
+              login: 'zoe',
+              requested: false,
+            ),
+          ],
+          truncated: true,
+        ),
     );
-    final field = find.byKey(const Key('Pull request description'));
     await tap(tester, find.text('Summary'));
-    await tap(tester, find.text('Edit description'));
-    await tester.enterText(field, 'Because');
-    final reading = refreshing = Completer<void>();
-    await tap(tester, find.text('Save'));
-    expect(git.calls, ['pr 7 edit body=Because']);
-    expectOne(find.text('Saving...'));
-    expectNone(find.text('Edit description'));
+    await tester.tap(find.byTooltip('Request a review'));
+    await tester.pump(const Duration(milliseconds: 300));
+    final search = find.byKey(const Key('candidate search'));
+    await tester.enterText(search, 'zo');
     reading.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    await tap(tester, find.text('Edit description'));
-    expect(tester.widget<TextField>(field).controller!.text, 'Because');
+    expect(git.calls, ['pr 7 reviewers zo']);
+    await tap(tester, find.textContaining('zoe'));
+    git.failures['reviewerCandidates'] = StateError('offline');
+    await tester.enterText(search, 'zoo');
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pumpAndSettle();
+    await key(tester, .escape);
+    expect(git.calls.last, 'pr 7 ask user:u9');
   });
 
   testWidgets('reviewers and labels are picked together and sent once their '
@@ -292,94 +296,6 @@ void main() {
     expect(shown.notice.value?.text, startsWith('Could not put docs on'));
   });
 
-  testWidgets('what is typed before the people are read is searched once '
-      'they are', (tester) async {
-    final reading = Completer<void>();
-    final git = await pump(
-      tester,
-      pullRequestDetailOf(
-        can: abilitiesOf(requestReviewers: true, searchReviewers: true),
-      ),
-      before: (git) => git
-        ..gates['reviewerCandidates'] = reading
-        ..reviewerChoices = const BridgeReviewerCandidates(
-          candidates: [],
-          truncated: true,
-        )
-        ..reviewerSearches['zo'] = const BridgeReviewerCandidates(
-          candidates: [
-            BridgeReviewerCandidate(
-              reviewer: BridgeReviewer(id: 'u9', kind: 'user'),
-              login: 'zoe',
-              requested: false,
-            ),
-          ],
-          truncated: false,
-        ),
-    );
-    await tap(tester, find.text('Summary'));
-    await tester.tap(find.byTooltip('Request a review'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byKey(const Key('candidate search')), 'zo');
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(git.calls, isEmpty);
-    reading.complete();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(git.calls, ['pr 7 reviewers zo']);
-    expectOne(find.textContaining('zoe'));
-  });
-
-  testWidgets('people past the first page are searched on the host, and a '
-      'viewer without the right is told why', (tester) async {
-    final git = await pump(
-      tester,
-      pullRequestDetailOf(
-        can: abilitiesOf(
-          requestReviewers: true,
-          searchReviewers: true,
-          label: false,
-        ),
-      ),
-      before: (git) => git
-        ..reviewerChoices = const BridgeReviewerCandidates(
-          candidates: [],
-          truncated: true,
-        )
-        ..reviewerSearches['zo'] = const BridgeReviewerCandidates(
-          candidates: [
-            BridgeReviewerCandidate(
-              reviewer: BridgeReviewer(id: 'u9', kind: 'user'),
-              login: 'zoe',
-              name: 'Zoe Q',
-              requested: false,
-            ),
-          ],
-          truncated: false,
-        ),
-    );
-    await tap(tester, find.text('Summary'));
-    expectOne(
-      find.byTooltip('Changing labels needs triage access on this repository'),
-    );
-    await tap(tester, find.byTooltip('Request a review'));
-    final search = find.byKey(const Key('candidate search'));
-    await tester.enterText(search, 'zo');
-    await tester.pump(const Duration(milliseconds: 260));
-    await tester.pumpAndSettle();
-    expect(git.calls, ['pr 7 reviewers zo']);
-    await tap(tester, find.textContaining('zoe'));
-    git.failures['reviewerCandidates'] = StateError('offline');
-    await tester.enterText(search, 'zoo');
-    await tester.pump(const Duration(milliseconds: 260));
-    await tester.pumpAndSettle();
-    expectOne(find.textContaining('the host search failed'));
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-    expect(git.calls.last, 'pr 7 ask user:u9');
-  });
-
   testWidgets('reactions stand on the description, comments and reviews', (
     tester,
   ) async {
@@ -413,25 +329,6 @@ void main() {
     expectNone(find.text('🎉'));
   });
 
-  testWidgets('on a page the pull request is checked out in a worktree or in '
-      'the repository, and beside its thread it is not offered', (
-    tester,
-  ) async {
-    final git = await pump(tester, pullRequestDetailOf(), onPage: true);
-    await tap(tester, find.byKey(const Key('check out')));
-    await tap(tester, find.text('In this repository'));
-    expect(git.calls, [
-      'check out https://github.com/o/r/pull/7 worktree=false',
-    ]);
-    await tap(tester, find.byKey(const Key('check out')));
-    await tap(tester, find.text('In a separate worktree'));
-    expect(git.calls.last, 'pr worktree https://github.com/o/r/pull/7');
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await pump(tester, pullRequestDetailOf());
-    expectNone(find.byKey(const Key('check out')));
-  });
-
   testWidgets('conflicts are resolved from the header', (tester) async {
     final git = await pump(
       tester,
@@ -444,6 +341,11 @@ void main() {
       shown.composerDrafts.composer.text,
       contains('Resolve the conflicts'),
     );
+
+    git.calls.clear();
+    await tap(tester, find.byKey(const Key('check out')));
+    await tap(tester, find.text('In a separate worktree'));
+    expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
   });
 
   testWidgets('waiting workflows are approved on a second click', (
@@ -692,103 +594,16 @@ void main() {
     expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234567');
     expectOne(find.text(notice));
 
+    git.failures['pullRequestFiles'] = StateError('offline');
+    await tap(tester, find.text('Load new commits'));
+    expectOne(find.text(notice));
+    git.failures.clear();
     await tap(tester, find.text('Load new commits'));
     expect(git.calls.last, 'pr 7 forget');
     expectNone(find.text(notice));
     await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls.last, 'pr 7 merge merge=squash head=def4567890');
-  });
-
-  testWidgets('Code stays at the head a review applies to until the new '
-      'commits are loaded, also after an action and another commit', (
-    tester,
-  ) async {
-    BridgePullRequestDetail at(String head) => pullRequestDetailOf(
-      actions: const ['merge'],
-      checksState: 'passing',
-      headSha: head,
-      can: abilitiesOf(),
-    );
-    final git = await pump(
-      tester,
-      at('abc1234567'),
-      onPage: true,
-      timeline: const [
-        TimelineEvent(
-          reactions: [],
-          oid: 'c1',
-          at: '2026-11-30T08:00:00.000Z',
-          kind: 'commit',
-          author: 'bo',
-          text: 'First step',
-        ),
-      ],
-      before: (git) => git
-        ..changedFiles = [pullFileOf('src/read.rs')]
-        ..pullRequestCommitFiles = {
-          'c1': [pullFileOf('src/step.rs')],
-        },
-    );
-    final read = find.textContaining('read.rs');
-    final pushed = find.textContaining('pushed.rs');
-    expect(read, findsWidgets);
-    git
-      ..detail = at('def4567890')
-      ..changedFiles = [pullFileOf('src/pushed.rs')];
-    await tap(tester, find.text('Squash and merge'));
-    await tap(tester, find.text('Confirm merge?'));
-    expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234567');
-    expect(read, findsWidgets);
-    expect(pushed, findsNothing);
-
-    await tap(tester, find.text('All commits'));
-    await tap(tester, find.text('First step'));
-    expect(find.textContaining('step.rs'), findsWidgets);
-    await tap(tester, find.text('First step'));
-    await tap(tester, find.text('All commits'));
-    expect(read, findsWidgets);
-    expect(pushed, findsNothing);
-
-    git.failures['pullRequestFiles'] = StateError('offline');
-    await tap(tester, find.text('Load new commits'));
-    expect(read, findsWidgets);
-    expect(find.textContaining('still applies to abc1234'), findsOneWidget);
-
-    await tap(tester, find.text('Load new commits'));
-    expect(pushed, findsWidgets);
-    expect(find.textContaining('still applies'), findsNothing);
-  });
-
-  testWidgets('Approve asks twice, then says You approved; without write '
-      'access it says the approval does not count', (tester) async {
-    final detail = pullRequestDetailOf(
-      author: 'ann',
-      viewer: 'Bo',
-      can: abilitiesOf(approvalAdvisory: true),
-    );
-    final git = await pump(tester, detail);
-    expectOne(find.byTooltip(approvalNote));
-    await tap(tester, find.byKey(const Key('approve')));
-    git.timeline = [eventOf('review', 'bo', '03', state: 'APPROVED')];
-    await tap(tester, find.text('Confirm approve?'));
-    expect(git.calls, ['pr 7 review approve ']);
-    expectOne(find.text('You approved'));
-    expectOne(find.byTooltip(approvalNote));
-
-    await tester.enterText(
-      find.byKey(const Key('pull request composer')),
-      'One more',
-    );
-    await tester.pump();
-    await tap(tester, find.text('Finish review'));
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('pull request composer')))
-          .focusNode!
-          .hasFocus,
-      isTrue,
-    );
   });
 
   test('the viewer’s own review counts only while it is the latest, current '

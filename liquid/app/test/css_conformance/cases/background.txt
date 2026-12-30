@@ -307,3 +307,8 @@ body { max-width: 100px; margin: 10px auto; box-shadow: inset 0 0 0 5px #f00, 0 
 .h { background: url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0IDQiPjxyZWN0IHdpZHRoPSIyIiBoZWlnaHQ9IjQiIGZpbGw9IiMwNmMiLz48L3N2Zz4gIB); }
 ---
 <div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /><div className="e" /><div className="f" /><div className="g" /><div className="h" /></div>
+
+=== text-cut-from-a-background-around-a-badge paint=4
+p { margin: 0; font: 20px/1 Ahem; color: transparent; background: #00f; background-clip: text; } b { display: inline-block; }
+---
+<div className="page"><p>AB<b>C</b>DE</p></div>

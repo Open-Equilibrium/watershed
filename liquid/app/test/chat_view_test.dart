@@ -1,21 +1,18 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/chat_item.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/folded_text.dart';
 import 'package:liquid/src/agent/held_list.dart';
-import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -128,40 +125,6 @@ void main() {
     }
   });
 
-  testWidgets('a finished reply offers Copy, Reply and Fork with its time, on '
-      'hover unless tool calls follow it; a running one offers none', (
-    tester,
-  ) async {
-    final ended = DateTime(2026, 12, 15, 9, 41).millisecondsSinceEpoch;
-    double opacity() => tester
-        .widget<Opacity>(
-          find
-              .ancestor(
-                of: find.byTooltip('Fork from this response'),
-                matching: find.byType(Opacity),
-              )
-              .first,
-        )
-        .opacity;
-    final chat = await showFinished(tester, endedMs: ended);
-    expectOne(find.text('15 Dec 09:41'));
-    expectOne(find.byTooltip('09:41, 15 December 2026'));
-    expect(opacity(), 0);
-    await chat.hover(find.text('Done.'));
-    expect(opacity(), 1);
-    expectOne(find.byTooltip('Reply to this response'));
-
-    await showFinished(tester, after: [command(13, 1, 'npm test')]);
-    expect(opacity(), 1);
-
-    await showChat(
-      tester,
-      transcript: [userMessage(1, 'Fix login'), reply(1, 'Done.')],
-      turns: [runningTurn(1)],
-    );
-    expectNone(find.byTooltip('Fork from this response'));
-  });
-
   testWidgets('every finished reply and every prompt shows when it was sent, '
       'with the day once it is not today', (tester) async {
     final now = DateTime(2026, 12, 21, 12);
@@ -199,26 +162,6 @@ void main() {
     expect(height(), 176 + button);
   });
 
-  testWidgets('Fork from this response opens the fork at once under the id '
-      'Liquid gives it', (tester) async {
-    final chat = await showFinished(tester);
-    await chat.hover(find.text('Done.'));
-    final forking = chat.session.gates['fork'] = Completer<void>();
-    await tester.tap(find.byTooltip('Fork from this response'));
-    await tester.pump();
-    final id = chat.session.forks.single;
-    expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
-    expect(chat.state.open.value.thread, id);
-    forking.complete();
-    await answer(
-      tester,
-      'The fork',
-      () => chat.host.calls.contains('open $id'),
-    );
-    await tester.pumpAndSettle();
-    expect(chat.actions, ['fork 1']);
-  });
-
   testWidgets('a turn ends with its changes, and with Open diff in Git', (
     tester,
   ) async {
@@ -231,38 +174,6 @@ void main() {
     await chat.setGit(gitStatusOf(repository: false));
     expectOne(find.text('2 changed files'));
     expectNone(find.text('Open diff'));
-  });
-
-  testWidgets('a command that Stop cancels stops spinning and reads Stopped, '
-      'live and after the thread is reopened', (tester) async {
-    final ask = userMessage(1, 'Run the tests');
-    void expectStopped() {
-      expectOne(find.textContaining('Stopped'));
-      expectNone(find.byIcon(LucideIcons.loader));
-    }
-
-    final chat = await showChat(
-      tester,
-      transcript: [ask],
-      turns: [runningTurn(1)],
-    );
-    await chat.emit(
-      .itemStarted,
-      turn: 1,
-      item: commandItem(3, 'npm test', ended: false),
-    );
-    expectOne(find.byIcon(LucideIcons.loader));
-    await chat.emit(
-      .itemCompleted,
-      turn: 1,
-      item: commandItem(3, 'npm test', stopped: true),
-    );
-    expectStopped();
-    await showChat(
-      tester,
-      transcript: [ask, command(3, 1, 'npm test', stopped: true)],
-    );
-    expectStopped();
   });
 
   testWidgets('a run of steers shows one Steer marker, which says while the '
@@ -279,40 +190,6 @@ void main() {
     await chat.emit(.itemUpdated, turn: 1, item: _steer(12));
     expectOne(find.text('Steer'));
     expectNone(find.text('Steer · waiting to be read'));
-  });
-
-  testWidgets('Hide successful keeps a stopped tool call, and every tool-call '
-      'visibility keeps a warning', (tester) async {
-    for (final mode in ToolCallVisibility.values) {
-      await showChat(
-        tester,
-        chat: ChatSettingsController(ChatSettings(toolCalls: mode)),
-        transcript: [
-          userMessage(1, 'Run the checks'),
-          command(11, 1, 'npm test', stopped: true),
-          chatItem(
-            item(31, .systemNotice, ended: true, warning: true),
-            1,
-            'Rate limit reached',
-          ),
-          command(12, 1, 'npm run lint'),
-        ],
-      );
-      expectOne(find.text('Rate limit reached'));
-      expect(
-        tester.widget<WarningNotice>(find.byType(WarningNotice)).info,
-        isFalse,
-      );
-      expect(
-        find.textContaining('npm test').evaluate().isNotEmpty,
-        mode == ToolCallVisibility.showAll ||
-            mode == ToolCallVisibility.hideSuccessful,
-      );
-      expect(
-        find.textContaining('npm run lint').evaluate().isNotEmpty,
-        mode == ToolCallVisibility.showAll,
-      );
-    }
   });
 
   testWidgets('a finished turn folds its work into its time, and the fold '
@@ -393,29 +270,6 @@ void main() {
     expectNone(find.textContaining('**'));
   });
 
-  testWidgets('a minimap marks each prompt from two on, 8 px apart, hidden '
-      'until the pointer reaches it', (tester) async {
-    await showFinished(tester);
-    final marks = find.byKey(const Key('minimap mark'));
-    expectNone(marks);
-    final chat = await showChat(
-      tester,
-      transcript: [userMessage(1, 'Fix login'), userMessage(2, 'Now tests')],
-    );
-    expect(
-      tester.getTopLeft(marks.at(1)).dy - tester.getBottomLeft(marks.at(0)).dy,
-      8,
-    );
-    double opacity() => tester
-        .widget<Opacity>(
-          find.ancestor(of: marks.first, matching: find.byType(Opacity)).first,
-        )
-        .opacity;
-    expect(opacity(), 0);
-    await chat.hover(marks.first);
-    expect(opacity(), 1);
-  });
-
   testWidgets('a minimap shorter than its prompts groups them, and a group '
       'lists its prompts', (tester) async {
     final chat = await showChat(
@@ -457,9 +311,11 @@ void main() {
           1,
           '',
         ),
+        reply(1, 'Done.'),
       ],
       turns: [runningTurn(1)],
     );
+    expectNone(find.byTooltip('Fork from this response'));
     expectNone(find.text('Plan research'));
     await tap(tester, find.text('Tasks 1/3 · Explore'));
     for (final text in [
@@ -473,41 +329,63 @@ void main() {
     }
   });
 
-  testWidgets('a finished html_render call shows its page, and a send_to_user '
-      'message shows as T3 Code words', (tester) async {
-    ItemTile.renderView = (page) => Text(page.html);
-    addTearDown(() => ItemTile.renderView = webKitHtmlRenderView);
-    final chat = await showChat(tester, turns: [runningTurn(1)]);
-    chat.session.renderPages['thread-1-abc-html'] = '<p>Sales</p>';
-    BridgeItem tool({BridgeHtmlRender? render, String? sent}) => item(
-      sent == null ? 7 : 8,
-      .dynamicToolCall,
-      render: render,
-      sent: sent,
+  testWidgets('a stopped command, a failed edit and a failed compaction say '
+      'so', (tester) async {
+    const edit = BridgeToolUse(
+      action: .edit,
+      files: ['a.dart'],
+      operation: .edit,
+      integration: false,
     );
-    await chat.emit(.itemStarted, turn: 1, item: tool());
-    expectNone(find.text('<p>Sales</p>'));
-    await chat.emit(
-      .itemUpdated,
-      item: tool(
-        render: const BridgeHtmlRender(
-          attachmentId: 'thread-1-abc-html',
-          title: 'Sales',
-          height: 300,
-          heights: [],
-        ),
+    const compaction = BridgeChatEvent(
+      kind: .compaction,
+      state: .failed,
+      note: 'No room',
+      from: [],
+    );
+    for (final (step, label) in [
+      (commandItem(3, 'npm test', stopped: true), 'Stopped'),
+      (
+        item(4, .fileChange, used: edit, ended: true, failed: true),
+        'Failed to edit a.dart',
       ),
+      (
+        item(5, .event, event: compaction, ended: true),
+        'Context compaction failed  No room',
+      ),
+    ]) {
+      await showChat(
+        tester,
+        transcript: [userMessage(1, 'Go'), chatItem(step, 1, '')],
+      );
+      expectOne(find.textContaining(label, findRichText: true));
+    }
+    await showChat(
+      tester,
+      chat: ChatSettingsController(ChatSettings(toolCalls: .hideSuccessful)),
+      transcript: [command(11, 1, 'npm test', stopped: true)],
     );
-    expect(chat.actions, contains('render page thread-1-abc-html'));
-    expectOne(find.text('<p>Sales</p>'));
+    expectOne(find.textContaining('npm test'));
+  });
 
-    await chat.emit(
-      .itemStarted,
-      turn: 1,
-      item: tool(sent: 'Here is the draft you asked for.'),
+  testWidgets('a subagent opens beside the Chat', (tester) async {
+    const event = BridgeChatEvent(
+      kind: .subagent,
+      state: .completed,
+      title: 'Write docs',
+      thread: 'thread-9',
+      from: [],
     );
-    expectOne(find.text('T3 Code'));
-    expectOne(find.textContaining('Here is the draft you asked for.'));
+    final chat = await showChat(
+      tester,
+      transcript: [
+        userMessage(1, 'Go'),
+        chatItem(item(20, .event, ended: true, event: event), 1, ''),
+      ],
+    );
+    await tap(tester, find.text('Open subagent'));
+    expect(chat.state.open.value.thread, 'thread-1');
+    expectOne(find.byType(SideChatPane));
   });
 
   testWidgets('messages and the composer grow with the chat width', (

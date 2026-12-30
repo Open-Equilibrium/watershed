@@ -37,25 +37,6 @@ void main() {
     turns: [if (streaming) runningTurn(1) else turnOf(1)],
   );
 
-  testWidgets('a code block copies its code and switches its line wrap', (
-    tester,
-  ) async {
-    await show(tester, '```dart\n${'final x = 1; ' * 60}\n```');
-    final code = find.textContaining('final x = 1;');
-    final wrapped = tester.getSize(code);
-    await tap(tester, find.byTooltip('Disable line wrap'));
-    expect(tester.getSize(code).height, lessThan(wrapped.height));
-    await tap(tester, find.byTooltip('Wrap lines'));
-    expect(tester.getSize(code), wrapped);
-
-    await tester.tap(find.byTooltip('Copy code'));
-    await tester.pump();
-    expect(copied.single, startsWith('final x = 1; '));
-    expectOne(find.byTooltip('Copied'));
-    await tester.pump(const Duration(seconds: 2));
-    expectOne(find.byTooltip('Copy code'));
-  });
-
   testWidgets('each finished one-line shell command runs, once clicked, in a '
       'terminal opened for it', (tester) async {
     final chat = await show(tester, 'Try:\n```sh\nnpm test\n```');
@@ -100,6 +81,21 @@ void main() {
       await show(tester, reply, streaming: streaming);
       expect(_run, findsNothing, reason: reply);
     }
+  });
+
+  testWidgets('a code block copies its code after its wrap is switched', (
+    tester,
+  ) async {
+    await show(tester, '```dart\nfinal x = 1;\n```');
+    await tap(tester, find.byTooltip('Disable line wrap'));
+    await tester.tap(find.byTooltip('Copy code'));
+    await tester.pump();
+    expect(copied.single, startsWith('final x = 1;'));
+    await tester.pump(const Duration(seconds: 2));
+
+    writeClipboard = (_) async => throw PlatformException(code: 'unwritten');
+    await tap(tester, find.byTooltip('Copy code'));
+    expectNone(find.byTooltip('Copied'));
   });
 
   testWidgets('a table copies as Markdown and CSV', (tester) async {
@@ -153,23 +149,6 @@ void main() {
     expect(chat['html'], contains('<pre>Name     N\n'));
     final picture = await copy('Copy as PNG');
     expect((picture['image']! as Uint8List).sublist(1, 4), 'PNG'.codeUnits);
-  });
-
-  testWidgets('a copy the clipboard refuses says so', (tester) async {
-    writeClipboard = (_) async =>
-        throw PlatformException(code: 'unwritten', message: 'No clipboard.');
-    for (final copy in [
-      () => tap(tester, find.byTooltip('Copy code')),
-      () async {
-        await tap(tester, _table);
-        await tap(tester, find.text('Copy as CSV'));
-      },
-    ]) {
-      await show(tester, '```sh\nls\n```\n\n| A |\n| --- |\n| 1 |');
-      await copy();
-      expectOne(find.text('Could not copy: No clipboard.'));
-      expectNone(find.byTooltip('Copied'));
-    }
   });
 
   test('a cell a spreadsheet would calculate is copied as text', () {

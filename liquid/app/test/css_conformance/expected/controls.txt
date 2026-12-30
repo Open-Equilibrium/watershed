@@ -5617,3 +5617,23 @@ main 0 0 400 353
 1x fff*13 -*3 fff*209 -*2 fff*2 - fff*4 -*2
 1x fff*13 -*223
 1x fff*14 -*222
+=== a-half-ticked-box c508d4c8
+# 400
+div.page 0 0 400 70
+ input.big.a 0 0 40 40
+ canvas 0 51 10 10
+:
+1x 0075ff*9 -
+3x 0075ff*10
+1x 0075ff - fff*5 - 0075ff*2
+1x 0075ff -*7 0075ff*2
+3x 0075ff*10
+1x - 0075ff*8 -
+# 400 2x
+div.page 0 0 400 70
+ input.big.a 0 0 40 40
+ canvas 0 51 10 10
+:
+4x 0075ff*10
+2x 0075ff*2 fff*6 0075ff*2
+4x 0075ff*10

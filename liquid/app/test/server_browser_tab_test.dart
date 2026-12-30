@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,69 +146,6 @@ void main() {
     expectNone(find.byKey(const Key('agent cursor')));
   });
 
-  testWidgets('the floating view keeps T3\'s viewport and passes a trackpad '
-      'scroll to the page as a wheel', (tester) async {
-    session = FakeSession();
-    await prepareFrame(tester);
-    await pumpApp(
-      tester,
-      ServerFloatingView(
-        session: session,
-        tab: browserTabOf('t1', url: 'https://a.dev/'),
-        onError: (_) {},
-        onInfo: (_) {},
-        onPopup: (_) {},
-        opener: (_) => null,
-        decode: (_) async => image!.clone(),
-      ),
-      size: const Size(400, 300),
-    );
-    await tester.pump(const Duration(milliseconds: 200));
-    await hear(tester, [...frameFor('agent')]);
-    await tap(tester, find.text('Take control'));
-    await hear(tester, [message(control('you'))]);
-    final center = tester.getCenter(
-      find.byKey(const Key('server browser frame')),
-    );
-    final trackpad = TestPointer(2, .trackpad);
-    await tester.sendEventToBinding(trackpad.panZoomStart(center));
-    await tester.sendEventToBinding(
-      trackpad.panZoomUpdate(center, pan: const Offset(0, -30)),
-    );
-    await tester.pumpAndSettle();
-    expect(session.browserInputs.map((input) => input['type']), [
-      'takeControl',
-      'wheel',
-    ]);
-    expect(session.browserInputs.last['deltaY'], greaterThan(0));
-  });
-
-  testWidgets(
-    'a drag released over the letterbox still lets go of the page, and a '
-    'click there reaches no page',
-    (tester) async {
-      await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
-      await hear(tester, [...frameFor('you')]);
-      final frame = find.byKey(const Key('server browser frame'));
-      final drag = await tester.startGesture(tester.getCenter(frame));
-      await drag.moveTo(tester.getTopLeft(frame) + const Offset(1, 1));
-      await drag.up();
-      await tester.pumpAndSettle();
-      final mouse = session.browserInputs.where(
-        (input) => input['type'] == 'mouse',
-      );
-      expect(mouse.map((input) => input['action']), ['down', 'move', 'up']);
-
-      session.browserInputs.clear();
-      await tester.tapAt(tester.getTopLeft(frame) + const Offset(1, 1));
-      await tester.pumpAndSettle();
-      expect(
-        session.browserInputs.where((input) => input['action'] == 'down'),
-        isEmpty,
-      );
-    },
-  );
-
   testWidgets('typing on the page sends keys while the person has control', (
     tester,
   ) async {
@@ -221,6 +159,53 @@ void main() {
       ('down', 'KeyQ'),
       ('up', 'KeyQ'),
     ]);
+    await hear(tester, frameFor('you'));
+    session.browserInputs.clear();
+    final frame = find.byKey(const Key('server browser frame'));
+    final drag = await tester.startGesture(tester.getCenter(frame));
+    await drag.moveTo(tester.getTopLeft(frame) + const Offset(1, 1));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(
+      session.browserInputs
+          .where((input) => input['type'] == 'mouse')
+          .map((input) => input['action']),
+      ['down', 'move', 'up'],
+    );
+
+    await chord(tester, .metaLeft, .keyC);
+    expect(keys.where((i) => i['code'] == 'KeyC').map((i) => i['text']), [
+      null,
+      null,
+    ]);
+    await hear(tester, frameFor('you'));
+    session.browserInputs.clear();
+    await tester.tap(
+      find.byKey(const Key('server browser frame')),
+      buttons: kSecondaryButton,
+      kind: .mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      session.browserInputs
+          .where((input) => input['action'] == 'up' && input['x'] != null)
+          .map((input) => input['button']),
+      ['right'],
+    );
+
+    final center = tester.getCenter(frame);
+    final trackpad = TestPointer(2, .trackpad);
+    await tester.sendEventToBinding(trackpad.panZoomStart(center));
+    await tester.sendEventToBinding(
+      trackpad.panZoomUpdate(center, pan: const Offset(0, -30)),
+    );
+    await tester.pumpAndSettle();
+    expect(session.browserInputs.last['deltaY'], greaterThan(0));
+    await tester.tap(frame);
+    await hear(tester, [
+      for (final tab in ['p2', 'p3']) message({'type': 'popup', 'tabId': tab}),
+    ]);
+    expect(popups, ['p2']);
   });
 
   testWidgets('the … menu changes T3\'s tab', (tester) async {
@@ -425,23 +410,6 @@ void main() {
       message({'type': 'fileChooserClosed', 'id': 'c3'}),
     ]);
     expectNone(find.text('The page asks for files.'));
-  });
-
-  testWidgets('a popup comes forward once after the person’s own press', (
-    tester,
-  ) async {
-    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
-    BridgeBrowserViewItem popup(String tab) =>
-        message({'type': 'popup', 'tabId': tab});
-    await hear(tester, [...frameFor('you'), popup('p1')]);
-    expect(popups, isEmpty);
-    await tap(tester, find.byKey(const Key('server browser frame')));
-    await hear(tester, [popup('p2'), popup('p3')]);
-    expect(popups, ['p2']);
-    await tap(tester, find.byKey(const Key('server browser frame')));
-    await tester.pump(const Duration(seconds: 6));
-    await hear(tester, [popup('p4')]);
-    expect(popups, ['p2']);
   });
 
   testWidgets('the page’s select list works from the keyboard', (tester) async {

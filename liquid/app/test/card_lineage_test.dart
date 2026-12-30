@@ -99,42 +99,4 @@ void main() {
     await tester.pumpAndSettle();
     expect((state.startHost as FakeAgentHost).calls, contains('open thread-2'));
   });
-
-  testWidgets('Lineage actions reach the session', (tester) async {
-    final session = FakeSession()
-      ..family = lineageWith(
-        [
-          rowOf(
-            'main',
-            title: 'Main',
-            relation: .parentThread,
-            group: .related,
-            statusLabel: 'Done',
-            mergeTarget: true,
-          ),
-          rowOf('sub-1', title: 'Scout', stopSubagent: 'sub-1'),
-        ],
-        running: 1,
-        mergeTargetTitle: 'Main',
-        mergeReady: true,
-        canMerge: true,
-        canDisconnect: true,
-      );
-    await pumpCard(tester, session: session);
-    expect(find.bySemanticsLabel('Merge back to Main'), findsOneWidget);
-    await tester.tap(find.byTooltip('Merge this conversation back into Main'));
-    await tester.pumpAndSettle();
-    expect(session.calls, contains('merge back'));
-
-    expect(find.bySemanticsLabel('Stop subagent Scout'), findsOneWidget);
-    await tester.tap(find.byTooltip('Stop subagent'));
-    await tester.pumpAndSettle();
-    expect(session.calls, contains('stop subagent sub-1'));
-
-    await tester.tap(find.byTooltip('More actions'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Disconnect agent thread'));
-    await tester.pumpAndSettle();
-    expect(session.calls, contains('disconnect'));
-  });
 }

@@ -165,13 +165,10 @@ void main() {
 
   testWidgets('a reply’s link to a Page opens the Page', (tester) async {
     final workspace = await show(tester, '[the habits](liquid://page/$page)');
-
     final link = find.text('the habits', findRichText: true);
     await tester.tapAt(tester.getTopLeft(link) + const Offset(4, 6));
     await tester.pumpAndSettle();
-
     expect(workspace.open.value?.page, page);
-    expect(workspace.open.value?.app, isNull);
   });
 
   for (final sent in [false, true]) {

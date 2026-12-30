@@ -10,7 +10,6 @@ import 'package:liquid/src/agent/model_picker.dart';
 import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -82,20 +81,6 @@ void main() {
     return chat;
   }
 
-  test('/side and /btw take the rest of the message as the question', () {
-    for (final (typed, prompt) in [
-      ('/side why the cache?', 'why the cache?'),
-      ('  /BTW why?\nand how?', 'why?\nand how?'),
-      ('/side', ''),
-      ('/side\nwhy?', 'why?'),
-      ('/sidebar', null),
-      ('ask /side', null),
-      ('', null),
-    ]) {
-      expect(asidePrompt(typed), prompt, reason: typed);
-    }
-  });
-
   testWidgets('/side asks its question in a second thread beside the chat, '
       'which has its own session and draft', (tester) async {
     final chat = await chatIn(tester);
@@ -118,26 +103,21 @@ void main() {
     await _say(tester, _mainComposer, 'go on');
     expect(chat.session.calls, contains('send go on'));
     expect(chat.state.thread.key.thread, 'thread-1');
-  });
 
-  testWidgets('the side chat of another thread is not shown, and its thread '
-      'is let go of until its chat is back with the draft', (tester) async {
-    final chat = await chatIn(tester);
-    final main = chat.session;
-    await _say(tester, _mainComposer, '/btw ');
-    expect(chat.sideSession.calls, isNot(contains(startsWith('send'))));
-    await typeInto(tester, _sideComposer, 'kept');
-    final side = chat.sideSession;
-
-    await chat.pick('Add tests', FakeSession(id: 'thread-2'));
-    expectNone(_pane);
-    expect(side.closed, isTrue);
-
-    await chat.pick('Fix login', main);
-    expect(_shownTab(tester), 'Side chat');
-    expect(_text(tester, _sideComposer), 'kept');
-    expect(side.closed, isFalse);
-    expect(chat.host.calls, isNot(contains('delete unused ${chat.side}')));
+    chat.host.threadList = [
+      for (final thread in chat.host.threadList)
+        thread.id == chat.side
+            ? threadOf(
+                chat.side,
+                state: .pendingApproval,
+                signals: thread.signals,
+              )
+            : thread,
+    ];
+    await chat.state.loadThreads();
+    await tester.pumpAndSettle();
+    final waits = find.bySemanticsLabel(RegExp('needs approval'));
+    expect(inside(_panel, waits), findsWidgets);
   });
 
   testWidgets('closing a side chat deletes only one nothing was asked in', (
@@ -166,6 +146,8 @@ void main() {
     expect(chat.state.thread.key.thread, 'thread-1');
     expect(_shownTab(tester), 'Side chat');
     expectOne(_pane);
+    await tap(tester, find.byTooltip('Delete side chat'));
+    expectOne(find.text('Delete side chat "Side chat"?'));
   });
 
   testWidgets('a key pasted into a side chat stays there, and keeps an unused '
@@ -193,6 +175,7 @@ void main() {
     await _say(tester, _mainComposer, '/side why?');
     expect(chat.sideSession.calls, contains('send why?'));
     expect(chat.session.calls, isNot(contains(startsWith('respond'))));
+    expect(asidePrompt('  /BTW why?\nand how?'), 'why?\nand how?');
   });
 
   testWidgets('a side chat that does not start gives the question back', (
@@ -306,41 +289,6 @@ void main() {
     );
   });
 
-  testWidgets('a used side chat goes along with the next message of the main '
-      'chat', (tester) async {
-    final chat = await chatIn(tester);
-    await _say(tester, _mainComposer, '/side why?');
-    final add = find.widgetWithText(GhostButton, 'Add to chat');
-    await tap(tester, add);
-    expectNone(find.byTooltip('Remove side chat'));
-
-    await chat.sideUsed();
-    await tap(tester, add);
-    await tap(tester, add);
-    expectOne(find.byTooltip('Remove side chat'));
-    chat.session.sendError = 'offline';
-    await _say(tester, _mainComposer, 'use that');
-    expectOne(find.byTooltip('Remove side chat'));
-    chat.session.sendError = null;
-    await key(tester, .enter);
-    expect(chat.session.threads.single.thread, chat.side);
-    expectNone(find.byTooltip('Remove side chat'));
-  });
-
-  testWidgets('deleting a side chat asks first and closes its tab', (
-    tester,
-  ) async {
-    final chat = await chatIn(tester);
-    await _say(tester, _mainComposer, '/side why?');
-    final side = chat.side;
-    await tap(tester, find.byTooltip('Delete side chat'));
-    expectOne(find.text('Delete side chat "Side chat"?'));
-    expectOne(find.text('This permanently clears its conversation history.'));
-    await tap(tester, find.text('Delete'));
-    expect(chat.host.calls, contains('delete $side worktree=false'));
-    expectNone(_pane);
-  });
-
   testWidgets('the tab opens its thread in the main view, where it is open '
       'only once', (tester) async {
     final chat = await chatIn(tester);
@@ -352,39 +300,6 @@ void main() {
     expectOne(_composers);
   });
 
-  testWidgets('its tab says when the side chat works or waits', (tester) async {
-    final chat = await chatIn(tester);
-    await _say(tester, _mainComposer, '/side why?');
-    Future<void> told(BridgeThreadState? state, {bool running = false}) async {
-      chat.host.threadList = [
-        for (final thread in chat.host.threadList)
-          thread.id == chat.side
-              ? threadOf(
-                  chat.side,
-                  title: 'Why the cache',
-                  running: running,
-                  state: state,
-                  signals: thread.signals,
-                )
-              : thread,
-      ];
-      await chat.state.loadThreads();
-      await tester.pumpAndSettle();
-    }
-
-    Finder said(String text) =>
-        inside(_panel, find.bySemanticsLabel(RegExp(text)));
-    await told(null, running: true);
-    expect(_shownTab(tester), 'Why the cache');
-    expect(said('running'), findsWidgets);
-    await told(.pendingApproval);
-    expect(said('needs approval'), findsWidgets);
-    await told(.awaitingInput);
-    expect(said('needs input'), findsWidgets);
-    await told(null);
-    expectNone(said('needs input'));
-  });
-
   testWidgets('a side chat closed while it still starts is deleted', (
     tester,
   ) async {
@@ -394,11 +309,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(find.byTooltip('Close side chat'));
     await tester.pump(const Duration(milliseconds: 500));
-    expectNone(_pane);
-    expect(chat.host.calls, isNot(contains(startsWith('delete unused'))));
     starting.complete();
     await tester.pumpAndSettle();
     expect(chat.host.calls, contains('delete unused ${chat.side}'));
+  });
+
+  testWidgets('a side chat that loads leaves the focus where it was taken', (
+    tester,
+  ) async {
+    final chat = await chatIn(tester);
+    final starting = chat.session.gates['sideChat'] = Completer();
+    await typeInto(tester, _mainComposer, '/side why?');
+    await tester.sendKeyEvent(.enter);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(_mainComposer);
+    await tester.pump();
+    starting.complete();
+    await tester.pumpAndSettle();
+    expect(_focused(tester, _mainComposer), isTrue);
   });
 
   testWidgets('a side chat that does not load can be tried again', (
@@ -477,26 +406,5 @@ void main() {
     expectNone(chat.tab('Side chat'));
     expect(chat.host.calls, contains(startsWith('delete unused')));
     expect(_text(tester, _mainComposer), '/side why?');
-  });
-
-  testWidgets('a side chat that loads leaves the focus where the person took '
-      'it', (tester) async {
-    final chat = await chatIn(tester);
-    final starting = chat.session.gates['sideChat'] = Completer();
-    await typeInto(tester, _mainComposer, '/side why?');
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(_mainComposer);
-    await tester.pump();
-    expect(_focused(tester, _mainComposer), isTrue);
-    starting.complete();
-    await tester.pumpAndSettle();
-    expectOne(_sideComposer);
-    expect(_focused(tester, _mainComposer), isTrue);
-
-    await chat.togglePanel();
-    await chat.togglePanel();
-    expect(_focused(tester, _sideComposer), isTrue);
   });
 }

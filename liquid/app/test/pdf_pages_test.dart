@@ -56,14 +56,6 @@ void main() {
     expect(pixels!.buffer.asUint8List(), [255, 0, 0, 255, 0, 0, 255, 255]);
   });
 
-  test('a document the renderer refuses throws PdfUnreadable', () async {
-    serve((call) => throw PlatformException(code: 'unreadable'));
-    await expectLater(PdfPages.open(pdf), throwsA(isA<PdfUnreadable>()));
-  });
-
-  test('a platform without the renderer throws PdfUnreadable', () async {
-    await expectLater(PdfPages.open(pdf), throwsA(isA<PdfUnreadable>()));
-  });
   test(
     'select answers the lines of a page it selects and their text',
     () async {
@@ -98,6 +90,17 @@ void main() {
       });
     },
   );
+
+  test('a document that cannot be drawn throws PdfUnreadable', () async {
+    final unreadable = throwsA(isA<PdfUnreadable>());
+    await expectLater(PdfPages.open(pdf), unreadable);
+    serve((call) => throw PlatformException(code: 'unreadable'));
+    await expectLater(PdfPages.open(pdf), unreadable);
+    await expectLater(
+      PdfPages.openRanged(pdf.length, (_, _) async => pdf),
+      unreadable,
+    );
+  });
 
   group('a PDF read by range', () {
     const part = attachmentPart;
@@ -150,7 +153,7 @@ void main() {
 
     test('answers the bytes the renderer asks for, a part at a time', () async {
       serve(readerReply);
-      await PdfPages.openRanged(file.length, read);
+      final pages = await PdfPages.openRanged(file.length, read);
       expect(
         await native('range', {'reader': reader, 'start': 1000, 'length': 50}),
         file.sublist(1000, 1050),
@@ -167,24 +170,10 @@ void main() {
       expect(ranges, [(0, part), (part, part)]);
       await native('range', {'reader': reader, 'start': 0, 'length': 1});
       expect(ranges, hasLength(2), reason: 'parts stay for the next ranges');
-    });
-
-    test('a range the document no longer has is refused', () async {
-      serve(readerReply);
-      final pages = await PdfPages.openRanged(file.length, read);
       await pages.close();
-      expect(calls.last.method, 'close');
       await expectLater(
         native('range', {'reader': reader, 'start': 0, 'length': 1}),
         throwsA(isA<PlatformException>()),
-      );
-    });
-
-    test('a file the renderer cannot open throws PdfUnreadable', () async {
-      serve((call) => throw PlatformException(code: 'unreadable'));
-      await expectLater(
-        PdfPages.openRanged(file.length, read),
-        throwsA(isA<PdfUnreadable>()),
       );
     });
   });

@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -47,65 +49,26 @@ void main() {
     expectNone(overlay);
     expectOne(attached);
     expect(chat.state.composerDrafts.attachments.items, hasLength(1));
-  });
 
-  testWidgets('a folder, dropped or picked, is mentioned at the caret', (
-    tester,
-  ) async {
-    final chat = await showChat(tester);
-    final folder = Directory.systemTemp.createTempSync('chat-drop');
-    addTearDown(() => folder.deleteSync(recursive: true));
-    await chat.type('Read and list');
-    chat.draft.selection = const .collapsed(offset: 4);
-    await dragFilesTo(tester, inChat(tester));
-    await nativeDrop(tester, 'performOperation', [folder.path]);
-    await tester.pumpAndSettle();
-    expect(chat.draft.text, 'Read @${folder.path}  and list');
-    expect(chat.state.composerDrafts.attachments.items, isEmpty);
-
-    final pickFolder = SourcePlatform.pickFolder;
-    addTearDown(() => SourcePlatform.pickFolder = pickFolder);
-    SourcePlatform.pickFolder = () async => '/work/docs';
-    await chat.type('');
-    await tap(tester, ChatBench.attach);
-    await tap(tester, find.text('Folder…'));
-    expect(chat.draft.text, '@/work/docs ');
-
-    SourcePlatform.pickFolder = () => throw StateError('no panel');
-    await tap(tester, ChatBench.attach);
-    await tap(tester, find.text('Folder…'));
-    expectOne(find.text('Couldn’t open the folder picker'));
-  });
-
-  testWidgets('⌘V in the composer attaches a pasted image and files, and '
-      'mentions a folder', (tester) async {
-    final chat = await showChat(tester);
-    final folder = Directory.systemTemp.createTempSync('chat-paste');
-    addTearDown(() => folder.deleteSync(recursive: true));
-    final docs = Directory('${folder.path}/docs')..createSync();
-    final notes = File('${folder.path}/notes.txt')..writeAsStringSync('abc');
+    final more = File('${folder.path}/more.txt')..writeAsStringSync('de');
     final read = readClipboard;
     addTearDown(() => readClipboard = read);
     readClipboard = () async =>
-        Pasted(image: .fromList([1, 2, 3]), files: [notes.path, docs.path]);
+        Pasted(image: .fromList([1, 2, 3]), files: [more.path]);
     await tap(tester, chat.composer);
     await tester.runAsync(() async {
       await tester.sendKeyDownEvent(.metaLeft);
       await tester.sendKeyEvent(.keyV);
       await tester.sendKeyUpEvent(.metaLeft);
     });
-    await answer(
-      tester,
-      'The pasted file',
-      () => find.text('notes.txt').evaluate().isNotEmpty,
-    );
+    final attachments = chat.state.composerDrafts.attachments;
+    await answer(tester, 'The paste', () => attachments.items.length > 1);
     await tester.pumpAndSettle();
-    expect(
-      chat.state.composerDrafts.attachments.items.map((item) => item.name),
-      ['Pasted image.png', 'notes.txt'],
-    );
-    expectOne(find.text('notes.txt'));
-    expect(chat.draft.text, '@${docs.path} ');
+    expect(attachments.items.map((item) => item.name), [
+      'notes.txt',
+      'Pasted image.png',
+      'more.txt',
+    ]);
   });
 
   testWidgets('a thread on another computer takes files, never a folder', (
@@ -125,6 +88,37 @@ void main() {
       ),
     );
     expect(chat.draft.text, isEmpty);
+  });
+
+  testWidgets('a picked folder is mentioned at the caret', (tester) async {
+    final chat = await showChat(tester);
+    final pickFolder = SourcePlatform.pickFolder;
+    addTearDown(() => SourcePlatform.pickFolder = pickFolder);
+    SourcePlatform.pickFolder = () async => '/work/docs';
+    await chat.type('Read and list');
+    chat.draft.selection = const .collapsed(offset: 4);
+    await tap(tester, ChatBench.attach);
+    await tap(tester, find.text('Folder…'));
+    expect(chat.draft.text, 'Read @/work/docs  and list');
+  });
+
+  testWidgets('a file dropped on the sidebar does not become a project', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      open: null,
+      size: const Size(1200, 800),
+      threads: [threadOf('one', title: 'Fix login')],
+    );
+    await dragFilesTo(tester, tester.getCenter(find.text('Fix login')));
+    expectOne(find.text('Drop folders to add projects'));
+    await nativeDrop(tester, 'performOperation', ['/nowhere/notes.txt']);
+    await tester.pumpAndSettle();
+    expect(
+      chat.host.calls.where((call) => call.startsWith('add project')),
+      isEmpty,
+    );
   });
 
   testWidgets('the chat takes no files beside it, while a question waits or '

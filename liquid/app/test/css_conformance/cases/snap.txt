@@ -56,3 +56,13 @@
   <div className="box tall"><i /><p>a</p><p>b</p><p>c</p></div>
   <div className="box deep"><i /><div><i /><p>a</p></div><p>b</p><p>c</p></div>
 </div>
+
+=== a-snapped-place-follows-what-grows-before-it widths=400 scroll=.none,0
+.t { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; width: 200px; height: 40px; scrollbar-width: none; } .t i { flex: 0 0 100px; } .t b { flex: 0 0 100px; scroll-snap-align: start; } .t b.z { flex-basis: 300px; }
+---
+<div className="page"><div className="t"><i /><b>a</b><b>b</b><b>c</b><b className="z">d</b></div><canvas width="10" height="10" /></div>
+---
+---
+const track = document.querySelector(".t");
+track.addEventListener("scroll", () => { track.querySelector("i").style.flexBasis = "170px"; });
+track.scrollLeft = 290;

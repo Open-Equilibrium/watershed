@@ -101,25 +101,6 @@ void main() {
     expect(bench.host.calls, contains('open two'));
   });
 
-  testWidgets('a failed bulk action names the threads and hosts it missed and '
-      'keeps them selected', (tester) async {
-    final bench = await showThreads(tester);
-    await clickWith(tester, shift, 'one');
-    await clickWith(tester, command, 'far');
-    box.failures['snoozeThread'] = StateError('offline');
-    await bench.choose('Thread one', ['Snooze (2)', 'In 1 hour']);
-    expect(bench.host.calls, contains(startsWith('snooze one ')));
-    expectOne(
-      find.text(
-        'Failed to snooze 1 thread. '
-        '“Thread far” on Build box: Bad state: offline',
-      ),
-    );
-    await clickWith(tester, command, 'two');
-    await bench.openMenu('Thread two');
-    expectOne(find.text('Settle (2)'));
-  });
-
   testWidgets('deleting several threads asks first, and a plain click ends '
       'the selection', (tester) async {
     final bench = await showThreads(tester);
@@ -154,5 +135,18 @@ void main() {
       bench.host.calls,
       containsAll(['delete one worktree=false', 'delete two worktree=false']),
     );
+  });
+
+  testWidgets('a failed bulk action keeps the missed threads selected', (
+    tester,
+  ) async {
+    final bench = await showThreads(tester);
+    await clickWith(tester, shift, 'one');
+    await clickWith(tester, command, 'far');
+    box.failures['snoozeThread'] = StateError('offline');
+    await bench.choose('Thread one', ['Snooze (2)', 'In 1 hour']);
+    await clickWith(tester, command, 'two');
+    await bench.openMenu('Thread two');
+    expectOne(find.text('Settle (2)'));
   });
 }

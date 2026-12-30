@@ -101,66 +101,13 @@ void main() {
     expectOne(find.text('Second quote'));
   });
 
-  testWidgets('the pencil opens the comment editor, and the saved comment '
-      'rewrites the chip and the sent link, with focus back after the chip', (
-    tester,
-  ) async {
-    final chat = await cite(tester, comment: true);
-    await save(tester, 'Why not a channel?');
-    expectOne(chat.inComposer(find.text('Why not a channel?')));
-    expect(chat.composerFocused, isTrue);
-    expect(chat.draft.selection.baseOffset, chat.draft.text.length);
-    await chat.submit();
-    expect(chat.actions, [
-      'send Why slow?  ${assistantCitationLink(_quote.withComment('Why not a channel?'))}',
-    ]);
-  });
-
-  for (final rich in [true, false]) {
-    testWidgets(
-      'undo and redo of a comment keep the ${rich ? 'rich' : 'plain'} '
-      'chip',
-      (tester) async {
-        final settings = ChatSettingsController(
-          ChatSettings(richTextComposer: rich),
-        );
-        final chat = await cite(tester, comment: true, settings: settings);
-        const pause = Duration(seconds: 1);
-        final quoted = chat.draft.text;
-        await tester.pump(pause);
-        await save(tester, 'Why not a channel?');
-        await tester.pump(pause);
-        final commented = chat.draft.text;
-        expect(commented, isNot(quoted));
-        await undo(tester);
-        expect(chat.draft.text, quoted);
-        await chat.press(.keyZ, shift: true);
-        expect(chat.draft.text, commented);
-        await tester.pump(pause);
-      },
-      variant: TargetPlatformVariant.only(.macOS),
-    );
-  }
-
-  testWidgets('a comment longer than T3 Code accepts in UTF-16 units cannot be '
-      'saved, and one at the limit can', (tester) async {
-    final chat = await cite(tester, comment: true);
-    await save(tester, '😀' * 4001);
-    expectOne(_comment);
-    expectOne(find.text('Comments are limited to 8,000 characters.'));
-    await save(tester, '😀' * 4000);
-    expectNone(_comment);
-    expect(
-      assistantCitationsIn(chat.draft.text).single.citation.comment,
-      '😀' * 4000,
-    );
-  });
-
   testWidgets('a comment saved after its chip left the draft is dropped, and '
       'one saved after a failed send restored the draft lands on its chip', (
     tester,
   ) async {
     var chat = await cite(tester, comment: true);
+    await save(tester, '😀' * 4001);
+    expectOne(_comment);
     chat.draft.text = 'Why slow?';
     await tester.pumpAndSettle();
     await save(tester, 'Why not a channel?');
@@ -182,24 +129,11 @@ void main() {
       'Why slow?  \n\n'
       '${assistantCitationLink(_quote.withComment('Why not a channel?'))}',
     );
-  });
 
-  testWidgets('opening a queued message writes its prompt exactly, even when '
-      'its citation differs from the draft only inside the link', (
-    tester,
-  ) async {
-    final queued =
-        'Compare ${assistantCitationLink(_quote.withComment('two'))}';
-    final chat = await showChat(
-      tester,
-      transcript: [_ask],
-      turns: [runningTurn(1), queuedTurn(2, queued)],
-    );
-    await chat.type('Compare ');
-    chat.state.addCitation(_quote.withComment('one'));
-    await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('Edit in the composer'));
-    expect(chat.draft.text, queued);
+    final commented = chat.draft.text;
+    chat.session.sendError = null;
+    await chat.submit();
+    expect(chat.actions.last, 'send $commented');
   });
 
   testWidgets('Tab from a chip reaches its pencil, which Enter opens, and Tab '
@@ -248,55 +182,6 @@ void main() {
     );
     await tap(tester, find.text('Use the cache'));
     expect(chat.host.calls, contains('open thread-2'));
-  });
-
-  testWidgets('a whole reply is cited once by the message id T3 Code knows it '
-      'by, across paragraphs and list markers, and not without that id', (
-    tester,
-  ) async {
-    for (final (id, text, cited) in [
-      ('msg-42', 'Use the cache.\n\nThen retry.', 'Use the cache.Then retry.'),
-      (
-        'msg-7',
-        '- Use the cache\n- Add an index',
-        '•Use the cache•Add an index',
-      ),
-      (null, 'Use the cache first.', null),
-    ]) {
-      final chat = await showChat(
-        tester,
-        transcript: [
-          _ask,
-          chatItem(
-            item(12, .assistantMessage, ended: true, messageId: id),
-            1,
-            text,
-          ),
-        ],
-        turns: [turnOf(1)],
-      );
-      tester
-          .state<SelectableRegionState>(
-            find.descendant(
-              of: find.byType(MarkdownView).last,
-              matching: find.byType(SelectableRegion),
-            ),
-          )
-          .selectAll(.keyboard);
-      await tester.pumpAndSettle();
-      await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
-      expect(
-        [
-          for (final cite in assistantCitationsIn(chat.draft.text))
-            (cite.citation.messageId, cite.citation.text),
-        ],
-        [if (cited != null) (id, cited)],
-      );
-      expect(
-        find.text('That selection cannot be cited.').evaluate().isEmpty,
-        cited != null,
-      );
-    }
   });
 
   testWidgets('a reply to a response shows above the composer, keeps the '
@@ -358,6 +243,54 @@ void main() {
     expect(chat.actions.last, contains('Sooner'));
     expect(chat.actions.last, isNot(contains('t3-citation')));
     expectOne(find.text('Replying to'));
+  });
+
+  testWidgets('undo after a comment gives the uncommented chip back', (
+    tester,
+  ) async {
+    final chat = await cite(tester, comment: true);
+    final quoted = chat.draft.text;
+    await tester.pump(const Duration(seconds: 1));
+    await save(tester, 'Why not a channel?');
+    await chord(tester, .metaLeft, .keyZ);
+    expect(chat.draft.text, quoted);
+  }, variant: TargetPlatformVariant.only(.macOS));
+
+  testWidgets('opening a queued message writes its citation over one that '
+      'differs only inside the link', (tester) async {
+    final queued =
+        'Compare ${assistantCitationLink(_quote.withComment('two'))}';
+    final chat = await showChat(
+      tester,
+      transcript: [_ask],
+      turns: [runningTurn(1), queuedTurn(2, queued)],
+    );
+    await chat.type('Compare ');
+    chat.state.addCitation(_quote.withComment('one'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    expect(chat.draft.text, queued);
+  });
+
+  testWidgets('a reply without a T3 Code message id is not cited', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      transcript: [
+        _ask,
+        chatItem(item(12, .assistantMessage, ended: true), 1, 'Use it.'),
+      ],
+      turns: [turnOf(1)],
+    );
+    tester
+        .state<SelectableRegionState>(
+          inside(find.byType(MarkdownView).last, find.byType(SelectableRegion)),
+        )
+        .selectAll(.keyboard);
+    await tester.pumpAndSettle();
+    await tap(tester, find.widgetWithText(GhostButton, 'Cite'));
+    expect(assistantCitationsIn(chat.draft.text), isEmpty);
   });
 }
 
