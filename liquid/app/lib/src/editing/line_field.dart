@@ -100,6 +100,7 @@ class LineFieldState()
   }
 
   static const _blink = Duration(milliseconds: 500);
+  static const _blinks = 20;
 
   late Lines _lines;
   late TextEditingValue _value;
@@ -404,8 +405,9 @@ class LineFieldState()
     _lit = true;
     if (!_focused || widget.readOnly || !_value.selection.isCollapsed) return;
     if (EditableText.debugDeterministicCursor) return;
-    _blinking = Timer.periodic(_blink, (_) {
-      _lit = !_lit;
+    _blinking = Timer.periodic(_blink, (timer) {
+      _lit = !_lit || timer.tick >= _blinks;
+      if (timer.tick >= _blinks) timer.cancel();
       _texts[_ids[_caretLine]]?.markNeedsPaint();
     });
   }

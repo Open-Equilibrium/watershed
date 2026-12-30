@@ -95,7 +95,8 @@ TextEditingValue _remote(WidgetTester tester) =>
     .fromJSON(tester.testTextInput.editingState!);
 
 void main() {
-  testWidgets('a blinking caret paints only its own line', (tester) async {
+  testWidgets('a blinking caret paints only its own line and rests lit after '
+      'ten seconds without a key', (tester) async {
     _hold('one\ntwo\nthree');
     await tester.pumpWidget(_app(_lineField()));
     _focus.requestFocus();
@@ -103,11 +104,16 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.binding.delayed(const Duration(milliseconds: 500));
-    final lines = tester.renderObjectList(find.byType(LineText));
-    expect(
-      [for (final line in lines) line.debugNeedsPaint],
-      [false, true, false],
+    final lines = tester.renderObjectList<RenderLineText>(
+      find.byType(LineText),
     );
+    List<bool> painting() => [for (final line in lines) line.debugNeedsPaint];
+    expect(painting(), [false, true, false]);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(_state(tester).inkOf(lines.elementAt(1).id).caret, 1);
+    await tester.binding.delayed(const Duration(seconds: 1));
+    expect(painting(), [false, false, false]);
   });
 
   testWidgets('keys move, select and delete as in a text field', (
