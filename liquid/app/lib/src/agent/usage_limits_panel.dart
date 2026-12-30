@@ -13,7 +13,6 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/section/section_links.dart';
 import 'fill_bar.dart';
 import 'usage_credits.dart';
 import 'usage_limits.dart';
@@ -337,13 +336,6 @@ class const UsageLimitsBanner({
     plan: entry.account?.plan,
   );
 
-  Widget _manage(String url) => GhostButton(
-    label: 'Manage usage',
-    icon: LucideIcons.externalLink,
-    focusable: true,
-    onPressed: () => unawaited(Links.browse(url)),
-  );
-
   Widget _unread(
     BuildContext context,
     BridgeProviderLimits entry, {
@@ -354,7 +346,8 @@ class const UsageLimitsBanner({
     children: [
       if (several) _unreadName(entry),
       Text(entry.limits.notice!, style: smallStyle(context.ws.textMuted)),
-      if (entry.account?.external_ case final external?) _manage(external.url),
+      if (entry.account?.external_ case final external?)
+        manageUsage(external.url),
     ],
   );
 
@@ -377,7 +370,7 @@ class const UsageLimitsBanner({
         for (final window in account.windows)
           _window(context, account, window, now),
         if (account.usageUrl case final url?)
-          Align(alignment: .centerLeft, child: _manage(url)),
+          Align(alignment: .centerLeft, child: manageUsage(url)),
         if (credits != null && (credits.available > 0 || status != null))
           for (final choice in account.choices(now))
             Wrap(
