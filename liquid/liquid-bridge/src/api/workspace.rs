@@ -156,6 +156,7 @@ pub enum BridgeMutationKind {
     EditComment,
     ResolveComment,
     DeleteComment,
+    SetPageSpelling,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -358,6 +359,7 @@ pub struct BridgePage {
     pub parent: Option<String>,
     pub title: String,
     pub icon: String,
+    pub spelling: Option<String>,
     pub template: bool,
     pub protected: bool,
 }

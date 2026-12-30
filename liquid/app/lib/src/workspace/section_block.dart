@@ -366,11 +366,19 @@ class SectionBlockState()
       return;
     }
     final held = wanted.offset > _length && wanted.offset < caretEnd;
+    final start = model.at(wanted.offset);
+    final word = wanted.select;
+    if (word != null &&
+        (held ||
+            model.hidden[start.para] ||
+            !model.paras[start.para].text.startsWith(word, start.offset))) {
+      _wanted = null;
+      return;
+    }
     editor.focus.requestFocus();
-    editor.place(
-      wanted.offset > _length
-          ? model.end(model.paras.length - 1)
-          : model.at(wanted.offset),
+    editor.select(
+      start,
+      word == null ? null : model.at(wanted.offset + word.length),
     );
     _wanted = held ? wanted : null;
   }
@@ -1031,6 +1039,7 @@ class SectionBlockState()
       comments: widget.views.comments,
       view: () => _view,
       model: model,
+      pageIndex: widget.index,
       focusNode: _focus,
       placeholder: widget.placeholder,
       onMove: _moved,

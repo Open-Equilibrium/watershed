@@ -418,6 +418,7 @@ mutations! {
         RenamePage {
             title: String,
         }
+        SetPageSpelling { language: Option<String>, }
         SetPageIcon {
             icon: String,
         }

@@ -38,6 +38,7 @@ pub(crate) const TABLE: &str = "table";
 pub(crate) const APP: &str = "app";
 pub(crate) const AREA: &str = "area";
 pub(crate) const PAGE: &str = "page";
+pub(crate) const SPELLING: &str = "spelling";
 pub(crate) const ICON: &str = "icon";
 pub(crate) const TILE: &str = "tile";
 pub(crate) const TEMPLATE: &str = "template";
@@ -78,6 +79,7 @@ pub struct PageEntry {
     pub parent: Option<PageId>,
     pub title: String,
     pub icon: String,
+    pub spelling: Option<String>,
     pub template: bool,
     pub protected: bool,
 }
@@ -696,6 +698,7 @@ fn page_of(entry: &Entry, parent: Option<&str>) -> PageEntry {
         parent: parent.map(PageId::stored),
         title: entry.get(TITLE).unwrap_or_default().to_string(),
         icon: entry.get(ICON).unwrap_or_default().to_string(),
+        spelling: entry.get(SPELLING).map(str::to_owned),
         template: entry.get(TEMPLATE) == Some("true"),
         protected: entry.get(crate::role::PROTECTED) == Some("true"),
     }

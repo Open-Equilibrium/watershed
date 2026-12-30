@@ -27,6 +27,7 @@ class const Caret(
   final int offset, {
   final BridgeBlockKind kind = .section,
   final String? mention,
+  final String? select,
 });
 
 abstract interface class CaretRect() {

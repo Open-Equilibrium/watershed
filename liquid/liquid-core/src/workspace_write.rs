@@ -147,6 +147,18 @@ impl<S: Store> Workspace<S> {
                 source,
                 view,
             } => self.write_copy_block(page, after.as_ref(), source, view),
+            Mutation::SetPageSpelling { page, language } => {
+                if let Some(id) = language
+                    && (id.is_empty()
+                        || id.len() > 64
+                        || !id
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+                {
+                    return Err(Error::OutOfRange);
+                }
+                self.write_page_field(page, crate::model::SPELLING, language.as_deref())
+            }
             Mutation::SetPageIcon { page, icon } => {
                 self.write_page_field(page, ICON, checked_icon(icon)?)
             }

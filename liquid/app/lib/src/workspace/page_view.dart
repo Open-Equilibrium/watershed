@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/spell_checker.dart';
+import '../editing/spelling.dart';
+import '../editing/spelling_settings.dart';
 import '../drop_hint.dart';
 import '../menu.dart';
 import '../rust/api/history.dart' show BridgeVersionMarks;
@@ -45,6 +48,7 @@ import 'start_choices.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
 import 'section_block.dart';
+import 'section/section_spelling.dart';
 import 'wheel_latch.dart';
 import 'whiteboard_block.dart';
 import 'move_rows.dart';
@@ -814,10 +818,41 @@ class _WorkspacePageState() extends State<WorkspacePage> {
         ),
       ],
     );
-    return switch (_review) {
-      final review? => ReviewScope(review: review, child: page),
-      null => page,
-    };
+    return ValueListenableBuilder(
+      valueListenable: _tree,
+      builder: (context, pages, child) => PageLanguage(
+        language: pages.byId(widget.open.page)?.spelling,
+        next: (from, language, current) =>
+            nextSpelling(context, _views, from, language, current, () async {
+              final title = prose(_title.controller.text, const []);
+              if (title.trim().isEmpty) return false;
+              final hit = (await checker.check(title, language)).firstOrNull;
+              if (hit == null ||
+                  !current() ||
+                  !context.mounted ||
+                  title != prose(_title.controller.text, const [])) {
+                return false;
+              }
+              _scroll.jumpTo(0);
+              _titleFocus.requestFocus();
+              _title.controller.selection = TextSelection(
+                baseOffset: hit.range.start,
+                extentOffset: hit.range.end,
+              );
+              await announceSpelling(
+                context,
+                hit.range.textInside(title),
+                hit.language,
+              );
+              return true;
+            }),
+        child: child!,
+      ),
+      child: switch (_review) {
+        final review? => ReviewScope(review: review, child: page),
+        null => page,
+      },
+    );
   }
 
   Widget _line({required bool offers}) => SectionBlock(
@@ -939,23 +974,31 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                                   '${widget.state.areaName(widget.open.area)}. '
                                   'Title'
                             : 'Title',
-                        child: TextField(
-                          key: const Key('page-title'),
-                          controller: _title.controller,
-                          focusNode: _titleFocus,
-                          maxLines: null,
-                          readOnly: widget.row != null && widget.rename == null,
-                          keyboardType: .text,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.deny(
-                              RegExp(r'[\n\r]'),
-                              replacementString: ' ',
+                        child: Spelling(
+                          text: _title.controller,
+                          pageIndex: -1,
+                          focus: _titleFocus,
+                          builder: (spelling) => TextField(
+                            spellCheckConfiguration: spelling.configuration,
+                            contextMenuBuilder: spelling.toolbar,
+                            key: const Key('page-title'),
+                            controller: _title.controller,
+                            focusNode: _titleFocus,
+                            maxLines: null,
+                            readOnly:
+                                widget.row != null && widget.rename == null,
+                            keyboardType: .text,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.deny(
+                                RegExp(r'[\n\r]'),
+                                replacementString: ' ',
+                              ),
+                            ],
+                            style: Theme.of(context).textTheme.displaySmall,
+                            decoration: .collapsed(
+                              hintText: untitled,
+                              hintStyle: TextStyle(color: ws.textFaint),
                             ),
-                          ],
-                          style: Theme.of(context).textTheme.displaySmall,
-                          decoration: .collapsed(
-                            hintText: untitled,
-                            hintStyle: TextStyle(color: ws.textFaint),
                           ),
                         ),
                       ),
@@ -1282,6 +1325,21 @@ class const _Breadcrumb({
                             ),
                           ),
                           const MenuDivider(),
+                          if (shown != null)
+                            ...spellingMenu(
+                              shown.spelling,
+                              (id) => choose(
+                                () => unawaited(
+                                  state.apply(
+                                    mutation(
+                                      .setPageSpelling,
+                                      page: open.page,
+                                      text: id,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           MenuRow(
                             key: const Key('export markdown'),
                             icon: LucideIcons.fileText,

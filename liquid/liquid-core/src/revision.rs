@@ -875,6 +875,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::RenamePage { title, .. } => {
                     format!("Renamed a Page to {}", quoted(title))
                 }
+                Mutation::SetPageSpelling { page: on, .. } => {
+                    format!("Changed spelling for {}", page(on))
+                }
                 Mutation::SetPageIcon { page: on, .. } => {
                     format!("Changed the icon of {}", page(on))
                 }

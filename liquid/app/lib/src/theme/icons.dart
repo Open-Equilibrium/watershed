@@ -6,6 +6,7 @@ abstract final class LucideIcons() {
   static const columns2 = IconData(0xe098, fontFamily: _family);
   static const rows2 = IconData(0xe439, fontFamily: _family);
   static const folderTree = IconData(0xe33c, fontFamily: _family);
+  static const spellCheck = IconData(0xe49a, fontFamily: _family);
   static const check = IconData(0xe06c, fontFamily: _family);
   static const star = IconData(0xe176, fontFamily: _family);
   static const terminal = IconData(0xe181, fontFamily: _family);

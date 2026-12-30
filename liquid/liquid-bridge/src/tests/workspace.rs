@@ -258,6 +258,7 @@ fn pages_take_icons_move_copy_and_go_with_their_subpages() {
     let page = &space.page;
     space.make(change!(RenameArea, area = &space.area, text = "Travel"));
     space.make(change!(SetPageIcon, page = page, text = "🧳"));
+    space.make(change!(SetPageSpelling, page = page, text = "de-DE"));
     let budget = change!(CreatePage, area = &space.area, text = "Budget");
     let budget = space.make(budget).page.unwrap();
     space.make(change!(MovePage, page = &budget, parent = page));
@@ -265,6 +266,17 @@ fn pages_take_icons_move_copy_and_go_with_their_subpages() {
     let shown: Vec<_> = space.pages().into_iter().collect();
     let template = shown.iter().find(|page| page.template).unwrap();
     assert_eq!(Some(&template.id), copy.page.as_ref());
+    assert_eq!(template.spelling.as_deref(), Some("de-DE"));
+    space.make(change!(SetPageSpelling, page = page));
+    assert_eq!(
+        space
+            .pages()
+            .iter()
+            .find(|p| p.id == *page)
+            .unwrap()
+            .spelling,
+        None
+    );
     let from = change!(CreatePageFrom, area = &space.area, template = &template.id);
     space.make(from);
     let kept = shown.iter().find(|shown| shown.id == *page).unwrap();

@@ -348,12 +348,18 @@ extension LineFieldEditing on LineFieldState {
 
   void _showMenu() {
     if (widget.onMenu case final show?) return show(_menuAt);
-    if (menuItems.isEmpty) return;
+    showMenu(_menuAt);
+  }
+
+  void showMenu(Offset at, [List<ContextMenuButtonItem> extra = const []]) {
+    if (menuItems.isEmpty && extra.isEmpty) return;
     _menu.show(
       context: context,
-      contextMenuBuilder: (_) => AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: TextSelectionToolbarAnchors(primaryAnchor: _menuAt),
-        buttonItems: menuItems,
+      contextMenuBuilder: (_) => TextFieldTapRegion(
+        child: AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: TextSelectionToolbarAnchors(primaryAnchor: at),
+          buttonItems: [...extra, ...menuItems],
+        ),
       ),
     );
   }

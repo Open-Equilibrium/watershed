@@ -109,6 +109,7 @@ impl BridgeMutation {
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
             SetPageIcon { page, icon = text }
+            SetPageSpelling { page, language: self.text.clone() }
             CopyBlock { page, after, source, view }
             AddSection { page, after, text, id }
             EditSection { page, block, edits: each(&self.edits, BridgeSectionEdit::to_core)? }

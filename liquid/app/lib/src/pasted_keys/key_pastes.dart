@@ -29,18 +29,22 @@ class KeyFormatter({
     return true;
   }
 
-  Widget menu(BuildContext _, EditableTextState editor) =>
-      AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: editor.contextMenuAnchors,
-        buttonItems: [
-          for (final item in editor.contextMenuButtonItems)
-            item.type == .paste
-                ? item.copyWith(
-                    onPressed: () => unawaited(_paste(editor, .toolbar)),
-                  )
-                : item,
-        ],
-      );
+  Widget menu(
+    BuildContext _,
+    EditableTextState editor, [
+    List<ContextMenuButtonItem> extra = const [],
+  ]) => AdaptiveTextSelectionToolbar.buttonItems(
+    anchors: editor.contextMenuAnchors,
+    buttonItems: [
+      ...extra,
+      for (final item in editor.contextMenuButtonItems)
+        item.type == .paste
+            ? item.copyWith(
+                onPressed: () => unawaited(_paste(editor, .toolbar)),
+              )
+            : item,
+    ],
+  );
 
   bool get plain => _plain;
 

@@ -37,7 +37,7 @@ fn count(lines: &[DiffLine], changed: fn(&DiffLine) -> bool) -> i64 {
 
 mirrors! {
     (area: Area) -> BridgeArea { id, name }
-    (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
+    (page: PageEntry) -> BridgePage { id, parent, title, icon, spelling, template, protected }
     (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {

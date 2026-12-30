@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'controls.dart';
+import 'editing/spelling.dart';
 import 'pasted_keys/key_pastes.dart';
 import 'shortcuts/keymap.dart';
 import 'theme/theme.dart';
@@ -118,28 +119,34 @@ class _CommentFieldState() extends State<CommentField> {
             disabledReason: 'Write something first',
           );
     final field = WithoutKeys(
-      builder: (keys) => TextField(
-        key: widget.fieldKey,
-        controller: _text,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        readOnly: locked,
-        inputFormatters: [
-          keys,
-          if (widget.maxLength case final length?)
-            LengthLimitingTextInputFormatter(length),
-        ],
-        contextMenuBuilder: keys.menu,
-        minLines: widget.minLines,
-        maxLines: widget.maxLines,
-        style: widget.style ?? compactStyle(ws.text),
-        decoration:
-            (widget.decoration ??
-                    .collapsed(
-                      hintText: null,
-                      hintStyle: TextStyle(color: ws.textMuted),
-                    ))
-                .copyWith(hintText: widget.hint),
+      builder: (keys) => Spelling(
+        text: _text,
+        focus: widget.focusNode,
+        keys: keys,
+        builder: (spelling) => TextField(
+          spellCheckConfiguration: locked ? null : spelling.configuration,
+          key: widget.fieldKey,
+          controller: _text,
+          focusNode: spelling.focus,
+          autofocus: widget.autofocus,
+          readOnly: locked,
+          inputFormatters: [
+            keys,
+            if (widget.maxLength case final length?)
+              LengthLimitingTextInputFormatter(length),
+          ],
+          contextMenuBuilder: locked ? keys.menu : spelling.toolbar,
+          minLines: widget.minLines,
+          maxLines: widget.maxLines,
+          style: widget.style ?? compactStyle(ws.text),
+          decoration:
+              (widget.decoration ??
+                      .collapsed(
+                        hintText: null,
+                        hintStyle: TextStyle(color: ws.textMuted),
+                      ))
+                  .copyWith(hintText: widget.hint),
+        ),
       ),
     );
     final named = widget.label == null

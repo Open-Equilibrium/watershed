@@ -69,6 +69,12 @@ pub fn pages(repeated: &mut Repeated) {
                 json!({ "page": page, "icon": one_of(at, ["a", "b"]) }),
             )
         }),
+        same("the same Page language", |at| {
+            change(
+                "SetPageSpelling",
+                json!({ "page": page, "language": one_of(at, ["en", "de"]) }),
+            )
+        }),
         same("the same Page moved", |at| {
             let parent = one_of(at, [Some(&page), None]);
             change(

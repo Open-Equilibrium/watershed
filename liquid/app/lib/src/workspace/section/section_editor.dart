@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +11,7 @@ import '../../controls.dart';
 import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
 import '../../editing/lines.dart';
+import '../../editing/spelling.dart';
 import '../../menu.dart';
 import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
@@ -27,6 +27,7 @@ import '../paste.dart' show writeClipboard;
 import '../workspace_state.dart';
 import 'section_links.dart';
 import 'section_model.dart';
+import 'section_spelling.dart';
 import 'section_paragraph.dart';
 
 part 'page_mentions.dart';
@@ -82,6 +83,7 @@ class const SectionEditor({
   final WorkspaceState? workspace,
   final PageComments? comments,
   final String? Function()? view,
+  final int? pageIndex,
   final void Function(int by)? onLeave,
   final bool Function()? onJoinAbove,
   final void Function(int para)? onBreak,
@@ -628,7 +630,7 @@ class SectionEditorState() extends State<SectionEditor> {
     return null;
   }
 
-  Future<void> _menu(Offset at) async {
+  Future<void> _menu(Offset at, Choices spelling) async {
     final selected = !collapsed;
     final run = _link;
     const none = 'Select some text first';
@@ -636,6 +638,7 @@ class SectionEditorState() extends State<SectionEditor> {
       context,
       at,
       (choose) => [
+        ...spelling(choose),
         if (_mention case final pos?)
           MenuRow(
             label: _mentions!.targetAt(pos)!.startsWith('date:')
@@ -879,13 +882,6 @@ class SectionEditorState() extends State<SectionEditor> {
     final keys = HardwareKeyboard.instance;
     final shift = keys.isShiftPressed;
     final key = event.logicalKey;
-    if ((defaultTargetPlatform == TargetPlatform.macOS
-            ? keys.isControlPressed && key == .enter
-            : key == .contextMenu || shift && key == .f10) &&
-        caretRect() != null) {
-      unawaited(_menu(caretRect()!.bottomLeft));
-      return .handled;
-    }
     if (keys.isAltPressed) return .ignored;
     if (keys.isMetaPressed || keys.isControlPressed) {
       switch (key) {

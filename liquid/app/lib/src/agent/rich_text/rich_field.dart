@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
+import '../../editing/spelling.dart';
 import '../../shortcuts/keymap.dart';
 import '../../workspace/paste.dart';
 import '../citation_text.dart';
@@ -210,19 +211,33 @@ class RichFieldState() extends State<RichField> {
           value: widget.controller.value,
           chip: widget.chip,
         );
-        return LineField(
-          key: _view,
-          controller: widget.controller,
-          focusNode: widget.focusNode,
-          style: widget.style,
-          inputWindow: null,
-          minLines: widget.minLines,
-          history: widget.history,
-          inputFormatters: [widget.keys, _draft],
-          look: _look.of,
-          onLines: _draft.follow,
-          hint: widget.hint,
-          label: widget.hint,
+        return Spelling(
+          text: widget.controller,
+          focus: widget.focusNode,
+          lines: _view,
+          exclude: (line) => [
+            if (_draft.kinds[line].inCode)
+              TextRange(start: 0, end: _draft.lines.raw(line).length)
+            else
+              for (final chip in _draft.chipsOf(line))
+                TextRange(start: chip.start, end: chip.end),
+          ],
+          builder: (spelling) => LineField(
+            marks: spelling.marks,
+            onMenu: spelling.show,
+            key: _view,
+            controller: widget.controller,
+            focusNode: widget.focusNode,
+            style: widget.style,
+            inputWindow: null,
+            minLines: widget.minLines,
+            history: widget.history,
+            inputFormatters: [widget.keys, _draft],
+            look: _look.of,
+            onLines: _draft.follow,
+            hint: widget.hint,
+            label: widget.hint,
+          ),
         );
       },
     ),

@@ -53,6 +53,28 @@ class RunnerTests: XCTestCase {
       threadNotificationIdentifier(thread), threadNotificationIdentifier(elsewhere))
   }
 
+  func testBritishDictionaryChecksBritishSpelling() throws {
+    let text = "The colour of the harbour is grey. The color of the harbor is gray."
+    var hits: [[Any]]?
+    spellingCall(FlutterMethodCall(methodName: "check", arguments: ["text": text, "language": "en_GB"])) {
+      hits = $0 as? [[Any]]
+    }
+    spin { hits != nil }
+    let words = try XCTUnwrap(hits).map { hit in
+      (text as NSString).substring(with: NSMakeRange(hit[0] as! Int, (hit[1] as! Int) - (hit[0] as! Int)))
+    }
+    XCTAssertFalse(words.contains("colour"))
+    XCTAssertTrue(words.contains("color"))
+  }
+
+  func testSpellingOffersPreferredDictionariesInOrder() {
+    let available = ["fr", "en", "en_GB", "de"]
+    XCTAssertEqual(spellingLanguages(available: available, spelling: ["de"],
+                                     preferred: ["en-GB", "de-AT"]), ["de", "en_GB"])
+    XCTAssertEqual(spellingLanguages(available: available, spelling: ["fr", "en", "de"],
+                                     preferred: ["de-AT", "ja-JP"]), ["de"])
+  }
+
   private func spin(until done: () -> Bool, line: UInt = #line) {
     let end = Date().addingTimeInterval(20)
     while !done() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }

@@ -16,6 +16,7 @@ import '../capabilities/dialogs.dart' show newSkillAsked;
 import '../capabilities/sidebar.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
+import '../editing/spelling_settings.dart';
 import '../rust/api/hosts.dart' show savedPairing;
 import '../rust/api/moving.dart' show BridgeMovedSince;
 import '../rust/api/replica.dart' show BridgeUnopened;
@@ -1676,7 +1677,11 @@ class _AgentShellState() extends State<AgentShell> with Listening {
                       ),
                     (null, final notifications?) => SettingsPane(
                       title: 'General',
-                      children: [notifications, const LicensesSection()],
+                      children: [
+                        notifications,
+                        const SpellingSettings(),
+                        const LicensesSection(),
+                      ],
                     ),
                     _ => null,
                   },

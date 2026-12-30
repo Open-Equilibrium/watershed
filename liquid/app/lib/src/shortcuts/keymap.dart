@@ -250,6 +250,13 @@ enum Fixed(
   final List<Keys> _keys, {
   final bool repeats = true,
 }) {
+  nextMisspelling('Next misspelling', .input, '⌘;', [
+    Keys(.semicolon, meta: true),
+    Keys(.semicolon, meta: true, shift: true),
+  ], repeats: false),
+  spellingMenu('Open context menu', .input, '⌃⏎', [
+    Keys(.enter, control: true),
+  ], repeats: false),
   newLine('New line', .input, '⇧⏎', [Keys(.enter, shift: true)]),
   newBlockOrLine('New block or line', .page, '⏎ ⇧⏎', [
     Keys(.enter),
@@ -362,6 +369,8 @@ enum Fixed(
   String get display => controlLeads && _keys.length == 1
       ? keys.single.label
       : shownKeys(_display);
+
+  bool get spelling => this == nextMisspelling || this == spellingMenu;
 
   Map<ShortcutActivator, VoidCallback> bind(List<VoidCallback> actions) {
     assert(actions.length == keys.length, '$name binds ${keys.length} keys');
@@ -546,7 +555,12 @@ const _menuCommands = {
   Command.focusInput,
 };
 
-String? reserved(Command command, Keys keys) {
+String? reserved(Command command, Keys keys, {bool spelling = true}) {
+  if (spelling && {Area.page, Area.input, Area.app}.contains(command.area)) {
+    for (final fixed in Fixed.values) {
+      if (fixed.spelling && fixed.keys.contains(keys)) return fixed.label;
+    }
+  }
   final inMenu = keys.meta && _menuCommands.contains(command);
   for (final (area, reserved, use) in _reserved) {
     if (area == null
@@ -590,7 +604,8 @@ List<(Area?, Keys, String)> get _reserved => <(Area?, Keys, String)>[
   ])
     (null, keys._on(.app), use),
   for (final fixed in Fixed.values)
-    for (final keys in fixed.keys) (fixed.area, keys, fixed.label),
+    if (!fixed.spelling)
+      for (final keys in fixed.keys) (fixed.area, keys, fixed.label),
 ];
 
 @immutable

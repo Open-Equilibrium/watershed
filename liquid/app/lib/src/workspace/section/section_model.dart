@@ -480,6 +480,25 @@ class SectionModel(
           .where((link) => link.start <= at.offset && at.offset < link.end)
           .firstOrNull;
 
+  Pos correct(TextRange range, String text) => change(() {
+    final start = at(range.start);
+    final para = paras[start.para];
+    final marks = para.marksAt(start.offset).values;
+    final rest = para.tail(start.offset + range.end - range.start);
+    para
+      ..cut(start.offset)
+      ..write(text, marks)
+      ..join(rest);
+    final from = range.start + 1;
+    final end = from + text.length;
+    write([
+      edit(.splice, at: from, end: range.end + 1, text: text),
+      edit(.clear, at: from, end: end),
+      for (final mark in marks) edit(.mark, at: from, end: end, marks: [mark]),
+    ]);
+    return (para: start.para, offset: start.offset + text.length);
+  });
+
   Pos insert(Pos at, String text, Marks wanted) => change(() {
     if (text.isEmpty) return at;
     text = text.replaceAll(softBreak, '\n');
@@ -567,10 +586,10 @@ class SectionModel(
     _reshaped();
   });
 
-  List<bool> get hidden => (_outline ??= _outlined()).hidden;
-  List<int> get numbers => (_outline ??= _outlined()).numbers;
+  List<bool> get hidden => (_outline ??= outline(paras)).hidden;
+  List<int> get numbers => (_outline ??= outline(paras)).numbers;
 
-  ({List<bool> hidden, List<int> numbers}) _outlined() {
+  static ({List<bool> hidden, List<int> numbers}) outline(List<Para> paras) {
     final hidden = <bool>[];
     final numbers = <int>[];
     final counts = List.filled(maxIndent + 1, 0);

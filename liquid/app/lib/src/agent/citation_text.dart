@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../editing/edited_span.dart';
 import '../editing/line_field.dart';
+import '../editing/spelling.dart';
 import '../pasted_keys/pasted_keys.dart';
 import '../session/assistant_citation.dart';
 import '../text.dart';
@@ -35,7 +36,10 @@ class CitationText extends TextEditingController {
     required bool withComposing,
   }) {
     final tokens = promptTokensIn(text);
-    if (tokens.isEmpty) {
+    final marks =
+        context.findAncestorStateOfType<SpellingState>()?.marks ??
+        const <LineMark>[];
+    if (tokens.isEmpty && marks.isEmpty) {
       return super.buildTextSpan(
         context: context,
         style: style,
@@ -46,7 +50,20 @@ class CitationText extends TextEditingController {
     final composing = withComposing && value.isComposingRangeValid
         ? value.composing
         : TextRange.empty;
-    final underlined = base.merge(const TextStyle(decoration: .underline));
+    final underlines = [
+      if (composing.isValid)
+        (composing, const TextStyle(decoration: .underline))
+      else
+        for (final mark in marks)
+          (
+            mark.range,
+            TextStyle(
+              decoration: .underline,
+              decorationStyle: .wavy,
+              decorationColor: mark.color,
+            ),
+          ),
+    ];
     final hidden = base.copyWith(
       fontSize: hiddenSize,
       color: const Color(0x00000000),
@@ -55,8 +72,20 @@ class CitationText extends TextEditingController {
     );
     final children = <InlineSpan>[];
     var at = 0;
+    void prose(int to) {
+      for (final (range, style) in underlines) {
+        if (range.start < at || range.end > to) continue;
+        if (at < range.start) {
+          children.add(TextSpan(text: text.substring(at, range.start)));
+        }
+        children.add(TextSpan(text: range.textInside(text), style: style));
+        at = range.end;
+      }
+      if (at < to) children.add(TextSpan(text: text.substring(at, to)));
+    }
+
     for (final (:start, :end, :citation, :secured) in tokens) {
-      _plainSpans(children, at, start, composing, underlined);
+      prose(start);
       children
         ..add(
           WidgetSpan(
@@ -71,7 +100,7 @@ class CitationText extends TextEditingController {
         );
       at = end;
     }
-    _plainSpans(children, at, text.length, composing, underlined);
+    prose(text.length);
     return TextSpan(style: style, children: children);
   }
 
@@ -84,33 +113,6 @@ class CitationText extends TextEditingController {
     onEdit: (context) => _editComment(context, citation),
     onBack: (context) => _placeCaret(_fieldOf(context), end(context)),
   );
-
-  void _plainSpans(
-    List<InlineSpan> out,
-    int from,
-    int to,
-    TextRange composing,
-    TextStyle underlined,
-  ) {
-    final cuts = <int>{
-      from,
-      to,
-      if (composing.isValid) composing.start,
-      if (composing.isValid) composing.end,
-    }.where((at) => at >= from && at <= to).toList()..sort();
-    for (var i = 0; i + 1 < cuts.length; i++) {
-      final start = cuts[i];
-      final end = cuts[i + 1];
-      final composed =
-          composing.isValid && start >= composing.start && end <= composing.end;
-      out.add(
-        TextSpan(
-          text: text.substring(start, end),
-          style: composed ? underlined : null,
-        ),
-      );
-    }
-  }
 }
 
 List<({int start, int end, AssistantCitation? citation, String? secured})>

@@ -186,6 +186,9 @@ impl<S: Store> Workspace<S> {
         template: bool,
     ) -> Result<Written, Error> {
         let mut fields = vec![(TITLE, part.title.as_str())];
+        if let Some(id) = &part.spelling {
+            fields.push((model::SPELLING, id));
+        }
         if !part.icon.is_empty() {
             fields.push((ICON, &part.icon));
         }

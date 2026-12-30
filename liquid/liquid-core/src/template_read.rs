@@ -569,6 +569,7 @@ impl<S: Store> Workspace<S> {
                     parent: None,
                     title,
                     icon: String::new(),
+                    spelling: None,
                     template: false,
                     protected: false,
                 },
@@ -588,6 +589,7 @@ impl<S: Store> Workspace<S> {
                 parent: parent.map(|parent| PageId::stored(&names.of(parent.as_str()))),
                 title: entry.title,
                 icon: entry.icon,
+                spelling: entry.spelling,
                 template: entry.template && (brought || page != root),
                 doc: self.page_part(page, views, of_brought(brought, threads), names)?,
             });

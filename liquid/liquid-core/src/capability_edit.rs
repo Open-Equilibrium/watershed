@@ -306,7 +306,7 @@ impl<S: Store> Workspace<S> {
         by_name: bool,
     ) -> Result<Written, Error> {
         let front_matter = skill_file::with_by_name(&self.front_matter_of(skill)?, by_name);
-        self.write_page_field(skill, FRONT_MATTER, &front_matter)
+        self.write_page_field(skill, FRONT_MATTER, front_matter.as_str())
     }
 
     fn front_matter_of(&mut self, skill: &PageId) -> Result<String, Error> {
