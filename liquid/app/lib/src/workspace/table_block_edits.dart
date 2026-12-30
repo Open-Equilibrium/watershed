@@ -108,10 +108,13 @@ extension _TableBlockEdits on _TableBlockState {
   Future<void> _addRow() async {
     if (_overTables) return _update(() => _entering = true);
     _rowsWriting++;
+    final focus = FocusManager.instance;
+    final from = focus.primaryFocus;
     try {
       final added = await _table.write(_table.change(.addRow, last: true));
       _rowAdded = true;
       await _takeFilterValue(added.row!);
+      _pending = (row: added.row!, stays: () => focus.primaryFocus == from);
     } on Object catch (_) {
     } finally {
       _rowsWriting--;

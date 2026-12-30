@@ -90,6 +90,23 @@ void main() {
     expect(tester.widget<TextField>(title).controller!.text, 'L');
   });
 
+  testWidgets('New Page puts the caret into the title, also when the new Page '
+      'is shown already', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const []);
+    final field = find.byKey(const Key('page-title'));
+    bool typing() => tester.widget<TextField>(field).focusNode!.hasFocus;
+    expect(typing(), isFalse, reason: 'an existing Page');
+    for (var press = 0; press < 2; press++) {
+      kit.workspace.newPage(kit.core.areas.single.id);
+      await tester.pumpAndSettle();
+      expect(typing(), isTrue);
+      await tester.tapAt(tester.getCenter(find.byKey(const Key('page-tail'))));
+      await tester.pumpAndSettle();
+      expect(typing(), isFalse);
+    }
+  });
+
   test('a new Page inside a deleted one lands in the Area', () async {
     final page = start(parent: first);
     await state.apply(mutation(.deletePage, page: first));

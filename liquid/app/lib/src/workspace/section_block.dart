@@ -806,6 +806,7 @@ class SectionBlockState()
     final Pasted pasted;
     try {
       pasted = await readClipboard();
+      await SectionMarkdown.check(pasted);
     } on Object catch (error) {
       _state.report('Liquid could not read the clipboard: $error');
       return;
@@ -895,7 +896,7 @@ class SectionBlockState()
     final (a, b) = editor.ordered;
     final at = model.flat(a);
     final delete = model.flat(b) - at;
-    final own = SectionMarkdown.own(text);
+    final own = SectionMarkdown.copied(text)?.own;
     final kind = switch (items.last.kind) {
       .code => BridgeBlockKind.code,
       .math => BridgeBlockKind.math,

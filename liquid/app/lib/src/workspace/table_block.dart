@@ -382,17 +382,22 @@ class _TableBlockState()
     nameFocus.requestFocus();
   }
 
-  String? _pendingRow;
+  ({String row, bool Function()? stays})? _pending;
 
-  void _forgetRow() => _pendingRow = null;
+  void _forgetRow() => _pending = null;
 
   String? _broughtRow;
 
   void _findPendingRow() {
-    final row = _pendingRow;
-    if (row == null || _rows.count == null) return;
+    final pending = _pending;
+    if (pending == null || _rows.count == null) return;
+    final row = pending.row;
     if (_rows.indexWhere((shown) => rowKey(shown) == row) case final at?) {
-      _pendingRow = null;
+      _pending = null;
+      if (pending.stays case final stays?) {
+        if (stays()) _cells.enter(at, 0);
+        return;
+      }
       _cells.select(at, 0);
       _cells.cellsFocus.requestFocus();
     } else if (_broughtRow != row) {
@@ -410,7 +415,7 @@ class _TableBlockState()
       _report(error);
     }
     if (_broughtRow == row) _broughtRow = null;
-    if (at == null && _pendingRow == row) _pendingRow = null;
+    if (at == null && _pending?.row == row) _pending = null;
   }
 
   void _lookUpRow() {
@@ -418,7 +423,7 @@ class _TableBlockState()
         widget.row ??
         (_shownTab.layout == .table ? _state.returnsTo(_page, _block) : null);
     if (row == null) return;
-    _pendingRow = row;
+    _pending = (row: row, stays: null);
     afterBuild(_findPendingRow);
   }
 

@@ -303,8 +303,10 @@ class SectionModel(
   void write(List<BridgeSectionEdit> edits) {
     if (_quiet) return;
     endComposition();
-    _send(edits);
+    _depth > 0 ? _gathered.addAll(edits) : _send(edits);
   }
+
+  var _gathered = <BridgeSectionEdit>[];
 
   void endComposition() => change(() {
     if (_held != null) _ended = true;
@@ -322,6 +324,10 @@ class SectionModel(
       return edits();
     } finally {
       if (--_depth == 0) {
+        if (_gathered case final gathered when gathered.isNotEmpty) {
+          _gathered = [];
+          _send(gathered);
+        }
         if (!_typing) show();
         _seen = field.text;
         if (_ended) _put(field.value.copyWith(composing: .empty));

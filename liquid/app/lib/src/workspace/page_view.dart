@@ -190,15 +190,19 @@ class _WorkspacePageState() extends State<WorkspacePage> {
     if (widget.open.fresh) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        if (widget.row != null) return _enterText();
-        _titleFocus.requestFocus();
-        final title = _title.controller;
-        title.selection = TextSelection(
-          baseOffset: 0,
-          extentOffset: title.text.length,
-        );
+        widget.row != null ? _enterText() : _enterTitle();
       });
     }
+    if (widget.row == null) _views.enterTitle = _enterTitle;
+  }
+
+  void _enterTitle() {
+    _titleFocus.requestFocus();
+    final title = _title.controller;
+    title.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: title.text.length,
+    );
   }
 
   @override

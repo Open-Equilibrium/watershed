@@ -283,7 +283,7 @@ enum Fixed(
     Keys(.keyW),
   ], repeats: false),
   turnMenu('Choose the turn', .diff, 'T', [Keys(.keyT)], repeats: false),
-  addLink('Add or edit a link', .page, '⌘K', [
+  addLink('Add or edit a link on selected text', .page, '⌘K', [
     Keys(.keyK, meta: true),
   ], repeats: false),
   findInDocument('Find in the document', .page, '⌘F', [

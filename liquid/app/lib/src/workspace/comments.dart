@@ -17,7 +17,7 @@ import '../theme/tokens.g.dart';
 import 'comment_mentions.dart';
 import 'follow.dart';
 import 'history_dialog.dart' show actorName, agentName;
-import 'paste.dart' show writeClipboard;
+import 'section/section_editor.dart' show SectionMarkdown;
 import 'workspace_state.dart';
 import 'writing_mentions.dart';
 import 'lookup.dart';
@@ -658,7 +658,8 @@ class _CommentViewState() extends State<_CommentView> {
               key: const Key('copy comment'),
               icon: LucideIcons.copy,
               label: 'Copy text',
-              onTap: () => choose(() => unawaited(writeClipboard(text))),
+              onTap: () =>
+                  choose(() => unawaited(SectionMarkdown.copyText(text))),
             ),
             const MenuDivider(),
             MenuRow(
@@ -752,14 +753,21 @@ class _CommentBoxState() extends State<CommentBox> {
                 Expanded(
                   child: Padding(
                     padding: const .symmetric(vertical: 9),
-                    child: !widget.asks
-                        ? field
-                        : MentionField(
-                            state: widget.state,
-                            text: text,
-                            group: widget.draft,
-                            child: field,
-                          ),
+                    child: Actions(
+                      actions: {
+                        CopySelectionTextIntent: SectionMarkdown.plainCopy(
+                          text,
+                        ),
+                      },
+                      child: !widget.asks
+                          ? field
+                          : MentionField(
+                              state: widget.state,
+                              text: text,
+                              group: widget.draft,
+                              child: field,
+                            ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: WsMetrics.space2),

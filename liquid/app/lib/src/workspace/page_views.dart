@@ -84,6 +84,8 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   PageComments? comments;
+  VoidCallback? enterTitle;
+
   late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
       if (state.unsaved.holds(page)) return (0, false, const <BridgeView>[]);

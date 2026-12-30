@@ -193,6 +193,13 @@ impl SectionEdit {
             _ => false,
         }
     }
+
+    pub(crate) fn typed(&self) -> &str {
+        match self {
+            Self::Splice { insert: text, .. } | Self::Insert { text, .. } => text,
+            _ => "",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

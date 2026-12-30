@@ -10,7 +10,7 @@ use crate::inverse::{self, Gone, Taken};
 use crate::inverse_staying::Others;
 use crate::model::{self, APPS, AREAS, PAGES, TABLES, VIEWS};
 use crate::review_work::is_agent;
-use crate::revision::{Listed, Part, Parts, batch_after, holds, taking_back, together};
+use crate::revision::{Listed, Part, Parts, batch_after, holds, one_step, taking_back};
 use crate::revision_hidden::by;
 use crate::run_history::run_of;
 use crate::section_value::Results;
@@ -1354,11 +1354,9 @@ impl<S: Store> Workspace<S> {
                     kept => kept?,
                 };
             let joins = counts
-                && group.last().is_none_or(|newer| {
-                    let mut changes = group.iter().flat_map(|member| &member.changes);
-                    let shared = changes.any(|(document, _)| past.foreign.contains(document));
-                    !shared && together(newer, &action)
-                });
+                && one_step(&group, &action)
+                && !(group.iter().flat_map(|member| &member.changes))
+                    .any(|(document, _)| past.foreign.contains(document));
             if !joins && !group.is_empty() {
                 break;
             }

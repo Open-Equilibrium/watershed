@@ -92,15 +92,13 @@ class _PageMentions(final SectionEditorState editor, super.state)
 
   void _put(Pos a, Pos b, String target) {
     final model = editor.model;
+    final at = model.delete(a, b);
     editor.select(
-      model.change(() {
-        final at = model.delete(a, b);
-        return target.isEmpty
-            ? at
-            : model.insert(at, '\uFFFC', {
-                .mention: BridgeMark(kind: .mention, url: target),
-              });
-      }),
+      target.isEmpty
+          ? at
+          : model.insert(at, '\uFFFC', {
+              .mention: BridgeMark(kind: .mention, url: target),
+            }),
     );
     editor.focus.requestFocus();
   }

@@ -1,13 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
+import 'focus_kit.dart' show chord, copied, undo;
 
 void main() {
   final kit = CoreKit();
@@ -143,5 +145,167 @@ void main() {
       'Birch\t20',
       'After',
     ]);
+  });
+
+  testWidgets('part of a line goes into the text at the caret as it was, a '
+      'whole one becomes a paragraph', (tester) async {
+    writeClipboard = (text) async => clipboard = Pasted(text: text);
+    Future<void> copy(int from, int to) async {
+      final editor = editorOf(tester, 0);
+      editor.select((para: 0, offset: from), (para: 0, offset: to));
+      await chord(tester, .metaLeft, .keyC);
+    }
+
+    for (final (offset, text) in [
+      (0, ' dreieins zwei drei'),
+      (4, 'eins drei zwei drei'),
+      (14, 'eins zwei drei drei'),
+    ]) {
+      await kit.show(tester, const [TextPart('eins zwei drei', .heading1)]);
+      await place(tester, 0, (para: 0, offset: 10));
+      final editor = editorOf(tester, 0);
+      editor.select((para: 0, offset: 10), (para: 0, offset: 14));
+      await chord(tester, .metaLeft, .keyB);
+      await copy(9, 14);
+      expect(clipboard.text, ' **drei**');
+      await paste(tester, 0, offset);
+      expect(kit.core.textsOf(kit.page), [text]);
+      expect(editor.caret, (para: 0, offset: offset + 5));
+      expect(editor.model.paras.single.style, BridgeTextStyle.heading1);
+      expect(editor.model.paras.single.marksAt(offset + 2).keys, [
+        BridgeMarkKind.bold,
+      ]);
+    }
+    await copy(0, 19);
+    await paste(tester, 0, 0);
+    expect(kit.core.textsOf(kit.page), hasLength(2));
+  });
+
+  Future<void> copyMention(WidgetTester tester, {int? change}) async {
+    writeClipboard = (text) async =>
+        clipboard = Pasted(text: text, change: change);
+    await kit.show(tester, const [TextPart('A Due '), TextPart('Qz')]);
+    await place(tester, 0, (para: 0, offset: 6));
+    await typeIn(tester, '@2027-01-01');
+    await key(tester, .enter);
+    final editor = editorOf(tester, 0);
+    editor.select((para: 0, offset: 2), editor.caret);
+    await chord(tester, .metaLeft, .keyC);
+    expect(clipboard.text, 'Due 2027-01-01');
+  }
+
+  testWidgets('a part with a mention pastes inline and undoes as one', (
+    tester,
+  ) async {
+    await copyMention(tester, change: 1);
+    await paste(tester, 1, 1);
+    expect(kit.core.textsOf(kit.page).last, 'QDue \uFFFCz');
+    expect(
+      editorOf(
+        tester,
+        1,
+      ).model.paras.single.marksAt(5)[BridgeMarkKind.mention]?.url,
+      'date:2027-01-01',
+    );
+    await undo(tester);
+    expect(kit.core.textsOf(kit.page), ['A Due \uFFFC', 'Qz']);
+    clipboard = Pasted(text: clipboard.text, change: 2);
+    await paste(tester, 1, 1);
+    expect(kit.core.textsOf(kit.page).last, 'QDue 2027-01-01z');
+  });
+
+  testWidgets('a comment copied over a matching mention pastes as text', (
+    tester,
+  ) async {
+    await copyMention(tester);
+    final id = kit
+        .change(mutation(.addComment, page: kit.page, text: clipboard.text!))
+        .comment!;
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('comment menu $id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('copy comment')));
+    await tester.pumpAndSettle();
+    await paste(tester, 1, 1);
+    expect(kit.core.textsOf(kit.page).last, 'QDue 2027-01-01z');
+  });
+
+  testWidgets('a selection copied from a comment replaces a matching mention', (
+    tester,
+  ) async {
+    await copyMention(tester);
+    final field = find.descendant(
+      of: find.byKey(const Key('write comment')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(field, 'See Due 2027-01-01 here');
+    tester.widget<TextField>(field).controller!.selection = const TextSelection(
+      baseOffset: 4,
+      extentOffset: 18,
+    );
+    await tester.pump();
+    final text = await copied(tester, () => chord(tester, .metaLeft, .keyC));
+    expect(text, clipboard.text);
+    clipboard = Pasted(text: text);
+    await paste(tester, 1, 1);
+    expect(kit.core.textsOf(kit.page).last, 'QDue 2027-01-01z');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('Blocks copied after a part of a line paste as themselves', (
+    tester,
+  ) async {
+    writeClipboard = (text) async => clipboard = Pasted(text: text);
+    await kit.show(tester, const [
+      TextPart('alpha beta'),
+      TextPart('second'),
+      TextPart('third'),
+      TextPart('end'),
+    ]);
+    await place(tester, 0, (para: 0, offset: 0));
+    editorOf(tester, 0).select((para: 0, offset: 0), (para: 0, offset: 5));
+    await chord(tester, .metaLeft, .keyC);
+    expect(clipboard.text, 'alpha');
+    await place(tester, 1, (para: 0, offset: 6));
+    await chord(tester, .shiftLeft, .arrowDown);
+    await chord(tester, .metaLeft, .keyC);
+    await key(tester, .escape);
+    await paste(tester, 3, 3);
+    expect(
+      kit.core.textsOf(kit.page).join(' '),
+      'alpha beta second third endsecond third ',
+    );
+  });
+
+  testWidgets('one Undo takes back a whole paste, and spaces of two formats '
+      'can be cut', (tester) async {
+    writeClipboard = (text) async => clipboard = Pasted(text: text);
+    final words = 'word ' * 24;
+    await kit.show(tester, [
+      TextPart('${words}bold tail'),
+      const TextPart('Q'),
+    ]);
+    await place(tester, 0, (para: 0, offset: 0));
+    final editor = editorOf(tester, 0);
+    void select(int from, int to) =>
+        editor.select((para: 0, offset: from), (para: 0, offset: to));
+    select(words.length - 1, words.length + 4);
+    await chord(tester, .metaLeft, .keyB);
+    select(0, words.length + 6);
+    await chord(tester, .metaLeft, .keyC);
+    for (final text in [clipboard.text!, 'one\n\ntwo\n\nthree']) {
+      clipboard = Pasted(text: text);
+      await paste(tester, 1, 1);
+      expect(kit.core.textsOf(kit.page)[1], isNot('Q'));
+      await undo(tester);
+      expect(kit.core.textsOf(kit.page).sublist(1), ['Q']);
+    }
+    await kit.show(tester, const [TextPart('a    b')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    final spaced = editorOf(tester, 0);
+    spaced.select((para: 0, offset: 1), (para: 0, offset: 3));
+    await chord(tester, .metaLeft, .keyB);
+    spaced.select((para: 0, offset: 1), (para: 0, offset: 5));
+    await chord(tester, .metaLeft, .keyX);
+    expect(kit.core.textsOf(kit.page), ['ab']);
   });
 }
