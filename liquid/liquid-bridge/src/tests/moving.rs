@@ -1,7 +1,7 @@
 use super::space::{Space, links_to, mutation, number, query};
-use crate::api::database::BridgeFieldKind;
 use crate::api::moving::{BridgeMoveHow, BridgeSince};
 use crate::api::workspace::BridgeMutation;
+use liquid_core::FieldKind;
 
 struct Desk {
     space: Space,

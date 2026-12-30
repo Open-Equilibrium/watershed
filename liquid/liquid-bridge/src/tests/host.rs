@@ -1,12 +1,12 @@
 use meta_harness_core::{
-    Automation, BrowserViewItem, BrowserViewport, Change, Delivery, Difference, Direction,
+    Automation, BrowserViewItem, BrowserViewport, Change, ChangeDirection, Delivery, Difference,
     GitHubRepository, GitHubRepositoryLookup, GitHubStatus, Handoff, HostNotices, HostPressure,
     HostSettingsPatch, IssueAbilities, IssueCandidates, IssueDetail, IssueLinkedPullRequest,
     IssueRef, IssueSummary, LabelCandidate, LocalServer, MacMemory, PressureAgent, PressureKind,
     PressureWarning, ProviderLabel, PullRequestStack, Reaction, Retention, ReviewComment,
     ReviewerCandidate, RunStatus, Schedule, ScheduleKind, SettleAfter, SnoozeDay, SnoozePreset,
-    StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits, WorkflowChoice, WorkflowFile,
-    WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
+    StackHeads, StackLayer, TerminalEvent, ThreadChange, UsageLimits, UsageWindow, WorkflowChoice,
+    WorkflowFile, WorkflowProblem, WorkflowQuestion, WorkflowRunSummary,
 };
 
 use crate::api::browser::{
@@ -413,7 +413,10 @@ fn a_change_that_turned_its_direction_is_not_the_one_that_was_shown() {
             text: None,
         },
     };
-    let (shown, now) = (change(Direction::Add), change(Direction::Replace));
+    let (shown, now) = (
+        change(ChangeDirection::Add),
+        change(ChangeDirection::Replace),
+    );
     assert!(unchanged(&[shown], &[now]).is_err());
 }
 

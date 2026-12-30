@@ -313,10 +313,7 @@ fn a_later_record_wins_and_a_reverted_run_or_ended_workflow_keeps_nothing_runnin
         ],
     }));
     let rows = derive(&root, &[], &HashMap::new()).lineage.subagents;
-    let read: Vec<_> = rows
-        .iter()
-        .map(|row| (&*row.title, row.state))
-        .collect();
+    let read: Vec<_> = rows.iter().map(|row| (&*row.title, row.state)).collect();
     assert_eq!(read, [("Review", Stopped), ("Verify", Stopped)]);
 }
 

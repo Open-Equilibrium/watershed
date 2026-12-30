@@ -4,16 +4,17 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 class BridgeLine {
   final String id;
   final String label;
   final String formula;
-  final BridgeLineStyle style;
+  final LineStyle style;
   final String value;
   final BridgeValueKind kind;
   final List<String?> references;
@@ -51,31 +52,5 @@ class BridgeLine {
           kind == other.kind &&
           references == other.references;
 }
-
-class BridgeLineSetup {
-  final String label;
-  final String formula;
-  final BridgeLineStyle style;
-
-  const BridgeLineSetup({
-    required this.label,
-    required this.formula,
-    required this.style,
-  });
-
-  @override
-  int get hashCode => label.hashCode ^ formula.hashCode ^ style.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeLineSetup &&
-          runtimeType == other.runtimeType &&
-          label == other.label &&
-          formula == other.formula &&
-          style == other.style;
-}
-
-enum BridgeLineStyle { plain, heading, subtotal, total }
 
 enum BridgeValueKind { blank, number, text, bool, error }

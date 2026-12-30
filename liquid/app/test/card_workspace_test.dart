@@ -26,9 +26,7 @@ void main() {
       ..fileShellValue = const FileShell(
         folder: '/srv/acme',
         reveal: 'finder',
-        remoteTargets: [
-          RemoteOpenTarget(kind: 'mdns', host: 'box.local'),
-        ],
+        remoteTargets: [RemoteOpenTarget(kind: 'mdns', host: 'box.local')],
       );
     final computer = FakeAgentHost()
       ..hostEditors = ['file-manager', 'zed', 'idea', 'trae'];

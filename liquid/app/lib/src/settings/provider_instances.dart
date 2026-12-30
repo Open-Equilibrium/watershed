@@ -50,9 +50,7 @@ String freeInstanceId(String driver, String label, Set<String> taken) {
   return id;
 }
 
-List<ProviderStatus> addableProviders(
-  Iterable<ProviderStatus> statuses,
-) => [
+List<ProviderStatus> addableProviders(Iterable<ProviderStatus> statuses) => [
   for (final status in statuses)
     if (status.instance == status.driver && status.driver != _registry) status,
 ];

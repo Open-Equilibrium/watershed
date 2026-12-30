@@ -29,20 +29,19 @@ final _request = approvalOf(
   ],
 );
 
-Lineage _childOf(String parent, LineageRelation relation) =>
-    lineageOf(
-      rows: [
-        LineageRow(
-          thread: parent,
-          relation: relation,
-          group: .active,
-          title: 'Parent',
-          statusLabel: 'Done',
-          failed: false,
-          mergeTarget: false,
-        ),
-      ],
-    );
+Lineage _childOf(String parent, LineageRelation relation) => lineageOf(
+  rows: [
+    LineageRow(
+      thread: parent,
+      relation: relation,
+      group: .active,
+      title: 'Parent',
+      statusLabel: 'Done',
+      failed: false,
+      mergeTarget: false,
+    ),
+  ],
+);
 
 void main() {
   setUp(readPlainMarkdown);

@@ -876,41 +876,40 @@ class _FilesPanelState() extends State<FilesPanel> {
     );
   }
 
-  Widget _assetPreview(Future<FileAsset> asset) =>
-      FutureBuilder<FileAsset>(
-        future: asset,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != .done) {
-            return const Center(child: LoadingRow());
-          }
-          final file = snapshot.data;
-          if (file == null) return unavailableFilePreview(context);
-          if (_pdf) return PdfPreview(bytes: file.bytes);
-          if (_notebook) {
-            return NotebookPreview(
-              key: ValueKey(file),
-              text: utf8.decode(file.bytes, allowMalformed: true),
-              size: file.bytes.length,
-            );
-          }
-          final path = widget.files.path!;
-          if (mediaPageType(path) case final type?) {
-            return MediaPage(
-              key: ValueKey(file),
-              name: path,
-              type: type,
-              bytes: file.bytes,
-            );
-          }
-          return SingleChildScrollView(
-            padding: const .all(WsMetrics.space3),
-            child: Image(
-              image: BoundedPicture(file.bytes),
-              key: const Key('file image'),
-              fit: .contain,
-              errorBuilder: unshownPicture,
-            ),
-          );
-        },
+  Widget _assetPreview(Future<FileAsset> asset) => FutureBuilder<FileAsset>(
+    future: asset,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != .done) {
+        return const Center(child: LoadingRow());
+      }
+      final file = snapshot.data;
+      if (file == null) return unavailableFilePreview(context);
+      if (_pdf) return PdfPreview(bytes: file.bytes);
+      if (_notebook) {
+        return NotebookPreview(
+          key: ValueKey(file),
+          text: utf8.decode(file.bytes, allowMalformed: true),
+          size: file.bytes.length,
+        );
+      }
+      final path = widget.files.path!;
+      if (mediaPageType(path) case final type?) {
+        return MediaPage(
+          key: ValueKey(file),
+          name: path,
+          type: type,
+          bytes: file.bytes,
+        );
+      }
+      return SingleChildScrollView(
+        padding: const .all(WsMetrics.space3),
+        child: Image(
+          image: BoundedPicture(file.bytes),
+          key: const Key('file image'),
+          fit: .contain,
+          errorBuilder: unshownPicture,
+        ),
       );
+    },
+  );
 }

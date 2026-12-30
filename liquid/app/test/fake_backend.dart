@@ -1386,10 +1386,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<HandoffOption>> handoffOptions(
-    String root,
-    String id,
-  ) async {
+  Future<List<HandoffOption>> handoffOptions(String root, String id) async {
     await hook('handoffOptions');
     calls.add('handoff options $id');
     return handoffOptionList;
@@ -2270,15 +2267,14 @@ class FakeSession({@override var String id = 'thread-1'})
       calls.add('open in editor $editor');
 
   @override
-  Future<HostResources> hostResources() async =>
-      const HostResources(
-        cpuUtilization: 0.25,
-        cpuCount: 8,
-        availableMemoryBytes: 4294967296,
-        totalMemoryBytes: 17179869184,
-        diskFreeBytes: 107374182400,
-        diskTotalBytes: 214748364800,
-      );
+  Future<HostResources> hostResources() async => const HostResources(
+    cpuUtilization: 0.25,
+    cpuCount: 8,
+    availableMemoryBytes: 4294967296,
+    totalMemoryBytes: 17179869184,
+    diskFreeBytes: 107374182400,
+    diskTotalBytes: 214748364800,
+  );
 
   final commandOutputs = <int, StreamController<BridgeCommandOutput>>{};
 
@@ -4085,11 +4081,7 @@ GitHubAccountHost accountHostOf({
   List<AccountOverride> overrides = const [],
   List<AccountCandidate> candidates = const [
     AccountCandidate(kind: .owner, name: 'acme', account: 'home'),
-    AccountCandidate(
-      kind: .repository,
-      name: 'acme/api',
-      account: 'home',
-    ),
+    AccountCandidate(kind: .repository, name: 'acme/api', account: 'home'),
   ],
   List<AccountProject> projects = const [],
   bool off = false,

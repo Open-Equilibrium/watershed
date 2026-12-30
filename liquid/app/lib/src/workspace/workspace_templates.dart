@@ -27,19 +27,18 @@ class WorkspaceTemplates(final WorkspaceState _state) {
     ];
   }
 
-  List<TemplateEntry> _under(bool Function(String? parent) shown) =>
-      _sorted([
-        for (final area in _state.areas.value)
-          for (final page in _state.pages(area.id).value)
-            if (page.template && shown(page.parent))
-              TemplateEntry(
-                id: page.id,
-                title: page.title,
-                icon: page.icon,
-                area: area.id,
-                removed: false,
-              ),
-      ]);
+  List<TemplateEntry> _under(bool Function(String? parent) shown) => _sorted([
+    for (final area in _state.areas.value)
+      for (final page in _state.pages(area.id).value)
+        if (page.template && shown(page.parent))
+          TemplateEntry(
+            id: page.id,
+            title: page.title,
+            icon: page.icon,
+            area: area.id,
+            removed: false,
+          ),
+  ]);
 
   List<TemplateEntry> get own => _under((parent) => parent == null);
 
@@ -60,10 +59,8 @@ class WorkspaceTemplates(final WorkspaceState _state) {
 
   List<TemplateEntry> get listed => _sorted([...own, ...shipped]);
 
-  static List<TemplateEntry> _sorted(List<TemplateEntry> entries) =>
-      entries..sort(
-        (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-      );
+  static List<TemplateEntry> _sorted(List<TemplateEntry> entries) => entries
+    ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
 
   String? holding(String area, String? page) {
     final tree = {
@@ -220,10 +217,7 @@ class WorkspaceTemplates(final WorkspaceState _state) {
   Future<void> bringBack(TemplateEntry template) =>
       _setRemoved(template, false);
 
-  Future<BridgeApplied?> _setRemoved(
-    TemplateEntry template,
-    bool removed,
-  ) =>
+  Future<BridgeApplied?> _setRemoved(TemplateEntry template, bool removed) =>
       _apply(mutation(.setTemplateRemoved, template: template.id, on: removed));
 
   Future<void> nameFor(String table, String? template) =>

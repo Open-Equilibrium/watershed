@@ -5,7 +5,7 @@ use super::space::{
     Space, all_of, every_entry, filter, links_to, mutation, number, query, written,
 };
 use crate::api::automation::{BridgeStartState, BridgeStep, BridgeStepKind, BridgeTriggerKind};
-use crate::api::database::{BridgeCellKind, BridgeFieldKind, BridgeMatch, BridgeRegroup};
+use crate::api::database::{BridgeCellKind, BridgeMatch, BridgeRegroup};
 use crate::api::moving::{BridgeFieldMove, BridgeMoveHow};
 use crate::api::several_rows::{
     BridgeAgentsAnswer, BridgeNamedStart, BridgeRowsChange, BridgeRowsEdit, BridgeRowsMove,

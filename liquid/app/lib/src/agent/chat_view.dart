@@ -654,15 +654,14 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                         marks.length == 1
                     ? prompts.singleOrNull?.id
                     : null;
-                Widget setupCard(WorktreeSetup setup) =>
-                    WorktreeSetupCard(
-                      setup: setup,
-                      root: thread.root,
-                      onCancel: setup.handedOff
-                          ? null
-                          : () => unawaited(thread.cancelSetup()),
-                      onOpenTerminal: widget.onOpenTerminal,
-                    );
+                Widget setupCard(WorktreeSetup setup) => WorktreeSetupCard(
+                  setup: setup,
+                  root: thread.root,
+                  onCancel: setup.handedOff
+                      ? null
+                      : () => unawaited(thread.cancelSetup()),
+                  onOpenTerminal: widget.onOpenTerminal,
+                );
                 final above = [
                   if (_secrets.isNotEmpty && linked == null)
                     Column(

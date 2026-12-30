@@ -744,11 +744,7 @@ void main() {
                     ended: true,
                     messageId: 'msg-12',
                     sizes: const [
-                      MediaSize(
-                        source: 'out/plan.png',
-                        width: 40,
-                        height: 40,
-                      ),
+                      MediaSize(source: 'out/plan.png', width: 40, height: 40),
                     ],
                   ),
                   1,

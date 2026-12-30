@@ -4,8 +4,8 @@ use liquid_core::{Progress, RowsWaiting, TrialCount, Waiting};
 use super::{Mirror, mirrors};
 use crate::api::database::BridgeFieldCell;
 use crate::api::local_model::{
-    BridgeHeldRow, BridgeLocalModel, BridgeModelStage as Stage, BridgeRowsWaiting, BridgeTrialCount,
-    BridgeWaiting,
+    BridgeHeldRow, BridgeLocalModel, BridgeModelStage as Stage, BridgeRowsWaiting,
+    BridgeTrialCount, BridgeWaiting,
 };
 
 mirrors! {

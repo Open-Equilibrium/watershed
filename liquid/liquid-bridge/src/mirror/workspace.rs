@@ -5,7 +5,6 @@ use liquid_core::{
     IdOffer, Loss, PageEntry, Proposal, RoleId, RowPlace, TableEntry, TextStyle, View,
 };
 
-use meta_harness_core::FileChange;
 use super::{Mirror, mirrors, same_kinds};
 use crate::api::diff_lines::{BridgeDiffLines, BridgeFileLines};
 use crate::api::events::BridgeFileChange;
@@ -14,10 +13,12 @@ use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppDraft, BridgeAppFile, BridgeAppFonts, BridgeAppVersion,
     BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
     BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState, BridgeIdOffer,
-    BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle, BridgeView,
+    BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable, BridgeTextStyle,
+    BridgeView,
 };
 use crate::convert::int;
 use crate::subscriptions::ViewOutcome;
+use meta_harness_core::FileChange;
 
 same_kinds! {
     BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked, Unlinked }

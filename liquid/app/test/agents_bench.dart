@@ -148,9 +148,8 @@ Future<void> settleStarts(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-BridgeTurn workTurn(int number, TurnStatus status, String assignment) =>
-    turnOf(
-      number,
-      prompt: 'Row\nAssignment: $assignment\n\nTask',
-      status: status,
-    );
+BridgeTurn workTurn(int number, TurnStatus status, String assignment) => turnOf(
+  number,
+  prompt: 'Row\nAssignment: $assignment\n\nTask',
+  status: status,
+);

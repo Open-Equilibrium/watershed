@@ -23,10 +23,8 @@ BridgeAttachment _file(String id, String name, String mimeType) =>
       sizeBytes: 4,
     );
 
-FileAsset _asset(String text) => FileAsset(
-  mimeType: 'application/octet-stream',
-  bytes: utf8.encode(text),
-);
+FileAsset _asset(String text) =>
+    FileAsset(mimeType: 'application/octet-stream', bytes: utf8.encode(text));
 
 const _crafted =
     "video/x';</script><script nonce=page src=https://evil.example/a></script>";

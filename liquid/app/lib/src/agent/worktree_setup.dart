@@ -15,10 +15,8 @@ const _tailLines = 4;
 const _indent = WsMetrics.iconMd + WsMetrics.space3;
 const _popoverWidth = 440.0;
 
-SetupStage? _stageOf(
-  WorktreeSetup setup,
-  SetupStageKind kind,
-) => setup.stages.where((stage) => stage.kind == kind).firstOrNull;
+SetupStage? _stageOf(WorktreeSetup setup, SetupStageKind kind) =>
+    setup.stages.where((stage) => stage.kind == kind).firstOrNull;
 
 bool _runs(WorktreeSetup setup) => setup.phase == .running;
 

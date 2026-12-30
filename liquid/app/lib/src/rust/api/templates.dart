@@ -7,9 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`
-
-enum BridgeMissing { agent, project, access }
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
 class BridgePreviewTable {
   final String name;
@@ -33,41 +31,6 @@ class BridgePreviewTable {
           name == other.name &&
           fields == other.fields &&
           links == other.links;
-}
-
-class BridgeTemplateEntry {
-  final String id;
-  final String title;
-  final String icon;
-  final String? area;
-  final bool removed;
-
-  const BridgeTemplateEntry({
-    required this.id,
-    required this.title,
-    required this.icon,
-    this.area,
-    required this.removed,
-  });
-
-  @override
-  int get hashCode =>
-      id.hashCode ^
-      title.hashCode ^
-      icon.hashCode ^
-      area.hashCode ^
-      removed.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTemplateEntry &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          title == other.title &&
-          icon == other.icon &&
-          area == other.area &&
-          removed == other.removed;
 }
 
 class BridgeTemplatePreview {

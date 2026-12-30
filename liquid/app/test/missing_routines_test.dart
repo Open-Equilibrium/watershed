@@ -17,12 +17,11 @@ const _unfinishedHere = '$_here The change to a new thread is not finished.';
 const _missing = 'Routines of news-bot may be missing from this list.';
 const _unfinished = '$_missing Its change to a new thread is not finished.';
 
-MissingRoutines _of(String agent, {bool unfinished = false}) =>
-    MissingRoutines(
-      agent: 'agent-$agent',
-      title: agent,
-      unfinished: unfinished,
-    );
+MissingRoutines _of(String agent, {bool unfinished = false}) => MissingRoutines(
+  agent: 'agent-$agent',
+  title: agent,
+  unfinished: unfinished,
+);
 
 BridgeScheduledTask _news([
   BridgePermissions permissions = .fullAccess,

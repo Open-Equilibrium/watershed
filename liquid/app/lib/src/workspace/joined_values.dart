@@ -43,11 +43,7 @@ class const _ValuesList({
     );
   }
 
-  Widget _chip(
-    BuildContext context,
-    BridgeOption value,
-    ValueMember member,
-  ) {
+  Widget _chip(BuildContext context, BridgeOption value, ValueMember member) {
     final ws = context.ws;
     final option = _optionOf(data, column, member);
     if (option == null) return const SizedBox.shrink();

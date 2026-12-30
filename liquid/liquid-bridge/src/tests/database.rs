@@ -1,13 +1,14 @@
 use super::space::{Space, cell, filter, links_to, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldTotal, BridgeFilter, BridgeGroupLimit,
-    BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow, BridgeMatch,
-    BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle, BridgeSort, BridgeTab,
-    BridgeTotal, values_that_stay,
+    BridgeCell, BridgeCellKind, BridgeEmptyGroups, BridgeFieldTotal, BridgeFilter,
+    BridgeGroupLimit, BridgeGroupUnit, BridgeHiddenGroup, BridgeLayout, BridgeLinkedRow,
+    BridgeMatch, BridgeMovingDate, BridgeNewValue, BridgeNumberFormat, BridgeNumberStyle,
+    BridgeSort, BridgeTab, BridgeTotal, values_that_stay,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeQuery, BridgeResourceKind, BridgeView};
+use liquid_core::FieldKind;
 
 fn text(value: &str) -> BridgeCell {
     written(BridgeCellKind::Text, value)
@@ -181,7 +182,7 @@ fn a_cell_that_links_removed_or_foreign_rows_still_changes() {
     let space = Space::new("dead-links");
     let (table, trips) = (space.table("Expenses"), space.table("Trips"));
     let hotels = space.table("Hotels");
-    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
+    let trip = space.field(&table, "Trip", FieldKind::Link);
     let point_at = |to: &str| space.link(&table, &trip, to);
     point_at(&trips);
     let (changed, left) = (space.row(&table), space.row(&table));
@@ -371,7 +372,7 @@ fn groups_asked_through_a_view_follow_the_tables_their_formulas_use() {
     let rates = space.table("Rates");
     let rate = space.field(&rates, "Rate", FieldKind::Number);
     let table = space.table("Expenses");
-    let cost = space.field(&table, "Cost", BridgeFieldKind::Formula);
+    let cost = space.field(&table, "Cost", FieldKind::Formula);
     let text = format!("SUM({{{rates}.{rate}}})");
     space.make(mutation!(
         SetFieldFormula,

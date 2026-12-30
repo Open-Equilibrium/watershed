@@ -6,13 +6,8 @@ use liquid_core::{Actor, BlockId, ChartKind, FieldKind, PageId, Purge, RowTurn};
 
 use super::database::first_field;
 use super::space::{Space, all_of, cell, filter, links_to, mutation, query, written};
-use crate::api::chart::{
-    BridgeChart, BridgeChartEdge, BridgeChartKind, BridgeChartSetup, BridgeChartValue,
-    BridgeRowTurn,
-};
-use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeGroupUnit, BridgeMatch,
-};
+use crate::api::chart::{BridgeChart, BridgeChartEdge, BridgeChartSetup, BridgeChartValue};
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeGroupUnit, BridgeMatch};
 use crate::api::workspace::{BridgeAnswer, BridgeResource, BridgeResourceKind};
 
 struct Board {

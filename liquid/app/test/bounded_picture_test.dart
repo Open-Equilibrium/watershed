@@ -89,10 +89,7 @@ void main() {
   testWidgets(
     'a file or a notebook output says when its picture is too large',
     (tester) async {
-      final huge = FileAsset(
-        mimeType: 'image/png',
-        bytes: _png(30000, 30000),
-      );
+      final huge = FileAsset(mimeType: 'image/png', bytes: _png(30000, 30000));
       final session = FakeSession()
         ..assets['huge.png'] = huge
         ..assets['broken.png'] = assetFile('')

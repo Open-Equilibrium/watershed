@@ -404,9 +404,7 @@ void main() {
     Future<void> pick(String name) async {
       await tap(
         tester,
-        find.byWidgetPredicate(
-          (widget) => widget is MenuButton<Repository?>,
-        ),
+        find.byWidgetPredicate((widget) => widget is MenuButton<Repository?>),
       );
       await tap(
         tester,

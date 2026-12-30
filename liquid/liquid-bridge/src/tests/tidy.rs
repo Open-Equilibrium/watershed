@@ -21,7 +21,7 @@ pub(super) fn end_tidying(inner: &Arc<Mutex<Inner>>) {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
-use crate::tidy::{TidyPace, Stop, run, start_with, tidy};
+use crate::tidy::{Stop, TidyPace, run, start_with, tidy};
 
 #[test]
 fn typed_text_is_packed_step_by_step_and_a_stop_loses_nothing() {

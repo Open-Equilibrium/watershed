@@ -1,4 +1,6 @@
-use liquid_core::{Actor, Changed, Created, Error, Mutation, Place, SourceId, SourceUser, Workspace};
+use liquid_core::{
+    Actor, Changed, Created, Error, Mutation, Place, SourceId, SourceUser, Workspace,
+};
 
 use super::replica::LiquidWorkspace;
 use crate::given::{after_or, given};

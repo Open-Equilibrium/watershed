@@ -11,17 +11,16 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-ProviderStatus _status(ProviderProblem? problem) =>
-    ProviderStatus(
-      removable: false,
-      instance: choiceOf('claude-opus-5-5').instance,
-      driver: 'claudeAgent',
-      name: 'Claude',
-      enabled: true,
-      status: problem == null ? .ready : .error,
-      headline: '',
-      problem: problem,
-    );
+ProviderStatus _status(ProviderProblem? problem) => ProviderStatus(
+  removable: false,
+  instance: choiceOf('claude-opus-5-5').instance,
+  driver: 'claudeAgent',
+  name: 'Claude',
+  enabled: true,
+  status: problem == null ? .ready : .error,
+  headline: '',
+  problem: problem,
+);
 
 const _signedOut = ProviderProblem(
   title: 'Claude is unauthenticated',

@@ -1,22 +1,21 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
-    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, ContextWindow, DiffFile,
-    DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
-    GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
-    ItemKind, ItemStatus, LineCount, LinkedThreadProblem, McpSignIn, ModelChoice, ModelUsage, OptionValue,
-    PendingRequest, PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail,
-    PullRequestFile, PullRequestLabel, Question, Reaction, Request, RequestId, ReviewGuide,
-    ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep,
-    ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
-    ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, TokenUsage, WorktreeSetup,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, ContextWindow,
+    DiffFile, DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention,
+    GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender,
+    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, LinkedThreadProblem, McpSignIn,
+    ModelChoice, ModelUsage, OptionValue, PendingRequest, PromptSuggestion, PullRequestArtifact,
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestLabel, Question, Reaction,
+    Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField,
+    SecretRequest, SetupPhase, SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics,
+    StepStatus, TaskStep, ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent,
+    TokenUsage, ToolAction, ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, WorktreeSetup,
 };
 
 use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::events::{
-    BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender,
-    BridgeItem, BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest,
-    BridgeStepStatus, BridgeTaskStep,
+    BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeHtmlRender, BridgeItem,
+    BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest, BridgeStepStatus, BridgeTaskStep,
 };
 use crate::api::git::{
     BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide, BridgePullRequestFile,
@@ -97,13 +96,13 @@ fn a_task_list_crosses_with_its_steps_and_each_change_of_them() {
 
     let first = tasks([StepStatus::Running, StepStatus::Pending]);
     let first = started(ItemKind::TaskList, first);
-    assert_eq!(first.kind, BridgeItemKind::TaskList);
+    assert_eq!(first.kind, ItemKind::TaskList);
     assert_eq!(
         first.steps,
         shown([BridgeStepStatus::Running, BridgeStepStatus::Pending])
     );
     let next = updated(tasks([StepStatus::Completed, StepStatus::Running]));
-    assert_eq!((next.id, next.kind), (4, BridgeItemKind::TaskList));
+    assert_eq!((next.id, next.kind), (4, ItemKind::TaskList));
     assert_eq!(
         next.steps,
         shown([BridgeStepStatus::Completed, BridgeStepStatus::Running])

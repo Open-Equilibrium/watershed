@@ -112,9 +112,7 @@ class _ArchivePreviewState() extends State<ArchivePreview> with SealedPreview {
 
   Future<void> _open() async {
     try {
-      final FileAsset(:bytes) = await widget.session.readAsset(
-        widget.path,
-      );
+      final FileAsset(:bytes) = await widget.session.readAsset(widget.path);
       _size = bytes.length;
       await begin(
         sealedEngineDocument(

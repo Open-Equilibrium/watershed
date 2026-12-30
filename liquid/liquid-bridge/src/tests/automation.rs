@@ -10,7 +10,7 @@ use crate::api::automation::{
     BridgeNamedAgent, BridgeNewThread, BridgeStartState, BridgeStep, BridgeStepCell,
     BridgeStepKind, BridgeThreadPlace, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
-use crate::api::database::{BridgeCellKind, BridgeFieldKind, BridgeMatch};
+use crate::api::database::{BridgeCellKind, BridgeMatch};
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::api::several_rows::BridgeRowsPress;
 use crate::api::workspace::{BridgeDependent, BridgeDependentKind, BridgeResourceKind};
@@ -59,8 +59,8 @@ pub(super) fn when(
 fn an_automation_saved_as_read_keeps_its_linked_rows() {
     let space = Space::new("linked-values");
     let (table, trips) = (space.table("Expenses"), space.table("Trips"));
-    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
-    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
+    let trip = space.field(&table, "Trip", FieldKind::Link);
+    let amount = space.field(&table, "Amount", FieldKind::Number);
     space.link(&table, &trip, &trips);
     let lisbon = links_to(&space.row(&trips));
     let set = BridgeStep {
@@ -105,9 +105,9 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     let space = Space::new("automation");
     let table = space.table("Expenses");
     let origin = space.linked_field(&table, "Origin", &table);
-    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
-    let note = space.field(&table, "Note", BridgeFieldKind::Text);
-    let flag = space.field(&table, "Flag", BridgeFieldKind::Button);
+    let amount = space.field(&table, "Amount", FieldKind::Number);
+    let note = space.field(&table, "Note", FieldKind::Text);
+    let flag = space.field(&table, "Flag", FieldKind::Button);
     let changes = space.hear(1, all_of(BridgeResourceKind::Automations));
     let heard = || changes.lock().unwrap().len();
     let before = heard();
@@ -606,9 +606,9 @@ fn a_step_for_an_agent_and_a_new_thread_at_once_says_what_is_wrong() {
 fn a_step_changes_the_rows_that_match_and_the_test_names_them() {
     let space = Space::new("change-rows");
     let (trips, tasks) = (space.table("Trips"), space.table("Tasks"));
-    let close = space.field(&trips, "Close", BridgeFieldKind::Button);
+    let close = space.field(&trips, "Close", FieldKind::Button);
     let trip = space.linked_field(&tasks, "Trip", &trips);
-    let note = space.field(&tasks, "Note", BridgeFieldKind::Text);
+    let note = space.field(&tasks, "Note", FieldKind::Text);
     let lisbon = space.row(&trips);
     let to_lisbon = links_to(&lisbon);
     let rows: Vec<_> = (0..23).map(|_| space.row(&tasks)).collect();

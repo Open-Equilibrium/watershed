@@ -1,4 +1,4 @@
-use crate::screen::{Color, TerminalPen, Screen};
+use crate::screen::{Color, Screen, TerminalPen};
 
 fn screen(chunks: &[&str]) -> Screen {
     let mut screen = Screen::default();

@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'chart.dart';
 import 'database.dart';
 import 'media.dart';
@@ -11,9 +12,8 @@ import 'media.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
-import 'templates.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 int mostRowsTogether() =>
     RustLib.instance.api.crateApiAutomationMostRowsTogether();
@@ -51,45 +51,6 @@ class BridgeAssign {
           agent == other.agent &&
           thread == other.thread &&
           task == other.task;
-}
-
-class BridgeAssignedRow {
-  final String table;
-  final String row;
-  final String automation;
-  final int at;
-  final String title;
-  final List<BridgeOtherRow> others;
-
-  const BridgeAssignedRow({
-    required this.table,
-    required this.row,
-    required this.automation,
-    required this.at,
-    required this.title,
-    required this.others,
-  });
-
-  @override
-  int get hashCode =>
-      table.hashCode ^
-      row.hashCode ^
-      automation.hashCode ^
-      at.hashCode ^
-      title.hashCode ^
-      others.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeAssignedRow &&
-          runtimeType == other.runtimeType &&
-          table == other.table &&
-          row == other.row &&
-          automation == other.automation &&
-          at == other.at &&
-          title == other.title &&
-          others == other.others;
 }
 
 class BridgeAttention {
@@ -172,14 +133,12 @@ class BridgeAutomationSetup {
 
 enum BridgeCellChange { set_, add, remove }
 
-enum BridgeChosenPairing { same, other, missing }
-
 class BridgeFill {
   final List<String> read;
   final List<String> fill;
   final String instruction;
   final int like;
-  final BridgeUnsure unsure;
+  final FillLimit unsure;
 
   const BridgeFill({
     required this.read,
@@ -436,30 +395,6 @@ class BridgeOrderRow {
           previous == other.previous;
 }
 
-class BridgeOtherRow {
-  final String table;
-  final String row;
-  final String title;
-
-  const BridgeOtherRow({
-    required this.table,
-    required this.row,
-    required this.title,
-  });
-
-  @override
-  int get hashCode => table.hashCode ^ row.hashCode ^ title.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeOtherRow &&
-          runtimeType == other.runtimeType &&
-          table == other.table &&
-          row == other.row &&
-          title == other.title;
-}
-
 class BridgePlannedRow {
   final String title;
   final List<BridgeMovedCell> changes;
@@ -560,7 +495,7 @@ class BridgeRan {
 
 class BridgeSharedThreads {
   final List<String> tables;
-  final List<BridgeTakenOut> takenOut;
+  final List<TakenOut> takenOut;
 
   const BridgeSharedThreads({required this.tables, required this.takenOut});
 
@@ -820,34 +755,6 @@ enum BridgeStepKind {
   changeRows,
 }
 
-class BridgeTakenOut {
-  final String host;
-  final String thread;
-  final List<String> rows;
-  final String message;
-
-  const BridgeTakenOut({
-    required this.host,
-    required this.thread,
-    required this.rows,
-    required this.message,
-  });
-
-  @override
-  int get hashCode =>
-      host.hashCode ^ thread.hashCode ^ rows.hashCode ^ message.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeTakenOut &&
-          runtimeType == other.runtimeType &&
-          host == other.host &&
-          thread == other.thread &&
-          rows == other.rows &&
-          message == other.message;
-}
-
 class BridgeTestMessage {
   final String title;
   final String message;
@@ -930,8 +837,6 @@ class BridgeTrigger {
 
 enum BridgeTriggerKind { rowAdded, fieldChanged, clicked }
 
-enum BridgeUnsure { fillAll, below60, below90 }
-
 class BridgeWorker {
   final String host;
   final String hostName;
@@ -985,8 +890,8 @@ class BridgeWorkspaceAutomation {
   final String role;
   final String? template;
   final String? cameWith;
-  final List<BridgeMissing> missing;
-  final BridgeChosenPairing pairing;
+  final List<MissingPart> missing;
+  final ChosenPairing pairing;
 
   const BridgeWorkspaceAutomation({
     required this.id,

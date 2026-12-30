@@ -889,11 +889,10 @@ extension ThreadActions on ThreadSession {
     await _open.finishMcpSignIn(asked.server, page.providerThread, address),
   );
 
-  void _signedInTo(McpSignIn asked, int atMs) =>
-      _state.mcpSignedIn.value = {
-        ..._state.mcpSignedIn.value,
-        (key, asked.server): max(atMs, asked.atMs ?? 0),
-      };
+  void _signedInTo(McpSignIn asked, int atMs) => _state.mcpSignedIn.value = {
+    ..._state.mcpSignedIn.value,
+    (key, asked.server): max(atMs, asked.atMs ?? 0),
+  };
 
   Future<bool> _quietly(Future<void> Function() action) async {
     try {

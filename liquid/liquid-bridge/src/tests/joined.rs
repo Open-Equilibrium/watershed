@@ -228,7 +228,10 @@ fn a_view_over_two_tables_reads_moves_and_adds_rows_of_both() {
     let joined = query!(JoinedTables, page = page, view = &view);
     let status = &space.find(joined).joined.unwrap().columns[2];
     let shown_as = |option: &str| {
-        let value = status.values.iter().find(|value| value.option.as_str() == option);
+        let value = status
+            .values
+            .iter()
+            .find(|value| value.option.as_str() == option);
         value.map(|value| value.value.as_str())
     };
     let offered: Vec<_> = status

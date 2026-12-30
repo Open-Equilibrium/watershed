@@ -547,10 +547,7 @@ void main() {
         .database(requests)
         .fields
         .singleWhere((field) => field.id == kit.id('size'));
-    expect(
-      (size.kind, size.address),
-      (FieldKind.text, AddressKind.phone),
-    );
+    expect((size.kind, size.address), (FieldKind.text, AddressKind.phone));
     expectNone(find.text('Change to Phone'));
   });
 

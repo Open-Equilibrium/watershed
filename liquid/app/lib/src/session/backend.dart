@@ -102,13 +102,11 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String id,
   ) => workspace.leaveRequestedRoutine(host: _host, id: id);
 
-  Future<List<HandoffOption>> handoffOptions(
-    String root,
-    String id,
-  ) => _projects.use(
-    root,
-    (project) async => (await project.open(id: id)).handoffOptions(),
-  );
+  Future<List<HandoffOption>> handoffOptions(String root, String id) =>
+      _projects.use(
+        root,
+        (project) async => (await project.open(id: id)).handoffOptions(),
+      );
 
   Future<handoff.BridgeHandoff> handoffStart(
     String root,
@@ -144,20 +142,16 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     (project) async => (await project.open(id: id)).handoffCancel(),
   );
 
-  Future<List<UnfinishedMove>> unfinishedMoves() =>
-      _host.unfinishedMoves();
+  Future<List<UnfinishedMove>> unfinishedMoves() => _host.unfinishedMoves();
 
   Future<void> finishMove(String thread) => _host.finishMove(thread: thread);
 
-  Future<List<HostProject>> hostProjects() =>
-      _host.hostProjects();
+  Future<List<HostProject>> hostProjects() => _host.hostProjects();
   Future<List<HostProject>> gitProjects() => _host.gitProjects();
   Future<HostProject> addProject(String root) =>
       _host.addHostProject(root: root);
-  Future<HostProject> cloneProject(
-    String remoteUrl,
-    String path,
-  ) => _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
+  Future<HostProject> cloneProject(String remoteUrl, String path) =>
+      _host.cloneHostProject(remoteUrl: remoteUrl, path: path);
   @override
   Future<BridgeGitHubStatus> githubStatus() => _host.githubStatus();
   Future<GitHubRepositoryLookup> lookupGithubRepository(String repository) =>
@@ -455,8 +449,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   Future<void> revokeToolApprovals(List<ToolApproval> approvals) =>
       _host.revokeToolApprovals(approvals: approvals);
 
-  Future<List<GitHubAccountHost>> githubAccounts() =>
-      _host.githubAccounts();
+  Future<List<GitHubAccountHost>> githubAccounts() => _host.githubAccounts();
 
   Future<void> setGithubHost(String host, {required bool enabled}) =>
       _host.setGithubHost(host: host, enabled: enabled);
@@ -649,8 +642,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     within: _live,
   );
   Future<List<BridgeProvider>> providers() => _host.providers();
-  Future<List<ProviderStatus>> providerStatuses() =>
-      _host.providerStatuses();
+  Future<List<ProviderStatus>> providerStatuses() => _host.providerStatuses();
   Future<void> refreshProvider(String instance) =>
       _host.refreshProvider(instance: instance);
   UsagePeriod usagePeriod(int days) => _host.usagePeriod(days: days);
@@ -885,8 +877,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<String> exportRecord({required String host, required String day}) =>
       _session.exportRecord(host: host, day: day);
   Future<List<Repository>> repositories() => _session.repositories();
-  Future<List<ProjectScript>> projectScripts() =>
-      _session.projectScripts();
+  Future<List<ProjectScript>> projectScripts() => _session.projectScripts();
   Future<List<LocalServer>> servers() => _session.serversSubscribe();
   Stream<List<LocalServer>> serverChanges() => _sessionStream(
     (session) => session.serversEvents(),
@@ -1067,10 +1058,8 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
 
   Future<FileListing> listFiles(String? directory) =>
       _session.filesList(directory: directory);
-  Future<FileContents?> readFile(String path) =>
-      _session.filesRead(path: path);
-  Future<FileAsset> readAsset(String path) =>
-      _session.filesAsset(path: path);
+  Future<FileContents?> readFile(String path) => _session.filesRead(path: path);
+  Future<FileAsset> readAsset(String path) => _session.filesAsset(path: path);
   Future<FileDatabase> openDatabase(String path) =>
       _session.fileDatabase(path: path);
   Future<void> writeFile(String path, String contents, {String? expected}) =>
@@ -1097,8 +1086,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       .attachmentMedia(id: file.id, name: file.name, mimeType: file.mimeType);
   Future<String> saveAttachment(BridgeAttachment file) => _session
       .attachmentSave(id: file.id, name: file.name, mimeType: file.mimeType);
-  Future<FileAsset> fileMedia(String path) =>
-      _session.fileMedia(path: path);
+  Future<FileAsset> fileMedia(String path) => _session.fileMedia(path: path);
   Future<String> saveMedia(String path) => _session.fileMediaSave(path: path);
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>
       _session.recoverFromLimit(resume: resume, snooze: snooze);

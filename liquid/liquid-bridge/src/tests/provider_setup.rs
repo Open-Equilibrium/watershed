@@ -54,11 +54,7 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
     for (consent, paste, shown_paste) in [
         (true, None, None),
         (false, Some(PastedBack::Code), Some(PastedBack::Code)),
-        (
-            false,
-            Some(PastedBack::Address),
-            Some(PastedBack::Address),
-        ),
+        (false, Some(PastedBack::Address), Some(PastedBack::Address)),
     ] {
         let shown: BridgeProviderSetup = waiting(SignInStep::Browser {
             id: "step".into(),

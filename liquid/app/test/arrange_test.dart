@@ -16,11 +16,7 @@ void main() {
 
   List<BridgeView> views() => kit.views;
 
-  Future<void> setTile(
-    WidgetTester tester,
-    BridgeView view,
-    Tile tile,
-  ) async {
+  Future<void> setTile(WidgetTester tester, BridgeView view, Tile tile) async {
     await kit.workspace.apply(
       mutation(.setTile, page: kit.page, view: view.id, tile: tile),
     );

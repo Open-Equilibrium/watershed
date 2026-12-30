@@ -175,10 +175,7 @@ void _random(Random random, String reason) {
               ? null
               : BridgeChatEvent(
                   kind: random.nextBool() ? .subagent : .compaction,
-                  state:
-                      .values[random.nextInt(
-                        ChatEventState.values.length,
-                      )],
+                  state: .values[random.nextInt(ChatEventState.values.length)],
                   from: const [],
                 ),
         );

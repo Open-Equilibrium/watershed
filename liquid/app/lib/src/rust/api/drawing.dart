@@ -4,11 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'media.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAnchor {
   final String element;
@@ -54,7 +55,7 @@ class BridgeBinding {
 }
 
 class BridgeDrawing {
-  final BridgeDrawingStyle style;
+  final DrawingStyle style;
   final List<BridgeElement> elements;
 
   const BridgeDrawing({required this.style, required this.elements});
@@ -98,8 +99,6 @@ class BridgeDrawingEdit {
           remove == other.remove;
 }
 
-enum BridgeDrawingStyle { handDrawn, clean }
-
 class BridgeElement {
   final String? id;
   final BridgeElementKind kind;
@@ -111,7 +110,7 @@ class BridgeElement {
   final String color;
   final int width;
   final int docPage;
-  final BridgePen pen;
+  final Pen pen;
   final Uint8List points;
   final BridgeShape shape;
   final int seed;
@@ -255,7 +254,5 @@ class BridgeElementChange {
 }
 
 enum BridgeElementKind { stroke, shape, text, note, image }
-
-enum BridgePen { ball, fountain, brush, highlighter }
 
 enum BridgeShape { line, rectangle, ellipse, triangle }

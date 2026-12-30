@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'automation.dart';
 import 'database.dart';
 import 'media.dart';
@@ -11,7 +12,7 @@ import 'media.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `attach_model`, `built_in_model`, `done`, `failed`, `failed`, `of`, `ready_model`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeHeldRow {
   final String row;
@@ -20,7 +21,7 @@ class BridgeHeldRow {
   final bool harmless;
   final bool readable;
   final List<BridgeFieldCell> cells;
-  final List<BridgeMisfit> leftOut;
+  final List<Misfit> leftOut;
 
   const BridgeHeldRow({
     required this.row,
@@ -131,30 +132,6 @@ class BridgeLocalModel {
           has == other.has;
 }
 
-class BridgeMisfit {
-  final String field;
-  final String name;
-  final String text;
-
-  const BridgeMisfit({
-    required this.field,
-    required this.name,
-    required this.text,
-  });
-
-  @override
-  int get hashCode => field.hashCode ^ name.hashCode ^ text.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeMisfit &&
-          runtimeType == other.runtimeType &&
-          field == other.field &&
-          name == other.name &&
-          text == other.text;
-}
-
 enum BridgeModelStage {
   tooLittleMemory,
   noGraphics,
@@ -190,34 +167,6 @@ class BridgeModelTurn {
 }
 
 enum BridgeModelTurnKind { idle, done, canceled, stopped }
-
-class BridgeOpenRow {
-  final String automation;
-  final String table;
-  final String row;
-  final List<String> needs;
-
-  const BridgeOpenRow({
-    required this.automation,
-    required this.table,
-    required this.row,
-    required this.needs,
-  });
-
-  @override
-  int get hashCode =>
-      automation.hashCode ^ table.hashCode ^ row.hashCode ^ needs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeOpenRow &&
-          runtimeType == other.runtimeType &&
-          automation == other.automation &&
-          table == other.table &&
-          row == other.row &&
-          needs == other.needs;
-}
 
 class BridgeRowsWaiting {
   final String computer;

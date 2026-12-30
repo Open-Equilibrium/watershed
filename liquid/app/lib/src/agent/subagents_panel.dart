@@ -86,10 +86,7 @@ class _SubagentsPanelState() extends State<SubagentsPanel> {
           onOpen: row.thread == null
               ? null
               : (intent) => unawaited(
-                  widget.state.thread.openRelated(
-                    row.thread!,
-                    intent: intent,
-                  ),
+                  widget.state.thread.openRelated(row.thread!, intent: intent),
                 ),
           remote: _remote(row),
           onStop: row.stop == null ? null : () => unawaited(_stop(row.stop!)),

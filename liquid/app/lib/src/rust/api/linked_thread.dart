@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 import 'attachments.dart';
 import 'events.dart';
 import 'handoff.dart';
@@ -15,13 +16,11 @@ import 'thread_tools.dart';
 import 'timeline.dart';
 
 // These functions are ignored because they are not marked as `pub`: `linked_frame`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `next`
 
-enum BridgeEarlierTurns { none, more, loading, failed, full }
-
 class BridgeLinkedThreadFailure {
-  final BridgeLinkedThreadProblem problem;
+  final LinkedThreadProblem problem;
   final String? label;
   final String message;
 
@@ -49,7 +48,7 @@ class BridgeLinkedThreadFrame {
   final String? title;
   final List<BridgeTurn>? turns;
   final BridgeEvent? event;
-  final BridgeEarlierTurns? earlier;
+  final EarlierTurns? earlier;
   final BridgeLinkedThreadFailure? failure;
 
   const BridgeLinkedThreadFrame({
@@ -86,22 +85,10 @@ class BridgeLinkedThreadFrame {
           failure == other.failure;
 }
 
-enum BridgeLinkedThreadProblem {
-  disabled,
-  unknownLink,
-  expired,
-  rejected,
-  unreachable,
-  threadNotFound,
-  incompatible,
-  tooLarge,
-  unknown,
-}
-
 class BridgeLinkedThreadView {
   final String title;
   final BridgeSnapshot snapshot;
-  final BridgeEarlierTurns earlier;
+  final EarlierTurns earlier;
   final String? oldest;
 
   const BridgeLinkedThreadView({

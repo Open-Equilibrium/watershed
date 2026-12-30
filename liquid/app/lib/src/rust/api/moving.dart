@@ -4,8 +4,8 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 import 'automation.dart';
-import 'database.dart';
 import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -203,8 +203,8 @@ class BridgeMovedSince {
 
 class BridgeOfferedField {
   final String name;
-  final BridgeFieldKind kind;
-  final BridgeAddressKind? address;
+  final FieldKind kind;
+  final AddressKind? address;
   final String shown;
   final int filled;
   final BridgeFieldMove how;

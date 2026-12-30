@@ -11,14 +11,13 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'usage_kit.dart';
 
-UsageWindow windowOf(String label, int remaining) =>
-    UsageWindow(
-      id: '',
-      kind: '',
-      usedPercent: 0,
-      label: label,
-      remainingPercent: remaining,
-    );
+UsageWindow windowOf(String label, int remaining) => UsageWindow(
+  id: '',
+  kind: '',
+  usedPercent: 0,
+  label: label,
+  remainingPercent: remaining,
+);
 
 const usageShown = SessionCardSettings(shown: {.usage});
 

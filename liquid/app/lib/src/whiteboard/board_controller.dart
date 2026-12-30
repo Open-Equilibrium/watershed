@@ -525,9 +525,7 @@ class BoardController(final PageViews views, final BridgeView view)
       );
 
   Future<void> toggleStyle() async {
-    final next = handDrawn
-        ? DrawingStyle.clean
-        : DrawingStyle.handDrawn;
+    final next = handDrawn ? DrawingStyle.clean : DrawingStyle.handDrawn;
     style = next;
     notifyListeners();
     try {

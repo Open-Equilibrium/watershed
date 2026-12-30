@@ -12,7 +12,7 @@ use crate::store::Store;
 use crate::workspace_markdown::linked_page;
 use crate::{
     ActionId, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, Mutation,
-    PageEntry, PageId, Passage, SourceRepository, RowId, SourceKind, TemplateEntry, Workspace,
+    PageEntry, PageId, Passage, RowId, SourceKind, SourceRepository, TemplateEntry, Workspace,
     github_view, source_link,
 };
 

@@ -261,7 +261,7 @@ fn a_requested_routine_exists_only_after_a_person_adds_it() {
     let shown = "Read<U+202E> the<U+2800><U+003C>U+2800> news.";
     assert_eq!(waiting.prompt, shown);
     let schedule = waiting.schedule.unwrap();
-    assert_eq!(schedule.kind, BridgeScheduleKind::FixedTime);
+    assert_eq!(schedule.kind, ScheduleKind::FixedTime);
     assert_eq!(schedule.weekdays, [1]);
     assert!(desk.on_host().is_empty());
 

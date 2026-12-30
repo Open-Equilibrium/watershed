@@ -62,23 +62,23 @@ extension CatalogChanges on CapabilitiesState {
   Future<String?> newFolder(FolderKind kind, String name) =>
       create(() => api.capabilitiesNewFolder(kind: kind, name: name), 'folder');
 
-  Future<void> renameFolder(CapabilityFolder folder, String name) =>
-      change(
-        () => api.capabilitiesRenameFolder(folder: folder.id, name: name),
-        'rename this folder',
-      );
+  Future<void> renameFolder(CapabilityFolder folder, String name) => change(
+    () => api.capabilitiesRenameFolder(folder: folder.id, name: name),
+    'rename this folder',
+  );
 
   Future<void> deleteFolder(CapabilityFolder folder) => change(
     () => api.capabilitiesDeleteFolder(folder: folder.id),
     'delete this folder',
   );
 
-  Future<void> moveToFolder(
-    String item,
-    FolderKind kind,
-    String? folder,
-  ) => change(
-    () => api.capabilitiesMoveToFolder(item: item, kind: kind, folder: folder),
-    'move this',
-  );
+  Future<void> moveToFolder(String item, FolderKind kind, String? folder) =>
+      change(
+        () => api.capabilitiesMoveToFolder(
+          item: item,
+          kind: kind,
+          folder: folder,
+        ),
+        'move this',
+      );
 }

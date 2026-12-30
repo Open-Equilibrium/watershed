@@ -21,7 +21,11 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
     assert_eq!(tables, [("Tickets", 7), ("Epics", 4)]);
     assert_eq!(shown.automations, ["Assign a ticket"]);
 
-    let from = mutation!(CreatePageFrom, area = &space.area, template = board.id.as_str());
+    let from = mutation!(
+        CreatePageFrom,
+        area = &space.area,
+        template = board.id.as_str()
+    );
     let page = space.make(from).page.unwrap();
     let automations = || space.find(query!(Automations)).automations;
     let brought = automations().pop().unwrap();
@@ -29,10 +33,7 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
         (brought.came_with.as_ref(), brought.on),
         (Some(&page), false)
     );
-    assert_eq!(
-        brought.missing,
-        [MissingPart::Project, MissingPart::Access]
-    );
+    assert_eq!(brought.missing, [MissingPart::Project, MissingPart::Access]);
     space.make(mutation!(LeaveAutomationsOff, page = &page));
     let left = automations().pop().unwrap();
     assert_eq!(

@@ -98,15 +98,12 @@ BridgeUsageSummary summaryOf({
   accessProblem: accessProblem,
 );
 
-UsageAccessRequest accessOf(
-  String driver, {
-  String? instance,
-  String? name,
-}) => UsageAccessRequest(
-  instance: instance ?? driver,
-  driver: driver,
-  name: name,
-);
+UsageAccessRequest accessOf(String driver, {String? instance, String? name}) =>
+    UsageAccessRequest(
+      instance: instance ?? driver,
+      driver: driver,
+      name: name,
+    );
 
 ResetCredits creditsOf({
   required int available,
@@ -138,11 +135,7 @@ BridgeProviderLimits limitsOf({
 }) => BridgeProviderLimits(
   source: source,
   provider: name ?? instance,
-  limits: UsageLimits(
-    notice: notice,
-    needsAccess: false,
-    windows: windows,
-  ),
+  limits: UsageLimits(notice: notice, needsAccess: false, windows: windows),
   account: LimitsAccount(
     instance: instance,
     driver: driver,

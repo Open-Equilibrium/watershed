@@ -451,10 +451,8 @@ impl AgentHost {
         mime_type: String,
         bytes: Vec<u8>,
     ) -> Result<BridgeAttachment, String> {
-        run(self
-            .host
-            .upload_attachment(kind, &name, &mime_type, &bytes))
-        .map(BridgeAttachment::from)
+        run(self.host.upload_attachment(kind, &name, &mime_type, &bytes))
+            .map(BridgeAttachment::from)
     }
 
     pub fn discard_attachment(&self, id: String) -> Result<(), String> {
@@ -1584,11 +1582,11 @@ impl AgentSession {
         expected: Option<String>,
     ) -> Result<(), String> {
         match expected {
-            Some(text) => run(self.thread.write_file_if(
-                &path,
-                &contents,
-                &FileContents::revision(&text),
-            )),
+            Some(text) => {
+                run(self
+                    .thread
+                    .write_file_if(&path, &contents, &FileContents::revision(&text)))
+            }
             None => run(self.thread.write_file(&path, &contents)),
         }
     }

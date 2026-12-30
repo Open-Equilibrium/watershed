@@ -1,7 +1,6 @@
 use super::space::{Space, cell, links_to, mutation, query, written};
-use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeRegroup, BridgeSubGrouping,
-};
+use crate::api::database::{BridgeCell, BridgeCellKind, BridgeRegroup, BridgeSubGrouping};
+use liquid_core::FieldKind;
 
 struct Board {
     space: Space,

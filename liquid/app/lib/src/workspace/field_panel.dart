@@ -27,10 +27,8 @@ enum ShownKind(
   agent('Agent', LucideIcons.bot, .agent),
   id('ID', LucideIcons.barcode, .id);
 
-  static ShownKind of(FieldKind kind, [AddressKind? address]) =>
-      values.firstWhere(
-        (shown) => shown.kind == kind && shown.address == address,
-      );
+  static ShownKind of(FieldKind kind, [AddressKind? address]) => values
+      .firstWhere((shown) => shown.kind == kind && shown.address == address);
 
   static final addable = [
     for (final kind in values)

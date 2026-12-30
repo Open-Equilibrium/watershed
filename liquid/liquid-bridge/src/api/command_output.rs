@@ -3,7 +3,7 @@ use meta_harness_core::{CommandOutputFrame, CommandOutputKind, ItemId};
 
 use crate::api::session::{AgentSession, RUNTIME};
 use crate::frb_generated::StreamSink;
-use crate::screen::{Color, TerminalPen, Screen};
+use crate::screen::{Color, Screen, TerminalPen};
 use crate::state::locked;
 use crate::stream::{Items, attach_results, follow_items};
 

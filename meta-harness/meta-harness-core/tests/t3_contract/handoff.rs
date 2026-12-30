@@ -1327,7 +1327,8 @@ async fn limits_that_did_not_arrive_with_a_move_t3_started_are_told_and_brought_
     assert!(left.limited);
     assert!(
         left.reason.contains("uses no capability sets"),
-        "{}", left.reason.spelled()
+        "{}",
+        left.reason.spelled()
     );
 
     apply_sets(b, "w1", sets()).await;

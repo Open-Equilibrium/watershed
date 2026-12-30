@@ -164,7 +164,7 @@ pub use thread::{
     BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
     CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, HostResources, LimitPause,
     Lineage, LineageGroup, LineageRelation, LineageRow, LinkedThreadFailure, LinkedThreadFrame,
-    LinkedThreadProblem, LinkedThreadView, LocalServer, MAX_BROWSER_FILES, MAX_BROWSER_FILE_BYTES,
+    LinkedThreadProblem, LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES,
     McpSignInPage, Pace, ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach,
     RemoteOpenTarget, Repository, Resumed, Revertible, RunPhase, RunStatus, Schedule, ScheduleKind,
     ServerBrowserTab, ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind,
@@ -197,22 +197,6 @@ pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
 }
 
 pub mod shared_types {
-    pub use crate::{
-        AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, AgentChangeKind,
-        AttachmentKind, BackgroundKind, BackgroundTask, BrokenAccount, ChangeDirection,
-        ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContentMatch, ContentSearch,
-        ContextWindow, Delivery, EarlierTurns, FileAsset, FileChange, FileContents, FileListing,
-        FileOperation, FileShell, GitHubAccountHost, HandoffOption, HandoffProject, HandoffRequest,
-        HostProject, HostResources, InstructionOrigin, ItemKind, Lineage, LineageGroup,
-        LineageRelation, LineageRow, LinkedThreadProblem, LocalServer, MatchSpan, McpSignIn,
-        MediaSize, MissingRoutines, Pace, PastedBack, Placement, ProjectScript, PromptSuggestion,
-        ProviderProblem, ProviderStatus, ProviderStatusKey, PullRequestState, RemoteOpenTarget,
-        Repository, Revertible, RunPhase, ScheduleKind, SetupPhase, SetupScript, SetupStage,
-        SetupStageKind, SetupStatus, SignInMethod, SignInPhase, Signals, SubagentAsk, SubagentRow,
-        SubagentState, ThreadFailure, ThreadPullRequest, ThreadState, TokenUsage, ToolAction,
-        ToolApproval, TurnStatus, UnfinishedMove, UnusedHome, UsageAccessRequest, UsageLimits,
-        UsageWindow, WebhookSettings, WebhookSignature, WorktreeSetup,
-    };
     pub use crate::agents::{AgentChangeOutcome, ArrivedChoice, ElsewhereStanding};
     pub use crate::git::{
         ArtifactPage, BranchCommit, BranchCommits, BranchPullRequest, FileEntry, GitAction,
@@ -243,5 +227,21 @@ pub mod shared_types {
     };
     pub use crate::host_settings::{
         BranchNamingMode, DefaultMergeMethod, KeepWhen, SnoozeDay, WorktreeSubmodules, WritingMode,
+    };
+    pub use crate::{
+        AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, AgentChangeKind,
+        AttachmentKind, BackgroundKind, BackgroundTask, BrokenAccount, ChangeDirection,
+        ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContentMatch, ContentSearch,
+        ContextWindow, Delivery, EarlierTurns, FileAsset, FileChange, FileContents, FileListing,
+        FileOperation, FileShell, GitHubAccountHost, HandoffOption, HandoffProject, HandoffRequest,
+        HostProject, HostResources, InstructionOrigin, ItemKind, Lineage, LineageGroup,
+        LineageRelation, LineageRow, LinkedThreadProblem, LocalServer, MatchSpan, McpSignIn,
+        MediaSize, MissingRoutines, Pace, PastedBack, Placement, ProjectScript, PromptSuggestion,
+        ProviderProblem, ProviderStatus, ProviderStatusKey, PullRequestState, RemoteOpenTarget,
+        Repository, Revertible, RunPhase, ScheduleKind, SetupPhase, SetupScript, SetupStage,
+        SetupStageKind, SetupStatus, SignInMethod, SignInPhase, Signals, SubagentAsk, SubagentRow,
+        SubagentState, ThreadFailure, ThreadPullRequest, ThreadState, TokenUsage, ToolAction,
+        ToolApproval, TurnStatus, UnfinishedMove, UnusedHome, UsageAccessRequest, UsageLimits,
+        UsageWindow, WebhookSettings, WebhookSignature, WorktreeSetup,
     };
 }

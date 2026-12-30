@@ -13,12 +13,7 @@ import 'sets_kit.dart';
 const _title = 'This thread still reaches tools it lost';
 const _background = BridgeThreadActivity(
   background: [
-    BackgroundTask(
-      id: 'b1',
-      kind: .command,
-      awaited: false,
-      needsYou: false,
-    ),
+    BackgroundTask(id: 'b1', kind: .command, awaited: false, needsYou: false),
   ],
 );
 final _here = find.byKey(const Key('end work here'));

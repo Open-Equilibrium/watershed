@@ -305,11 +305,7 @@ void main() {
     final bench = await show(tester, alerts);
     away(tester);
     final signals = signalsOf(run: 'run-1', failedRun: true);
-    for (final state in [
-      ThreadState.limited,
-      ThreadState.waiting,
-      null,
-    ]) {
+    for (final state in [ThreadState.limited, ThreadState.waiting, null]) {
       await change(tester, bench, [
         threadOf('one', title: 'Fix login', state: state, signals: signals),
       ]);

@@ -87,18 +87,15 @@ class const SideChatsSection({
   }
 }
 
-PagedRows _rows(
-  SessionState state,
-  Lineage lineage,
-  List<LineageRow> rows,
-) => PagedRows(
-  initial: 6,
-  page: 12,
-  rows: [
-    for (final row in rows)
-      _LineageRow(state: state, lineage: lineage, row: row),
-  ],
-);
+PagedRows _rows(SessionState state, Lineage lineage, List<LineageRow> rows) =>
+    PagedRows(
+      initial: 6,
+      page: 12,
+      rows: [
+        for (final row in rows)
+          _LineageRow(state: state, lineage: lineage, row: row),
+      ],
+    );
 
 class const _PreviousAgents({
   required final SessionState state,
@@ -235,23 +232,21 @@ class const _LineageRow({
         : 'Merge this conversation back into $target';
   }
 
-  static String _relationLabel(LineageRelation relation) =>
-      switch (relation) {
-        .contextTransfer => 'Context transfer',
-        .subagent => 'Subagent',
-        .parentAgent => 'Parent agent',
-        .fork => 'Fork',
-        .parentThread => 'Parent thread',
-        .sideChat => 'Side chat',
-      };
+  static String _relationLabel(LineageRelation relation) => switch (relation) {
+    .contextTransfer => 'Context transfer',
+    .subagent => 'Subagent',
+    .parentAgent => 'Parent agent',
+    .fork => 'Fork',
+    .parentThread => 'Parent thread',
+    .sideChat => 'Side chat',
+  };
 
-  static IconData _relationIcon(LineageRelation relation) =>
-      switch (relation) {
-        .parentAgent || .parentThread => LucideIcons.cornerLeftUp,
-        .subagent => LucideIcons.bot,
-        .sideChat => LucideIcons.messagesSquare,
-        .contextTransfer || .fork => LucideIcons.gitFork,
-      };
+  static IconData _relationIcon(LineageRelation relation) => switch (relation) {
+    .parentAgent || .parentThread => LucideIcons.cornerLeftUp,
+    .subagent => LucideIcons.bot,
+    .sideChat => LucideIcons.messagesSquare,
+    .contextTransfer || .fork => LucideIcons.gitFork,
+  };
 }
 
 class const _MoreMenu({required final SessionState state})

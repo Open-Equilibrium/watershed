@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use common::*;
 use liquid_core::{
     Answer, AreaId, Asking, AutomationSetup, BlockId, Cell, Changed, ChartSource, ChartValue,
-    Created, Document, FieldKind, Fill, LineSetup, LineStyle, MemoryStore,
+    Created, Document, FieldKind, Fill, FillLimit, LineSetup, LineStyle, MemoryStore,
     Mutation::{self, *},
-    PageId, Purge, SectionEdit, Shown, SourceId, Step, Trigger, FillLimit,
+    PageId, Purge, SectionEdit, Shown, SourceId, Step, Trigger,
 };
 
 struct Ledger {

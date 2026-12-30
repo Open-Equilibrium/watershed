@@ -5,7 +5,7 @@ use super::{Flaky, add_text, apply, created, new_page, new_table, row_query, sta
 use crate::{
     Actor, AgentProfileId, Allows, AreaId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue,
     Created, Document, Error, FieldKind, Grant, Mutation, PageId, PersonId, Place, Purge,
-    SourceRepository, RoleSetup, SectionEdit, SourceKind, Store, Target, Template, Workspace,
+    RoleSetup, SectionEdit, SourceKind, SourceRepository, Store, Target, Template, Workspace,
 };
 
 fn owner() -> Actor {

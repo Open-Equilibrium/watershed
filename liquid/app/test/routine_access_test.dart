@@ -634,11 +634,7 @@ void main() {
     testWidgets('a routine with Full Access or its removal is applied without '
         'a question', (tester) async {
       for (final (kind, before, after) in [
-        (
-          AgentChangeKind.routineAdded,
-          null,
-          '{"runtimeMode":"full-access"}',
-        ),
+        (AgentChangeKind.routineAdded, null, '{"runtimeMode":"full-access"}'),
         (AgentChangeKind.routineRemoved, auto, null),
       ]) {
         final shown = await chat(

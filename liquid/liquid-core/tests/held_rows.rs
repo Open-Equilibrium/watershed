@@ -6,10 +6,10 @@ use liquid_core::{
     AutomationSetup, BlockId,
     Cell::{self, *},
     CellInput, Changed, Decided, EntryQuery, Error, FieldId, FieldKind as Kind, FieldMove, Fill,
-    Found, MAX_FAILURES,
+    FillLimit, Found, MAX_FAILURES,
     Mutation::*,
     Origin, OutsideState, Permission, RowId, RowsDeed, RowsShown, SectionEdit, StartFor,
-    StartState, Step, Task, Template, Trigger, Unsure, Work,
+    StartState, Step, Task, Template, Trigger, Work,
 };
 use serde_json::json;
 

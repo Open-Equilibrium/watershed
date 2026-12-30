@@ -1,10 +1,10 @@
 use liquid_core::{RoutineRequest, RoutineTimes};
 
-use meta_harness_core::ScheduleKind;
 use super::Mirror;
 use super::visible::Visible;
 use crate::api::details::BridgeSchedule;
 use crate::api::routine_requests::BridgeRoutineRequest;
+use meta_harness_core::ScheduleKind;
 
 impl Mirror<BridgeSchedule> for RoutineTimes {
     fn mirror(self) -> BridgeSchedule {

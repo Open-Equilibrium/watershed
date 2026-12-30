@@ -63,9 +63,8 @@ impl BridgeMutation {
             };
             Ok(TabChange::between(&was.to_core()?, &now.to_core()?))
         };
-        let kind = || -> Result<FieldKind, String> {
-            needed(&self.field_kind, "field kind").copied()
-        };
+        let kind =
+            || -> Result<FieldKind, String> { needed(&self.field_kind, "field kind").copied() };
         let cell = || -> Result<Cell, String> { needed(&self.cell, "cell")?.to_core() };
         let from = || -> Result<Option<Cell>, String> {
             self.from.as_ref().map(BridgeCell::to_core).transpose()

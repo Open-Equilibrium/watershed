@@ -142,10 +142,7 @@ class _BackgroundWorkState() extends State<BackgroundWork> {
     );
   }
 
-  List<Widget> _actions(
-    List<BackgroundTask> tasks, {
-    required bool stop,
-  }) => [
+  List<Widget> _actions(List<BackgroundTask> tasks, {required bool stop}) => [
     if (tasks case [BackgroundTask(startedMs: final started?)])
       Ticking(
         since: started.toInt(),

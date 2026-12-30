@@ -289,8 +289,7 @@ class const ThreadRow({
   required final WorkspaceState workspace,
   required final String? host,
   required final String thread,
-  required final Widget Function(BuildContext context, AssignedRow row)
-  builder,
+  required final Widget Function(BuildContext context, AssignedRow row) builder,
 }) extends StatefulWidget {
   @override
   State<ThreadRow> createState() => _ThreadRowState();

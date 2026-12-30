@@ -251,8 +251,7 @@ List<LimitAccount> collectLimitAccounts(
   ];
 }
 
-int? resetOf(UsageWindow window) =>
-    window.windowEndMs ?? window.resetsAtMs;
+int? resetOf(UsageWindow window) => window.windowEndMs ?? window.resetsAtMs;
 
 double? _elapsed(UsageWindow window, int now) {
   final at = resetOf(window);
@@ -275,8 +274,7 @@ int? timeLeftPercent(UsageWindow window, int now) =>
       null => null,
     };
 
-double _used(UsageWindow window) =>
-    window.usedPercent.clamp(0, 100).toDouble();
+double _used(UsageWindow window) => window.usedPercent.clamp(0, 100).toDouble();
 
 int remainingOf(UsageWindow window) => (100 - _used(window)).round();
 

@@ -108,14 +108,12 @@ fn a_select_field_takes_several_values_and_gives_each_back() {
     );
     let conversion = sheet.space.find(asked).conversion.unwrap();
     assert_eq!((conversion.values, conversion.fitting), (2, 1));
-    let tags = sheet
-        .space
-        .field(&sheet.table, "Tags", BridgeFieldKind::Text);
+    let tags = sheet.space.field(&sheet.table, "Tags", FieldKind::Text);
     sheet.space.make(mutation!(
         SetFieldKind,
         block = &sheet.table,
         field = &tags,
-        field_kind = BridgeFieldKind::Select,
+        field_kind = FieldKind::Select,
         on = true
     ));
     let database = sheet.space.find(query!(Database, block = &sheet.table));

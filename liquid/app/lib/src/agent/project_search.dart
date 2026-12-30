@@ -90,19 +90,17 @@ class _ProjectSearchState() extends State<ProjectSearch> {
     _changed();
   }
 
-  Picker _choices(
-    List<ContentMatch> matches,
-    Map<int, MenuEntry> before,
-  ) => Picker(
-    count: matches.length,
-    chosen: _chosen,
-    onChoose: (index) => setState(() => _chosen = index),
-    onTake: (index) =>
-        widget.onOpen(matches[index].path, matches[index].line.toInt()),
-    before: before,
-    field: _text,
-    onEscape: widget.onClose,
-  );
+  Picker _choices(List<ContentMatch> matches, Map<int, MenuEntry> before) =>
+      Picker(
+        count: matches.length,
+        chosen: _chosen,
+        onChoose: (index) => setState(() => _chosen = index),
+        onTake: (index) =>
+            widget.onOpen(matches[index].path, matches[index].line.toInt()),
+        before: before,
+        field: _text,
+        onEscape: widget.onClose,
+      );
 
   TextSpan _line(BuildContext context, ContentMatch match) {
     final ws = context.ws;

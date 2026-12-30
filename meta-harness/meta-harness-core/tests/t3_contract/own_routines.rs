@@ -1422,7 +1422,10 @@ async fn an_open_task_list_follows_a_thread_switch_and_names_the_agent_while_it_
             let [missing] = list.may_miss.as_slice() else {
                 panic!("an incomplete list names nobody: {lists:?}");
             };
-            assert_eq!((&*missing.agent, &*missing.title), (&*agent.id, &*agent.title));
+            assert_eq!(
+                (&*missing.agent, &*missing.title),
+                (&*agent.id, &*agent.title)
+            );
             named += 1;
         }
     }

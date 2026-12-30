@@ -309,7 +309,8 @@ fn problem(provider: &Value) -> Option<ProviderProblem> {
                     format!("{name} {version} is unsupported")
                 }
                 .into(),
-                message: trimmed(&advisory["message"]).unwrap_or_else(|| words(provider, &name).into()),
+                message: trimmed(&advisory["message"])
+                    .unwrap_or_else(|| words(provider, &name).into()),
                 warning: !broken,
             });
         }

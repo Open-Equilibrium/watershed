@@ -40,10 +40,8 @@ List<FakePage> fakePages() {
   return pages;
 }
 
-FileAsset assetFile(String text) => FileAsset(
-  bytes: utf8.encode(text),
-  mimeType: 'application/octet-stream',
-);
+FileAsset assetFile(String text) =>
+    FileAsset(bytes: utf8.encode(text), mimeType: 'application/octet-stream');
 
 Future<void> say(WidgetTester tester, FakePage page, EngineMessage said) async {
   page.tell(jsonDecode(jsonEncode(said)) as EngineMessage);

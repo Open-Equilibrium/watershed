@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, HashSet};
 use super::*;
 use liquid_core::{
     ActionId, Answer, Answers, Asking, BlockKind, CellChange, CellFill, CellInput, CellRange,
-    ChangeRows, Clipboard, FieldMove, Fill, Match, Origin, OutsideState, PageId, Paste,
+    ChangeRows, Clipboard, FieldMove, Fill, FillLimit, Match, Origin, OutsideState, PageId, Paste,
     PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, RowsDeed, RowsShown,
-    Start, StartFor, Unsure, cells_for_table,
+    Start, StartFor, cells_for_table,
 };
 
 const STRANGER: &str = "STRANGER";

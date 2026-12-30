@@ -320,15 +320,14 @@ void main() {
   testWidgets('an added row links to the row that started it, while its field '
       'points at that Table', (tester) async {
     final kit = CoreKit(statusBar: true);
-    BridgeField field(String id, String name, FieldKind kind) =>
-        BridgeField(
-          id: id,
-          name: name,
-          kind: kind,
-          options: const [],
-          formula: '',
-          several: kind == .link,
-        );
+    BridgeField field(String id, String name, FieldKind kind) => BridgeField(
+      id: id,
+      name: name,
+      kind: kind,
+      options: const [],
+      formula: '',
+      several: kind == .link,
+    );
     await kit.show(tester, [
       const TablePart([], fields: buttonFields),
       TablePart(

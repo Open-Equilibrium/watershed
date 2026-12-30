@@ -2,7 +2,9 @@ use meta_harness_core::{ChatEvent, LimitPause, ThreadActivity, ToolUse};
 
 use super::mirrors;
 use super::visible::Visible;
-use crate::api::timeline::{BridgeChatEvent, BridgeLimitPause, BridgeThreadActivity, BridgeToolUse};
+use crate::api::timeline::{
+    BridgeChatEvent, BridgeLimitPause, BridgeThreadActivity, BridgeToolUse,
+};
 
 mirrors! {
     (used: ToolUse) -> BridgeToolUse {

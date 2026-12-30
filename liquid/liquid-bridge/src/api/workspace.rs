@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 use liquid_core::{
-    AddressKind, AppAction, AppConnection, AppEntry, Conversation, ConversationThread, DrawingStyle,
-    FieldKind, LineSetup, LostValue, Tile,
+    AddressKind, AppAction, AppConnection, AppEntry, Conversation, ConversationThread,
+    DrawingStyle, FieldKind, LineSetup, LostValue, Tile,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};

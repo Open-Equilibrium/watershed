@@ -10,7 +10,7 @@ use super::workspace::{Folder, open_keyed};
 use crate::api::cells::BridgeRegion;
 use crate::api::chart::BridgeChartSetup;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
+    BridgeCell, BridgeCellKind, BridgeFilter, BridgeLinkedRow, BridgeMatch,
 };
 use crate::api::history::{BridgeEntry, BridgeEntryQuery, BridgeVersion};
 use crate::api::replica::LiquidWorkspace;
@@ -241,7 +241,7 @@ impl LiquidWorkspace {
     }
 
     pub(super) fn linked_field(&self, table: &str, name: &str, to: &str) -> String {
-        let field = self.field(table, name, BridgeFieldKind::Link);
+        let field = self.field(table, name, FieldKind::Link);
         self.link(table, &field, to);
         field
     }

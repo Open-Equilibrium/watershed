@@ -360,7 +360,8 @@ pub use shown_id::{MAX_PREFIX, NumberedId};
 pub use skipped_step::{SkipReason, Skipped, SkippedStep, StepKind};
 pub use source::{SourceEntry, SourceKind, SourceUser};
 pub use source_file::{
-    Column, SourceFileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,
+    Column, MAX_SOURCE_FILE, Shown, SourceFile, SourceFileEntry, SourceTable, list_source,
+    read_source,
 };
 pub use source_repository::SourceRepository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
@@ -404,9 +405,9 @@ pub mod shared_types {
     pub use crate::{
         AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CapabilityFolder, ChartKind,
         ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
-        DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost,
-        LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn,
-        SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
+        DrawnAt, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle,
+        LinkedAgentHost, LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow,
+        OutsideState, Pen, RowTurn, SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
     };
 }
 

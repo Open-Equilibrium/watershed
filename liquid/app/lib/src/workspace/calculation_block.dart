@@ -134,11 +134,7 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
           page: _page,
           block: _block,
           after: lines.isEmpty ? null : lines.last.id,
-          lineSetup: const LineSetup(
-            label: '',
-            formula: '',
-            style: .plain,
-          ),
+          lineSetup: const LineSetup(label: '', formula: '', style: .plain),
         ),
       );
       if (mounted && _adding == adding) setState(() => _labelled = added.line);
@@ -236,11 +232,8 @@ class _CalculationBlockState() extends NamedBlockState<CalculationBlock> {
   }
 }
 
-LineSetup _setupOf(BridgeLine line) => LineSetup(
-  label: line.label,
-  formula: line.formula,
-  style: line.style,
-);
+LineSetup _setupOf(BridgeLine line) =>
+    LineSetup(label: line.label, formula: line.formula, style: line.style);
 
 class const _Line({
   super.key,

@@ -73,11 +73,7 @@ class _TemplatePickerState() extends State<TemplatePicker> {
     ];
   }
 
-  void _move(
-    List<TemplateEntry> entries,
-    TemplateEntry? chosen,
-    int by,
-  ) {
+  void _move(List<TemplateEntry> entries, TemplateEntry? chosen, int by) {
     if (chosen == null) return;
     final next = (entries.indexOf(chosen) + by).clamp(0, entries.length - 1);
     setState(() => _chosen = entries[next].id);

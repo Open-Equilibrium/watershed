@@ -176,10 +176,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
     );
   }
 
-  Widget? _provider(
-    ProviderStatus status,
-    ProviderProblem problem,
-  ) {
+  Widget? _provider(ProviderStatus status, ProviderProblem problem) {
     final key = _key([status.instance, problem.title, problem.message]);
     if (_dismissed.value.contains(key)) return null;
     final ws = context.ws;

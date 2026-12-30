@@ -5,8 +5,8 @@ use liquid_core::{
 
 use super::{Mirror, mirrors};
 use crate::api::drawing::{
-    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeElement, BridgeElementKind,
-    BridgeShape,
+    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeElement,
+    BridgeElementKind, BridgeShape,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, stored};
