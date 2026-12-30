@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, HashSet};
 use super::*;
 use liquid_core::{
     ActionId, Answer, Answers, Asking, BlockKind, CellChange, CellFill, CellInput, CellRange,
-    ChangeRows, Clipboard, FieldMove, Fill, FillLimit, Match, Origin, OutsideState, PageId, Paste,
+    ChangeRows, Clipboard, FieldMove, Fill, Match, Origin, OutsideState, PageId, Paste,
     PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, RowsDeed, RowsShown,
-    Start, StartFor, cells_for_table,
+    Start, StartFor, FillLimit, cells_for_table,
 };
 
 const STRANGER: &str = "STRANGER";
@@ -257,12 +257,12 @@ fn a_row_that_gets_text_from_outside_while_it_waits_leaves_the_group() {
             }
             d.spread(&from).unwrap();
             if sent {
-                assert!(!d.w.send_starts(&ids, "t1", None).unwrap());
+                assert!(!d.w.send_order(&ids, "t1", None, None).unwrap());
             }
             let order = d.w.start_order(&ids[1], None).unwrap().unwrap();
             assert_eq!(order.rows.len(), 2);
             assert!(!order.message.contains(STRANGER));
-            assert!(d.w.send_starts(&ids[1..], "t1", None).unwrap());
+            assert!(d.w.send_order(&ids[1..], "t1", None, None).unwrap());
             d.w.accept_start(&ids[1], None, None).unwrap().unwrap();
 
             let alone = d.start(&rows[0]);

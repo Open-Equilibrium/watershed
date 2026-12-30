@@ -172,12 +172,12 @@ fn a_row_leaves_the_group_once_what_it_shows_comes_from_outside() {
             }
             d.comes_from_outside(&from);
             if sent {
-                assert!(!d.w.send_starts(&ids, "t1", None).unwrap(), "{way}");
+                assert!(!d.w.send_order(&ids, "t1", None, None).unwrap(), "{way}");
             }
             let order = d.w.start_order(&ids[1], None).unwrap().unwrap();
             assert_eq!(order.rows.len(), 2, "{way}");
             assert!(!order.message.contains(STRANGER), "{way}");
-            assert!(d.w.send_starts(&ids[1..], "t1", None).unwrap());
+            assert!(d.w.send_order(&ids[1..], "t1", None, None).unwrap());
             assert!(d.waits(&rows[0]), "{way}");
             assert_eq!(d.start(&rows[0]).shows.as_deref(), Some(field), "{way}");
             assert!(!d.w.send_start(&ids[0], "t2", None).unwrap());

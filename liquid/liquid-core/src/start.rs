@@ -836,24 +836,6 @@ impl<S: Store> Workspace<S> {
         Ok(None)
     }
 
-    pub fn send_start(
-        &mut self,
-        id: &str,
-        thread: &str,
-        over: Option<&str>,
-    ) -> Result<bool, Error> {
-        self.send_starts(&[id.to_owned()], thread, over)
-    }
-
-    pub fn send_starts(
-        &mut self,
-        ids: &[String],
-        thread: &str,
-        over: Option<&str>,
-    ) -> Result<bool, Error> {
-        self.send_order(ids, thread, over, None)
-    }
-
     pub fn send_order(
         &mut self,
         ids: &[String],

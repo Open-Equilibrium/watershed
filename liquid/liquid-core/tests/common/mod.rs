@@ -32,6 +32,16 @@ pub(crate) use id_of;
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
 
+pub trait SendStart {
+    fn send_start(&mut self, id: &str, thread: &str, over: Option<&str>) -> Result<bool, Error>;
+}
+
+impl<S: Store> SendStart for liquid_core::Workspace<S> {
+    fn send_start(&mut self, id: &str, thread: &str, over: Option<&str>) -> Result<bool, Error> {
+        self.send_order(&[id.to_owned()], thread, over, None)
+    }
+}
+
 pub fn owner() -> Actor {
     Actor::Person(PersonId::new("benni"))
 }
