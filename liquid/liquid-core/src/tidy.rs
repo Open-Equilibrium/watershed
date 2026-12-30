@@ -76,10 +76,6 @@ impl Loaded {
         self.is_big() && (self.chunks > BIG_LOOSE_CHUNKS || self.slow) && self.rests()
     }
 
-    fn is_as_stored(&self) -> bool {
-        !self.follows.holds_unstored()
-    }
-
     pub(crate) fn packs_in_the_edit(&self) -> bool {
         let most = COMPACT_AFTER * (1 + self.bytes / MAX_LOOSE_BYTES);
         self.chunks >= most && self.bytes - self.packed > self.packed
@@ -114,7 +110,6 @@ impl<S: Store> Workspace<S> {
     fn big_and_loose(&self, document: &Document) -> Option<&Loaded> {
         self.docs.get(document).filter(|loaded| {
             loaded.reads_slowly()
-                && loaded.is_as_stored()
                 && (loaded.slow
                     || loaded.bytes > loaded.packed / 4 * 5
                     || self.unpacked.contains(document))

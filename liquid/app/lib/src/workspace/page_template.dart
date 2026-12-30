@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../format.dart' show joinedWithAnd;
 import '../rust/api/templates.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -17,53 +16,33 @@ MenuSetting pageTemplateSetting(
   String table, {
   required String? template,
 }) {
-  final (:value, :note, :shown) = _shownBy(state, table, template);
+  final (:value, :note) = _named(state, table, template);
   return (
     icon: LucideIcons.file,
     label: 'Page template',
     value: value,
     note: note,
-    further: shown ? () => _outgrown(state, template!) : null,
     onTap: () => _choose(context, state, table).ignore(),
   );
 }
 
-({String value, String? note, bool shown}) _shownBy(
+({String value, String? note}) _named(
   WorkspaceState state,
   String table,
   String? template,
 ) {
-  if (template == null) return (value: 'None', note: null, shown: false);
+  if (template == null) return (value: 'None', note: null);
   final area = state.areaOfPage(template);
   final page = area == null ? null : state.pages(area).value.byId(template);
-  if (page == null) {
-    return (
-      value: 'Deleted',
-      note: 'The Pages of rows that nobody has written on are empty.',
-      shown: false,
-    );
-  }
-  final own = state.tables.value.any((known) => known.template == template);
-  final String? note;
-  if (own) {
-    note =
-        'Not shown, because it has Tables of its own. Keep one Table and show '
-        'it on the template, filtered by “this row”.';
-  } else if (area != state.tables.value.byId(table)?.area) {
-    note =
-        'It lies in ${titled(state.areas.value.byId(area)?.name)}. A Role that '
-        'may not read it sees empty Pages.';
-  } else {
-    note = null;
-  }
-  return (value: titled(page.title), note: note, shown: !own);
+  if (page == null) return (value: 'Deleted', note: null);
+  return (
+    value: titled(page.title),
+    note: area == state.tables.value.byId(table)?.area
+        ? null
+        : 'It lies in ${titled(state.areas.value.byId(area)?.name)}. An agent '
+              'whose Role may not read it cannot start a Page from it.',
+  );
 }
-
-Future<String?> _outgrown(WorkspaceState state, String template) async =>
-    await state.workspace.templateOutgrown(template: template)
-    ? 'It has more than 200 Blocks now. The Pages still show all of them, but '
-          'open more slowly.'
-    : null;
 
 Future<void> _choose(
   BuildContext context,
@@ -99,15 +78,5 @@ Future<void> _choose(
     rowKey: (template) => Key('page template ${template?.id ?? 'none'}'),
   );
   if (choice == null) return;
-  await state.templates.showOnRows(table, choice.item?.id);
-}
-
-Future<String?> shownOnRows(WorkspaceState state, String template) async {
-  final tables = await state.workspace.tablesShowing(template: template);
-  if (tables.isEmpty) return null;
-  final names = [
-    for (final table in tables) titled(state.tables.value.byId(table)?.name),
-  ];
-  return 'It is the Page template of ${joinedWithAnd(names)}. The Pages of '
-      'their rows that nobody has written on become empty.';
+  await state.templates.nameFor(table, choice.item?.id);
 }

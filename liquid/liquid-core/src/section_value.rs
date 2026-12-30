@@ -166,13 +166,6 @@ impl Turned {
         turned
     }
 
-    pub(crate) fn turns(&self, section: &Section, reads: Option<&BTreeSet<Used>>) -> bool {
-        self.structure
-            || self.views.contains(&section.0)
-            || self.own.contains(section)
-            || reads.is_none_or(|reads| self.reaches_any(reads))
-    }
-
     fn reaches_any<'a>(&self, reads: impl IntoIterator<Item = &'a Used>) -> bool {
         reads.into_iter().any(|used| {
             let of_page = |page: &PageId| self.pages.contains(page);
@@ -258,10 +251,7 @@ impl<S: Store> Workspace<S> {
             Ok(_) | Err(Error::NotFound) => return Ok(Vec::new()),
             Err(error) => return Err(error),
         };
-        match self.only_shown(page)? {
-            true => Ok(Vec::new()),
-            false => Ok(runs),
-        }
+        Ok(runs)
     }
 
     pub(crate) fn value_formulas(
@@ -341,8 +331,7 @@ impl<S: Store> Workspace<S> {
         changed: Option<&[Changed]>,
     ) -> Result<Turned, Error> {
         let known = self.known()?;
-        let on_templates = self.changed_for_readers(&known, changed)?;
-        let mut turned = Turned::of(&[changed.unwrap_or_default(), &on_templates].concat());
+        let mut turned = Turned::of(changed.unwrap_or_default());
         let known = known.into_iter().map(|known| known.section);
         let anew: Vec<_> = known
             .filter(|(page, _)| turned.views.contains(page))
@@ -492,30 +481,6 @@ impl<S: Store> Workspace<S> {
             alike.insert(formula.to_owned(), now.clone());
         }
         now
-    }
-
-    pub(crate) fn show_values(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        section: &mut [Paragraph],
-    ) {
-        let reads = self.at_one_look(|w| {
-            let mut reads = BTreeSet::new();
-            let runs = section.iter_mut().flat_map(|paragraph| &mut paragraph.runs);
-            for mark in runs.flat_map(|run| &mut run.marks) {
-                if let TextMark::Value { formula, shown, .. } = mark {
-                    let now = w.evaluated(formula, Some(page));
-                    *shown = if now.unread { String::new() } else { now.shown };
-                    reads.extend(now.reads);
-                }
-            }
-            reads
-        });
-        let loaded = self.docs.get_mut(&Document::Page(page.clone()));
-        if let Some(held) = loaded.and_then(|loaded| loaded.follows.valued.get_mut(block)) {
-            *held = Some(reads);
-        }
     }
 
     pub(crate) fn first_shown(&mut self, formula: &str) -> String {
@@ -832,13 +797,9 @@ impl<S: Store> Workspace<S> {
         block: &BlockId,
     ) -> Result<Vec<SourceId>, Error> {
         let section = (page.clone(), block.clone());
-        let values = match self.only_shown(page)? {
-            true => None,
-            false => self.known_of(&section)?,
-        };
+        let values = self.known_of(&section)?;
         let known = Known { section, values };
-        let shown = self.read_on_shown(page, block)?;
-        let sources = known.reads().chain(&shown).filter_map(|used| match used {
+        let sources = known.reads().filter_map(|used| match used {
             Used::Source(source) => Some(source.clone()),
             _ => None,
         });
@@ -859,16 +820,6 @@ impl<S: Store> Workspace<S> {
             w.write_unrecorded(&touched, &index)?;
             Ok(changed)
         })
-    }
-
-    fn read_on_shown(&mut self, page: &PageId, block: &BlockId) -> Result<BTreeSet<Used>, Error> {
-        if !self.shows_values(page, block) {
-            return Ok(BTreeSet::new());
-        }
-        self.section(page, block)?;
-        let loaded = self.docs.get(&Document::Page(page.clone()));
-        let reads = loaded.and_then(|loaded| loaded.follows.valued.get(block)?.clone());
-        Ok(reads.unwrap_or_default())
     }
 
     fn lacks_a_result(&mut self, (page, block): &Section) -> bool {
