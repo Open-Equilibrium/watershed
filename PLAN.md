@@ -109,7 +109,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 #### After M3a
 
-- Complete [Linux](liquid/README.md#linux), in this order: verification on a user's machine and under Wayland; pasted pictures, files, HTML and link titles; notifications; `liquid` links; shrinking large pictures; the font list; reconnecting after sleep or a network change. PDFs need a renderer: PDFium proposed, as Poppler's GPL would bind Liquid. Mock up Liquid's own title bar.
+- Complete [Linux](liquid/README.md#linux), in this order: pasted pictures, files, HTML and link titles; notifications; `liquid` links; shrinking large pictures; the font list; reconnecting after sleep or a network change. PDFs need a renderer: PDFium proposed, as Poppler's GPL would bind Liquid. When keyring 5 is released, move to its zbus 6, as parts of zbus 5 are unmaintained, and drop our own reconnect to the keyring. Mock up Liquid's own title bar.
 - Before Windows Liquid ships, keep shortcuts with Ctrl+Alt from taking characters typed with AltGr, such as `{` and `€`.
 - Bring Windows and Android clients with native keystores, Automerge CI, desktop folder selection, link clipboard readers, the `liquid` link scheme and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer).
 - Name the serif face that draws Chinese in slides and sheets on Linux, Windows and Android; macOS uses its own Songti.
