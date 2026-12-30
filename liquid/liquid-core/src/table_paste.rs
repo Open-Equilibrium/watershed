@@ -198,15 +198,6 @@ pub(crate) fn new_field(name: String, found: FoundKind) -> Result<Field, Error> 
 }
 
 impl<S: Store> Workspace<S> {
-    pub fn paste_cells(
-        &mut self,
-        actor: Actor,
-        origin: Origin,
-        paste: &Paste,
-    ) -> Result<Pasted, Error> {
-        self.paste_cells_as(actor, origin, paste, false)
-    }
-
     pub fn paste_cells_as(
         &mut self,
         actor: Actor,

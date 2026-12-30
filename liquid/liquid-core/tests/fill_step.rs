@@ -312,7 +312,11 @@ impl Desk {
             region: region(),
             answers: None,
         };
-        match self.w.paste_cells(owner(), Origin::Ui, &paste).unwrap() {
+        match self
+            .w
+            .paste_cells_as(owner(), Origin::Ui, &paste, false)
+            .unwrap()
+        {
             Pasted::Written(report) => *report,
             asked => panic!("{asked:?}"),
         }

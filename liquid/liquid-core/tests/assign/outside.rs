@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, HashSet};
 use super::*;
 use liquid_core::{
     ActionId, Answer, Answers, Asking, BlockKind, CellChange, CellFill, CellInput, CellRange,
-    ChangeRows, Clipboard, FieldMove, Fill, Match, Origin, OutsideState, PageId, Paste,
+    ChangeRows, Clipboard, FieldMove, Fill, FillLimit, Match, Origin, OutsideState, PageId, Paste,
     PasteAnswer, PasteMisfit, PasteTarget, Pasted, RangeRow, RangeTable, RowsDeed, RowsShown,
-    Start, StartFor, FillLimit, cells_for_table,
+    Start, StartFor, cells_for_table,
 };
 
 const STRANGER: &str = "STRANGER";
@@ -192,14 +192,20 @@ impl Desk {
             region: region(),
             answers: None,
         };
-        let pasted = self.w.paste_cells(owner(), Origin::Ui, &paste).unwrap();
+        let pasted = self
+            .w
+            .paste_cells_as(owner(), Origin::Ui, &paste, false)
+            .unwrap();
         if let Pasted::Asked {
             asked, questions, ..
         } = pasted
         {
             let answers = questions.iter().map(|_| PasteAnswer::AddRows).collect();
             paste.answers = Some(Answers { asked, answers });
-            let pasted = self.w.paste_cells(owner(), Origin::Ui, &paste).unwrap();
+            let pasted = self
+                .w
+                .paste_cells_as(owner(), Origin::Ui, &paste, false)
+                .unwrap();
             assert!(matches!(pasted, Pasted::Written(_)));
         }
     }
@@ -489,7 +495,8 @@ fn text_from_outside_names_no_new_option() {
             region: region(),
             answers: None,
         };
-        d.w.paste_cells(owner(), Origin::Ui, &paste).unwrap()
+        d.w.paste_cells_as(owner(), Origin::Ui, &paste, false)
+            .unwrap()
     };
     let Pasted::Asked { questions, .. } = paste(&mut d) else {
         panic!("a question")

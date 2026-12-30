@@ -759,7 +759,9 @@ fn copied_amounts_in_two_currencies_do_not_fit_a_plain_number() {
         region: region(),
         answers: None,
     };
-    let pasted = s.w.paste_cells(owner(), Origin::Ui, &paste).unwrap();
+    let pasted =
+        s.w.paste_cells_as(owner(), Origin::Ui, &paste, false)
+            .unwrap();
     let Pasted::Asked { questions, .. } = pasted else {
         panic!("a question, not {pasted:?}")
     };

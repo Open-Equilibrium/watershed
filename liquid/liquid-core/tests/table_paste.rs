@@ -77,7 +77,7 @@ impl Sheet {
             answers,
         };
         self.w
-            .paste_cells(owner(), liquid_core::Origin::Ui, &paste)
+            .paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false)
             .unwrap()
     }
 
@@ -279,7 +279,8 @@ fn only_the_named_rows_change_however_many_lie_between_them() {
         region: region(),
         answers: None,
     };
-    let refused = s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste);
+    let refused =
+        s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false);
     assert_eq!(refused, Err(Error::NotFound));
     assert_eq!(s.texts(), [["a"], ["old"], ["b"]]);
     let mut range = s.target(0, 0).range;
@@ -542,7 +543,8 @@ fn a_row_below_the_pasted_ones_may_be_gone_already() {
         region: region(),
         answers: None,
     };
-    let refused = s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste);
+    let refused =
+        s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false);
     assert!(matches!(refused, Err(Error::NotFound)));
 }
 
@@ -789,11 +791,12 @@ fn hostile_cells_end_as_text_or_are_refused_as_a_whole() {
         region: region(),
         answers: None,
     };
-    let refused = s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste);
+    let refused =
+        s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false);
     assert!(matches!(refused, Err(Error::Limit(_))), "{refused:?}");
     assert_eq!((s.names(), s.texts()), (names, texts));
     paste.clipboard = copied(&format!("Name\t\"a\n{}\"\nx\ty\n", "b".repeat(1_000_000)));
-    s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste)
+    s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false)
         .unwrap();
     assert_eq!(s.texts(), [["x", "y"]]);
     assert_eq!(s.names()[1].0, format!("a {}", "b".repeat(198)));
@@ -899,7 +902,8 @@ fn one_value_over_more_rows_than_the_limit_is_refused() {
         region: region(),
         answers: None,
     };
-    let refused = s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste);
+    let refused =
+        s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false);
     assert!(matches!(refused, Err(Error::Limit(_))), "{refused:?}");
 }
 
@@ -919,7 +923,7 @@ fn added_linked_rows_count_towards_the_limit_of_one_paste() {
             region: region(),
             answers: Some(Answers { asked, answers }),
         };
-        s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste)
+        s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false)
     };
     let before = s.texts();
     let limit = Limit {
@@ -1125,7 +1129,7 @@ fn a_copied_number_with_a_decimal_comma_is_one_option() {
         region: german,
         answers: None,
     };
-    s.w.paste_cells(owner(), liquid_core::Origin::Ui, &paste)
+    s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false)
         .unwrap();
     assert_eq!(s.texts(), [["", "3.46", "3,46"].map(String::from)]);
 }
