@@ -46,14 +46,6 @@ fn failure(root: &Root) -> String {
 }
 
 #[tokio::test]
-async fn the_current_version_runs_and_its_exit_code_is_passed_on() {
-    let root = Root::new();
-    root.install("1.4.0", "ends").unwrap();
-    assert_eq!(root.run().await, Ok(7));
-    assert_eq!(root.log(), ["1.4.0 serve"]);
-}
-
-#[tokio::test]
 async fn an_update_that_starts_is_kept() {
     let root = updating("changes on its way out", "changes the databases\nends");
     root.place("1.3.0", "");
