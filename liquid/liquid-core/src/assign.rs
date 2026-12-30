@@ -9,13 +9,16 @@ use crate::database::Database;
 use crate::store::{KeptKind, Store, Write};
 use crate::told_name::{self, ToldName};
 use crate::{
-    Actor, AreaId, Automation, AutomationId, AutomationSetup, BlockId, ChosenPairing, Created,
-    Error, FieldId, FieldKind, Mutation, Permission, RoleId, Row, RowId, Step, Workspace,
+    Actor, AreaId, Automation, AutomationId, AutomationSetup, AutomationStep, BlockId,
+    ChosenPairing, Created, Error, FieldId, FieldKind, Mutation, Permission, RoleId, Row, RowId,
+    Step, Workspace,
 };
 
 pub const MAX_TASK: usize = 4_000;
 pub(crate) const MAX_NAME: usize = 200;
 pub(crate) const MAX_FIELD_NAME: usize = 80;
+const PERSONS: &str = "Assign takes only the task as text, and outside is not yours to turn on: \
+                       only a person chooses the agent, host, project and access.";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ThreadPermissions {
     Supervised,
@@ -222,6 +225,32 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn check_choices(&mut self, mutation: &Mutation) -> Result<(), Error> {
+        let (setup, stored) = match mutation {
+            Mutation::CreateAutomation { setup } => (setup, None),
+            Mutation::SetAutomation { automation, setup } => {
+                (setup, Some(self.automation(automation)?.setup))
+            }
+            _ => return Ok(()),
+        };
+        let stored = stored.as_ref();
+        let chosen = stored.and_then(AutomationSetup::assigns);
+        let chooses = |step: &AutomationStep| {
+            let Step::Assign(given) = &step.act else {
+                return false;
+            };
+            let mut kept = chosen.cloned();
+            kept.iter_mut()
+                .for_each(|kept| kept.task.clone_from(&given.task));
+            **given != Assign::open(&given.task) && kept.as_ref() != Some(&**given)
+        };
+        let outside = setup.outside && !stored.is_some_and(|stored| stored.outside);
+        match outside || setup.steps.iter().any(chooses) {
+            true => Err(Error::Refused(PERSONS.into())),
+            false => Ok(()),
+        }
+    }
+
     pub(crate) fn arming(
         &mut self,
         actor: &Actor,
@@ -347,15 +376,13 @@ impl<S: Store> Workspace<S> {
     }
 }
 
-pub(crate) fn assign_summary(assign: &Assign) -> String {
+pub(crate) fn assign_told(assign: &Assign) -> String {
+    if assign.host.is_empty() {
+        return "a person still chooses the agent, project and access".into();
+    }
     let host = told_name::quoted(&assign.host_name);
     let thread = match &assign.to {
-        Assignee::Agent(agent) => {
-            return format!(
-                "assigns rows to {} on {host}",
-                told_name::quoted(&agent.name)
-            );
-        }
+        Assignee::Agent(_) => return format!("on {host}"),
         Assignee::Thread(thread) => thread,
     };
     let access = match &thread.access {
@@ -370,11 +397,11 @@ pub(crate) fn assign_summary(assign: &Assign) -> String {
         }
     };
     let rows = match thread.together {
-        true => "the rows one change brings together to a new thread",
-        false => "rows to a new thread",
+        true => ", one thread for the rows one change brings together",
+        false => "",
     };
     format!(
-        "assigns {rows} in {} on {host} with {}, permissions {}, {access}",
+        "in {} on {host} with {}, permissions {}, {access}{rows}",
         told_name::quoted(&thread.project),
         told_name::quoted(&thread.model.model),
         thread.permissions.label(),

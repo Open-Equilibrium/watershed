@@ -158,12 +158,15 @@ impl Given {
     }
 }
 
-fn unknown_key(given: &Value, known: &Value) -> Option<String> {
+pub(crate) fn unknown_key(given: &Value, known: &Value) -> Option<String> {
     match (given, known) {
         (Value::Object(given), Value::Object(known)) => {
+            let unset = |value: &Value| {
+                value.is_null() || *value == false || value.as_array().is_some_and(Vec::is_empty)
+            };
             given.iter().find_map(|(key, value)| match known.get(key) {
                 Some(known) => unknown_key(value, known),
-                None => Some(key.clone()),
+                None => (!unset(value)).then(|| key.clone()),
             })
         }
         (Value::Array(given), Value::Array(known)) => given
