@@ -4,7 +4,7 @@ use std::sync::Arc;
 use liquid_core::{AppCall, BlockId, Changed, PageId, SourceId, read_set_touched};
 use serde_json::Value;
 
-use crate::api::workspace::{BridgeChange, BridgeResource};
+use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
 use crate::stream::Credit;
 
 type Deliver = Box<dyn FnMut(BridgeChange) -> bool + Send>;
@@ -203,6 +203,12 @@ impl Subscriptions {
                 Some(resource)
             })
             .collect()
+    }
+
+    pub(crate) fn linked_from(&self) -> HashSet<BridgeResource> {
+        let followed = self.open.values().map(|(resource, _)| resource);
+        let footers = followed.filter(|resource| resource.kind == BridgeResourceKind::LinkedFrom);
+        footers.cloned().collect()
     }
 
     pub(crate) fn changes(&self) -> u64 {

@@ -47,7 +47,9 @@ impl BridgeResource {
         let block = || given(&self.block, "block").map(Some);
         let (area, page, block) = match self.kind {
             Kind::Pages => (area()?, None, None),
-            Kind::Views | Kind::Comments | Kind::Outline => (None, page()?, None),
+            Kind::Views | Kind::Comments | Kind::Outline | Kind::LinkedFrom => {
+                (None, page()?, None)
+            }
             Kind::Block => (None, page()?, block()?),
             Kind::Table | Kind::App => (None, None, block()?),
             Kind::Workspace
@@ -78,6 +80,7 @@ impl BridgeResource {
             Changed::Views(page) => (Kind::Views, None, Some(page), None),
             Changed::Block(page, block) => (Kind::Block, None, Some(page), Some(block)),
             Changed::Comments(page, _) => (Kind::Comments, None, Some(page), None),
+            Changed::LinkedFrom(page) => (Kind::LinkedFrom, None, Some(page), None),
             Changed::Tables => (Kind::Tables, None, None, None),
             Changed::Table(table) => (Kind::Table, None, None, Some(table)),
             Changed::Apps => (Kind::Apps, None, None, None),

@@ -446,8 +446,8 @@ class PageViews(final WorkspaceState state, final String page)
       if (view == null) return;
       if (view.block == reveal.block) {
         _reveal = null;
-        if (reveal.caret) {
-          seekTo(Caret(view.id, 0));
+        if (reveal.offset case final offset?) {
+          seekTo(Caret(view.id, offset));
         } else {
           selected.value = view.id;
         }

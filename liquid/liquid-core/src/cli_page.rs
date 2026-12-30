@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use liquid_channel::{CODE_LINK, Failure, PAGES_DEFAULT, PAGES_MAX};
+use liquid_channel::{CODE_LINK, Failure, LINKS_DEFAULT, LINKS_MAX, PAGES_DEFAULT, PAGES_MAX};
 use serde_json::{Value, json};
 
 use crate::cli::{Answer, Call, answer, pick, usage};
@@ -11,9 +11,9 @@ use crate::section_value::NOT_COMPUTED;
 use crate::store::Store;
 use crate::workspace_markdown::linked_page;
 use crate::{
-    ActionId, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, Mutation,
-    PageEntry, PageId, Passage, RowId, SourceKind, SourceRepository, TemplateEntry, Workspace,
-    github_view, source_link,
+    ActionId, AreaId, BlockId, BlockKind, CapabilityRef, Created, Document, Error, LinkKind,
+    Mutation, PageEntry, PageId, Passage, RowId, SourceKind, SourceRepository, TemplateEntry,
+    Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -223,6 +223,27 @@ impl<S: Store> Workspace<S> {
             "left_out": left_out,
             "charts": charts,
         });
+        if call.is_set("linked-from")? {
+            let holds = format!("page read lists at most {LINKS_MAX} links.");
+            let window = call.window("page read", holds, LINKS_MAX, LINKS_DEFAULT)?;
+            let found = self.linked_from(call.permission, &page, window.start, window.limit)?;
+            let links = found.links.into_iter().map(|link| {
+                let title = match link.kind {
+                    LinkKind::Field => format!("{} · {}", link.title, link.context),
+                    _ => link.title,
+                };
+                let kind = link.kind.name();
+                let mut shown =
+                    json!({"id": link.id, "title": title, "kind": kind, "sentence": link.sentence});
+                if link.kind == LinkKind::Comment {
+                    shown["comment"] = json!(link.block);
+                }
+                shown
+            });
+            answer["linked_from"] = links.collect();
+            answer["count"] = json!(found.count);
+            window.mark(&mut answer, found.more);
+        }
         if self.has_uncomputed(&page)? {
             answer["problem"] = json!(NOT_COMPUTED);
         }

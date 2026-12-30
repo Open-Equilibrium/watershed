@@ -1433,3 +1433,192 @@ fn a_table_shows_only_the_fields_an_agent_asks_for_and_names_its_linked_rows() {
         assert_eq!(rows(args.clone()).unwrap_err().code, code, "{args}");
     }
 }
+
+#[test]
+fn linked_from_shows_each_readable_place_once_and_forgets_lost_access() {
+    let (mut w, area, target) = private_page("Prices");
+    let source = page(&mut w, &area, "Sales");
+    let url = format!("liquid://page/{target}");
+    for from in [&source, &target] {
+        let (block, _) = section(&mut w, from, None, "Before. See prices. After.");
+        apply(
+            &mut w,
+            Mutation::EditSection {
+                page: from.clone(),
+                block,
+                edits: vec![liquid_core::SectionEdit::Mark {
+                    start: 13,
+                    end: 19,
+                    mark: liquid_core::TextMark::Link(url.clone()),
+                }],
+            },
+        )
+        .unwrap();
+        apply(
+            &mut w,
+            Mutation::AddComment {
+                page: from.clone(),
+                id: None,
+                answers: None,
+                text: format!("Use [these]({url}) and [these]({url})."),
+            },
+        )
+        .unwrap();
+    }
+    let actor = scribe(&mut w, Template::CanEdit);
+    let read = |w: &mut Workspace| {
+        w.cli(
+            actor.clone(),
+            "page read",
+            json!({"page":"Prices","linked-from":true}),
+        )
+        .unwrap()
+        .0
+    };
+    let links = &read(&mut w)["linked_from"];
+    assert_eq!(links.as_array().map(Vec::len), Some(2), "{links}");
+    for (kind, sentence) in [("page", "See prices."), ("comment", "Use these and these.")] {
+        assert!(
+            links
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry["kind"] == kind
+                    && entry["title"] == "Sales"
+                    && entry["comment"].is_string() == (kind == "comment")
+                    && entry["sentence"] == sentence),
+            "{links}"
+        );
+    }
+    let only = role(
+        &mut w,
+        vec![Grant {
+            target: Target::Page(target),
+            allows: READ,
+        }],
+        vec![],
+    );
+    set_agent_role(&mut w, only);
+    assert_eq!(read(&mut w)["linked_from"], json!([]));
+}
+
+#[test]
+fn linked_from_counts_rows_per_field_and_drops_tables_lost_to_the_role() {
+    let (mut w, area, _) = private_page("Sales");
+    let customers = table_in_area(&mut w, &area, "Customers");
+    let customer = row(&mut w, &customers);
+    let target = w.row_page(&customers, &customer).unwrap();
+    let orders = table_in_area(&mut w, &area, "Orders");
+    let title = w.database(&orders).unwrap().unwrap().fields[0].id.clone();
+    let link = field(&mut w, &orders, "Customer", FieldKind::Link);
+    set_field_link(&mut w, &orders, &link, &customers);
+    for name in ["One", "Two", "Three", "Four"] {
+        let id = row(&mut w, &orders);
+        set_cell(&mut w, &orders, &id, &title, Cell::Text(name.into()));
+        set_cell(
+            &mut w,
+            &orders,
+            &id,
+            &link,
+            Cell::Links(vec![customer.clone()]),
+        );
+    }
+    let found = w.linked_from(&Permission::Owner, &target, 0, 9).unwrap();
+    assert_eq!((found.count, found.links.len()), (4, 1));
+    let links = found.links;
+    assert_eq!(links[0].count, 4);
+    assert_eq!(links[0].sentence, "One, Two, Three, and 1 more");
+    assert_eq!(links[0].rows, [customer]);
+    let read = role(
+        &mut w,
+        vec![Grant {
+            target: Target::Table(customers),
+            allows: READ,
+        }],
+        vec![],
+    );
+    let read = Permission::Role(read);
+    assert_eq!(w.linked_from(&read, &target, 0, 9).unwrap().count, 0);
+}
+
+#[test]
+fn a_row_moved_to_another_table_shows_its_links_only_to_readers_of_that_table() {
+    for (undone, mention) in [(false, false), (true, false), (false, true), (true, true)] {
+        let (mut w, area, target) = private_page("Target");
+        let open = table_in_area(&mut w, &area, "Open");
+        let closed = table_in_area(&mut w, &area, "Closed");
+        let (from, to) = if undone {
+            (&closed, &open)
+        } else {
+            (&open, &closed)
+        };
+        let moved = row(&mut w, from);
+        let source = w.row_page(from, &moved).unwrap();
+        let (block, _) = section(&mut w, &source, None, "The target secret.");
+        let url = format!("liquid://page/{target}");
+        let mark = if mention {
+            liquid_core::SectionEdit::Insert {
+                at: 1,
+                text: "\u{fffc}".into(),
+                marks: vec![liquid_core::TextMark::Mention {
+                    target: format!("page:{target}"),
+                    shown: String::new(),
+                }],
+            }
+        } else {
+            liquid_core::SectionEdit::Mark {
+                start: 5,
+                end: 11,
+                mark: liquid_core::TextMark::Link(url.clone()),
+            }
+        };
+        let changes = [
+            Mutation::EditSection {
+                page: source.clone(),
+                block,
+                edits: vec![mark],
+            },
+            Mutation::AddComment {
+                page: source.clone(),
+                id: None,
+                answers: None,
+                text: if mention {
+                    format!("Hush {url}.")
+                } else {
+                    format!("Hush [it]({url}).")
+                },
+            },
+            Mutation::MoveRows {
+                from: from.clone(),
+                rows: vec![moved],
+                to: to.clone(),
+                fields: vec![],
+                apart: false,
+            },
+        ];
+        for change in changes {
+            apply(&mut w, change).unwrap();
+        }
+        if undone {
+            w.undo(&owner()).unwrap();
+        }
+        let actor = scribe(&mut w, Template::CanEdit);
+        for (table, count) in [(&open, 0), (&closed, 2)] {
+            let reads = |target| Grant {
+                target,
+                allows: READ,
+            };
+            let grants = [Target::Page(target.clone()), Target::Table(table.clone())];
+            let only = role(&mut w, grants.map(reads).to_vec(), vec![]);
+            set_agent_role(&mut w, only);
+            let args = json!({"page": target.to_string(), "linked-from": true});
+            let (answer, _) = w.cli(actor.clone(), "page read", args).unwrap();
+            let listed = answer["linked_from"].as_array().unwrap().len();
+            assert_eq!(
+                (&answer["count"], listed),
+                (&json!(count), count),
+                "{answer}"
+            );
+        }
+    }
+}

@@ -91,6 +91,8 @@ mod inverse_staying;
 mod joined;
 mod joined_query;
 mod link_index;
+mod linked_from;
+pub use linked_from::{LinkKind, LinkSource, LinkedFrom};
 mod liquid_template;
 mod local_model;
 mod loss;

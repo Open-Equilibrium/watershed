@@ -1,9 +1,14 @@
-use liquid_core::{Actor, Comment, KnownAgents};
+use liquid_core::{Actor, Comment, KnownAgents, LinkKind, LinkSource};
 
-use super::{Mirror, mirrors, same_fields};
-use crate::api::comment::{BridgeComment, BridgeComments, BridgeKnownAgents};
+use super::{Mirror, mirrors, same_fields, same_kinds};
+use crate::api::comment::{
+    BridgeComment, BridgeComments, BridgeKnownAgents, BridgeLinkKind, BridgeLinkSource,
+};
 
 mirrors! {
+    (source: LinkSource) -> BridgeLinkSource {
+        id, title, kind, context, icon, sentence, start, end, block, offset, author, count, rows,
+    }
     (comment: Comment) -> BridgeComment {
         host: thread(&comment.author).map(|(host, _)| host.to_owned()),
         thread: thread(&comment.author).map(|(_, thread)| thread.to_owned()),
@@ -11,6 +16,10 @@ mirrors! {
         asked: Vec::new(),
         quote: comment.quote.filter(|q| !q.runs.is_empty()).map(|q| (q.view, q.mark, q.runs)), id, at, text, edited, answers, resolved,
     }
+}
+
+same_kinds! {
+    BridgeLinkKind = LinkKind { Field, Page, Row, Comment }
 }
 
 same_fields! {

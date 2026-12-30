@@ -3,7 +3,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use liquid_core::{AppCall, BlockId, Changed, Document, Permission};
+use liquid_core::{AppCall, BlockId, Changed, Document, PageId, Permission};
 
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeChange, BridgeResource, BridgeResourceKind};
@@ -93,6 +93,16 @@ impl Inner {
     pub(crate) fn notify(&mut self, changed: &[Changed]) {
         if let Some(waker) = self.tidy.as_ref().filter(|_| !changed.is_empty()) {
             let _ = waker.send(());
+        }
+        for footer in self.subscriptions.linked_from() {
+            let own = |page: &PageId| footer.page.as_deref() == Some(page.as_str());
+            if changed.iter().any(|change| match change {
+                Changed::Views(page) | Changed::PageTitle(_, page) => !own(page),
+                Changed::Table(_) | Changed::Areas | Changed::Pages(_) => true,
+                _ => false,
+            }) {
+                self.subscriptions.notify(footer);
+            }
         }
         for change in changed {
             self.subscriptions.notify(BridgeResource::of(change));

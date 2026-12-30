@@ -7,7 +7,7 @@ use liquid_core::{
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::BridgeLine;
 use super::chart::{BridgeChart, BridgeChartMoves, BridgeChartSetup};
-use super::comment::BridgeComments;
+use super::comment::{BridgeComments, BridgeLinkSource};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldCell, BridgeFieldTotal, BridgeFilter,
     BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRegroup, BridgeRow,
@@ -305,6 +305,7 @@ pub enum BridgeQueryKind {
     ChartMoves,
     Comments,
     Outline,
+    LinkedFrom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -648,6 +649,8 @@ pub struct BridgeAnswer {
     pub agent_grants: Vec<BridgeAgentGrant>,
     pub id_offer: Option<BridgeIdOffer>,
     pub comments: Option<BridgeComments>,
+    #[frb(default = "const []")]
+    pub linked_from: Vec<BridgeLinkSource>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -672,6 +675,7 @@ pub enum BridgeResourceKind {
     Asks,
     LocalModel,
     Comments,
+    LinkedFrom,
     Source,
     Outline,
 }

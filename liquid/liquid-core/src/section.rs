@@ -588,8 +588,18 @@ pub(crate) fn set_value(
     mark(doc, text, run.start, run.end, &value)
 }
 
-pub(crate) fn plain(doc: &AutoCommit, text: &ObjId) -> Result<String, Error> {
-    Ok(paragraphs(doc, text)?
+pub(crate) fn plain(
+    doc: &AutoCommit,
+    text: &ObjId,
+    link: impl FnMut(&TextMark),
+) -> Result<String, Error> {
+    let lines = paragraphs(doc, text)?;
+    lines
+        .iter()
+        .flat_map(|line| &line.runs)
+        .flat_map(|run| &run.marks)
+        .for_each(link);
+    Ok(lines
         .iter()
         .map(Paragraph::text)
         .collect::<Vec<_>>()

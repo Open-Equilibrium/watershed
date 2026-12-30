@@ -88,3 +88,28 @@ impl LiquidWorkspace {
         .map_err(message)
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeLinkKind {
+    Field,
+    Page,
+    Row,
+    Comment,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeLinkSource {
+    pub id: String,
+    pub title: String,
+    pub kind: BridgeLinkKind,
+    pub context: String,
+    pub icon: String,
+    pub sentence: String,
+    pub start: i64,
+    pub end: i64,
+    pub block: String,
+    pub offset: i64,
+    pub author: Option<BridgeActor>,
+    pub count: i64,
+    pub rows: Vec<String>,
+}

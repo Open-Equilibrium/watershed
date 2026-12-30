@@ -4,7 +4,7 @@ extension _TableBlockData on _TableBlockState {
   RowsSetup get _rowsSetup => (
     tab: _tab,
     sorts: widget.fullPage ? _pageSorts : _tab.sorts,
-    filters: widget.fullPage ? const <BridgeFilter>[] : _tab.filters,
+    filters: _tab.filters,
     search: _search.isEmpty ? null : _search,
     grouped: _grouping,
     split: _splitting,

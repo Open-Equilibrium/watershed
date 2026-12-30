@@ -12,7 +12,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::removed;
 use crate::{
     Actor, BlockId, Changed, CommentId, Created, Document, Error, Found, IndexEntry, IndexWrite,
-    Mutation, PageId, TextStyle, database, root_map,
+    Mutation, PageId, TextStyle, database, linked_from, root_map,
 };
 
 pub const MAX_COMMENT: usize = 10_000;
@@ -226,6 +226,11 @@ impl Commented {
         self.pages.get(comment.as_str()).or_else(closed)
     }
 
+    pub(crate) fn comment_at(&self, entry: &str) -> Option<CommentId> {
+        let held = self.pages.contains_key(entry);
+        held.then(|| CommentId::stored(id_of_entry(entry)))
+    }
+
     pub(crate) fn on(&self, page: &PageId) -> impl Iterator<Item = &String> {
         self.held.get(page).into_iter().flatten()
     }
@@ -238,6 +243,10 @@ impl Commented {
 
 pub(crate) fn id_of_entry(id: &str) -> &str {
     id.strip_suffix(CLOSED).unwrap_or(id)
+}
+
+fn uncommented(id: &str) -> [IndexWrite; 2] {
+    [Found::Comment, Found::Link].map(|found| removed(found, id))
 }
 
 fn checked(text: &str) -> Result<&str, Error> {
@@ -338,7 +347,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn uncommented(&mut self, page: &PageId) -> Result<Vec<IndexWrite>, Error> {
         let held = self.commented()?.on(page);
-        Ok(held.map(|id| removed(Found::Comment, id)).collect())
+        Ok(held.flat_map(|id| uncommented(id)).collect())
     }
 
     pub(crate) fn comment_writes(
@@ -351,6 +360,7 @@ impl<S: Store> Workspace<S> {
             return self.uncommented(page);
         }
         let held: BTreeSet<String> = self.commented()?.on(page).cloned().collect();
+        let table = self.row_of(page)?.map(|(table, _)| table);
         let mut writes = Vec::new();
         let mut shown = HashSet::new();
         self.visiting(document.clone(), |w| {
@@ -359,13 +369,16 @@ impl<S: Store> Workspace<S> {
                 let end = if comment.resolved { CLOSED } else { "" };
                 let id = format!("{}{end}", comment.id);
                 if changed.is_none() || changed == Some(&comment.id) || !held.contains(&id) {
+                    let text = text(doc, &entry).unwrap_or_default();
+                    let targets = linked_from::targets_in(&text);
+                    writes.push(linked_from::link_entry(&id, page, table.as_ref(), &targets));
                     writes.push(IndexWrite {
                         found: Found::Comment,
                         id: id.clone(),
                         entry: Some(IndexEntry {
                             page: Some(page.clone()),
                             table: None,
-                            text: text(doc, &entry).unwrap_or_default(),
+                            text,
                         }),
                     });
                 }
@@ -374,7 +387,7 @@ impl<S: Store> Workspace<S> {
             Ok::<_, Error>(())
         })?;
         let left = held.iter().filter(|id| !shown.contains(*id));
-        writes.extend(left.map(|id| removed(Found::Comment, id)));
+        writes.extend(left.flat_map(|id| uncommented(id)));
         Ok(writes)
     }
 

@@ -47,7 +47,7 @@ const window = 500;
 
 const _seenChanges = 'seen changes';
 
-typedef Reveal = ({String page, String block, bool caret});
+typedef Reveal = ({String page, String block, int? offset});
 
 typedef NoticeSink = void Function(
   NoticeLevel level,
@@ -279,6 +279,7 @@ class const OpenPage._({
   final String? row,
   final String? rowOf,
   final int? rowReveal,
+  final BridgeFilter? filter,
   final String? source,
   final String inside = '',
   final BridgeSourceList? list,
@@ -298,8 +299,12 @@ class const OpenPage._({
     bool fresh = false,
   }) : this._(area: area, page: page, rowOf: table, row: row, fresh: fresh);
 
-  const OpenPage.table(String table, {String? row, int? rowReveal})
-    : this._(table: table, row: row, rowReveal: rowReveal);
+  const OpenPage.table(
+    String table, {
+    String? row,
+    int? rowReveal,
+    BridgeFilter? filter,
+  }) : this._(table: table, row: row, rowReveal: rowReveal, filter: filter);
 
   const OpenPage.source(String area, String source, {String inside = ''})
     : this._(area: area, source: source, inside: inside);
@@ -327,7 +332,8 @@ class const OpenPage._({
       ? .repository(area, source, .pullRequests)
       : .source(area, source);
 
-  bool get reveals => rowReveal != null || peek != null || tab != null;
+  bool get reveals =>
+      filter != null || rowReveal != null || peek != null || tab != null;
 }
 
 abstract final class SourcePlatform() {
@@ -1030,17 +1036,33 @@ class WorkspaceState(
     return rowPages[page]?.area;
   }
 
-  Future<bool> openPageById(String page) async {
+  Future<void> openPassage(
+    String page,
+    String id, {
+    required bool comment,
+    int? offset,
+    bool aside = false,
+  }) async {
+    final opened = await openPageById(page, aside: aside);
+    if (comment) {
+      commentReveal.value = opened ? (page: page, comment: id) : null;
+    } else {
+      reveal.value = opened ? (page: page, block: id, offset: offset) : null;
+    }
+  }
+
+  Future<bool> openPageById(String page, {bool aside = false}) async {
     if (rowPages[page] case final place?) {
-      openRowPage(place);
+      openRowPage(place, aside: aside);
       return true;
     }
     if (areaOfPage(page) case final area?) {
-      open.value = OpenPage(area, page);
+      void show() => open.value = OpenPage(area, page);
+      aside ? openNew(show) : show();
       return true;
     }
     return _whenFound(
-      _Wanted((place, _) => place.page == page),
+      _Wanted((place, _) => place.page == page, aside: aside),
       () => rowPages.find(page),
     );
   }
@@ -1604,11 +1626,12 @@ class WorkspaceState(
 
   int _rowReveals = 0;
 
-  void openTable(String table, {String? row}) {
+  void openTable(String table, {String? row, BridgeFilter? filter}) {
     if (open.value case final page? when page.table == null) _back = page;
     open.value = .table(
       table,
       row: row,
+      filter: filter,
       rowReveal: row == null ? null : ++_rowReveals,
     );
   }

@@ -1332,6 +1332,7 @@ pub enum Changed {
     Views(PageId),
     Block(PageId, BlockId),
     Comments(PageId, Option<BlockId>),
+    LinkedFrom(PageId),
     Tables,
     Apps,
     Table(BlockId),

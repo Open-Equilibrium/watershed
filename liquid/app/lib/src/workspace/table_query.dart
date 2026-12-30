@@ -74,10 +74,10 @@ String? filterLabel(
   if (field == null) return null;
   final value = filter.value;
   final name = field.name;
-  final named = [
+  final named = {
     for (final id in heldValues(value))
-      field.options.byId(id)?.name ?? 'a removed option',
-  ].join(', ');
+      heldName(field, value, id) ?? 'a removed option',
+  }.join(', ');
   String shown(String? stored) => switch (DateTime.tryParse(stored ?? '')) {
     final day? => days.format(day),
     null => stored ?? '',
@@ -106,6 +106,7 @@ String? filterLabel(
       .date => '$name is ${shown(value!.text)}',
       .select =>
         '$name is ${field.options.byId(value!.text)?.name ?? 'a removed option'}',
+      .links => '$name is $named',
       _ => '$name is ${value?.text ?? ''}',
     },
   };

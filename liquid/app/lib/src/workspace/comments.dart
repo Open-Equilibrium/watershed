@@ -9,18 +9,24 @@ import '../format.dart';
 import '../links/thread_link.dart';
 import '../menu.dart';
 import '../rust/api/comment.dart';
+import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart' show linksValue;
 import 'comment_mentions.dart';
 import 'follow.dart';
 import 'history_dialog.dart' show actorName, agentName;
+import 'open_aside.dart';
+import 'page_icon.dart';
 import 'section/section_editor.dart' show SectionMarkdown;
 import 'workspace_state.dart';
 import 'writing_mentions.dart';
 import 'lookup.dart';
+
+part 'linked_from.dart';
 
 const _avatar = 28.0;
 const _answerIndent = 36.0;
@@ -279,8 +285,25 @@ class const CommentsSliver({
       }
       return SliverMainAxisGroup(
         slivers: [
+          if (!comments.closed) _LinkedFrom(this),
           SliverToBoxAdapter(
-            child: column(_Heading(key: comments.heading, comments)),
+            child: column(
+              _Heading(
+                key: comments.heading,
+                label: 'Comments',
+                count: comments.open,
+                counted: '${comments.open} open',
+                trailing: comments.resolved == 0
+                    ? null
+                    : GhostButton(
+                        key: const Key('resolved comments'),
+                        label: comments.showsResolved
+                            ? 'Hide resolved'
+                            : '${comments.resolved} resolved',
+                        onPressed: comments.toggleResolved,
+                      ),
+              ),
+            ),
           ),
           SliverList.builder(
             itemCount: shown.length,
@@ -355,12 +378,18 @@ class const CommentsSliver({
   );
 }
 
-class const _Heading(final PageComments comments, {super.key})
-    extends StatelessWidget {
+class const _Heading({
+  super.key,
+  required final String label,
+  required final int count,
+  final String? counted,
+  final bool open = false,
+  final VoidCallback? onFold,
+  final Widget? trailing,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final PageComments(:open, :resolved) = comments;
     return Container(
       padding: const .only(top: WsMetrics.space4),
       margin: const .only(bottom: WsMetrics.space3),
@@ -371,29 +400,34 @@ class const _Heading(final PageComments comments, {super.key})
         children: [
           Semantics(
             header: true,
-            child: Text(
-              'Comments',
-              style: uiStyle(ws.text, WsMetrics.fwSemibold),
+            button: onFold != null,
+            expanded: onFold == null ? null : open,
+            child: InkWell(
+              onTap: onFold,
+              child: Row(
+                mainAxisSize: .min,
+                spacing: WsMetrics.space2,
+                children: [
+                  Text(label, style: uiStyle(ws.text, WsMetrics.fwSemibold)),
+                  if (count > 0)
+                    Text(
+                      '$count',
+                      key: counted == null ? null : const Key('open comments'),
+                      semanticsLabel: counted,
+                      style: uiStyle(ws.textFaint),
+                    ),
+                  if (onFold != null)
+                    Icon(
+                      open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                      color: ws.textFaint,
+                      size: WsMetrics.iconSm,
+                    ),
+                ],
+              ),
             ),
           ),
-          if (open > 0) ...[
-            const SizedBox(width: WsMetrics.space2),
-            Text(
-              '$open',
-              key: const Key('open comments'),
-              semanticsLabel: '$open open',
-              style: uiStyle(ws.textFaint),
-            ),
-          ],
           const Spacer(),
-          if (resolved > 0)
-            GhostButton(
-              key: const Key('resolved comments'),
-              label: comments.showsResolved
-                  ? 'Hide resolved'
-                  : '$resolved resolved',
-              onPressed: comments.toggleResolved,
-            ),
+          ?trailing,
         ],
       ),
     );

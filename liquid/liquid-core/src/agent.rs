@@ -153,16 +153,11 @@ impl<S: Store> Workspace<S> {
         Ok(hidden)
     }
 
-    pub(crate) fn hidden_values(
+    pub(crate) fn section_references(
         &mut self,
-        permission: &Permission,
         page: &PageId,
         block: &BlockId,
-    ) -> Result<Vec<String>, Error> {
-        if matches!(permission, Permission::Owner) {
-            return Ok(Vec::new());
-        }
-        let mut hidden = Vec::new();
+    ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
         let paragraphs = self.section(page, block)?.unwrap_or_default();
         let marks = paragraphs
             .into_iter()
@@ -181,6 +176,20 @@ impl<S: Store> Workspace<S> {
                 other => targets.extend(crate::text_mention::target(&other)),
             }
         }
+        Ok((formulas, targets))
+    }
+
+    pub(crate) fn hidden_values(
+        &mut self,
+        permission: &Permission,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Vec<String>, Error> {
+        if matches!(permission, Permission::Owner) {
+            return Ok(Vec::new());
+        }
+        let mut hidden = Vec::new();
+        let (formulas, targets) = self.section_references(page, block)?;
         for target in targets {
             self.hide_mention(permission, &target, &mut hidden)?;
         }

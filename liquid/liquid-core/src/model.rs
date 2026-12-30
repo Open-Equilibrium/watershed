@@ -793,8 +793,7 @@ pub(crate) fn section_object(doc: &AutoCommit, block: &str) -> Option<ObjId> {
 }
 
 pub(crate) fn section_text(doc: &AutoCommit, block: &str) -> Option<String> {
-    let entry = of_kind(doc, block, BlockKind::Section)?;
-    crate::section::plain(doc, &child(doc, &entry, TEXT)?).ok()
+    crate::section::plain(doc, &section_object(doc, block)?, |_| {}).ok()
 }
 
 pub(crate) fn code(doc: &AutoCommit, block: &str) -> Option<Code> {

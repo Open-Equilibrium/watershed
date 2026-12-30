@@ -244,16 +244,12 @@ class _CommandCenterState() extends State<CommandCenter> {
   Future<void> _openHit(BridgeHit hit) async {
     final page = hit.page;
     if (page == null) return;
-    final opened = await _state.openPageById(page);
-    if (hit.found == .comment) {
-      _state.commentReveal.value = opened
-          ? (page: page, comment: hit.id)
-          : null;
-      return;
-    }
-    _state.reveal.value = opened
-        ? (page: page, block: hit.id, caret: hit.found == .text)
-        : null;
+    await _state.openPassage(
+      page,
+      hit.id,
+      comment: hit.found == .comment,
+      offset: hit.found == .text ? 0 : null,
+    );
   }
 
   String _authorOf(BridgeHit hit) => switch (hit.author) {

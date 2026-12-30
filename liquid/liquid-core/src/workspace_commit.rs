@@ -535,6 +535,7 @@ impl<S: Store> Workspace<S> {
                 action.heads.push((document, loaded.doc.get_heads()));
             }
         }
+        changed.extend(self.linked_anew(&index).unwrap_or_default());
         let redacts = !recorded.redact.is_empty();
         let keeps_run = writes.iter().any(Write::keeps_run);
         let commit = Commit {

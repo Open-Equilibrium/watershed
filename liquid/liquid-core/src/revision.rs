@@ -1665,6 +1665,11 @@ impl<S: Store> Workspace<S> {
             index.extend(self.uncommented(page)?);
             changed.extend(self.reckoned(page)?);
         }
+        for (page, table) in &after.pages {
+            if before.pages.get(page).is_some_and(|was| was != table) {
+                index.extend(self.comment_writes(page, None)?);
+            }
+        }
         for page in after.without(&before) {
             index.extend(self.comment_writes(page, None)?);
             changed.extend(self.reckoned(page)?);

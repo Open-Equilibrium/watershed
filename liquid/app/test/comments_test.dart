@@ -31,6 +31,36 @@ Future<void> _choose(WidgetTester tester, String id, String entry) async {
 }
 
 void main() {
+  testWidgets('Linked from folds, remembers and opens the linking comment', (
+    tester,
+  ) async {
+    final kit = CommentKit();
+    await kit.showTickets(tester);
+    final target = kit.pageOf('t1');
+    final from = kit.pageOf('t2');
+    await kit.openRow(tester, 't1');
+    final heading = find.text('Linked from');
+    expect(heading, findsNothing);
+    final text = 'Use [these prices](liquid://page/$target).';
+    final id = kit.comment(from, text);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpAndSettle();
+    final sentence = find.text('Use these prices.', findRichText: true);
+    expect(sentence, findsNothing);
+    await tester.tap(heading);
+    await tester.pumpAndSettle();
+    await tester.tap(sentence);
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.page, from);
+    expect(find.byKey(ValueKey('comment menu $id')), findsOneWidget);
+    expect(kit.commentsOn(from).single.text, text);
+    await tester.tap(find.text('these prices'));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.page, target);
+    expect(sentence, findsOneWidget);
+  });
+
   testWidgets(
     'a comment on a row shows on its Page, in the header and on its card',
     (tester) async {

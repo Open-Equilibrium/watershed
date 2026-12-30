@@ -48,7 +48,7 @@ pub fn mention_days(query: &str, today: &str) -> Vec<(String, String)> {
     days
 }
 
-fn page(target: &str) -> Option<PageId> {
+pub(crate) fn page(target: &str) -> Option<PageId> {
     PageId::parse(target.strip_prefix("page:")?)
 }
 

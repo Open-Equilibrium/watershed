@@ -559,6 +559,12 @@ impl<'a> Asked<'a> {
                     answer.agent_grants.push(shown);
                 }
             }
+            Kind::LinkedFrom => {
+                let (page, start, limit) = (self.page()?, self.start, self.limit);
+                let found = workspace.linked_from(&Permission::Owner, &page, start, limit)?;
+                answer.count = found.count.mirror();
+                answer.linked_from = found.links.mirror();
+            }
             Kind::Comments => {
                 let page = self.page()?;
                 let all = workspace.comments(&page)?;
@@ -733,5 +739,6 @@ fn nothing() -> BridgeAnswer {
         roles: Vec::new(),
         allows: Vec::new(),
         comments: None,
+        linked_from: Vec::new(),
     }
 }

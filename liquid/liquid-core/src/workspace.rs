@@ -85,6 +85,7 @@ pub struct Workspace<S: Store> {
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
+    pub(crate) damaged: HashSet<Document>,
     pub(crate) importing: Option<crate::ImportProgress>,
 }
 
@@ -322,6 +323,7 @@ impl<S: Store> Workspace<S> {
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,
+            damaged: HashSet::new(),
         })
     }
 
@@ -608,8 +610,13 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
         if !self.docs.contains_key(document) {
-            let loaded = self.begun_doc(document)?;
-            self.docs.insert(document.clone(), loaded);
+            let begun = self.begun_doc(document);
+            match &begun {
+                Ok(_) => self.damaged.remove(document),
+                Err(Error::NotFound) => false,
+                Err(_) => self.damaged.insert(document.clone()),
+            };
+            self.docs.insert(document.clone(), begun?);
             self.show_draft(document);
         }
         self.uses += 1;

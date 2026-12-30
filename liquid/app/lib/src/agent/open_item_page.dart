@@ -32,6 +32,7 @@ class const OpenItemPage({
     if (open.table case final table?) {
       return TablePage(
         key: ValueKey((table, open.row)),
+        filter: open.filter,
         state: workspace,
         table: table,
         row: open.row,

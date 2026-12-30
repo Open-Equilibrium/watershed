@@ -658,13 +658,34 @@ class _TableBlockState()
                         spacing: WsMetrics.space3,
                         runSpacing: WsMetrics.space2,
                         children: [
-                          _looks(
-                            'search',
-                            0,
-                            (_) => SizedBox(
-                              width: 260,
-                              child: _searchField(boxed: true),
-                            ),
+                          Wrap(
+                            crossAxisAlignment: .center,
+                            spacing: WsMetrics.space3,
+                            runSpacing: WsMetrics.space2,
+                            children: [
+                              _looks(
+                                'search',
+                                0,
+                                (_) => SizedBox(
+                                  width: 260,
+                                  child: _searchField(boxed: true),
+                                ),
+                              ),
+                              if (database != null && _tab.filters.isNotEmpty)
+                                ChipRow(
+                                  items: _tab.filters,
+                                  label: (filter) =>
+                                      filterLabel(
+                                        filter,
+                                        database.fields,
+                                        _cells.numbers,
+                                        shownDays(_cells.days),
+                                      ) ??
+                                      '1 filter',
+                                  removeTooltip: 'Remove filter',
+                                  onRemove: (_) => _state.openTable(_block),
+                                ),
+                            ],
                           ),
                           if (database != null)
                             _looks('model', 0, (_) => _modelLine(database)),
