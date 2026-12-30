@@ -145,6 +145,25 @@ void main() {
     expect(find.textContaining('Today '), findsNWidgets(2));
   });
 
+  testWidgets('a draft that drops rows can be cancelled before applying', (
+    tester,
+  ) async {
+    final kit = await _openDraft(tester);
+    kit
+      ..draft('app.ts', _code(''))
+      ..check();
+    await tester.pumpAndSettle();
+    final apply = find.text('Apply as v3');
+    await tap(tester, apply);
+    expectOne(find.text('This would drop the Table Habits with its rows.'));
+    await tap(tester, find.text('Cancel'));
+    expect(kit.applied(.applyAppDraft), isEmpty);
+    expect(kit.core.tables.map((table) => table.name), contains('Habits'));
+    await tap(tester, apply);
+    await tap(tester, apply.last);
+    expect(kit.applied(.applyAppDraft).single.confirm, isTrue);
+  });
+
   testWidgets('a restore that would drop data waits for confirmation', (
     tester,
   ) async {

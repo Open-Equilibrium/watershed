@@ -177,12 +177,13 @@ class _AppPageState() extends State<AppPage> {
                     agents: widget.agents,
                     versions: versions,
                     onRestore: (version) => unawaited(
-                      restoreVersion(
+                      applyAppVersion(
                         context,
                         widget.state,
                         page: widget.page,
                         block: widget.block,
-                        version: version,
+                        version: version.number,
+                        restore: true,
                       ).then((_) => _load(fresh: true)),
                     ),
                   ),
