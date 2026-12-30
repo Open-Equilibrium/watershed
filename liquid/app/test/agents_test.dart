@@ -823,6 +823,22 @@ void main() {
     await chat.type('@new');
     expectOne(find.byType(MentionMenu));
     await chat.enter('@news-bot');
+    final sent = await chat.state.thread.send(
+      '@news-bot read this',
+      threads: const [
+        BridgeThreadReference(
+          environment: 'local',
+          thread: 'thread-2',
+          title: 'Side chat',
+        ),
+      ],
+    );
+    expect(sent, isFalse);
+    expect(
+      chat.state.notice.value?.text,
+      contains('Side chats do not go to another agent'),
+    );
+    expect(chat.host.calls, isNot(contains(startsWith('agent mention '))));
     await chat.enter('@news-bot did the nightly pass?');
     expect(
       chat.host.calls,
