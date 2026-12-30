@@ -8,6 +8,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../agent/side_row.dart';
+import 'menu_field.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspaces.dart';
@@ -249,15 +250,10 @@ class _CurrentState() extends State<_Current> with NamedState<_Current> {
           crossAxisAlignment: .stretch,
           spacing: WsMetrics.space2,
           children: [
-            Container(
+            menuField(
+              ws,
               height: 30,
               padding: const .symmetric(horizontal: WsMetrics.space2),
-              alignment: .centerLeft,
-              decoration: roundedBox(
-                ws.card,
-                border: ws.focus,
-                width: WsMetrics.focusWidth,
-              ),
               child: TextField(
                 key: const Key('workspace name'),
                 controller: name.controller,

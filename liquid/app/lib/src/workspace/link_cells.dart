@@ -7,6 +7,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'formula_text.dart';
+import 'menu_field.dart';
 import 'moved_rows.dart' show MovedLinks;
 import 'row_page_mark.dart';
 
@@ -179,16 +180,9 @@ class _LinkPickerState() extends State<LinkPicker> with FocusOnOpen {
       top: [
         if (widget.onSearch case final search?)
           MenuWidget(
-            Container(
-              height: WsMetrics.rowMenu,
+            menuField(
+              ws,
               margin: const .all(WsMetrics.space1),
-              padding: const .symmetric(horizontal: WsMetrics.space3),
-              alignment: .centerLeft,
-              decoration: roundedBox(
-                ws.card,
-                border: ws.focus,
-                width: WsMetrics.focusWidth,
-              ),
               child: TextField(
                 key: const Key('link search'),
                 controller: _search,
