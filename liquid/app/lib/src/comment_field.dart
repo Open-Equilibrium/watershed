@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'controls.dart';
 import 'pasted_keys/key_pastes.dart';
+import 'shortcuts/keymap.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';
 
@@ -138,7 +139,7 @@ class _CommentFieldState() extends State<CommentField> {
         : Semantics(label: widget.label, textField: true, child: field);
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(.enter, meta: true): _send,
+        withLead(.enter): _send,
         const SingleActivator(.enter, control: true): _send,
         if (widget.onCancel != null) const SingleActivator(.escape): _cancel,
       },

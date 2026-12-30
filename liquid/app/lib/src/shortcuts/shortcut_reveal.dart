@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'keymap.dart';
+
 const revealDelay = Duration(milliseconds: 600);
 
 class const ShortcutReveal({super.key, required final Widget child})
@@ -38,7 +40,9 @@ class _ShortcutRevealState() extends State<ShortcutReveal> {
     if (event is KeyRepeatEvent) return false;
     _timer?.cancel();
     if (event is KeyDownEvent &&
-        (key == .metaLeft || key == .metaRight) &&
+        (controlLeads
+            ? key == .controlLeft || key == .controlRight
+            : key == .metaLeft || key == .metaRight) &&
         HardwareKeyboard.instance.logicalKeysPressed.length == 1) {
       _timer = Timer(revealDelay, () => _shown.value = true);
     } else {

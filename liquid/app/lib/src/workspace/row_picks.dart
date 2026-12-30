@@ -211,8 +211,8 @@ KeyEventResult? keyWhilePicked(
   required VoidCallback delete,
 }) {
   final keys = HardwareKeyboard.instance;
-  final (shift, meta) = (keys.isShiftPressed, keys.isMetaPressed);
-  if (keys.isAltPressed || keys.isControlPressed) {
+  final (shift, meta) = (keys.isShiftPressed, keys.isLeadPressed);
+  if (keys.isAltPressed || keys.isOtherLeadPressed) {
     return _stopped(event, inCells: inCells);
   }
   final repeated = event is KeyRepeatEvent;

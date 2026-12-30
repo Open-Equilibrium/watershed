@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../after_build.dart';
 import '../../controls.dart';
+import '../../shortcuts/keymap.dart';
 import '../../theme/icons.dart';
 import '../../theme/theme.dart';
 import '../../theme/tokens.g.dart';
@@ -173,10 +174,8 @@ class _SlidingTabsState<T extends Object>() extends State<SlidingTabs<T>> {
     return {
       const SingleActivator(left): () => _focusBeside(tab, -1),
       const SingleActivator(right): () => _focusBeside(tab, 1),
-      const SingleActivator(left, meta: true, shift: true): () =>
-          _move(tab, -1),
-      const SingleActivator(right, meta: true, shift: true): () =>
-          _move(tab, 1),
+      withLead(left, shift: true): () => _move(tab, -1),
+      withLead(right, shift: true): () => _move(tab, 1),
       for (final key in [
         LogicalKeyboardKey.backspace,
         LogicalKeyboardKey.delete,

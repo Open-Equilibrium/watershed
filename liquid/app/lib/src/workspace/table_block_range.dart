@@ -307,8 +307,8 @@ extension _TableBlockRange on _TableBlockState {
     if (_pickKey(event) case final done?) return done;
     if (_cells.selected == null) return null;
     final keys = HardwareKeyboard.instance;
-    final alone = !keys.isControlPressed && !keys.isAltPressed;
-    final meta = alone && keys.isMetaPressed && !keys.isShiftPressed;
+    final alone = !keys.isOtherLeadPressed && !keys.isAltPressed;
+    final meta = alone && keys.isLeadPressed && !keys.isShiftPressed;
     Future<void> Function()? run;
     switch (event.logicalKey) {
       case .keyC when meta:
@@ -320,7 +320,7 @@ extension _TableBlockRange on _TableBlockState {
       case .keyV when isPlainPaste(event):
         run = () => _paste(plain: true);
       case .backspace || .delete
-          when _range.several && alone && !keys.isMetaPressed:
+          when _range.several && alone && !keys.isLeadPressed:
         run = _clearCells;
       default:
         final keymap = Keymap.of(context);
@@ -369,7 +369,7 @@ extension _TableBlockRange on _TableBlockState {
           LucideIcons.squareCheck,
           range.height == 1 ? 'Select row' : 'Select ${range.height} rows',
           () async => _pickRange(),
-          keys: '⇧Space',
+          keys: shownKeys('⇧Space'),
         ),
         const MenuDivider(),
       ],
@@ -379,14 +379,15 @@ extension _TableBlockRange on _TableBlockState {
           opensAddress(field.address!),
           () => openAddress(address),
         ),
-      if (!short) row(LucideIcons.copy, 'Copy', _copyCells, keys: '⌘C'),
+      if (!short)
+        row(LucideIcons.copy, 'Copy', _copyCells, keys: shownKeys('⌘C')),
       row(
         LucideIcons.clipboardCopy,
         'Copy with field names',
         () => _copyCells(names: true),
       ),
       if (!short) ...[
-        row(LucideIcons.clipboardPaste, 'Paste', _paste, keys: '⌘V'),
+        row(LucideIcons.clipboardPaste, 'Paste', _paste, keys: shownKeys('⌘V')),
         row(
           LucideIcons.arrowDownToLine,
           'Fill down',

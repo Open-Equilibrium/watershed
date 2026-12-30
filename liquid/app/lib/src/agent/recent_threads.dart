@@ -8,6 +8,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'threads_section.dart';
@@ -215,7 +216,10 @@ class const RecentThreadList({super.key, required final RecentThreads threads})
             child: Row(
               spacing: WsMetrics.space4,
               children: [
-                Text('⌃  Release to open', style: smallStyle(ws.textFaint)),
+                Text(
+                  '${controlLeads ? 'Ctrl' : '⌃'}  Release to open',
+                  style: smallStyle(ws.textFaint),
+                ),
                 Text('esc  Cancel', style: smallStyle(ws.textFaint)),
               ],
             ),

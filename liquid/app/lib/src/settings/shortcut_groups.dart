@@ -14,7 +14,7 @@ class ShortcutEntry {
   final (String, String)? system;
 
   String get label => command?.label ?? fixed?.label ?? system!.$1;
-  String get fixedKeys => fixed?.display ?? system!.$2;
+  String get fixedKeys => fixed?.display ?? shownKeys(system!.$2);
   bool matches(ShortcutSettings settings, String query) {
     if (label.toLowerCase().contains(query)) return true;
     final action = command;

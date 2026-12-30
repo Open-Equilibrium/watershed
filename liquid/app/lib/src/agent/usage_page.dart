@@ -8,6 +8,7 @@ import '../listening.dart';
 import '../menu.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -159,7 +160,7 @@ class _UsagePageState() extends State<UsagePage> with Listening {
       }
     }
     final keyboard = HardwareKeyboard.instance;
-    if (!_onLimits && keyboard.isMetaPressed && keyboard.isShiftPressed) {
+    if (!_onLimits && keyboard.isLeadPressed && keyboard.isShiftPressed) {
       for (final MapEntry(:key, :value) in _windowKeys.entries) {
         if (event.logicalKey == value) {
           _change(days: key);

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/drawing.dart';
+import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import 'board.dart';
@@ -307,7 +308,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
     if (event is! PointerScrollEvent || board.fixed) return;
     final zooms =
         _rightDown ||
-        (widget.focused && HardwareKeyboard.instance.isMetaPressed);
+        (widget.focused && HardwareKeyboard.instance.isLeadPressed);
     if (!zooms && !widget.focused) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (event) {
       final scroll = event as PointerScrollEvent;
@@ -522,7 +523,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
       return .handled;
     }
     final keys = HardwareKeyboard.instance;
-    final meta = keys.isMetaPressed;
+    final meta = keys.isLeadPressed;
     switch (event.logicalKey) {
       case .escape:
         if (board.selected.isNotEmpty) {
@@ -547,7 +548,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
         board.zoomTo(1, _size);
       case .digit1 when keys.isShiftPressed:
         board.fit(_size);
-      case _ when meta || keys.isControlPressed || keys.isAltPressed:
+      case _ when meta || keys.isOtherLeadPressed || keys.isAltPressed:
         return .ignored;
       case .keyV:
         tools.tool = .lasso;

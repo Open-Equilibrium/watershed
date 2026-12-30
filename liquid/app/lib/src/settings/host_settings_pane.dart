@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -166,7 +167,9 @@ class const SettingsPane({
   );
 }
 
-class const SettingText(final String title, final String description);
+class const SettingText(final String title, final String _description) {
+  String get description => shownKeys(_description);
+}
 
 class const SettingsFocus({
   super.key,

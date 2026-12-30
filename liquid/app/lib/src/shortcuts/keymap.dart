@@ -2,6 +2,39 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+bool get controlLeads =>
+    defaultTargetPlatform == .linux || defaultTargetPlatform == .windows;
+
+extension LeadingKey on HardwareKeyboard {
+  bool get isLeadPressed => controlLeads ? isControlPressed : isMetaPressed;
+  bool get isOtherLeadPressed =>
+      controlLeads ? isMetaPressed : isControlPressed;
+}
+
+SingleActivator withLead(LogicalKeyboardKey key, {bool shift = false}) =>
+    SingleActivator(
+      key,
+      meta: !controlLeads,
+      control: controlLeads,
+      shift: shift,
+    );
+
+String shownKeys(String keys) => !controlLeads
+    ? keys
+    : keys
+          .replaceAllMapped(RegExp('([⌃⌥⇧⌘]+) ?(?=(-click)?)'), (match) {
+            final held = match[1]!;
+            final names = [
+              if (held.contains(RegExp('[⌃⌘]'))) 'Ctrl',
+              if (held.contains('⌥') || held.contains(RegExp('⌃.*⌘'))) 'Alt',
+              if (held.contains('⇧')) 'Shift',
+            ].join('+');
+            return match[2] == null ? '$names+' : names;
+          })
+          .replaceAll('⏎', 'Enter')
+          .replaceAll('⌫', 'Backspace')
+          .replaceAll('⇥', 'Tab');
+
 final ShortcutActivator escapeKey = const Keys(.escape).activator;
 
 @immutable
@@ -24,9 +57,20 @@ class const Keys(
     control: control,
   );
 
+  bool get lead => controlLeads ? control || meta : meta;
+
+  Keys _on(Area area) => !controlLeads || !meta
+      ? this
+      : Keys(
+          key,
+          control: true,
+          alt: alt || control || shift && area == .terminal,
+          shift: shift || area == .terminal,
+        );
+
   bool get types =>
       _editing.contains(key) ||
-      (!meta && (key.keyLabel.runes.length == 1 || _numpad.contains(key)));
+      (!lead && (key.keyLabel.runes.length == 1 || _numpad.contains(key)));
 
   static final _numpad = {
     LogicalKeyboardKey.numpad0,
@@ -64,13 +108,24 @@ class const Keys(
     LogicalKeyboardKey.pageDown,
   };
 
-  String get label => [
-    if (control) '⌃',
-    if (alt) '⌥',
-    if (shift) '⇧',
-    if (meta) '⌘',
-    _names[key] ?? key.keyLabel.toUpperCase(),
-  ].join();
+  String get label {
+    final name = _names[key] ?? key.keyLabel.toUpperCase();
+    return controlLeads
+        ? [
+            if (control) 'Ctrl',
+            if (alt) 'Alt',
+            if (shift) 'Shift',
+            if (meta) 'Super',
+            shownKeys(name),
+          ].join('+')
+        : [
+            if (control) '⌃',
+            if (alt) '⌥',
+            if (shift) '⇧',
+            if (meta) '⌘',
+            name,
+          ].join();
+  }
 
   static final _names = {
     LogicalKeyboardKey.enter: '⏎',
@@ -82,6 +137,8 @@ class const Keys(
     LogicalKeyboardKey.arrowRight: '→',
     LogicalKeyboardKey.arrowUp: '↑',
     LogicalKeyboardKey.arrowDown: '↓',
+    LogicalKeyboardKey.pageUp: 'Page Up',
+    LogicalKeyboardKey.pageDown: 'Page Down',
   };
 
   factory Keys.pressed(LogicalKeyboardKey key, HardwareKeyboard keyboard) =>
@@ -183,8 +240,8 @@ enum Area() {
 enum Fixed(
   final String label,
   final Area area,
-  final String display,
-  final List<Keys> keys, {
+  final String _display,
+  final List<Keys> _keys, {
   final bool repeats = true,
 }) {
   newLine('New line', .input, '⇧⏎', [Keys(.enter, shift: true)]),
@@ -293,6 +350,12 @@ enum Fixed(
     Keys(.digit8, meta: true),
     Keys(.digit9, meta: true),
   ], repeats: false);
+
+  List<Keys> get keys => [for (final keys in _keys) keys._on(area)];
+
+  String get display => controlLeads && _keys.length == 1
+      ? keys.single.label
+      : shownKeys(_display);
 
   Map<ShortcutActivator, VoidCallback> bind(List<VoidCallback> actions) {
     assert(actions.length == keys.length, '$name binds ${keys.length} keys');
@@ -444,14 +507,20 @@ enum Command {
   ),
   dismissQuestion('Dismiss', .question, Keys(.escape));
 
-  const Command(this.label, this.area, this.keys);
+  const Command(this.label, this.area, this._keys);
 
-  const Command.unbound(this.label, this.area) : keys = null;
+  const Command.unbound(this.label, this.area) : _keys = null;
 
   final String label;
   final Area area;
 
-  final Keys? keys;
+  final Keys? _keys;
+
+  Keys? get keys => switch (this) {
+    .nextTab when controlLeads => const Keys(.pageDown, control: true),
+    .previousTab when controlLeads => const Keys(.pageUp, control: true),
+    _ => _keys?._on(area),
+  };
 }
 
 enum Profile(final String label) {
@@ -494,21 +563,26 @@ String? reserved(Command command, Keys keys) {
   return typing && keys.types ? 'typing' : null;
 }
 
-final _reserved = <(Area?, Keys, String)>[
+List<(Area?, Keys, String)> get _reserved => <(Area?, Keys, String)>[
   for (final keys in Fixed.switchWorkspace.keys)
     (null, keys, 'switching Workspaces'),
-  (null, const Keys(.keyQ, meta: true), 'Quit'),
-  (null, const Keys(.keyH, meta: true), 'Hide'),
-  (null, const Keys(.keyH, meta: true, alt: true), 'Hide Others'),
-  (null, const Keys(.keyM, meta: true), 'Minimize'),
-  (null, const Keys(.keyF, meta: true, control: true), 'Full Screen'),
-  (null, const Keys(.keyC, meta: true), 'Copy'),
-  (null, const Keys(.keyV, meta: true), 'Paste'),
-  (null, const Keys(.keyV, meta: true, shift: true), 'Paste as Plain Text'),
-  (null, const Keys(.keyX, meta: true), 'Cut'),
-  (null, const Keys(.keyA, meta: true), 'Select All'),
-  (null, const Keys(.keyZ, meta: true), 'Undo'),
-  (null, const Keys(.keyZ, meta: true, shift: true), 'Redo'),
+  if (!controlLeads) ...const [
+    (null, Keys(.keyQ, meta: true), 'Quit'),
+    (null, Keys(.keyH, meta: true), 'Hide'),
+    (null, Keys(.keyH, meta: true, alt: true), 'Hide Others'),
+    (null, Keys(.keyM, meta: true), 'Minimize'),
+    (null, Keys(.keyF, meta: true, control: true), 'Full Screen'),
+  ],
+  for (final (keys, use) in const [
+    (Keys(.keyC, meta: true), 'Copy'),
+    (Keys(.keyV, meta: true), 'Paste'),
+    (Keys(.keyV, meta: true, shift: true), 'Paste as Plain Text'),
+    (Keys(.keyX, meta: true), 'Cut'),
+    (Keys(.keyA, meta: true), 'Select All'),
+    (Keys(.keyZ, meta: true), 'Undo'),
+    (Keys(.keyZ, meta: true, shift: true), 'Redo'),
+  ])
+    (null, keys._on(.app), use),
   for (final fixed in Fixed.values)
     for (final keys in fixed.keys) (fixed.area, keys, fixed.label),
 ];
@@ -559,7 +633,7 @@ class const ShortcutSettings._(
           (command.area == .app || other.area == .app) &&
               command.area != .terminal &&
               other.area != .terminal &&
-              bound.meta);
+              bound.lead);
 
   List<Command> conflicts(Command command, Keys keys) => [
     for (final other in Command.values)

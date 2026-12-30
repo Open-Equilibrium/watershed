@@ -76,13 +76,13 @@ extension _BoardPicks on _BoardLayoutState {
     if (picks == null ||
         place == null ||
         keys.isAltPressed ||
-        keys.isControlPressed) {
+        keys.isOtherLeadPressed) {
       return null;
     }
     final (:cell, :at) = place;
     if (event.logicalKey == .space &&
         keys.isShiftPressed &&
-        !keys.isMetaPressed) {
+        !keys.isLeadPressed) {
       if (event is! KeyRepeatEvent) {
         picks.toggle(_pickedAs(cell.rows[at]), card);
       }
@@ -204,7 +204,7 @@ extension _BoardPicks on _BoardLayoutState {
           MenuRow(
             icon: LucideIcons.squareCheck,
             label: 'Select',
-            detail: touchFirst ? null : '⇧Space',
+            detail: touchFirst ? null : shownKeys('⇧Space'),
             checked: _pickedNow(row) ?? false,
             onTap: () => choose(() {
               focusCard(card);

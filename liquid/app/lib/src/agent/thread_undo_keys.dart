@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../editing/line_field.dart' show inTextField;
 import '../listening.dart';
 import '../session/thread_undo.dart';
+import '../shortcuts/keymap.dart';
 import 'terminal_panel.dart';
 
 const _undoTime = Duration(seconds: 5);
@@ -61,7 +62,7 @@ class _ThreadUndoKeysState() extends State<ThreadUndoKeys> with Listening {
     final key = event.logicalKey;
     if (event is KeyDownEvent &&
         !_modifiers.contains(key) &&
-        !(key == .keyZ && HardwareKeyboard.instance.isMetaPressed)) {
+        !(key == .keyZ && HardwareKeyboard.instance.isLeadPressed)) {
       widget.undo.ownsKey = false;
     }
     return false;
@@ -79,7 +80,7 @@ class _ThreadUndoKeysState() extends State<ThreadUndoKeys> with Listening {
 
   @override
   Widget build(BuildContext context) => Shortcuts(
-    shortcuts: const {SingleActivator(.keyZ, meta: true): _UndoThreadIntent()},
+    shortcuts: {withLead(.keyZ): const _UndoThreadIntent()},
     child: Actions(
       actions: {_UndoThreadIntent: _UndoThread(widget.undo, _takes)},
       child: widget.child,

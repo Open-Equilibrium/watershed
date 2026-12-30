@@ -91,7 +91,7 @@ class const PullRequestText({
     final field = CallbackShortcuts(
       bindings: {
         const Keys(.escape).activator: edit.cancel,
-        const SingleActivator(.enter, meta: true): _save,
+        withLead(.enter): _save,
       },
       child: Semantics(
         label: fieldLabel,

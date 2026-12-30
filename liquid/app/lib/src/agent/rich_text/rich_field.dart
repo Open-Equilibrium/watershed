@@ -169,8 +169,8 @@ class RichFieldState() extends State<RichField> {
   InlineMark? _markOf(KeyEvent event) {
     final keys = HardwareKeyboard.instance;
     if (event is! KeyDownEvent ||
-        !keys.isMetaPressed ||
-        keys.isControlPressed ||
+        !keys.isLeadPressed ||
+        keys.isOtherLeadPressed ||
         keys.isAltPressed) {
       return null;
     }

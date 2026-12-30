@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../menu.dart';
+import '../shortcuts/keymap.dart';
 import 'chat_settings.dart';
 
 class const SideThreadTrigger({
@@ -31,9 +32,7 @@ class const SideThreadTrigger({
     final open = onOpen;
     if (open == null) return builder(context, null);
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(.enter, meta: true): () => open(.alternate),
-      },
+      bindings: {withLead(.enter): () => open(.alternate)},
       child: GestureDetector(
         excludeFromSemantics: true,
         onTertiaryTapUp: (_) => open(.alternate),
@@ -42,7 +41,7 @@ class const SideThreadTrigger({
         child: builder(
           context,
           () => open(
-            HardwareKeyboard.instance.isMetaPressed ? .alternate : .primary,
+            HardwareKeyboard.instance.isLeadPressed ? .alternate : .primary,
           ),
         ),
       ),

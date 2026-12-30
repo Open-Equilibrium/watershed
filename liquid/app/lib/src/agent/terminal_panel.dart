@@ -232,8 +232,25 @@ class _PaneState() extends State<_Pane> {
     shown ? unawaited(widget.terminal.attach()) : widget.terminal.detach();
   }
 
+  static final _terminalKeys = {
+    LogicalKeyboardKey.keyC,
+    LogicalKeyboardKey.keyV,
+    LogicalKeyboardKey.keyA,
+    LogicalKeyboardKey.keyK,
+  };
+
+  bool _forLiquid(KeyEvent event) {
+    final keys = HardwareKeyboard.instance;
+    if (!controlLeads) return keys.isMetaPressed;
+    return Keymap.of(context).pressed(event, .terminal) ||
+        keys.isControlPressed &&
+            (keys.isAltPressed ||
+                keys.isShiftPressed &&
+                    !_terminalKeys.contains(event.logicalKey));
+  }
+
   KeyEventResult _shortcutsFirst(FocusNode node, KeyEvent event) {
-    if (!HardwareKeyboard.instance.isMetaPressed) return .ignored;
+    if (!_forLiquid(event)) return .ignored;
     for (final above in node.ancestors) {
       if (above.parent == _around) continue;
       final result = above.onKeyEvent?.call(above, event);

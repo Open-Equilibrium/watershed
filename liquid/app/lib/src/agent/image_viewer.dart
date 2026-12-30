@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -170,7 +171,7 @@ class _ImageViewerState() extends State<ImageViewer> {
       return .handled;
     }
     final keyboard = HardwareKeyboard.instance;
-    if (drawing != null && keyboard.isMetaPressed && key == .keyZ) {
+    if (drawing != null && keyboard.isLeadPressed && key == .keyZ) {
       drawing.undo();
       return .handled;
     }

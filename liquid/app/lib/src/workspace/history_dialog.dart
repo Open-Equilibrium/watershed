@@ -12,6 +12,7 @@ import '../rust/api/files.dart' show BridgeTextSpan;
 import '../rust/api/history.dart';
 import '../rust/api/moving.dart';
 import '../rust/api/section.dart' show BridgeMark;
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -981,9 +982,9 @@ class const UndoScope({
     if (state == null) return child;
     bool paged() => active() && state.open.value != null;
     return Shortcuts(
-      shortcuts: const {
-        SingleActivator(.keyZ, meta: true): UndoIntent(),
-        SingleActivator(.keyZ, meta: true, shift: true): RedoIntent(),
+      shortcuts: {
+        withLead(.keyZ): const UndoIntent(),
+        withLead(.keyZ, shift: true): const RedoIntent(),
       },
       child: Actions(
         actions: {
