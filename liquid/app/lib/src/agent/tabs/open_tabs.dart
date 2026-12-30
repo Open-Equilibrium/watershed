@@ -187,6 +187,12 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
     }
     _retire();
     _label();
+    workspace?.webEmbeds.keep({
+      for (final tab in _tabs)
+        for (final visited in [tab, ...tab.back, ...tab.forward])
+          if (visited.place case PagePlace(:final open) when !_gone(visited))
+            open.page,
+    });
     final shown = [
       _waiting,
       canGo(-1),

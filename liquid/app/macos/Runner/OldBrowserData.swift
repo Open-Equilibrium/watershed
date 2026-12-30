@@ -15,13 +15,18 @@ func removeOldBrowserData(marks: UserDefaults = .standard) async {
       "HTTPStorages/\(app)",
     ] {
       let kept = library.appendingPathComponent(folder)
-      try? files.removeItem(at: kept)
-      if files.fileExists(atPath: kept.path) { complete = false }
+      let stores = (try? files.contentsOfDirectory(atPath: kept.path)) ?? []
+      let old = stores.contains(where: isWebStore) ? stores.filter { !isWebStore($0) } : [""]
+      for file in old.map(kept.appendingPathComponent) {
+        try? files.removeItem(at: file)
+        if files.fileExists(atPath: file.path) { complete = false }
+      }
     }
   }
   let first = WKWebsiteDataStore.default()
   if #available(macOS 14, *) {
-    for profile in await WKWebsiteDataStore.allDataStoreIdentifiers {
+    for profile in await WKWebsiteDataStore.allDataStoreIdentifiers
+    where !isWebStore(profile.uuidString) {
       do { try await WKWebsiteDataStore.remove(forIdentifier: profile) } catch { complete = false }
     }
   }

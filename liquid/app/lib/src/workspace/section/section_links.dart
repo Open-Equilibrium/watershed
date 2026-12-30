@@ -246,10 +246,39 @@ class _LinkDialogState() extends State<_LinkDialog> {
   );
 }
 
+bool isWebAddress(String url) =>
+    url.startsWith('https://') || url.startsWith('http://');
+
+class const AddressText(final String url, {super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final host = isWebAddress(url) ? Uri.tryParse(url)?.host ?? '' : '';
+    final at = host.isEmpty ? 0 : url.indexOf(host);
+    return Text.rich(
+      TextSpan(
+        style: compactStyle(ws.textMuted),
+        children: at <= 0
+            ? [TextSpan(text: url)]
+            : [
+                TextSpan(text: url.substring(0, at)),
+                TextSpan(
+                  text: host,
+                  style: compactStyle(ws.text, WsMetrics.fwSemibold),
+                ),
+                TextSpan(text: url.substring(at + host.length)),
+              ],
+      ),
+      textDirection: .ltr,
+    );
+  }
+}
+
 class const LinkCard({
   super.key,
   required final String url,
   required final VoidCallback onEdit,
+  required final VoidCallback? onOpenHere,
   required final VoidCallback onEnter,
   required final VoidCallback onExit,
 }) extends StatelessWidget {
@@ -276,10 +305,12 @@ class const LinkCard({
             ),
             const SizedBox(width: WsMetrics.space2),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 280),
-              child: OneLine(url, compactStyle(ws.textMuted)),
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AddressText(url),
             ),
             const SizedBox(width: WsMetrics.space2),
+            if (onOpenHere case final open?)
+              GhostButton(label: 'Open here', onPressed: open),
             GhostButton(label: 'Edit', onPressed: onEdit),
             LiquidIconButton(
               icon: LucideIcons.copy,

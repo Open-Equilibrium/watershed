@@ -13,6 +13,8 @@ import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'web/web_embed_view.dart';
+import 'web/web_engine.dart';
 import 'app_picker.dart';
 import 'block_insert.dart';
 import 'explorer.dart' show untitled;
@@ -105,6 +107,7 @@ class SectionBlockState()
     widget.views.state.pendingPlacementsDropped.addListener(_forgetPending);
     widget.views.ready.addListener(_readied);
     _loads.addListener(_placeAfterLoad);
+    _state.webEmbeds.addListener(_redraw);
     _focus.addListener(_focusChanged);
     afterBuild(_takeCaret);
   }
@@ -155,6 +158,7 @@ class SectionBlockState()
     _pause?.cancel();
     _changes?.dispose();
     _files.dispose();
+    _state.webEmbeds.removeListener(_redraw);
     _kept?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
@@ -528,6 +532,8 @@ class SectionBlockState()
     };
   }
 
+  void _redraw() => setState(() {});
+
   void _edited() => widget.views.blockRange.value = null;
 
   void _extend(int by) {
@@ -704,6 +710,23 @@ class SectionBlockState()
         views.seekTo(Caret(added.view!, 0), window: window);
       }
     });
+  }
+
+  void _openHere(LinkRun run, String paragraph) {
+    final text = model.paras[run.para].text;
+    unawaited(
+      _state.webEmbeds.openHere(_page, _block!, paragraph, (
+        title: text.substring(run.start, run.end),
+        url: run.url,
+      )),
+    );
+  }
+
+  Widget? _under(String paragraph) {
+    final embed = _state.webEmbeds.under(_page, paragraph);
+    return embed == null
+        ? null
+        : WebEmbedView(embeds: _state.webEmbeds, embed: embed);
   }
 
   Future<List<MediaSource>> _pickFiles() async {
@@ -1003,6 +1026,8 @@ class SectionBlockState()
       onReport: _state.report,
       onExtend: _extend,
       onDragOut: _dragged,
+      onOpenHere: WebEngine.here ? _openHere : null,
+      under: _under,
     );
     editor = OverlayPortal(
       controller: _formulaCard,

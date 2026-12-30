@@ -10,6 +10,10 @@ class MainFlutterWindow: NSWindow {
   private var notifications: ThreadNotifications?
   private var networkMonitor: NWPathMonitor?
 
+  override func accessibilityChildren() -> [Any]? {
+    (super.accessibilityChildren() ?? []) + WebArea.pages(in: self)
+  }
+
   override func awakeFromNib() {
     guard !Self.hostsTests else { return super.awakeFromNib() }
     if drawsOneApp { return drawHidden() }
@@ -61,6 +65,7 @@ class MainFlutterWindow: NSWindow {
       self?.titleBarCall(call)
       result(nil)
     }
+    WebEmbeds.attach(to: flutterViewController.registrar(forPlugin: "WebEmbeds"))
     notifications = ThreadNotifications(
       messenger: flutterViewController.engine.binaryMessenger, window: self)
     incomingLinks.attach(flutterViewController.engine.binaryMessenger)
