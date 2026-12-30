@@ -50,7 +50,7 @@ Leave out `--model` to see which models this host offers. Permissions start at `
 
 ## Remote access and host links
 
-Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. If the service's environment sets `T3CODE_TAILSCALE_SERVE`, T3 follows it: `false` publishes nothing, and T3 does not start on a value it cannot read. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
+Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. If the service's environment sets `T3CODE_TAILSCALE_SERVE`, T3 follows it. With `false` or an empty value T3 does not publish itself, so other hosts and webhooks from other computers cannot reach it, while `meta remote on` still listens for Liquid. An address left after a crash stays until you remove it (`tailscale serve status`). T3 does not start on a value it cannot read. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
 
 1. On the receiving host run `meta remote on [--port N]` (default 3774). A busy port fails without changes. At startup the service retries every 30 s. Check `meta remote status`. Use `meta remote off` to stop listening and disconnect clients.
 2. Run `meta invite --device` for Liquid or `meta invite --host [--access LEVEL]` for a host. Each prints addresses and a single-use code valid for five minutes. Host invitations default to `auto`.
