@@ -79,8 +79,17 @@ impl Plan {
 }
 
 fn belongs_to_the_person(login: &Path, home: &Path) -> bool {
-    let in_t3 = |folder: &Path| folder.join("userdata/statev2.sqlite").is_file();
-    login.is_absolute() && !login.starts_with(home.join("harness")) && !login.ancestors().any(in_t3)
+    let managed = |folder: &Path| {
+        [
+            ("providers", "statev2.sqlite"),
+            ("harness", "meta-harness.sqlite"),
+        ]
+        .iter()
+        .any(|(name, database)| folder.ends_with(name) && folder.with_file_name(database).is_file())
+    };
+    login.is_absolute()
+        && !login.starts_with(home.join("harness"))
+        && !login.ancestors().any(managed)
 }
 
 pub fn split_environment<'a>(args: &[&'a str]) -> (Vec<(&'a str, &'a str)>, Vec<&'a str>) {

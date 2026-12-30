@@ -82,8 +82,11 @@ fn a_login_folder_that_t3_or_meta_harness_gave_an_agent_is_not_taken_for_the_per
             .filter(|name| PASSED.contains(name))
             .collect::<Vec<_>>()
     };
-    let own = dir.join("claude-work");
+    let own = dir.join(".t3/claude-work");
     assert_eq!(passed(&shadow, &own), ["CLAUDE_CONFIG_DIR"]);
+    put(dir.join("other/meta-harness.sqlite"), "");
+    let other = dir.join("other/harness/instances/claude-work");
+    assert_eq!(passed(&own, &other), ["CODEX_HOME"]);
     assert_eq!(
         passed(&own, &dir.join("data/harness/claude")),
         ["CODEX_HOME"]
