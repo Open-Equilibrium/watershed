@@ -1,8 +1,8 @@
 use serde_json::{Value, json};
 
 use super::PullRequestSummary;
-use crate::git::read::{number, text, with};
-use crate::host::each;
+use crate::git::read::with;
+use crate::t3::answer::{Answer, answers, each};
 
 const PULL_REQUEST_PATHS: [&str; 5] = [
     "/pull/",
@@ -12,20 +12,22 @@ const PULL_REQUEST_PATHS: [&str; 5] = [
     "/-/merge_requests/",
 ];
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct PullRequestKey {
-    pub host: String,
-    pub repository: String,
-    pub number: u64,
-}
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct PullRequestKey {
+        pub host: String,
+        pub repository: String,
+        pub number: u64,
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct LinkedPullRequest {
-    pub key: PullRequestKey,
-    pub source: String,
-    pub read: bool,
-    pub pull_request: PullRequestSummary,
-    pub watching: bool,
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct LinkedPullRequest {
+        pub key: PullRequestKey => Answer::of,
+        pub source: String,
+        pub read: bool = "snapshot" => Value::is_object,
+        pub pull_request: PullRequestSummary => told,
+        pub watching: bool = "watch" => Value::is_object,
+    }
 }
 
 impl PullRequestKey {
@@ -57,7 +59,7 @@ pub(crate) fn links_of(thread: &Value) -> Vec<LinkedPullRequest> {
     newest_first(&thread["pullRequests"])
         .into_iter()
         .filter(|link| link["source"] != "stack-dismissed")
-        .map(LinkedPullRequest::of)
+        .map(Answer::of)
         .collect()
 }
 
@@ -67,22 +69,9 @@ pub(crate) fn newest_first(links: &Value) -> Vec<&Value> {
     links
 }
 
-impl LinkedPullRequest {
-    fn of(link: &Value) -> Self {
-        let snapshot = &link["snapshot"];
-        let named = json!({"number": link["number"], "url": link["url"],
-            "repository": link["repository"], "state": "open"});
-        let entry = with(named, snapshot.clone());
-        Self {
-            key: PullRequestKey {
-                host: text(&link["host"]),
-                repository: text(&link["repository"]),
-                number: number(&link["number"]),
-            },
-            source: text(&link["source"]),
-            read: snapshot.is_object(),
-            pull_request: PullRequestSummary::of(&entry, &Value::Null, &Value::Null),
-            watching: link["watch"].is_object(),
-        }
-    }
+fn told(link: &Value) -> PullRequestSummary {
+    let named = json!({"number": link["number"], "url": link["url"],
+        "repository": link["repository"], "state": "open"});
+    let entry = with(named, link["snapshot"].clone());
+    PullRequestSummary::listed(&entry, &Value::Null, &Value::Null)
 }

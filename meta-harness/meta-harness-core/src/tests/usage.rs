@@ -6,7 +6,7 @@ use super::fake_t3::{Fake, fail, ok};
 use super::until;
 use crate::host::usage::{
     ModelAlias, ModelPrice, ResetCreditUse, UsageAnswer, UsagePeriod, UsagePriceChange, UsageRead,
-    period, read_limits,
+    period,
 };
 
 const NOW: u64 = 1_796_644_800_000;
@@ -162,7 +162,7 @@ async fn limits_name_the_account_its_credits_and_link_without_logging_who_it_is(
         _ => vec![ok(id, json!({}))],
     })
     .await;
-    let limits = read_limits(&fake.client().await, false, NOW).await.unwrap();
+    let limits = fake.host().await.limits_at(false, NOW).await.unwrap();
     assert_eq!(limits.len(), 2);
     let account = &limits[0].account;
     assert_eq!(account.driver, "codex");
@@ -406,7 +406,7 @@ async fn the_limits_are_read_after_their_refresh() {
         vec![ok(id, json!({"providers": providers}))]
     })
     .await;
-    let limits = read_limits(&fake.client().await, false, NOW).await.unwrap();
+    let limits = fake.host().await.limits_at(false, NOW).await.unwrap();
     assert_eq!(limits.len(), 1);
 }
 

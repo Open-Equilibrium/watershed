@@ -6,6 +6,17 @@ use std::time::Duration;
 use futures_util::FutureExt;
 use serde_json::{Value, json};
 
+use crate::ToolChanges;
+use crate::host_settings::{HostSettings, HostSettingsPatch};
+use crate::t3::answer::{Answer, answers, each, later, optional, text};
+use crate::t3::config::provider_of;
+use crate::t3::projects::{live_projects, project_at};
+use crate::t3::{Client, Server, Using};
+use crate::thread::Thread;
+use crate::thread_placement::{self, Placement};
+use crate::thread_signals::{self, Signals};
+use crate::thread_state::{self, Asks, ThreadState};
+
 mod attachments;
 pub(crate) mod github_accounts;
 pub(crate) mod limit_sources;
@@ -23,15 +34,6 @@ pub(crate) mod scheduled_tasks;
 pub(crate) mod tool_approvals;
 pub(crate) mod usage;
 pub(crate) mod workflows;
-
-use crate::ToolChanges;
-use crate::git::{optional, text};
-use crate::host_settings::{HostSettings, HostSettingsPatch};
-use crate::t3::{Client, Server, Using};
-use crate::thread::Thread;
-use crate::thread_placement::{self, Placement};
-use crate::thread_signals::{self, Signals};
-use crate::thread_state::{self, Asks, ThreadState};
 
 #[derive(Debug, Clone)]
 pub struct HostConfig {
@@ -55,10 +57,6 @@ pub struct Host {
     settings_edits: tokio::sync::Mutex<()>,
     provider_edits: tokio::sync::Mutex<()>,
     pub(crate) sign_ins: Arc<provider_setup::SignIns>,
-}
-
-pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
-    value.as_array().into_iter().flatten()
 }
 
 impl Host {
@@ -97,14 +95,16 @@ impl Host {
         })
     }
 
+    pub(crate) async fn ask(&self, tag: &str, fields: Value) -> Result<Value, String> {
+        self.client.call(tag, fields).await
+    }
+
     async fn config(&self) -> Result<Value, String> {
-        self.client.call("server.getConfig", json!({})).await
+        self.client.config().await
     }
 
     async fn update_settings(&self, patch: Value) -> Result<(), String> {
-        self.client
-            .tell("server.updateSettings", json!({"patch": patch}))
-            .await
+        self.client.change_settings(patch).await
     }
 
     pub fn git(&self, root: &str) -> crate::Git {
@@ -113,13 +113,7 @@ impl Host {
 
     pub async fn project(&self, root: &Path) -> Result<Project, String> {
         let root = root.to_string_lossy().into_owned();
-        let known = |shell: &Value| {
-            each(&shell["snapshot"]["projects"])
-                .find(|p| {
-                    p["workspaceRoot"].as_str() == Some(root.as_str()) && p["deletedAt"].is_null()
-                })
-                .and_then(|p| p["id"].as_str().map(str::to_owned))
-        };
+        let known = |shell: &Value| optional(&project_at(shell, &root)?["id"]);
         let mut existing = known(&*shell_snapshot(&self.client).await?);
         if existing.is_none() {
             existing = known(&*fresh_shell(&self.client).await?);
@@ -163,25 +157,6 @@ impl Host {
         thread_changes(&self.client).await
     }
 
-    pub async fn search_threads(&self, query: &str) -> Result<Vec<ThreadMatch>, String> {
-        let found = self
-            .client
-            .call(
-                "orchestration.searchThreads",
-                json!({"query": query.trim(), "limit": 50}),
-            )
-            .await?;
-        Ok(each(&found["matches"])
-            .filter_map(|found| {
-                Some(ThreadMatch {
-                    thread_id: found["threadId"].as_str()?.to_owned(),
-                    snippet: found["snippet"].as_str().unwrap_or_default().to_owned(),
-                    from_person: found["source"] == "user",
-                })
-            })
-            .collect())
-    }
-
     pub(crate) async fn catalog(
         &self,
         cwd: &str,
@@ -196,11 +171,6 @@ impl Host {
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
         Ok(providers_of(&self.config().await?))
-    }
-
-    pub async fn environment_name(&self) -> Result<String, String> {
-        let config = self.config().await?;
-        Ok(text(&config["environment"]["label"]))
     }
 
     pub(crate) async fn scheduled_tasks(&self) -> Result<Value, String> {
@@ -223,10 +193,6 @@ impl Host {
         }
     }
 
-    pub async fn editors(&self) -> Result<Vec<String>, String> {
-        Ok(crate::thread::editor_ids(&self.config().await?))
-    }
-
     pub async fn environment_machine(&self) -> Result<String, String> {
         let config = self.config().await?;
         Ok(config["settings"]["environmentIcon"]
@@ -234,46 +200,6 @@ impl Host {
             .or_else(|| config["environment"]["platform"]["machine"].as_str())
             .unwrap_or("server")
             .to_owned())
-    }
-
-    pub async fn text_generation_model(&self) -> Result<Option<ModelChoice>, String> {
-        let config = self.config().await?;
-        Ok(ModelChoice::from_t3(
-            &config["settings"]["textGenerationModelSelection"],
-        ))
-    }
-
-    pub async fn set_text_generation_model(&self, choice: &ModelChoice) -> Result<(), String> {
-        self.update_settings(json!({
-            "textGenerationModelSelection": choice.to_t3(),
-        }))
-        .await
-    }
-
-    pub async fn source_control_writer_model(&self) -> Result<Option<ModelChoice>, String> {
-        let config = self.config().await?;
-        Ok(ModelChoice::from_t3(
-            &config["settings"]["sourceControlWriterModelSelection"],
-        ))
-    }
-
-    pub async fn set_source_control_writer_model(
-        &self,
-        choice: Option<&ModelChoice>,
-    ) -> Result<(), String> {
-        self.update_settings(json!({
-            "sourceControlWriterModelSelection": choice.map(ModelChoice::to_t3),
-        }))
-        .await
-    }
-
-    pub async fn favorites(&self) -> Result<Vec<ModelFavorite>, String> {
-        let config = self.config().await?;
-        Ok(serde_json::from_value(config["settings"]["favorites"].clone()).unwrap_or_default())
-    }
-
-    pub async fn set_favorites(&self, favorites: &[ModelFavorite]) -> Result<(), String> {
-        self.update_settings(json!({"favorites": favorites})).await
     }
 
     pub async fn host_settings(&self) -> Result<HostSettings, String> {
@@ -339,15 +265,8 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
             available: p["availability"] != "unavailable" && p["status"] != "error",
             models: each(&p["models"])
                 .map(|m| Model {
-                    id: text(&m["slug"]),
-                    name: text(&m["name"]),
                     short_name: short_model_name(m, p),
-                    sub_provider: optional(&m["subProvider"]),
-                    is_new: m["badge"] == "new",
-                    is_legacy: m["isLegacy"] == true,
-                    options: each(&m["capabilities"]["optionDescriptors"])
-                        .map(model_option)
-                        .collect(),
+                    ..Model::of(m)
                 })
                 .collect(),
         })
@@ -365,30 +284,25 @@ fn short_model_name(model: &Value, provider: &Value) -> Option<String> {
         .or_else(|| short_name(model["name"].as_str()?, provider["driver"].as_str()?))
 }
 
-fn model_option(option: &Value) -> ModelOption {
-    let offered =
-        |choice: &&Value| each(&option["promptInjectedValues"]).all(|typed| *typed != choice["id"]);
-    ModelOption {
-        id: text(&option["id"]),
-        label: text(&option["label"]),
-        role: optional(&option["role"]),
-        toggle: option["type"] == "boolean",
-        choices: each(&option["options"])
-            .filter(offered)
-            .map(|c| ModelOptionChoice {
-                id: text(&c["id"]),
-                label: text(&c["label"]),
-                description: optional(&c["description"]),
-            })
-            .collect(),
-        default: each(&option["options"])
-            .find(|c| c["isDefault"] == true)
-            .map(|c| text(&c["id"])),
-        current: match &option["currentValue"] {
-            Value::Bool(on) => Some(on.to_string()),
-            value => optional(value),
-        },
-    }
+fn offered(option: &Value) -> Vec<ModelOptionChoice> {
+    let typed = &option["promptInjectedValues"];
+    each(&option["options"])
+        .filter(|choice| each(typed).all(|typed| *typed != choice["id"]))
+        .map(ModelOptionChoice::of)
+        .collect()
+}
+
+fn preset(option: &Value) -> Option<String> {
+    let mut choices = each(&option["options"]);
+    choices
+        .find(|choice| choice["isDefault"] == true)
+        .map(|choice| text(&choice["id"]))
+}
+
+fn as_words(value: &Value) -> Option<String> {
+    value
+        .as_bool()
+        .map_or_else(|| optional(value), |on| Some(on.to_string()))
 }
 
 fn short_name(name: &str, driver: &str) -> Option<String> {
@@ -415,33 +329,37 @@ fn short_name(name: &str, driver: &str) -> Option<String> {
         })
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct Model {
-    pub id: String,
-    pub name: String,
-    pub short_name: Option<String>,
-    pub sub_provider: Option<String>,
-    pub is_new: bool,
-    pub is_legacy: bool,
-    pub options: Vec<ModelOption>,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct Model {
+        pub id: String = "slug",
+        pub name: String,
+        pub short_name: Option<String> => later,
+        pub sub_provider: Option<String> = "subProvider",
+        pub is_new: bool = "badge" => |badge| badge == "new",
+        pub is_legacy: bool = "isLegacy",
+        pub options: Vec<ModelOption> = "capabilities.optionDescriptors",
+    }
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ModelOption {
-    pub id: String,
-    pub label: String,
-    pub role: Option<String>,
-    pub toggle: bool,
-    pub choices: Vec<ModelOptionChoice>,
-    pub default: Option<String>,
-    pub current: Option<String>,
-}
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ModelOption {
+        pub id: String,
+        pub label: String,
+        pub role: Option<String>,
+        pub toggle: bool = "type" => |kind| kind == "boolean",
+        pub choices: Vec<ModelOptionChoice> => offered,
+        pub default: Option<String> => preset,
+        pub current: Option<String> = "currentValue" => as_words,
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ModelOptionChoice {
-    pub id: String,
-    pub label: String,
-    pub description: Option<String>,
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ModelOptionChoice {
+        pub id: String,
+        pub label: String,
+        pub description: Option<String>,
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -451,16 +369,18 @@ pub enum OptionValue {
     Text(String),
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct SlashCommand {
-    pub name: String,
-    pub description: String,
-}
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    pub struct SlashCommand {
+        pub name: String,
+        pub description: String,
+    }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-pub struct ProviderSkill {
-    pub name: String,
-    pub description: String,
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
+    pub struct ProviderSkill {
+        pub name: String,
+        pub description: String,
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
@@ -475,8 +395,7 @@ pub(crate) fn catalog_of(
     instance: &str,
     tools: &ToolChanges,
 ) -> Catalog {
-    let Some(snapshot) = each(&config["providers"])
-        .find(|p| p["instanceId"] == instance)
+    let Some(snapshot) = provider_of(config, instance)
         .and_then(|p| each(&p["workspaceSnapshots"]).find(|s| s["cwd"] == cwd))
     else {
         return Catalog::default();
@@ -494,32 +413,36 @@ pub(crate) fn catalog_of(
     Catalog {
         commands: each(&snapshot["slashCommands"])
             .filter(offered)
-            .map(|c| SlashCommand {
-                name: text(&c["name"]),
-                description: text(&c["description"]),
-            })
+            .map(SlashCommand::of)
             .collect(),
         skills: each(&snapshot["skills"])
             .filter(|s| s["enabled"] == true && offered(s))
-            .map(|s| ProviderSkill {
-                name: text(&s["name"]),
-                description: text(&s["description"]),
-            })
+            .map(ProviderSkill::of)
             .collect(),
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ModelChoice {
-    pub instance: String,
-    pub model: String,
-    pub options: Vec<(String, OptionValue)>,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ModelChoice {
+        pub instance: String = "instanceId" required,
+        pub model: String = "model" required,
+        pub options: Vec<(String, OptionValue)> = "options" => chosen,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ModelFavorite {
+        pub provider: String = "provider" required,
+        pub model: String = "model" required,
+    }
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ModelFavorite {
-    pub provider: String,
-    pub model: String,
+fn chosen(options: &Value) -> Vec<(String, OptionValue)> {
+    let read = |option: &Value| {
+        let value = serde_json::from_value(option["value"].clone()).ok()?;
+        Some((optional(&option["id"])?, value))
+    };
+    each(options).filter_map(read).collect()
 }
 
 impl ModelChoice {
@@ -528,21 +451,6 @@ impl ModelChoice {
             "instanceId": self.instance,
             "model": self.model,
             "options": self.options.iter().map(|(id, value)| json!({"id": id, "value": value})).collect::<Vec<_>>(),
-        })
-    }
-
-    pub(crate) fn from_t3(value: &Value) -> Option<Self> {
-        Some(Self {
-            instance: value["instanceId"].as_str()?.to_owned(),
-            model: value["model"].as_str()?.to_owned(),
-            options: each(&value["options"])
-                .filter_map(|o| {
-                    Some((
-                        o["id"].as_str()?.to_owned(),
-                        serde_json::from_value(o["value"].clone()).ok()?,
-                    ))
-                })
-                .collect(),
         })
     }
 }
@@ -607,8 +515,8 @@ pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary
         id: text(&t["id"]),
         title: text(&t["title"]),
         updated_ms: crate::t3::millis(&t["updatedAt"]),
-        branch: t["branch"].as_str().map(str::to_owned),
-        worktree: t["worktreePath"].as_str().map(PathBuf::from),
+        branch: optional(&t["branch"]),
+        worktree: optional(&t["worktreePath"]),
         running: !t["activeRunId"].is_null(),
         archived: !t["archivedAt"].is_null(),
         visited_ms: crate::t3::millis(&t["lastVisitedAt"]),
@@ -717,8 +625,7 @@ pub(crate) async fn existing_threads(
         return Ok(HashSet::new());
     }
     let snapshot = fresh_shell(client).await?;
-    let projects: HashSet<&str> = each(&snapshot["snapshot"]["projects"])
-        .filter(|p| p["deletedAt"].is_null())
+    let projects: HashSet<&str> = live_projects(&snapshot)
         .filter_map(|p| p["id"].as_str())
         .collect();
     Ok(found
@@ -770,8 +677,7 @@ pub(crate) async fn thread_changes(client: &Client) -> Result<crate::Watch<()>, 
 }
 
 fn threads_of(snapshot: &Value) -> Vec<HostThread> {
-    let roots: HashMap<&str, &str> = each(&snapshot["snapshot"]["projects"])
-        .filter(|p| p["deletedAt"].is_null())
+    let roots: HashMap<&str, &str> = live_projects(snapshot)
         .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
         .collect();
     let asked = thread_signals::asks_of_children(&snapshot["snapshot"]["threads"]);
@@ -880,11 +786,13 @@ pub enum ThreadChange {
     TurnIntoProject,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ThreadMatch {
-    pub thread_id: String,
-    pub snippet: String,
-    pub from_person: bool,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ThreadMatch {
+        pub thread_id: String = "threadId" required,
+        pub snippet: String,
+        pub from_person: bool = "source" => |source| source == "user",
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -1218,9 +1126,7 @@ impl Project {
             None => json!({"type": "scratch"}),
             Some(root) => {
                 let snapshot = shell_snapshot(&self.client).await?;
-                let id = each(&snapshot["snapshot"]["projects"])
-                    .filter(|p| p["deletedAt"].is_null())
-                    .find(|p| p["workspaceRoot"] == root)
+                let id = project_at(&snapshot, root)
                     .and_then(|p| p["id"].as_str())
                     .ok_or("T3 has no project at that folder")?
                     .to_owned();

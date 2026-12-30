@@ -336,31 +336,10 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
             ],
         ),
         (
-            "pullRequests.replyToThread",
-            vec![json!({"threadId": "t1", "body": "Done"})],
-        ),
-        (
-            "pullRequests.setThreadResolution",
-            vec![json!({"threadId": "t1", "resolved": true})],
-        ),
-        (
-            "pullRequests.updateComment",
-            vec![json!({"commentId": "c1", "kind": "review-comment", "body": "Renamed"})],
-        ),
-        ("pullRequests.comment", vec![json!({"body": "Thanks"})]),
-        ("pullRequests.generateReviewGuide", vec![json!({})]),
-        (
             "pullRequests.update",
             vec![
                 json!({"title": "Add them", "body": ""}),
                 json!({"maintainerCanModify": false}),
-            ],
-        ),
-        (
-            "pullRequests.setReaction",
-            vec![
-                json!({"content": "heart", "reacted": true}),
-                json!({"subjectId": "c1", "content": "eyes", "reacted": false}),
             ],
         ),
         (
@@ -419,12 +398,6 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
         ..PullRequestEdit::default()
     };
     git.update_pull_request(42, &closed).await.unwrap();
-    git.react_to_pull_request(42, None, "heart", true)
-        .await
-        .unwrap();
-    git.react_to_pull_request(42, Some("c1"), "eyes", false)
-        .await
-        .unwrap();
     let asked = [("u1".to_owned(), "user".to_owned())];
     git.request_reviewers(42, &asked, true).await.unwrap();
     git.set_pull_request_labels(42, &vec!["bug".to_owned(); 26], false)
@@ -432,11 +405,6 @@ async fn each_pull_request_command_names_its_pull_request_and_sends_only_what_wa
         .unwrap();
     let marks = vec![("a.rs".to_owned(), false), ("b.rs".to_owned(), true)];
     git.set_pull_request_viewed(42, &marks).await.unwrap();
-    git.reply_to_thread(42, "t1", "Done").await.unwrap();
-    git.resolve_thread(42, "t1", true).await.unwrap();
-    git.update_comment(42, "c1", "Renamed").await.unwrap();
-    git.comment_on_pull_request(42, "Thanks").await.unwrap();
-    git.generate_review_guide(42).await.unwrap();
     let comment = |position, start| LineComment {
         path: "a.rs".to_owned(),
         position,

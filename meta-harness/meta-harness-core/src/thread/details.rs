@@ -1,10 +1,14 @@
 use serde_json::{Value, json};
 
 use super::Thread;
+use crate::api::ThreadCall;
+use crate::host::scheduled_tasks::Allowed;
 use crate::host::usage::{ProviderLimits, host_limits};
 use crate::host::{limit_sources, scheduled_tasks};
 use crate::shown::{ShownName, ShownText};
 use crate::store::now_ms;
+use crate::t3::answer::{answers, each, optional, text};
+use crate::t3::config::provider_of;
 use crate::t3::{Client, Watch, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -18,15 +22,6 @@ pub struct LocalServer {
 }
 
 const PAGE_MAX: usize = 25 * 1024 * 1024;
-
-pub(crate) fn editor_ids(config: &serde_json::Value) -> Vec<String> {
-    config["availableEditors"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|id| id.as_str().map(str::to_owned))
-        .collect()
-}
 
 fn plain(text: &str, extra: &str) -> bool {
     !text.is_empty()
@@ -51,20 +46,16 @@ pub struct RemoteOpenTarget {
     pub username: Option<String>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
-pub struct HostResources {
-    #[serde(default, alias = "cpuUtilization")]
-    pub cpu_utilization: Option<f64>,
-    #[serde(default, alias = "cpuCount")]
-    pub cpu_count: u64,
-    #[serde(default, alias = "availableMemoryBytes")]
-    pub available_memory_bytes: u64,
-    #[serde(default, alias = "totalMemoryBytes")]
-    pub total_memory_bytes: u64,
-    #[serde(default, alias = "diskFreeBytes")]
-    pub disk_free_bytes: Option<u64>,
-    #[serde(default, alias = "diskTotalBytes")]
-    pub disk_total_bytes: Option<u64>,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
+    pub struct HostResources {
+        pub cpu_utilization: Option<f64> = "cpuUtilization",
+        pub cpu_count: u64 = "cpuCount",
+        pub available_memory_bytes: u64 = "availableMemoryBytes",
+        pub total_memory_bytes: u64 = "totalMemoryBytes",
+        pub disk_free_bytes: Option<u64> = "diskFreeBytes",
+        pub disk_total_bytes: Option<u64> = "diskTotalBytes",
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -153,17 +144,14 @@ pub struct UsageLimits {
 }
 
 pub(crate) fn local_servers(list: &Value, thread: &str) -> Vec<LocalServer> {
-    list["servers"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    each(&list["servers"])
         .filter(|s| s["terminal"]["threadId"] == thread || s["agent"]["threadId"] == thread)
         .filter_map(|s| {
             Some(LocalServer {
-                host: s["host"].as_str()?.into(),
+                host: optional(&s["host"])?,
                 port: u16::try_from(s["port"].as_u64()?).ok()?,
-                url: s["url"].as_str()?.to_owned(),
-                process: s["processName"].as_str().map(ShownName::from),
+                url: optional(&s["url"])?,
+                process: optional(&s["processName"]),
                 pid: s["pid"].as_u64().and_then(|pid| u32::try_from(pid).ok()),
                 terminal: !s["terminal"].is_null(),
             })
@@ -176,11 +164,7 @@ pub(crate) fn automations(list: &Value, thread: &str) -> Vec<Automation> {
 }
 
 pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item = &'a Value> {
-    list["tasks"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(move |t| t["threadId"] == thread)
+    each(&list["tasks"]).filter(move |t| t["threadId"] == thread)
 }
 
 async fn task_list(client: &Client) -> Result<Value, String> {
@@ -207,10 +191,10 @@ fn continues(task: &Value) -> bool {
 pub(crate) fn routine(t: &Value) -> Option<Automation> {
     let schedule = &t["schedule"];
     Some(Automation {
-        id: t["id"].as_str()?.to_owned(),
-        created_at: t["createdAt"].as_str().unwrap_or_default().to_owned(),
-        title: t["title"].as_str()?.to_owned(),
-        runtime_mode: t["runtimeMode"].as_str().unwrap_or_default().to_owned(),
+        id: optional(&t["id"])?,
+        created_at: text(&t["createdAt"]),
+        title: optional(&t["title"])?,
+        runtime_mode: text(&t["runtimeMode"]),
         schedule: Schedule {
             kind: match schedule["type"].as_str()? {
                 "interval" => ScheduleKind::Interval,
@@ -220,14 +204,11 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
                 _ => return None,
             },
             every_ms: schedule["everyMs"].as_u64(),
-            time_of_day: schedule["timeOfDay"].as_str().map(str::to_owned),
-            weekdays: schedule["weekdays"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            time_of_day: optional(&schedule["timeOfDay"]),
+            weekdays: each(&schedule["weekdays"])
                 .filter_map(|day| u8::try_from(day.as_u64()?).ok())
                 .collect(),
-            run_at: schedule["runAt"].as_str().map(str::to_owned),
+            run_at: optional(&schedule["runAt"]),
         },
         enabled: t["enabled"].as_bool().unwrap_or_default(),
         next_run_ms: millis(&t["nextRunAt"]),
@@ -239,7 +220,7 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
             Some("failed") => RunStatus::Failed,
             _ => RunStatus::Never,
         },
-        blocked_by_policy: t["blockedByPolicy"].as_str().map(str::to_owned),
+        blocked_by_policy: optional(&t["blockedByPolicy"]),
         delivery: continues(t).then(|| match t["sendMode"].as_str() {
             Some("auto") => Delivery::SteerOrStart,
             _ => Delivery::Queue,
@@ -248,19 +229,12 @@ pub(crate) fn routine(t: &Value) -> Option<Automation> {
 }
 
 pub(crate) fn usage_limits(config: &Value, instance: &str, now_ms: u64) -> Option<UsageLimits> {
-    let provider = config["providers"]
-        .as_array()?
-        .iter()
-        .find(|p| p["instanceId"] == instance)?;
-    let limits = &provider["usageLimits"];
+    let limits = &provider_of(config, instance)?["usageLimits"];
     (!limits.is_null()).then(|| limits_of(limits, now_ms))
 }
 
 pub(crate) fn limits_of(limits: &Value, now_ms: u64) -> UsageLimits {
-    let windows = limits["windows"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let windows = each(&limits["windows"])
         .filter_map(|window| usage_window(window, now_ms))
         .collect();
     UsageLimits {
@@ -301,12 +275,12 @@ fn usage_window(window: &Value, now_ms: u64) -> Option<UsageWindow> {
             (at.saturating_sub(now_ms) as f64 / (minutes as f64 * 60_000.0)).min(1.0)
         });
     Some(UsageWindow {
-        id: window["id"].as_str().unwrap_or_default().to_owned(),
-        kind: window["kind"].as_str().unwrap_or_default().to_owned(),
+        id: text(&window["id"]),
+        kind: text(&window["kind"]),
         used_percent: used,
         duration_mins: window["windowDurationMins"].as_u64(),
         window_end_ms: resets_at,
-        label: window["label"].as_str()?.into(),
+        label: optional(&window["label"])?,
         remaining_percent: (100.0 - used).round() as i64,
         resets_at_ms: resets_at.filter(|at| *at > now_ms),
         pace: left.map(|left| pace(used - (1.0 - left) * 100.0)),
@@ -388,6 +362,29 @@ impl Thread {
         task
     }
 
+    pub(crate) async fn change_automation(
+        &self,
+        call: &ThreadCall,
+        allowed: Allowed<'_>,
+    ) -> Result<Value, String> {
+        use ThreadCall::{SetAutomationDelivery, SetAutomationEnabled};
+        let (SetAutomationEnabled { id, created_at, .. }
+        | SetAutomationDelivery { id, created_at, .. }) = call
+        else {
+            return Err("This call changes no automation.".into());
+        };
+        let list = self.task_list().await?;
+        let task = scheduled_tasks::created(&list, (id, created_at), &json!(self.id), allowed)?;
+        match call {
+            SetAutomationDelivery { delivery, .. } => self.set_delivery(task, *delivery).await?,
+            SetAutomationEnabled { enabled, .. } => {
+                scheduled_tasks::set_enabled(&self.client, task, *enabled).await?;
+            }
+            _ => {}
+        }
+        Ok(Value::Null)
+    }
+
     pub(crate) async fn set_delivery(
         &self,
         task: &Value,
@@ -463,10 +460,7 @@ impl Thread {
     }
 
     pub(crate) async fn store_routine(&self, task: &Value) -> Result<Value, String> {
-        let answer = self
-            .client
-            .call("scheduledTasks.upsert", task.clone())
-            .await?;
+        let answer = self.ask("scheduledTasks.upsert", task.clone()).await?;
         Ok(answer["task"].clone())
     }
 
@@ -495,17 +489,14 @@ impl Thread {
     }
 
     pub async fn file_shell(&self) -> Result<FileShell, String> {
-        let config = self.client.call("server.getConfig", json!({})).await?;
+        let config = self.client.config().await?;
         Ok(FileShell {
             folder: self.folder(),
             reveal: (config["shellRevealInFileManager"] == true)
                 .then(|| config["shellRevealInFileManagerKind"].as_str())
                 .flatten()
                 .map(str::to_owned),
-            remote_targets: config["remoteOpenTargets"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            remote_targets: each(&config["remoteOpenTargets"])
                 .filter_map(|target| {
                     let kind = target["kind"].as_str()?;
                     let host = target["host"].as_str().filter(|host| plain(host, "-."))?;
@@ -540,8 +531,13 @@ impl Thread {
         self.client.tell("shell.openInEditor", payload).await
     }
 
+    pub async fn open_in_editor(&self, editor: &str) -> Result<(), String> {
+        let wanted = json!({"editor": editor});
+        self.in_folder("shell.openInEditor", wanted).await.map(drop)
+    }
+
     pub async fn usage_limits(&self) -> Result<Option<UsageLimits>, String> {
-        let config = self.client.call("server.getConfig", json!({})).await?;
+        let config = self.client.config().await?;
         let instance = self
             .thread_text("/modelSelection/instanceId")
             .unwrap_or_default();
@@ -549,7 +545,7 @@ impl Thread {
     }
 
     pub async fn source_limits(&self) -> Result<Vec<ProviderLimits>, String> {
-        let config = self.client.call("server.getConfig", json!({})).await?;
+        let config = self.client.config().await?;
         let now = now_ms();
         let sources = limit_sources::limits(&self.client, &config, now).await;
         if sources.is_empty() {

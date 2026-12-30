@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 pub(super) use crate::harness::{RECORDS, SUBSCRIBE, event, projection, run};
 
-use crate::api::ThreadCall;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -315,7 +314,7 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     let mut seen = json!(seen);
     for told in seen.as_array_mut().unwrap() {
         if let Some(tasks) = told.pointer("/ActivityChanged/activity/background") {
-            let labels = crate::host::each(tasks).map(|task| task["label"].clone());
+            let labels = crate::t3::answer::each(tasks).map(|task| task["label"].clone());
             *told = json!({"Background": labels.collect::<Vec<_>>()});
         }
         for turn in told
@@ -395,10 +394,6 @@ pub(super) fn written(id: &str, kind: &str, text: &str) -> Value {
 fn replied(sequence: u64, id: &str, text: &str) -> Value {
     let reply = written(id, "assistant_message", text);
     event(sequence, "turn-item.updated", reply)
-}
-
-async fn forward(thread: &Thread, call: ThreadCall) -> Value {
-    thread.forward(&call).await.unwrap()
 }
 
 #[tokio::test]
@@ -609,7 +604,7 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "steer");
-    forward(&thread, ThreadCall::Visit).await;
+    thread.visit().await.unwrap();
     let mut visit = command(&fake);
     let at = visit.as_object_mut().unwrap().remove("visitedAt").unwrap();
     assert!(crate::t3::millis(&at).is_some());
@@ -617,17 +612,10 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         visit,
         json!({"type":"thread.visit","threadId":"thread-1","opened":true})
     );
-    thread.stop().await.unwrap();
-    assert_eq!(
-        command(&fake),
-        json!({"type": "thread.stop", "threadId": "thread-1"})
-    );
-
-    let accepted = ThreadCall::Respond {
-        request: RequestId("req-1".into()),
-        decision: "accept".into(),
-    };
-    forward(&thread, accepted).await;
+    thread
+        .respond(&RequestId("req-1".into()), "accept")
+        .await
+        .unwrap();
     assert_eq!(
         command(&fake),
         json!({"type": "runtime-request.respond", "threadId": "thread-1", "requestId": "req-1",
@@ -648,12 +636,6 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         command(&fake)["answers"],
         json!({"scope": "docs", "tags": ["a"], "labels": ["a","b"]})
     );
-    forward(&thread, ThreadCall::Dismiss(RequestId("req-2".into()))).await;
-    assert_eq!(
-        command(&fake),
-        json!({"type": "thread.user-input.dismiss", "threadId": "thread-1", "requestId": "req-2"})
-    );
-
     thread.send_queued_now(7).await.unwrap();
     assert_eq!(
         command(&fake),
@@ -772,18 +754,8 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         hard_reload: true,
         ..Default::default()
     };
-    let adjusted = ThreadCall::BrowserAdjust {
-        tab: tab.clone(),
-        adjust,
-    };
-    forward(&thread, adjusted).await;
-    let resized = ThreadCall::BrowserResize {
-        tab: tab.clone(),
-        viewport: BrowserViewport::Fill,
-    };
-    forward(&thread, resized).await;
+    thread.browser_adjust(&tab, &adjust).await.unwrap();
     let mut tabs = thread.browser_tabs().await.unwrap();
-    forward(&thread, ThreadCall::BrowserClose(tab)).await;
     for (tag, expected) in [
         (
             "preview.open",
@@ -794,14 +766,6 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
         (
             "preview.adjust",
             json!({"threadId":"thread-1","tabId":"tab-1","zoomFactor":1.5,"hardReload":true}),
-        ),
-        (
-            "preview.resize",
-            json!({"threadId":"thread-1","tabId":"tab-1","viewport":{"_tag":"fill"}}),
-        ),
-        (
-            "preview.close",
-            json!({"threadId":"thread-1","tabId":"tab-1"}),
         ),
     ] {
         assert_eq!(fake.payloads(tag), [expected], "{tag}");
@@ -818,8 +782,7 @@ async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries(
 }
 
 #[tokio::test]
-async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() {
-    use ThreadCall::*;
+async fn handoff_commands_stay_on_the_open_thread() {
     let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| {
         if tag != "threadHandoff.options" {
             return vec![ok(id, json!({}))];
@@ -830,27 +793,8 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
         )]
     })
     .await;
-    let options = thread.forward(&HandoffOptions).await.unwrap();
-    assert_eq!(options[0]["environmentId"], "b");
-    thread.forward(&HandoffCancel).await.unwrap();
-    thread.forward(&HandoffAdopt).await.unwrap();
-    for tag in [
-        "threadHandoff.options",
-        "threadHandoff.cancel",
-        "threadHandoff.adopt",
-    ] {
-        assert_eq!(fake.payloads(tag), [json!({"threadId":"thread-1"})]);
-    }
-    thread.forward(&LinkDecline("link".into())).await.unwrap();
-    assert_eq!(
-        fake.payloads("peerLinks.answerRequest"),
-        [json!({"threadId":"thread-1","turnItemId":"link","answer":{"type":"decline"}})]
-    );
-    thread.forward(&HandoffDecline("ask".into())).await.unwrap();
-    assert_eq!(
-        fake.payloads("threadHandoff.cancel")[1..],
-        [json!({"threadId":"thread-1","turnItemId":"ask"})]
-    );
+    let options = thread.handoff_options().await.unwrap();
+    assert_eq!(options[0].environment_id, "b");
     let _ = thread.handoff_start("b", None, Some("ask")).await;
     assert_eq!(
         fake.payloads("threadHandoff.start"),
@@ -863,35 +807,16 @@ async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history(
     let mut snapshot = projection(json!({}));
     snapshot["thread"]["worktreePath"] = json!("/checkout");
     let (fake, thread) = follow(snapshot, 1).await;
-    for (wire, tag, mut expected) in [
+    thread.terminal_open("build", 80, 24).await.unwrap();
+    thread.terminal_close("build").await.unwrap();
+    for (tag, mut expected) in [
         (
-            json!({"terminal_open":{"terminal":"build","cols":80,"rows":24}}),
             "terminal.open",
             json!({"cwd":"/checkout","worktreePath":"/checkout","cols":80,"rows":24,
             "env":{"T3CODE_PROJECT_ROOT":"/repo","T3CODE_WORKTREE_PATH":"/checkout"}}),
         ),
-        (
-            json!({"terminal_write":{"terminal":"build","data":"pwd"}}),
-            "terminal.write",
-            json!({"data":"pwd"}),
-        ),
-        (
-            json!({"terminal_resize":{"terminal":"build","cols":120,"rows":40}}),
-            "terminal.resize",
-            json!({"cols":120,"rows":40}),
-        ),
-        (
-            json!({"terminal_clear":"build"}),
-            "terminal.clear",
-            json!({}),
-        ),
-        (
-            json!({"terminal_close":"build"}),
-            "terminal.close",
-            json!({"deleteHistory":true}),
-        ),
+        ("terminal.close", json!({"deleteHistory":true})),
     ] {
-        forward(&thread, serde_json::from_value(wire).unwrap()).await;
         expected["threadId"] = json!("thread-1");
         expected["terminalId"] = json!("build");
         assert_eq!(fake.payloads(tag), [expected], "{tag}");

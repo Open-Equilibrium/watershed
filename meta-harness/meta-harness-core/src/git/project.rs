@@ -1,16 +1,8 @@
 use serde_json::Value;
 
 use super::Git;
-use super::read::optional;
-use crate::host::each;
-
-pub(super) fn projects_of(shell: &Value) -> impl Iterator<Item = &Value> {
-    each(&shell["snapshot"]["projects"])
-}
-
-pub(super) fn project_at<'a>(shell: &'a Value, root: &str) -> Option<&'a Value> {
-    projects_of(shell).find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
-}
+use crate::t3::answer::optional;
+use crate::t3::projects::{project_at, project_of_thread};
 
 pub(super) fn repository_of(project: &Value) -> Option<String> {
     let identity = &project["repositoryIdentity"];
@@ -33,9 +25,7 @@ impl Git {
     pub(super) fn project_in<'a>(&self, shell: &'a Value) -> Result<Option<&'a Value>, String> {
         let project = match &self.thread {
             None => project_at(shell, &self.cwd),
-            Some(thread) => each(&shell["snapshot"]["threads"])
-                .find(|t| t["id"] == thread.as_str())
-                .and_then(|t| projects_of(shell).find(|p| p["id"] == t["projectId"])),
+            Some(thread) => project_of_thread(shell, thread),
         };
         let now = project.map(|p| &p["repositoryIdentity"]["locator"]["remoteUrl"]);
         match &self.remote {

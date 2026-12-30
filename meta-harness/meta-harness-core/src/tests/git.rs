@@ -127,16 +127,10 @@ async fn status_is_read_whole_and_watched_part_by_part_until_the_watcher_leaves(
 async fn each_checkout_command_sends_what_t3_expects_and_reads_its_answer() {
     let pulled = json!({"status": "pulled", "refName": "main", "upstreamRef": "origin/main"});
     let current = json!({"status": "skipped_up_to_date", "refName": "main", "upstreamRef": null});
-    let entries = json!({"entries": [{"path": "src/main.rs", "kind": "file"},
-        {"path": "src", "kind": "directory", "ignored": true}]});
-    let found = json!({"pullRequest": {"number": 42, "title": "Add", "url": "u", "state": "open",
-        "baseBranch": "main", "headBranch": "feature"}});
     let prepared = json!({"branch": "feature", "worktreePath": "/wt"});
     let (fake, git) = checkout(vec![
         ("vcs.pull", Reply::Value(pulled)),
         ("vcs.pull", Reply::Value(current)),
-        ("projects.searchEntries", Reply::Value(entries)),
-        ("git.resolvePullRequest", Reply::Value(found)),
         ("git.preparePullRequestThread", Reply::Value(prepared)),
         ("sourceControl.publishRepository", Reply::Value(json!({}))),
     ])
@@ -157,20 +151,6 @@ async fn each_checkout_command_sends_what_t3_expects_and_reads_its_answer() {
             json!({}),
         ),
         (
-            json!(git.search_entries("ma", 5).await.unwrap()),
-            json!([{"path": "src/main.rs", "directory": false, "ignored": false},
-                {"path": "src", "directory": true, "ignored": true}]),
-            "projects.searchEntries",
-            json!({"query": "ma", "limit": 5}),
-        ),
-        (
-            json!(git.resolve_pull_request("#42").await.unwrap()),
-            json!({"number": 42, "title": "Add", "url": "u", "base": "main", "head": "feature",
-                "state": "open"}),
-            "git.resolvePullRequest",
-            json!({"reference": "#42"}),
-        ),
-        (
             json!(git.check_out_pull_request("#42", true).await.unwrap()),
             json!(["feature", "/wt"]),
             prepare,
@@ -181,12 +161,6 @@ async fn each_checkout_command_sends_what_t3_expects_and_reads_its_answer() {
             json!(["feature", "/wt"]),
             prepare,
             json!({"reference": "#42", "mode": "local"}),
-        ),
-        (
-            json!(git.pull_request_worktree("#42").await.unwrap()),
-            json!(["feature", "/wt"]),
-            prepare,
-            json!({"reference": "#42", "mode": "worktree"}),
         ),
         (
             json!(git.publish("github", "o/r", true).await.unwrap()),

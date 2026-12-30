@@ -2,12 +2,12 @@ use std::time::Duration;
 
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
-use super::usage::{LimitsAccount, ProviderLimits, reset_credits};
-use super::{Host, each};
+use super::Host;
+use super::usage::{LimitsAccount, ProviderLimits};
 use crate::event::Secret;
-use crate::git::{shown, text, trimmed};
+use crate::t3::answer::{Answer, answers, each, later, shown, text, trimmed, unless_refused};
 use crate::t3::{Client, millis};
 use crate::thread::details::limits_of;
 use crate::util::echoes;
@@ -20,15 +20,15 @@ pub enum LimitSourceKind {
     Http,
 }
 
-impl LimitSourceKind {
-    fn of(value: &Value) -> Self {
-        if value == "http" {
-            Self::Http
-        } else {
-            Self::CliProxy
-        }
+fn kind_of(value: &Value) -> LimitSourceKind {
+    if value == "http" {
+        LimitSourceKind::Http
+    } else {
+        LimitSourceKind::CliProxy
     }
+}
 
+impl LimitSourceKind {
     fn name(self) -> &'static str {
         match self {
             Self::CliProxy => "cliproxy",
@@ -37,26 +37,28 @@ impl LimitSourceKind {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
-pub struct LimitSource {
-    pub id: String,
-    pub kind: LimitSourceKind,
-    pub label: ShownName,
-    pub origin: Option<String>,
-    pub endpoint: Option<String>,
-    pub failed: bool,
-    pub account: Option<String>,
-    pub instance: Option<String>,
-    pub models: Option<Vec<String>>,
-}
+answers! {
+    #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+    pub struct LimitSource {
+        pub id: String,
+        pub kind: LimitSourceKind = "kind" => kind_of,
+        pub label: ShownName,
+        pub origin: Option<String> = "origin" => trimmed,
+        pub endpoint: Option<String> = "endpoint" => trimmed,
+        pub failed: bool = "error" => told,
+        pub account: Option<String> => later,
+        pub instance: Option<String> => later,
+        pub models: Option<Vec<String>> => later,
+    }
 
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
-pub struct SavedLimitSource {
-    pub id: String,
-    pub kind: LimitSourceKind,
-    pub label: Option<ShownName>,
-    pub url: ShownText,
-    pub enabled: bool,
+    #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+    pub struct SavedLimitSource {
+        pub id: String => later,
+        pub kind: LimitSourceKind = "kind" => kind_of,
+        pub label: Option<ShownName> = "label" => trimmed,
+        pub url: ShownText,
+        pub enabled: bool = "enabled" => unless_refused,
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -81,16 +83,16 @@ macro_rules! kind_alone_in_debug {
 
 kind_alone_in_debug!(LimitSource, SavedLimitSource, NewLimitSource);
 
+fn told(value: &Value) -> bool {
+    trimmed::<String>(value).is_some()
+}
+
 impl Host {
     pub async fn limit_sources(&self) -> Result<Vec<SavedLimitSource>, String> {
-        let config = self.config().await?;
-        Ok(entries(&config)
+        Ok(entries(&self.config().await?)
             .map(|(id, source)| SavedLimitSource {
                 id: id.clone(),
-                kind: LimitSourceKind::of(&source["kind"]),
-                label: trimmed(&source["label"]),
-                url: shown(&source["url"]),
-                enabled: source["enabled"] != false,
+                ..SavedLimitSource::of(source)
             })
             .collect())
     }
@@ -99,8 +101,7 @@ impl Host {
         let (url, key) = (source.url.trim(), source.key.trim());
         let host = checked(source.kind, url, key)?;
         let _edit = self.settings_edits.lock().await;
-        let config = self.config().await?;
-        let id = id_for(&config, source.kind, url, &host);
+        let id = id_for(&self.config().await?, source.kind, url, &host);
         let mut entry = json!({
             "kind": source.kind.name(), "url": url, "managementKey": key, "enabled": true,
         });
@@ -109,23 +110,14 @@ impl Host {
         {
             entry["label"] = json!(label);
         }
-        self.save_limit_source(id, entry).await.map_err(|error| {
+        let saved = self.update_settings(json!({"usageLimitSources": {id: entry}}));
+        saved.await.map_err(|error| {
             if !key.is_empty() && echoes(&error, key) {
                 "T3 refused the key.".to_owned()
             } else {
                 error
             }
         })
-    }
-
-    pub async fn remove_limit_source(&self, id: &str) -> Result<(), String> {
-        self.save_limit_source(id.to_owned(), Value::Null).await
-    }
-
-    async fn save_limit_source(&self, id: String, entry: Value) -> Result<(), String> {
-        let sources = Map::from_iter([(id, entry)]);
-        self.update_settings(json!({"usageLimitSources": sources}))
-            .await
     }
 }
 
@@ -160,8 +152,8 @@ fn host_of(url: &Url) -> Option<String> {
 
 fn id_for(config: &Value, kind: LimitSourceKind, url: &str, host: &str) -> String {
     let taken = |id: &str| entries(config).any(|(other, _)| other == id);
-    if let Some((id, _)) = entries(config)
-        .find(|(_, source)| LimitSourceKind::of(&source["kind"]) == kind && source["url"] == url)
+    if let Some((id, _)) =
+        entries(config).find(|(_, source)| kind_of(&source["kind"]) == kind && source["url"] == url)
     {
         return id.clone();
     }
@@ -217,7 +209,7 @@ fn unread(id: &str, source: &Value, error: &str) -> ProviderLimits {
     failure(
         LimitSource {
             id: id.to_owned(),
-            kind: LimitSourceKind::of(&source["kind"]),
+            kind: kind_of(&source["kind"]),
             label: label.unwrap_or_else(|| id.to_owned()).into(),
             failed: true,
             ..LimitSource::default()
@@ -239,17 +231,7 @@ fn failure(source: LimitSource, notice: String) -> ProviderLimits {
 pub(crate) fn source_limits(sources: &Value, now_ms: u64) -> Vec<ProviderLimits> {
     each(sources)
         .flat_map(|source| {
-            let from = LimitSource {
-                id: text(&source["id"]),
-                kind: LimitSourceKind::of(&source["kind"]),
-                label: shown(&source["label"]),
-                origin: trimmed(&source["origin"]),
-                endpoint: trimmed(&source["endpoint"]),
-                failed: trimmed::<String>(&source["error"]).is_some(),
-                account: None,
-                instance: None,
-                models: None,
-            };
+            let from = LimitSource::of(source);
             let problem = problem(source).map(|notice| failure(from.clone(), notice));
             let accounts =
                 each(&source["accounts"]).map(|account| hub_account(&from, account, now_ms));
@@ -309,18 +291,12 @@ fn hub_account(from: &LimitSource, account: &Value, now_ms: u64) -> ProviderLimi
             checked_at_ms: millis(&limits["checkedAt"]),
             quiet: limits["unavailable"]["reason"] != "probeFailed",
             zero_spend_cap: limits["zeroSpendCap"] == true,
-            reset_credits: reset_credits(&limits["resetCredits"]),
+            reset_credits: Answer::of(&limits["resetCredits"]),
             ..LimitsAccount::default()
         },
         source: Some(LimitSource {
             account: Some(id),
-            models: account["models"].as_array().map(|models| {
-                models
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect()
-            }),
+            models: Answer::of(&account["models"]),
             ..from.clone()
         }),
     }

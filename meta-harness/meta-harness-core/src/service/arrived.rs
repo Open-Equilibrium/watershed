@@ -6,6 +6,7 @@ use super::{Shared, liquid};
 use crate::agents::{self, Agent, AgentChangeKind, ArrivedChoice, ArrivedRoutine};
 use crate::host::scheduled_tasks;
 use crate::routines;
+use crate::t3::answer::{Answer, each};
 
 const GONE: &str = "This routine is no longer available.";
 const CHANGED: &str = "This routine changed. Check it again.";
@@ -56,7 +57,7 @@ fn read(
         let Some(proposed) = routine_text(change.kind, &change.after)? else {
             continue;
         };
-        let made = crate::host::each(&list["tasks"]).any(|task| task["id"] == proposed["id"]);
+        let made = each(&list["tasks"]).any(|task| task["id"] == proposed["id"]);
         if !made && routines::has_arrived(&db, &agent.id, &proposed)? {
             let managed = routines::is_liquids(&db, &proposed)?;
             let shown = shown(&proposed, &agent.thread, (true, false, true))?;
@@ -78,7 +79,7 @@ fn shown(
     Ok(Some(ArrivedRoutine {
         routine,
         prompt: task["prompt"].as_str().unwrap_or_default().to_owned(),
-        model: crate::ModelChoice::from_t3(&task["modelSelection"]),
+        model: Answer::of(&task["modelSelection"]),
         permissions: routine_mode(task)?,
         came,
         starts,

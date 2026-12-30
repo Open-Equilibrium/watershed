@@ -17,6 +17,7 @@ pub(crate) use webhook::{address, request};
 use super::Host;
 use crate::agents::{AddedRoutine, routine_copy};
 use crate::event::Secret;
+use crate::t3::answer::each;
 use crate::t3::{Client, Watch};
 use crate::thread::details::routine;
 use crate::util::echoes;
@@ -187,10 +188,7 @@ pub(crate) fn check_replay(saved: &Value, request: &Value) -> Result<(), String>
 }
 
 pub(crate) fn find(list: &Value, id: &str) -> Result<Value, String> {
-    list["tasks"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    each(&list["tasks"])
         .find(|task| task["id"] == id)
         .cloned()
         .ok_or_else(|| "This scheduled task no longer exists.".to_owned())
@@ -200,7 +198,7 @@ pub const TASK_CHANGED: &str = "This task is no longer available.";
 pub const TASK_UNAVAILABLE: &str = "This task is unavailable in Liquid.";
 
 pub(crate) fn same<'a>(list: &'a Value, identity: (&str, &str)) -> Result<&'a Value, &'static str> {
-    super::each(&list["tasks"])
+    each(&list["tasks"])
         .find(|task| crate::agents::routine_identity(task) == Some(identity))
         .ok_or(TASK_CHANGED)
 }
@@ -294,7 +292,7 @@ pub(crate) async fn run_now(
     allowed: Allowed<'_>,
 ) -> Result<(), String> {
     let shell = client.shell().await?;
-    let mut threads = super::each(&shell["snapshot"]["threads"]);
+    let mut threads = each(&shell["snapshot"]["threads"]);
     let bound = threads.find(|thread| thread["id"] == task["threadId"]);
     let instance = &bound.unwrap_or(task)["modelSelection"]["instanceId"];
     let using = client.using(instance.as_str().unwrap_or_default()).await?;

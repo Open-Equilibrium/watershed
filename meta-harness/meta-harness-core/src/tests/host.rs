@@ -7,6 +7,7 @@ use super::thread_sets::opened;
 use super::{Dir, put, read};
 use crate::host::{providers_of, thread_summary, write_settings};
 use crate::service::sets::ThreadSets;
+use crate::t3::answer::Answer;
 use crate::{
     AcpAgent, ModelChoice, ModelOption, ModelOptionChoice, OptionValue, Outgoing, Permissions,
     SetChoice, StartThread, ToolChanges, Workspace,
@@ -181,7 +182,7 @@ fn a_switched_option_reaches_t3_and_comes_back_as_on_or_off() {
         "model": "claude-opus-5-5",
         "options": [{"id": "effort", "value": "high"}, {"id": "fastMode", "value": true}],
     });
-    let choice = ModelChoice::from_t3(&sent).unwrap();
+    let choice = ModelChoice::read(&sent).unwrap();
     assert_eq!(
         choice.options,
         [

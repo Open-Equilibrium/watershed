@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::provider_instances::provider_of;
-use super::{Host, each, text};
-use crate::git::{shown, trimmed};
+use super::Host;
+use crate::t3::answer::{Answer, answers, each, text, trimmed, words};
+use crate::t3::config::provider_of;
 use crate::t3::{Client, Failure, Subscription, Watch};
 use crate::util::lock;
 use crate::visible_name;
@@ -43,13 +43,17 @@ pub enum InstallPhase {
     Cancelled,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ProviderInstall {
-    pub phase: InstallPhase,
-    pub operation: Option<String>,
-    pub downloaded_bytes: u64,
-    pub total_bytes: Option<u64>,
-    pub message: Option<ShownLines>,
+words!(InstallPhase, SignInPhase);
+
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ProviderInstall {
+        pub phase: InstallPhase,
+        pub operation: Option<String> = "operationId" => trimmed,
+        pub downloaded_bytes: u64 = "downloadedBytes",
+        pub total_bytes: Option<u64> = "totalBytes",
+        pub message: Option<ShownLines> = "message" => trimmed,
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -71,11 +75,22 @@ impl SignInPhase {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct SignInMethod {
-    pub id: String,
-    pub name: ShownName,
-    pub description: Option<ShownLines>,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct SignInMethod {
+        pub id: String,
+        pub name: ShownName,
+        pub description: Option<ShownLines> = "description" => trimmed,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ProviderSignIn {
+        pub phase: SignInPhase,
+        pub flow: Option<String> = "flowId" => trimmed,
+        pub message: Option<String> = "message" => trimmed,
+        pub methods: Vec<SignInMethod> = "methods" => by_agent,
+        pub step: Option<SignInStep> => step_of,
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,15 +124,6 @@ pub enum SignInStep {
     },
     Typed,
     UnsafeLink,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ProviderSignIn {
-    pub phase: SignInPhase,
-    pub flow: Option<String>,
-    pub message: Option<String>,
-    pub methods: Vec<SignInMethod>,
-    pub step: Option<SignInStep>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -179,7 +185,7 @@ impl Host {
         let owners = self.sign_ins.owners.clone();
         let asked = instance.clone();
         let shown = move |state: &Value| {
-            let sign_in = sign_in_of(state);
+            let sign_in = ProviderSignIn::of(state);
             if sign_in.phase.active() && lock(&owners).get(&asked) != Some(&client) {
                 return ProviderSignIn {
                     flow: None,
@@ -192,7 +198,7 @@ impl Host {
         };
         let mut setup = ProviderSetup::default();
         let installs = installs.map(|(state, stream)| {
-            setup.install = Some(install_of(&state));
+            setup.install = Some(ProviderInstall::of(&state));
             stream
         });
         let auths = auths.map(|(state, stream)| {
@@ -202,7 +208,7 @@ impl Host {
         let (sender, latest) = tokio::sync::watch::channel(setup);
         let task = tokio::spawn(async move {
             let install = |state: &Value| {
-                sender.send_modify(|setup| setup.install = Some(install_of(state)));
+                sender.send_modify(|setup| setup.install = Some(ProviderInstall::of(state)));
             };
             let sign_in = |state: &Value| {
                 sender.send_modify(|setup| setup.sign_in = Some(shown(state)));
@@ -215,21 +221,6 @@ impl Host {
         Ok(Watch::of(latest, task))
     }
 
-    pub async fn install_provider(&self, instance: &str) -> Result<(), String> {
-        self.client
-            .tell("provider.install.start", json!({"instanceId": instance}))
-            .await
-    }
-
-    pub async fn cancel_install(&self, instance: &str, operation: &str) -> Result<(), String> {
-        self.client
-            .tell(
-                "provider.install.cancel",
-                json!({"instanceId": instance, "operationId": operation}),
-            )
-            .await
-    }
-
     pub async fn start_sign_in(
         &self,
         instance: &str,
@@ -238,7 +229,7 @@ impl Host {
     ) -> Result<(), String> {
         let _start = self.sign_ins.starting.lock().await;
         let (state, _) = opened(&self.client, AUTH, instance).await.map_err(why)?;
-        let current = sign_in_of(&state);
+        let current = ProviderSignIn::of(&state);
         if current.phase.active() {
             self.sign_ins.check(instance, client)?;
         }
@@ -287,7 +278,7 @@ impl Host {
         let flow = &code.flow;
         let pasted = pasted_back(&code.pasted)?;
         let (state, _) = opened(&self.client, AUTH, instance).await.map_err(why)?;
-        let current = sign_in_of(&state);
+        let current = ProviderSignIn::of(&state);
         let Some(SignInStep::Browser {
             id,
             paste: Some(asked),
@@ -340,7 +331,7 @@ impl Host {
     pub async fn sign_out(&self, instance: &str, client: &SetupClient) -> Result<(), String> {
         let _start = self.sign_ins.starting.lock().await;
         let (state, _) = opened(&self.client, AUTH, instance).await.map_err(why)?;
-        if sign_in_of(&state).phase.active() {
+        if ProviderSignIn::of(&state).phase.active() {
             self.sign_ins.check(instance, client)?;
         }
         self.client
@@ -491,7 +482,7 @@ fn real(home: &Path) -> PathBuf {
 }
 
 fn signing_in(state: &Value) -> bool {
-    sign_in_of(state).phase.active()
+    ProviderSignIn::of(state).phase.active()
 }
 
 fn offers(state: &Value) -> bool {
@@ -561,37 +552,17 @@ fn rebuilding<T>(half: &Result<T, Failure>) -> bool {
     matches!(half, Err(Failure::Refused(why, _)) if why == REBUILT)
 }
 
-fn install_of(state: &Value) -> ProviderInstall {
-    ProviderInstall {
-        phase: serde_json::from_value(state["phase"].clone()).unwrap_or_default(),
-        operation: trimmed(&state["operationId"]),
-        downloaded_bytes: state["downloadedBytes"].as_u64().unwrap_or_default(),
-        total_bytes: state["totalBytes"].as_u64(),
-        message: trimmed(&state["message"]),
-    }
-}
-
-fn sign_in_of(state: &Value) -> ProviderSignIn {
-    let phase: SignInPhase = serde_json::from_value(state["phase"].clone()).unwrap_or_default();
-    ProviderSignIn {
-        phase,
-        flow: trimmed(&state["flowId"]),
-        message: trimmed(&state["message"]),
-        methods: each(&state["methods"])
-            .filter(|method| method["type"] == "agent")
-            .map(|method| SignInMethod {
-                id: text(&method["id"]),
-                name: shown(&method["name"]),
-                description: trimmed(&method["description"]),
-            })
-            .collect(),
-        step: (phase == SignInPhase::Waiting)
-            .then(|| step_of(state))
-            .flatten(),
-    }
+fn by_agent(methods: &Value) -> Vec<SignInMethod> {
+    each(methods)
+        .filter(|method| method["type"] == "agent")
+        .map(SignInMethod::of)
+        .collect()
 }
 
 fn step_of(state: &Value) -> Option<SignInStep> {
+    if SignInPhase::of(&state["phase"]) != SignInPhase::Waiting {
+        return None;
+    }
     let interaction = &state["interaction"];
     let code_only = || {
         let mut fields = each(&interaction["fields"]);

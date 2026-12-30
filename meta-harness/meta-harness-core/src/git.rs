@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use crate::t3::answer::answers;
 use crate::t3::{Client, Subscription};
 
 mod action;
@@ -31,7 +32,7 @@ pub use pull_request::{
     ThreadComment, ThreadPullRequest, TimelineEvent,
 };
 pub use reaction::Reaction;
-pub(crate) use read::{count, filled, optional, shown, text, trimmed};
+pub(crate) use read::searched;
 pub use repository::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus, ReadProblem};
 pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
@@ -42,11 +43,13 @@ pub use status::{
     LineCount,
 };
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct FileEntry {
-    pub path: String,
-    pub directory: bool,
-    pub ignored: bool,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct FileEntry {
+        pub path: String,
+        pub directory: bool = "kind" => |kind| kind == "directory",
+        pub ignored: bool,
+    }
 }
 
 #[derive(Clone)]
@@ -74,21 +77,11 @@ impl Git {
         }
     }
 
-    pub async fn search_entries(&self, query: &str, limit: u64) -> Result<Vec<FileEntry>, String> {
-        let fields = json!({"query": query, "limit": limit});
-        let result = self.call("projects.searchEntries", fields).await?;
-        Ok(read::list(&result["entries"], |entry| FileEntry {
-            path: text(&entry["path"]),
-            directory: entry["kind"] == "directory",
-            ignored: entry["ignored"] == true,
-        }))
-    }
-
     fn payload(&self, fields: Value) -> Value {
         read::with(json!({"cwd": self.cwd}), fields)
     }
 
-    async fn call(&self, tag: &str, fields: Value) -> Result<Value, String> {
+    pub(crate) async fn call(&self, tag: &str, fields: Value) -> Result<Value, String> {
         if self.remote.is_some() {
             self.project_in(&*crate::host::shell_snapshot(&self.client).await?)?;
         }

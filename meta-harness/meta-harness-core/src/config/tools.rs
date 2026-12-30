@@ -91,7 +91,7 @@ impl Catalog {
                 patch.insert(name.clone(), Value::Null);
             }
         }
-        let before: Vec<_> = crate::host::each(&settings["eagerMcpServers"])
+        let before: Vec<_> = crate::t3::answer::each(&settings["eagerMcpServers"])
             .filter_map(Value::as_str)
             .collect();
         let mut eager: Vec<_> = before
@@ -117,7 +117,9 @@ impl Catalog {
     }
 
     fn place_skills(&self, held: &Value, placement: &mut Placement) {
-        let held: Vec<&str> = crate::host::each(held).filter_map(Value::as_str).collect();
+        let held: Vec<&str> = crate::t3::answer::each(held)
+            .filter_map(Value::as_str)
+            .collect();
         let mut off: Vec<String> = held
             .iter()
             .filter(|name| !self.managed.skills.contains(**name))

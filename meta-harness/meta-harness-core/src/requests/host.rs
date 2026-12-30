@@ -1,4 +1,5 @@
 use crate::api::Status;
+use crate::host::tool_approvals::revocation;
 use crate::requests::Begins::{self, *};
 use crate::{
     AccountRule, AddedRoutine, AttachmentKind, Catalog, ForceStop, GitHubAccountHost,
@@ -15,23 +16,33 @@ requests! {
     HostCall of Host answered by crate::Host {
         [Nothing] Status => status -> Status, by_service;
         [Nothing] Providers => providers -> Vec<Provider>;
-        [Nothing] EnvironmentName => environment_name -> String;
+        [Nothing] EnvironmentName => environment_name -> String
+            = ask("server.getConfig", {}) at "environment.label";
         [Nothing] EnvironmentMachine => environment_machine -> String;
-        [Nothing] Editors => editors -> Vec<String>;
+        [Nothing] Editors => editors -> Vec<String>
+            = ask("server.getConfig", {}) at "availableEditors";
         [Nothing] EnvironmentId => environment_id -> String;
         [Nothing] UnfinishedMoves => unfinished_moves -> Vec<UnfinishedMove>, by_service;
         [Nothing] FinishMove(thread: String) => finish_move -> (), by_service;
-        [Nothing] TextGenerationModel => text_generation_model -> Option<ModelChoice>;
-        [Nothing] SetTextGenerationModel(choice: ModelChoice) => set_text_generation_model -> ();
-        [Nothing] SourceControlWriterModel => source_control_writer_model -> Option<ModelChoice>;
+        [Nothing] TextGenerationModel => text_generation_model -> Option<ModelChoice>
+            = ask("server.getConfig", {}) at "settings.textGenerationModelSelection";
+        [Nothing] SetTextGenerationModel(choice: ModelChoice) => set_text_generation_model -> ()
+            = ask("server.updateSettings", {"patch": {"textGenerationModelSelection": choice.to_t3()}});
+        [Nothing] SourceControlWriterModel => source_control_writer_model -> Option<ModelChoice>
+            = ask("server.getConfig", {}) at "settings.sourceControlWriterModelSelection";
         [Nothing] SetSourceControlWriterModel(choice: Option<ModelChoice>)
-            => set_source_control_writer_model -> ();
-        [Nothing] FallbackModel => fallback_model -> Option<ModelChoice>;
-        [Nothing] SetFallbackModel(choice: Option<ModelChoice>) => set_fallback_model -> ();
+            => set_source_control_writer_model -> ()
+            = ask("server.updateSettings", {"patch": {"sourceControlWriterModelSelection": choice.map(ModelChoice::to_t3)}});
+        [Nothing] FallbackModel => fallback_model -> Option<ModelChoice>
+            = ask("server.getConfig", {}) at "settings.fallbackModelSelection";
+        [Nothing] SetFallbackModel(choice: Option<ModelChoice>) => set_fallback_model -> ()
+            = ask("server.updateSettings", {"patch": {"fallbackModelSelection": choice.map(ModelChoice::to_t3)}});
         [Nothing] ModelFallback { #[serde(flatten)] wanted: ModelChoice, root: Option<String> }
             => model_fallback -> Option<ModelFallback>;
-        [Nothing] Favorites => favorites -> Vec<ModelFavorite>;
-        [Nothing] SetFavorites(favorites: Vec<ModelFavorite>) => set_favorites -> ();
+        [Nothing] Favorites => favorites -> Vec<ModelFavorite>
+            = ask("server.getConfig", {}) at "settings.favorites";
+        [Nothing] SetFavorites(favorites: Vec<ModelFavorite>) => set_favorites -> ()
+            = ask("server.updateSettings", {"patch": {"favorites": favorites}});
         [Nothing] HostSettings => host_settings -> HostSettings;
         [Nothing] UpdateHostSettings(patch: HostSettingsPatch) => update_host_settings -> ();
         [Nothing] ProjectSettings { root: String } => project_settings -> ProjectSettings;
@@ -41,8 +52,10 @@ requests! {
         [Nothing] UpdateProvider(instance: String) => update_provider -> ();
         [Nothing] ChangeProvider { instance: String, change: InstanceChange }
             => change_provider -> (), by_service;
-        [Nothing] InstallProvider(instance: String) => install_provider -> ();
-        [Nothing] CancelInstall { instance: String, operation: String } => cancel_install -> ();
+        [Nothing] InstallProvider(instance: String) => install_provider -> ()
+            = ask("provider.install.start", {"instanceId": instance});
+        [Nothing] CancelInstall { instance: String, operation: String } => cancel_install -> ()
+            = ask("provider.install.cancel", {"instanceId": instance, "operationId": operation});
         [Nothing] StartSignIn { instance: String, method: Option<String> }
             => start_sign_in -> (), by_service;
         [Nothing] AcceptSignIn { instance: String, flow: String, step: String }
@@ -63,11 +76,15 @@ requests! {
         [Nothing] TaskProjects => task_projects -> Vec<TaskProject>;
         [Nothing] TaskWebhook(id: String) => task_webhook -> Secret;
         [Checked] RenewTaskWebhook(id: String) => renew_task_webhook -> Secret;
-        [Nothing] TaskDeliveries(id: String) => task_deliveries -> Vec<WebhookDelivery>;
+        [Nothing] TaskDeliveries(id: String) => task_deliveries -> Vec<WebhookDelivery>
+            = ask("scheduledTasks.listWebhookDeliveries", {"id": id, "acceptAnyOutcome": true})
+                at "deliveries";
         [Nothing] TaskRequest { id: String, delivery: String } => task_request -> WebhookRequest;
         [Nothing] ToolApprovals => tool_approvals -> Vec<ToolApproval>;
-        [Nothing] RevokeToolApprovals(approvals: Vec<ToolApproval>) => revoke_tool_approvals -> ();
-        [Nothing] RefreshProvider(instance: String) => refresh_provider -> ();
+        [Nothing] RevokeToolApprovals(approvals: Vec<ToolApproval>) => revoke_tool_approvals -> ()
+            = ask("server.updateSettings", {"patch": revocation(approvals)});
+        [Nothing] RefreshProvider(instance: String) => refresh_provider -> ()
+            = ask("server.refreshProviders", {"instanceId": instance, "refreshModels": true});
         [Nothing] Usage { period: UsagePeriod, how: UsageRead } => usage -> UsageSummary;
         [Nothing] UsageLimits { fresh: bool } => usage_limits -> Vec<ProviderLimits>;
         [Nothing] UsagePrices => usage_prices -> UsagePrices;
@@ -81,22 +98,29 @@ requests! {
         } => use_reset_credit -> ResetCreditUse;
         [Nothing] LimitSources => limit_sources -> Vec<SavedLimitSource>;
         [Nothing] AddLimitSource(source: NewLimitSource) => add_limit_source -> ();
-        [Nothing] RemoveLimitSource(id: String) => remove_limit_source -> ();
+        [Nothing] RemoveLimitSource(id: String) => remove_limit_source -> ()
+            = ask("server.updateSettings", {"patch": {"usageLimitSources": {id: null}}});
         [Nothing] Workflows => workflow_runs -> WorkflowInbox;
-        [Nothing] WorkflowRun(run_id: String) => workflow_run -> WorkflowRunDetail;
+        [Nothing] WorkflowRun(run_id: String) => workflow_run -> WorkflowRunDetail
+            = ask("workflows.get", {"runId": run_id});
         [Workflow(run_id)] AnswerWorkflow {
             run_id: String,
             name: String,
             choice: String,
             reason: Option<String>,
         } => answer_workflow -> ();
-        [Workflow(run_id)] ResumeWorkflow(run_id: String) => resume_workflow -> ();
-        [Nothing] CancelWorkflow(run_id: String) => cancel_workflow -> ();
-        [Nothing] WorkflowDefinitions => workflow_definitions -> WorkflowDefinitions;
+        [Workflow(run_id)] ResumeWorkflow(run_id: String) => resume_workflow -> ()
+            = ask("workflows.resume", {"runId": run_id});
+        [Nothing] CancelWorkflow(run_id: String) => cancel_workflow -> ()
+            = ask("workflows.cancel", {"runId": run_id});
+        [Nothing] WorkflowDefinitions => workflow_definitions -> WorkflowDefinitions
+            = ask("workflows.getDefinition", {});
         [Nothing] SaveWorkflowDefinition { name: String, source: String }
-            => save_workflow_definition -> WorkflowWrite;
+            => save_workflow_definition -> WorkflowWrite
+            = ask("workflows.saveDefinition", {"name": name, "source": source});
         [Nothing] DeleteWorkflowDefinition(name: String)
-            => delete_workflow_definition -> WorkflowWrite;
+            => delete_workflow_definition -> WorkflowWrite
+            = ask("workflows.deleteDefinition", {"name": name});
         [Nothing] Catalog {
             cwd: String,
             instance: String,
@@ -112,7 +136,8 @@ requests! {
         [Nothing] LookupRepository { repository: String }
             => lookup_repository -> GitHubRepositoryLookup;
         [Nothing] ThreadsSince(since: Option<String>);
-        [Nothing] SearchThreads { query: String } => search_threads -> Vec<ThreadMatch>;
+        [Nothing] SearchThreads { query: String } => search_threads -> Vec<ThreadMatch>
+            = ask("orchestration.searchThreads", {"query": query.trim(), "limit": 50}) at "matches";
         [Nothing] CloneProject { remote_url: String, path: String } => clone_project -> HostProject;
         [Nothing] AddProject { root: String } => add_project -> HostProject;
         [Nothing] UploadAttachment {
@@ -121,7 +146,8 @@ requests! {
             mime_type: String,
             data: String,
         };
-        [Nothing] DiscardAttachment(id: String) => discard_attachment -> ();
+        [Nothing] DiscardAttachment(id: String) => discard_attachment -> ()
+            = ask("attachments.delete", {"attachmentId": id});
         [Nothing] StorePastedKey { thread: String, value: Secret }
             => store_pasted_key -> Option<String>;
     }

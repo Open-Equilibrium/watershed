@@ -2,11 +2,14 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::Thread;
+use crate::host::project_settings::icon_of;
 use crate::host::shell_snapshot;
 use crate::t3::Projection;
+use crate::t3::answer::{Answer, answers, each, text};
+use crate::t3::projects::project_of_thread;
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Repository {
@@ -21,12 +24,14 @@ pub struct Repository {
     pub pull_request: Option<u64>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ProjectScript {
-    pub id: String,
-    pub name: String,
-    pub icon: String,
-    pub command: String,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct ProjectScript {
+        pub id: String = "id" required,
+        pub name: String = "name" required,
+        pub icon: String = "icon" => icon_of,
+        pub command: String,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,15 +117,6 @@ pub(crate) fn resolved(settings: &Value, project: &str, own: &Value) -> Value {
     }
 }
 
-fn script(value: &Value) -> Option<ProjectScript> {
-    Some(ProjectScript {
-        id: value["id"].as_str()?.to_owned(),
-        name: value["name"].as_str()?.to_owned(),
-        icon: value["icon"].as_str().unwrap_or("play").to_owned(),
-        command: value["command"].as_str().unwrap_or_default().to_owned(),
-    })
-}
-
 impl Thread {
     pub fn repository_git(&self, repository: &str) -> Result<crate::Git, String> {
         let folder = self.folder();
@@ -156,26 +152,15 @@ impl Thread {
 
     pub async fn project_scripts(&self) -> Result<Vec<ProjectScript>, String> {
         let shell = shell_snapshot(&self.client).await?;
-        let project = shell["snapshot"]["threads"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|thread| thread["id"].as_str() == Some(self.id.as_str()))
-            .and_then(|thread| thread["projectId"].as_str())
-            .ok_or("T3 has no project for this thread.")?;
-        let own = shell["snapshot"]["projects"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|listed| listed["id"].as_str() == Some(project))
-            .map_or(&Value::Null, |listed| &listed["scripts"]);
-        let config = self.client.call("server.getConfig", json!({})).await?;
-        Ok(resolved(&config["settings"], project, own)
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(script)
-            .collect())
+        let project = project_of_thread(&shell, &self.id);
+        let project = project.ok_or("T3 has no project for this thread.")?;
+        let config = self.client.config().await?;
+        let own = &project["scripts"];
+        Ok(
+            each(&resolved(&config["settings"], &text(&project["id"]), own))
+                .filter_map(ProjectScript::read)
+                .collect(),
+        )
     }
 }
 

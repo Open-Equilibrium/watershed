@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use super::lineage::{agent_title, display_title, later_run, status_of, stoppable, work_active};
-use crate::git::optional;
 use crate::shown::ShownName;
+use crate::t3::answer::optional;
 use crate::t3::{Projection, millis};
 use crate::util::{collapse, truncated};
 

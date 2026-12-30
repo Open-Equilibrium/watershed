@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Thread;
-use crate::git::text;
-use crate::host::{TERMINALS, each};
+use crate::host::TERMINALS;
+use crate::t3::answer::{each, text};
 use crate::t3::{Failure, Subscription};
 
 const HISTORY_BYTES: u64 = 512 * 1024;
@@ -86,7 +86,7 @@ impl TerminalEvents {
 }
 
 impl Thread {
-    pub(super) fn terminal_launch(&self, terminal: &str, cols: u16, rows: u16) -> Value {
+    pub async fn terminal_open(&self, terminal: &str, cols: u16, rows: u16) -> Result<(), String> {
         let worktree = self
             .worktree()
             .map(|path| path.to_string_lossy().into_owned());
@@ -94,15 +94,15 @@ impl Thread {
         if let Some(path) = &worktree {
             env["T3CODE_WORKTREE_PATH"] = json!(path);
         }
-        json!({
-            "threadId": self.id,
+        let launch = json!({
             "terminalId": terminal,
-            "cwd": self.folder(),
             "worktreePath": worktree,
             "env": env,
             "cols": cols,
             "rows": rows,
-        })
+            "threadId": self.id,
+        });
+        self.in_folder("terminal.open", launch).await.map(drop)
     }
 
     pub async fn terminal_events(

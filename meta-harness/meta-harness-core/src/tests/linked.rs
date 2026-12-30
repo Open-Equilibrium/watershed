@@ -126,7 +126,10 @@ async fn loaded(frames: &mut LinkedThreadFrames) -> LinkedThreadView {
 }
 
 async fn earlier(thread: &Thread, frames: &mut LinkedThreadFrames) -> LinkedThreadView {
-    thread.linked_thread_earlier("studio", "there").unwrap();
+    thread
+        .linked_thread_earlier("studio", "there")
+        .await
+        .unwrap();
     loaded(frames).await
 }
 
@@ -141,7 +144,12 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_threads_host_while_it_i
     for (environment, there) in [("studio", "other"), ("elsewhere", "there")] {
         assert!(thread.linked_thread(environment, there, None).is_err());
     }
-    assert!(thread.linked_thread_earlier("studio", "there").is_err());
+    assert!(
+        thread
+            .linked_thread_earlier("studio", "there")
+            .await
+            .is_err()
+    );
 
     let mut frames = open(&thread, None);
     let read = view(&mut frames).await;
@@ -257,7 +265,10 @@ async fn waiting() -> (Fake, Thread, LinkedThreadFrames, String) {
     .await;
     let mut frames = open(&thread, None);
     view(&mut frames).await;
-    thread.linked_thread_earlier("studio", "there").unwrap();
+    thread
+        .linked_thread_earlier("studio", "there")
+        .await
+        .unwrap();
     fake.received(HISTORY, 1).await;
     let page = fake.request_id(HISTORY);
     (fake, thread, frames, page)
@@ -374,7 +385,12 @@ async fn a_thread_with_more_than_fits_that_must_stay_ends_the_read_and_says_so()
         .await;
         assert_eq!(failure.problem, LinkedThreadProblem::TooLarge);
         fake.interrupted(&request).await;
-        assert!(thread.linked_thread_earlier("studio", "there").is_ok());
+        assert!(
+            thread
+                .linked_thread_earlier("studio", "there")
+                .await
+                .is_ok()
+        );
 
         let mut again = open_keeping(KEPT, &thread, None);
         let ended = [

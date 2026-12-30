@@ -3,7 +3,7 @@ const ANSWERED_BY_SERVICE: &str = "The service answers this itself.";
 macro_rules! requests {
     ($name:ident of $client:ident answered by $target:ty $(as $place:ident)? { $($rows:tt)* }) => {
         described!($name of $client ($($place: $target)?) { $($rows)* });
-        answers!($name on $target { $($rows)* });
+        dispatched!($name on $target { $($rows)* });
     };
     ($name:ident of $client:ident { $($rows:tt)* }) => {
         described!($name of $client () { $($rows)* });
@@ -15,7 +15,9 @@ macro_rules! described {
         $([$class:expr] $variant:ident
             $(($($arg:ident: $arg_type:ty),*))?
             $({$($(#[$meta:meta])* $field:ident: $field_type:ty),* $(,)?})?
-            $(=> $method:ident -> $answer:ty $(, $how:ident)?)?;)*
+            $(=> $method:ident -> $answer:ty $(, $how:ident)?
+                $(= $door:ident($($lead:ident,)* $tag:literal, $sent:tt)
+                    $(at $($part:literal),+)?)?)?;)*
     }) => {
         #[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
         #[serde(rename_all = "snake_case")]
@@ -62,13 +64,22 @@ macro_rules! asked {
     };
 }
 
-macro_rules! answers {
+macro_rules! dispatched {
     ($name:ident on $target:ty {
         $([$class:expr] $variant:ident
             $(($($arg:ident: $arg_type:ty),*))?
             $({$($(#[$meta:meta])* $field:ident: $field_type:ty),* $(,)?})?
-            $(=> $method:ident -> $answer:ty $(, $how:ident)?)?;)*
+            $(=> $method:ident -> $answer:ty $(, $how:ident)?
+                $(= $door:ident($($lead:ident,)* $tag:literal, $sent:tt)
+                    $(at $($part:literal),+)?)?)?;)*
     }) => {
+        impl $target {
+            $(asked_of_t3! {
+                ($($($arg: $arg_type),*)? $($($field: $field_type),*)?)
+                $($($method $answer = $door($($lead)*) $tag $sent [$($($part),+)?])?)?
+            })*
+        }
+
         impl $name {
             #[allow(unused_variables)]
             pub(crate) async fn answer(
@@ -78,7 +89,6 @@ macro_rules! answers {
             ) -> Result<serde_json::Value, String> {
                 match self {
                     $(Self::$variant $(($($arg),*))? $({$($field),*})? => answered!(
-                        self,
                         target,
                         ($($(crate::requests::field::Field::lent($arg)),*)?
                          $($(crate::requests::field::Field::lent($field)),*)?)
@@ -90,17 +100,40 @@ macro_rules! answers {
     };
 }
 
+macro_rules! asked_of_t3 {
+    (($($arg:ident: $arg_type:ty),*)) => {};
+    (
+        ($($arg:ident: $arg_type:ty),*)
+        $method:ident $answer:ty = $door:ident($($lead:ident)*) $tag:literal $sent:tt
+        [$($part:literal),*]
+    ) => {
+        pub async fn $method(
+            &self,
+            $($arg: <$arg_type as crate::requests::field::Field>::Lent<'_>,)*
+        ) -> Result<$answer, String> {
+            let answer = self.$door($($lead,)* $tag, serde_json::json!($sent)).await?;
+            Ok(parts!(answer $($part)*))
+        }
+    };
+}
+
+macro_rules! parts {
+    ($answer:ident) => {
+        crate::t3::answer::Answer::of(&$answer)
+    };
+    ($answer:ident $($part:literal)+) => {
+        ($(crate::t3::answer::Answer::of(crate::t3::answer::at(&$answer, $part))),+)
+    };
+}
+
 macro_rules! answered {
-    ($call:expr, $target:ident, ($($arg:expr),*) $method:ident) => {
+    ($target:ident, ($($arg:expr),*) $method:ident) => {
         crate::requests::value($target.$method($($arg),*).await?)
     };
-    ($call:expr, $target:ident, ($($arg:expr),*) $method:ident at_once) => {
+    ($target:ident, ($($arg:expr),*) $method:ident at_once) => {
         crate::requests::value($target.$method($($arg),*))
     };
-    ($call:expr, $target:ident, ($($arg:expr),*) $method:ident forwarded) => {
-        $target.forward($call).await
-    };
-    ($call:expr, $target:ident, ($($arg:expr),*) $($method:ident by_service)?) => {
+    ($target:ident, ($($arg:expr),*) $($method:ident by_service)?) => {
         Err(crate::requests::ANSWERED_BY_SERVICE.to_owned())
     };
 }

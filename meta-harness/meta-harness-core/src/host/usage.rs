@@ -1,4 +1,3 @@
-use crate::host::each;
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -6,10 +5,11 @@ use serde_json::{Value, json};
 
 use super::Host;
 use super::limit_sources::{self, LimitSource};
-use super::provider_instances::{provider_of, save_instance, stored_instance};
-use crate::git::{shown, text, trimmed};
+use super::provider_instances::stored_instance;
 use crate::store::now_ms;
-use crate::t3::{Client, iso, millis};
+use crate::t3::answer::{Answer, answers, each, given, later, text, trimmed};
+use crate::t3::config::provider_of;
+use crate::t3::{iso, millis};
 use crate::thread::details::{UsageLimits, usage_limits};
 use crate::{ShownName, ShownText};
 
@@ -33,18 +33,70 @@ pub enum UsageRead {
     Refresh,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
-pub struct UsageSummary {
-    pub read_at_ms: u64,
-    pub buckets: Vec<UsageBucket>,
-    pub sources: Vec<UsageSource>,
-    pub pricing_source: Option<String>,
-    pub priced_at_ms: Option<u64>,
-    #[serde(default)]
-    pub prices_stale: bool,
-    pub chatgpt_sharing: bool,
-    pub access_requests: Vec<UsageAccessRequest>,
-    pub access_problem: Option<String>,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+    pub struct UsageSummary {
+        pub read_at_ms: u64 = "readAt" => sent_at,
+        pub buckets: Vec<UsageBucket>,
+        pub sources: Vec<UsageSource>,
+        pub pricing_source: Option<String> = "pricing.source" => trimmed,
+        pub priced_at_ms: Option<u64> = "pricing.fetchedAt" => millis,
+        #[serde(default)]
+        pub prices_stale: bool = "pricing.status" => cached,
+        pub chatgpt_sharing: bool => later,
+        pub access_requests: Vec<UsageAccessRequest> => later,
+        pub access_problem: Option<String> => later,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+    pub struct TokenSplit {
+        pub uncached: u64 = "uncachedInputTokens",
+        pub cached: u64 = "cachedInputTokens",
+        pub cache_creation: u64 = "cacheCreationTokens",
+        pub output: u64 = "outputTokens",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+    pub struct CategoryCost {
+        pub input: f64,
+        pub cache_read: f64 = "cacheRead",
+        pub cache_write: f64 = "cacheWrite",
+        pub output: f64,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
+    pub struct UsageBucket {
+        pub day: String,
+        pub hour_start: Option<String> = "hourStart" => trimmed,
+        pub provider: ShownName,
+        pub model: ShownName,
+        pub source_path: Option<String> = "sourcePath" => trimmed,
+        pub split: TokenSplit = "totals",
+        pub reasoning: u64 = "totals.reasoningTokens",
+        pub cost_usd: f64 = "costUsd",
+        pub cache_savings_usd: f64 = "cacheSavingsUsd",
+        pub category_cost: Option<CategoryCost> = "categoryCostUsd",
+        pub fast_cost_usd: f64 = "fastCostUsd",
+        pub ultrafast_cost_usd: f64 = "ultrafastCostUsd",
+        pub speed_premium_usd: f64 = "speedPremiumUsd",
+        pub records: u64,
+        pub unpriced_records: u64 = "unpricedRecords",
+        pub unpriced_tokens: Option<u64> = "unpricedTokens",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+    pub struct UsageSource {
+        pub host_id: String = "fingerprint.hostId",
+        pub provider: String = "fingerprint.provider",
+        pub home_path: String = "fingerprint.resolvedHomePath",
+        pub volume_id: String = "fingerprint.volumeId",
+        pub physical_source_id: Option<String> = "fingerprint.physicalSourceId" => trimmed,
+        pub status: String,
+        pub malformed_records: u64 = "malformedRecords",
+        pub distinct_sessions: u64 = "distinctSessions",
+        pub message: Option<String> = "message" => trimmed,
+        pub refreshing: bool,
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -67,56 +119,6 @@ impl std::fmt::Debug for UsageAccessRequest {
             .field("driver", &self.driver)
             .finish_non_exhaustive()
     }
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct TokenSplit {
-    pub uncached: u64,
-    pub cached: u64,
-    pub cache_creation: u64,
-    pub output: u64,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
-pub struct CategoryCost {
-    pub input: f64,
-    pub cache_read: f64,
-    pub cache_write: f64,
-    pub output: f64,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
-pub struct UsageBucket {
-    pub day: String,
-    pub hour_start: Option<String>,
-    pub provider: ShownName,
-    pub model: ShownName,
-    pub source_path: Option<String>,
-    pub split: TokenSplit,
-    pub reasoning: u64,
-    pub cost_usd: f64,
-    pub cache_savings_usd: f64,
-    pub category_cost: Option<CategoryCost>,
-    pub fast_cost_usd: f64,
-    pub ultrafast_cost_usd: f64,
-    pub speed_premium_usd: f64,
-    pub records: u64,
-    pub unpriced_records: u64,
-    pub unpriced_tokens: Option<u64>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct UsageSource {
-    pub host_id: String,
-    pub provider: String,
-    pub home_path: String,
-    pub volume_id: String,
-    pub physical_source_id: Option<String>,
-    pub status: String,
-    pub malformed_records: u64,
-    pub distinct_sessions: u64,
-    pub message: Option<String>,
-    pub refreshing: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
@@ -179,22 +181,41 @@ impl std::fmt::Debug for ProviderLimits {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
-pub struct LimitsAccount {
-    pub instance: String,
-    pub driver: ShownName,
-    pub name: Option<ShownName>,
-    pub email: Option<ShownName>,
-    pub plan: Option<ShownName>,
-    pub workspace_id: Option<String>,
-    pub accent_color: Option<String>,
-    pub credential_fingerprint: Option<String>,
-    pub endpoint: Option<String>,
-    pub checked_at_ms: Option<u64>,
-    pub quiet: bool,
-    pub zero_spend_cap: bool,
-    pub external: Option<ExternalUsage>,
-    pub reset_credits: Option<ResetCredits>,
+answers! {
+    #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
+    pub struct LimitsAccount {
+        pub instance: String = "instanceId",
+        pub driver: ShownName,
+        pub name: Option<ShownName> = "displayName" => trimmed,
+        pub email: Option<ShownName> = "auth.email" => trimmed,
+        pub plan: Option<ShownName> = "auth.label" => trimmed,
+        pub workspace_id: Option<String> = "auth.workspaceId" => trimmed,
+        pub accent_color: Option<String> = "accentColor" => trimmed,
+        pub credential_fingerprint: Option<String> = "usageLimits.credentialFingerprint" => trimmed,
+        pub endpoint: Option<String> = "auth.endpoint" => trimmed,
+        pub checked_at_ms: Option<u64> = "usageLimits.checkedAt" => millis,
+        pub quiet: bool => quiet,
+        pub zero_spend_cap: bool = "usageLimits.zeroSpendCap",
+        pub external: Option<ExternalUsage> => external,
+        pub reset_credits: Option<ResetCredits> = "usageLimits.resetCredits",
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+    pub struct ResetCredits {
+        pub available: u64 = "availableCount" required,
+        pub next_expires_at_ms: Option<u64> = "nextExpiresAt" => millis,
+        pub next_credit_id: Option<String> = "nextCreditId" => trimmed,
+        pub options: Option<Vec<ResetCreditOption>>,
+    }
+
+    #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+    pub struct ResetCreditOption {
+        pub credit_id: String = "creditId" required,
+        pub label: ShownName = "label" required,
+        pub description: ShownText = "description" required,
+        pub available: u64 = "availableCount" required,
+        pub expires_at_ms: Option<u64> = "expiresAt" => millis,
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -204,21 +225,30 @@ pub struct ExternalUsage {
     pub message: Option<ShownText>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct ResetCredits {
-    pub available: u64,
-    pub next_expires_at_ms: Option<u64>,
-    pub next_credit_id: Option<String>,
-    pub options: Option<Vec<ResetCreditOption>>,
+fn sent_at(value: &Value) -> u64 {
+    millis(value).unwrap_or_default()
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct ResetCreditOption {
-    pub credit_id: String,
-    pub label: ShownName,
-    pub description: ShownText,
-    pub available: u64,
-    pub expires_at_ms: Option<u64>,
+fn cached(status: &Value) -> bool {
+    status == "cached"
+}
+
+fn quiet(provider: &Value) -> bool {
+    let limits = &provider["usageLimits"];
+    let unavailable = &limits["unavailable"];
+    unavailable["reason"] == "unsupported"
+        && (unavailable["message"].is_null() || given(&limits["externalUsage"]))
+}
+
+fn external(provider: &Value) -> Option<ExternalUsage> {
+    let limits = &provider["usageLimits"];
+    let signed_in = provider["auth"]["status"] == "authenticated";
+    let external = signed_in.then(|| &limits["externalUsage"])?;
+    Some(ExternalUsage {
+        label: trimmed(&external["label"])?,
+        url: trimmed(&external["url"])?,
+        message: trimmed(&limits["unavailable"]["message"]),
+    })
 }
 
 impl Host {
@@ -262,7 +292,7 @@ impl Host {
             UsageRead::Refresh => input["awaitRefresh"] = json!(true),
         }
         let reply = self.client.call("server.getUsageSummary", input).await?;
-        let mut summary = summary(&reply);
+        let mut summary = UsageSummary::of(&reply);
         summary.prices_stale |= failed;
         if each(&reply["accessRequests"]).next().is_some() {
             match self.config().await {
@@ -280,7 +310,7 @@ impl Host {
     }
 
     pub async fn usage_limits(&self, fresh: bool) -> Result<Vec<ProviderLimits>, String> {
-        read_limits(&self.client, fresh, now_ms()).await
+        self.limits_at(fresh, now_ms()).await
     }
 
     pub async fn usage_prices(&self) -> Result<UsagePrices, String> {
@@ -350,6 +380,19 @@ impl Host {
         self.update_settings(Value::Object(patch)).await
     }
 
+    pub(crate) async fn limits_at(
+        &self,
+        fresh: bool,
+        now_ms: u64,
+    ) -> Result<Vec<ProviderLimits>, String> {
+        let wanted = json!({"limitsOnly": true, "fresh": fresh});
+        self.ask("server.refreshProviders", wanted).await?;
+        let config = self.config().await?;
+        let mut limits = host_limits(&config, now_ms);
+        limits.extend(limit_sources::limits(&self.client, &config, now_ms).await);
+        Ok(limits)
+    }
+
     pub async fn set_usage_access(
         &self,
         instance: &str,
@@ -364,7 +407,9 @@ impl Host {
         }
         let mut entry = stored_instance(&config, instance)?;
         entry["usageAccess"] = json!(if allowed { "allowed" } else { "denied" });
-        save_instance(&self.client, json!({}), "upsert", instance, Some(entry)).await?;
+        self.client
+            .change_instance(json!({}), "upsert", instance, Some(entry))
+            .await?;
         Ok(true)
     }
 
@@ -392,23 +437,6 @@ impl Host {
     }
 }
 
-pub(crate) async fn read_limits(
-    client: &Client,
-    fresh: bool,
-    now_ms: u64,
-) -> Result<Vec<ProviderLimits>, String> {
-    client
-        .call(
-            "server.refreshProviders",
-            json!({"limitsOnly": true, "fresh": fresh}),
-        )
-        .await?;
-    let config = client.call("server.getConfig", json!({})).await?;
-    let mut limits = host_limits(&config, now_ms);
-    limits.extend(limit_sources::limits(client, &config, now_ms).await);
-    Ok(limits)
-}
-
 pub(crate) fn host_limits(config: &Value, now_ms: u64) -> Vec<ProviderLimits> {
     each(&config["providers"])
         .filter(|provider| {
@@ -425,65 +453,11 @@ pub(crate) fn host_limits(config: &Value, now_ms: u64) -> Vec<ProviderLimits> {
                     .unwrap_or(instance)
                     .to_owned(),
                 limits: usage_limits(config, instance, now_ms)?,
-                account: account(provider, instance),
+                account: LimitsAccount::of(provider),
                 source: None,
             })
         })
         .collect()
-}
-
-fn account(provider: &Value, instance: &str) -> LimitsAccount {
-    let auth = &provider["auth"];
-    let limits = &provider["usageLimits"];
-    let unavailable = &limits["unavailable"];
-    let external = (auth["status"] == "authenticated")
-        .then(|| &limits["externalUsage"])
-        .and_then(|external| {
-            Some(ExternalUsage {
-                label: trimmed(&external["label"])?,
-                url: trimmed(&external["url"])?,
-                message: trimmed(&unavailable["message"]),
-            })
-        });
-    LimitsAccount {
-        instance: instance.to_owned(),
-        driver: trimmed(&provider["driver"]).unwrap_or_default(),
-        name: trimmed(&provider["displayName"]),
-        email: trimmed(&auth["email"]),
-        plan: trimmed(&auth["label"]),
-        workspace_id: trimmed(&auth["workspaceId"]),
-        accent_color: trimmed(&provider["accentColor"]),
-        credential_fingerprint: trimmed(&limits["credentialFingerprint"]),
-        endpoint: trimmed(&auth["endpoint"]),
-        checked_at_ms: millis(&limits["checkedAt"]),
-        quiet: unavailable["reason"] == "unsupported"
-            && (unavailable["message"].is_null() || !limits["externalUsage"].is_null()),
-        zero_spend_cap: limits["zeroSpendCap"] == true,
-        external,
-        reset_credits: reset_credits(&limits["resetCredits"]),
-    }
-}
-
-pub(crate) fn reset_credits(credits: &Value) -> Option<ResetCredits> {
-    Some(ResetCredits {
-        available: credits["availableCount"].as_u64()?,
-        next_expires_at_ms: millis(&credits["nextExpiresAt"]),
-        next_credit_id: trimmed(&credits["nextCreditId"]),
-        options: credits["options"].as_array().map(|options| {
-            options
-                .iter()
-                .filter_map(|option| {
-                    Some(ResetCreditOption {
-                        credit_id: trimmed(&option["creditId"])?,
-                        label: trimmed(&option["label"])?,
-                        description: trimmed(&option["description"])?,
-                        available: option["availableCount"].as_u64()?,
-                        expires_at_ms: millis(&option["expiresAt"]),
-                    })
-                })
-                .collect()
-        }),
-    })
 }
 
 const MAX_STALE_MS: u64 = 60_000;
@@ -497,7 +471,7 @@ fn unanswered(requests: &Value, config: &Value) -> Vec<UsageAccessRequest> {
                 !config["settings"]["providerInstances"][instance]["usageAccess"].is_null();
             (!answered && provider["enabled"] != false).then(|| UsageAccessRequest {
                 instance: instance.to_owned(),
-                driver: shown(&provider["driver"]),
+                driver: text(&provider["driver"]).into(),
                 name: trimmed(&provider["displayName"]),
             })
         })
@@ -548,73 +522,4 @@ fn local_day(ms: u64, zone: &TimeZone) -> Result<jiff::civil::Date, String> {
     let instant = i64::try_from(ms).map_err(|error| error.to_string())?;
     let timestamp = Timestamp::from_millisecond(instant).map_err(|error| error.to_string())?;
     Ok(zone.to_datetime(timestamp).date())
-}
-
-fn summary(reply: &Value) -> UsageSummary {
-    let buckets = each(&reply["buckets"])
-        .map(|bucket| {
-            let totals = &bucket["totals"];
-            let count = |key: &str| totals[key].as_u64().unwrap_or_default();
-            let number = |key: &str| bucket[key].as_f64().unwrap_or_default();
-            let category = &bucket["categoryCostUsd"];
-            let part = |key: &str| category[key].as_f64().unwrap_or_default();
-            UsageBucket {
-                day: text(&bucket["day"]),
-                hour_start: trimmed(&bucket["hourStart"]),
-                provider: shown(&bucket["provider"]),
-                model: shown(&bucket["model"]),
-                source_path: trimmed(&bucket["sourcePath"]),
-                split: TokenSplit {
-                    uncached: count("uncachedInputTokens"),
-                    cached: count("cachedInputTokens"),
-                    cache_creation: count("cacheCreationTokens"),
-                    output: count("outputTokens"),
-                },
-                reasoning: count("reasoningTokens"),
-                cost_usd: number("costUsd"),
-                cache_savings_usd: number("cacheSavingsUsd"),
-                category_cost: category.is_object().then(|| CategoryCost {
-                    input: part("input"),
-                    cache_read: part("cacheRead"),
-                    cache_write: part("cacheWrite"),
-                    output: part("output"),
-                }),
-                fast_cost_usd: number("fastCostUsd"),
-                ultrafast_cost_usd: number("ultrafastCostUsd"),
-                speed_premium_usd: number("speedPremiumUsd"),
-                records: bucket["records"].as_u64().unwrap_or_default(),
-                unpriced_records: bucket["unpricedRecords"].as_u64().unwrap_or_default(),
-                unpriced_tokens: bucket["unpricedTokens"].as_u64(),
-            }
-        })
-        .collect();
-    let sources = each(&reply["sources"])
-        .map(|source| {
-            let print = &source["fingerprint"];
-            UsageSource {
-                host_id: text(&print["hostId"]),
-                provider: text(&print["provider"]),
-                home_path: text(&print["resolvedHomePath"]),
-                volume_id: text(&print["volumeId"]),
-                physical_source_id: trimmed(&print["physicalSourceId"]),
-                status: text(&source["status"]),
-                malformed_records: source["malformedRecords"].as_u64().unwrap_or_default(),
-                distinct_sessions: source["distinctSessions"].as_u64().unwrap_or_default(),
-                message: trimmed(&source["message"]),
-                refreshing: source["refreshing"] == true,
-            }
-        })
-        .collect();
-    let pricing = &reply["pricing"];
-    UsageSummary {
-        read_at_ms: millis(&reply["readAt"]).unwrap_or_default(),
-        buckets,
-        sources,
-        pricing_source: trimmed(&pricing["source"]),
-        priced_at_ms: millis(&pricing["fetchedAt"]),
-        prices_stale: pricing["status"] == "cached",
-        chatgpt_sharing: false,
-        access_requests: Vec::new(),
-        access_problem: None,
-    }
 }

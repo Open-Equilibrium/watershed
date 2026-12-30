@@ -2,8 +2,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::event::Secret;
-use crate::git::{optional, shown};
-use crate::host::{Host, each, text};
+use crate::host::Host;
+use crate::t3::answer::{Answer, answers, each, shown, text};
 use crate::t3::millis;
 use crate::thread::details::schedule_json;
 use crate::{Schedule, ScheduleKind, ShownName, ShownText};
@@ -48,11 +48,13 @@ impl WebhookFilter {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WebhookSignature {
-    pub header: ShownName,
-    pub encoding: String,
-    pub prefix: ShownName,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WebhookSignature {
+        pub header: ShownName,
+        pub encoding: String,
+        pub prefix: ShownName,
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -91,13 +93,8 @@ pub(super) fn settings(task: &Value) -> Option<WebhookSettings> {
     if schedule["type"] != "webhook" {
         return None;
     }
-    let signature = &schedule["signature"];
     Some(WebhookSettings {
-        signature: signature.is_object().then(|| WebhookSignature {
-            header: shown(&signature["header"]),
-            encoding: text(&signature["encoding"]),
-            prefix: shown(&signature["prefix"]),
-        }),
+        signature: WebhookSignature::read(&schedule["signature"]),
         filters: each(&schedule["filters"])
             .map(WebhookFilter::from_t3)
             .collect::<Option<_>>()?,
@@ -116,26 +113,28 @@ pub(super) fn filters(filters: &[WebhookFilter]) -> Value {
     filters.iter().map(WebhookFilter::to_t3).collect()
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct WebhookDelivery {
-    pub id: String,
-    pub received_ms: Option<u64>,
-    pub method: ShownName,
-    pub outcome: ShownName,
-    pub signature_verified: bool,
-    pub pending: bool,
-    pub missing: Vec<ShownName>,
-    pub error: Option<ShownText>,
-}
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct WebhookDelivery {
+        pub id: String = "id" required,
+        pub received_ms: Option<u64> = "receivedAt" => millis,
+        pub method: ShownName,
+        pub outcome: ShownName,
+        pub signature_verified: bool = "signatureVerified",
+        pub pending: bool = "pendingWindow",
+        pub missing: Vec<ShownName> = "missingFields",
+        pub error: Option<ShownText>,
+    }
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
-pub struct WebhookRequest {
-    pub delivery: WebhookDelivery,
-    pub query: String,
-    pub headers: Vec<(String, String)>,
-    pub body: String,
-    pub truncated: bool,
-    pub prompt: Option<String>,
+    #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+    pub struct WebhookRequest {
+        pub delivery: WebhookDelivery => WebhookDelivery::of,
+        pub query: String,
+        pub headers: Vec<(String, String)> = "headers" => pairs,
+        pub body: String,
+        pub truncated: bool = "bodyTruncated",
+        pub prompt: Option<String> = "renderedPrompt",
+    }
 }
 
 impl std::fmt::Debug for WebhookRequest {
@@ -146,33 +145,15 @@ impl std::fmt::Debug for WebhookRequest {
     }
 }
 
-pub(crate) fn delivery(sent: &Value) -> Option<WebhookDelivery> {
-    Some(WebhookDelivery {
-        id: sent["id"].as_str()?.to_owned(),
-        received_ms: millis(&sent["receivedAt"]),
-        method: shown(&sent["method"]),
-        outcome: shown(&sent["outcome"]),
-        signature_verified: sent["signatureVerified"] == true,
-        pending: sent["pendingWindow"] == true,
-        missing: each(&sent["missingFields"]).map(shown).collect(),
-        error: optional(&sent["error"]),
-    })
+fn pairs(headers: &Value) -> Vec<(String, String)> {
+    let headers = headers.as_object().into_iter().flatten();
+    headers
+        .map(|(name, value)| (name.clone(), text(value)))
+        .collect()
 }
 
 pub(crate) fn request(sent: &Value) -> Option<WebhookRequest> {
-    Some(WebhookRequest {
-        delivery: delivery(sent)?,
-        query: text(&sent["query"]),
-        headers: sent["headers"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(name, value)| (name.clone(), text(value)))
-            .collect(),
-        body: text(&sent["body"]),
-        truncated: sent["bodyTruncated"] == true,
-        prompt: sent["renderedPrompt"].as_str().map(str::to_owned),
-    })
+    sent["id"].is_string().then(|| WebhookRequest::of(sent))
 }
 
 pub(crate) fn address(task: &Value, host: &str) -> Option<Secret> {
@@ -191,11 +172,8 @@ impl Host {
         if task["webhook"].is_null() {
             return None;
         }
-        let host = self
-            .peer_url()
-            .await
-            .unwrap_or_else(|_| self.origin.clone());
-        address(task, &host)
+        let host = self.peer_url().await;
+        address(task, &host.unwrap_or_else(|_| self.origin.clone()))
     }
 
     pub async fn task_webhook(&self, id: &str) -> Result<Secret, String> {
@@ -210,31 +188,17 @@ impl Host {
     }
 
     pub async fn renew_task_webhook(&self, id: &str) -> Result<Secret, String> {
+        let wanted = json!({"id": id});
         let renewed = self
-            .client
-            .call("scheduledTasks.rotateWebhookToken", json!({"id": id}))
+            .ask("scheduledTasks.rotateWebhookToken", wanted)
             .await?;
         self.webhook_for(&renewed["task"]).await
     }
 
-    pub async fn task_deliveries(&self, id: &str) -> Result<Vec<WebhookDelivery>, String> {
-        let listed = self
-            .client
-            .call(
-                "scheduledTasks.listWebhookDeliveries",
-                json!({"id": id, "acceptAnyOutcome": true}),
-            )
-            .await?;
-        Ok(each(&listed["deliveries"]).filter_map(delivery).collect())
-    }
-
     pub async fn task_request(&self, id: &str, delivery: &str) -> Result<WebhookRequest, String> {
+        let wanted = json!({"id": id, "deliveryId": delivery, "acceptAnyOutcome": true});
         let found = self
-            .client
-            .call(
-                "scheduledTasks.getWebhookDelivery",
-                json!({"id": id, "deliveryId": delivery, "acceptAnyOutcome": true}),
-            )
+            .ask("scheduledTasks.getWebhookDelivery", wanted)
             .await?;
         request(&found["delivery"]).ok_or_else(|| "T3 sent no request.".to_owned())
     }

@@ -3,13 +3,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde_json::{Value, json};
 
-use crate::git::project::{project_at, projects_of};
-use crate::git::read::{
-    cursors, failure_of, filled, list, names, number, optional, problem_of, searched, shown, text,
-    with,
-};
+use super::is_conflicting;
+use crate::git::read::{failure_of, problem_of, searched, with};
 use crate::git::{Git, LineCount, ReadProblem};
-use crate::host::{each, shell_snapshot};
+use crate::host::shell_snapshot;
+use crate::t3::answer::{Answer, answers, each, filled, later, names, optional};
+use crate::t3::projects::{live_projects, project_at};
 
 const PROJECT_IDS_PER_LIST: usize = 100;
 const PULL_REQUEST_LIST_LIMIT: usize = 50;
@@ -27,27 +26,29 @@ pub struct PullRequestQuery {
     pub cursors: BTreeMap<String, String>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct PullRequestSummary {
-    pub number: u64,
-    pub title: ShownName,
-    pub url: String,
-    pub state: String,
-    pub draft: bool,
-    pub base: ShownName,
-    pub head: ShownName,
-    pub author: Option<ShownName>,
-    pub updated: String,
-    pub checks_state: Option<String>,
-    pub review_decision: Option<String>,
-    pub project: Option<String>,
-    pub repository: ShownName,
-    pub created: String,
-    pub labels: Vec<ShownName>,
-    pub review_requested: bool,
-    pub conflicting: bool,
-    pub authored: bool,
-    pub lines: Option<LineCount>,
+answers! {
+    #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct PullRequestSummary {
+        pub number: u64,
+        pub title: ShownName,
+        pub url: String,
+        pub state: String,
+        pub draft: bool = "isDraft",
+        pub base: ShownName = "baseBranch",
+        pub head: ShownName = "headBranch",
+        pub author: Option<ShownName> = "author.login",
+        pub updated: String = "updatedAt",
+        pub checks_state: Option<String> = "checksState",
+        pub review_decision: Option<String> = "reviewDecision",
+        pub project: Option<String> => later,
+        pub repository: ShownName,
+        pub created: String = "createdAt",
+        pub labels: Vec<ShownName> = "labels" => names,
+        pub review_requested: bool = "viewerReviewRequested",
+        pub conflicting: bool => is_conflicting,
+        pub authored: bool => later,
+        pub lines: Option<LineCount> => measured,
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -80,41 +81,22 @@ impl PullRequestQuery {
 }
 
 impl PullRequestSummary {
-    pub(super) fn of(entry: &Value, viewers: &Value, shell: &Value) -> Self {
-        let project =
-            projects_of(shell).find(|p| p["id"] == entry["projectId"] && p["deletedAt"].is_null());
-        let author = optional(&entry["author"]["login"]);
-        let host = text(&entry["host"]);
-        let viewer: Option<ShownName> =
-            optional(&entry["viewer"]).or_else(|| optional(&viewers[host.as_str()]));
-        Self {
-            number: number(&entry["number"]),
-            title: shown(&entry["title"]),
-            url: text(&entry["url"]),
-            state: text(&entry["state"]),
-            draft: entry["isDraft"] == true,
-            base: shown(&entry["baseBranch"]),
-            head: shown(&entry["headBranch"]),
-            authored: author.is_some()
-                && author.as_deref().map(str::to_lowercase)
-                    == viewer.as_deref().map(str::to_lowercase),
-            author,
-            updated: text(&entry["updatedAt"]),
-            checks_state: optional(&entry["checksState"]),
-            review_decision: optional(&entry["reviewDecision"]),
-            project: project.and_then(|p| optional(&p["workspaceRoot"])),
-            repository: shown(&entry["repository"]),
-            created: text(&entry["createdAt"]),
-            labels: names(&entry["labels"], "name"),
-            review_requested: entry["viewerReviewRequested"] == true,
-            conflicting: entry["state"] == "open" && entry["mergeability"] == "conflicting",
-            lines: measured(entry),
-        }
+    pub(super) fn listed(entry: &Value, viewers: &Value, shell: &Value) -> Self {
+        let mut pull = Self::of(entry);
+        let viewer = entry["viewer"].as_str();
+        let viewer = viewer.or_else(|| viewers[entry["host"].as_str()?].as_str());
+        let lowercase = |login: &str| login.to_lowercase();
+        pull.authored =
+            pull.author.is_some() && pull.author.as_deref().map(lowercase) == viewer.map(lowercase);
+        pull.project = live_projects(shell)
+            .find(|project| project["id"] == entry["projectId"])
+            .and_then(|project| optional(&project["workspaceRoot"]));
+        pull
     }
 }
 
 fn measured(entry: &Value) -> Option<LineCount> {
-    Some(LineCount::of(entry, "additions", "deletions"))
+    Some(LineCount::counted(entry, "additions", "deletions"))
         .filter(|lines| lines.added > 0 || lines.removed > 0)
 }
 
@@ -132,10 +114,12 @@ impl PullRequestListing {
                 (failure["listResult"].take(), failure)
             }
         };
-        self.pull_requests.extend(list(&result["entries"], |entry| {
-            PullRequestSummary::of(entry, &result["viewers"], shell)
-        }));
-        self.next_cursors.extend(cursors(&result["nextCursors"]));
+        self.pull_requests.extend(
+            each(&result["entries"])
+                .map(|entry| PullRequestSummary::listed(entry, &result["viewers"], shell)),
+        );
+        self.next_cursors
+            .extend(BTreeMap::of(&result["nextCursors"]));
         let failed = Some(&unavailable).filter(|failure| failure.is_object());
         let first = failed.into_iter().chain(each(&result["errors"])).next();
         let reason = first.map(|failure| ReadProblem::of(&failure["reason"]));
@@ -145,7 +129,8 @@ impl PullRequestListing {
         {
             self.problems.push(requirement);
         }
-        self.problems.extend(list(&result["errors"], problem_of));
+        self.problems
+            .extend(each(&result["errors"]).map(problem_of));
         Ok(())
     }
 }
@@ -229,7 +214,7 @@ impl Git {
                     stat["repository"].as_str(),
                     stat["number"].as_u64(),
                 );
-                (key, LineCount::of(stat, "additions", "deletions"))
+                (key, LineCount::counted(stat, "additions", "deletions"))
             })
             .collect();
         let size = |(pull, id): (&PullRequestAt, &&Value)| {

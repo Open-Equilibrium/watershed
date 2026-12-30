@@ -9,6 +9,7 @@ CORES = {
 }
 SETTINGS = ROOT / "liquid/app/flutter_rust_bridge.yaml"
 INPUT = re.compile(r"^rust_input: (.*)$", re.M)
+PLACE = re.compile(r"(?<=[\w>)])\s+=>?\s.*?,$(?=\n(?:\s*(?:#\[|pub )|\s*\Z))", re.M | re.S)
 SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "i64"}
 SHOWN = {"ShownLines", "ShownName", "ShownText"}
 IDENTITIES = {
@@ -113,10 +114,11 @@ def exported_names(module: str, library: str) -> list[str]:
 def shared_fields(names: list[str], source: str) -> dict[str, set[str]]:
     fields = {}
     for name in names:
-        kinds = rf"^pub (?:struct|enum) {name} \{{\n(.*?)^\}}"
-        bodies = re.findall(kinds, source, re.M | re.S)
+        kinds = rf"^( *)pub (?:struct|enum) {name} \{{\n(.*?)^\1\}}"
+        bodies = [body for _, body in re.findall(kinds, source, re.M | re.S)]
         assert len(bodies) == 1, f"{name} is written {len(bodies)} times in the core"
-        for line in bodies[0].splitlines():
+        bare = re.sub(r"^\s*#\[.*\]\n", "", bodies[0], flags=re.M)
+        for line in PLACE.sub("", bare).splitlines():
             field = re.match(r"\s*(?:pub )?(\w+)\s*([:({])(.*)", line)
             if field:
                 open_at_end = sum(map(line.count, "(<[")) - sum(map(line.count, ")>]"))
@@ -178,6 +180,14 @@ pub struct Note {
     pub title: ShownName,
     pub tags: Option<Vec<String>>,
 }
+answers! {
+    pub struct Track {
+        pub key: String = "id" required,
+        pub title: ShownName
+            => |track| shown(&track["String"]),
+        pub plays: u32 = "stats.plays",
+    }
+}
 pub enum Step {
     Done,
     Said(String),
@@ -186,10 +196,10 @@ pub enum Step {
     },
 }
 """
-        library = "pub mod data {\n    pub use crate::{Note, Step};\n}\n"
+        library = "pub mod data {\n    pub use crate::{Note, Step, Track};\n}\n"
         names = exported_names("data", library)
         found = plain_fields(shared_fields(names, source))
-        self.assertEqual(found, {"Note.tags", "Step.Said", "Step.reason"})
+        self.assertEqual(found, {"Note.tags", "Step.Said", "Step.reason", "Track.key"})
 
     def test_a_type_over_several_lines_is_refused(self) -> None:
         for kind in ("Said(\n        String,\n    )", "pub said: Option<\n        String,\n    >"):

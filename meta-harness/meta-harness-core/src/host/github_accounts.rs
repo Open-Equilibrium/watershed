@@ -3,8 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::{Host, each, text};
+use super::Host;
 use crate::ShownText;
+use crate::t3::answer::{Answer, answers, each, optional, text};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -35,10 +36,12 @@ pub struct AccountProject {
     pub inherited: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct BrokenAccount {
-    pub account: String,
-    pub error: Option<ShownText>,
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+    pub struct BrokenAccount {
+        pub account: String,
+        pub error: Option<ShownText>,
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -64,10 +67,7 @@ pub struct AccountRule {
 
 impl Host {
     pub async fn github_accounts(&self) -> Result<Vec<GitHubAccountHost>, String> {
-        let discovery = self
-            .client
-            .call("server.discoverSourceControl", json!({}))
-            .await?;
+        let discovery = self.ask("server.discoverSourceControl", json!({})).await?;
         let snapshot = super::shell_snapshot(&self.client).await?;
         Ok(account_hosts(
             &discovery,
@@ -189,17 +189,14 @@ fn account_host(
     .collect();
     GitHubAccountHost {
         host: host.to_owned(),
-        default_account: choice["account"].as_str().map(str::to_owned),
+        default_account: optional(&choice["account"]),
         broken: stored()
             .filter(|entry| entry["authenticated"] != true)
-            .map(|entry| BrokenAccount {
-                account: text(&entry["account"]),
-                error: entry["error"].as_str().map(ShownText::from),
-            })
+            .map(|entry| BrokenAccount::of(entry))
             .collect(),
         environment_variable: entries
             .iter()
-            .find_map(|entry| entry["environmentVariable"].as_str().map(str::to_owned)),
+            .find_map(|entry| optional(&entry["environmentVariable"])),
         overrides,
         candidates: candidates(host, choice, &logins, projects),
         projects: each(projects)

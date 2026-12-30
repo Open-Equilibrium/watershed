@@ -10,9 +10,8 @@ use super::record::{checkpoints, predecessor};
 use crate::diff::{
     DiffFile, DiffSection, FileChange, FilePatch, TurnDiff, is_cut, known_files, readable,
 };
-use crate::git::{count, text};
-use crate::host::each;
 use crate::t3::Projection;
+use crate::t3::answer::{Answer, each, text};
 
 type Listed = HashMap<Option<String>, Vec<DiffFile>>;
 
@@ -151,8 +150,8 @@ fn listed(checkpoints: Vec<(Option<String>, Value)>) -> Listed {
                     path,
                     previous_path: None,
                     change: FileChange::of(&file["kind"]),
-                    added: count(&file["additions"]),
-                    removed: count(&file["deletions"]),
+                    added: u32::of(&file["additions"]),
+                    removed: u32::of(&file["deletions"]),
                 });
             }
         }

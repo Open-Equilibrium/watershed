@@ -3,10 +3,11 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::Host;
 use super::provider_labels::{ProviderLabel, provider_labels};
 use super::provider_update::{ProviderUpdate, provider_updates};
-use super::{Host, each, text};
-use crate::t3::{Client, Watch};
+use crate::t3::Watch;
+use crate::t3::answer::{Answer, answers, each};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -23,17 +24,19 @@ pub struct PressureWarning {
     pub since_ms: Option<u64>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct PressureAgent {
-    pub thread: Option<String>,
-    pub agent: String,
-    pub memory_bytes: u64,
-    pub cpu_cores: Option<f64>,
-}
+answers! {
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+    pub struct PressureAgent {
+        pub thread: Option<String> = "threadId",
+        pub agent: String,
+        pub memory_bytes: u64 = "memoryBytes",
+        pub cpu_cores: Option<f64> = "cpuCores",
+    }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct MacMemory {
-    pub agent_bytes: Option<u64>,
+    #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+    pub struct MacMemory {
+        pub agent_bytes: Option<u64> = "agentBytes",
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -68,15 +71,21 @@ pub struct ForceStop {
 
 impl Host {
     pub async fn force_stop(&self, thread: &str) -> Result<ForceStop, String> {
-        let result = self
-            .client
-            .call("orchestration.forceStopThread", json!({"threadId": thread}))
-            .await?;
-        force_stop_of(&result)
+        let wanted = json!({"threadId": thread});
+        force_stop_of(&self.ask("orchestration.forceStopThread", wanted).await?)
     }
 
     pub async fn notices(&self) -> Result<Watch<HostNotices>, String> {
-        notices(&self.client).await
+        let wanted = json!({"hostPressure": true});
+        let stream = self.client.stream("subscribeServerConfig", wanted).await?;
+        let known = Mutex::new(HostNotices::default());
+        Watch::follow(stream, move |event| {
+            let mut known = crate::util::lock(&known);
+            let next = after(&known, event)?;
+            *known = next.clone();
+            Some(next)
+        })
+        .await
     }
 }
 
@@ -91,20 +100,6 @@ pub(crate) fn force_stop_of(result: &Value) -> Result<ForceStop, String> {
         end,
         shared_with: each(&result["sharedWithThreadIds"]).count() as u32,
     })
-}
-
-pub(crate) async fn notices(client: &Client) -> Result<Watch<HostNotices>, String> {
-    let stream = client
-        .stream("subscribeServerConfig", json!({"hostPressure": true}))
-        .await?;
-    let known = Mutex::new(HostNotices::default());
-    Watch::follow(stream, move |event| {
-        let mut known = crate::util::lock(&known);
-        let next = after(&known, event)?;
-        *known = next.clone();
-        Some(next)
-    })
-    .await
 }
 
 pub(crate) fn after(known: &HostNotices, event: &Value) -> Option<HostNotices> {
@@ -165,17 +160,8 @@ fn pressure_of(sample: &Value) -> Option<HostPressure> {
     (!warnings.is_empty()).then(|| HostPressure {
         warnings,
         disk_free_bytes: sample["diskFreeBytes"].as_u64(),
-        mac_memory: on_mac.map(|mac| MacMemory {
-            agent_bytes: mac["agentBytes"].as_u64(),
-        }),
+        mac_memory: on_mac.map(MacMemory::of),
         by_cpu: on_mac.is_none() && rank(&sample["cpu"]) > rank(&sample["memory"]),
-        agents: each(&sample["heaviestAgents"])
-            .map(|agent| PressureAgent {
-                thread: agent["threadId"].as_str().map(str::to_owned),
-                agent: text(&agent["agent"]),
-                memory_bytes: agent["memoryBytes"].as_u64().unwrap_or_default(),
-                cpu_cores: agent["cpuCores"].as_f64(),
-            })
-            .collect(),
+        agents: Answer::of(&sample["heaviestAgents"]),
     })
 }

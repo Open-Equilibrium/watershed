@@ -17,7 +17,7 @@ use super::{CommandOutputFrame, CommandOutputKind, Snapshot, State, Thread, Thre
 use super::{Projection, Turn};
 use crate::backlog::{self, MOST_BYTES, backlog};
 use crate::event::{AgentEvent, ItemId};
-use crate::git::{optional, text};
+use crate::t3::answer::{optional, text};
 use crate::t3::{Client, Failure, Subscription, size, unfinished};
 use crate::util::{json_size, lock};
 
@@ -164,7 +164,7 @@ impl Thread {
         })
     }
 
-    fn ask(&self, environment: &str, thread: &str, ask: Ask) -> Result<(), String> {
+    fn ask_linked(&self, environment: &str, thread: &str, ask: Ask) -> Result<(), String> {
         lock(&self.linked)
             .get(&(environment.to_owned(), thread.to_owned()))
             .and_then(mpsc::WeakUnboundedSender::upgrade)
@@ -172,8 +172,12 @@ impl Thread {
             .ok_or_else(|| "This subagent is not open.".to_owned())
     }
 
-    pub fn linked_thread_earlier(&self, environment: &str, thread: &str) -> Result<(), String> {
-        self.ask(environment, thread, Ask::Earlier)
+    pub async fn linked_thread_earlier(
+        &self,
+        environment: &str,
+        thread: &str,
+    ) -> Result<(), String> {
+        self.ask_linked(environment, thread, Ask::Earlier)
     }
 
     pub async fn linked_command_output(
@@ -183,7 +187,7 @@ impl Thread {
         item: ItemId,
     ) -> Result<CommandOutputFrame, String> {
         let (reply, answer) = oneshot::channel();
-        self.ask(environment, thread, Ask::Item(item, reply))?;
+        self.ask_linked(environment, thread, Ask::Item(item, reply))?;
         let (thread, item) = answer
             .await
             .ok()
