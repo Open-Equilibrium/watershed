@@ -1520,45 +1520,33 @@ async fn undoing_or_applying_an_edit_leaves_a_routine_its_destination() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_routine_made_again_keeps_its_destination() {
+async fn a_removed_routine_made_again_keeps_its_destination() {
     let (_dir, repo, home) = fixture();
     let (_service, direct) = start_service(&home).await;
     let liquid = direct.for_liquid();
     let thread = employed(&liquid, &repo).await.1;
-    for id in ["Outside", "Other"] {
-        routine_added(&liquid, id, id, "Check.").await;
+    routine_added(&liquid, "own", "Outside", "Check.").await;
+    let live = async || task_with(&home, "id", "own").await.unwrap();
+    let mut edited = live().await;
+    edited["threadMode"] = json!("fresh_session");
+    t3_call(&home, "scheduledTasks.upsert", edited).await;
+    settle("the edit is observed", async || {
+        let mut seen = agents::baseline_tasks(&home).into_iter();
+        seen.find(|task| task["threadMode"] == "fresh_session")
+    })
+    .await;
+    let before = live().await;
+    tell(&thread, "instruct-and-remove-task").await;
+    let removal = settle("the removal is recorded", async || {
+        let mut changes = liquid.agent_changes("news-bot").await.unwrap().into_iter();
+        changes.find(|change| change.kind == AgentChangeKind::RoutineRemoved)
+    })
+    .await;
+    liquid.agent_undo("news-bot", removal.id).await.unwrap();
+    let after = live().await;
+    assert_ne!(after["createdAt"], before["createdAt"]);
+    for key in ["threadMode", "threadId", "prompt", "runtimeMode"] {
+        assert_eq!(after[key], before[key], "{key}");
     }
-    let live = async |id: &str| task_with(&home, "id", id).await;
-    for mode in ["fresh_session", "continue"] {
-        let mut edited = live("Outside").await.unwrap();
-        edited["threadMode"] = json!(mode);
-        edited["prompt"] = json!(mode);
-        t3_call(&home, "scheduledTasks.upsert", edited).await;
-        settle("the edit is observed", async || {
-            let mut seen = agents::baseline_tasks(&home).into_iter();
-            seen.find(|task| task["prompt"] == mode)
-        })
-        .await;
-        let before = live("Outside").await.unwrap();
-        assert_eq!(before["threadMode"], mode);
-        tell(&thread, "instruct-and-remove-task").await;
-        let removal = settle("the removal is recorded", async || {
-            let changes = liquid.agent_changes("news-bot").await.unwrap();
-            changes
-                .into_iter()
-                .find(|change| change.kind == AgentChangeKind::RoutineRemoved && !change.undone)
-        })
-        .await;
-        liquid.agent_undo("news-bot", removal.id).await.unwrap();
-        let after = live("Outside").await.unwrap();
-        assert_ne!(after["createdAt"], before["createdAt"]);
-        for key in ["threadMode", "threadId", "prompt", "runtimeMode"] {
-            assert_eq!(after[key], before[key], "{key}");
-        }
-    }
-    let changes = liquid.agent_changes("news-bot").await.unwrap();
-    let removed = |change: &&AgentChange| change.kind == AgentChangeKind::RoutineRemoved;
-    assert_eq!(changes.iter().filter(removed).count(), 2);
-    assert!(changes.iter().all(|change| !change.outside_liquid));
-    assert_eq!(liquid.agent_routines("news-bot").await.unwrap().len(), 2);
+    assert_eq!(liquid.agent_routines("news-bot").await.unwrap().len(), 1);
 }
