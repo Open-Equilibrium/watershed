@@ -8,7 +8,7 @@ use super::tool_use::{tool_use, unwrapped};
 use super::{Revertible, Turn, TurnFile, TurnStatus};
 use crate::event::{
     Attached, ItemDetail, ItemKind, ItemStatus, McpSignIn, MediaSize, RequestId, StepStatus,
-    TaskStep, TurnId, Usage,
+    TaskStep, TokenUsage, TurnId,
 };
 use crate::git::count;
 use crate::t3::{Projection, millis, prompt_of};
@@ -627,14 +627,14 @@ pub(crate) fn describe(item: &Value) -> Option<(ItemKind, ItemDetail)> {
     })
 }
 
-pub(crate) fn usage_of(turn: &Value) -> Option<Usage> {
+pub(crate) fn usage_of(turn: &Value) -> Option<TokenUsage> {
     let u = &turn["turnTokenUsage"];
     if u["usageStatus"] != "complete" {
         return None;
     }
     let cache_read = u["cachedInputTokens"].as_u64().unwrap_or_default();
     let cache_write = u["cacheCreationTokens"].as_u64().unwrap_or_default();
-    Some(Usage {
+    Some(TokenUsage {
         input: u["inputTokens"]
             .as_u64()?
             .saturating_sub(cache_read + cache_write),

@@ -82,10 +82,3 @@ pub struct BridgeStatistics {
     pub working_ms: i64,
     pub failed: i64,
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeContext {
-    pub tokens: Option<i64>,
-    pub window: i64,
-    pub compacts_at: Option<i64>,
-}

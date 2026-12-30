@@ -13,7 +13,6 @@ import 'package:liquid/src/diff/revert_dialog.dart';
 import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -168,7 +167,7 @@ void main() {
       expect(thread.openablePath(file), 'a.txt');
       expect(thread.openablePath(fileOf('../web/a.txt')), isNull);
       expect(thread.openablePath(fileOf('a.txt', status: .deleted)), isNull);
-      BridgeRepository at(String cwd) => .new(
+      Repository at(String cwd) => .new(
         name: 'api',
         repositoryPath: cwd,
         cwd: cwd,
@@ -232,7 +231,7 @@ void main() {
   ) async {
     final session = FakeSession()
       ..repositoryList = [
-        BridgeRepository(
+        Repository(
           name: 'api',
           repositoryPath: '/p/api',
           cwd: '/p/api',
@@ -250,7 +249,7 @@ void main() {
     expectNone(find.text('server.txt'));
 
     final picker = find.byWidgetPredicate(
-      (widget) => widget is MenuButton<BridgeRepository?>,
+      (widget) => widget is MenuButton<Repository?>,
     );
     await tap(tester, picker);
     await tap(
@@ -267,7 +266,7 @@ void main() {
 
   group('a turn that changed several repositories', () {
     const patch = '@@ -1 +1,2 @@\n a\n+from the server\n';
-    const api = BridgeRepository(
+    const api = Repository(
       name: 'api',
       repositoryPath: '/p/api',
       cwd: '/p/api',
@@ -366,7 +365,7 @@ void main() {
       ..gitBackend = gitWithReadme()
       ..repositoryGits['/p/api'] = gitWithReadme()
       ..repositoryList = [
-        BridgeRepository(
+        Repository(
           name: 'api',
           repositoryPath: '/p/api',
           cwd: '/p/api',
@@ -406,7 +405,7 @@ void main() {
       await tap(
         tester,
         find.byWidgetPredicate(
-          (widget) => widget is MenuButton<BridgeRepository?>,
+          (widget) => widget is MenuButton<Repository?>,
         ),
       );
       await tap(

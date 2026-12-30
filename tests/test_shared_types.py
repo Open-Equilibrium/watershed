@@ -10,16 +10,20 @@ SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "
 SHOWN = {"ShownLines", "ShownName", "ShownText"}
 PLAIN = {
     "names a thing for T3 or Git, which get it back unchanged": """
-        ArrivedChoice.id ArtifactPage.head BranchCommit.sha FileEntry.path IssueComment.id IssueEvent.id
+        ArrivedChoice.id ArtifactPage.head BranchCommit.sha FileEntry.path HandoffRequest.environment
+        HandoffRequest.id HandoffRequest.project IssueComment.id IssueEvent.id
         IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
         IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
         IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
-        LimitSource.id LimitSource.instance LimitsAccount.instance ModelLabel.id ProjectScriptConfig.id
+        LimitSource.id LimitSource.instance LimitsAccount.instance MediaSize.source ModelLabel.id
+        ProjectScript.id ProjectScriptConfig.id
         ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance
         ProviderUpdate.driver ProviderUpdate.instance PullRequestArtifact.commit
         PullRequestAt.project PullRequestAt.repository PullRequestKey.host
-        PullRequestKey.repository PullRequestSummary.project ResetCreditOption.credit_id
-        ResetCredits.next_credit_id SavedLimitSource.id StackLayer.head_sha TaskProject.id
+        PullRequestKey.repository PullRequestSummary.project Repository.branch Repository.cwd
+        Repository.name Repository.repository_path ResetCreditOption.credit_id
+        ResetCredits.next_credit_id SavedLimitSource.id Signals.request Signals.run
+        Signals.side_chat_of StackLayer.head_sha TaskProject.id
         TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
         TimelineEvent.oid WebhookDelivery.id WorkflowRunSummary.run_id
     """,
@@ -30,7 +34,7 @@ PLAIN = {
     """,
     "one of T3's own words, which the app translates": """
         BranchPullRequest.state IssueEvent.kind IssueLinkedPullRequest.state LinkedIssue.source
-        LinkedPullRequest.source ProjectScriptConfig.icon PullRequestAbilities.actions
+        LinkedPullRequest.source ProjectScript.icon ProjectScriptConfig.icon PullRequestAbilities.actions
         PullRequestAbilities.denied PullRequestAbilities.update_methods
         PullRequestAbilities.verdicts
         PullRequestAbilities.viewed_files PullRequestCheck.status
@@ -50,15 +54,18 @@ PLAIN = {
         PullRequestEdit.title
     """,
     "what the app compares and never shows": """
-        ArrivedChoice.version LimitSource.endpoint LimitSource.models LimitSource.origin
+        ArrivedChoice.version FileAsset.mime_type LimitSource.endpoint LimitSource.models
+        LimitSource.origin
         LimitsAccount.credential_fingerprint LimitsAccount.endpoint LimitsAccount.workspace_id
+        Placement.active_order_key Placement.pin_order_key
         UsageBucket.source_path
     """,
     "a command that Meta-Harness has written itself": """
         SetupOffer.install_command SetupOffer.sign_in_command
     """,
     "an action the person or the project's file wrote, which goes back unchanged": """
-        ProjectScriptConfig.command ProjectScriptConfig.name ProjectScriptConfig.preview_url
+        ProjectScript.command ProjectScript.name ProjectScriptConfig.command
+        ProjectScriptConfig.name ProjectScriptConfig.preview_url
     """,
 }
 

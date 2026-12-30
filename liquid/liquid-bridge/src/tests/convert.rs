@@ -1,6 +1,6 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, Attached, Attachment, AttachmentKind, BranchChanges,
-    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
+    BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, ContextWindow, DiffFile,
     DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
     GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
     ItemKind, ItemStatus, LineCount, LinkedThreadProblem, McpSignIn, ModelChoice, ModelUsage, OptionValue,
@@ -9,7 +9,7 @@ use meta_harness_core::{
     ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
     SetupScript, SetupStage, SetupStageKind, SetupStatus, Statistics, StepStatus, TaskStep,
     ThreadActivity, ThreadComment, ThreadEvent, ThreadFailure, TimelineEvent, ToolAction,
-    ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, Usage, WorktreeSetup,
+    ToolCalls, ToolUse, TurnDiff, TurnId, TurnStatistics, TokenUsage, WorktreeSetup,
 };
 
 use crate::api::diff_lines::BridgeDiffLines;
@@ -18,13 +18,12 @@ use crate::api::events::{
     BridgeItem, BridgeItemKind, BridgeRenderHeight, BridgeSecretField, BridgeSecretRequest,
     BridgeStepStatus, BridgeTaskStep,
 };
-use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide, BridgePullRequestFile,
     BridgeReviewPosition,
 };
 use crate::api::session::BridgeSecretValue;
-use crate::api::thread::{BridgeContext, BridgeStatistics};
+use crate::api::thread::BridgeStatistics;
 use crate::convert;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
@@ -249,7 +248,7 @@ fn a_secret_request_crosses_with_its_fields_and_hidden_characters_written_out() 
 #[test]
 fn statistics_cross_as_totals_and_the_context_window_as_reported() {
     let model = |input, output| ModelUsage {
-        usage: Usage {
+        usage: TokenUsage {
             input,
             output,
             cache_read: 7,
@@ -290,18 +289,12 @@ fn statistics_cross_as_totals_and_the_context_window_as_reported() {
         }
     );
 
-    assert_eq!(
-        convert::context(Context {
-            tokens: Some(10),
-            window: 100,
-            compacts_at: Some(80),
-        }),
-        BridgeContext {
-            tokens: Some(10),
-            window: 100,
-            compacts_at: Some(80),
-        }
-    );
+    let context = ContextWindow {
+        tokens: Some(10),
+        window: 100,
+        compacts_at: Some(80),
+    };
+    assert_wire!(context, Some(10_u64), 100_u64, Some(80_u64));
 }
 
 #[test]
@@ -379,17 +372,11 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
 
 #[test]
 fn a_file_asset_crosses_with_its_type_and_its_bytes_unchanged() {
-    let asset = convert::file_asset(FileAsset {
+    let asset = FileAsset {
         mime_type: "image/png".to_owned(),
         bytes: vec![137, 80, 78, 71],
-    });
-    assert_eq!(
-        asset,
-        BridgeFileAsset {
-            mime_type: "image/png".to_owned(),
-            bytes: vec![137, 80, 78, 71],
-        }
-    );
+    };
+    assert_wire!(asset, "image/png".to_owned(), vec![137_u8, 80, 78, 71]);
 }
 
 #[test]

@@ -15,7 +15,7 @@ BridgeItem _asked({
   String source = 'pending',
   String? to,
   String? note,
-  BridgeHandoffRequest? request,
+  HandoffRequest? request,
 }) => item(
   20,
   .event,
@@ -57,7 +57,7 @@ void main() {
     ],
   );
 
-  const suggested = BridgeHandoffRequest(
+  const suggested = HandoffRequest(
     id: 'ask-1',
     environment: 'desk',
     project: 'acme',
@@ -113,7 +113,7 @@ void main() {
     await show(
       tester,
       _asked(
-        request: const BridgeHandoffRequest(id: 'ask-1', environment: 'gone'),
+        request: const HandoffRequest(id: 'ask-1', environment: 'gone'),
       ),
     );
     await tap(tester, find.text('Move…'));

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 
@@ -11,7 +12,7 @@ import 'fake_backend.dart';
 const contextShown = SessionCardSettings(shown: {.context});
 
 FakeSession sessionWith({
-  BridgeContext? window = const BridgeContext(
+  ContextWindow? window = const ContextWindow(
     tokens: 68200,
     window: 200000,
     compactsAt: 180000,

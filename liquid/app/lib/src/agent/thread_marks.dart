@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
-import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../rust/third_party/meta_harness_core/thread_signals.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -31,7 +31,7 @@ class const LinkedIssueMark({
   );
 }
 
-List<Widget> workMarks(BuildContext context, BridgeThreadSignals signals) => [
+List<Widget> workMarks(BuildContext context, Signals signals) => [
   if (signals.subagents > 0)
     _Mark(
       icon: LucideIcons.bot,

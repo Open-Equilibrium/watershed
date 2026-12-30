@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'session_card_rows.dart';
 
 class const ProjectScriptsSection({
   super.key,
-  required final List<BridgeProjectScript> scripts,
+  required final List<ProjectScript> scripts,
   required final bool divided,
-  required final ValueChanged<BridgeProjectScript> onRun,
+  required final ValueChanged<ProjectScript> onRun,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CardSection(

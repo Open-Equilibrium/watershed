@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/system_open.dart';
@@ -85,7 +84,7 @@ void main() {
   testWidgets('Machine load is off until chosen, then shows the host\'s CPU, '
       'memory and disk', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
-    const api = BridgeRepository(
+    const api = Repository(
       name: 'api',
       repositoryPath: '/p/api',
       cwd: '/p/api',

@@ -1016,7 +1016,7 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<void> _changeOpen(
-    BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
+    BridgeThreadChange Function(Placement placement) choose,
   ) async {
     final listed = this.listed;
     if (listed == null) return;

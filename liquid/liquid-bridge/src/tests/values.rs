@@ -188,6 +188,26 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
             );
         }
     }
+    let negative = Some(u64::MAX);
+    let undone = Placement {
+        created_ms: negative,
+        inbox_ms: negative,
+        sent_ms: negative,
+        working_since_ms: negative,
+        settled_ms: negative,
+        snoozed_until_ms: negative,
+        unsettled_ms: negative,
+        snoozed_ms: negative,
+        raised_ms: negative,
+        ..Placement::default()
+    };
+    assert_eq!(
+        convert::thread_undo(BridgeThreadUndo::Settle, undone),
+        ThreadChange::Undo {
+            action: Undoable::Settle,
+            before: Placement::default(),
+        }
+    );
     for change in [
         BridgeThreadChange::Pin,
         BridgeThreadChange::Unpin,
@@ -330,15 +350,31 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
         deletions: 2,
         pull_request: Some(42),
     };
-    let repositories = vec![repository];
-    same(convert::repositories(repositories.clone()), repositories);
-    let scripts = vec![ProjectScript {
+    assert_wire!(
+        repository,
+        "app".to_owned(),
+        "/work/app".to_owned(),
+        "/work/app/src".to_owned(),
+        Some("main".to_owned()),
+        true,
+        3_u32,
+        10_u32,
+        2_u32,
+        Some(42_u64)
+    );
+    let script = ProjectScript {
         id: "dev".into(),
         name: "Dev".into(),
         icon: "play".into(),
         command: "npm run dev".into(),
-    }];
-    same(convert::project_scripts(scripts.clone()), scripts);
+    };
+    assert_wire!(
+        script,
+        "dev".to_owned(),
+        "Dev".to_owned(),
+        "play".to_owned(),
+        "npm run dev".to_owned()
+    );
     let load = HostResources {
         cpu_utilization: Some(0.5),
         cpu_count: 8,
@@ -347,7 +383,15 @@ fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
         disk_free_bytes: None,
         disk_total_bytes: Some(9),
     };
-    same(convert::host_resources(load.clone()), load);
+    assert_wire!(
+        load,
+        Some(0.5_f64),
+        8_u64,
+        1024_u64,
+        4096_u64,
+        None::<u64>,
+        Some(9_u64)
+    );
     let window = |pace| UsageWindow {
         id: "primary".into(),
         kind: "session".into(),

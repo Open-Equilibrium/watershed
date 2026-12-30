@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/thread.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -122,7 +123,7 @@ class _StatisticsRowState() extends State<StatisticsRow> {
   }
 }
 
-class const ContextRow({super.key, required final BridgeContext window})
+class const ContextRow({super.key, required final ContextWindow window})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

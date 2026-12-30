@@ -96,7 +96,7 @@ typedef ItemFacts = ({
   BridgeChatEvent? event,
   int? atMs,
   List<BridgeAttachment> files,
-  List<BridgeMediaSize> sizes,
+  List<MediaSize> sizes,
 });
 
 const ItemFacts noFacts = (
@@ -113,7 +113,7 @@ const idleActivity = BridgeThreadActivity(background: []);
 
 @immutable
 class const SessionTotals({final int input = 0, final int output = 0}) {
-  SessionTotals add(BridgeUsage usage) => SessionTotals(
+  SessionTotals add(TokenUsage usage) => SessionTotals(
     input: input + usage.input + usage.cacheRead + usage.cacheWrite,
     output: output + usage.output,
   );

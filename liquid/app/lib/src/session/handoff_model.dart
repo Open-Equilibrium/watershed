@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/handoff.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'backend.dart';
 
 class HandoffModel({
@@ -11,7 +11,7 @@ class HandoffModel({
   required final String threadId,
   required final String sourceName,
   required final Future<HostBackend> Function(String environment) targetHost,
-  final BridgeHandoffRequest? request,
+  final HandoffRequest? request,
   final Future<void> Function()? ready,
 }) extends ChangeNotifier {
   List<BridgeHandoffOption> _options = const [];

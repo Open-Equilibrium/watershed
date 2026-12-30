@@ -6,7 +6,7 @@ import 'package:liquid/src/agent/media_page.dart';
 import 'package:liquid/src/agent/media_tile.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
-import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
@@ -23,7 +23,7 @@ BridgeAttachment _file(String id, String name, String mimeType) =>
       sizeBytes: 4,
     );
 
-BridgeFileAsset _asset(String text) => BridgeFileAsset(
+FileAsset _asset(String text) => FileAsset(
   mimeType: 'application/octet-stream',
   bytes: utf8.encode(text),
 );

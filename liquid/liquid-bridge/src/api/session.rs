@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, AttachmentKind, ChecksState, Delivery, LineageChanges, LocalServer, ModelFavorite,
-    Outgoing, ProviderStatusKey, ProviderUpdate, PullRequestState, Reach, Resumed, ReviewComment,
-    SetupOffer, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadReference, ThreadState,
+    Attachment, AttachmentKind, ContextWindow, Delivery, FileAsset, HostResources, LineageChanges,
+    LocalServer, ModelFavorite, Outgoing, Placement, ProjectScript, ProviderStatusKey,
+    ProviderUpdate, Reach, Repository, Resumed, ReviewComment, SetupOffer, Signals, StartThread,
+    StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest, ThreadReference, ThreadState,
     ThreadSummary, TurnStatus, Workspace, default_home, from_visible, visible, visible_lines,
     visible_name,
 };
@@ -16,22 +17,15 @@ use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::bridge_permissions;
 use crate::api::attachments::BridgeAttachment;
-use crate::api::details::{
-    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
-    BridgeRepository, BridgeUsageLimits,
-};
+use crate::api::details::{BridgeAutomation, BridgeLineage, BridgeLocalServer, BridgeUsageLimits};
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFilePatch, BridgeTurnDiff};
 use crate::api::file_database::FileDatabase;
-use crate::api::files::{
-    BridgeContentSearch, BridgeFileAsset, BridgeFileContents, BridgeFileListing,
-};
+use crate::api::files::{BridgeContentSearch, BridgeFileContents, BridgeFileListing};
 use crate::api::git::GitCheckout;
 use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
-use crate::api::thread::{
-    BridgeContext, BridgeEarlierItems, BridgeSnapshot, BridgeStatistics, BridgeTurn,
-};
+use crate::api::thread::{BridgeEarlierItems, BridgeSnapshot, BridgeStatistics, BridgeTurn};
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 use crate::api::usage::BridgeProviderLimits;
 use crate::convert;
@@ -247,12 +241,12 @@ pub struct BridgeThreadSummary {
     pub archived: bool,
     pub visited_ms: Option<i64>,
     pub state: Option<ThreadState>,
-    pub placement: BridgeThreadPlacement,
+    pub placement: Placement,
     pub regenerating_title: bool,
-    pub pull_request: Option<BridgeThreadPullRequest>,
+    pub pull_request: Option<ThreadPullRequest>,
     pub links: Option<Vec<meta_harness_core::LinkedPullRequest>>,
     pub issues: Option<Vec<meta_harness_core::LinkedIssue>>,
-    pub signals: BridgeThreadSignals,
+    pub signals: Signals,
     pub provider: Option<String>,
     pub model: Option<String>,
     #[frb(default = "const []")]
@@ -260,50 +254,6 @@ pub struct BridgeThreadSummary {
     #[frb(default = false)]
     pub reaches_lost: bool,
     pub agent: Option<BridgeThreadAgent>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BridgeThreadSignals {
-    pub child: bool,
-    pub side_chat_of: Option<String>,
-    pub provider_subagent: bool,
-    pub subagents: u32,
-    pub terminals: u32,
-    pub request: Option<String>,
-    pub run: Option<String>,
-    pub failed_run: bool,
-    pub finished_ms: Option<i64>,
-    pub quiet: bool,
-    pub background_wake: bool,
-    pub auto_settle_off: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeThreadPullRequest {
-    pub number: i64,
-    pub state: PullRequestState,
-    pub checks: ChecksState,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct BridgeThreadPlacement {
-    pub pinned: bool,
-    pub pin_order_key: Option<String>,
-    pub created_ms: Option<i64>,
-    pub inbox_ms: Option<i64>,
-    pub sent_ms: Option<i64>,
-    pub working: bool,
-    pub working_since_ms: Option<i64>,
-    pub settled: bool,
-    pub settled_ms: Option<i64>,
-    pub snoozed_until_ms: Option<i64>,
-    pub raised_hand: bool,
-    pub completed_run: bool,
-    pub active_order_key: String,
-    pub ordered: bool,
-    pub unsettled_ms: Option<i64>,
-    pub snoozed_ms: Option<i64>,
-    pub raised_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -959,7 +909,7 @@ impl AgentProject {
         &self,
         id: String,
         action: BridgeThreadUndo,
-        before: BridgeThreadPlacement,
+        before: Placement,
     ) -> Result<(), String> {
         run(self
             .project
@@ -1386,8 +1336,8 @@ impl AgentSession {
         run(self.thread.statistics()).map(|read| convert::statistics(&read))
     }
 
-    pub fn context(&self) -> Result<Option<BridgeContext>, String> {
-        Ok(run(self.thread.context())?.map(convert::context))
+    pub fn context(&self) -> Result<Option<ContextWindow>, String> {
+        run(self.thread.context())
     }
 
     pub fn model(&self) -> Result<Option<BridgeModelChoice>, String> {
@@ -1610,14 +1560,12 @@ impl AgentSession {
         run(self.thread.editors())
     }
 
-    pub fn repositories(&self) -> Result<Vec<BridgeRepository>, String> {
-        Ok(convert::repositories(run(self.thread.repositories())?))
+    pub fn repositories(&self) -> Result<Vec<Repository>, String> {
+        run(self.thread.repositories())
     }
 
-    pub fn project_scripts(&self) -> Result<Vec<BridgeProjectScript>, String> {
-        Ok(convert::project_scripts(run(self
-            .thread
-            .project_scripts())?))
+    pub fn project_scripts(&self) -> Result<Vec<ProjectScript>, String> {
+        run(self.thread.project_scripts())
     }
 
     pub fn open_in_editor(&self, editor: String) -> Result<(), String> {
@@ -1733,8 +1681,8 @@ impl AgentSession {
         run(self.thread.open_path(&path, &editor, reveal))
     }
 
-    pub fn files_asset(&self, path: String) -> Result<BridgeFileAsset, String> {
-        run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
+    pub fn files_asset(&self, path: String) -> Result<FileAsset, String> {
+        run(self.thread.read_asset(&path))
     }
 
     pub fn file_database(&self, path: String) -> Result<FileDatabase, String> {
@@ -1750,7 +1698,7 @@ impl AgentSession {
         id: String,
         name: String,
         mime_type: String,
-    ) -> Result<BridgeFileAsset, String> {
+    ) -> Result<FileAsset, String> {
         run(self
             .thread
             .read_media(meta_harness_core::Media::Attachment {
@@ -1758,7 +1706,6 @@ impl AgentSession {
                 name,
                 mime_type,
             }))
-        .map(crate::convert::file_asset)
     }
 
     pub fn attachment_save(
@@ -1773,9 +1720,8 @@ impl AgentSession {
             .map(|saved| visible_name(&saved.to_string_lossy()))
     }
 
-    pub fn file_media(&self, path: String) -> Result<BridgeFileAsset, String> {
+    pub fn file_media(&self, path: String) -> Result<FileAsset, String> {
         run(self.thread.read_media(meta_harness_core::Media::File(path)))
-            .map(crate::convert::file_asset)
     }
 
     pub fn file_media_save(&self, path: String) -> Result<String, String> {
@@ -1821,8 +1767,8 @@ impl AgentSession {
         run(self.thread.search_files(query)).map(BridgeContentSearch::from)
     }
 
-    pub fn host_resources(&self) -> Result<BridgeHostResources, String> {
-        Ok(convert::host_resources(run(self.thread.host_resources())?))
+    pub fn host_resources(&self) -> Result<HostResources, String> {
+        run(self.thread.host_resources())
     }
 
     pub fn export_record(&self, host: String, day: String) -> Result<String, String> {

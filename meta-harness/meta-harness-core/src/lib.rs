@@ -59,13 +59,13 @@ pub use config::{
     SetChoice, Sets, SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind,
     Versions, diff_blocks, fixed_version,
 };
-pub use context::Context;
+pub use context::ContextWindow;
 pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
 pub use event::{
     AgentEvent, ApprovalOption, Attached, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
     HandoffRequest, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, McpSignIn, MediaSize,
     PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
-    TaskStep, ToolAction, ToolUse, TurnId, Usage,
+    TaskStep, TokenUsage, ToolAction, ToolUse, TurnId,
 };
 pub use git::{
     ArtifactPage, ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment,
@@ -198,11 +198,13 @@ pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
 pub mod shared_types {
     pub use crate::{
         AccountRuleKind, AgentChangeKind, AttachmentKind, BackgroundKind, ChangeDirection,
-        ChatEventKind, ChatEventState, ChecksState, Delivery, EarlierTurns, FileChange,
-        FileOperation, InstructionOrigin, ItemKind, LineageGroup, LineageRelation,
-        LinkedThreadProblem, Pace, PastedBack, ProviderStatusKey, PullRequestState, Revertible,
-        RunPhase, ScheduleKind, SetupPhase, SetupStageKind, SetupStatus, SignInPhase, SubagentAsk,
-        SubagentState, ThreadState, ToolAction, TurnStatus,
+        ChatEventKind, ChatEventState, ChecksState, CompactFirst, ContextWindow, Delivery,
+        EarlierTurns, FileAsset, FileChange, FileOperation, HandoffRequest, HostResources,
+        InstructionOrigin, ItemKind, LineageGroup, LineageRelation, LinkedThreadProblem, MediaSize,
+        Pace, PastedBack, Placement, ProjectScript, ProviderStatusKey, PullRequestState, Repository,
+        Revertible, RunPhase, ScheduleKind, SetupPhase, SetupStageKind, SetupStatus, SignInPhase,
+        Signals, SubagentAsk, SubagentState, ThreadPullRequest, ThreadState, TokenUsage, ToolAction,
+        TurnStatus,
     };
     pub use crate::agents::{AgentChangeOutcome, ArrivedChoice, ElsewhereStanding};
     pub use crate::git::{

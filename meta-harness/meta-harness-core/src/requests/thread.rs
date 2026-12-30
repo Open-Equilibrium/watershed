@@ -6,9 +6,9 @@ use serde_json::Value;
 use crate::requests::Begins::{self, *};
 use crate::{
     BrowserAdjust, BrowserFile, BrowserLook, BrowserViewport, CommandOutputFrame, ContentQuery,
-    ContentSearch, Context, Delivery, EarlierItems, FileAsset, FileContents, FilePatch, FileShell,
-    Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing, McpSignInPage, Media,
-    ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits, Reach,
+    ContentSearch, ContextWindow, Delivery, EarlierItems, FileAsset, FileContents, FilePatch,
+    FileShell, Handoff, HandoffOption, HostResources, ItemId, Lineage, Listing, McpSignInPage,
+    Media, ModelChoice, Outgoing, PendingRequest, Permissions, ProjectScript, ProviderLimits, Reach,
     Repository, RequestId, Secret, ServerBrowserTab, SetChoice, Snapshot, Statistics, ToolChanges,
     Turn, TurnDiff, TurnFile, UsageLimits,
 };
@@ -23,7 +23,7 @@ requests! {
         [Nothing] Requests => requests -> Vec<PendingRequest>, at_once;
         [Nothing] Turns => turns -> Vec<Turn>, at_once;
         [Nothing] Statistics => statistics -> Statistics;
-        [Nothing] Context => context -> Option<Context>, at_once;
+        [Nothing] Context => context -> Option<ContextWindow>, at_once;
         [Nothing] Model => model -> Option<ModelChoice>, at_once;
         [Nothing] Permissions => permissions -> Option<Permissions>, at_once;
         [Nothing] Record => record -> Value;

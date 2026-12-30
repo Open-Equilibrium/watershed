@@ -1,15 +1,14 @@
 use meta_harness_core::{
-    BackgroundTask, ChatEvent, CompactFirst, HandoffRequest, LimitPause, MediaSize,
-    PromptSuggestion, SetupScript, SetupStage, ThreadActivity, ThreadFailure, ToolUse,
-    WorktreeSetup,
+    BackgroundTask, ChatEvent, LimitPause, PromptSuggestion, SetupScript, SetupStage,
+    ThreadActivity, ThreadFailure, ToolUse, WorktreeSetup,
 };
 
 use super::visible::Visible;
 use super::{mirrors};
 use crate::api::timeline::{
-    BridgeBackgroundTask, BridgeChatEvent, BridgeCompactFirst, BridgeHandoffRequest,
-    BridgeLimitPause, BridgeMediaSize, BridgePromptSuggestion, BridgeSetupScript, BridgeSetupStage,
-    BridgeThreadActivity, BridgeThreadFailure, BridgeToolUse, BridgeWorktreeSetup,
+    BridgeBackgroundTask, BridgeChatEvent, BridgeLimitPause, BridgePromptSuggestion,
+    BridgeSetupScript, BridgeSetupStage, BridgeThreadActivity, BridgeThreadFailure, BridgeToolUse,
+    BridgeWorktreeSetup,
 };
 
 mirrors! {
@@ -24,8 +23,6 @@ mirrors! {
         tokens_after: event.tokens.and_then(|(_, after)| i64::try_from(after).ok()),
         from: event.from.name(), to: event.to.name(), source, request, link,
     }
-    (request: HandoffRequest) -> BridgeHandoffRequest { id, environment, project }
-    (size: MediaSize) -> BridgeMediaSize { source, width, height }
     (task: BackgroundTask) -> BridgeBackgroundTask {
         id, kind, label: task.label.name(), progress: task.progress.name(), thread, awaited,
         needs_you, started_ms,
@@ -40,7 +37,6 @@ mirrors! {
     (suggestion: PromptSuggestion) -> BridgePromptSuggestion {
         run, text: suggestion.text.lines(),
     }
-    (compact: CompactFirst) -> BridgeCompactFirst { tokens, from_ms }
     (failure: ThreadFailure) -> BridgeThreadFailure {
         message: failure.message.lines(), detail: failure.detail.lines(), source,
     }

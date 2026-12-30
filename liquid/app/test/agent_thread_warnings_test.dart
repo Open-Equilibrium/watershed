@@ -108,7 +108,7 @@ void main() {
         )
         ..contextWindow = tokens == null
             ? null
-            : BridgeContext(tokens: tokens, window: 1000);
+            : ContextWindow(tokens: tokens, window: 1000);
     },
   );
 

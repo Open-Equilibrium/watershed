@@ -3,8 +3,8 @@ use flutter_rust_bridge::frb;
 use crate::api::attachments::BridgeAttachment;
 use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::thread::{BridgeSnapshot, BridgeTurn};
-use crate::api::timeline::{BridgeChatEvent, BridgeMediaSize, BridgeThreadActivity, BridgeToolUse};
-use meta_harness_core::{FileChange, ItemKind};
+use crate::api::timeline::{BridgeChatEvent, BridgeThreadActivity, BridgeToolUse};
+use meta_harness_core::{FileChange, ItemKind, MediaSize, TokenUsage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeEventKind {
@@ -35,7 +35,7 @@ pub struct BridgeEvent {
     pub place: Option<i64>,
     pub item: Option<BridgeItem>,
     pub text: Option<String>,
-    pub usage: Option<BridgeUsage>,
+    pub usage: Option<TokenUsage>,
     pub request: Option<BridgeRequest>,
     pub request_id: Option<String>,
     pub activity: Option<BridgeThreadActivity>,
@@ -62,7 +62,7 @@ pub struct BridgeItem {
     pub used: Option<BridgeToolUse>,
     pub event: Option<BridgeChatEvent>,
     pub files: Vec<BridgeAttachment>,
-    pub sizes: Vec<BridgeMediaSize>,
+    pub sizes: Vec<MediaSize>,
     #[frb(default = false)]
     pub fresh_session: bool,
     pub steps: Vec<BridgeTaskStep>,
@@ -120,15 +120,6 @@ pub enum BridgeStepStatus {
     Pending,
     Running,
     Completed,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct BridgeUsage {
-    pub input: i64,
-    pub output: i64,
-    pub cache_read: i64,
-    pub cache_write: i64,
-    pub reasoning: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

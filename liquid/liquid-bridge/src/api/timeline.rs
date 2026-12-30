@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 use meta_harness_core::{
-    BackgroundKind, ChatEventKind, ChatEventState, FileOperation, RunPhase, SetupPhase,
-    SetupStageKind, SetupStatus, ToolAction,
+    BackgroundKind, ChatEventKind, ChatEventState, CompactFirst, FileOperation, HandoffRequest,
+    RunPhase, SetupPhase, SetupStageKind, SetupStatus, ToolAction,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,13 +18,6 @@ pub struct BridgeToolUse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeHandoffRequest {
-    pub id: String,
-    pub environment: Option<String>,
-    pub project: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeChatEvent {
     pub kind: ChatEventKind,
     pub state: ChatEventState,
@@ -36,15 +29,8 @@ pub struct BridgeChatEvent {
     pub from: Vec<String>,
     pub to: Option<String>,
     pub source: Option<String>,
-    pub request: Option<BridgeHandoffRequest>,
+    pub request: Option<HandoffRequest>,
     pub link: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMediaSize {
-    pub source: String,
-    pub width: i64,
-    pub height: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,7 +61,7 @@ pub struct BridgeThreadActivity {
     pub background: Vec<BridgeBackgroundTask>,
     pub limit: Option<BridgeLimitPause>,
     pub suggestion: Option<BridgePromptSuggestion>,
-    pub compact_first: Option<BridgeCompactFirst>,
+    pub compact_first: Option<CompactFirst>,
     pub setup: Option<BridgeWorktreeSetup>,
     pub failure: Option<BridgeThreadFailure>,
 }
@@ -84,12 +70,6 @@ pub struct BridgeThreadActivity {
 pub struct BridgePromptSuggestion {
     pub run: String,
     pub text: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeCompactFirst {
-    pub tokens: i64,
-    pub from_ms: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

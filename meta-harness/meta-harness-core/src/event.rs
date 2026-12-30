@@ -201,7 +201,7 @@ pub enum StepStatus {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Usage {
+pub struct TokenUsage {
     pub input: u64,
     pub output: u64,
     pub cache_read: u64,
@@ -372,6 +372,6 @@ pub enum AgentEvent {
     },
     ModelRequestCompleted {
         turn: TurnId,
-        usage: Usage,
+        usage: TokenUsage,
     },
 }

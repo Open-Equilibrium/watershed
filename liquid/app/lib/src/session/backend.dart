@@ -33,6 +33,7 @@ import '../rust/api/tool_approvals.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import '../rust/third_party/meta_harness_core/thread_placement.dart';
 import 'live.dart';
 import 'project_handles.dart';
 
@@ -631,7 +632,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String root,
     String id,
     BridgeThreadUndo action,
-    BridgeThreadPlacement before,
+    Placement before,
   ) => _projects.use(
     root,
     (project) => project.undoThread(id: id, action: action, before: before),
@@ -859,7 +860,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
     address: address,
   );
   Future<BridgeStatistics> statistics() => _session.statistics();
-  Future<BridgeContext?> context() => _session.context();
+  Future<ContextWindow?> context() => _session.context();
   Future<BridgeModelChoice?> model() => _session.model();
   Future<BridgePermissions?> permissions() => _session.permissions();
   Future<void> setModel(BridgeModelChoice model) =>
@@ -886,8 +887,8 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.setBranch(branch: branch, worktree: worktree);
   Future<String> exportRecord({required String host, required String day}) =>
       _session.exportRecord(host: host, day: day);
-  Future<List<BridgeRepository>> repositories() => _session.repositories();
-  Future<List<BridgeProjectScript>> projectScripts() =>
+  Future<List<Repository>> repositories() => _session.repositories();
+  Future<List<ProjectScript>> projectScripts() =>
       _session.projectScripts();
   Future<List<BridgeLocalServer>> servers() => _session.serversSubscribe();
   Stream<List<BridgeLocalServer>> serverChanges() => _sessionStream(
@@ -996,7 +997,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<List<String>> editors() => _session.editors();
   Future<void> openInEditor(String editor) =>
       _session.openInEditor(editor: editor);
-  Future<BridgeHostResources> hostResources() => _session.hostResources();
+  Future<HostResources> hostResources() => _session.hostResources();
 
   Future<List<String>> terminals() => _session.terminals();
 
@@ -1071,7 +1072,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
       _session.filesList(directory: directory);
   Future<BridgeFileContents?> readFile(String path) =>
       _session.filesRead(path: path);
-  Future<BridgeFileAsset> readAsset(String path) =>
+  Future<FileAsset> readAsset(String path) =>
       _session.filesAsset(path: path);
   Future<FileDatabase> openDatabase(String path) =>
       _session.fileDatabase(path: path);
@@ -1095,11 +1096,11 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   Future<String> saveFile(String path) => _session.filesSave(path: path);
   Future<String> htmlRenderPage(String attachment, String title) =>
       _session.htmlRenderPage(attachment: attachment, title: title);
-  Future<BridgeFileAsset> attachmentMedia(BridgeAttachment file) => _session
+  Future<FileAsset> attachmentMedia(BridgeAttachment file) => _session
       .attachmentMedia(id: file.id, name: file.name, mimeType: file.mimeType);
   Future<String> saveAttachment(BridgeAttachment file) => _session
       .attachmentSave(id: file.id, name: file.name, mimeType: file.mimeType);
-  Future<BridgeFileAsset> fileMedia(String path) =>
+  Future<FileAsset> fileMedia(String path) =>
       _session.fileMedia(path: path);
   Future<String> saveMedia(String path) => _session.fileMediaSave(path: path);
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>

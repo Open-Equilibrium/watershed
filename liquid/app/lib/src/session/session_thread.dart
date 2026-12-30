@@ -53,10 +53,10 @@ class ThreadSession._(
       unawaited(_statisticsRead.again());
     },
   );
-  final contextWindow = ValueNotifier<BridgeContext?>(null);
+  final contextWindow = ValueNotifier<ContextWindow?>(null);
   final servers = ValueNotifier<List<BridgeLocalServer>>(const []);
-  final repositories = ValueNotifier<List<BridgeRepository>>(const []);
-  final projectScripts = ValueNotifier<List<BridgeProjectScript>>(const []);
+  final repositories = ValueNotifier<List<Repository>>(const []);
+  final projectScripts = ValueNotifier<List<ProjectScript>>(const []);
   final automations = ValueNotifier<List<BridgeAutomation>>(const []);
   final lineage = ValueNotifier<BridgeLineage?>(null);
   final limits = ValueNotifier<BridgeUsageLimits?>(null);

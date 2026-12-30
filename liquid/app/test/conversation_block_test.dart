@@ -21,10 +21,10 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/document_find.dart';
@@ -729,7 +729,7 @@ void main() {
       FakeSession answering(FakeAgentHost host, String text) =>
           host.sessions['thread-1'] = FakeSession()
             ..sessionTitle = 'Fix login'
-            ..media['out/plan.png'] = BridgeFileAsset(
+            ..media['out/plan.png'] = FileAsset(
               mimeType: 'image/png',
               bytes: base64Decode(
                 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -744,7 +744,7 @@ void main() {
                     ended: true,
                     messageId: 'msg-12',
                     sizes: const [
-                      BridgeMediaSize(
+                      MediaSize(
                         source: 'out/plan.png',
                         width: 40,
                         height: 40,

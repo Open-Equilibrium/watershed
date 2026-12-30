@@ -39,6 +39,8 @@ import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_placement.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_signals.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
@@ -498,7 +500,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     String root,
     String id,
     BridgeThreadUndo action,
-    BridgeThreadPlacement before,
+    Placement before,
   ) async {
     await hook('undoThread');
     calls.add('undo ${action.name} $id');
@@ -538,8 +540,8 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     ];
   }
 
-  BridgeThreadPlacement _placed(
-    BridgeThreadPlacement placement,
+  Placement _placed(
+    Placement placement,
     BridgeThreadChange? change,
     int? snoozedUntilMs,
   ) => placementOf(
@@ -1650,7 +1652,7 @@ class FakeSession({@override var String id = 'thread-1'})
   final turned = <Map<String, bool>>[];
   List<BridgeInstructionSource> instructionSources = const [];
   BridgeStatistics stats = statisticsOf();
-  BridgeContext? contextWindow;
+  ContextWindow? contextWindow;
   BridgeModelChoice? chosen;
   final forks = <String>[];
   String sessionTitle = 'Session';
@@ -1661,8 +1663,8 @@ class FakeSession({@override var String id = 'thread-1'})
   final confirmed = <int>[];
   final _firstRead = <String>{};
   List<BridgeLocalServer> serverList = [];
-  List<BridgeRepository> repositoryList = [];
-  List<BridgeProjectScript> scriptList = [];
+  List<Repository> repositoryList = [];
+  List<ProjectScript> scriptList = [];
   final serverUpdates = StreamController<List<BridgeLocalServer>>.broadcast();
   List<BridgeAutomation> automationList = [];
   final automationUpdates =
@@ -1942,7 +1944,7 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeContext?> context() async {
+  Future<ContextWindow?> context() async {
     await hook('context');
     return contextWindow;
   }
@@ -2057,13 +2059,13 @@ class FakeSession({@override var String id = 'thread-1'})
         );
 
   @override
-  Future<List<BridgeRepository>> repositories() async {
+  Future<List<Repository>> repositories() async {
     await hook('repositories');
     return repositoryList;
   }
 
   @override
-  Future<List<BridgeProjectScript>> projectScripts() async => scriptList;
+  Future<List<ProjectScript>> projectScripts() async => scriptList;
 
   @override
   Future<List<BridgeLocalServer>> servers() async {
@@ -2270,8 +2272,8 @@ class FakeSession({@override var String id = 'thread-1'})
       calls.add('open in editor $editor');
 
   @override
-  Future<BridgeHostResources> hostResources() async =>
-      const BridgeHostResources(
+  Future<HostResources> hostResources() async =>
+      const HostResources(
         cpuUtilization: 0.25,
         cpuCount: 8,
         availableMemoryBytes: 4294967296,
@@ -2391,7 +2393,7 @@ class FakeSession({@override var String id = 'thread-1'})
       calls.add('terminal close $terminal');
 
   final files = <String, String>{};
-  final assets = <String, BridgeFileAsset>{};
+  final assets = <String, FileAsset>{};
 
   @override
   Future<BridgeFileListing> listFiles(String? directory) async {
@@ -2435,7 +2437,7 @@ class FakeSession({@override var String id = 'thread-1'})
   final readOnlyFiles = <String>{};
 
   @override
-  Future<BridgeFileAsset> readAsset(String path) async {
+  Future<FileAsset> readAsset(String path) async {
     calls.add('read asset $path');
     final asset = assets[path];
     if (asset == null) throw Exception('$path is not in the checkout');
@@ -2503,16 +2505,16 @@ class FakeSession({@override var String id = 'thread-1'})
   Object? writeError;
   final renderPages = <String, String>{};
 
-  final media = <String, BridgeFileAsset>{};
+  final media = <String, FileAsset>{};
   Object? limitError;
 
-  BridgeFileAsset _media(String key) {
+  FileAsset _media(String key) {
     calls.add('media $key');
     return media[key] ?? (throw Exception('$key is not stored'));
   }
 
   @override
-  Future<BridgeFileAsset> attachmentMedia(BridgeAttachment file) async =>
+  Future<FileAsset> attachmentMedia(BridgeAttachment file) async =>
       _media(file.id);
 
   @override
@@ -2522,7 +2524,7 @@ class FakeSession({@override var String id = 'thread-1'})
   }
 
   @override
-  Future<BridgeFileAsset> fileMedia(String path) async => _media(path);
+  Future<FileAsset> fileMedia(String path) async => _media(path);
 
   @override
   Future<String> saveMedia(String path) async {
@@ -3290,13 +3292,13 @@ BridgeThreadSummary threadOf(
   int? updatedMs,
   int? visitedMs,
   ThreadState? state,
-  BridgeThreadPlacement? placement,
+  Placement? placement,
   bool regeneratingTitle = false,
   String? branch,
-  BridgeThreadPullRequest? pullRequest,
+  ThreadPullRequest? pullRequest,
   List<LinkedPullRequest>? links,
   List<LinkedIssue>? issues,
-  BridgeThreadSignals? signals,
+  Signals? signals,
   String? provider,
   String? model,
   List<String> earlierProviders = const [],
@@ -3328,7 +3330,7 @@ BridgeThreadSummary threadOf(
 BridgeThreadSummary copyThread(
   BridgeThreadSummary thread, {
   bool? archived,
-  BridgeThreadPlacement? placement,
+  Placement? placement,
   BridgeThreadAgent? agent,
 }) => BridgeThreadSummary(
   id: thread.id,
@@ -3352,7 +3354,7 @@ BridgeThreadSummary copyThread(
   signals: thread.signals,
 );
 
-BridgeThreadSignals signalsOf({
+Signals signalsOf({
   bool child = false,
   String? sideChatOf,
   bool providerSubagent = false,
@@ -3365,7 +3367,7 @@ BridgeThreadSignals signalsOf({
   bool quiet = false,
   bool backgroundWake = false,
   bool autoSettleOff = false,
-}) => BridgeThreadSignals(
+}) => Signals(
   child: child || sideChatOf != null,
   sideChatOf: sideChatOf,
   providerSubagent: providerSubagent,
@@ -3380,7 +3382,7 @@ BridgeThreadSignals signalsOf({
   autoSettleOff: autoSettleOff,
 );
 
-BridgeThreadPlacement placementOf({
+Placement placementOf({
   bool pinned = false,
   String? pinOrderKey,
   int? createdMs,
@@ -3396,7 +3398,7 @@ BridgeThreadPlacement placementOf({
   String? activeOrderKey,
   int? raisedMs,
   int? snoozedMs,
-}) => BridgeThreadPlacement(
+}) => Placement(
   ordered: activeOrderKey != null,
   raisedMs: raisedMs,
   snoozedMs: snoozedMs,
@@ -3446,7 +3448,7 @@ BridgeEvent event(
   int? place,
   BridgeItem? item,
   String? text,
-  BridgeUsage? usage,
+  TokenUsage? usage,
   BridgeRequest? request,
   String? requestId,
   BridgeThreadActivity? activity,
@@ -3498,7 +3500,7 @@ BridgeItem item(
   BridgeChatEvent? event,
   int? atMs,
   List<BridgeAttachment> files = const [],
-  List<BridgeMediaSize> sizes = const [],
+  List<MediaSize> sizes = const [],
   bool freshSession = false,
   BridgeMcpSignIn? mcpSignIn,
 }) => BridgeItem(
@@ -3545,7 +3547,7 @@ BridgeTranscriptItem userMessage(int turn, String text) =>
 BridgeTranscriptItem reply(int turn, String text) =>
     chatItem(item(turn * 10 + 2, .assistantMessage, ended: true), turn, text);
 
-BridgeUsage usage(int input, int output) => BridgeUsage(
+TokenUsage usage(int input, int output) => TokenUsage(
   input: input,
   output: output,
   cacheRead: 0,

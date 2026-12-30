@@ -739,7 +739,7 @@ impl Thread {
         })
     }
 
-    pub fn context(&self) -> Option<crate::Context> {
+    pub fn context(&self) -> Option<crate::ContextWindow> {
         crate::statistics::context(&self.state().projection)
     }
 

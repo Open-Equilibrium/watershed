@@ -9,6 +9,7 @@ import '../diff/file_comparison.dart';
 import '../editing/line_history.dart';
 import '../rust/api/files.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../shortcuts/keymap.dart' show Fixed;
 import '../theme/icons.dart';
@@ -129,7 +130,7 @@ class _FilesPanelState() extends State<FilesPanel> {
   var _copied = false;
   Timer? _uncopied;
   Future<({SessionBackend from, BridgeFileContents file})>? _reading;
-  Future<BridgeFileAsset>? _asset;
+  Future<FileAsset>? _asset;
   bool _pdf = false;
   bool _notebook = false;
   Widget? _own;
@@ -876,8 +877,8 @@ class _FilesPanelState() extends State<FilesPanel> {
     );
   }
 
-  Widget _assetPreview(Future<BridgeFileAsset> asset) =>
-      FutureBuilder<BridgeFileAsset>(
+  Widget _assetPreview(Future<FileAsset> asset) =>
+      FutureBuilder<FileAsset>(
         future: asset,
         builder: (context, snapshot) {
           if (snapshot.connectionState != .done) {
