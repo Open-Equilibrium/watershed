@@ -3,7 +3,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::resume_unwind;
 use std::thread;
 
-use crate::chart::{Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, every_row};
+use crate::chart::{Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, every_row};
 use crate::chart_axis::{self, ChartAxis, Edges, Steps, Stride, date_of};
 use crate::chart_sum::Found;
 use crate::database::{self, CELLS, FIELDS, OPTIONS, ROWS, valid_date};
@@ -492,7 +492,7 @@ impl<'a> Reader<'a> {
             }
             reader.filters.push((column, &filter.matches));
         }
-        if let ChartValue::Sum(field) | ChartValue::Average(field) = &plan.chart.setup.value {
+        if let Some(field) = plan.chart.setup.value.field() {
             let field = plan.database.field(field).ok()?;
             reader.value = Some(reader.column(table, field, &mut times));
         }

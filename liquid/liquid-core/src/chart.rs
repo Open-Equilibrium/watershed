@@ -206,24 +206,19 @@ pub(crate) fn set<S: Store>(
     match &setup.source {
         Some(ChartSource::Table(table)) => {
             let database = workspace.database(table)?.ok_or(Error::NotFound)?;
-            let kind = |field: &FieldId| {
-                database
-                    .fields
-                    .iter()
-                    .find(|known| known.id == *field)
-                    .map(|known| known.kind)
-                    .ok_or(Error::NotFound)
-            };
             if let Some(group) = &setup.group
                 && !matches!(
-                    kind(group)?,
+                    database.field(group)?.kind,
                     FieldKind::Select | FieldKind::Checkbox | FieldKind::Text | FieldKind::Date
                 )
             {
                 return Err(Error::WrongKind);
             }
-            if let ChartValue::Sum(field) | ChartValue::Average(field) = &setup.value
-                && !matches!(kind(field)?, FieldKind::Number | FieldKind::Formula)
+            if let Some(field) = setup.value.field()
+                && !matches!(
+                    database.field(field)?.kind,
+                    FieldKind::Number | FieldKind::Formula
+                )
             {
                 return Err(Error::WrongKind);
             }
@@ -256,7 +251,7 @@ pub(crate) fn set<S: Store>(
             if let Some(group) = &setup.group {
                 column(group)?;
             }
-            if let ChartValue::Sum(field) | ChartValue::Average(field) = &setup.value
+            if let Some(field) = setup.value.field()
                 && !column(field)?.number
             {
                 return Err(Error::WrongKind);
@@ -570,21 +565,19 @@ fn table_points<S: Store>(
     uses: &mut Vec<Used>,
 ) -> Result<(Vec<ChartPoint>, Option<ChartAxis>), Error> {
     let shown = workspace.on_page(Some(page), table, every_row(setup))?;
-    let read: Vec<FieldId> = match &setup.value {
-        ChartValue::Count => None,
-        ChartValue::Sum(field) | ChartValue::Average(field) => Some(field),
-    }
-    .into_iter()
-    .chain(&setup.group)
-    .cloned()
-    .collect();
+    let value_field = setup.value.field();
+    let read: Vec<FieldId> = value_field
+        .into_iter()
+        .chain(&setup.group)
+        .cloned()
+        .collect();
     let (rows, used) =
         workspace.matching_columns(&Permission::Owner, table, database, &shown, &read)?;
     uses.extend(used);
     let group = setup
         .group
         .as_ref()
-        .and_then(|group| database.fields.iter().find(|field| field.id == *group));
+        .and_then(|group| database.field(group).ok());
     if let Some(field) = group.filter(|field| field.kind == FieldKind::Date) {
         let edges = chart_axis::edges(workspace, page, setup, uses)?;
         let stride = workspace.stride(setup.unit);
@@ -603,10 +596,7 @@ fn table_points<S: Store>(
         }
     }
     for row in &rows {
-        let value = match &setup.value {
-            ChartValue::Count => Some(1.0),
-            ChartValue::Sum(field) | ChartValue::Average(field) => row.number(field),
-        };
+        let value = value_field.map_or(Some(1.0), |field| row.number(field));
         if let Some(Cell::Options(held)) = group.and_then(|field| row.cell(&field.id)) {
             for option in held {
                 buckets.add(Key::Option(option.as_str()), "", value);
@@ -714,9 +704,9 @@ impl<'a> Buckets<'a> {
 fn source_points(name: &str, table: &SourceTable, setup: &ChartSetup) -> Vec<ChartPoint> {
     let at = |id: &FieldId| table.columns.iter().position(|column| column.id == *id);
     let group = setup.group.as_ref().and_then(at);
-    let value = match &setup.value {
-        ChartValue::Count => None,
-        ChartValue::Sum(field) | ChartValue::Average(field) => match at(field) {
+    let value = match setup.value.field() {
+        None => None,
+        Some(field) => match at(field) {
             Some(at) => Some(at),
             None => return Vec::new(),
         },
