@@ -12,7 +12,6 @@ use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
 use crate::order::Order;
-use crate::page_template::Follows;
 use crate::past::Followed;
 use crate::review::Reviewed;
 use crate::root_map;
@@ -86,7 +85,6 @@ pub struct Workspace<S: Store> {
     pub(crate) changes: u64,
     pub(crate) commented: Option<comment::Commented>,
     pub(crate) importing: Option<crate::ImportProgress>,
-    pub(crate) noted: Vec<(PageId, String, bool)>,
 }
 
 pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
@@ -104,8 +102,6 @@ pub(crate) struct Loaded {
     pub(crate) fields: Option<(Vec<ChangeHash>, Arc<database::Database>)>,
     pub(crate) nested: Option<(Vec<ChangeHash>, Arc<Nested>)>,
     pub(crate) past: Option<Followed>,
-    pub(crate) follows: Follows,
-    pub(crate) brought: Vec<Change>,
 }
 
 impl Loaded {
@@ -123,13 +119,11 @@ impl Loaded {
             fields: None,
             nested: None,
             past: None,
-            follows: Follows::default(),
-            brought: Vec::new(),
         }
     }
 
     pub(crate) fn rests(&self) -> bool {
-        self.chunks > 0 && self.brought.is_empty() && self.doc.pending_ops() == 0
+        self.chunks > 0 && self.doc.pending_ops() == 0
     }
 
     pub(crate) fn was_packed(&mut self, bytes: usize) {
@@ -157,17 +151,13 @@ impl Loaded {
     }
 
     pub(crate) fn unwritten(&mut self, made: ChangeHash) -> Vec<u8> {
-        let mut changes = self.follows.take_unstored();
-        changes.append(&mut self.brought);
-        if self.chunks == 0 && changes.is_empty() {
-            changes = self.doc.get_changes(&[]);
-            changes.retain(|change| change.hash() != made);
+        if self.chunks > 0 {
+            return Vec::new();
         }
-        changes
-            .iter()
-            .flat_map(Change::raw_bytes)
-            .copied()
-            .collect()
+        let mut changes = self.doc.get_changes(&[]);
+        changes.retain(|change| change.hash() != made);
+        let changes: Vec<&[u8]> = changes.iter().map(Change::raw_bytes).collect();
+        changes.concat()
     }
 }
 
@@ -330,7 +320,6 @@ impl<S: Store> Workspace<S> {
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
             commented: None,
-            noted: Vec::new(),
         })
     }
 
@@ -596,7 +585,7 @@ impl<S: Store> Workspace<S> {
         Ok(!self.store.chunks(document)?.is_empty())
     }
 
-    pub(crate) fn begun_doc(&mut self, document: &Document) -> Result<Loaded, Error> {
+    fn begun_doc(&mut self, document: &Document) -> Result<Loaded, Error> {
         let chunks = self.store.chunks(document)?;
         match document {
             _ if !chunks.is_empty() => {
@@ -616,15 +605,9 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn doc(&mut self, document: &Document) -> Result<&mut AutoCommit, Error> {
-        let new = !self.docs.contains_key(document);
-        if new {
+        if !self.docs.contains_key(document) {
             let loaded = self.begun_doc(document)?;
             self.docs.insert(document.clone(), loaded);
-        }
-        if let Document::Page(page) = document {
-            self.follow(page)?;
-        }
-        if new {
             self.show_draft(document);
         }
         self.uses += 1;

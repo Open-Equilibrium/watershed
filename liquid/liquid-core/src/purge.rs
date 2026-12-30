@@ -781,9 +781,6 @@ impl<S: Store> Workspace<S> {
                 Document::Comments(page) => comment::begin(&self.device, page)?.doc,
                 _ => root_map::document(root_map::names(&kept), &self.device),
             };
-            if let Document::Page(page) = &kept {
-                self.hold_as_stored(page)?;
-            }
             let doc = self.doc(&kept)?;
             patch::rebuild(doc, &mut fresh)?;
             let options = || {
@@ -810,7 +807,6 @@ impl<S: Store> Workspace<S> {
                     ..Loaded::new(fresh, 1)
                 };
                 loaded.was_packed(bytes);
-                loaded.follows.stay_until(self.changes);
             }
         }
         let reviewed = redact.iter().any(|action| crate::by_agent(&action.actor));
