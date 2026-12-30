@@ -129,7 +129,7 @@ impl Formula {
             links: Vec::new(),
             above: false,
         };
-        let expr = parser.compare()?;
+        let expr = parser.chain(PRECEDENCE)?;
         match parser.tokens.get(parser.next) {
             Some((_, at)) => Err(Syntax { at: *at }),
             None => Ok(Self {
@@ -338,6 +338,21 @@ fn lex(source: &str) -> Result<Vec<(Token, usize)>, Syntax> {
     Ok(tokens)
 }
 
+static PRECEDENCE: &[&[(Token, Op)]] = &[
+    &[
+        (Token::Op('='), Op::Eq),
+        (Token::Ne, Op::Ne),
+        (Token::Op('<'), Op::Lt),
+        (Token::Le, Op::Le),
+        (Token::Op('>'), Op::Gt),
+        (Token::Ge, Op::Ge),
+    ],
+    &[(Token::Op('&'), Op::Concat)],
+    &[(Token::Op('+'), Op::Add), (Token::Op('-'), Op::Sub)],
+    &[(Token::Op('*'), Op::Mul), (Token::Op('/'), Op::Div)],
+    &[(Token::Op('^'), Op::Pow)],
+];
+
 struct Parser {
     tokens: Vec<(Token, usize)>,
     next: usize,
@@ -367,61 +382,22 @@ impl Parser {
         found
     }
 
-    fn chain(
-        &mut self,
-        operand: fn(&mut Self) -> Result<Expr, Syntax>,
-        op: fn(&Token) -> Option<Op>,
-    ) -> Result<Expr, Syntax> {
-        let first = operand(self)?;
+    fn chain(&mut self, levels: &[&[(Token, Op)]]) -> Result<Expr, Syntax> {
+        let Some((operators, tighter)) = levels.split_first() else {
+            return self.percent();
+        };
+        let first = self.chain(tighter)?;
         let mut rest = Vec::new();
-        while let Some(found) = self.peek().and_then(op) {
+        while let Some(token) = self.peek()
+            && let Some(&(_, op)) = operators.iter().find(|(key, _)| key == token)
+        {
             self.next += 1;
-            rest.push((found, operand(self)?));
+            rest.push((op, self.chain(tighter)?));
         }
         Ok(if rest.is_empty() {
             first
         } else {
             Expr::Chain(Box::new(first), rest)
-        })
-    }
-
-    fn compare(&mut self) -> Result<Expr, Syntax> {
-        self.chain(Self::concat, |token| match token {
-            Token::Op('=') => Some(Op::Eq),
-            Token::Ne => Some(Op::Ne),
-            Token::Op('<') => Some(Op::Lt),
-            Token::Le => Some(Op::Le),
-            Token::Op('>') => Some(Op::Gt),
-            Token::Ge => Some(Op::Ge),
-            _ => None,
-        })
-    }
-
-    fn concat(&mut self) -> Result<Expr, Syntax> {
-        self.chain(Self::add, |token| {
-            (token == &Token::Op('&')).then_some(Op::Concat)
-        })
-    }
-
-    fn add(&mut self) -> Result<Expr, Syntax> {
-        self.chain(Self::mul, |token| match token {
-            Token::Op('+') => Some(Op::Add),
-            Token::Op('-') => Some(Op::Sub),
-            _ => None,
-        })
-    }
-
-    fn mul(&mut self) -> Result<Expr, Syntax> {
-        self.chain(Self::pow, |token| match token {
-            Token::Op('*') => Some(Op::Mul),
-            Token::Op('/') => Some(Op::Div),
-            _ => None,
-        })
-    }
-
-    fn pow(&mut self) -> Result<Expr, Syntax> {
-        self.chain(Self::percent, |token| {
-            (token == &Token::Op('^')).then_some(Op::Pow)
         })
     }
 
@@ -508,13 +484,13 @@ impl Parser {
                 self.links.push((link, field));
                 Ok(Expr::Linked { link, field })
             }
-            Token::Op('(') => self.nested(Self::compare),
+            Token::Op('(') => self.nested(|parser| parser.chain(PRECEDENCE)),
             Token::Name(name) if self.take('(') => {
                 let args = self.nested(|parser| {
                     let mut args = Vec::new();
                     if parser.peek() != Some(&Token::Op(')')) {
                         loop {
-                            args.push(parser.compare()?);
+                            args.push(parser.chain(PRECEDENCE)?);
                             if !parser.take(',') {
                                 break;
                             }
