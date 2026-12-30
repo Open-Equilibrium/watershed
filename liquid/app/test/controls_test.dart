@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_reveal.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -59,7 +61,8 @@ void main() {
   });
 
   testWidgets(
-    'holding ⌘ shows ⏎ on the main action of a dialog, and releasing hides it',
+    'holding the reveal key shows Enter on the main action of a dialog, and '
+    'releasing hides it',
     (tester) async {
       await tester.pumpWidget(
         ShortcutReveal(
@@ -86,12 +89,16 @@ void main() {
         find.ancestor(of: find.text('Merge?'), matching: find.byType(Glass)),
         findsOneWidget,
       );
-      await tester.sendKeyDownEvent(.metaLeft);
+      final (lead, enter) = controlLeads
+          ? (LogicalKeyboardKey.controlLeft, 'Enter')
+          : (LogicalKeyboardKey.metaLeft, '⏎');
+      await tester.sendKeyDownEvent(lead);
       await tester.pump(revealDelay);
-      expectOne(find.text('⏎'));
-      await tester.sendKeyUpEvent(.metaLeft);
+      expectOne(find.text(enter));
+      await tester.sendKeyUpEvent(lead);
       await tester.pumpAndSettle();
-      expectNone(find.text('⏎'));
+      expectNone(find.text(enter));
     },
+    variant: const TargetPlatformVariant({.macOS, .linux}),
   );
 }

@@ -395,7 +395,7 @@ extension _TableBlockRange on _TableBlockState {
           keys: Keymap.of(context).label(.fillDown),
         ),
         const MenuDivider(),
-        row(LucideIcons.eraser, 'Clear', _clearCells, keys: '⌫'),
+        row(LucideIcons.eraser, 'Clear', _clearCells, keys: shownKeys('⌫')),
       ],
       row(
         LucideIcons.trash,

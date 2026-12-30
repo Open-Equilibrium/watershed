@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/workspace.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'lookup.dart';
@@ -182,7 +183,7 @@ class RowOfferState() extends State<RowOffer> {
                       lead: _hits[index].shownId,
                       label: titled(_hits[index].rowPage!.title),
                       trailing: _entered && index == _at
-                          ? Text('⏎', style: faint)
+                          ? Text(shownKeys('⏎'), style: faint)
                           : null,
                       onTap: take,
                     )

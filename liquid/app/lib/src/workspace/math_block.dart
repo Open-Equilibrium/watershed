@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../latex.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'text_block.dart';
@@ -101,7 +102,7 @@ class _MathBlockState() extends TextBlockState<MathBlock> {
             )
             .ignore();
       default:
-        if (keys.isShiftPressed || keys.isMetaPressed || keys.isAltPressed) {
+        if (keys.isShiftPressed || keys.isLeadPressed || keys.isAltPressed) {
           return .ignored;
         }
         return moveAtEdge(

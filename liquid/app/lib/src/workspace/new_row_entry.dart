@@ -7,6 +7,7 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -467,9 +468,11 @@ class _NewRowEntryState() extends State<NewRowEntry> {
             child:
                 _refusal() ??
                 OneLine(
-                  _tables.length > 1
-                      ? '⏎ adds it, Tab changes the Table'
-                      : '⏎ adds it',
+                  shownKeys(
+                    _tables.length > 1
+                        ? '⏎ adds it, Tab changes the Table'
+                        : '⏎ adds it',
+                  ),
                   compactStyle(ws.textFaint),
                 ),
           ),
