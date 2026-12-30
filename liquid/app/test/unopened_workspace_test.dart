@@ -73,7 +73,7 @@ void main() {
   }
 
   Future<void> tryAgain(WidgetTester tester, Workspaces workspaces) async {
-    await tester.tap(retry);
+    await tester.tap(find.text('Try again'));
     await answer(tester, 'The Workspace', () => workspaces.current != null);
     await tester.pumpAndSettle();
     expectNone(find.text(title));
@@ -186,9 +186,7 @@ void main() {
   ) async {
     core.keychain = Uint8List(32)..fillRange(0, 32, 9);
     final workspaces = await show(tester);
-    expectOne(
-      find.textContaining('The key in the $keyStoreName does not open'),
-    );
+    expectOne(find.textContaining('its key in the $keyStoreName is wrong'));
     expectOne(find.text(kept));
 
     core.keychain = rightKey;
@@ -237,12 +235,23 @@ void main() {
   testWidgets('a wrong key or a damaged file shows its place and how to put a '
       'good copy in it', (tester) async {
     const path = '/Liquid/Workspace/replica.db';
-    await card(tester, const .new(why: .wrongKey, text: path, untouched: true));
+    final started = await card(
+      tester,
+      const .new(why: .wrongKey, text: path, untouched: true),
+    );
     expectOne(find.text(path));
-    expectOne(find.textContaining('move it to another folder, together with'));
-    expectOne(find.textContaining('try again and choose a good copy'));
+    expectOne(find.textContaining('move this file and those beside it'));
+    expectOne(find.textContaining('If you have a good copy'));
     expectOne(find.text(kept));
-    expectOne(retry);
+    expectOne(find.widgetWithText(SecondaryButton, 'Try again'));
+    await tap(tester, find.text('Start a new, empty Workspace'));
+    expect(started(), 1);
+    await card(
+      tester,
+      const .new(why: .wrongKey, text: path, untouched: false),
+    );
+    expectNone(find.text(kept));
+    expectOne(find.text(path));
   });
 
   testWidgets('a missing file shows its place and why a chosen one was not '

@@ -288,7 +288,7 @@ pub(crate) fn thread_key(host: &str, thread: &str) -> String {
 pub(crate) fn interrupted(error: &Error) -> bool {
     matches!(
         error,
-        Error::Storage(_) | Error::Document(_) | Error::Random
+        Error::Storage(_) | Error::Unopened(_) | Error::Document(_) | Error::Random
     )
 }
 

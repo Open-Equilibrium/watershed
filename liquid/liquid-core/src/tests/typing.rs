@@ -167,6 +167,18 @@ fn a_stop_at_any_write_loses_and_doubles_no_key() {
 }
 
 #[test]
+fn a_damaged_place_leaves_typed_text_where_it_belongs() {
+    let mut desk = Desk::with("one");
+    desk.key(letters(1, 0, "x")).unwrap();
+    (desk.w.store.damaged, desk.w.store.failing_once) = (true, true);
+    assert!(desk.w.finish_typing().is_err());
+    assert!(desk.draft().is_some());
+    desk.w.finish_typing().unwrap();
+    assert_eq!(desk.text(), "xone");
+    assert_eq!(recovered(&mut desk.w), []);
+}
+
+#[test]
 fn undo_and_redo_wait_for_a_text_that_is_not_stored_yet() {
     let mut desk = Desk::with("");
     for name in ["Home", "Work"] {

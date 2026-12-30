@@ -1396,7 +1396,8 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
     );
     let file = thread
         .files_read("README.md".to_owned())
-        .expect("the file reads");
+        .expect("the file reads")
+        .expect("the file exists");
     assert_eq!(file.text, "bridge\n");
     let found = thread
         .files_search("bridge".to_owned(), 10, false, false, false)

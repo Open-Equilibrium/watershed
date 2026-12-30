@@ -1374,6 +1374,7 @@ pub enum Unopened {
     Older,
     Held,
     WrongKey,
+    Damaged,
 }
 
 impl std::fmt::Display for Unopened {
@@ -1387,6 +1388,7 @@ impl std::fmt::Display for Unopened {
                  it. You can make a new Workspace.",
             ),
             Self::Held => f.write_str("another Liquid session holds this replica"),
+            Self::Damaged => f.write_str("the Workspace file is damaged"),
             Self::WrongKey => f.write_str("wrong key, or not a Liquid database"),
         }
     }

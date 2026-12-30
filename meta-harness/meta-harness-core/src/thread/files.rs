@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use super::Thread;
 use crate::git::{FileEntry, text};
@@ -20,6 +21,17 @@ pub struct FileContents {
     pub truncated: bool,
     #[serde(alias = "readOnly")]
     pub read_only: bool,
+    pub exists: Option<bool>,
+}
+
+impl FileContents {
+    pub fn revision(text: &str) -> String {
+        format!(
+            "{}:{}",
+            text.encode_utf16().count(),
+            crate::util::hex(&Sha256::digest(text))
+        )
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -150,19 +162,38 @@ impl Thread {
         self.client
             .read(
                 "projects.readFile",
-                json!({"cwd":self.folder(), "relativePath":path}),
+                json!({"cwd":self.folder(), "relativePath":path, "allowMissing":true}),
             )
             .await
     }
 
     pub(crate) async fn write_file(&self, path: &str, contents: &str) -> Result<(), String> {
+        self.write(path, contents, None).await
+    }
+
+    pub(crate) async fn write_file_if(
+        &self,
+        path: &str,
+        contents: &str,
+        revision: &str,
+    ) -> Result<(), String> {
+        self.write(path, contents, Some(revision)).await
+    }
+
+    async fn write(
+        &self,
+        path: &str,
+        contents: &str,
+        revision: Option<&str>,
+    ) -> Result<(), String> {
+        let mut input = json!({"cwd": self.folder(), "relativePath": path, "contents": contents});
+        if let Some(revision) = revision {
+            input["ifRevisions"] = json!([revision]);
+        }
         self.client
-            .call(
-                "projects.writeFile",
-                json!({"cwd": self.folder(), "relativePath": path, "contents": contents}),
-            )
+            .call("projects.writeFile", input)
             .await
-            .map(|_| ())
+            .map(drop)
     }
 
     pub(crate) async fn search_files(&self, query: &ContentQuery) -> Result<ContentSearch, String> {

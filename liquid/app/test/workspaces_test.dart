@@ -89,7 +89,8 @@ void main() {
 
   test('switching opens the other, and a restart opens the last one', () async {
     var workspaces = await load();
-    await workspaces.create();
+    await Future.wait([workspaces.create(), workspaces.create()]);
+    expect(workspaces.entries, hasLength(2));
     await workspaces.current!.setWorkspaceIcon('🏡');
     await pumpEventQueue();
     await workspaces.switchTo(0);

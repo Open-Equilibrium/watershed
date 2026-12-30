@@ -604,7 +604,7 @@ impl<S: Store> Workspace<S> {
             Err(error) => {
                 self.rollback();
                 match error {
-                    Error::Storage(_) | Error::Random => Err(error),
+                    Error::Storage(_) | Error::Unopened(_) | Error::Random => Err(error),
                     _ => self.recover(typing, next),
                 }
             }
@@ -658,7 +658,7 @@ impl<S: Store> Workspace<S> {
         let mut written = Written::default();
         let (area, held) = match self.rights_of(from) {
             Ok(Some(rights)) => rights,
-            Err(Error::Storage(error)) => return Err(Error::Storage(error)),
+            Err(error @ (Error::Storage(_) | Error::Unopened(_))) => return Err(error),
             _ => {
                 let area = AreaId::new()?;
                 written.absorb(self.write_create_area(RECOVERED, Some(&area))?);

@@ -664,7 +664,7 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<BridgeFileListing> filesList({String? directory});
 
-  Future<BridgeFileContents> filesRead({required String path});
+  Future<BridgeFileContents?> filesRead({required String path});
 
   Future<String> filesSave({required String path});
 
@@ -676,7 +676,11 @@ abstract class AgentSession implements RustOpaqueInterface {
     required bool regex,
   });
 
-  Future<void> filesWrite({required String path, required String contents});
+  Future<void> filesWrite({
+    required String path,
+    required String contents,
+    String? expected,
+  });
 
   Future<int> finishMcpSignIn({
     required String server,

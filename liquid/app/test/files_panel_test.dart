@@ -375,36 +375,169 @@ void main() {
     }
   });
 
-  testWidgets('a file changed on disk since it was read is shown again, not '
-      'overwritten, and an edit made after that saves to disk', (tester) async {
-    final session = FakeSession()..files['a.dart'] = 'a\n';
-    final errors = <String>[];
-    final files = FilesController();
-    await _pump(tester, session, files, onError: errors.add);
+  testWidgets(
+    'a file changed on disk keeps later typing across tabs and threads',
+    (tester) async {
+      final session = FakeSession()..files['a.dart'] = 'a\n';
+      final files = await _open(tester, session, 'a.dart');
+      session.files['a.dart'] = 'agent\n';
+      final slow = session.gates['read'] = Completer<void>();
+      await edit(tester, 'X\n');
+      await edit(tester, 'XY\n');
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(shownIn(tester), 'XY\n');
+      expectOne(find.text('Compare'));
+      expectOne(find.byKey(const Key('file unsaved')));
+      session.calls.clear();
+      session.files['a.dart'] = 'again\n';
+      await edit(tester, 'mine\n');
+      expect(session.calls, isNot(contains('write file a.dart')));
+      expect(session.files['a.dart'], 'again\n');
+      files.browse();
+      await tester.pumpAndSettle();
+      expect(
+        (await files.saveEdits(const Duration(seconds: 1))).single.text,
+        'mine\n',
+      );
+      final other = FakeSession(id: 'other')..files['a.dart'] = 'other';
+      await _pump(tester, other, FilesController()..open('a.dart'));
+      expect(shownIn(tester), 'other');
+      await _pump(tester, session, files..open('a.dart'));
+      expect(shownIn(tester), 'mine\n');
+      await tap(tester, find.text('Compare'));
+      expectOne(find.text('− On disk'));
+      await tap(tester, find.text('Back'));
+      await enterCode(tester, find.byKey(const Key('file editor')), 'more\n');
+      await tap(tester, find.text('Compare'));
+      session.files['a.dart'] = 'later\n';
+      await tap(tester, find.text('Keep mine'));
+      expect(session.files['a.dart'], 'more\n');
+      expectNone(find.byKey(const Key('file unsaved')));
+      session.files['a.dart'] = 'next\n';
+      await edit(tester, 'again\n');
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Compare'));
+      await tap(tester, find.text('Discard mine'));
+      expect(shownIn(tester), 'next\n');
+      await edit(tester, 'saved\n');
+      expect(session.files['a.dart'], 'saved\n');
+    },
+  );
+
+  testWidgets(
+    'a refused write and a deletion preserve the draft until a choice',
+    (tester) async {
+      final session = FakeSession()..files['a.dart'] = 'first';
+      final files = await _open(tester, session, 'a.dart');
+      final slow = session.gates['write'] = Completer<void>();
+      await edit(tester, 'mine');
+      session.files['a.dart'] = 'outside';
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(session.files['a.dart'], 'outside');
+      expect(shownIn(tester), 'mine');
+      await tap(tester, find.text('Compare'));
+      await tap(tester, find.text('Discard mine'));
+      session.files.remove('a.dart');
+      await edit(tester, 'restore');
+      await tester.pumpAndSettle();
+      expectOne(find.text('This file was deleted'));
+      files.browse();
+      await tester.pumpAndSettle();
+      files.open('a.dart');
+      await tester.pumpAndSettle();
+      expect(shownIn(tester), 'restore');
+      await tap(tester, find.text('Keep mine'));
+      expect(session.files['a.dart'], 'restore');
+    },
+  );
+
+  testWidgets(
+    'a file recreated after deletion needs comparison before replacement',
+    (tester) async {
+      final session = FakeSession()..files['a.dart'] = 'first';
+      await _open(tester, session, 'a.dart');
+      session.files.remove('a.dart');
+      await edit(tester, 'mine');
+      await tester.pumpAndSettle();
+      session.files['a.dart'] = 'returned';
+      session.truncatedFiles.add('a.dart');
+      await tap(tester, find.text('Keep mine'));
+      expect(session.files['a.dart'], 'returned');
+      expectOne(find.textContaining('first part'));
+      await tap(tester, find.text('Back'));
+      expect(shownIn(tester), 'mine');
+    },
+  );
+
+  testWidgets('undo survives the comparison and keeping mine', (tester) async {
+    final session = FakeSession()..files['a.dart'] = 'first';
+    await _open(tester, session, 'a.dart');
+    final field = find.byKey(const Key('file editor'));
+    void undo() => Actions.invoke(
+      tester.element(
+        find.descendant(of: field, matching: find.byType(Focus)).last,
+      ),
+      const UndoTextIntent(.keyboard),
+    );
+    await edit(tester, 'one');
+    session.files['a.dart'] = 'agent';
+    await edit(tester, 'two');
+    await tap(tester, find.text('Compare'));
+    await tap(tester, find.text('Back'));
+    undo();
+    expect(shownIn(tester), 'one');
+    await tap(tester, find.text('Compare'));
+    await tap(tester, find.text('Keep mine'));
+    expect(session.files['a.dart'], 'one');
+    undo();
+    expect(shownIn(tester), 'first');
+  });
+
+  testWidgets('a write that arrived without an answer is saved, and the draft '
+      'of a file that cannot be read comes back', (tester) async {
+    final session = FakeSession()..files['a.dart'] = 'first';
+    final files = await _open(tester, session, 'a.dart');
+    session.files['a.dart'] = 'mine';
+    session.failures['write'] = StateError('no answer');
+    await edit(tester, 'mine');
+    await tester.pumpAndSettle();
+    expectNone(find.text('Compare'));
+    expect(files.edits, isEmpty);
+    session.writeError = StateError('binary');
+    await edit(tester, 'more');
+    files.browse();
+    await tester.pumpAndSettle();
+    session.failures['read'] = StateError('binary');
     files.open('a.dart');
     await tester.pumpAndSettle();
-    session.files['a.dart'] = 'agent\n';
-    await edit(tester, 'mine\n');
-    await tester.pumpAndSettle();
-    expect(session.calls, isNot(contains('write file a.dart')));
-    expect(session.files['a.dart'], 'agent\n');
-    expect(shownIn(tester), 'agent\n');
-    expectNone(find.byKey(const Key('file unsaved')));
-    expect(errors, [
-      'a.dart changed on disk, so it shows the new version. Your last '
-          'edits were not saved.',
-    ]);
-    await edit(tester, 'again\n');
-    await tester.pumpAndSettle();
-    expect(session.files['a.dart'], 'again\n');
-    session.files['a.dart'] = 'later\n';
-    final slow = session.gates['read'] = Completer<void>();
-    await edit(tester, 'X\n');
-    await edit(tester, 'XY\n');
-    slow.complete();
-    await tester.pumpAndSettle();
-    expect(session.files['a.dart'], 'later\n');
+    expect(shownIn(tester), 'more');
+    expectNone(find.text('Compare'));
   });
+
+  testWidgets(
+    'returning to earlier text keeps the last draft if a queued write fails',
+    (tester) async {
+      final session = FakeSession()..files['a.dart'] = 'base';
+      final files = await _open(tester, session, 'a.dart');
+      final first = session.gates['write'] = Completer<void>();
+      await edit(tester, 'mine');
+      final next = session.gates['write'] = Completer<void>();
+      await edit(tester, 'other');
+      await edit(tester, 'mine');
+      first.complete();
+      await tester.pumpAndSettle();
+      session.files['a.dart'] = 'outside';
+      next.complete();
+      await tester.pumpAndSettle();
+      expect(
+        (await files.saveEdits(const Duration(seconds: 1))).single.text,
+        'mine',
+      );
+      expectOne(find.text('Compare'));
+    },
+  );
 
   testWidgets('opening the open file at a line scrolls the editor there', (
     tester,

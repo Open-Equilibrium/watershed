@@ -485,11 +485,25 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     let home = Home::new("session");
     let (service, host) = start(&home.0);
     let (project, session) = started(&home, &host);
-    let written = session.files_write("a.txt".into(), "one".into());
+    let written = session.files_write("a.txt".into(), "one".into(), None);
     assert_eq!(written, Ok(()));
     assert_eq!(std::fs::read(home.0.join("a.txt")).unwrap(), b"one");
+    let write = |expected: &str, text: &str| {
+        session.files_write("a.txt".into(), text.into(), Some(expected.into()))
+    };
+    write("one", "a🌍").unwrap();
+    assert!(write("one", "stale").is_err());
+    write("a🌍", "next").unwrap();
+    write("a🌍", "next").unwrap();
+    std::fs::remove_file(home.0.join("a.txt")).unwrap();
+    assert!(write("next", "stale").is_err());
+    assert_eq!(session.files_read("a.txt".into()).unwrap(), None);
     let outside = format!("../{}.txt", home.0.file_name().unwrap().display());
-    assert!(session.files_write(outside.clone(), "one".into()).is_err());
+    assert!(
+        session
+            .files_write(outside.clone(), "one".into(), None)
+            .is_err()
+    );
     assert!(!home.0.join(outside).exists());
     let folder = session.file_shell().unwrap().folder;
     assert_eq!(folder, home.0.to_string_lossy());
