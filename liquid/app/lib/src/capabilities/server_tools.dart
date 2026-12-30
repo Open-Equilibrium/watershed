@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../agent_hosts/agent_hosts.dart' show messageOf;
+import '../agent_hosts/host_capabilities.dart';
 import '../rust/api/thread_tools.dart';
 import 'host_readings.dart';
 import 'sync.dart';
@@ -13,8 +14,8 @@ class ServerToolLists(CapabilitiesSync sync, {super.clock})
   final _problems = <String, String>{};
 
   @override
-  Future<List<BridgeServerTools>> read(String? address, String? environment) =>
-      links.host(address, environment).capabilitiesServerTools();
+  Future<List<BridgeServerTools>> read(HostCapabilities host) =>
+      host.capabilitiesServerTools();
 
   BridgeServerTools? of(String server) {
     BridgeServerTools? newest;
@@ -43,9 +44,7 @@ class ServerToolLists(CapabilitiesSync sync, {super.clock})
     changed();
     final address = hosts.first;
     try {
-      final found = await links
-          .host(address, links.environmentOf(address))
-          .capabilitiesLookUpTools(server);
+      final found = await hostAt(address).capabilitiesLookUpTools(server);
       replace(
         address,
         (held) => [
