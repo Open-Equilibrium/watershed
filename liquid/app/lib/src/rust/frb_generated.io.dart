@@ -574,9 +574,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeColumnMisfit dco_decode_box_autoadd_bridge_column_misfit(dynamic raw);
 
   @protected
-  BridgeColumnTo dco_decode_box_autoadd_bridge_column_to(dynamic raw);
-
-  @protected
   BridgeComments dco_decode_box_autoadd_bridge_comments(dynamic raw);
 
   @protected
@@ -680,15 +677,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIdOffer dco_decode_box_autoadd_bridge_id_offer(dynamic raw);
-
-  @protected
-  BridgeImportCheck dco_decode_box_autoadd_bridge_import_check(dynamic raw);
-
-  @protected
-  BridgeImportChoices dco_decode_box_autoadd_bridge_import_choices(dynamic raw);
-
-  @protected
-  BridgeImportMisfit dco_decode_box_autoadd_bridge_import_misfit(dynamic raw);
 
   @protected
   BridgeImportPlace dco_decode_box_autoadd_bridge_import_place(dynamic raw);
@@ -1438,9 +1426,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeColumnCheck dco_decode_bridge_column_check(dynamic raw);
 
   @protected
-  BridgeColumnChoice dco_decode_bridge_column_choice(dynamic raw);
-
-  @protected
   BridgeColumnMember dco_decode_bridge_column_member(dynamic raw);
 
   @protected
@@ -1780,12 +1765,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIdOffer dco_decode_bridge_id_offer(dynamic raw);
 
   @protected
-  BridgeImportCheck dco_decode_bridge_import_check(dynamic raw);
-
-  @protected
-  BridgeImportChoices dco_decode_bridge_import_choices(dynamic raw);
-
-  @protected
   BridgeImportMisfit dco_decode_bridge_import_misfit(dynamic raw);
 
   @protected
@@ -1795,16 +1774,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeImportProgress dco_decode_bridge_import_progress(dynamic raw);
 
   @protected
-  BridgeImportedCell dco_decode_bridge_imported_cell(dynamic raw);
-
-  @protected
-  BridgeImportedChange dco_decode_bridge_imported_change(dynamic raw);
+  BridgeImported dco_decode_bridge_imported(dynamic raw);
 
   @protected
   BridgeImportedTable dco_decode_bridge_imported_table(dynamic raw);
-
-  @protected
-  BridgeImportedTables dco_decode_bridge_imported_tables(dynamic raw);
 
   @protected
   BridgeInstructionOrigin dco_decode_bridge_instruction_origin(dynamic raw);
@@ -2523,9 +2496,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSheetCheck dco_decode_bridge_sheet_check(dynamic raw);
 
   @protected
-  BridgeSheetChoices dco_decode_bridge_sheet_choices(dynamic raw);
-
-  @protected
   BridgeShown dco_decode_bridge_shown(dynamic raw);
 
   @protected
@@ -2931,9 +2901,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeWorktreeSetup dco_decode_bridge_worktree_setup(dynamic raw);
 
   @protected
-  BridgeWouldStart dco_decode_bridge_would_start(dynamic raw);
-
-  @protected
   CategoryCost dco_decode_category_cost(dynamic raw);
 
   @protected
@@ -3166,9 +3133,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeColumnCheck> dco_decode_list_bridge_column_check(dynamic raw);
 
   @protected
-  List<BridgeColumnChoice> dco_decode_list_bridge_column_choice(dynamic raw);
-
-  @protected
   List<BridgeColumnMember> dco_decode_list_bridge_column_member(dynamic raw);
 
   @protected
@@ -3297,14 +3261,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeHostThread> dco_decode_list_bridge_host_thread(dynamic raw);
-
-  @protected
-  List<BridgeImportedCell> dco_decode_list_bridge_imported_cell(dynamic raw);
-
-  @protected
-  List<BridgeImportedChange> dco_decode_list_bridge_imported_change(
-    dynamic raw,
-  );
 
   @protected
   List<BridgeImportedTable> dco_decode_list_bridge_imported_table(dynamic raw);
@@ -3637,9 +3593,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeSheetCheck> dco_decode_list_bridge_sheet_check(dynamic raw);
 
   @protected
-  List<BridgeSheetChoices> dco_decode_list_bridge_sheet_choices(dynamic raw);
-
-  @protected
   List<BridgeShown> dco_decode_list_bridge_shown(dynamic raw);
 
   @protected
@@ -3819,9 +3772,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeWorkspaceAutomation> dco_decode_list_bridge_workspace_automation(
     dynamic raw,
   );
-
-  @protected
-  List<BridgeWouldStart> dco_decode_list_bridge_would_start(dynamic raw);
 
   @protected
   List<FileEntry> dco_decode_list_file_entry(dynamic raw);
@@ -4112,9 +4062,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeColumnTo? dco_decode_opt_box_autoadd_bridge_column_to(dynamic raw);
-
-  @protected
   BridgeComments? dco_decode_opt_box_autoadd_bridge_comments(dynamic raw);
 
   @protected
@@ -4214,16 +4161,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIdOffer? dco_decode_opt_box_autoadd_bridge_id_offer(dynamic raw);
-
-  @protected
-  BridgeImportCheck? dco_decode_opt_box_autoadd_bridge_import_check(
-    dynamic raw,
-  );
-
-  @protected
-  BridgeImportMisfit? dco_decode_opt_box_autoadd_bridge_import_misfit(
-    dynamic raw,
-  );
 
   @protected
   BridgeImportPlace? dco_decode_opt_box_autoadd_bridge_import_place(
@@ -5345,11 +5282,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeColumnTo sse_decode_box_autoadd_bridge_column_to(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeComments sse_decode_box_autoadd_bridge_comments(
     SseDeserializer deserializer,
   );
@@ -5505,21 +5437,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIdOffer sse_decode_box_autoadd_bridge_id_offer(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportCheck sse_decode_box_autoadd_bridge_import_check(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportChoices sse_decode_box_autoadd_bridge_import_choices(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportMisfit sse_decode_box_autoadd_bridge_import_misfit(
     SseDeserializer deserializer,
   );
 
@@ -6541,11 +6458,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeColumnChoice sse_decode_bridge_column_choice(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeColumnMember sse_decode_bridge_column_member(
     SseDeserializer deserializer,
   );
@@ -6973,16 +6885,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeIdOffer sse_decode_bridge_id_offer(SseDeserializer deserializer);
 
   @protected
-  BridgeImportCheck sse_decode_bridge_import_check(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportChoices sse_decode_bridge_import_choices(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeImportMisfit sse_decode_bridge_import_misfit(
     SseDeserializer deserializer,
   );
@@ -6998,22 +6900,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeImportedCell sse_decode_bridge_imported_cell(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportedChange sse_decode_bridge_imported_change(
-    SseDeserializer deserializer,
-  );
+  BridgeImported sse_decode_bridge_imported(SseDeserializer deserializer);
 
   @protected
   BridgeImportedTable sse_decode_bridge_imported_table(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportedTables sse_decode_bridge_imported_tables(
     SseDeserializer deserializer,
   );
 
@@ -7940,11 +7830,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSheetCheck sse_decode_bridge_sheet_check(SseDeserializer deserializer);
 
   @protected
-  BridgeSheetChoices sse_decode_bridge_sheet_choices(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeShown sse_decode_bridge_shown(SseDeserializer deserializer);
 
   @protected
@@ -8478,9 +8363,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeWouldStart sse_decode_bridge_would_start(SseDeserializer deserializer);
-
-  @protected
   CategoryCost sse_decode_category_cost(SseDeserializer deserializer);
 
   @protected
@@ -8771,11 +8653,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeColumnChoice> sse_decode_list_bridge_column_choice(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeColumnMember> sse_decode_list_bridge_column_member(
     SseDeserializer deserializer,
   );
@@ -8972,16 +8849,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeHostThread> sse_decode_list_bridge_host_thread(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeImportedCell> sse_decode_list_bridge_imported_cell(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeImportedChange> sse_decode_list_bridge_imported_change(
     SseDeserializer deserializer,
   );
 
@@ -9482,11 +9349,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  List<BridgeSheetChoices> sse_decode_list_bridge_sheet_choices(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   List<BridgeShown> sse_decode_list_bridge_shown(SseDeserializer deserializer);
 
   @protected
@@ -9738,11 +9600,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeWorkspaceAutomation> sse_decode_list_bridge_workspace_automation(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  List<BridgeWouldStart> sse_decode_list_bridge_would_start(
     SseDeserializer deserializer,
   );
 
@@ -10125,11 +9982,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeColumnTo? sse_decode_opt_box_autoadd_bridge_column_to(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeComments? sse_decode_opt_box_autoadd_bridge_comments(
     SseDeserializer deserializer,
   );
@@ -10267,16 +10119,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeIdOffer? sse_decode_opt_box_autoadd_bridge_id_offer(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportCheck? sse_decode_opt_box_autoadd_bridge_import_check(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeImportMisfit? sse_decode_opt_box_autoadd_bridge_import_misfit(
     SseDeserializer deserializer,
   );
 
@@ -11681,12 +11523,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_bridge_column_to(
-    BridgeColumnTo self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_box_autoadd_bridge_comments(
     BridgeComments self,
     SseSerializer serializer,
@@ -11881,24 +11717,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_id_offer(
     BridgeIdOffer self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_import_check(
-    BridgeImportCheck self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_import_choices(
-    BridgeImportChoices self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_import_misfit(
-    BridgeImportMisfit self,
     SseSerializer serializer,
   );
 
@@ -13244,12 +13062,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_column_choice(
-    BridgeColumnChoice self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_column_member(
     BridgeColumnMember self,
     SseSerializer serializer,
@@ -13856,18 +13668,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_id_offer(BridgeIdOffer self, SseSerializer serializer);
 
   @protected
-  void sse_encode_bridge_import_check(
-    BridgeImportCheck self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_import_choices(
-    BridgeImportChoices self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_import_misfit(
     BridgeImportMisfit self,
     SseSerializer serializer,
@@ -13886,26 +13686,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_imported_cell(
-    BridgeImportedCell self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_imported_change(
-    BridgeImportedChange self,
+  void sse_encode_bridge_imported(
+    BridgeImported self,
     SseSerializer serializer,
   );
 
   @protected
   void sse_encode_bridge_imported_table(
     BridgeImportedTable self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_imported_tables(
-    BridgeImportedTables self,
     SseSerializer serializer,
   );
 
@@ -15173,12 +14961,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_sheet_choices(
-    BridgeSheetChoices self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_shown(BridgeShown self, SseSerializer serializer);
 
   @protected
@@ -15911,12 +15693,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_would_start(
-    BridgeWouldStart self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_category_cost(CategoryCost self, SseSerializer serializer);
 
   @protected
@@ -16269,12 +16045,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_column_choice(
-    List<BridgeColumnChoice> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_column_member(
     List<BridgeColumnMember> self,
     SseSerializer serializer,
@@ -16523,18 +16293,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_host_thread(
     List<BridgeHostThread> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_imported_cell(
-    List<BridgeImportedCell> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_imported_change(
-    List<BridgeImportedChange> self,
     SseSerializer serializer,
   );
 
@@ -17163,12 +16921,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_list_bridge_sheet_choices(
-    List<BridgeSheetChoices> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_bridge_shown(
     List<BridgeShown> self,
     SseSerializer serializer,
@@ -17495,12 +17247,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_workspace_automation(
     List<BridgeWorkspaceAutomation> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_would_start(
-    List<BridgeWouldStart> self,
     SseSerializer serializer,
   );
 
@@ -17983,12 +17729,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_bridge_column_to(
-    BridgeColumnTo? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_bridge_comments(
     BridgeComments? self,
     SseSerializer serializer,
@@ -18153,18 +17893,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_id_offer(
     BridgeIdOffer? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_import_check(
-    BridgeImportCheck? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_import_misfit(
-    BridgeImportMisfit? self,
     SseSerializer serializer,
   );
 

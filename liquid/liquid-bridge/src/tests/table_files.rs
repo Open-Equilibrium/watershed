@@ -2,117 +2,58 @@ use liquid_channel::MAX_TABLE_FILE_BYTES;
 use liquid_core::Actor;
 use serde_json::{Value, json};
 
-use super::space::{Space, query, region};
+use super::space::{Space, mutation, query, region};
 use crate::api::database::BridgeFieldKind;
-use crate::api::table_files::{
-    BridgeColumnChoice, BridgeColumnTo, BridgeImportChoices, BridgeImportPlace, BridgeSheetChoices,
-    read_table_files,
-};
-
-fn sheet() -> BridgeSheetChoices {
-    BridgeSheetChoices {
-        skip: false,
-        separator: None,
-        named: None,
-        into: None,
-        add_all: false,
-        same_by: None,
-        columns: Vec::new(),
-    }
-}
+use crate::api::table_files::{BridgeImportPlace, read_table_files};
 
 #[test]
-fn a_file_is_checked_imported_exported_and_updates_the_table_it_came_from() {
+fn a_file_is_imported_exported_and_updates_the_table_it_came_from() {
     let space = Space::new("table_files");
     let pages = space.pages().len();
-    let invoices = "No.;Amount;Note\r\nINV-1;1.240,00 €;=1+1\r\nINV-2;860,00 €;\r\n";
+    let invoices = "Number;Amount;Note\r\nINV-1;1.240,00 €;=1+1\r\nINV-2;860,00 €;\r\n";
     let files = read_table_files(vec![space.file("Invoices.csv", invoices)]).unwrap();
-    let place = || {
-        Some(BridgeImportPlace {
-            area: Some(space.area.clone()),
-            parent: None,
-            page: None,
-        })
+    let place = BridgeImportPlace {
+        area: Some(space.area.clone()),
+        parent: None,
+        page: None,
     };
-    let left_out = BridgeColumnChoice {
-        to: Some(BridgeColumnTo::LeaveOut),
-        field: None,
-        name: None,
-        kind: None,
-        address: None,
-        several: false,
-        table: None,
-        turned: false,
-        misfits: None,
-    };
-    let kept = BridgeColumnChoice {
-        to: None,
-        ..left_out.clone()
-    };
-    let named = BridgeColumnChoice {
-        name: Some("Number".into()),
-        ..kept.clone()
-    };
-    let choices = |third: BridgeColumnChoice| BridgeImportChoices {
-        sheets: vec![BridgeSheetChoices {
-            columns: vec![named.clone(), kept.clone(), third],
-            ..sheet()
-        }],
-        starts: false,
-    };
-    let check = |third| space.check_import(&files, place(), choices(third), region());
-    let checked = check(left_out).unwrap().sheets.remove(0);
-    let kinds = checked.columns.iter().map(|it| (it.field.as_str(), it.to));
-    let wanted = [
-        ("Number", BridgeColumnTo::New),
-        ("Amount", BridgeColumnTo::New),
-        ("Note", BridgeColumnTo::LeaveOut),
-    ];
-    assert_eq!(kinds.collect::<Vec<_>>(), wanted);
-    let checked = check(kept.clone()).unwrap();
-    assert_eq!(checked.sheets[0].columns[1].kind, BridgeFieldKind::Number);
-    assert_eq!(checked.rows, 2);
-    let import = |digest: &str| {
-        let choices = choices(kept.clone());
-        space.import_tables(&files, place(), choices, region(), digest.into())
-    };
-    let again = import("else").unwrap();
-    assert_eq!(
-        (again.changed.unwrap(), again.applied),
-        (checked.clone(), None)
-    );
-    let done = import(&checked.digest).unwrap();
+    let done = space.import_tables(&files, Some(place), None, region());
+    let done = done.unwrap();
+    assert_eq!(done.sheets[0].columns[1].kind, BridgeFieldKind::Number);
     assert_eq!((done.tables[0].added, done.tables[0].changed), (2, 0));
     assert_eq!(files.progress().done, 2);
     let table = done.tables[0].table.clone();
     let rows = || space.find(query!(Rows, block = &table)).rows.len();
     assert_eq!(rows(), 2);
+    let ids = mutation!(
+        AddIdField,
+        block = &table,
+        text = "ID",
+        prefix = "INV",
+        last = true
+    );
+    space.apply(ids).unwrap();
 
     let whole = space.whole_table(table.clone()).unwrap();
     let export = space.export_cells(whole.range, whole.names).unwrap();
-    assert_eq!((export.rows, export.fields), (2, 3));
+    assert_eq!((export.rows, export.fields), (2, 4));
     let text = String::from_utf8(export.bytes).unwrap();
     assert_eq!(
         text,
-        "\u{feff}Number,Amount,Note\r\nINV-1,1240.00,'=1+1\r\nINV-2,860.00,\r\n"
+        "\u{feff}Number,Amount,Note,ID\r\nINV-1,1240.00,'=1+1,INV-1\r\nINV-2,860.00,,INV-2\r\n"
     );
-    let later = space.file("later.csv", text.replace("860.00", "870.00"));
-    let later = read_table_files(vec![later]).unwrap();
-    let choices = || BridgeImportChoices {
-        sheets: vec![BridgeSheetChoices {
-            into: Some(table.clone()),
-            ..sheet()
-        }],
-        starts: false,
-    };
-    let checked = space
-        .check_import(&later, None, choices(), region())
-        .unwrap();
-    let shown = &checked.sheets[0];
-    assert_eq!((shown.added, shown.changed, shown.same), (0, 1, 1));
+    let again = text.replace("860.00", "870.00");
+    let later = read_table_files(vec![space.file("later.csv", again.clone())]).unwrap();
     later.cancel();
-    let canceled = space.import_tables(&later, None, choices(), region(), checked.digest);
+    let into = || Some(table.clone());
+    let canceled = space.import_tables(&later, None, into(), region());
     assert_eq!(canceled.unwrap_err(), "it was canceled");
+    let later = read_table_files(vec![space.file("Later.csv", again)]).unwrap();
+    let done = space.import_tables(&later, None, into(), region()).unwrap();
+    let shown = &done.sheets[0];
+    assert_eq!((shown.added, shown.changed, shown.same), (0, 1, 1));
+    space.undo().unwrap();
+    space.undo().unwrap();
     space.undo().unwrap();
     assert_eq!(space.pages().len(), pages);
 }

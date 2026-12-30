@@ -1,43 +1,19 @@
-use std::sync::Mutex;
-
 use flutter_rust_bridge::frb;
-use liquid_core::{ImportProgress, Imported, Origin, Permission, TableImport};
+use liquid_core::{ImportProgress, Origin, Permission, TableImport};
 
 use super::cells::{BridgeCellRange, BridgePasteMisfit, BridgeRegion};
-use super::database::{BridgeAddressKind, BridgeFieldKind, BridgeNumberFormat};
+use super::database::BridgeFieldKind;
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeApplied;
 use crate::given::given;
 use crate::import::table_files;
 use crate::mirror::Mirror;
-use crate::state::locked;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeImportPlace {
     pub area: Option<String>,
     pub parent: Option<String>,
     pub page: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeImportChoices {
-    pub sheets: Vec<BridgeSheetChoices>,
-    pub starts: bool,
-}
-
-#[frb]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSheetChoices {
-    #[frb(default = false)]
-    pub skip: bool,
-    pub separator: Option<String>,
-    pub named: Option<bool>,
-    pub into: Option<String>,
-    #[frb(default = false)]
-    pub add_all: bool,
-    pub same_by: Option<String>,
-    #[frb(default = "const []")]
-    pub columns: Vec<BridgeColumnChoice>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,77 +30,49 @@ pub enum BridgeImportMisfit {
     AddRows,
 }
 
-#[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeColumnChoice {
-    pub to: Option<BridgeColumnTo>,
-    pub field: Option<String>,
-    pub name: Option<String>,
-    pub kind: Option<BridgeFieldKind>,
-    pub address: Option<BridgeAddressKind>,
-    #[frb(default = false)]
-    pub several: bool,
-    pub table: Option<String>,
-    #[frb(default = false)]
-    pub turned: bool,
-    pub misfits: Option<BridgeImportMisfit>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeImportCheck {
-    pub digest: String,
+pub struct BridgeImported {
+    pub applied: Option<BridgeApplied>,
+    pub tables: Vec<BridgeImportedTable>,
     pub sheets: Vec<BridgeSheetCheck>,
-    pub rows: i64,
     pub fits: bool,
-    pub automations: Vec<BridgeWouldStart>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWouldStart {
-    pub name: String,
-    pub rows: i64,
-    pub at_most: bool,
+    pub automations: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSheetCheck {
-    pub name: String,
     pub file: String,
     pub total: i64,
     pub rows: i64,
-    pub skip: bool,
     pub named: bool,
     pub separator: Option<String>,
     pub others: Vec<String>,
+    pub unclosed: Option<i64>,
     pub into: Option<String>,
-    pub id: String,
-    pub table: String,
+    pub unmatched: bool,
     pub columns: Vec<BridgeColumnCheck>,
-    pub same_by: Option<String>,
     pub added: i64,
     pub changed: i64,
     pub same: i64,
-    pub unnamed: i64,
+    pub unknown: i64,
+    pub unknowns: Vec<String>,
+    pub doubled: i64,
+    pub doubles: Vec<String>,
     pub left: i64,
     pub twice: Vec<String>,
     pub several: Vec<String>,
     pub clashes: Vec<String>,
-    pub changes: Vec<BridgeImportedChange>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeColumnCheck {
     pub name: String,
-    pub samples: Vec<String>,
+    pub filled: i64,
+    pub alike: i64,
+    pub cut: bool,
     pub to: BridgeColumnTo,
-    pub into: Option<String>,
     pub field: String,
     pub kind: BridgeFieldKind,
-    pub address: Option<BridgeAddressKind>,
-    pub several: bool,
-    pub format: Option<BridgeNumberFormat>,
-    pub table: Option<String>,
-    pub linked: Option<String>,
     pub unsure: bool,
     pub options: Vec<String>,
     pub day_first: bool,
@@ -139,32 +87,10 @@ pub struct BridgeColumnCheck {
 pub struct BridgeColumnMisfit {
     pub problem: BridgePasteMisfit,
     pub table: Option<String>,
-    pub may_add: bool,
     pub count: i64,
     pub examples: Vec<String>,
     pub as_text: Option<String>,
     pub answer: BridgeImportMisfit,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeImportedChange {
-    pub row: String,
-    pub cells: Vec<BridgeImportedCell>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeImportedCell {
-    pub field: String,
-    pub kind: BridgeFieldKind,
-    pub old: String,
-    pub new_value: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeImportedTables {
-    pub changed: Option<BridgeImportCheck>,
-    pub applied: Option<BridgeApplied>,
-    pub tables: Vec<BridgeImportedTable>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +99,7 @@ pub struct BridgeImportedTable {
     pub name: String,
     pub added: i64,
     pub changed: i64,
+    pub values: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,13 +125,13 @@ pub struct BridgeTableExport {
 
 #[frb(opaque)]
 pub struct BridgeTableImport {
-    import: Mutex<TableImport>,
+    import: TableImport,
     progress: ImportProgress,
 }
 
 pub fn read_table_files(paths: Vec<String>) -> Result<BridgeTableImport, String> {
     Ok(BridgeTableImport {
-        import: Mutex::new(table_files(&paths)?),
+        import: table_files(&paths)?,
         progress: ImportProgress::default(),
     })
 }
@@ -226,44 +153,24 @@ impl BridgeTableImport {
 }
 
 impl LiquidWorkspace {
-    pub fn check_import(
-        &self,
-        files: &BridgeTableImport,
-        place: Option<BridgeImportPlace>,
-        choices: BridgeImportChoices,
-        region: BridgeRegion,
-    ) -> Result<BridgeImportCheck, String> {
-        let place = place.map(|place| place.to_core()).transpose()?;
-        let (choices, region) = (choices.to_core()?, region.mirror());
-        let mut import = locked(&files.import);
-        self.ask(|w| w.check_import(&mut import, place.as_ref(), &choices, &region))
-            .map(Mirror::mirror)
-    }
-
     pub fn import_tables(
         &self,
         files: &BridgeTableImport,
         place: Option<BridgeImportPlace>,
-        choices: BridgeImportChoices,
+        into: Option<String>,
         region: BridgeRegion,
-        checked: String,
-    ) -> Result<BridgeImportedTables, String> {
+    ) -> Result<BridgeImported, String> {
         let place = place.map(|place| place.to_core()).transpose()?;
-        let (choices, region) = (choices.to_core()?, region.mirror());
-        let mut import = locked(&files.import);
+        let choices = files.import.by_name(given(&into, "table")?);
         self.change_with(|workspace, owner| {
             let imported = workspace.import_tables(
                 (owner.clone(), Origin::Ui),
-                &mut import,
+                &files.import,
                 (place.as_ref(), &choices),
-                (&region, &checked),
+                &region.mirror(),
                 Some(&files.progress),
             )?;
-            let applied = match &imported {
-                Imported::Done { applied, .. } => Some((**applied).clone()),
-                Imported::Changed(_) => None,
-            };
-            Ok((applied, imported.mirror()))
+            Ok((imported.applied.clone(), imported.mirror()))
         })
     }
 

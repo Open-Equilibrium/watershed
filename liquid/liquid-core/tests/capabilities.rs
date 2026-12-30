@@ -179,7 +179,6 @@ fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
             }),
             made: vec![(BlockId::new().unwrap(), "costs".into())],
             tables: Vec::new(),
-            starts: false,
         },
         Mutation::DeletePage { page: page.clone() },
         Mutation::RenamePage {
