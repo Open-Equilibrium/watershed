@@ -6,6 +6,7 @@ import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/reveal_file.dart' show revealLabel;
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -328,7 +329,7 @@ void main() {
   ) async {
     final opened = recordOpens();
     await show(tester);
-    await tap(tester, find.text('Show in file manager'));
+    await tap(tester, find.text(revealLabel));
     expect(opened, ['/home/agents/agent-news-bot/memory']);
   });
 
