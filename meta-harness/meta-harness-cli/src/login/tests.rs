@@ -315,6 +315,13 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
         ran,
         [("systemctl", "--user stop meta-harness.service".to_owned())]
     );
+    let error = Manager::systemd(&dir.join("config"))
+        .uninstall(launcher, |_| Err("Failed to connect to bus".to_owned()))
+        .unwrap_err();
+    assert!(
+        error.contains("systemctl --user") && error.contains("login session"),
+        "{error}"
+    );
     for failure in [
         "Boot-out failed: 3: No such process",
         "Boot-out failed: 113: Could not find specified service",

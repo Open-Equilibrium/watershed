@@ -518,8 +518,13 @@ impl Manager {
                     return Err(format!("The login task is still registered ({failure})."));
                 }
             } else if !not_loaded(&failure) {
+                let retry = if step.program == "systemctl" {
+                    "Run uninstall again from the same account's login session once `systemctl --user` works."
+                } else {
+                    "Stop it, then run uninstall again."
+                };
                 return Err(format!(
-                    "The login service could not be stopped ({failure}), so nothing was removed. Stop it, then run uninstall again."
+                    "The login service could not be stopped ({failure}), so nothing was removed. {retry}"
                 ));
             }
             failures.push(failure);
