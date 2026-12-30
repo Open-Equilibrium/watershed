@@ -166,10 +166,14 @@ mod tests {
     #[test]
     fn a_link_to_the_previous_api_requires_an_upgrade_before_it_can_transfer_sets() {
         let mut request = Request::new(());
-        request.headers_mut().insert(api::API_HEADER, 57_u32.into());
-        assert_eq!(
-            check_version(&request).unwrap_err().status(),
-            StatusCode::UPGRADE_REQUIRED
-        );
+        for previous in [57_u32, 58] {
+            request
+                .headers_mut()
+                .insert(api::API_HEADER, previous.into());
+            assert_eq!(
+                check_version(&request).unwrap_err().status(),
+                StatusCode::UPGRADE_REQUIRED
+            );
+        }
     }
 }

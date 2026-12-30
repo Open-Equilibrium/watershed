@@ -1,13 +1,14 @@
 use meta_harness_core::{
-    CapabilitySet, HostSets, InstructionSource, ServerVersion, SetChoice,
-    Sets, ThreadSet, ThreadTools, ToolChanges, Versions,
+    CapabilitySet, HostSets, InstructionSource, ServerVersion, SetChoice, Sets, ThreadSet,
+    ThreadTools, ToolChanges, Versions,
 };
 
 use super::{Mirror, fitting, mirrors, same_fields};
 use crate::api::skills::names;
 use crate::api::thread_tools::{
-    BridgeFollowedSets, BridgeHostSet, BridgeHostSets, BridgeInstructionSource, BridgeServerVersion, BridgeSetChoice, BridgeSetChoiceKind, BridgeSetEntry,
-    BridgeThreadSetKind, BridgeThreadTools, BridgeToolChanges, BridgeToolSwitch, BridgeVersions,
+    BridgeFollowedSets, BridgeHostSet, BridgeHostSets, BridgeInstructionSource,
+    BridgeServerVersion, BridgeSetChoice, BridgeSetChoiceKind, BridgeSetEntry, BridgeThreadSetKind,
+    BridgeThreadTools, BridgeToolChanges, BridgeToolSwitch, BridgeVersions,
 };
 use crate::given::given;
 

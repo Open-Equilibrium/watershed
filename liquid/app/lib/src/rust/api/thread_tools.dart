@@ -5,11 +5,10 @@
 
 import '../frb_generated.dart';
 import '../third_party/meta_harness_core.dart';
-import 'capability_sets.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeFollowedSets {
   final String? workspace;
@@ -34,23 +33,17 @@ class BridgeHostSet {
   final String name;
   final List<String> skills;
   final List<String> servers;
-  final List<BridgeToolChoice> tools;
 
   const BridgeHostSet({
     required this.id,
     required this.name,
     required this.skills,
     required this.servers,
-    required this.tools,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^
-      name.hashCode ^
-      skills.hashCode ^
-      servers.hashCode ^
-      tools.hashCode;
+      id.hashCode ^ name.hashCode ^ skills.hashCode ^ servers.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -60,8 +53,7 @@ class BridgeHostSet {
           id == other.id &&
           name == other.name &&
           skills == other.skills &&
-          servers == other.servers &&
-          tools == other.tools;
+          servers == other.servers;
 }
 
 class BridgeHostSets {
@@ -121,58 +113,6 @@ class BridgeInstructionSource {
           origin == other.origin &&
           name == other.name &&
           changed == other.changed;
-}
-
-class BridgeServerTool {
-  final String name;
-  final String description;
-  final bool reads;
-
-  const BridgeServerTool({
-    required this.name,
-    required this.description,
-    required this.reads,
-  });
-
-  @override
-  int get hashCode => name.hashCode ^ description.hashCode ^ reads.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeServerTool &&
-          runtimeType == other.runtimeType &&
-          name == other.name &&
-          description == other.description &&
-          reads == other.reads;
-}
-
-class BridgeServerTools {
-  final String server;
-  final List<BridgeServerTool> tools;
-  final bool signsIn;
-  final int seenMs;
-
-  const BridgeServerTools({
-    required this.server,
-    required this.tools,
-    required this.signsIn,
-    required this.seenMs,
-  });
-
-  @override
-  int get hashCode =>
-      server.hashCode ^ tools.hashCode ^ signsIn.hashCode ^ seenMs.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeServerTools &&
-          runtimeType == other.runtimeType &&
-          server == other.server &&
-          tools == other.tools &&
-          signsIn == other.signsIn &&
-          seenMs == other.seenMs;
 }
 
 class BridgeServerVersion {

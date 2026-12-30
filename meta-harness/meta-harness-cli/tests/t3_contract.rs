@@ -484,11 +484,8 @@ fn secrets(project: String) -> NewTask {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_from_before_the_sets_keeps_no_server_its_first_set_leaves_out() {
-    let dir = tempdir::Dir::new();
-    let home = dir.path().join("home");
+    let (_dir, repo, home) = fixture();
     let service = Service::start(for_device_calls(&home)).await.unwrap();
-    let repo = dir.path().join("repo");
-    seed_repo(&repo);
     let host = remote::Host::connect(&home, "contract").await.unwrap();
     let blocks = docs();
     let follow = async |sets: Option<Sets>| {

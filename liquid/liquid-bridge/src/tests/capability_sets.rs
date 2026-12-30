@@ -1,7 +1,7 @@
 use liquid_core::{CapabilityExport, ExportedSet, FolderKind};
 
 use super::space::{Space, all_of};
-use super::t3::{Home, assert_refused, new_session, scripted, start, stop, until};
+use super::t3::{Home, new_session, scripted, start, stop, until};
 use crate::api::agents::BridgeAgent;
 use crate::api::capabilities::{
     BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,

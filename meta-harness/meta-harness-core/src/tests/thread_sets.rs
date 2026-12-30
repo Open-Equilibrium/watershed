@@ -1834,12 +1834,9 @@ fn a_switch_off_holds_on_a_host_whose_workspace_is_not_up_to_date() {
         turn(&here, off, false);
         let bound = chosen(&here);
         let carried = CarriedTools {
-            assumed: false,
-            workspace: "north".to_owned(),
-            given: false,
-            set: bound.set.clone(),
             ceilings: here.offered().unwrap().seen(&bound),
             changes: bound.changes,
+            ..carried("north", bound.set.as_deref())
         };
         let (_dir, there) = opened();
         behind.apply(&there, &[]);
