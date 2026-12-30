@@ -5,7 +5,7 @@ use crate::paste_fit::{Column, Fit, Orders};
 use crate::store::Store;
 use crate::table_paste::numbered_name;
 use crate::table_range::{own_given, unique_name};
-use crate::values::holds_values;
+use crate::values::{holds_values, join_names, split_names};
 use crate::{
     Actor, Applied, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, FoundKind, Given,
     Mutation, NewOption, NumberFormat, Origin, Permission, Region, Request, RowChange, RowCount,
@@ -81,6 +81,16 @@ pub(crate) fn read_as(
         }
         _ => None,
     }
+}
+
+fn as_shown(mut given: Given) -> Given {
+    if let Some(Cell::Options(_) | Cell::Links(_)) = given.own
+        && let [name] = &split_names(&given.text)[..]
+        && join_names([name.as_str()]) == given.text
+    {
+        given.text = name.clone();
+    }
+    given
 }
 
 struct Read {
@@ -411,16 +421,12 @@ impl<S: Store> Workspace<S> {
         if to == FieldKind::Select {
             return self.said_options(table, field, several, said);
         }
-        let texts = said.iter().map(|(_, given)| {
-            let alone = match &given.own {
-                Some(Cell::Options(ids)) if ids.len() == 1 => {
-                    field.options.iter().find(|option| option.id == ids[0])
-                }
-                _ => None,
-            };
-            alone.map_or(&given.text, |option| &option.name)
-        });
-        let texts: Vec<Given> = texts.map(Given::text).collect();
+        let said: Vec<_> = said
+            .into_iter()
+            .map(|(row, given)| (row, as_shown(given)))
+            .collect();
+        let texts = said.iter().map(|(_, given)| Given::text(&given.text));
+        let texts: Vec<Given> = texts.collect();
         let known: Vec<&Given> = texts.iter().collect();
         let orders = Orders::of(&known, region).in_region(&known, region);
         let numbers = texts
@@ -556,7 +562,10 @@ impl<S: Store> Workspace<S> {
         cells.retain(|(other, given)| other != row && !given.text.is_empty());
         let mut rows: Vec<_> = cells
             .into_iter()
-            .map(|(row, given)| converted(&field.id, row, Cell::Text(given.text), given.outside))
+            .map(|(row, given)| {
+                let given = as_shown(given);
+                converted(&field.id, row, Cell::Text(given.text), given.outside)
+            })
             .collect();
         rows.extend(own);
         let change = TableChange {

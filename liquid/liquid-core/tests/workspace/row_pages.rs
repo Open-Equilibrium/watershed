@@ -498,6 +498,26 @@ fn deleting_the_versions_of_a_row_page_keeps_what_it_shows() {
 }
 
 #[test]
+fn a_row_page_whose_versions_were_deleted_is_not_taken_as_empty_before_that() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    section(&mut t.w, &page, None, "Steps");
+    set_cell(&mut t.w, &t.table, &t.row, &t.name, text_cell("Renamed"));
+    let then = latest(&mut t.w);
+    t.w.purge(&owner(), &Purge::Page(page.clone())).unwrap();
+    set_cell(&mut t.w, &t.table, &t.row, &t.name, text_cell("Again"));
+    let _ = t.w.restore(&owner(), &page, &then);
+    assert_eq!(texts(&mut t.w, &page), [["Steps"]]);
+    let fields = RowVersion {
+        text: false,
+        fields: true,
+    };
+    assert_eq!(t.w.row_version(&page, &then).unwrap(), fields);
+    let shown = t.w.preview(&page, &then).map(drop);
+    assert_eq!(shown.unwrap_err(), Error::Purged);
+}
+
+#[test]
 fn a_duplicated_table_has_copies_of_the_pages() {
     let mut t = tickets();
     row(&mut t.w, &t.table);

@@ -708,6 +708,7 @@ struct Inverse {
     texts: usize,
     blocks: usize,
     maps: Vec<(ObjId, String, Option<Held>, bool)>,
+    paths: HashMap<ObjId, Vec<Step>>,
     start: Vec<ChangeHash>,
     sequences: Vec<(ObjId, Rewrite)>,
     before: Vec<ChangeHash>,
@@ -789,6 +790,7 @@ impl Inverse {
         let mut maps: Vec<_> = maps
             .map(|(map, key, value)| (map, key, value, false))
             .collect();
+        let mut paths = HashMap::new();
         let mut kept: Vec<Vec<String>> = Vec::new();
         for (id, found) in touched.iter().filter(|(_, found)| !found.keys.is_empty()) {
             if idle.iter().any(|path| found.path.starts_with(path)) {
@@ -812,6 +814,7 @@ impl Inverse {
             if sets_removed_line(doc, found, &here) {
                 continue;
             }
+            paths.insert(here.clone(), found.path.clone());
             for key in &found.keys {
                 if cell(&found.path, key).is_some_and(|cell| left.cells.contains_key(&cell)) {
                     continue;
@@ -959,6 +962,7 @@ impl Inverse {
             texts,
             blocks,
             maps,
+            paths,
             start: chosen.start.clone().unwrap_or_default(),
             sequences,
             before,
@@ -966,10 +970,11 @@ impl Inverse {
         }))
     }
 
-    fn outside_again(&self, doc: &AutoCommit) -> HashSet<ObjId> {
+    fn outside_again(&mut self, doc: &AutoCommit) -> HashSet<ObjId> {
         let [now, before, start] =
             [None, Some(&self.before[..]), Some(&self.start[..])].map(|at| Moment::of(doc, at));
         let mut rows = HashSet::new();
+        let mut writers: BTreeMap<ChangeHash, HashSet<&ObjId>> = BTreeMap::new();
         for (cells, key, value, hidden) in &self.maps {
             if !matches!(
                 value,
@@ -977,18 +982,30 @@ impl Inverse {
             ) {
                 continue;
             }
-            let path = path_to(doc, cells, None).unwrap_or_default();
-            let Some(row) = row_of(&path) else { continue };
+            let path = (self.paths.entry(cells.clone()))
+                .or_insert_with(|| path_to(doc, cells, None).unwrap_or_default());
+            let Some(row) = row_of(path) else { continue };
             let then = if *hidden { &start } else { &before };
-            let from_outside = |by: &ObjId| {
-                let made = doc.hash_for_opid(by).map(|made| [made]);
-                let made = made.as_ref().map(|made| Moment::of(doc, Some(made)));
-                made.and_then(|made| Some(made.keys(&made.at(row)?)))
-                    .is_none_or(|keys| keys.iter().any(|key| database::is_origin(key)))
-            };
-            let stood = then.at(&path).map(|cells| then.standing(&cells, key));
-            if stood.is_none_or(|stood| stood.iter().any(|(_, by)| from_outside(by))) {
-                rows.extend(now.at(row));
+            let stood = then.at(path).map(|cells| then.standing(&cells, key));
+            let by = stood.iter().flatten().map(|(_, by)| doc.hash_for_opid(by));
+            match by.collect::<Option<Vec<_>>>().filter(|_| stood.is_some()) {
+                Some(by) => by.into_iter().for_each(|by| {
+                    writers.entry(by).or_default().insert(cells);
+                }),
+                None => rows.extend(now.at(row)),
+            }
+        }
+        for (writer, written) in writers {
+            let made = [writer];
+            let made = Moment::of(doc, Some(&made));
+            for row in written
+                .iter()
+                .filter_map(|cells| row_of(&self.paths[*cells]))
+            {
+                let keys = made.at(row).map(|row| made.keys(&row));
+                if keys.is_none_or(|keys| keys.iter().any(|key| database::is_origin(key))) {
+                    rows.extend(now.at(row));
+                }
             }
         }
         rows
