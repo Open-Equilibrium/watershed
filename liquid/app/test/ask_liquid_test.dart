@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
 
 class _Folders() extends ThreadFolders {
   this : super('/threads');
@@ -15,18 +15,6 @@ class _Folders() extends ThreadFolders {
 }
 
 void main() {
-  testWidgets('leaving the agent shell withdraws Ask Tide from the Workspace', (
-    tester,
-  ) async {
-    final kit = CoreKit(statusBar: true);
-    await kit.show(tester, const [TextPart('Hello')]);
-    expect(kit.workspace.askLiquid, isNotNull);
-    expect(kit.workspace.askTide, isNotNull);
-    await tester.pumpWidget(const SizedBox());
-    expect(kit.workspace.askLiquid, isNull);
-    expect(kit.workspace.askTide, isNull);
-  });
-
   testWidgets('a fix request starts a Tide thread without a project and '
       'sends it at once', (tester) async {
     final kit = CoreKit();
@@ -45,5 +33,7 @@ void main() {
       host.calls.where((call) => call.startsWith('start ')).single,
       allOf(startsWith('start budget_check.py line 3 '), endsWith('built-in')),
     );
+    await tester.pumpWidget(const SizedBox());
+    expect(kit.workspace.askTide, isNull);
   });
 }

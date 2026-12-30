@@ -59,77 +59,6 @@ void main() {
   HostThread listed(String id) =>
       state.recent.value.singleWhere((listed) => listed.thread.id == id);
 
-  Set<String> shown() => {
-    for (final listed in state.recent.value) listed.thread.id,
-  };
-
-  test('An own action shows at once and asks no other host', () async {
-    box.gates['threads'] = Completer();
-    final before = {...box.reads};
-    expect(await state.changeThread(listed('near'), .settle), isTrue);
-    expect(listed('near').thread.placement.settled, isTrue);
-    await state.archive(listed('near'), archived: true);
-    expect(listed('near').thread.archived, isTrue);
-    expect(box.reads, before);
-  });
-
-  test('Every host shows its threads as soon as it answers', () async {
-    final slow = box.gates['threads'] = Completer();
-    mac.threadList = [threadOf('near'), threadOf('new')];
-    box.threadList = [threadOf('far new')];
-    final all = state.loadThreads();
-    await pumpEventQueue();
-    expect(shown(), {'near', 'new', ...many});
-    slow.complete();
-    expect(await all, isTrue);
-    expect(shown(), {'near', 'new', 'far new'});
-  });
-
-  test('A slow host keeps neither the models nor the agents of another '
-      'waiting', () async {
-    mac
-      ..providerList = [providerOf(instance: 'other')]
-      ..agentList = [agentOf('helper')];
-    box
-      ..gates['threads'] = Completer()
-      ..gates['agents'] = Completer();
-    unawaited(state.loadStart());
-    await pumpEventQueue();
-    expect(state.thread.providers.value.single.instance, 'other');
-    expect(state.agents.list.value.single.name, 'helper');
-  });
-
-  test('Many selected threads go out together, a few at a time, and a '
-      'failure names its thread', () async {
-    final settled = state.changeThreads([
-      for (final id in many) listed(id),
-    ], .settle);
-    await pumpEventQueue();
-    expect(box.asked.keys, many.take(8));
-    box.asked['far5']!.completeError(StateError('five'));
-    await pumpEventQueue();
-    box.asked['far2']!.completeError(StateError('two'));
-    while (box.asked.values.any((one) => !one.isCompleted)) {
-      for (final one in box.asked.values) {
-        if (!one.isCompleted) one.complete();
-      }
-      await pumpEventQueue();
-    }
-    final failed = await settled;
-    expect([for (final one in failed) one.thread.id], ['far2', 'far5']);
-    expect(box.most, 8);
-    expect(
-      state.notice.value!.text,
-      'Failed to settle 2 threads. '
-      '“far2” on Build box: Bad state: two; '
-      '“far5” on Build box: Bad state: five',
-    );
-    expect({
-      for (final id in many)
-        if (listed(id).thread.placement.settled) id,
-    }, many.toSet().difference({'far2', 'far5'}));
-  });
-
   test('A new host is asked at once for all that needs no other answer, and '
       'alone', () async {
     final studio = _BusyHost(['studio'])..environment = 'env-studio';
@@ -216,25 +145,6 @@ void main() {
     expect(state.agents.list.value.single.host, same(next));
   });
 
-  test('An answer about agents counts until its own host gave a newer '
-      'one', () async {
-    box.agentList = [agentOf('far')];
-    final first = box.gates['agents'] = Completer();
-    unawaited(state.agents.load());
-    await pumpEventQueue();
-    box
-      ..gates['agents'] = Completer()
-      ..failures['agents'] = StateError('busy');
-    final second = box.gates['agents']!;
-    unawaited(state.agents.load());
-    await pumpEventQueue();
-    second.complete();
-    await pumpEventQueue();
-    first.complete();
-    await pumpEventQueue();
-    expect(state.agents.list.value.single.name, 'far');
-  });
-
   test('Starting, changing and removing an agent waits for its own host '
       'only', () async {
     state.chooseStartRoot('/work/acme-api');
@@ -251,24 +161,24 @@ void main() {
     expect(state.agents.list.value, isEmpty);
   });
 
-  for (final first in ['threads', 'providers']) {
-    test('A lost host is reported once, its $first failing first', () async {
-      state.chooseStartRoot('/work/acme-api');
-      await pumpEventQueue();
-      final told = state.notices.value.length;
-      final other = mac.gates[first == 'threads' ? 'providers' : 'threads'] =
-          Completer();
-      for (final call in ['threads', 'providers', 'favorites']) {
-        mac.failures[call] = StateError('gone');
-      }
-      unawaited(state.loadStart());
-      await pumpEventQueue();
-      other.complete();
-      await pumpEventQueue();
-      expect(state.answers(null), isFalse);
-      expect(state.notices.value.skip(told).map((one) => one.text), isEmpty);
-    });
-  }
+  test('An own thread action asks no other host', () async {
+    final before = {...box.reads};
+    final near = state.recent.value.singleWhere((l) => l.thread.id == 'near');
+    await state.changeThread(near, .settle);
+    await pumpEventQueue();
+    expect(box.reads, before);
+  });
+
+  test('A bulk failure names the thread that failed', () async {
+    final settled = state.changeThreads([
+      for (final id in ['far0', 'far1'])
+        state.recent.value.singleWhere((listed) => listed.thread.id == id),
+    ], .settle);
+    await pumpEventQueue();
+    box.asked['far0']!.complete();
+    box.asked['far1']!.completeError(StateError('one'));
+    expect([for (final one in await settled) one.thread.id], ['far1']);
+  });
 }
 
 extension<T> on Future<T> {

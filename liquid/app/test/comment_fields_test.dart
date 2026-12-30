@@ -13,22 +13,6 @@ void main() {
   setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
 
   for (final MapEntry(key: name, value: open) in commentFields.entries) {
-    testWidgets('a $name is sent with ⌘⏎, and says why it cannot be sent '
-        'while it is empty', (tester) async {
-      final (:field, :sent, :said, refused: _) = await open(tester);
-      final dimmed = find.byTooltip('Write something first');
-      await typeInto(tester, field, ' ');
-      final waiting = dimmed.evaluate().length;
-      expect(waiting, isPositive);
-      await chord(tester, .metaLeft, .enter);
-      expect(sent(), isNot(contains(startsWith(said('')))));
-
-      await typeInto(tester, field, 'Looks good');
-      expect(dimmed, findsNWidgets(waiting - 1));
-      await chord(tester, .metaLeft, .enter);
-      expect(sent(), contains(said('Looks good')));
-    });
-
     if (name == 'comment on a line') continue;
     testWidgets('a $name that is refused stays written', (tester) async {
       final (:field, :sent, :said, :refused) = await open(tester);
@@ -94,6 +78,9 @@ void main() {
       ),
     );
     final field = find.byType(TextField);
+    await typeInto(tester, field, ' ');
+    await chord(tester, .metaLeft, .enter);
+    expect(asked, isEmpty);
     await typeInto(tester, field, 'Looks good');
     for (var twice = 0; twice < 2; twice++) {
       await chord(tester, .metaLeft, .enter);

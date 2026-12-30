@@ -9,9 +9,9 @@ import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/local_model.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/light_seam.dart';
-import 'package:liquid/src/workspace/ai_value.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/agent_cell.dart';
+import 'package:liquid/src/workspace/ai_value.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
 import 'package:liquid/src/workspace/fill_dialogs.dart';
 import 'package:liquid/src/workspace/held_row.dart';
@@ -157,6 +157,13 @@ void main() {
       asked,
       reason: 'only the download moved',
     );
+
+    final read = readClipboard;
+    readClipboard = () async => const Pasted(text: 'Food');
+    addTearDown(() => readClipboard = read);
+    await tap(tester, kit.cellOf('r1'));
+    await chord(tester, .metaLeft, .keyV);
+    expect(kit.row('r1').marks, isEmpty, reason: 'a paste is the person’s');
   });
 
   testWidgets(
@@ -183,36 +190,6 @@ void main() {
       expect(_in(kit.cellOf('r1'), find.text('Food')), findsOneWidget);
     },
   );
-
-  testWidgets('a pasted value is the person’s and shows no light', (
-    tester,
-  ) async {
-    var held = const Pasted();
-    final (read, write) = (readClipboard, writeCells);
-    readClipboard = () async => held;
-    writeCells = (copied) async =>
-        held = Pasted(text: copied.text, html: copied.html, cells: copied.own);
-    addTearDown(() {
-      readClipboard = read;
-      writeCells = write;
-    });
-    final kit = await _show(tester, [
-      _row('r1', food: true),
-      _row('r2', option: 'food'),
-    ]);
-    await _fill(tester, kit);
-    final change = kit.seam(tester, 'r1')!.change;
-    await tap(tester, kit.cellOf('r2'));
-    await chord(tester, .metaLeft, .keyC);
-    await tap(tester, kit.cellOf('r1'));
-    await chord(tester, .metaLeft, .keyV);
-    expect(kit.categoryOf('r1'), 'food');
-    expect(kit.row('r1').marks, isEmpty);
-    expect(kit.seam(tester, 'r1'), null);
-    expect(_in(kit.cellOf('r1'), find.text('Food')), findsOneWidget);
-    await undo(tester);
-    expect(kit.seam(tester, 'r1')!.change, change);
-  });
 
   testWidgets('Clear empties a value by AI', (tester) async {
     final kit = await _show(tester, [_row('r1', food: true)]);

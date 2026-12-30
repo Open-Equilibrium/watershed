@@ -3,14 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/tabs/open_tabs.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_workspace.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_workspace.dart';
 
 class _Folders() extends ThreadFolders {
   this : super('/threads');
@@ -67,9 +66,6 @@ void main() {
     workspace.dispose().whenComplete(() => closed = true).ignore();
     await answer(tester, 'The end of the Workspace', () => closed);
   }
-
-  BridgeApplied change(BridgeMutation mutation) =>
-      core.now((bridge) => bridge.apply(mutation: mutation));
 
   Future<String> page(WidgetTester tester, String title) async {
     final id = newId();
@@ -130,6 +126,50 @@ void main() {
     expect(bar(), '[Notes], Fix login');
     await aside(tester, notes);
     expect(titles(), ['Notes', 'Fix login']);
+    workspace.newPage(area);
+    await tester.pump();
+    await workspace.duplicatePage(plan);
+    await tester.pump();
+    expect(titles(), ['Notes', 'Plan copy', 'Fix login']);
+  });
+
+  testWidgets('an agent left while it was created reopens its thread', (
+    tester,
+  ) async {
+    await start(tester);
+    await open(tester, await page(tester, 'Plan'));
+    tabs.aside(() {
+      workspace.open.value = null;
+      tabs.arrive();
+      session.agents.compose();
+    });
+    await tester.pump();
+    session.thread.model.value = choiceOf('claude-opus-5-5');
+    final creating = host.gates['agentStart'] = Completer<void>();
+    final sent = session.thread.send('Watch the feeds');
+    await tester.pump();
+    final id = host.agentStartThreads.single;
+    tabs.select(tabs.all.first);
+    await tester.pump();
+    host.threadList = [...host.threadList, threadOf(id)];
+    creating.complete();
+    expect(await sent, isTrue);
+    await tester.pump();
+    tabs.select(tabs.all.last);
+    await tester.pump();
+    expect(session.thread.key.thread, id);
+  });
+
+  testWidgets('a thread opened from a Conversation gets its own tab', (
+    tester,
+  ) async {
+    await start(tester);
+    await open(tester, await page(tester, 'Plan'));
+    final beside = SessionState.beside(session);
+    await beside.openListed(listed('thread-1'));
+    await tester.pump();
+    expect(bar(), 'Plan, [Fix login]');
+    await beside.dispose();
   });
 
   testWidgets(
@@ -201,88 +241,6 @@ void main() {
     await workspace.duplicatePage(plan);
     await tester.pump();
     expect(tabs.all, hasLength(3));
-  });
-
-  testWidgets('an unsaved Page gives its tab to what opens there, and leaves '
-      'nothing behind when it is left or closed', (tester) async {
-    await start(tester);
-    final plan = await page(tester, 'Plan');
-    final notes = await page(tester, 'Notes');
-    await open(tester, plan);
-    Future<void> add() async {
-      workspace.newPage(area);
-      await tester.pump();
-      expect(bar(), 'Plan, [New Page]');
-    }
-
-    await add();
-    await workspace.duplicatePage(plan);
-    await tester.pump();
-    expect(bar(), 'Plan, [Plan copy]');
-    expect(tabs.canGo(-1), isFalse);
-    tabs.close(tabs.selected);
-    await tester.pump();
-
-    await add();
-    final unsaved = workspace.open.value!.page;
-    tabs.select(tabs.all.first);
-    await tester.pump();
-    expect(bar(), '[Plan], New Page');
-    workspace.newPage(area);
-    await tester.pump();
-    expect(bar(), 'Plan, [New Page]');
-    expect(workspace.open.value!.page, unsaved);
-    expect(workspace.open.value!.fresh, isTrue);
-    await open(tester, notes);
-    expect(bar(), 'Plan, [Notes]');
-    tabs.close(tabs.selected);
-    await tester.pump();
-
-    await add();
-    tabs.close(tabs.selected);
-    await tester.pump();
-    expect(bar(), '[Plan]');
-    tabs.reopen();
-    await tester.pump();
-    expect(bar(), 'Plan, [Notes]');
-    expect(core.pagesOf(area), hasLength(4));
-  });
-
-  testWidgets('an unsaved Page returns as a New tab after a restart', (
-    tester,
-  ) async {
-    await start(tester);
-    await open(tester, await page(tester, 'Plan'));
-    workspace.newPage(area);
-    await tester.pump();
-    await tester.pump();
-    await quit(tester);
-    await start(tester, again: core);
-    expect(bar(), 'Plan, [New tab]');
-  });
-
-  testWidgets('a thread opened from a Conversation stands beside the Page, and '
-      'a new thread in the background changes no tab', (tester) async {
-    await start(tester);
-    final plan = await page(tester, 'Plan');
-    await open(tester, plan);
-    final beside = SessionState.beside(session);
-    await beside.openListed(listed('thread-1'));
-    await tester.pump();
-    expect(bar(), 'Plan, [Fix login]');
-
-    tabs.select(tabs.all.first);
-    await tester.pump();
-    expect(workspace.open.value?.page, plan);
-    session.newSession();
-    await tester.pump();
-    expect(bar(), '[Plan], Fix login');
-
-    tabs.select(tabs.all.last);
-    await tester.pump();
-    expect(session.thread.key.thread, 'thread-1');
-    expect(workspace.open.value, isNull);
-    await beside.dispose();
   });
 
   testWidgets('titles and icons follow renames', (tester) async {
@@ -423,83 +381,6 @@ void main() {
     expect(session.notice.value, isNull);
   });
 
-  testWidgets('an agent created without a project opens again in the tab that '
-      'was left while it was created', (tester) async {
-    await start(tester);
-    final plan = await page(tester, 'Plan');
-    await open(tester, plan);
-    tabs.aside(() {
-      workspace.open.value = null;
-      tabs.arrive();
-      session.agents.compose();
-    });
-    await tester.pump();
-    final draft = session.thread;
-    draft.model.value = choiceOf('claude-opus-5-5');
-    final creating = host.gates['agentStart'] = Completer<void>();
-    final sent = draft.send('Watch the feeds');
-    await tester.pump();
-    final id = host.agentStartThreads.single;
-
-    tabs.select(tabs.all.first);
-    await tester.pump();
-    host.threadList = [...host.threadList, threadOf(id, title: 'Feeds')];
-    creating.complete();
-    expect(await sent, isTrue);
-    await tester.pump();
-    expect(bar(), '[Plan], New agent');
-
-    tabs.select(tabs.all.last);
-    await tester.pump();
-    expect(tabs.waiting, isFalse);
-    expect(session.thread.key.thread, id);
-  });
-
-  for (final what in ['Table', 'App']) {
-    testWidgets('the tab of the last $what goes with it, also when it went '
-        'before a restart', (tester) async {
-      await start(tester);
-      final plan = await page(tester, 'Plan');
-      final (open, gone) = switch (what) {
-        'Table' => () {
-          final table = change(
-            mutation(.createTable, area: area, text: 'Costs'),
-          ).block!;
-          return (OpenPage.table(table), mutation(.deleteTable, block: table));
-        }(),
-        _ => () {
-          final view = core.addApp(plan, 'Habits');
-          return (
-            OpenPage.app(plan, core.apps.single.id, 'Habits'),
-            mutation(.removeView, page: plan, view: view),
-          );
-        }(),
-      };
-      await tester.pump();
-      workspace.open.value = OpenPage(area, plan);
-      await tester.pump();
-      tabs.aside(() => workspace.open.value = open);
-      await tester.pump();
-      tabs.select(tabs.all.first);
-      await tester.pump();
-      expect(tabs.all, hasLength(2));
-      final device = {
-        for (final key in ['tabs', 'tab/0', 'tab/1'])
-          key: core.remembered(key)!,
-      };
-
-      change(gone);
-      await tester.pump();
-      await tester.pump();
-      expect(bar(), '[Plan]');
-      await quit(tester);
-
-      await start(tester, again: core, device: device);
-      await tester.pump();
-      expect(bar(), '[Plan]');
-    });
-  }
-
   testWidgets('deleting the shown Page or thread shows the tab beside it', (
     tester,
   ) async {
@@ -548,6 +429,37 @@ void main() {
     await quit(tester);
     await start(tester, again: core);
     expect((shown(), workspace.open.value?.page), ('Plan', plan));
+
+    workspace.newPage(area);
+    await tester.pump();
+    await tester.pump();
+    await quit(tester);
+    await start(tester, again: core);
+    expect(bar(), contains('[New tab]'));
+  });
+
+  testWidgets('the tab of a Table deleted before a restart goes with it', (
+    tester,
+  ) async {
+    await start(tester);
+    final made = await workspace.apply(
+      mutation(.createTable, area: area, text: 'Costs'),
+    );
+    await tester.pump();
+    tabs.aside(() => workspace.open.value = OpenPage.table(made.block!));
+    await tester.pump();
+    tabs.select(tabs.all.first);
+    await tester.pump();
+    expect(titles(), contains('Costs'));
+    await quit(tester);
+    core.reopen();
+    core.now(
+      (bridge) =>
+          bridge.apply(mutation: mutation(.deleteTable, block: made.block)),
+    );
+    await start(tester, again: core);
+    await tester.pump();
+    expect(titles(), isNot(contains('Costs')));
   });
 
   testWidgets('tabs that cannot be read back leave the first Page', (

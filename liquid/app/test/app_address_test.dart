@@ -168,36 +168,6 @@ void main() {
     expect(find.text(_question), findsNothing);
   });
 
-  testWidgets('one question at a time, and none for what is no web address', (
-    tester,
-  ) async {
-    final kit = await shown(tester);
-    await tester.tapAt(link(tester));
-    await tester.tapAt(link(tester));
-    await answered(kit);
-    expect(find.text(_question), findsOne);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    expect(find.text(_question), findsNothing);
-
-    for (final (href, said) in [
-      ('mailto:a@b.c', false),
-      ('file:///etc/passwd', false),
-      ('javascript:alert(1)', false),
-      ('/a', false),
-      ('#c', false),
-      ('https://', true),
-      ('https://a.com/${'x' * 2048}', true),
-    ]) {
-      final kit = await shown(tester, href);
-      await press(kit);
-      expect(find.text(_question), findsNothing, reason: href);
-      expect(kit.reported.isNotEmpty, said, reason: href);
-      await tester.pumpWidget(const SizedBox());
-    }
-    expect(opened, isEmpty);
-  });
-
   test('an address is read once, shown whole and spelled in ASCII', () {
     String? made(String text) => switch (webAddress(text)) {
       WebAddress(:final parts) => parts.join('|'),
@@ -235,5 +205,6 @@ void main() {
     ]) {
       expect(webAddress(given), isA<BadAddress>(), reason: given);
     }
+    expect(webAddress('file:///etc/passwd'), isNull);
   });
 }

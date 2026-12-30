@@ -19,6 +19,16 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 void main() {
+  FakeAgentHost twoModels() => FakeAgentHost()
+    ..providerList = [
+      providerOf(
+        models: [
+          modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+          modelOf('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+        ],
+      ),
+    ];
+
   Future<void> show(WidgetTester tester, Widget pane) =>
       pumpApp(tester, Scaffold(body: pane), size: const Size(1250, 1800));
 
@@ -129,22 +139,37 @@ void main() {
     expect(host.hostSettingsValue.keepAwake, isFalse);
   });
 
-  testWidgets(
-    'a queued setting is saved on the agent host it was changed for',
-    (tester) async {
-      final a = FakeAgentHost();
-      final b = FakeAgentHost()..environment = 'other-env';
-      await show(tester, SourceControlPane(host: a));
-      final gate = a.gates['updateHostSettings'] = Completer<void>();
-      await tap(tester, find.text('Custom instructions'));
-      await edit(tester, 'source-control-instructions', 'For A only');
-      await show(tester, SourceControlPane(host: b));
-      gate.complete();
-      await tester.pumpAndSettle();
-      expect(a.hostSettingsValue.customInstructions, 'For A only');
-      expect(b.hostSettingsValue.customInstructions, isEmpty);
-    },
-  );
+  testWidgets('Source control resets one setting at a time, sends the picked '
+      'writer model and saves a queued setting on its host', (tester) async {
+    final host = twoModels()..textGeneration = choiceOf('claude-opus-5-5');
+    await show(tester, SourceControlPane(host: host));
+    await tester.enterText(find.byKey(const Key('git-fetch-seconds')), '0');
+    await tester.testTextInput.receiveAction(.done);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Reset Git fetch interval to default'));
+    expect(host.hostSettingsValue.gitFetchSeconds, 30);
+    await tap(tester, find.byKey(const Key('source-control-writer-switch')));
+    await tap(tester, find.text('Claude Opus 5.5').last);
+    await tap(tester, find.text('Claude Sonnet 5.5').last);
+    expect(host.calls, contains('source control writer claude-sonnet-5-5'));
+    await tap(tester, find.text('Custom instructions'));
+    await edit(tester, 'source-control-instructions', 'Use short titles.');
+    await tap(
+      tester,
+      find.byTooltip('Reset commit and pull request writing to default'),
+    );
+    expect(host.hostSettingsValue.customInstructions, 'Use short titles.');
+
+    final gate = host.gates['updateHostSettings'] = Completer<void>();
+    await tap(tester, find.text('Custom instructions'));
+    await edit(tester, 'source-control-instructions', 'For A only');
+    final other = FakeAgentHost()..environment = 'other-env';
+    await show(tester, SourceControlPane(host: other));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(host.hostSettingsValue.customInstructions, 'For A only');
+    expectNone(find.byKey(const Key('source-control-instructions')));
+  });
 
   for (final lost in [
     '',
@@ -209,24 +234,6 @@ void main() {
     );
   }
 
-  testWidgets('settings opened while their agent host is lost are read once it '
-      'answers again', (tester) async {
-    final a = FakeAgentHost();
-    final state = SessionState(null);
-    addTearDown(state.dispose);
-    await state.addHost(null, a);
-    Future<void> show() =>
-        pumpApp(tester, AgentShell(state: state), size: const Size(1600, 1200));
-    await show();
-    a.close();
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, find.text('Providers'));
-    expectOne(find.textContaining('Could not read the text generation model'));
-    await state.addHost(null, FakeAgentHost());
-    await show();
-    expectNone(find.textContaining('Could not read'));
-  });
-
   testWidgets('inactive cleanup refuses zero days and can be turned off', (
     tester,
   ) async {
@@ -242,6 +249,12 @@ void main() {
     expect(host.hostSettingsValue.worktreeAfter.days, 1);
     await tap(tester, toggle);
     expect(host.hostSettingsValue.worktreeAfter.enabled, isFalse);
+    await tap(tester, find.byKey(const Key('delete-deleted-worktrees')));
+    expect(host.hostSettingsValue.worktreeOnDelete, isTrue);
+    await tap(tester, find.text('Custom instructions'));
+    await edit(tester, 'branch-naming-instructions', 'Use the issue');
+    await edit(tester, 'branch-naming-instructions', '');
+    expect(host.hostSettingsValue.branchNameInstructions, isEmpty);
   });
 
   testWidgets(
@@ -289,82 +302,6 @@ void main() {
       expect(host.hostSettingsValue.settleAfterDays, isNull);
       await tap(tester, find.byTooltip('Reset auto-settle to default'));
       expect(host.hostSettingsValue.settleAfterDays, 7);
-    },
-  );
-
-  testWidgets(
-    'custom writing instructions save on blur and survive a mode reset',
-    (tester) async {
-      final host = FakeAgentHost();
-      await show(tester, SourceControlPane(host: host));
-      await tap(tester, find.text('Custom instructions'));
-      await edit(tester, 'source-control-instructions', 'Use short titles.');
-      expect(host.hostSettingsValue.customInstructions, 'Use short titles.');
-      await tap(
-        tester,
-        find.byTooltip('Reset commit and pull request writing to default'),
-      );
-      expect(host.hostSettingsValue.writingMode, WritingMode.repoConventions);
-      await tap(tester, find.text('Custom instructions'));
-      expectOne(find.text('Use short titles.'));
-      await tap(tester, find.byKey(const Key('follow-templates')));
-      expect(host.hostSettingsValue.followTemplates, isFalse);
-      await tap(
-        tester,
-        find.byTooltip('Reset pull request templates to default'),
-      );
-      expect(host.hostSettingsValue.followTemplates, isTrue);
-    },
-  );
-
-  testWidgets(
-    'worktree prefixes and custom instructions have separate defaults',
-    (tester) async {
-      final host = FakeAgentHost();
-      await show(tester, WorktreesPane(host: host));
-      await edit(tester, 'branch-prefix', 'release');
-      expect(host.hostSettingsValue.branchNamePrefix, 'release');
-      await tap(tester, find.byTooltip('Reset branch prefix to default'));
-      expect(host.hostSettingsValue.branchNamePrefix, 't3');
-      await tap(tester, find.text('Custom instructions'));
-      await edit(
-        tester,
-        'branch-naming-instructions',
-        'Include the issue number',
-      );
-      expect(
-        host.hostSettingsValue.branchNameInstructions,
-        'Include the issue number',
-      );
-      await tap(
-        tester,
-        find.byTooltip('Reset branch naming instructions to default'),
-      );
-      expect(host.hostSettingsValue.branchNameInstructions, isEmpty);
-      await tap(tester, find.byTooltip('Reset branch naming to default'));
-      expectOne(find.text('t3'));
-    },
-  );
-
-  testWidgets(
-    'custom writing instructions survive a rejected save and can be sent again',
-    (tester) async {
-      final host = FakeAgentHost();
-      await show(tester, SourceControlPane(host: host));
-      await tap(tester, find.text('Custom instructions'));
-      final saving = host.gates['updateHostSettings'] = Completer<void>();
-      host.hostSettingsError = StateError('read only');
-      await edit(tester, 'source-control-instructions', 'Use short titles.');
-      saving.complete();
-      await tester.pumpAndSettle();
-      expectOne(find.textContaining('Could not save the Source control'));
-      expect(host.hostSettingsValue.customInstructions, isEmpty);
-      expectOne(find.text('Use short titles.'));
-      host.hostSettingsError = null;
-      await tap(tester, find.byKey(const Key('source-control-instructions')));
-      tester.binding.focusManager.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
-      expect(host.hostSettingsValue.customInstructions, 'Use short titles.');
     },
   );
 

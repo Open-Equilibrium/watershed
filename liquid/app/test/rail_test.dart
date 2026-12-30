@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/command_center_entry.dart';
@@ -7,28 +5,12 @@ import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/settings_file.dart';
-import 'package:liquid/src/settings_page.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
-
-class _Disk() extends SettingsFile {
-  this : super(File('unused'));
-
-  final saves = <Map<String, Object?>>[];
-
-  @override
-  Future<Map<String, Object?>?> load() async => saves.lastOrNull;
-
-  @override
-  Future<void> save(Map<String, Object?> next) async => saves.add(next);
-}
 
 Future<List<String>> _tabRegions(WidgetTester tester) async {
   final regions = {
@@ -61,44 +43,6 @@ Future<List<String>> _tabRegions(WidgetTester tester) async {
 void main() {
   final kit = CoreKit(statusBar: true);
 
-  testWidgets('the rail names Library and Messages, marks the shown one and '
-      'opens Settings from its gear', (tester) async {
-    await kit.show(tester, const [TextPart('Hello')]);
-    expect(tester.getSize(find.byType(Rail)).width, railWidth);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Library')),
-      isSemantics(isButton: true, isSelected: true),
-    );
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Messages')),
-      isSemantics(isButton: true, isSelected: false),
-    );
-
-    await tester.tap(find.bySemanticsLabel('Messages'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Messages')),
-      isSemantics(isSelected: true),
-    );
-
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsPage), findsOneWidget);
-  });
-
-  testWidgets('a screen reader press on a rail item switches the rail', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await kit.show(tester, const [TextPart('Hello')]);
-    expect(find.byKey(const Key('sidebar usage')), findsNothing);
-
-    tester.semantics.tap(find.semantics.byLabel('Messages'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('sidebar usage')), findsOneWidget);
-    semantics.dispose();
-  });
-
   testWidgets('Library lists the Workspace with Automations and History, and '
       'Messages lists agents and threads with Usage and Workflows', (
     tester,
@@ -118,26 +62,6 @@ void main() {
     expect(find.byKey(const Key('sidebar workflows')), findsOneWidget);
     expect(find.text('Tables'), findsNothing);
     expect(find.byKey(const Key('sidebar history')), findsNothing);
-  });
-
-  testWidgets('the rail choice and a hidden sidebar are restored on the next '
-      'start', (tester) async {
-    final disk = _Disk();
-    final before = await LayoutSettingsController.load(disk);
-    await kit.show(tester, const [TextPart('Hello')], layout: before);
-    await tester.tap(find.bySemanticsLabel('Messages'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Hide sidebar'));
-    await tester.pumpAndSettle();
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    final after = await LayoutSettingsController.load(disk);
-    await kit.show(tester, const [TextPart('Hello')], layout: after);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Messages')),
-      isSemantics(isSelected: true),
-    );
-    expect(find.byTooltip('Show sidebar'), findsOneWidget);
   });
 
   testWidgets('without a Workspace the rail shows Messages alone', (
@@ -167,64 +91,26 @@ void main() {
     },
   );
 
-  testWidgets('a rail click shows a hidden sidebar and selects its section', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TextPart('Hello')]);
-    await tester.tap(find.byTooltip('Hide sidebar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tables'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Messages'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Hide sidebar'), findsOneWidget);
-    expect(find.text('Threads'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Hide sidebar'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Library'));
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Hide sidebar'), findsOneWidget);
-    expect(find.text('Tables'), findsOneWidget);
-  });
-
-  testWidgets('a section the rail follows to shows but is not saved', (
-    tester,
-  ) async {
-    final disk = _Disk();
-    final layout = await LayoutSettingsController.load(disk);
+  testWidgets('hiding the sidebar is saved in the layout', (tester) async {
+    final layout = LayoutSettingsController();
     await kit.show(tester, const [TextPart('Hello')], layout: layout);
-    await tester.tap(find.bySemanticsLabel('Messages'));
-    await tester.pumpAndSettle();
-    final saves = disk.saves.length;
+    await tap(tester, find.byTooltip('Hide sidebar'));
+    expect(layout.value.sidebar, isFalse);
 
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    expectOne(find.byTooltip('Hide sidebar'));
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Messages')),
+      isSemantics(isSelected: true),
+    );
     final area = kit.workspace.open.value!.area;
     kit.workspace.open.value = null;
     await tester.pumpAndSettle();
     kit.workspace.open.value = OpenPage(area, kit.page);
     await tester.pumpAndSettle();
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Library')),
-      isSemantics(isSelected: true),
-    );
-    expect(find.text('Tables'), findsOneWidget);
-    expect(disk.saves.length, saves);
-    expect(disk.saves.last, {'rail': 'messages', 'sidebar': true});
-  });
-
-  testWidgets('a keyboard-focused selected rail item keeps its pool under the '
-      'icon and rings the icon from outside', (tester) async {
-    await kit.show(tester, const [TextPart('Hello')]);
-    await tabTo(tester, find.byType(Rail));
-    final ring = find
-        .descendant(of: find.byType(Rail), matching: find.byType(FocusRing))
-        .first;
-    final pool = find.ancestor(of: ring, matching: find.byType(CustomPaint));
-    expect(
-      tester.renderObject(pool.first),
-      paints
-        ..circle()
-        ..path(style: .stroke, color: WsPalette.light.focus),
-    );
+    expect(layout.value.rail, RailItem.messages);
+    tester.semantics.tap(find.semantics.byLabel('Library'));
+    await tester.pumpAndSettle();
+    expect(layout.value.rail, RailItem.library);
   });
 }

@@ -6,12 +6,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -139,6 +139,11 @@ void main() {
     await settle(tester);
     expectOne(inSidebar('packing-list.md'));
     expectOne(inSidebar('drafts'));
+    write('docs/receipt.md', '');
+    changed.add(null);
+    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
+    expectOne(inSidebar('receipt.md'));
 
     await tester.tap(inSidebar('packing-list.md'));
     await settle(tester);
@@ -156,27 +161,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('source entry idea.md')));
     await settle(tester);
     expectOne(inSource(find.text('Later', findRichText: true)));
-  });
-
-  testWidgets('an unfolded folder Source lists the files that appear while it '
-      'stays open', (tester) async {
-    await kit.show(tester, const [TextPart('October')]);
-    write('docs/packing-list.md', '');
-    final path = choose('docs');
-    await addFrom(tester, 'add file source');
-    await tester.tap(inSidebar('docs'));
-    await settle(tester);
-    await tester.tap(find.byKey(const Key('source disclosure')).first);
-    await settle(tester);
-    expectOne(inSidebar('packing-list.md'));
-    expectNone(inSidebar('receipt.md'));
-
-    write('docs/receipt.md', '');
-    changed.add(null);
-    await tester.pump(const Duration(milliseconds: 300));
-    await settle(tester);
-    expectOne(inSidebar('receipt.md'));
-    expect(watched, contains(path));
   });
 
   testWidgets('a missing file offers to choose another or to remove the '

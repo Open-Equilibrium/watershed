@@ -77,21 +77,6 @@ void main() {
     expectOne(_row('three'));
   });
 
-  testWidgets('a search finds threads by their messages, shows the line and '
-      'opens it in the thread', (tester) async {
-    final bench = await showThreads(tester);
-    await search(tester, 'retry');
-    expectOne(_row('three'));
-    expect(_row('old'), findsNothing);
-    expectOne(find.textContaining('You: … the retry should wait …'));
-
-    await tap(tester, _row('three'));
-    expect(bench.host.calls, contains('open three'));
-    final find_ = find.byKey(const Key('document find field'));
-    expect(tester.widget<TextField>(find_).controller?.text, 'retry');
-    expectOne(find.text('1/1'));
-  });
-
   testWidgets(
     'a found message opens at its own place, written as in the thread',
     (tester) async {

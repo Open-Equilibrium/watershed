@@ -1,10 +1,10 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/file_mentions.dart';
-import 'package:liquid/src/agent/rich_text/prompt_chips.dart';
 import 'package:liquid/src/agent/composer_trigger.dart';
+import 'package:liquid/src/agent/file_mentions.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
+import 'package:liquid/src/agent/rich_text/prompt_chips.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
@@ -21,31 +21,6 @@ ComposerTrigger? _at(String text, [int? caret]) => composerTriggerAt(
 
 void main() {
   setUp(readPlainMarkdown);
-
-  test(
-    'a sign opens suggestions at the start of any word, up to the caret',
-    () {
-      for (final (text, sign, query, start) in [
-        ('@src', '@', 'src', 0),
-        ('Use /review', '/', 'review', 4),
-        (r'Use $review', r'$', 'review', 4),
-        ('line\n@a', '@', 'a', 5),
-        ('日本語\u3000@src', '@', 'src', 4),
-        ('请看，@src/a.ts，@b', '@', 'b', 13),
-        ('@docs/说明，草稿', '@', 'docs/说明，草稿', 0),
-        (r'请用，$review', r'$', 'review', 3),
-        (r'$', r'$', '', 0),
-      ]) {
-        expect(_at(text), (
-          sign: sign,
-          query: query,
-          start: start,
-          end: text.length,
-        ), reason: text);
-      }
-      expect(_at('see @src now', 6), (sign: '@', query: 's', start: 4, end: 6));
-    },
-  );
 
   test('paths, line references, addresses and amounts of money open none', () {
     for (final text in [
@@ -151,26 +126,6 @@ void main() {
     await chat.tester.pumpAndSettle();
   }
 
-  testWidgets('a suggestion replaces only its own word and keeps the rest', (
-    tester,
-  ) async {
-    final chat = await show(tester);
-    await chat.type('Compare  with main');
-    await edit(chat, 'Compare @READ with main', 13);
-    await tap(tester, inMenu('README.md'));
-    expect(chat.draft.text, 'Compare @README.md with main');
-    expect(chat.draft.selection.baseOffset, 'Compare @README.md '.length);
-
-    await edit(chat, '@note', 5);
-    await tap(tester, inMenu('docs/My notes.md'));
-    expect(chat.draft.text, '@"docs/My notes.md" ');
-
-    await edit(chat, r'Compare $ti', 11);
-    await key(tester, .enter);
-    expect(chat.draft.text, r'Compare $tidy ');
-    expect(chat.actions, isNot(contains(startsWith('send'))));
-  });
-
   testWidgets('Escape closes the suggestions of a word until another one, and '
       'moving the caret closes but never opens them', (tester) async {
     final chat = await show(tester);
@@ -224,8 +179,31 @@ void main() {
       final chat = await show(tester);
       await chat.enter(typed);
       expect(chat.session.calls, contains('fork 1'), reason: typed);
+      expect(chat.state.open.value.thread, chat.session.forks.single);
       expect(chat.actions, isNot(contains(startsWith('send'))));
     }
+  });
+
+  testWidgets('a suggestion replaces only its own word', (tester) async {
+    final chat = await show(tester);
+    await chat.type('Compare  with main');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'Compare @READ with main',
+        selection: .collapsed(offset: 13),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, inside(find.byType(MentionMenu), find.text('README.md')));
+    expect(chat.draft.text, 'Compare @README.md with main');
+  });
+
+  test('a sign at the start of a new line opens suggestions', () {
+    const value = TextEditingValue(
+      text: 'line\n@a',
+      selection: .collapsed(offset: 7),
+    );
+    expect(composerTriggerAt(value)?.start, 5);
   });
 
   testWidgets('without a response /fork is not offered and says so', (

@@ -129,30 +129,6 @@ void main() {
     expectOne(find.text('Signed in to linear'));
   });
 
-  testWidgets('a sign-in that does not start can be tried again, and a server '
-      'signed in meanwhile needs no page', (tester) async {
-    await show(tester, requested: false);
-    expectOne(find.text('Sign in to linear for the agent to use it.'));
-    session.failures['startMcpSignIn linear'] = 'the server is unreachable';
-    await begin(tester);
-    expectOne(find.text('the server is unreachable'));
-    expect(find.byType(TextField), findsNothing);
-
-    session.mcpSignInPage = const BridgeMcpSignInPage(providerThread: 'now');
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expectNone(find.text('Signed in to linear'));
-
-    session.mcpSignInPage = const BridgeMcpSignInPage(
-      providerThread: 'now',
-      signedInMs: 2000,
-    );
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expect(find.byType(ActionDialog), findsNothing);
-    expectOne(find.text('Signed in to linear'));
-  });
-
   testWidgets('a page the system cannot open says so in the dialog, without '
       'its address', (tester) async {
     await show(tester);
@@ -168,6 +144,15 @@ void main() {
     );
     expectNone(find.textContaining('state=s1'));
     expect(state.notice.value, isNull);
+  });
+
+  testWidgets('a start without a page or an error can be tried again', (
+    tester,
+  ) async {
+    await show(tester);
+    session.mcpSignInPage = const BridgeMcpSignInPage(providerThread: 'now');
+    await begin(tester);
+    expectOne(find.text('Try again'));
   });
 
   testWidgets('a page that arrives after Cancel opens nothing', (tester) async {

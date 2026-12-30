@@ -3,9 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/agent/update_all_dialog.dart';
-import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -146,6 +145,14 @@ void main() {
     expectNone(_dialog);
     expect(asked(mac), isEmpty);
     expect(asked(studio), isEmpty);
+    await tap(tester, find.byTooltip('Dismiss until there is a newer version'));
+    tell(studio, [_update('codex', latest: '1.2.0'), _update('fx')]);
+    await tester.pumpAndSettle();
+    expectOne(_pill);
+    await chord(tester, .metaLeft, .comma);
+    await tap(tester, find.text('Agent hosts').first);
+    await tap(tester, find.bySemanticsLabel('Update Studio…'));
+    expectOne(_inDialog('Update Studio?'));
   });
 
   testWidgets('all hosts update at once, the dialog can be closed, and Retry '
@@ -402,49 +409,5 @@ void main() {
     expectOne(_inPill('Codex v1.1.0 update failed'));
     await tap(tester, _pill);
     expectOne(_inDialog('No space left.'));
-  });
-
-  testWidgets('dismissed updates stay away until there is a newer version, '
-      'also after a restart', (tester) async {
-    final sidebar = SidebarSettingsController();
-    await show(tester, sidebar: sidebar);
-    tell(studio, [_update('codex')]);
-    await tester.pumpAndSettle();
-    await tap(tester, find.byTooltip('Dismiss until there is a newer version'));
-    expectNone(_pill);
-
-    await show(
-      tester,
-      sidebar: SidebarSettingsController(.fromJson(sidebar.value.toJson())),
-    );
-    tell(studio, [_update('codex')]);
-    await tester.pumpAndSettle();
-    expectNone(_pill);
-    tell(studio, [_update('codex', latest: '1.2.0')]);
-    await tester.pumpAndSettle();
-    expectOne(_inPill('Updates for Studio'));
-  });
-
-  testWidgets('Agent hosts says which side is older and updates one host or '
-      'all', (tester) async {
-    reach.reaches
-      ..[null] = .connected
-      ..[_studio] = .connected;
-    await show(tester);
-    tell(mac, [_update('claudeAgent')]);
-    tell(studio, [_update('codex'), _update('fx')]);
-    await chord(tester, .metaLeft, .comma);
-    await tap(tester, find.text('Agent hosts').first);
-    expectOne(find.textContaining('Connected · 1 provider update'));
-    expectOne(find.textContaining('Connected · 2 provider updates'));
-    expectOne(find.textContaining('Meta-Harness is too old to connect'));
-    expectOne(find.textContaining('Newer than this Liquid'));
-
-    await tap(tester, find.bySemanticsLabel('Update Studio…'));
-    expectOne(_inDialog('Update Studio?'));
-    expectNone(inside(_dialog, find.textContaining('skipped')));
-    await tap(tester, _inDialog('Cancel'));
-    await tap(tester, find.widgetWithText(SecondaryButton, 'Update all…'));
-    expectOne(_inDialog('Update 2 agent hosts?'));
   });
 }

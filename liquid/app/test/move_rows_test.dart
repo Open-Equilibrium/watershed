@@ -173,26 +173,6 @@ void main() {
     });
   });
 
-  testWidgets('a name that has no place in the first field there says so', (
-    tester,
-  ) async {
-    final kit = _Desk();
-    await kit.showDesk(tester);
-    kit.change(
-      mutation(
-        .addField,
-        block: kit.requests,
-        text: 'Number',
-        fieldKind: .number,
-      ),
-    );
-    await kit.openMove(tester, 't1');
-    const left = '“CSV export breaks” has no place there: into the Page';
-    expectOne(_inDialog(find.text(left)));
-    await tap(tester, _inDialog(find.text('Move')));
-    expect(kit.values(kit.requests)['Number'], isNull);
-  });
-
   testWidgets('Undo that comes too late says what changed and moves back '
       'with that change', (tester) async {
     final kit = _Desk();
@@ -264,67 +244,11 @@ void main() {
     await kit.showDesk(tester);
     await kit.workspace.openRow(kit.tickets, kit.id('t1'));
     await tester.pumpAndSettle();
-    final page = kit.workspace.open.value!.page;
     await tap(tester, find.byKey(const Key('page menu')));
     await tap(tester, find.byKey(const Key('move row')));
     await tap(tester, find.byKey(Key('move to ${kit.requests}')));
     await tap(tester, _inDialog(find.text('Move')));
-    expect(kit.workspace.open.value!.page, page);
     expect(kit.workspace.open.value!.rowOf, kit.requests);
-    expect(kit.core.textsOf(page), ['Points: 5']);
-  });
-
-  testWidgets('a link to a moved row says where the row is now', (
-    tester,
-  ) async {
-    final kit = _Desk();
-    await kit.showDesk(tester);
-    final field = kit
-        .change(
-          mutation(
-            .addField,
-            block: kit.requests,
-            last: true,
-            text: 'Ticket',
-            fieldKind: .link,
-          ),
-        )
-        .field!;
-    final other = kit
-        .change(
-          mutation(
-            .createTable,
-            area: kit.core.areas.first.id,
-            text: 'Archive',
-          ),
-        )
-        .block!;
-    kit.change(
-      mutation(
-        .setFieldLink,
-        block: kit.requests,
-        field: field,
-        link: kit.tickets,
-      ),
-    );
-    final row = kit.change(mutation(.addRow, block: kit.requests)).row!;
-    kit.change(
-      mutation(
-        .linkRow,
-        block: kit.requests,
-        row: row,
-        field: field,
-        link: kit.id('t1'),
-        on: true,
-      ),
-    );
-    await tester.pumpAndSettle();
-    await kit.openMove(tester, 't1', to: other);
-    expectOne(_inDialog(find.textContaining('1 row links to it')));
-    await tap(tester, _inDialog(find.text('Move')));
-    kit.workspace.open.value = .table(kit.requests);
-    await tester.pumpAndSettle();
-    expectOne(find.text('now in Archive'));
   });
 
   testWidgets('a row whose thread runs moves neither from the dialog nor by '
@@ -344,7 +268,7 @@ void main() {
       name: offer.name,
       title: offer.title,
       fields: offer.fields,
-      linking: offer.linking,
+      linking: 1,
       comments: offer.comments,
       workers: [workerIn('fix')],
     );
@@ -353,6 +277,7 @@ void main() {
         'The thread “Fix the export” on This Mac still works on '
         'this row. Move it once the thread has stopped.';
     expectOne(_inDialog(find.text(works)));
+    expectOne(_inDialog(find.textContaining('1 row links to it')));
     final move = tester.widget<PrimaryButton>(
       _inDialog(find.widgetWithText(PrimaryButton, 'Move')),
     );

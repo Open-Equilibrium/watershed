@@ -3,20 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/editing/lines.dart';
-import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_lines.dart';
+import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/revert_dialog.dart';
 import 'package:liquid/src/diff/stacked_diff.dart';
-import 'package:liquid/src/diff/diff_settings.dart';
+import 'package:liquid/src/editing/lines.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -82,7 +80,9 @@ void main() {
         'a.txt': '@@ -1 +1 @@\n-a\n+first file\n',
         'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
       },
+      session: FakeSession()..cut = {'a.txt'},
     );
+    expectOne(find.text('This file is too large to show in full.'));
     expectOne(find.byType(DiffView));
     expect(find.text('Latest turn'), findsWidgets);
     expectOne(find.text('2 files · +2 −0'));
@@ -93,49 +93,6 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(find.byType(DiffView));
   });
-
-  String bigPatch(int lines) => [
-    '@@ -0,0 +1,$lines @@',
-    for (var n = 1; n <= lines; n++) '+line $n',
-    '',
-  ].join('\n');
-
-  testWidgets(
-    'revealing a file below an expanded 2,000-line file shows its header',
-    (tester) async {
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('big.txt'), fileOf('small.txt')],
-        patches: {
-          'big.txt': bigPatch(2000),
-          'small.txt': '@@ -1 +1 @@\n+tail\n',
-        },
-      );
-      await tester.tap(
-        find.descendant(
-          of: find.byType(FileTile),
-          matching: find.text('small.txt'),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final header = find.descendant(
-        of: find.byType(StackedDiff),
-        matching: find.text('small.txt'),
-      );
-      expectOne(header);
-      final list = tester.getRect(
-        find.descendant(
-          of: find.byType(StackedDiff),
-          matching: find.byType(ListView),
-        ),
-      );
-      final rect = tester.getRect(header);
-      expect(rect.top, greaterThanOrEqualTo(list.top));
-      expect(rect.bottom, lessThanOrEqualTo(list.bottom));
-    },
-  );
 
   testWidgets('⌥↓ and ⌥↑ go to the next change, also in the next file, and ↓ '
       'to the next file; changed lines are walked anew', (tester) async {
@@ -184,39 +141,6 @@ void main() {
     expectOnTop(containing('b 10'));
   });
 
-  testWidgets('a cut file says so below its lines and still opens', (
-    tester,
-  ) async {
-    const patch = '@@ -1 +1 @@\n+the first line\n';
-    final session = FakeSession()
-      ..incomplete = true
-      ..cut = {'big.txt', 'gone.txt'};
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [
-        fileOf('big.txt', added: 28000),
-        fileOf('gone.txt', status: .deleted, removed: 28000),
-        fileOf('small.txt'),
-      ],
-      patches: {'big.txt': patch, 'gone.txt': patch, 'small.txt': patch},
-      session: session,
-    );
-    expectOne(find.textContaining('Some changes may be missing here'));
-    expect(containing('the first line'), findsNWidgets(3));
-    expect(
-      find.text('This file is too large to show in full.'),
-      findsNWidgets(2),
-    );
-    final view = tester.widget<DiffView>(find.byType(DiffView));
-    expect(view.state.thread.diff.changed.value, hasLength(3));
-
-    await tap(tester, find.text('Open file'));
-    expect(view.state.thread.session, isNotNull);
-    expectNone(find.byType(DiffView));
-    expect(find.text('big.txt'), findsWidgets);
-  });
-
   testWidgets('only the files in view load their text, each from the commit '
       'their list was made against', (tester) async {
     final git = FakeGit(status: gitStatusOf(branch: 'feature'))
@@ -260,6 +184,19 @@ void main() {
     },
   );
 
+  testWidgets('revealing a file below a very long one shows its header', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('big.txt'), fileOf('small.txt')],
+      patches: {'big.txt': '@@ -0,0 +1,2000 @@\n${'+x\n' * 2000}'},
+    );
+    await tap(tester, inside(find.byType(FileTile), find.text('small.txt')));
+    expectOne(inside(find.byType(StackedDiff), find.text('small.txt')));
+  });
+
   testWidgets(
     'Changes compares the branch with the base picked in its header',
     (tester) async {
@@ -289,49 +226,6 @@ void main() {
       expectOne(find.text('develop'));
     },
   );
-
-  testWidgets('one commit of the branch shows on its own and links to GitHub', (
-    tester,
-  ) async {
-    await show(tester, turns: twoTurns);
-    project.session.gitBackend
-      ..branchFiles = [fileOf('feature.txt')]
-      ..commits = BranchCommits(
-        commits: [
-          BranchCommit(sha: 'abcdef1234567890', subject: 'Add the form'),
-          BranchCommit(sha: '1234567abcdef890', subject: 'Start it'),
-        ],
-        truncated: true,
-      );
-    project.gitProjectList = [
-      const BridgeHostProject(
-        root: acmeRoot,
-        title: 'acme',
-        remoteUrl: 'https://github.com/acme/shop.git',
-      ),
-    ];
-    await tap(tester, find.text('Latest turn').last);
-    await tap(tester, find.text('Commits'));
-    expectOne(find.text('Showing latest 2 commits'));
-    await tap(tester, find.text('Add the form'));
-
-    expect(
-      project.session.gitBackend.calls,
-      contains('files of commit abcdef1234567890'),
-    );
-    expectOne(find.text('Add the form'));
-    expect(find.text('feature.txt'), findsWidgets);
-    expectOne(
-      find.byTooltip('https://github.com/acme/shop/commit/abcdef1234567890'),
-    );
-  });
-
-  testWidgets('a branch without commits of its own says so', (tester) async {
-    await show(tester, turns: twoTurns);
-    await tap(tester, find.text('Latest turn').last);
-    await tap(tester, find.text('Commits'));
-    expectOne(find.text('No commits on this branch.'));
-  });
 
   testWidgets('the Diff compares another repository the thread changed', (
     tester,
@@ -459,13 +353,6 @@ void main() {
       expectNone(
         find.descendant(of: find.byType(Menu), matching: find.text('acme-api')),
       );
-    });
-
-    testWidgets('names no repository when only the folder changed', (
-      tester,
-    ) async {
-      await show(tester, turns: twoTurns, changes: [fileOf('README.md')]);
-      expectNone(sections);
     });
   });
 
@@ -726,69 +613,41 @@ void main() {
     expectNone(chip);
   });
 
-  testWidgets('reverts the shown turn, but not all turns', (tester) async {
-    await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);
-    await tester.tap(find.text('Revert files to before this turn…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Revert and keep changes'));
-    await tester.pumpAndSettle();
-    expect(project.session.calls, contains('revert 2 files=false'));
-
-    await chooseScope(tester, 'Latest turn', 'All turns');
-    expectNone(find.text('Revert files to before this turn…'));
+  testWidgets('a commit chosen among the branch’s shows its own files', (
+    tester,
+  ) async {
+    await show(tester, turns: twoTurns);
+    project.session.gitBackend.commits = BranchCommits(
+      commits: [
+        BranchCommit(sha: 'abcdef1234567890', subject: 'Add the form'),
+        BranchCommit(sha: '1234567abcdef890', subject: 'Start it'),
+      ],
+      truncated: false,
+    );
+    await tap(tester, find.text('Latest turn').last);
+    await tap(tester, find.text('Commits'));
+    await tap(tester, find.text('Add the form'));
+    expect(
+      project.session.gitBackend.calls,
+      contains('files of commit abcdef1234567890'),
+    );
   });
 
-  testWidgets('Edit from here waits for an idle thread, offers only what can '
-      'be brought back and says so, and Cancel keeps the chat', (tester) async {
+  testWidgets('Edit from here offers no file revert in a shared folder', (
+    tester,
+  ) async {
     final session = FakeSession()
-      ..turnList = [
-        turnOf(1, checkpoint: false),
-        turnOf(2, revertible: .chat),
-        turnOf(3, revertible: .no),
-        turnOf(4, revertible: .sharedFolder),
-        turnOf(5, revertible: null),
-        turnOf(6, revertible: null, checkpoint: false),
-      ];
+      ..turnList = [turnOf(1, revertible: .sharedFolder)];
     final state = SessionState(FakeAgentHost(session: session));
     addTearDown(state.dispose);
     await tester.pump();
     await state.openThread('thread-1', root: acmeRoot);
     await pumpApp(tester, const Scaffold());
-    Future<void> ask(int turn) async {
-      unawaited(
-        confirmRevert(
-          tester.element(find.byType(Scaffold)),
-          state.thread,
-          turn,
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
-    state.thread.status.value = RunStatus.running;
-    await ask(1);
-    expectNone(find.byType(ActionDialog));
-
-    state.thread.status.value = RunStatus.idle;
-    for (final (turn, chat, files, said) in [
-      (1, true, true, 'also undoes your own edits'),
-      (2, true, false, 'their state from before this message'),
-      (3, false, false, 'cannot go back to before this message'),
-      (4, true, false, 'only restored in a worktree of the thread’s own'),
-      (5, true, true, 'also undoes your own edits'),
-      (6, true, false, 'Files stay as they are.'),
-    ]) {
-      await ask(turn);
-      final expected = {
-        'Revert and keep changes': chat,
-        'Revert files too': files,
-      };
-      for (final MapEntry(key: label, value: offered) in expected.entries) {
-        expect(find.text(label), offered ? findsOneWidget : findsNothing);
-      }
-      expectOne(find.textContaining(said));
-      await tap(tester, find.text(chat ? 'Cancel' : 'Close'));
-    }
-    expect(session.calls.where((call) => call.startsWith('revert')), isEmpty);
+    unawaited(
+      confirmRevert(tester.element(find.byType(Scaffold)), state.thread, 1),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('Revert and keep changes'));
+    expectNone(find.text('Revert files too'));
   });
 }

@@ -89,6 +89,22 @@ void main() {
     expectOne(
       find.text('Move this thread · Accepted for Desk', findRichText: true),
     );
+
+    await chat.emit(
+      .itemUpdated,
+      item: _asked(
+        state: .failed,
+        source: 'accepted',
+        to: 'Desk',
+        note: 'Desk is offline',
+      ),
+    );
+    expectOne(
+      find.text(
+        'Move this thread · Accepted for Desk  Desk is offline',
+        findRichText: true,
+      ),
+    );
   });
 
   testWidgets('a suggested agent host that cannot take the thread leaves the '
@@ -111,29 +127,4 @@ void main() {
       'handoff decline thread-1 ask-1',
     ]);
   });
-
-  testWidgets(
-    'an answered request is one line, and a copy of the thread cannot '
-    'answer',
-    (tester) async {
-      for (final (asked, line) in [
-        (_asked(), 'Waiting in the original thread'),
-        (_asked(state: .stopped, source: 'declined'), 'Declined'),
-        (_asked(state: .stopped, source: 'cancelled'), 'Closed'),
-        (
-          _asked(
-            state: .failed,
-            source: 'accepted',
-            to: 'Desk',
-            note: 'Desk is offline',
-          ),
-          'Accepted for Desk  Desk is offline',
-        ),
-      ]) {
-        await show(tester, asked);
-        expectOne(find.text('Move this thread · $line', findRichText: true));
-        expectNone(find.text('Not now'));
-      }
-    },
-  );
 }

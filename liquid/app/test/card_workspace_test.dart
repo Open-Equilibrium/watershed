@@ -1,44 +1,20 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart';
-
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
-import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/system_open.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 void main() {
-  testWidgets('Open in editor opens the thread folder in the first installed '
-      'editor, and a chosen one is kept', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    final session = FakeSession();
-    final controller = SessionCardSettingsController();
-    await pumpCard(
-      tester,
-      session: session,
-      controller: controller,
-      height: 1200,
-    );
-
-    await tester.tap(find.text('Open in Cursor'));
-    await tester.pumpAndSettle();
-    expect(session.calls, contains('open in editor cursor'));
-
-    await tester.tap(find.byKey(const Key('choose-editor')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(Menu), matching: find.text('VS Code')),
-    );
-    await tester.pumpAndSettle();
-    expect(session.calls, contains('open in editor vscode'));
-    expect(controller.value.editor, 'vscode');
-    expect(find.text('Open in VS Code'), findsOneWidget);
-  });
-
   testWidgets('Open in editor opens a thread on another host over SSH in this '
       'computer\'s editor, or says it has no route', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
@@ -86,6 +62,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(state.notice.value?.text, 'Opened in IntelliJ IDEA');
+    expectOne(find.text('Open in IntelliJ IDEA'));
     expect(opened, [
       'zed://ssh/box.local/srv/acme',
       'jetbrains://gateway/ssh/environment?h=box.local&launchIde=true&'
@@ -108,7 +85,18 @@ void main() {
   testWidgets('Machine load is off until chosen, then shows the host\'s CPU, '
       'memory and disk', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
-    await pumpCard(tester, session: FakeSession(), height: 1200);
+    const api = BridgeRepository(
+      name: 'api',
+      repositoryPath: '/p/api',
+      cwd: '/p/api',
+      isRepository: true,
+      changedFiles: 2,
+      insertions: 5,
+      deletions: 1,
+    );
+    final session = FakeSession()..repositoryList = const [api];
+    await pumpCard(tester, session: session, height: 1200);
+    expectOne(find.text('+5'));
     expect(find.text('CPU'), findsNothing);
 
     await pumpCard(
@@ -126,32 +114,60 @@ void main() {
   testWidgets('a block dragged onto another takes its place, and the order is '
       'kept', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
-    final controller = SessionCardSettingsController();
+    final controller = SessionCardSettingsController(
+      SessionCardSettings(shown: {.machineLoad}),
+    );
     await pumpCard(
       tester,
-      session: dirtySession(),
+      session: FakeSession(),
       controller: controller,
       height: 1200,
     );
-    expect(
-      tester.getTopLeft(find.text('Statistics')).dy,
-      greaterThan(tester.getTopLeft(find.text('Changes')).dy),
-    );
-
-    final handle = find.byKey(const Key('block-handle-figures'));
+    final handle = find.byKey(const Key('block-handle-machineLoad'));
     await tester.drag(
       handle,
-      tester.getCenter(find.text('Changes')) - tester.getCenter(handle),
+      tester.getCenter(find.text('Open in Cursor')) - tester.getCenter(handle),
     );
     await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(find.text('Statistics')).dy,
-      lessThan(tester.getTopLeft(find.text('Changes')).dy),
+    final order = controller.value.order;
+    expect(order.indexOf('machineLoad'), lessThan(order.indexOf('openIn')));
+  });
+
+  testWidgets('a click on the pull request opens it in the right panel', (
+    tester,
+  ) async {
+    var opened = 0;
+    final git = FakeGit(
+      status: gitStatusOf(
+        pullRequest: const BranchPullRequest(
+          number: 7,
+          title: 'Add a feature',
+          url: 'https://github.com/o/r/pull/7',
+          state: 'open',
+          draft: false,
+          base: 'main',
+        ),
+      ),
     );
-    expect(
-      controller.value.order.indexOf('figures'),
-      lessThan(controller.value.order.indexOf('changes')),
+    await pumpCard(
+      tester,
+      session: FakeSession()..gitBackend = git,
+      onPullRequest: () => opened++,
     );
+    await tap(tester, find.text('#7: Add a feature'));
+    expect(opened, 1);
+  });
+
+  testWidgets('the card shows Git initializing outside a repository', (
+    tester,
+  ) async {
+    final git = FakeGit(status: gitStatusOf(repository: false))
+      ..gates['init'] = Completer<void>();
+    final session = FakeSession()..gitBackend = git;
+    final state = await pumpCard(tester, session: session);
+    unawaited(state.thread.git.value.initialize());
+    await tester.pump();
+    expectOne(find.text('Initializing…'));
   });
 
   testWidgets('a focused block handle moves its block with the arrow keys', (

@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_lines.dart';
 
@@ -88,33 +87,6 @@ void main() {
       expect(stale, isEmpty);
     });
   }
-
-  testWidgets('a field sized by its content grows with what is typed', (
-    tester,
-  ) async {
-    final app = await apps.open(
-      tester,
-      '<main className="page"><input className="line" placeholder="ab" />'
-      '<textarea className="area" /></main>',
-      css: 'input, textarea { field-sizing: content; font-size: 20px; }',
-    );
-    Size size(String name) => app.rect(app.box(name)).size;
-    for (final (at, name) in ['line', 'area'].indexed) {
-      final before = size(name);
-      final field = find.byType(TextField).at(at);
-      await tester.enterText(field, 'abcdefgh');
-      await app.rest();
-      final grown = size(name);
-      expect(grown.width, greaterThan(before.width + 60), reason: name);
-      await tester.enterText(field, 'abcdefg');
-      await app.rest();
-      expect(size(name).width, lessThan(grown.width), reason: name);
-    }
-    final tall = size('area').height;
-    await tester.enterText(find.byType(TextField).last, 'a\nb');
-    await app.rest();
-    expect(size('area').height, greaterThan(tall));
-  });
 
   testWidgets('an inline element broken by a block shrinks with its lines', (
     tester,

@@ -181,3 +181,8 @@ table { border-collapse: collapse; width: 100%; font: 10px Ahem; color: transpar
 <div className="s o"><div className="c">XXX XXX XXX XXX XXX XXX XXX <i>XX</i></div></div>
 <div className="s o"><div className="c t">XXX XXX XXX XXX XXX XXX XXX <i>XX</i></div></div>
 </div>
+
+=== rows-far-down-a-list paint=5 scroll=.box,9000
+.box { height: 100px; width: 200px; overflow: auto; scrollbar-width: none; } .a { height: 9000px; } .b { height: 50px; background: #36c; margin-bottom: 5px; }
+---
+<div className="page"><div className="box"><div className="a" /><div className="b" /><div className="b" /></div></div>

@@ -41,24 +41,6 @@ BridgeBackgroundTask _task(
 void main() {
   setUp(readPlainMarkdown);
 
-  testWidgets('the working row says what the thread waits on', (tester) async {
-    final chat = await showChat(tester, transcript: [userMessage(1, 'Go')]);
-    await chat.setActivity(
-      const BridgeThreadActivity(phase: .preparingWorktree, background: []),
-    );
-    expectOne(find.text('Setting up worktree…'));
-    expectNone(find.text('Thinking'));
-
-    await chat.setActivity(
-      const BridgeThreadActivity(phase: .compacting, background: []),
-    );
-    expectOne(find.text('Compacting…'));
-    expectNone(find.text('Thinking'));
-
-    await chat.setActivity(const BridgeThreadActivity(background: []));
-    expectNone(find.text('Compacting…'));
-  });
-
   testWidgets('a turn that only compacts shows its compaction and no working '
       'row', (tester) async {
     await showChat(
@@ -149,25 +131,6 @@ void main() {
     expectNone(find.text('Waiting on you'));
   });
 
-  testWidgets('work of an earlier turn shows no Stop while another turn runs, '
-      'which that would stop instead', (tester) async {
-    final chat = await showChat(
-      tester,
-      transcript: [userMessage(1, 'Go')],
-      turns: [turnOf(1, status: .running)],
-    );
-    final activity = BridgeThreadActivity(
-      background: [_task('a', .command, label: 'npm test')],
-    );
-    await chat.setActivity(activity);
-    expectOne(find.text('Running · npm test'));
-    expectNone(find.text('Stop'));
-
-    await chat.setTurns([turnOf(1)]);
-    await tester.pump();
-    expectOne(find.text('Stop'));
-  });
-
   testWidgets('a usage limit names its reset, replaces the error it caused and '
       'resumes or snoozes the thread', (tester) async {
     final now = DateTime(2026, 12, 15, 9);
@@ -228,5 +191,22 @@ void main() {
       chat.state.notices.value.last.text,
       'Could not change auto-resume: offline',
     );
+  });
+
+  testWidgets('work of an earlier turn shows no Stop while another turn runs', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      transcript: [userMessage(1, 'Go')],
+      turns: [turnOf(1, status: .running)],
+    );
+    await chat.setActivity(
+      BridgeThreadActivity(
+        background: [_task('a', .command, label: 'npm test')],
+      ),
+    );
+    expectOne(find.text('Running · npm test'));
+    expectNone(find.text('Stop'));
   });
 }

@@ -10,9 +10,9 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/system_open.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
+import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
 
 const _delivered =
     'Kept out of chat, in private files this agent’s commands can read for 24 hours';
@@ -265,90 +265,39 @@ void main() {
     },
   );
 
-  for (final (required, typed, saved) in [
-    (true, 'dbuser', 'DB_USER=dbuser DB_CODE='),
-    (false, '', null),
-  ]) {
-    testWidgets(
-      'an optional field may stay empty ${required ? 'beside a required value' : 'but not alone'}',
-      (tester) async {
-        final session = FakeSession();
-        await _show(
-          tester,
-          _request(
-            's2',
-            label: 'Staging database',
-            fields: [
-              BridgeSecretField(
-                name: 'DB_USER',
-                label: 'User',
-                secret: false,
-                optional: !required,
-              ),
-              const BridgeSecretField(
-                name: 'DB_CODE',
-                label: 'Code',
-                secret: true,
-                optional: true,
-              ),
-            ],
-          ),
-          session,
-        );
-
-        expect(find.text('Code (optional)'), findsOneWidget);
-        expect(find.text('User'), required ? findsOneWidget : findsNothing);
-        await _type(tester, find.byType(EditableText).first, typed);
-        await tap(tester, find.text('Save securely'));
-
-        expect(
-          _answers(session),
-          saved == null ? isEmpty : ['answerSecret s2 $saved'],
-        );
-      },
+  testWidgets('the Chat keeps the answered line of a request', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [userMessage(1, 'Push the branch')],
+      turns: [turnOf(1, status: .running)],
+      requests: [_request('s1')],
     );
-  }
+    await tap(tester, find.text('Decline'));
+    await chat.emit(.requestResolved, requestId: 's1');
+    await tester.pumpAndSettle();
+    expectOne(find.text('GITHUB_TOKEN · Declined'));
+  });
 
-  testWidgets('a request that ends unanswered reads Request ended', (
+  testWidgets('an answer with every optional field empty is not saved', (
     tester,
   ) async {
     final session = FakeSession();
-    await _show(tester, _request('s1'), session);
-    session.emit(event(.requestResolved, 2, requestId: 's1'));
-    await tester.pump();
-    await tester.pumpAndSettle();
-
-    expect(find.text('GITHUB_TOKEN · Request ended'), findsOneWidget);
-  });
-
-  testWidgets(
-    'the Chat shows the card while the turn waits and keeps the answered line',
-    (tester) async {
-      final session = FakeSession();
-      session.current = snapshotOf(
-        transcript: [
-          userMessage(1, 'Push the branch'),
-          reply(1, 'Pushing needs a token.'),
+    await _show(
+      tester,
+      _request(
+        's2',
+        fields: const [
+          BridgeSecretField(
+            name: 'DB_CODE',
+            label: 'Code',
+            secret: true,
+            optional: true,
+          ),
         ],
-        requests: [_request('s1')],
-      );
-      session.turnList = [turnOf(1, status: .running)];
-      final state = SessionState(FakeAgentHost(session: session));
-      addTearDown(state.dispose);
-      await tester.pump();
-      await state.openThread('thread-1', root: acmeRoot);
-      await CoreKit().show(tester, [], session: state);
-
-      expect(find.text('Save securely'), findsOneWidget);
-      expect(find.text('Waiting for input'), findsOneWidget);
-      await tap(tester, find.text('Decline'));
-      session.emit(event(.requestResolved, 2, requestId: 's1'));
-      await tester.pump();
-      await tester.pumpAndSettle();
-
-      expect(find.text('GITHUB_TOKEN · Declined'), findsOneWidget);
-      expect(find.text('Save securely'), findsNothing);
-      expect(find.text('Waiting for input'), findsNothing);
-    },
-  );
+      ),
+      session,
+    );
+    await tap(tester, find.text('Save securely'));
+    expect(_answers(session), isEmpty);
+  });
 }

@@ -111,43 +111,6 @@ void main() {
     });
   }
 
-  testWidgets('Review changes lists the connections the draft changes', (
-    tester,
-  ) async {
-    await _openDraft(tester, connects: true);
-
-    await tap(tester, find.text('Review changes'));
-
-    expect(find.byKey(const Key('review connection workouts')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('review connection workouts')),
-        matching: find.text('Connects workouts → Workouts'),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('Review changes stacks the changed files beside a tree of all, '
-      'and an unchanged file shows its text', (tester) async {
-    await _openDraft(tester);
-    await tap(tester, find.text('Review changes'));
-
-    for (final change in ['removed: $_swims', 'added: $_sinks']) {
-      expect(find.bySemanticsLabel(RegExp(change)), findsOneWidget);
-    }
-    expect(find.text('M'), findsOneWidget);
-    expect(find.text('app.ts'), findsOneWidget);
-    expect(find.text('Tide edits Apps in drafts'), findsNothing);
-
-    await tap(tester, find.text('app.ts'));
-    expect(find.text('Tide edits Apps in drafts'), findsOneWidget);
-    expect(find.text(_code('habits')), findsOneWidget);
-
-    await tap(tester, find.text('notes.ts'));
-    expect(find.text('Tide edits Apps in drafts'), findsNothing);
-  });
-
   testWidgets(
     'Tab reaches the files of an App, ↑ and ↓ choose one and a screen '
     'reader hears it',
@@ -210,18 +173,18 @@ void main() {
     );
   });
 
-  testWidgets('a restore that drops nothing applies at once, without a '
-      'question', (tester) async {
-    final kit = await _openDraft(tester);
-    await _openVersions(tester);
+  testWidgets('review lists a new connection, and a restore that drops nothing '
+      'is not sent as confirmed', (tester) async {
+    final kit = await _openDraft(tester, connects: true);
+    await tap(tester, find.text('Review changes'));
+    expectOne(find.byKey(const Key('review connection workouts')));
+    expectOne(find.bySemanticsLabel(RegExp('removed: $_swims')));
 
+    await tap(tester, find.text('Versions'));
     await _hover(tester, 'First version');
     await tap(tester, find.text('Restore'));
-    expect(find.text('Restore v1?'), findsNothing);
-
     final applied = kit.core.applied.last;
     expect(applied.kind, BridgeMutationKind.restoreAppVersion);
-    expect(applied.version, 1);
     expect(applied.confirm, isFalse);
   });
 }

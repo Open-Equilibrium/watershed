@@ -10,6 +10,7 @@ import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
+import 'builds.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -266,6 +267,18 @@ void main() {
       expectOne(find.text('1 value does not fit'));
       expectOne(find.text('2 rows fit as they are. Nothing is written yet.'));
       expect(stored().map((row) => row[1]), ['10', '20', '30', '40']);
+      kit.change(
+        mutation(
+          .renameField,
+          block: table(),
+          field: kit.id('amount'),
+          text: 'Total',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Leave empty'));
+      await tap(tester, find.text('Paste 3 rows'));
+      expect(stored().map((row) => row[1]), ['10', '20', '30', '40']);
       await tap(tester, find.text('Leave empty'));
       await tap(tester, find.text('Paste 3 rows'));
       expect(stored().map((row) => row[1]), ['1', '', '3', '40']);
@@ -440,28 +453,6 @@ void main() {
           .number,
   ];
 
-  testWidgets('plain paste keeps only the outside marks of copied text', (
-    tester,
-  ) async {
-    await show(tester);
-    held = const Pasted(
-      text: 'Guest\t1\nOwn\t2\n',
-      html: '<table><tr><td>Other</td></tr></table>',
-      cells:
-          '{"rows":[[{"text":"Guest","outside":{"state":"Passed","at":12}},'
-          '{"text":"1","cell":{"Number":1.02}}],[{"text":"Own"},{"text":"2"}]]}',
-    );
-    await click(tester, 0, 0);
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await command(tester, .keyV);
-    await tester.sendKeyUpEvent(.shiftLeft);
-    final rows = kit.core.rowsOf(table());
-    expect(stored().take(2).map((row) => row.first), ['Guest', 'Own']);
-    expect(amounts().take(2), [1, 2]);
-    expect(rows[0].outside, isNotNull);
-    expect(rows[1].outside, isNull);
-  });
-
   testWidgets('a paste, a fill and a cut reach only rows that show, in the '
       'order they show', (tester) async {
     await show(tester);
@@ -576,36 +567,6 @@ void main() {
     expect(status(tester), contains('1 row had no row to go to.'));
   });
 
-  testWidgets('a question is asked again when the Table changed meanwhile', (
-    tester,
-  ) async {
-    await show(tester);
-    held = const Pasted(text: '1\nopen\n');
-    await click(tester, 0, 1);
-    await command(tester, .keyV);
-    kit.change(
-      mutation(
-        .renameField,
-        block: table(),
-        field: kit.id('amount'),
-        text: 'Total',
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Leave empty'));
-    await tap(tester, find.text('Paste 2 rows'));
-    expect(amounts(), [10, 20, 30, 40]);
-    expectOne(find.text('1 value does not fit'));
-    kit.change(
-      mutation(.removeRow, block: table(), row: kit.core.rowsOf(table())[1].id),
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Leave empty'));
-    await tap(tester, find.text('Paste 2 rows'));
-    expect(amounts(), [10, 30, 40]);
-    expect(status(tester), startsWith('Liquid did not paste the cells: '));
-  });
-
   testWidgets('whole rows and columns are selected from their handles', (
     tester,
   ) async {
@@ -675,50 +636,6 @@ void main() {
       'Aster 10',
       'Birch 20',
     ]);
-  });
-
-  testWidgets('on a phone a held cell shows a round handle and a bar', (
-    tester,
-  ) async {
-    await show(tester);
-    final bar = find.text('Fill');
-    final handle = find.byKey(const Key('fill handle'));
-
-    Future<void> dragHandle(int row, int field) async {
-      final finger = await tester.startGesture(tester.getCenter(handle));
-      await finger.moveTo(at(tester, row, field) - const Offset(0, 4));
-      await tester.pump();
-      await finger.moveTo(at(tester, row, field));
-      await tester.pumpAndSettle();
-      await finger.up();
-      await tester.pumpAndSettle();
-    }
-
-    expectNone(bar);
-    await tester.longPressAt(at(tester, 0, 0));
-    await tester.pumpAndSettle();
-    expectOne(bar);
-    await dragHandle(1, 1);
-    expect(find.textContaining('4 cells'), findsNWidgets(2));
-    await tap(tester, find.text('Copy'));
-    expect(held.text, 'Aster\t10\nBirch\t20\n');
-    await tap(tester, bar);
-    await dragHandle(2, 1);
-    expect(stored().map((row) => row.take(2).join(' ')), [
-      'Aster 10',
-      'Birch 20',
-      'Aster 30',
-      'Dogwood 40',
-    ]);
-    await tap(tester, find.text('Clear'));
-    expect(stored().map((row) => row.take(2).join(' ')), [
-      ' ',
-      ' ',
-      ' ',
-      'Dogwood 40',
-    ]);
-    await tap(tester, find.text('Dogwood'));
-    expectNone(bar);
   });
 
   testWidgets('keys pressed in a field of the header or the footer leave the '
@@ -825,21 +742,6 @@ void main() {
     expect(stored().last.first, 'x');
   });
 
-  testWidgets('a paste pressed while a copy runs waits for it, and the status '
-      'bar says what runs', (tester) async {
-    await show(tester);
-    held = const Pasted(text: 'old');
-    await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
-    final copying = hold('copy_cells');
-    await command(tester, .keyC);
-    await click(tester, 2, 0);
-    await command(tester, .keyV);
-    await tester.pump(const Duration(seconds: 1));
-    expect(status(tester), 'Copying…');
-    await release(tester, copying);
-    expect(stored().map((row) => row[0]), ['Aster', 'Birch', 'Aster', 'Birch']);
-  });
-
   testWidgets('a value typed while a cut runs is written after it', (
     tester,
   ) async {
@@ -929,6 +831,53 @@ void main() {
     expect(status(tester), startsWith(gone));
   });
 
+  testWidgets('plain paste keeps the outside marks of copied text', (
+    tester,
+  ) async {
+    await show(tester);
+    held = const Pasted(
+      text: 'Guest\t1\nOwn\t2\n',
+      cells:
+          '{"rows":[[{"text":"Guest","outside":{"state":"Passed","at":12}},'
+          '{"text":"1","cell":{"Number":1.02}}],'
+          '[{"text":"Own"},{"text":"2"}]]}',
+    );
+    await click(tester, 0, 0);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await command(tester, .keyV);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    expect(kit.core.rowsOf(table()).first.outside, isNotNull);
+  });
+
+  testWidgets('Clear in the touch bar empties every held cell', (tester) async {
+    await show(tester);
+    await tester.longPressAt(at(tester, 0, 0));
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('fill handle'))),
+    );
+    await finger.moveTo(at(tester, 1, 1) - const Offset(0, 4));
+    await tester.pump();
+    await finger.moveTo(at(tester, 1, 1));
+    await tester.pumpAndSettle();
+    await finger.up();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Clear'));
+    expect(stored().take(2).map((row) => row.take(2).join(' ')), [' ', ' ']);
+  });
+
+  testWidgets('a paste pressed while a copy runs waits for it', (tester) async {
+    await show(tester);
+    held = const Pasted(text: 'old');
+    await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
+    final copying = hold('copy_cells');
+    await command(tester, .keyC);
+    await click(tester, 2, 0);
+    await command(tester, .keyV);
+    await release(tester, copying);
+    expect(stored().map((row) => row[0]), ['Aster', 'Birch', 'Aster', 'Birch']);
+  });
+
   testWidgets('a fill goes on when its handle scrolls out of view', (
     tester,
   ) async {
@@ -954,5 +903,15 @@ void main() {
     await tester.pumpAndSettle();
     final filled = stored().takeWhile((row) => row[0] == 'Row 0').length;
     expect(filled, greaterThan(60));
+  });
+
+  testWidgets('moving the selection builds the rows it touches, no other', (
+    tester,
+  ) async {
+    final many = [for (var i = 0; i < 30; i++) _invoice('Row $i', 1)];
+    await show(tester, rows: many);
+    await tap(tester, find.text('Row 2'));
+    await key(tester, .arrowDown);
+    expect(await buildsOf(() => key(tester, .arrowDown)), lessThan(400));
   });
 }

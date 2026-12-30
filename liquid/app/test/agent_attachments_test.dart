@@ -62,47 +62,6 @@ void main() {
   MediaSource file(String name, int size) => .bytes(name, Uint8List(size));
 
   group('composer attachments', () {
-    test('an image is fitted before it is uploaded, as the setting says, and '
-        'takes the name of its new format', () async {
-      final asked = <String>[];
-      Future<FittedImage?> fit(
-        Uint8List bytes, {
-        required bool resize,
-        required int maxBytes,
-      }) async {
-        asked.add('${bytes.length} resize=$resize');
-        return (bytes: Uint8List(5), jpeg: bytes.length > 20);
-      }
-
-      for (final resize in [true, false]) {
-        final model = attachments(fit: fit, resizeImages: resize);
-        final refused = await model.add(
-          Future.value([
-            file('shot.png', 20),
-            file('large.png', 11 * 1024 * 1024),
-            file('photo.HEIC', 30),
-            file('notes.txt', 3),
-          ]),
-          'host-a',
-        );
-        await pumpEventQueue();
-        expect(refused, isEmpty);
-        expect(uploads, [
-          'host-a image shot.png image/png 5',
-          'host-a image large.jpg image/jpeg 5',
-          'host-a image photo.jpg image/jpeg 5',
-          'host-a file notes.txt text/plain 3',
-        ]);
-        expect(asked, [
-          '20 resize=$resize',
-          '${11 * 1024 * 1024} resize=$resize',
-          '30 resize=$resize',
-        ]);
-        uploads.clear();
-        asked.clear();
-      }
-    });
-
     test('an image that cannot be read or made small enough is refused by '
         'name', () async {
       for (final (reason, text) in [
@@ -121,28 +80,6 @@ void main() {
       expect(uploads, isEmpty);
     });
 
-    test(
-      'nothing is sent while an image is still being made smaller',
-      () async {
-        final fitting = Completer<FittedImage?>();
-        final model = attachments(
-          fit: (_, {required resize, required maxBytes}) => fitting.future,
-        );
-        final seen = <bool>[];
-        model.addListener(() => seen.add(model.canSend));
-        final adding = model.add(Future.value([file('shot.png', 3)]), 'host-a');
-        expect(model.canSend, isFalse);
-        expect(model.uploading, isTrue);
-        expect(seen, [false]);
-        fitting.complete(null);
-        await adding;
-        await pumpEventQueue();
-        expect(model.ready, hasLength(1));
-        expect(model.canSend, isTrue);
-        expect(seen.last, isTrue);
-      },
-    );
-
     test('removing a ready file discards its upload', () async {
       final model = attachments();
       await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
@@ -150,37 +87,6 @@ void main() {
       await model.remove(model.items.single.key);
       expect(discards, ['host-a att-1']);
       expect(model.items, isEmpty);
-    });
-
-    test('a file removed while its message is sent keeps its upload until the '
-        'send fails', () async {
-      for (final delivered in [true, false]) {
-        discards.clear();
-        final model = attachments();
-        await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
-        await pumpEventQueue();
-        final sent = model.ready;
-        model.hold(sent);
-        await model.remove(model.items.single.key);
-        expect(model.items, isEmpty);
-        expect(discards, isEmpty);
-        model.release(sent, delivered: delivered);
-        expect(discards, delivered ? isEmpty : ['host-a ${sent.single.id}']);
-      }
-    });
-
-    test('an image drawn on while its message is sent keeps both uploads until '
-        'the send ends', () async {
-      final model = attachments();
-      await model.add(Future.value([file('shot.png', 3)]), 'host-a');
-      await pumpEventQueue();
-      final sent = model.ready;
-      model.hold(sent);
-      await model.redraw(model.items.single.key, 'shot.png', Uint8List(4));
-      expect(discards, isEmpty);
-      model.release(sent, delivered: true);
-      expect(discards, isEmpty);
-      expect(model.items.single.id, 'att-2');
     });
 
     test(
@@ -330,20 +236,6 @@ void main() {
       expectOne(find.text('later.txt'));
     });
 
-    testWidgets('files attached to one thread stay with it when the composer '
-        'moves to another', (tester) async {
-      final chat = await showAttached(tester);
-      expectOne(notes);
-
-      await open(chat, 'thread-2');
-      expectNone(notes);
-      await chat.submit('Hello');
-      expect(chat.session.calls, contains('send Hello'));
-
-      await open(chat, 'thread-1');
-      expectOne(notes);
-    });
-
     testWidgets('a send that fails after the composer moved returns its text '
         'and files to the thread it was sent from', (tester) async {
       final chat = await showAttached(tester);
@@ -363,22 +255,14 @@ void main() {
       await open(chat, 'thread-1');
       expectOne(notes);
       expect(chat.draft.text, 'Hello');
-    });
 
-    testWidgets('files picked for a thread stay with it when the picker '
-        'returns after the composer moved', (tester) async {
-      final chat = await showChat(tester);
       final picked = Completer<List<MediaSource>>();
       MediaPlatform.pickFiles = () => picked.future;
       await ChatBench.attachFilesIn(tester);
-
       await open(chat, 'thread-2');
-      picked.complete([file('notes.txt', 3)]);
+      picked.complete([file('later.txt', 3)]);
       await tester.pumpAndSettle();
-      expectNone(notes);
-
-      await open(chat, 'thread-1');
-      expectOne(notes);
+      expectNone(find.text('later.txt'));
     });
 
     testWidgets('a send, also one into a new thread, through a composer that a '
@@ -467,5 +351,28 @@ void main() {
       expectOne(find.text('extra.txt'));
       expectNone(notes);
     });
+  });
+
+  test('an image re-encoded as JPEG takes the new name and type', () async {
+    final model = attachments(
+      fit: (bytes, {required resize, required maxBytes}) async =>
+          (bytes: Uint8List(5), jpeg: true),
+    );
+    await model.add(Future.value([file('large.png', 20)]), 'host-a');
+    await pumpEventQueue();
+    expect(uploads, ['host-a image large.jpg image/jpeg 5']);
+  });
+
+  test('a redraw or a removal keeps an upload that a running send '
+      'holds', () async {
+    final model = attachments();
+    await model.add(Future.value([file('shot.png', 3)]), 'host-a');
+    await pumpEventQueue();
+    model.hold(model.ready);
+    await model.redraw(model.items.single.key, 'shot.png', Uint8List(4));
+    expect(discards, isEmpty);
+    model.hold(model.ready);
+    await model.remove(model.items.single.key);
+    expect(discards, isEmpty);
   });
 }

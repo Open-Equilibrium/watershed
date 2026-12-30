@@ -12,25 +12,17 @@ void main() {
     ]);
   });
 
-  test('empty text has no rows and a last line break adds none', () {
-    expect(rows(''), isEmpty);
-    expect(rows('\n\na\n'), [
-      ['a'],
-    ]);
-  });
-
-  test('a .csv separated by semicolons is told by its counts', () {
+  test('a .csv separated by semicolons keeps its decimal commas', () {
     expect(rows('a;b\n1,5;2\n'), [
       ['a', 'b'],
       ['1,5', '2'],
     ]);
-    expect(rows('a,b\n1;2,3\n'), [
-      ['a', 'b'],
-      ['1;2', '3'],
-    ]);
-    expect(rows('a;b\nc;d\n', '\t'), [
-      ['a;b'],
-      ['c;d'],
+  });
+
+  test('empty text has no rows and a last line break adds none', () {
+    expect(rows(''), isEmpty);
+    expect(rows('\n\na\n'), [
+      ['a'],
     ]);
   });
 

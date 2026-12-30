@@ -323,56 +323,6 @@ void main() {
     expect(await seen(), [1, 1, 0.6]);
   });
 
-  testWidgets('a refused mouse press moves no focus', (tester) async {
-    final kit = CssKit(tester);
-    await kit.show(
-      el('main', 0, 0, [
-        el('div', 1, 0, [], {
-          'tabIndex': 0,
-          'onMouseDown': {'handler': 4},
-        }),
-      ]),
-      [_block],
-    );
-    final at = tester.getTopLeft(find.byType(CssView)) + const Offset(20, 20);
-    Future<bool> pressed({required bool refused}) async {
-      await tester.tapAt(at, kind: .mouse);
-      await tester.pump();
-      final sent = kit.events('onPointerDown').last['sent']! as Map;
-      kit.tell({
-        'heard': sent['seq'],
-        'held': [if (refused) sent['seq']],
-      });
-      await tester.pump();
-      return kit.state.scene.root!.all.any(
-        (box) =>
-            box.tag == 'div' &&
-            tester
-                .widget<SceneView>(find.byType(SceneView))
-                .input
-                .focusOf(box)
-                .hasFocus,
-      );
-    }
-
-    expect(await pressed(refused: true), isFalse);
-    expect(await pressed(refused: false), isTrue);
-  });
-
-  test('a transition that jumps at its start does so at once', () {
-    CssStyle look(double opacity) => CssStyle({
-      'opacity': opacity,
-      'transition-property': const ['all'],
-      'transition-duration': const [2],
-      'transition-timing-function': const [
-        ['steps', 4, 'start'],
-      ],
-      'transition-delay': const [0],
-    });
-    final motion = Motion()..retarget(look(1), look(0), 5);
-    expect(motion.sample(look(0), 5).n('opacity'), 0.75);
-  });
-
   test('a transition is cancelled and reversed as CSS says', () {
     CssStyle look(Map<String, Object?> more, [String over = 'visibility']) =>
         CssStyle({
@@ -496,100 +446,6 @@ void main() {
     expect((await kit.pixel(30, 60)).a, 0);
   });
 
-  testWidgets('a canvas shows another as it was when it took it', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final canvas = el('canvas', 1, 0, [], {'ref': 7});
-    await kit.show(
-      el('html', 0, 0, [canvas]),
-      [_block],
-      state: {
-        'draws': [
-          [
-            1,
-            -1,
-
-            2,
-            1,
-            [1, 0xffff0000, 25, 0, 0, 1, 1, 1, 0xff0000ff, 25, 1, 0, 1, 1],
-          ],
-          [
-            2,
-            7,
-            100,
-            40,
-            [13, 0, 57, -1, 0, 0, 40, 40],
-          ],
-          [
-            3,
-            -1,
-            2,
-            1,
-            [1, 0xff00ff00, 25, 0, 0, 2, 1],
-          ],
-          [
-            4,
-            7,
-            100,
-            40,
-            [57, -1, 60, 0, 40, 40, 57, 7, 0, 20, 0, 0],
-          ],
-          [5, -1, 0, 0, <Object?>[]],
-        ],
-      },
-    );
-    await tester.pump();
-    await tester.pump();
-    final [red, blue, none, green] = [
-      for (final x in [18, 22, 50, 80]) await kit.pixel(x, 46),
-    ];
-    expect((red.r, red.b), (1, 0));
-    expect((blue.r, blue.b), (0, 1));
-    expect(none.a, 0);
-    expect((green.g, green.a), (1, 1));
-    expect(kit.reported, isEmpty);
-  });
-
-  testWidgets('a canvas may be drawn on and taken again many times at once', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final canvas = el('canvas', 1, 0, [], {'ref': 7});
-    final draws = [
-      for (var at = 0; at < 60; at++) ...[
-        [
-          at * 2 + 1,
-          -1,
-          1,
-          1,
-          [1, at.isEven ? 0xffff0000 : 0xff0000ff, 25, 0, 0, 1, 1],
-        ],
-        [
-          at * 2 + 2,
-          7,
-          100,
-          40,
-          [57, -1, at, 0, 1, 40],
-        ],
-      ],
-      for (var id = 2; id < 80; id++) [119 + id, -id, 1, 1, <Object?>[]],
-    ];
-    await kit.show(
-      el('html', 0, 0, [canvas]),
-      [_block],
-      state: {'draws': draws, 'wait': true},
-    );
-    await tester.pump();
-    await tester.pump();
-    for (final at in [0, 1, 58, 59]) {
-      final colour = await kit.pixel(at, 46);
-      expect((colour.r, colour.b), at.isEven ? (1, 0) : (0, 1), reason: '$at');
-    }
-    final told = kit.asked('measure').last;
-    expect((told['ran'], told['drew']), (0, 198));
-  });
-
   testWidgets('canvases that draw too much at once are refused', (
     tester,
   ) async {
@@ -607,44 +463,6 @@ void main() {
   });
 
   String packed(List<int> pixels) => base64.encode(zlib.encode(pixels));
-
-  testWidgets('pixels replace what the canvas showed, whatever its state', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    final canvas = el('canvas', 1, 0, [], {'ref': 7});
-    final pixels = [
-      for (var at = 0; at < 200; at++) ...[0, 0, 255, at.isEven ? 255 : 0],
-    ];
-    await kit.show(
-      el('html', 0, 0, [canvas]),
-      [_block],
-      state: {
-        'draws': [
-          [
-            1,
-            7,
-
-            100,
-            40,
-            [
-              ...[1, 0xffff0000, 25, 0, 0, 100, 40, 4, 0.1],
-              ...[51, 10, 5, 20, 10, packed(pixels)],
-              ...[4, 1, 25, 50, 0, 1, 40],
-            ],
-          ],
-        ],
-      },
-    );
-    await tester.pump();
-    await tester.pump();
-    final [red, blue, none] = [
-      for (final x in [5, 10, 11]) await kit.pixel(x, 46),
-    ];
-    expect((red.r, red.a), (1, 1));
-    expect((blue.b, blue.a), (1, 1));
-    expect(none.a, 0);
-  });
 
   for (final (name, put) in [
     (

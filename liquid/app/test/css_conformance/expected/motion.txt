@@ -5522,3 +5522,10 @@ div.page 0 20 400 180
 2x 000*8 fff*2 800080*4 fff 800080*4
 6x fff
 4x 000*8
+=== a-jump-at-the-start 3ba216e2
+# 400 at=0
+div.page 0 0 200 20
+ div.row 0 0 50 5
+# 400 2x at=0
+div.page 0 0 200 20
+ div.row 0 0 50 5

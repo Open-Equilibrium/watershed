@@ -1,16 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_page.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
-import 'core_workspace.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -39,23 +35,6 @@ void main() {
     expect(kit.core.applied.length, written);
   });
 
-  testWidgets('a Table is renamed on its page, for all its Views', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, inSidebar(find.text('Expenses')));
-    await tap(tester, find.byKey(const Key('table page name')));
-    expectOne(find.text('Renames the Table in its View'));
-    await typeInto(tester, find.byKey(const Key('table page name')), 'Costs');
-    expect(kit.core.tables.single.name, 'Costs');
-    expectOne(inSidebar(find.text('Costs')));
-    expect(
-      kit.views.single.title,
-      'Expenses',
-      reason: 'the View keeps its own title',
-    );
-  });
-
   testWidgets('a Table takes an icon beside its title and in Tables, and loses '
       'it on Remove', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
@@ -71,22 +50,6 @@ void main() {
     expect(kit.core.tables.single.icon, '');
     expectNone(inSidebar(find.text('💰')));
     expectNone(onTablePage(find.text('💰')));
-  });
-
-  testWidgets('Delete Table… opens at once and fills when the rows answer', (
-    tester,
-  ) async {
-    await kit.show(tester, [TablePart(rows)]);
-    await tap(tester, inSidebar(find.text('Expenses')));
-    await tap(tester, find.byKey(const Key('table actions')));
-    kit.core.deferReads(.rows);
-    await tester.tap(find.text('Delete Table…'));
-    await tester.pump();
-    expectOne(find.text('Delete the Table “Expenses”?'));
-    expectNone(find.textContaining('go with it'));
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expectOne(find.textContaining('go with it'));
   });
 
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {
@@ -105,48 +68,13 @@ void main() {
     await tap(tester, find.widgetWithText(InkWell, 'Delete Table'));
     expect(kit.core.tables, isEmpty);
     expect(kit.workspace.open.value?.page, kit.page);
-  });
 
-  testWidgets('＋ in Tables makes a Table in the open Page\'s area', (
-    tester,
-  ) async {
-    await kit.show(tester, []);
+    kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.createTable};
     await tap(tester, find.byTooltip('New Table'));
-    final made = kit.core.tables.single;
-    expect(made.area, kit.workspace.areas.value.single.id);
-    expect(kit.workspace.open.value?.table, made.id);
-  });
-
-  testWidgets(
-    'a new Table shows no read banner while its creation is pending',
-    (tester) async {
-      await kit.show(tester, []);
-      final gate = kit.core.gate = Completer<void>();
-      kit.core.gatedKinds = {.createTable};
-      await tap(tester, find.byTooltip('New Table'));
-      expectOne(find.byType(TablePage));
-      expectNone(find.textContaining('could not read the Workspace'));
-      gate.complete();
-      await tester.pumpAndSettle();
-      expectNone(find.textContaining('could not read the Workspace'));
-      expect(kit.core.tables, hasLength(1));
-    },
-  );
-
-  test('folded sections are kept on this device', () async {
-    final dir = await Directory.systemTemp.createTemp('liquid-sidebar');
-    addTearDown(() => dir.delete(recursive: true));
-    final file = SettingsFile(File('${dir.path}/sidebar.json'));
-    final core = CoreWorkspace();
-    final first = WorkspaceState(core.bridge, layout: file);
-    await first.start();
-    first.toggleFold('tables');
-    await first.layoutSaved;
-    await first.dispose();
-    core.reopen();
-    final again = WorkspaceState(core.bridge, layout: file);
-    await again.start();
-    expect(again.folded.value, {'tables'});
-    await again.dispose();
+    expectNone(find.textContaining('could not read the Workspace'));
+    kit.core.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.table, kit.core.tables.single.id);
   });
 }

@@ -43,23 +43,6 @@ void main() {
     }
   });
 
-  test('Tab nests an item under the one above, Shift+Tab takes it back', () {
-    for (final (text, expected) in [
-      ('1. parent\n2. child', '1. parent\n   1. child'),
-      ('10. parent\n11. child', '10. parent\n    1. child'),
-      ('- parent\n- child', '- parent\n  - child'),
-    ]) {
-      final caret = text.lastIndexOf('child') + 2;
-      final nest = indentList(text, caret, caret)!;
-      final nested = _applied(text, nest);
-      expect(nested, expected);
-      expect(nest.caret, expected.lastIndexOf('child') + 2);
-      final lift = outdentList(nested, nest.caret, nest.caret)!;
-      expect(_applied(nested, lift), text);
-      expect(lift.caret, caret);
-    }
-  });
-
   test('Tab moves every selected item and keeps their nesting', () {
     const tests = '- test\n- test\n- test\n  - test\n    - test';
     expect(

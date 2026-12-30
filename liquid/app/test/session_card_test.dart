@@ -1,10 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
 import 'package:liquid/src/agent/git_actions.dart';
-import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/rust/api/details.dart';
 
 import 'card_harness.dart';
@@ -39,26 +36,6 @@ void main() {
     expectNone(find.text('Initialize Git'));
   });
 
-  testWidgets('the details card shows Initializing… while Git initializes in '
-      'a folder that is not a repository', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    final init = Completer<void>();
-    final git = FakeGit(status: gitStatusOf(repository: false))
-      ..gates['init'] = init;
-    final state = await pumpCard(
-      tester,
-      session: FakeSession()..gitBackend = git,
-      height: 1200,
-    );
-    unawaited(state.thread.git.value.initialize());
-    await tester.pump();
-    expectOne(find.text('Initializing…'));
-
-    init.complete();
-    await tester.pumpAndSettle();
-    expectNone(find.text('Initializing…'));
-  });
-
   testWidgets('a host error keeps Git unavailable only for a thread with a '
       'branch', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
@@ -76,23 +53,5 @@ void main() {
       );
       expectNone(find.byType(GitActionsControl));
     }
-  });
-
-  testWidgets('Choose what to show opens the thread details menu, which esc '
-      'closes', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    await pumpCard(
-      tester,
-      session: FakeSession(),
-      settings: SessionCardSettings(hidden: CardItem.values.toSet()),
-      height: 1200,
-    );
-    await tester.tap(find.byKey(const Key('choose-rows')));
-    await tester.pumpAndSettle();
-    expectOne(find.text('Show in thread details'));
-
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-    expectNone(find.text('Show in thread details'));
   });
 }

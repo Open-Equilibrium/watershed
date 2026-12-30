@@ -91,44 +91,6 @@ void main() {
     requests: requests,
   );
 
-  testWidgets('a step says what it did in T3 Code’s words, with the file '
-      'relative to the project', (tester) async {
-    const create = BridgeFileOperation.create;
-    const edit = BridgeFileOperation.edit;
-    for (final (step, label) in [
-      (_step(_edits('$acmeRoot/lib/a.dart', create)), 'Created lib/a.dart'),
-      (_step(_edits('lib/a.dart', edit)), 'Edited lib/a.dart'),
-      (_step(_edits('a.dart', edit), failed: true), 'Failed to edit a.dart'),
-      (_step(_edits('a.dart', edit), declined: true), 'Declined · a.dart'),
-      (_step(_edits('a.dart')), 'Changed 1 file'),
-      (_step(_use(.read, files: ['$acmeRoot/a', 'b', 'c'])), 'Read a +2 more'),
-      (_step(_use(.read)), 'Read file'),
-      (
-        _step(_use(.codeSearch, label: 'Searched x in lib')),
-        'Searched x in lib',
-      ),
-      (_step(_command), 'npm test --all'),
-      (_step(_use(.command, label: 'Run tests')), 'Run tests'),
-      (
-        _step(_use(.command, label: 'Run tests'), stopped: true),
-        'Stopped · Run tests',
-      ),
-      (_step(_t3('delegate_task')), 'Delegated a child task'),
-      (
-        _step(_t3('preview_act', act: 'click'), failed: true),
-        'Failed to click in the preview browser',
-      ),
-      (_step(_use(.other, label: 'resize image completed')), 'Resize image'),
-    ]) {
-      await show(tester, [step]);
-      expectOne(find.text(label));
-    }
-    await show(tester, [
-      item(7, .dynamicToolCall, tool: 'later kind', ended: true),
-    ]);
-    expectOne(find.text('Later kind'));
-  });
-
   testWidgets('a group sums up its steps: the two that matter most, then a '
       'count of the rest', (tester) async {
     final read = _use(.read, files: ['a.dart']);

@@ -5,14 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/area_heading.dart';
 import 'package:liquid/src/workspace/page_view.dart';
-import 'package:liquid/src/agent/sidebar.dart';
 
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
 
 const readOnly = 'the replica is read-only';
 const refusal = 'Liquid did not save this change: the replica is read-only';
@@ -79,9 +79,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void renameElsewhere(String title) =>
-      kit.change(mutation(.renamePage, page: pageId(), text: title));
-
   Future<void> renameTripToPorto(WidgetTester tester) async {
     await tester.tapAt(
       tester.getCenter(inSidebar('Trip')),
@@ -111,21 +108,11 @@ void main() {
     await undo(tester);
     expect(shownTitle(tester), 'Porto');
     expect(storedTitle(), 'Porto');
+    final add = find.byTooltip('Add a Page inside');
+    await tabTo(tester, add);
+    final faded = find.ancestor(of: add, matching: find.byType(Opacity)).first;
+    expect(tester.widget<Opacity>(faded).opacity, 1);
   }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('a Page read started before a title edit does not replace the '
-      'title typed since', (tester) async {
-    await show(tester);
-    await tap(tester, title());
-    kit.core.deferReads(.pages);
-    unawaited(kit.workspace.readPages(kit.core.areas.single.id));
-    await typeTitle(tester, 'A');
-    await typeTitle(tester, 'AB');
-
-    kit.core.deferred!.first.complete();
-    await tester.pumpAndSettle();
-    expect(shownTitle(tester), 'AB');
-  });
 
   testWidgets('the area’s + and ⇧⌘N add Pages, which nest and are stored '
       'with their first character', (tester) async {
@@ -162,22 +149,6 @@ void main() {
     await tap(tester, find.bySemanticsLabel('Collapse'));
     expect(inSidebar('Hotels'), findsNothing);
     expectOne(find.bySemanticsLabel('Expand'));
-  });
-
-  testWidgets('a Page row’s + shows while keyboard focus is on it', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeTitle(tester, 'Trip');
-    final add = find.byTooltip('Add a Page inside');
-    double opacity() => tester
-        .widget<Opacity>(
-          find.ancestor(of: add, matching: find.byType(Opacity)).first,
-        )
-        .opacity;
-    expect(opacity(), 0);
-    await tabTo(tester, add);
-    expect(opacity(), 1);
   });
 
   Future<String> twoPages(WidgetTester tester) async {
@@ -234,30 +205,6 @@ void main() {
     expectOne(find.byType(ChatView));
   });
 
-  testWidgets('a Page read issued after a title is queued, and answered before '
-      'it commits, keeps the title typed in the field and the sidebar', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, title());
-    kit.core.gate = Completer<void>();
-    kit.core.gatedKinds = {.renamePage};
-    kit.core.deferReads(.pages);
-    await tester.enterText(title(), 'Porto');
-    await tester.pump();
-    unawaited(kit.workspace.readPages(kit.core.areas.single.id));
-    await tester.pump();
-
-    kit.core.deferred!.single.complete();
-    await tester.pumpAndSettle();
-    expect(shownTitle(tester), 'Porto');
-    expectOne(inSidebar('Porto'));
-
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
-    expect(storedTitle(), 'Porto');
-  });
-
   testWidgets('a refused rename shows the stored title', (tester) async {
     await show(tester);
     kit.core.deferReads(.pages);
@@ -268,55 +215,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(storedTitle(), 'P');
     expect(shownTitle(tester), 'P');
-  });
-
-  testWidgets('a Page title another client stores while a local rename awaits '
-      'its acknowledgement shows the stored title once the rename settles', (
-    tester,
-  ) async {
-    await show(tester);
-    await tap(tester, title());
-    kit.core.ackGate = Completer<void>();
-    await typeInto(tester, title(), 'Porto');
-    expect(storedTitle(), 'Porto');
-
-    renameElsewhere('Lisbon');
-    await tester.pumpAndSettle();
-    expect(shownTitle(tester), 'Porto');
-
-    kit.core.ackGate!.complete();
-    await tester.pumpAndSettle();
-    expect(shownTitle(tester), 'Lisbon');
-    expectOne(inSidebar('Lisbon'));
-  });
-
-  testWidgets('a Page read that another client’s change answers after the '
-      'local rename settled shows the stored title', (tester) async {
-    await show(tester);
-    await tap(tester, title());
-    kit.core.ackGate = Completer<void>();
-    await typeInto(tester, title(), 'Porto');
-
-    kit.core.deferReads(.pages);
-    renameElsewhere('Lisbon');
-    await tester.pump();
-    kit.core.ackGate!.complete();
-    await tester.pumpAndSettle();
-
-    kit.core.resumeReads();
-    await tester.pumpAndSettle();
-    expect(shownTitle(tester), 'Lisbon');
-  });
-
-  testWidgets('a Page row’s Rename… names the Page in a dialog', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeTitle(tester, 'Trip');
-    await renameTripToPorto(tester);
-    expect(storedTitle(), 'Porto');
-    expect(shownTitle(tester), 'Porto');
-    expectOne(inSidebar('Porto'));
   });
 
   testWidgets('a Page row still names, saves and deletes its Page after its '
@@ -373,5 +271,58 @@ void main() {
       notices.where((text) => text.startsWith('Liquid did not')),
       hasLength(1),
     );
+  });
+
+  testWidgets('a Page read older than a title edit keeps the newer title', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, title());
+    kit.core.deferReads(.pages);
+    unawaited(kit.workspace.readPages(kit.core.areas.single.id));
+    await typeTitle(tester, 'A');
+    await typeTitle(tester, 'AB');
+    kit.core.deferred!.first.complete();
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'AB');
+  });
+
+  testWidgets('a Page read answered before a rename commits keeps the typed '
+      'title', (tester) async {
+    await show(tester);
+    await tap(tester, title());
+    kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.renamePage};
+    kit.core.deferReads(.pages);
+    await tester.enterText(title(), 'Porto');
+    await tester.pump();
+    unawaited(kit.workspace.readPages(kit.core.areas.single.id));
+    await tester.pump();
+    kit.core.deferred!.single.complete();
+    await tester.pumpAndSettle();
+    expect(shownTitle(tester), 'Porto');
+    kit.core.gate!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a title stored elsewhere during a local rename shows once that '
+      'settles', (tester) async {
+    await show(tester);
+    await tap(tester, title());
+    for (final (own, other, late) in [
+      ('Porto', 'Lisbon', false),
+      ('Graz', 'Linz', true),
+    ]) {
+      kit.core.ackGate = Completer<void>();
+      await typeInto(tester, title(), own);
+      if (late) kit.core.deferReads(.pages);
+      kit.change(mutation(.renamePage, page: pageId(), text: other));
+      await tester.pumpAndSettle();
+      kit.core.ackGate!.complete();
+      await tester.pumpAndSettle();
+      kit.core.resumeReads();
+      await tester.pumpAndSettle();
+      expect(shownTitle(tester), other);
+    }
   });
 }

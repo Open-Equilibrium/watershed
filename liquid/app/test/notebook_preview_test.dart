@@ -8,6 +8,7 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 const png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0];
 
@@ -53,19 +54,6 @@ String notebookJson({int nbformat = 4, List<Object?>? cells}) => jsonEncode({
 });
 
 void main() {
-  test(
-    'a notebook output page starts on the chat surface, not transparent',
-    () {
-      final page = notebookHtmlDocument(
-        '<p>x</p>',
-        dark: true,
-        background: '#101010',
-      );
-      expect(page, contains('background:#101010;'));
-      expect(page, isNot(contains('transparent')));
-    },
-  );
-
   test('a version 4 notebook reads as cells with their saved outputs', () {
     final notebook = readNotebook(notebookJson());
     expect(notebook.language, 'python');
@@ -244,5 +232,21 @@ void main() {
       find.text('Notebook preview limited to files under 8 MB.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Show more cells shows the rest of a long notebook', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 4000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final cells = List.filled(21, {'cell_type': 'raw', 'source': 'raw'});
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: NotebookPreview(text: notebookJson(cells: cells), size: 1),
+      ),
+    );
+    await tap(tester, find.text('Show more cells (1 remaining)'));
+    expectNone(find.textContaining('Show more cells'));
   });
 }

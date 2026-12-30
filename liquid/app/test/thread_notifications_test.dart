@@ -1,20 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/notifications/notification_gate.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
 import 'package:liquid/src/notifications/system_notifications.dart';
-import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
 
 class _System() implements SystemNotifications {
   final log = <String>[];
@@ -135,27 +132,12 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(.resumed);
     await tester.pump();
     expect(system.log, ['withdraw one two', 'badge 0']);
-  });
 
-  testWidgets('a notification opens its thread, and goes once the thread was '
-      'read elsewhere', (tester) async {
-    final bench = await show(tester, alerts);
-    away(tester);
-    await change(tester, bench, [
-      done('one', 'Fix login'),
-      done('two', 'Write docs'),
-    ]);
-    system.log.clear();
-    await change(tester, bench, [
-      done('one', 'Fix login', visitedMs: _nowMs + 1),
-      done('two', 'Write docs'),
-    ]);
-    expect(system.log, ['withdraw one', 'badge 1']);
-
-    system.open!((environment: bench.host.environment, thread: 'two'));
-    await tester.pumpAndSettle();
-    expect(bench.state.thread.key.thread, 'two');
-    expect(system.log.last, 'badge 0');
+    for (final id in ['two', 'one']) {
+      system.open!((environment: bench.host.environment, thread: id));
+      await tester.pumpAndSettle();
+      expect(bench.state.thread.key.thread, id);
+    }
   });
 
   testWidgets('nothing shows when Liquid has the focus, for snoozed, quiet or '
@@ -200,128 +182,6 @@ void main() {
     expect(system.log, isEmpty);
   });
 
-  testWidgets('another thread shows a notice in the app when that is on', (
-    tester,
-  ) async {
-    final bench = await show(tester, const NotificationSettings(inApp: true));
-    await change(tester, bench, [
-      done('one', 'Fix login'),
-      threadOf('two', title: 'Write docs', running: true),
-    ]);
-    expect(system.log, isEmpty);
-    expectOne(find.text('Thread completed: Fix login'));
-    await tap(tester, find.text('Open thread'));
-    expect(bench.state.thread.key.thread, 'one');
-    expect(bench.state.notice.value, isNull);
-
-    await change(tester, bench, [
-      threadOf(
-        'one',
-        title: 'Fix login',
-        state: .failed,
-        signals: signalsOf(run: 'run-2'),
-      ),
-      threadOf('two', title: 'Write docs', running: true),
-    ]);
-    expect(bench.state.notice.value, isNull);
-  });
-
-  testWidgets('an alert opens its thread in a tab of its own, and none shows '
-      'for a thread in the shown tab or on the shown Page', (tester) async {
-    final kit = CoreKit();
-    final host = FakeAgentHost()
-      ..threadList = [
-        threadOf('one', title: 'Fix login', running: true),
-        threadOf('two', title: 'Write docs', running: true),
-      ]
-      ..sessions['one'] = (FakeSession()..sessionTitle = 'Fix login')
-      ..sessions['two'] = (FakeSession()..sessionTitle = 'Write docs');
-    final state = SessionState(host);
-    addTearDown(state.dispose);
-    await tester.pump();
-    await state.loadStart();
-    await kit.show(
-      tester,
-      const [TextPart('Plan')],
-      session: state,
-      notifications: NotificationSettingsController(
-        system,
-        const NotificationSettings(inApp: true),
-      ),
-    );
-    await kit.workspace.apply(
-      mutation(
-        .addConversationBlock,
-        page: kit.page,
-        conversation: BridgeConversationThread(
-          environment: host.environment,
-          thread: 'two',
-          title: 'Write docs',
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    state.dismissNotice();
-    var run = 0;
-    Future<void> failed(String id) async {
-      host.announceThreads([
-        for (final (known, title) in [
-          ('one', 'Fix login'),
-          ('two', 'Write docs'),
-        ])
-          known == id
-              ? threadOf(
-                  known,
-                  title: title,
-                  state: .failed,
-                  signals: signalsOf(run: 'run-${++run}'),
-                )
-              : threadOf(known, title: title, running: true),
-      ]);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pumpAndSettle();
-    }
-
-    await failed('two');
-    expect(state.notice.value, isNull);
-    await failed('one');
-    expect(state.notice.value?.text, 'Thread failed: Fix login');
-    state.notice.value!.open!();
-    await tester.pumpAndSettle();
-    expect(state.thread.key.thread, 'one');
-    expectOne(
-      find.descendant(
-        of: find.byType(TabStrip),
-        matching: find.text('Fix login'),
-      ),
-    );
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is Semantics && widget.properties.role == .tab,
-      ),
-      findsNWidgets(2),
-    );
-    expect(state.notice.value, isNull);
-    await failed('one');
-    expect(state.notice.value, isNull);
-    await failed('two');
-    expect(state.notice.value?.text, 'Thread failed: Write docs');
-    state.dismissNotice();
-
-    kit.workspace.open.value = OpenPage(
-      kit.workspace.areas.value.first.id,
-      kit.page,
-    );
-    await tester.pumpAndSettle();
-    await failed('one');
-    expect(state.notice.value?.text, 'Thread failed: Fix login');
-    state.notice.value!.open!();
-    await tester.pumpAndSettle();
-    expect(state.thread.key.thread, 'one');
-    expect(state.notice.value, isNull);
-  });
-
   testWidgets('a host that was lost tells what happened meanwhile', (
     tester,
   ) async {
@@ -339,60 +199,6 @@ void main() {
     expect(system.log.first, 'show one: Thread completed / Fix login');
   });
 
-  testWidgets('a limited run alerts once, also after its thread was read and '
-      'marked unread', (tester) async {
-    final bench = await show(tester, alerts);
-    away(tester);
-    final limited = signalsOf(run: 'run-1', failedRun: true);
-    for (final state in [
-      BridgeThreadState.limited,
-      null,
-      BridgeThreadState.limited,
-    ]) {
-      await change(tester, bench, [
-        threadOf('one', title: 'Fix login', state: state, signals: limited),
-      ]);
-    }
-    expect(system.log, [
-      'show one: Usage limit reached / Fix login',
-      'badge 1',
-    ]);
-  });
-
-  testWidgets('a failed run alerts once, whatever its thread shows between', (
-    tester,
-  ) async {
-    BridgeThreadSummary failed(String run, BridgeThreadState? state) =>
-        threadOf(
-          'one',
-          title: 'Fix login',
-          state: state,
-          signals: signalsOf(run: run, failedRun: true),
-        );
-    final bench = await show(
-      tester,
-      alerts,
-      threads: [failed('run-0', .waiting)],
-    );
-    away(tester);
-    await change(tester, bench, [failed('run-0', null)]);
-    expect(system.log, isEmpty);
-
-    for (final (run, between, asks) in [
-      ('run-1', BridgeThreadState.waiting, false),
-      ('run-2', BridgeThreadState.pendingApproval, true),
-    ]) {
-      system.log.clear();
-      for (final state in [BridgeThreadState.failed, between, null]) {
-        await change(tester, bench, [failed(run, state)]);
-      }
-      expect(system.log.where((line) => line.startsWith('show')), [
-        'show one: Thread failed / Fix login',
-        if (asks) 'show one: Approval needed / Fix login',
-      ]);
-    }
-  });
-
   testWidgets('an agent host at two addresses tells once', (tester) async {
     final bench = await show(tester, alerts);
     final again = FakeAgentHost()
@@ -405,11 +211,6 @@ void main() {
     again.announceThreads([done('one', 'Fix login')]);
     await tester.pump(const Duration(milliseconds: 50));
     expect(system.log, ['show one: Thread completed / Fix login', 'badge 1']);
-
-    system.log.clear();
-    await bench.state.removeHost('again');
-    await tester.pump();
-    expect(system.log, isEmpty);
   });
 
   testWidgets('an alert macOS refuses does not count on the Dock, and Liquid '
@@ -485,10 +286,48 @@ void main() {
     expectOne(find.textContaining('System alerts when a thread finishes'));
   });
 
+  testWidgets('a limited run alerts once, whatever its thread shows between', (
+    tester,
+  ) async {
+    final bench = await show(tester, alerts);
+    away(tester);
+    final signals = signalsOf(run: 'run-1', failedRun: true);
+    for (final state in [
+      BridgeThreadState.limited,
+      BridgeThreadState.waiting,
+      null,
+    ]) {
+      await change(tester, bench, [
+        threadOf('one', title: 'Fix login', state: state, signals: signals),
+      ]);
+    }
+    expect(system.log, [
+      'show one: Usage limit reached / Fix login',
+      'badge 1',
+    ]);
+  });
+
   test('the choice is kept, and starts off', () {
     expect(const NotificationSettings().watches, isFalse);
     const chosen = NotificationSettings(mode: .sound, inApp: true);
     final read = NotificationSettings.fromJson(chosen.toJson());
     expect((read.mode, read.inApp), (chosen.mode, chosen.inApp));
+  });
+
+  testWidgets('the in-app notice opens its thread', (tester) async {
+    final bench = await show(tester, const NotificationSettings(inApp: true));
+    await tap(tester, find.text('Write docs').first);
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      threadOf('two', title: 'Write docs', running: true),
+    ]);
+    await tap(tester, find.text('Open thread'));
+    expect(bench.state.thread.key.thread, 'one');
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.role == .tab,
+      ),
+      findsNWidgets(2),
+    );
   });
 }

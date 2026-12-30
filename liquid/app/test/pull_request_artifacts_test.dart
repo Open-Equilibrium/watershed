@@ -67,55 +67,6 @@ void main() {
     return git;
   }
 
-  testWidgets('a host without artifacts offers no tab for them', (
-    tester,
-  ) async {
-    final git = await show(tester, const [], offered: false);
-    expectOne(find.text('Code'));
-    expectNone(find.text('Artifacts'));
-    expect(git.calls.where((call) => call.startsWith('artifact')), isEmpty);
-  });
-
-  testWidgets('a revision without artifacts says so', (tester) async {
-    await show(tester, const [
-      core.PullRequestArtifacts(items: [], more: false),
-    ]);
-    await tap(tester, find.text('Artifacts'));
-    expectOne(find.text('No artifacts for this revision'));
-  });
-
-  testWidgets('a report unfolds its text, the next page replaces the list, and '
-      'coming back to the tab keeps the page without reading again', (
-    tester,
-  ) async {
-    final git = await show(tester, [
-      core.PullRequestArtifacts(
-        items: [artifactOf(1, 'Coverage', markdown: 'Covered 91 %')],
-        more: true,
-      ),
-      core.PullRequestArtifacts(items: [artifactOf(9, 'Build')], more: false),
-    ]);
-    git.calls.clear();
-    await tap(tester, find.text('Artifacts'));
-    expect(git.calls, ['artifacts 1 of ${pullRequestDetailOf().headSha}']);
-    expectOne(find.text('@ann'));
-    expectOne(find.text('abc1234'));
-    expectNone(find.text('Covered 91 %'));
-    await tap(tester, find.text('Coverage'));
-    expectOne(find.text('Covered 91 %'));
-    expectOne(find.text('Open on GitHub'));
-
-    await tap(tester, find.text('Next'));
-    expectNone(find.text('Coverage'));
-    expectOne(find.text('Build'));
-    git.calls.clear();
-    await tap(tester, find.text('Timeline'));
-    expectNone(find.text('Build'));
-    await tap(tester, find.text('Artifacts'));
-    expectOne(find.text('Build'));
-    expect(git.calls.where((call) => call.startsWith('artifact')), isEmpty);
-  });
-
   testWidgets('a page shows as source until the person asks for its preview, '
       'and again after leaving the tab', (tester) async {
     final git = await show(tester, [

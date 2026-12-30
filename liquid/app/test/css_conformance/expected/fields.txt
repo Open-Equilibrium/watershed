@@ -5590,3 +5590,25 @@ div.page 0 0 300 282
 1x -*140 369*19 -
 3x 369*159 -
 1x -*160
+=== an-area-tells-that-it-scrolled 541e1008
+# 400
+div.page 0 0 400 80
+ textarea 0 0 100 40
+ div.bar 0 40 60 10
+ canvas 0 61 10 10
+# 400 2x
+div.page 0 0 400 80
+ textarea 0 0 100 40
+ div.bar 0 40 60 10
+ canvas 0 61 10 10
+=== a-field-that-grows-with-its-words cc4c6f0f
+# 400
+div.page 0 0 400 49
+ input 0 24 160 20
+ textarea 160 0 80 40
+ canvas 240 30 10 10
+# 400 2x
+div.page 0 0 400 49
+ input 0 24 160 20
+ textarea 160 0 80 40
+ canvas 240 30 10 10

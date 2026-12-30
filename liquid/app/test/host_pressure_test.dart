@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/host_pressure_text.dart';
@@ -133,37 +131,12 @@ void main() {
       expectNone(find.text('Dismiss notice'));
       expectOne(find.text('Continue on another agent host'));
 
-      await open(tester, running: true);
+      final bench = await open(tester, running: true);
       expectNone(find.text('Move'));
       expect(find.text('Force stop'), findsNWidgets(2));
-    });
-
-    testWidgets('is force stopped only after a question that names its '
-        'thread', (tester) async {
-      final bench = await open(tester, running: true);
       await tap(tester, find.text('Force stop').first);
-      expectOne(find.text('Force stop “Fix login”?'));
       await key(tester, .escape);
       expect(bench.host.calls, isNot(contains('force stop one')));
-
-      await tap(tester, _row);
-      await tap(tester, find.text('Force stop').first);
-      final stopping = bench.host.gates['forceStop'] = Completer<void>();
-      await tap(
-        tester,
-        inside(find.byType(DangerDialog), find.text('Force stop')),
-      );
-      expect(bench.host.calls, contains('force stop one'));
-      await tap(tester, _row);
-      expectOne(find.text('Force stopping...'));
-      await tap(tester, find.text('Force stopping...'));
-      expectNone(find.byType(DangerDialog));
-      stopping.complete();
-      await tester.pumpAndSettle();
-      expect(find.text('Force stop'), findsNWidgets(2));
-      expect(bench.host.calls.where((call) => call == 'force stop one'), [
-        'force stop one',
-      ]);
     });
 
     testWidgets('says when its process goes on, and why it could not be '

@@ -70,17 +70,6 @@ BridgeCell cell(
   worker: worker,
 );
 
-BridgeCell idCell(String prefix, int number, {bool shared = false}) =>
-    BridgeCell(
-      kind: .id,
-      text: '$prefix-${number == 0 ? '…' : number}',
-      number: number.toDouble(),
-      checked: false,
-      files: const [],
-      links: const [],
-      shared: shared,
-    );
-
 const expenseFields = [
   BridgeField(id: 'name', name: 'Name', kind: .text, options: [], formula: ''),
   BridgeField(id: 'date', name: 'Date', kind: .date, options: [], formula: ''),

@@ -84,10 +84,7 @@ void main() {
     await Directory('${dir.path}/workspaces.json').create();
     await workspaces.create();
     await workspaces.saved;
-    expect(
-      told.toSet().single,
-      startsWith('Could not save the list of Workspaces: '),
-    );
+    expect(told, [startsWith('Could not save the list of Workspaces: ')]);
   });
 
   test('switching opens the other, and a restart opens the last one', () async {
@@ -143,17 +140,17 @@ void main() {
   });
 
   test('choosing no file keeps the Workspace missing', () async {
-    final original = SourcePlatform.pick;
-    addTearDown(() => SourcePlatform.pick = original);
+    final pick = SourcePlatform.pick;
+    addTearDown(() => SourcePlatform.pick = pick);
+    SourcePlatform.pick = ({bool multiple = false}) async => const [];
     const missing = BridgeUnopened(
       why: .missing,
-      text: '/Workspace/replica.db',
+      text: 'replica.db',
       untouched: false,
     );
-    SourcePlatform.pick = ({bool multiple = false}) async => const [];
     final workspaces = await Workspaces.load(
       dir.path,
-      (path) async => (state: null, problem: null, unopened: missing),
+      (_) async => (state: null, problem: null, unopened: missing),
     );
     await workspaces.chooseMissingFile();
     expect(workspaces.unopened, missing);

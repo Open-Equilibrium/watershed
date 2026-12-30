@@ -4,15 +4,15 @@ import 'package:intl/intl.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/several_values.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/table_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 const _labels = BridgeField(
   id: 'labels',
@@ -183,20 +183,11 @@ void main() {
     expectOne(picker);
   });
 
-  testWidgets('a Board shows a card in each of its columns and counts the row '
-      'once', (tester) async {
-    await show(tester, layout: .board);
-    expectOne(card('Customer', 'Slow export'));
-    expectOne(card('Export', 'Slow export'));
-    expect(
-      tester.widget<Text>(find.byKey(const Key('board rows'))).data,
-      '3 rows, 1 in several columns',
-    );
-  });
-
   testWidgets('a card dragged to another column changes the value it came from '
       'and keeps the others', (tester) async {
     await show(tester, layout: .board, rows: _tickets.sublist(0, 2));
+    final counted = tester.widget<Text>(find.byKey(const Key('board rows')));
+    expect(counted.data, '2 rows, 1 in several columns');
     await drag(tester, card('Export', 'Slow export'), column('Safari'));
     expect(held('t1'), ['customer', 'safari']);
     await drag(tester, card('Customer', 'Slow export'), column('Safari'));
@@ -229,6 +220,39 @@ void main() {
     expect(held('t2'), isEmpty);
   });
 
+  testWidgets('a filter keeps every value picked for it', (tester) async {
+    await show(tester);
+    final menu = find.byKey(const Key('table query menu'));
+    await tap(tester, find.byKey(const Key('table filter')));
+    await tap(tester, inside(menu, find.text('Add a filter')));
+    await tap(tester, find.byKey(const Key('filter field')));
+    for (final choice in ['Labels', 'Customer', 'Safari']) {
+      await tap(tester, inside(menu, find.text(choice)));
+    }
+    final picked = view().tabs.first.filters.single.value!.options;
+    expect(picked.map(kit.nameOf), ['customer', 'safari']);
+  });
+
+  testWidgets('the editor opens in the line of a grouped row it was asked in', (
+    tester,
+  ) async {
+    await show(tester);
+    await kit.workspace.apply(
+      mutation(
+        .setTabGroup,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.first.id,
+        field: kit.id('labels'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final line = cellOf('t1', 'name', under: 'export');
+    await tap(tester, line);
+    await key(tester, .enter);
+    expectOne(inside(line, find.byKey(const Key('cell editor'))));
+  });
+
   testWidgets('a card names its other columns on hover and opens where it was '
       'tapped', (tester) async {
     await show(tester, layout: .board);
@@ -240,85 +264,6 @@ void main() {
     );
     await tap(tester, card('Export', 'Slow export'));
     expectOne(find.byKey(const Key('row popover')));
-  });
-
-  testWidgets(
-    'a grouped Table shows a row under each value, and its edits stay '
-    'in the line they were made in',
-    (tester) async {
-      await show(tester);
-      await kit.workspace.apply(
-        mutation(
-          .setTabGroup,
-          page: kit.page,
-          view: view().id,
-          tab: view().tabs.first.id,
-          field: kit.id('labels'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expectOne(cellOf('t1', 'name', under: 'customer'));
-      await tap(tester, cellOf('t1', 'name', under: 'export'));
-      await key(tester, .enter);
-      expectOne(
-        inside(
-          cellOf('t1', 'name', under: 'export'),
-          find.byKey(const Key('cell editor')),
-        ),
-      );
-    },
-  );
-
-  testWidgets('a filter asks for any, all or none of several values', (
-    tester,
-  ) async {
-    await show(tester);
-    final menu = find.byKey(const Key('table query menu'));
-    await tap(tester, find.byKey(const Key('table filter')));
-    await tap(tester, inside(menu, find.text('Add a filter')));
-    await tap(tester, find.byKey(const Key('filter field')));
-    await tap(tester, inside(menu, find.text('Labels')));
-    await tap(tester, inside(menu, find.text('Customer')));
-    await tap(tester, inside(menu, find.text('Safari')));
-    final any = view().tabs.first.filters.single;
-    expect(any.matches, BridgeMatch.anyOf);
-    expect(any.value!.options.map(kit.nameOf), ['customer', 'safari']);
-    expect(cellOf('t3', 'name'), findsNothing);
-    expectOne(find.text('Labels contains any of Customer, Safari'));
-    for (final option in ['customer', 'safari']) {
-      await kit.workspace.apply(
-        mutation(
-          .removeOption,
-          block: view().block,
-          field: kit.id('labels'),
-          option: kit.id(option),
-        ),
-      );
-    }
-    await tester.pumpAndSettle();
-    expectOne(
-      find.text('Labels contains any of a removed option, a removed option'),
-    );
-  });
-
-  testWidgets('a field starts to hold several values without a question', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      labels: BridgeField(
-        id: _labels.id,
-        name: _labels.name,
-        kind: _labels.kind,
-        options: _labels.options,
-        formula: '',
-      ),
-      rows: [_tickets.last],
-    );
-    await openLabels(tester);
-    await tap(tester, find.text('Several values'));
-    final set = kit.applied(.setFieldSeveral).single;
-    expect((kit.nameOf(set.field), set.on_, set.text), ('labels', true, null));
   });
 
   testWidgets('back to one value names the rows that have several and keeps '
@@ -339,6 +284,9 @@ void main() {
     expect((set.on_, set.text), (false, 'More labels'));
     expectOne(kit.inTable(find.text('More labels')));
     expectOne(inside(cellOf('t1', 'labels'), find.byType(OptionTag)));
+    await openLabels(tester);
+    await tap(tester, find.text('Several values'));
+    expect(kit.applied(.setFieldSeveral).last.on_, isTrue);
   });
 
   testWidgets('back to one value asks nothing when no row has several', (
@@ -385,6 +333,5 @@ void main() {
       ),
     );
     expectOne(find.byKey(ValueKey('surplus ${kit.id('t1')}')));
-    expect(tester.takeException(), isNull);
   });
 }

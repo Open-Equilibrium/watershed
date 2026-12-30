@@ -80,39 +80,6 @@ void main() {
       [...numbers]
         ..sort((a, b) => topOf(tester, a).compareTo(topOf(tester, b)));
 
-  test('a pull request stands on the one whose branch it merges into, in its '
-      'own repository only', () {
-    final top = linkOf(3, head: 'three', base: 'two');
-    final middle = linkOf(2, head: 'two', base: 'one');
-    final bottom = linkOf(1, head: 'one');
-    final elsewhere = linkOf(9, repository: 'acme/web', base: 'one');
-    final unread = linkOf(8, base: 'one', read: false);
-    final chains = linkedChains([top, elsewhere, middle, unread, bottom]);
-    expect(
-      [
-        for (final chain in chains)
-          [for (final line in chain) (line.link.key.number, line.depth)],
-      ],
-      [
-        [(9, 0)],
-        [(8, 0)],
-        [(1, 0), (2, 1), (3, 2)],
-      ],
-    );
-    expect(chains.last.map((line) => line.stack), [3, 3, 3]);
-  });
-
-  test('pull requests that merge into each other are each listed once', () {
-    final chains = linkedChains([
-      linkOf(1, head: 'one', base: 'two'),
-      linkOf(2, head: 'two', base: 'one'),
-    ]);
-    expect([
-      for (final chain in chains)
-        for (final line in chain) line.link.key.number,
-    ], unorderedEquals([1, 2]));
-  });
-
   testWidgets('the panel lists linked issues and pull requests, says how many '
       'are open and sorts them', (tester) async {
     await showLinked(
@@ -160,41 +127,6 @@ void main() {
         linkOf(4),
         linkOf(9, repository: 'acme/web'),
       ],
-    );
-    chat.host.gitBackend.detail = pullRequestDetailOf(title: 'Change 4');
-    await tap(tester, find.text('Change 4'));
-    expectOne(find.byType(PullRequestView));
-    expect(opened, isEmpty);
-    await tap(tester, find.byTooltip('Back to the linked items'));
-    expectNone(find.byType(PullRequestView));
-    await tap(tester, find.text('Change 9'));
-    expect(opened, ['https://github.com/acme/web/pull/9']);
-    expectNone(find.byType(PullRequestView));
-  });
-
-  testWidgets('an opened pull request closes with Esc, and one that opens late '
-      'leaves the focus where the person moved it', (tester) async {
-    final chat = await showLinked(tester, links: [linkOf(4)]);
-    chat.host.gitBackend.detail = pullRequestDetailOf(title: 'Change 4');
-    await tap(tester, find.text('Change 4'));
-    expectOne(find.byType(PullRequestView));
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-    expectNone(find.byType(PullRequestView));
-
-    final gate = chat.host.gates['gitProjects'] = Completer<void>();
-    await tap(tester, find.text('Change 4'));
-    await tap(tester, chat.composer);
-    expect(chat.composerFocused, isTrue);
-    gate.complete();
-    await tester.pumpAndSettle();
-    expectOne(find.byType(PullRequestView));
-    expect(chat.composerFocused, isTrue);
-  });
-
-  testWidgets('a linked issue opens in the panel', (tester) async {
-    final chat = await showLinked(
-      tester,
       issues: [
         LinkedIssue(
           reference: crash.reference,
@@ -205,6 +137,22 @@ void main() {
         ),
       ],
     );
+    chat.host.gitBackend.detail = pullRequestDetailOf(title: 'Change 4');
+    await tap(tester, find.text('Change 4'));
+    expectOne(find.byType(PullRequestView));
+    expect(opened, isEmpty);
+    await tap(tester, find.byTooltip('Back to the linked items'));
+    expectNone(find.byType(PullRequestView));
+    await tap(tester, find.text('Change 9'));
+    expect(opened, ['https://github.com/acme/web/pull/9']);
+    expectNone(find.byType(PullRequestView));
+    final gate = chat.host.gates['gitProjects'] = Completer<void>();
+    await tap(tester, find.text('Change 4'));
+    await tap(tester, chat.composer);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(chat.composerFocused, isTrue);
+    await tap(tester, find.byTooltip('Back to the linked items'));
     chat.git.issueDetail = detailOf();
     await tap(tester, find.text('Crash on start'));
     expectOne(find.text('It crashes when the app starts.'));
@@ -307,5 +255,25 @@ void main() {
     await chat.openPanel('Linked items');
     await tap(tester, find.text('Link pull request'));
     expectNone(find.byType(Dialog));
+  });
+
+  test('pull requests stack within their repository, a cycle listed once', () {
+    final chains = linkedChains([
+      linkOf(9, repository: 'acme/web', base: 'one'),
+      linkOf(1, head: 'one'),
+      linkOf(2, head: 'two', base: 'three'),
+      linkOf(3, head: 'three', base: 'two'),
+    ]);
+    expect(
+      [
+        for (final chain in chains)
+          [for (final line in chain) line.link.key.number],
+      ],
+      [
+        [9],
+        [1],
+        [2, 3],
+      ],
+    );
   });
 }

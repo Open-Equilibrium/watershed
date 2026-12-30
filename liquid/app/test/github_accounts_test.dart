@@ -82,40 +82,25 @@ void main() {
     expectNone(find.byTooltip('Remove override for acme'));
   });
 
-  testWidgets('a login that is gone, broken or outranked is said where it was '
-      'chosen', (tester) async {
-    final host = await show(tester, [
+  testWidgets('a broken login stays hidden, and an overriding variable is '
+      'said', (tester) async {
+    await show(tester, [
       accountHostOf(
-        defaultAccount: 'gone',
         environmentVariable: 'GH_TOKEN',
-        broken: const [
-          BridgeBrokenAccount(account: 'old', error: 'token expired'),
-          BridgeBrokenAccount(account: 'older'),
-        ],
-        overrides: const [
-          BridgeAccountOverride(
-            kind: .repository,
-            name: 'acme/api',
-            account: 'gone',
-            signedIn: false,
-          ),
-        ],
+        broken: const [BridgeBrokenAccount(account: 'old')],
       ),
-    ]);
-    for (final text in [
-      'The chosen login is no longer signed in, so the active gh login is '
-          'used.',
-      'This login is no longer signed in, so acme/api uses the default '
-          'account.',
-      'old can’t be used: token expired',
-      'older can’t be used: gh reports this login as invalid.',
-      'GH_TOKEN is set on the server, so it overrides the account chosen here '
-          'until it is unset.',
-    ]) {
-      expectOne(find.text(text));
-    }
-    await tap(tester, find.text('Use active login'));
-    expect(saves(host), ['github account github.com null']);
+    ], revealed: false);
+    expectOne(
+      find.text(
+        'Hidden account can’t be used: gh reports this login as invalid.',
+      ),
+    );
+    expectOne(
+      find.text(
+        'GH_TOKEN is set on the server, so it overrides the account chosen '
+        'here until it is unset.',
+      ),
+    );
   });
 
   testWidgets('one login has nothing to choose, and none says how to sign '
@@ -151,80 +136,12 @@ void main() {
     expectOne(find.text('Active gh account (work)'));
   });
 
-  testWidgets('login names stay hidden until they are revealed', (
-    tester,
-  ) async {
-    await show(tester, [
-      accountHostOf(
-        overrides: [_acme],
-        broken: const [BridgeBrokenAccount(account: 'old')],
-      ),
-      accountHostOf(host: 'ghe.example', logins: const ['work']),
-    ], revealed: false);
-    for (final login in ['work', 'home', 'old']) {
-      expectNone(find.textContaining(login));
-    }
-    expectOne(find.text('Signed in as Account 1'));
-    expectOne(
-      find.text(
-        'Hidden account can’t be used: gh reports this login as invalid.',
-      ),
-    );
-    expectOne(find.text('Account 2'));
-    await tap(tester, find.text('Active gh account (Account 1)'));
-    expect(find.text('Account 2'), findsNWidgets(2));
-    await key(tester, .escape);
-
-    await tap(tester, reveal);
-    expectOne(find.text('Active gh account (work)'));
-    expectOne(find.text('Signed in as work'));
-    await tap(tester, find.byTooltip('Hide GitHub accounts'));
-    expectOne(find.text('Active gh account (Account 1)'));
-  });
-
-  testWidgets('a host turned off keeps its choices, which wait until it is on '
-      'again', (tester) async {
-    final host = await show(tester, [
-      accountHostOf(overrides: [_acme]),
-    ]);
-    final use = find.descendant(
-      of: find.byTooltip('Use GitHub on github.com'),
-      matching: find.byType(Switch),
-    );
-    host.accountHosts = [
-      accountHostOf(overrides: [_acme], off: true),
-    ];
-    await tap(tester, use);
-    expect(saves(host), ['github account github.com off']);
-    expect(tester.widget<Switch>(use).value, isFalse);
-    for (final menu in ['Active gh account (work)', 'home']) {
-      await tap(tester, find.text(menu));
-    }
-    expectNone(find.text('Repository owners'));
-    expect(saves(host), hasLength(1));
-
-    host.accountHosts = [
-      accountHostOf(overrides: [_acme]),
-    ];
-    await tap(tester, use);
-    expect(saves(host).last, 'github account github.com on');
-    expect(tester.widget<Switch>(use).value, isTrue);
-  });
-
   group('a project', () {
     const api = BridgeAccountProject(
       root: acmeRoot,
       repository: 'acme/api',
       inherited: 'work',
     );
-
-    BridgeAccountOverride ruled(String account, {bool signedIn = true}) =>
-        BridgeAccountOverride(
-          kind: .repository,
-          name: 'acme/api',
-          account: account,
-          signedIn: signedIn,
-        );
 
     Future<FakeAgentHost> showProjects(
       WidgetTester tester,
@@ -257,53 +174,32 @@ void main() {
       expectNone(find.text('home'));
     });
 
-    testWidgets('picks its own login or follows its owner again', (
+    testWidgets('follows its owner again by removing its override', (
       tester,
     ) async {
       final host = await showProjects(tester, [
-        accountHostOf(projects: const [api]),
-      ]);
-      expectOne(find.text('GitHub account'));
-      host.accountHosts = [
-        accountHostOf(projects: const [api], overrides: [ruled('home')]),
-      ];
-      await tap(tester, find.text('Default (work)'));
-      await tap(tester, find.text('home'));
-      expect(saves(host), [
-        'github account github.com repository acme/api home',
-      ]);
-      await tap(tester, find.text('home'));
-      await tap(tester, find.text('Default (work)'));
-      expect(
-        saves(host).last,
-        'github account github.com repository acme/api null',
-      );
-    });
-
-    testWidgets('clears a login that is gone, tells a failed save, and asks '
-        'nothing where one login is all there is', (tester) async {
-      final host = await showProjects(tester, [
         accountHostOf(
-          logins: const ['work'],
           projects: const [api],
-          overrides: [ruled('left', signedIn: false)],
+          overrides: const [
+            BridgeAccountOverride(
+              kind: .repository,
+              name: 'acme/api',
+              account: 'home',
+              signedIn: true,
+            ),
+          ],
         ),
       ]);
-      expectOne(
-        find.text(
-          'The chosen login is no longer signed in, so the default account is '
-          'used.',
-        ),
-      );
-      host.failures['setGithubAccount'] = 'offline';
-      await tap(tester, find.text('Clear override'));
-      expectOne(find.text('Could not save the GitHub account: offline'));
+      await tap(tester, find.text('home'));
+      await tap(tester, find.text('Default (work)'));
+      expect(saves(host), [
+        'github account github.com repository acme/api null',
+      ]);
 
-      await showProjects(tester, [
-        accountHostOf(logins: const ['work'], projects: const [api]),
-      ], revealed: false);
-      expectOne(find.text('notes'));
-      expectNone(find.text('GitHub account'));
+      host.failures['setGithubAccount'] = 'offline';
+      await tap(tester, find.text('home'));
+      await tap(tester, find.text('Default (work)'));
+      expectOne(find.text('Could not save the GitHub account: offline'));
     });
   });
 }

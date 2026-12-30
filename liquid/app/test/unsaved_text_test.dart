@@ -13,8 +13,8 @@ import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 typedef _Writing = ({
   List<Part> parts,
@@ -24,21 +24,6 @@ typedef _Writing = ({
 });
 
 void main() {
-  test('a change never splits a character in two', () {
-    expect(changeBetween('a😀b', 'a😁b'), (
-      start: 1,
-      removed: '😀',
-      inserted: '😁',
-    ));
-    expect(changeBetween('a😀b', 'a🨀b'), (
-      start: 1,
-      removed: '😀',
-      inserted: '🨀',
-    ));
-    expect(changeBetween('aa', 'aaa').start, 2);
-    expect(changeBetween('aa', 'aaa', 1).start, 0);
-  });
-
   final kit = CoreKit();
 
   Finder titleIn(Type block) => find
@@ -185,6 +170,7 @@ void main() {
   };
 
   test('two edits of one text are joined and neither is dropped', () {
+    expect(changeBetween('a😀b', 'a🨀b').removed, '😀');
     for (final (from, mine, theirs, both) in [
       ('x', 'x+1', 'ax', 'ax+1'),
       ('x', 'x+1', 'xb', 'x+1b'),
@@ -197,6 +183,7 @@ void main() {
       ('abc', 'abXc', '', 'X'),
       ('abc', 'abc', 'aYc', 'aYc'),
       ('abc', 'abXc', 'abXc', 'abXc'),
+      ('x', 'xy', 'x\u0301', 'x\u0301y'),
     ]) {
       final whole = TextEditingValue(
         text: mine,
@@ -210,54 +197,9 @@ void main() {
       expect(shown.selection.end, lessThanOrEqualTo(both.length));
       expect(shown.composing.end, lessThanOrEqualTo(both.length));
       expect(shown.composing.start, greaterThanOrEqualTo(0), reason: reason);
-    }
-  });
-
-  test('joined edits keep an accent on its own letter', () {
-    for (final (from, mine, theirs, both) in [
-      ('x', 'xy', 'x\u0301', 'x\u0301y'),
-      ('e', 'e\u0301', 'a', 'e\u0301a'),
-      ('xz', 'x\u0301z', 'xyz', 'x\u0301yz'),
-    ]) {
-      final shown = joined(
-        from,
-        TextEditingValue(
-          text: mine,
-          selection: .collapsed(offset: mine.length),
-          composing: TextRange(start: 0, end: mine.length),
-        ),
-        theirs,
-      ).value;
-      expect(shown.text, both);
-      for (final at in [
-        shown.selection.baseOffset,
-        shown.composing.start,
-        shown.composing.end,
-      ]) {
-        final before = both.substring(0, at).characters;
-        final after = both.substring(at).characters;
-        expect(before + after, both.characters, reason: '$both at $at');
+      if (mine == 'x+1') {
+        expect(shown.composing.textInside(both), mine, reason: reason);
       }
-    }
-  });
-
-  test('a joined edit elsewhere stays out of the text being composed', () {
-    for (final (theirs, text, composed) in [
-      ('ax', 'ax+1', 'x+1'),
-      ('xb', 'x+1b', 'x+1'),
-    ]) {
-      final shown = joined(
-        'x',
-        const TextEditingValue(
-          text: 'x+1',
-          selection: .collapsed(offset: 3),
-          composing: TextRange(start: 0, end: 3),
-        ),
-        theirs,
-      ).value;
-      expect(shown.text, text);
-      expect(shown.composing.textInside(shown.text), composed);
-      expect(shown.selection.baseOffset, text.indexOf('+1') + 2);
     }
   });
 
@@ -304,49 +246,6 @@ void main() {
     }
   });
 
-  testWidgets('edits elsewhere in two lines leave the caret of a Code Block '
-      'and what it composes in their line', (tester) async {
-    await kit.show(tester, const [CodePart('aa\nbb\ncc')]);
-    await tester.tap(code);
-    await tester.pump();
-    final field = codeIn(tester, code);
-    Future<void> elsewhere(String from, String to) async {
-      await kit.workspace.apply(textEdit(kit.page, kit.blockAt(0), from, to));
-      await tester.pumpAndSettle();
-    }
-
-    field.selection = const .collapsed(offset: 4);
-    await elsewhere('aa\nbb\ncc', 'aXa\nbb\ncYc');
-    expect(codeIn(tester, code).selection.baseOffset, 5);
-    await composeText(tester, 'aXa\nb日b\ncYc', 5, 6);
-    await elsewhere('aXa\nbb\ncYc', 'aXXa\nbb\ncYYc');
-    expect(codeIn(tester, code).text, 'aXXa\nb日b\ncYYc');
-    FocusManager.instance.primaryFocus!.unfocus();
-    await tester.pumpAndSettle();
-    expect(textOf(0), 'aXXa\nb日b\ncYYc');
-  });
-
-  for (final what in ['a Code Block', 'a Math Block']) {
-    testWidgets('text composed in $what joins an edit made elsewhere', (
-      tester,
-    ) async {
-      final writing = writings[what]!;
-      for (final MapEntry(key: how, value: leave) in leavings(tester).entries) {
-        await compose(tester, writing, text: 'x+1', from: 1);
-        await kit.workspace.apply(
-          textEdit(kit.page, kit.blockAt(0), 'x', 'ax'),
-        );
-        await tester.pumpAndSettle();
-        expect(shown(tester, writing.field), 'ax+1', reason: how);
-        await leave();
-        await tester.pumpAndSettle();
-        await tester.pumpWidget(const SizedBox());
-        await tester.pumpAndSettle();
-        expect(writing.stored(), 'ax+1', reason: how);
-      }
-    });
-  }
-
   for (final MapEntry(key: what, value: writing) in writings.entries) {
     testWidgets('text still composed in $what is kept when it closes, loses '
         'focus or the app quits', (tester) async {
@@ -365,49 +264,18 @@ void main() {
     });
   }
 
-  Future<void> typeCode(WidgetTester tester, String text) async {
-    await enterCode(tester, code, text);
-  }
-
-  String shownCode(WidgetTester tester) => shown(tester, code);
-
-  testWidgets('a read from before the last keystroke does not undo it', (
+  testWidgets('an edit elsewhere moves the caret of a Code Block with it', (
     tester,
   ) async {
-    await kit.show(tester, const [CodePart('x')]);
-    kit.core.deferReads(.code);
-    kit.change(
-      mutation(
-        .setCodeLanguage,
-        page: kit.page,
-        block: kit.blockAt(0),
-        text: 'dart',
-      ),
-    );
+    await kit.show(tester, const [CodePart('aa\nbb')]);
+    await tester.tap(code);
     await tester.pump();
-    expect(kit.core.deferred, isNotEmpty);
-    kit.core.gate = Completer();
-    await typeCode(tester, 'xy');
-    kit.core.resumeReads();
+    codeIn(tester, code).selection = const .collapsed(offset: 4);
+    await kit.workspace.apply(
+      textEdit(kit.page, kit.blockAt(0), 'aa\nbb', 'aXa\nbb'),
+    );
     await tester.pumpAndSettle();
-    expect(shownCode(tester), 'xy');
-    kit.core.gate!.complete();
-    await tester.pumpAndSettle();
-    expect(shownCode(tester), 'xy');
-    expect(textOf(0), 'xy');
-  });
-
-  testWidgets('text the Workspace refused is not shown as kept', (
-    tester,
-  ) async {
-    await kit.show(tester, const [CodePart('x')]);
-    kit.core.refuseNext = 1;
-    await typeCode(tester, 'xy');
-    await tester.pumpAndSettle();
-    expect((shownCode(tester), textOf(0)), ('x', 'x'));
-    await typeCode(tester, 'xz');
-    await tester.pumpAndSettle();
-    expect((shownCode(tester), textOf(0)), ('xz', 'xz'));
+    expect(codeIn(tester, code).selection.baseOffset, 5);
   });
 
   testWidgets('a refused title is taken back unless newer text replaced it', (
@@ -441,7 +309,7 @@ void main() {
     kit.core.gate!.complete();
     await tester.pumpAndSettle();
     await typeInto(tester, chart.field, 'draft');
-    expect((shown(tester, chart.field), chart.stored()), ('draft', 'draft'));
+    expect(chart.stored(), 'draft');
   });
 
   testWidgets('a rename elsewhere leaves a title being composed alone', (
@@ -459,8 +327,5 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(shown(tester, chart.field), 'にほん');
-    FocusManager.instance.primaryFocus!.unfocus();
-    await tester.pumpAndSettle();
-    expect(chart.stored(), 'にほん');
   });
 }

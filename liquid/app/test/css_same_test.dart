@@ -552,30 +552,91 @@ void main() {
 
   testWidgets('parts that claim one key never share a box', (tester) async {
     final kit = CssKit(tester);
-    Json tree(List<int> counts) => el('main', 0, 0, [
-      for (final (at, count) in counts.indexed)
-        el(
-          'div',
-          at * 4 + 1,
-          0,
-          [
-            for (var n = 0; n < count; n++)
-              el('p', at * 4 + n + 2, 0, const [], const {'key': 9}),
-          ],
-          {'key': at + 1},
-        ),
-    ]);
-    await kit.show({
-      ...tree([1, 1]),
-      'sent': 1,
-    }, _styles);
-    kit.answer({
-      ...tree([0, 3]),
-      'sent': 2,
-    }, _styles);
+    Json tree(int sent, List<int> counts) => {
+      ...el('main', 0, 0, [
+        for (final (at, count) in counts.indexed)
+          el(
+            'div',
+            at * 4 + 1,
+            0,
+            [
+              for (var n = 0; n < count; n++)
+                el('p', at * 4 + n + 2, 0, const [], const {'key': 9}),
+            ],
+            {'key': at + 1},
+          ),
+      ]),
+      'sent': sent,
+    };
+    await kit.show(tree(1, [1, 1]), _styles);
+    kit.answer(tree(2, [0, 3]), _styles);
     await tester.pump();
     final tokens = {for (final box in kit.state.scene.root!.all) box.token};
     expect(tokens, hasLength(6));
+  });
+
+  testWidgets('a late event and a late question name parts by the new tree', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Json tree(String keys, String title) => el('main', 0, 0, [
+      for (final (at, key) in keys.split('').indexed)
+        {
+          ...el(
+            'div',
+            at + 1,
+            1,
+            ['words ' * 90],
+            {
+              'key': key,
+              'title': title,
+              'onScroll': {'handler': 5},
+            },
+            1,
+          ),
+          if (key == 'a') 'ct': true,
+        },
+    ]);
+    await kit.show(
+      {...tree('ab', 'one'), 'sent': 1},
+      [
+        {'display': 'block'},
+        {'display': 'block', 'height': 30, 'overflow-y': 'auto'},
+      ],
+    );
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer();
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(
+      tester.getTopLeft(find.byType(CssView)) + const Offset(5, 15),
+    );
+    for (final width in [150.0, 160.0]) {
+      await kit.place(.light, width: width);
+      await tester.pump();
+    }
+    final view = tester.widget<SceneView>(find.byType(SceneView));
+    final box = kit.state.scene.root!.children.first;
+    view.input.scrolls.to(box, null, 20, smooth: false);
+    final asked = kit.asked('style').length;
+    kit.answer(
+      {
+        'since': 1,
+        'sent': 2,
+        'root': _root(tree('ab', 'one'), tree('nab', 'two')),
+      },
+      const [],
+      state: {
+        'containers': {
+          '2': [150, 30],
+        },
+      },
+    );
+    final around = kit.asked('style').skip(asked).first['around']! as Json;
+    expect(around['hover'], containsAll([0, 2]));
+    expect((around['containers']! as Json).keys, ['2']);
+    await tester.pump();
+    final sent = kit.events('onScroll').single['sent']! as Json;
+    expect(sent['target'], 2);
   });
 
   testWidgets('a kept part answers to its new number', (tester) async {
@@ -641,50 +702,6 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a question that waited names parts by the new tree', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    Json tree(String keys) => el('main', 0, 0, [
-      for (final (at, key) in keys.split('').indexed)
-        {
-          ...el('p', at + 1, key == 'a' ? 1 : 0, const [], {'key': key}, 1),
-          if (key == 'a') 'ct': true,
-        },
-    ]);
-    await kit.show(
-      {...tree('ab'), 'sent': 1},
-      [
-        {'display': 'block'},
-        {'display': 'block', 'height': 30},
-      ],
-    );
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: .zero);
-    await mouse.moveTo(
-      tester.getTopLeft(find.byType(CssView)) + const Offset(5, 15),
-    );
-    for (final width in [150.0, 160.0]) {
-      await kit.place(.light, width: width);
-      await tester.pump();
-    }
-    final asked = kit.asked('style').length;
-    kit.answer(
-      {'since': 1, 'sent': 2, 'root': _root(tree('ab'), tree('nab'))},
-      const [],
-      state: {
-        'containers': {
-          '2': [150, 30],
-        },
-      },
-    );
-    final again = kit.asked('style').skip(asked).single['around']! as Json;
-    expect(again['hover'], containsAll([0, 2]));
-    expect((again['containers']! as Json).keys, ['2']);
-    await mouse.removePointer();
-    await tester.pumpWidget(const SizedBox());
-  });
-
   for (final (name, reopens) in const [
     ('a reopened App hears the sizes of its containers', true),
     ('a container that took the place of another is measured', false),
@@ -721,52 +738,6 @@ void main() {
       expect(kit.asked('style').length, greaterThan(asked));
       expect(held(), {reopens ? '1' : '2': size});
       await tester.pumpWidget(const SizedBox());
-    });
-  }
-
-  for (final gone in [false, true]) {
-    testWidgets('a late event of a ${gone ? 'gone' : 'changed'} part', (
-      tester,
-    ) async {
-      final kit = CssKit(tester);
-      Json tree(String keys, String title) => el('main', 0, 0, [
-        for (final (at, key) in keys.split('').indexed)
-          el(
-            'div',
-            at + 1,
-            1,
-            ['words ' * 90],
-            {
-              'key': key,
-              'title': title,
-              'onScroll': {'handler': 5},
-            },
-          ),
-      ]);
-      await kit.show(
-        {...tree('ab', 'one'), 'sent': 1},
-        [
-          {'display': 'block'},
-          {'display': 'block', 'height': 30, 'overflow-y': 'auto'},
-        ],
-      );
-      final view = tester.widget<SceneView>(find.byType(SceneView));
-      final box = kit.state.scene.root!.children.first;
-      view.input.scrolls.to(box, null, 20, smooth: false);
-      kit.answer({
-        'since': 1,
-        'sent': 2,
-        'root': _root(tree('ab', 'one'), tree(gone ? 'nb' : 'nab', 'two')),
-      }, const []);
-      await tester.pump();
-      expect(
-        [
-          for (final (_, value) in kit.workspace.sent)
-            if (value case {'sent': {'on': 'onScroll', 'target': final target}})
-              target,
-        ],
-        [gone ? null : 2],
-      );
     });
   }
 
@@ -970,56 +941,6 @@ void main() {
       });
     }
   }
-
-  testWidgets('hidden parts hold no box of an earlier tree', (tester) async {
-    final kit = CssKit(tester);
-    Json group(int at, {bool shown = true}) => el('div', 1, shown ? 0 : _gone, [
-      el('p', 1, 0, ['group $at']),
-    ]);
-    final groups = [for (var at = 0; at < 12; at++) group(at)];
-    await kit.show({...el('main', 0, 0, groups), 'sent': 1}, _styles);
-    for (var at = 0; at < 11; at++) {
-      kit.answer({
-        'since': at + 1,
-        'sent': at + 2,
-        'root': el('main', 0, 0, [
-          if (at > 0)
-            {
-              'same': [0, at],
-            },
-          {
-            ...group(at, shown: false),
-            'from': at,
-            'children': [
-              {
-                'same': [0, 1],
-              },
-            ],
-          },
-          {
-            'same': [at + 1, 11 - at],
-          },
-        ]),
-      }, const []);
-      await tester.pump();
-    }
-    final scene = kit.state.scene;
-    final held = Set<Box>.identity();
-    final left = [scene.root!, ...scene.kept.boxes];
-    while (left.isNotEmpty) {
-      final box = left.removeLast();
-      if (!held.add(box)) continue;
-      left.addAll([
-        ...box.children,
-        ...box.inlines,
-        ...?box.layout?.boxes,
-        ?box.parent,
-        ?box.anchor,
-        ?box.held,
-      ]);
-    }
-    expect(held.length, scene.root!.all.length);
-  });
 
   testWidgets('a kept item in a block counts the new one before it', (
     tester,

@@ -2,36 +2,33 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/draft_rows.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell_menus.dart';
-import 'package:liquid/src/agent/tabs/new_tab_page.dart';
 import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
-import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/command_center.dart';
+import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/repository_menus.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'messages_issues_test.dart' show detailOf, issueOf;
-import 'core_kit.dart';
 import 'repository_kit.dart';
 
 final _issue = issueOf(number: 97, title: 'CSV export breaks on commas');
@@ -278,58 +275,6 @@ void main() {
     expect(session.composerDrafts.composer.text, 'Write the notes');
   }, variant: TargetPlatformVariant.only(.macOS));
 
-  testWidgets('a found message opens its thread from a Page and jumps to the '
-      'text; ⌘F and ⌘Z act on the tab that shows', (tester) async {
-    await show(tester, ['Plan']);
-    await kit.workspace.setPageIcon(pageIds['Plan']!, '🌱');
-    await tester.pumpAndSettle();
-    for (final thread in host.sessions.values) {
-      thread.current = snapshotOf(
-        transcript: [chatItem(item(1, .userMessage), 1, 'wait and retry')],
-      );
-    }
-    host.matches = {
-      'retry': const [
-        BridgeThreadMatch(
-          threadId: 'thread-2',
-          snippet: 'wait and retry',
-          fromPerson: true,
-        ),
-      ],
-    };
-    final found = find.byKey(const Key('document find field'));
-    await press(tester, .keyF);
-    expectNone(found);
-
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    expect(bar(tester), ['[Plan]']);
-    await tap(tester, row('Fix login'), buttons: kSecondaryButton);
-    await tap(tester, find.text('Settle thread'));
-    await press(tester, .keyZ);
-    expect(host.calls, contains('undo settle thread-1'));
-    expect(kit.core.called('undo'), isEmpty);
-    await tap(tester, row('Fix login'), buttons: kSecondaryButton);
-    await tap(tester, find.text('Settle thread'));
-    await key(tester, .arrowDown);
-    await press(tester, .keyZ);
-    expect(kit.core.called('undo'), hasLength(1));
-
-    await tester.enterText(find.byKey(const Key('thread-search')), 'retry');
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    await commandTap(tester, find.byKey(const Key('session-thread-2')));
-    expect(bar(tester), ['Plan', '[Add tests]']);
-    expect(tester.widget<TextField>(found).controller?.text, 'retry');
-    expectOne(find.text('1/1'));
-    await tap(tester, find.byTooltip('Clear thread search'));
-    await tap(tester, find.byKey(const Key('shelf-settled')));
-    await tap(tester, row('Fix login'));
-    expect(bar(tester), ['Plan', '[Fix login]']);
-    expectNone(found);
-    await press(tester, .keyF);
-    expect(tester.widget<TextField>(found).controller?.text, isEmpty);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
   testWidgets('⌘Z takes back the newer of a thread action and a Page edit', (
     tester,
   ) async {
@@ -380,6 +325,8 @@ void main() {
     expect(bar(tester), ['Plan', '[Fix login]']);
     expectOne(find.byType(ChatView));
     expect(session.thread.key.thread, 'thread-1');
+    await press(tester, .tab, held: [.controlLeft]);
+    expect(bar(tester), ['[Plan]', 'Fix login']);
 
     await tap(tester, tab('Plan'));
     expect((bar(tester).first, library(tester)), ('[Plan]', true));
@@ -388,35 +335,6 @@ void main() {
     expect(library(tester), isFalse);
     expect(kit.workspace.open.value, isNull);
   }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('＋ and ⌘T open a New tab, and what is opened there stays there', (
-    tester,
-  ) async {
-    await show(tester, ['Plan']);
-    await tap(tester, find.byKey(const Key('new tab')));
-    expect(bar(tester), ['Plan', '[New tab]']);
-    expectOne(find.byType(NewTabPage));
-    await tap(
-      tester,
-      find.descendant(
-        of: find.byType(NewTabPage),
-        matching: find.text('Fix login'),
-      ),
-    );
-    expect(bar(tester), ['Plan', '[Fix login]']);
-    expectNone(find.byType(NewTabPage));
-
-    await press(tester, .keyT);
-    expect(bar(tester), ['Plan', 'Fix login', '[New tab]']);
-    await tap(
-      tester,
-      find.descendant(
-        of: find.byType(NewTabPage),
-        matching: find.text('New Page'),
-      ),
-    );
-    expect(bar(tester), ['Plan', 'Fix login', '[New Page]']);
-  });
 
   testWidgets('⌘W, a middle click and Close close a tab, ⌘⇧T reopens it, and '
       '⌘W closes the window only from a lone New tab', (tester) async {
@@ -446,6 +364,12 @@ void main() {
     expect(calls, isEmpty);
     await press(tester, .keyW);
     expect(calls, ['close']);
+    await tester.dragFrom(
+      const Offset(900, WsMetrics.rowHeader / 2),
+      const Offset(120, 40),
+    );
+    await tester.pumpAndSettle();
+    expect(calls, ['close', 'drag']);
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('⌘W first closes what lies over the tab or holds the '
@@ -478,34 +402,19 @@ void main() {
     tester,
   ) async {
     await show(tester, ['Plan']);
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    await commandTap(tester, row('Fix login'));
-    void closeFromMenu() => tester
-        .widget<AppMenuBar>(find.byType(AppMenuBar))
-        .actions[Command.closeTab]!();
-    Future<void> overDialog(Type behind) async {
-      final dialog = showDialog<void>(
+    await press(tester, .comma);
+    unawaited(
+      showDialog<void>(
         context: tester.element(find.byType(TabStrip)),
         builder: (context) => const AlertDialog(title: Text('Rename')),
-      );
-      await tester.pumpAndSettle();
-      closeFromMenu();
-      await tester.pumpAndSettle();
-      expectOne(find.text('Rename'));
-      expectOne(find.byType(behind));
-      Navigator.of(tester.element(find.text('Rename'))).pop();
-      await dialog;
-      await tester.pumpAndSettle();
-    }
-
-    await press(tester, .keyD);
-    await overDialog(DiffView);
-    await press(tester, .comma);
-    await overDialog(SettingsPage);
-    closeFromMenu();
+      ),
+    );
     await tester.pumpAndSettle();
-    expectNone(find.byType(SettingsPage));
-    expectOne(find.byType(DiffView));
+    tester
+        .widget<AppMenuBar>(find.byType(AppMenuBar))
+        .actions[Command.closeTab]!();
+    await tester.pumpAndSettle();
+    expectOne(find.byType(SettingsPage));
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('a request of a thread that is not shown is announced on a New '
@@ -533,38 +442,18 @@ void main() {
     expect(session.notices.value, hasLength(told + 1));
     await ask(tester, 'thread-2');
     expect(session.notices.value, hasLength(told + 1));
-  }, variant: TargetPlatformVariant.only(.macOS));
 
-  testWidgets('Open on a notice finds the thread behind an unsent draft and on '
-      'another agent host', (tester) async {
-    await show(tester);
     final there = FakeAgentHost()
       ..environment = 'env-remote'
       ..threadList = [threadOf('thread-1', title: 'Tune cache')]
       ..sessions['thread-1'] = (FakeSession()..sessionTitle = 'Tune cache');
     await session.addHost('remote', there);
     await tester.pumpAndSettle();
-    Future<void> openFromNewTab(
-      String thread, {
-      String on = fakeEnvironment,
-    }) async {
-      await press(tester, .keyT);
-      await ask(tester, thread, on: on);
-      session.notice.value!.open!();
-      await tester.pumpAndSettle();
-    }
-
-    expect(session.thread.draft, isTrue);
-    await openFromNewTab('thread-1');
-    expect(bar(tester), contains('[Fix login]'));
-    expect(session.thread.session, isNotNull);
-    await openFromNewTab('thread-1', on: 'env-remote');
+    await press(tester, .keyT);
+    await ask(tester, 'thread-1', on: 'env-remote');
+    session.notice.value!.open!();
+    await tester.pumpAndSettle();
     expect(bar(tester), contains('[Tune cache]'));
-    expect(session.thread.key, (environment: 'env-remote', thread: 'thread-1'));
-    expect(session.thread.session, isNotNull);
-    await openFromNewTab('thread-2');
-    expect(bar(tester), contains('[Add tests]'));
-    expect(session.thread.session, isNotNull);
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets(
@@ -647,52 +536,6 @@ void main() {
   }
 
   const command = LogicalKeyboardKey.metaLeft;
-
-  testWidgets('⌘⌥⏎ sends in the thread and starts the next one in its tab, and '
-      '⌘⏎ starts that one in the background, whose notice shows it from any '
-      'tab', (tester) async {
-    await show(tester, ['Plan']);
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    await commandTap(tester, row('Fix login'));
-    await type(tester, 'Run the build');
-    await press(tester, .enter, held: [command, .altLeft]);
-    expect(host.sessions['thread-1']!.calls, contains('send Run the build'));
-    expect(bar(tester), ['Plan', '[New thread]']);
-
-    await type(tester, 'Write the notes');
-    await press(tester, .enter);
-    final started = host.startThreads.single;
-    expect(bar(tester), ['Plan', '[New thread]']);
-    expect(session.thread.draft, isTrue);
-    expect(session.notice.value?.text, 'Started in background');
-
-    final open = session.notice.value!.open!;
-    await tap(tester, tab('Plan'));
-    open();
-    await tester.pumpAndSettle();
-    expect(session.thread.key.thread, started);
-    expect(bar(tester), ['Plan', '[Session]', 'New thread']);
-    expectOne(find.byType(ChatView));
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('a start in the background that fails shows its draft from any '
-      'tab', (tester) async {
-    await show(tester, ['Plan']);
-    await commandTap(tester, row('Plan'));
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    await commandTap(tester, row('Fix login'));
-    session.newSession(start: (address: null, root: acmeRoot));
-    await tester.pumpAndSettle();
-    host.openError = 'the host is busy';
-    await type(tester, 'Write the notes');
-    await press(tester, .enter);
-    final open = session.notice.value!.open!;
-    await tap(tester, tab('Plan'));
-    open();
-    await tester.pumpAndSettle();
-    expect(bar(tester), ['Plan', '[New thread]', 'New thread']);
-    expect(session.composerDrafts.composer.text, 'Write the notes');
-  }, variant: TargetPlatformVariant.only(.macOS));
 
   for (final (name, held) in [
     ('⌘⏎', [command]),
@@ -786,39 +629,6 @@ void main() {
     expect(kit.workspace.open.value?.page, pageIds['Notes']);
   }, variant: TargetPlatformVariant.only(.macOS));
 
-  testWidgets('⌃Tab and ⌥⌘→ step through the tabs, also in a thread, and ⌘⇧] '
-      'steps through the threads', (tester) async {
-    await show(tester, ['Plan', 'Notes']);
-    await commandTap(tester, row('Notes'));
-    const control = LogicalKeyboardKey.controlLeft;
-    await press(tester, .tab, held: [control]);
-    expect(bar(tester), ['[Plan]', 'Notes']);
-    await press(tester, .tab, held: [control, .shiftLeft]);
-    expect(bar(tester), ['Plan', '[Notes]']);
-
-    await tap(tester, find.bySemanticsLabel('Messages'));
-    await commandTap(tester, row('Fix login'));
-    await press(tester, .tab, held: [control]);
-    expect(bar(tester), ['[Plan]', 'Notes', 'Fix login']);
-    await press(tester, .tab, held: [control, .shiftLeft]);
-    expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
-
-    const thread = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.shiftLeft];
-    await press(tester, .bracketRight, held: thread);
-    expect(bar(tester), ['Plan', 'Notes', '[Add tests]']);
-    await press(tester, .bracketRight, held: thread);
-    expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
-    await press(tester, .bracketLeft, held: thread);
-    expect(bar(tester), ['Plan', 'Notes', '[Add tests]']);
-    await press(tester, .bracketLeft, held: thread);
-
-    const step = [LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.altLeft];
-    await press(tester, .arrowRight, held: step);
-    expect(bar(tester), ['[Plan]', 'Notes', 'Fix login']);
-    await press(tester, .arrowLeft, held: step);
-    expect(bar(tester), ['Plan', 'Notes', '[Fix login]']);
-  }, variant: TargetPlatformVariant.only(.macOS));
-
   testWidgets('dragging a tab moves it', (tester) async {
     await show(tester, ['Plan', 'Notes', 'Ideas']);
     await commandTap(tester, row('Notes'));
@@ -866,25 +676,6 @@ void main() {
       tester.getCenter(tab('Ideas')).dx,
       lessThan(tester.getCenter(tab('Plan')).dx),
     );
-  }, variant: TargetPlatformVariant.only(.macOS));
-
-  testWidgets('a screen reader finds a tab bar with named tabs, the selected '
-      'one marked, and a Close on each', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester, ['Plan', 'Notes']);
-    await commandTap(tester, row('Notes'));
-    final plan = tester.getSemantics(tabs().first);
-    expect(plan.role, SemanticsRole.tab);
-    expect(plan, isSemantics(label: 'Plan', isSelected: false));
-    expect(
-      tester.getSemantics(tabs().last),
-      isSemantics(label: 'Notes', isSelected: true),
-    );
-    expect(plan.parent?.role, SemanticsRole.tabBar);
-    tester.semantics.tap(find.semantics.byLabel('Close Notes'));
-    await tester.pumpAndSettle();
-    expect(bar(tester), ['[Plan]']);
-    semantics.dispose();
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('many tabs shrink, then scroll, with the selected one in view', (

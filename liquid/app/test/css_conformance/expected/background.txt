@@ -1841,3 +1841,16 @@ div.page 0 0 400 50
 1x fff*9 -*31 fff*9 -*31 fff*9 -*31 fff*9 -*31 fff*9 -*31 fff*9 - c30*14 - fff*24 - 06c*14 - fff*24 - 06c*14 -
 14x fff*209 - c30*14 - fff*24 - 06c*14 - fff*24 - 06c*14 -
 1x fff*209 -*16 fff*24 -*16 fff*24 -*16
+=== text-cut-from-a-background-around-a-badge 9a4e426a
+# 400
+div.page 0 0 400 20
+ p 0 0 400 20 | 0 0 100 20
+  b 40 0 20 20 | 40 0 20 20
+:
+5x 00f*14 - 00f*10
+# 400 2x
+div.page 0 0 400 20
+ p 0 0 400 20 | 0 0 100 20
+  b 40 0 20 20 | 40 0 20 20
+:
+5x 00f*25

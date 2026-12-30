@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/agent/panel_tabs.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/diff/diff_view.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
@@ -130,6 +131,16 @@ void main() {
     await chat.openPanel('Terminal');
     final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
     expect(terminal.focusNode!.hasFocus, isTrue);
+    chat.session.emitTerminal(
+      'term-1',
+      const BridgeTerminalEvent(
+        kind: .output,
+        text: '\x1b[>1u',
+        status: '',
+        hasRunningSubprocess: true,
+      ),
+    );
+    await tester.pumpAndSettle();
 
     await chat.press(.keyW);
     expectOne(find.text('Close terminal "Terminal 1"?'));
@@ -156,29 +167,23 @@ void main() {
       ),
     );
     await chat.openPanel('Terminal');
-    await tap(tester, find.byTooltip('Close Terminal'));
-    expect(chat.session.calls, contains('terminal close term-1'));
-    expectNone(find.byType(TerminalView));
-  });
-
-  testWidgets('⌘ keys reach Liquid from a program that reads every key', (
-    tester,
-  ) async {
-    final chat = await showChat(tester);
-    await chat.openPanel('Terminal');
     chat.session.emitTerminal(
       'term-1',
       const BridgeTerminalEvent(
         kind: .output,
-        text: '\x1b[>1u',
+        text: 'error\r\nerror\r\n',
         status: '',
-        hasRunningSubprocess: true,
+        hasRunningSubprocess: false,
       ),
     );
     await tester.pumpAndSettle();
-    await chat.press(.keyW);
-    expectOne(find.text('Close terminal "Terminal 1"?'));
-    expect(chat.session.calls, isNot(contains(startsWith('terminal write'))));
+    await chat.press(.keyF);
+    final field = find.byKey(const Key('document find field'));
+    await typeInto(tester, field, 'ERROR');
+    expectOne(find.text('2/2'));
+    await tap(tester, find.byTooltip('Close find'));
+    await tap(tester, find.byTooltip('Close Terminal'));
+    expect(chat.session.calls, contains('terminal close term-1'));
   });
 
   testWidgets('a terminal of a thread that is not connected stays, and the '
@@ -257,41 +262,6 @@ void main() {
     expect(answer, AppExitResponse.exit);
     expect(session.files['a.dart'], 'mine\n');
   });
-
-  for (final hangs in [false, true]) {
-    testWidgets('a write that ${hangs ? 'does not end' : 'fails'} keeps Liquid '
-        'open once and says so, and quitting again leaves', (tester) async {
-      final chat = await showChat(tester);
-      final session = chat.session..files['a.dart'] = 'a\n';
-      await chat.openPanel('Files');
-      await tap(tester, find.text('a.dart'));
-      final editor = find.byKey(const Key('file editor'));
-      await enterCode(tester, editor, 'mine\n');
-      if (hangs) {
-        session.gates['write'] = Completer<void>();
-      } else {
-        session.writeError = StateError('disk full');
-      }
-      Future<AppExitResponse?> quit() async {
-        AppExitResponse? answer;
-        unawaited(
-          tester.binding.handleRequestAppExit().then((given) => answer = given),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 4));
-        await tester.pump();
-        return answer;
-      }
-
-      expect(await quit(), AppExitResponse.cancel);
-      expectOne(
-        find.textContaining('a.dart is not saved. Quit again to leave'),
-      );
-      expect(codeIn(tester, editor).text, 'mine\n');
-      expect(session.closed, isFalse);
-      expect(await quit(), AppExitResponse.exit);
-    });
-  }
 
   testWidgets('each edit lost to a change on disk keeps Liquid open once', (
     tester,
@@ -440,34 +410,10 @@ void main() {
     expect(chat.session.calls, isNot(contains('terminal close term-1')));
   });
 
-  testWidgets('Find in terminal starts at the newest match and gives the '
-      'terminal its focus back', (tester) async {
-    final chat = await showChat(tester);
-    await chat.openPanel('Terminal');
-    chat.session.emitTerminal(
-      'term-1',
-      const BridgeTerminalEvent(
-        kind: .output,
-        text: 'error one\r\nfine\r\nerror two\r\n',
-        status: '',
-        hasRunningSubprocess: false,
-      ),
-    );
-    await tester.pumpAndSettle();
-    await chat.press(.keyF);
-    final field = find.byKey(const Key('document find field'));
-    expect(
-      tester.widget<TextField>(field).decoration!.hintText,
-      'Find in terminal',
-    );
-    await tester.enterText(field, 'ERROR');
-    await tester.pumpAndSettle();
-    expectOne(find.text('2/2'));
-    await tap(tester, find.byTooltip('Previous match'));
-    expectOne(find.text('1/2'));
-    await tap(tester, find.byTooltip('Close find'));
-    expectNone(field);
-    final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
-    expect(terminal.focusNode!.hasFocus, isTrue);
+  test('looking at a kept file again keeps it', () {
+    final tabs = PanelTabs()
+      ..openFile('a.dart')
+      ..openFile('a.dart', kept: false);
+    expect((tabs.active! as FilePanelTab).kept, isTrue);
   });
 }

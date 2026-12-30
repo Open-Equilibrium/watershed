@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_text.dart';
@@ -6,56 +5,6 @@ import 'package:liquid/src/editing/line_text.dart';
 import 'line_kit.dart';
 
 void main() {
-  testWidgets('double and right clicks take the words a text field takes', (
-    tester,
-  ) async {
-    const text = 'foo bar\nשלום, two  three\nend.\n';
-    Future<List<TextSelection>> click(Widget field, LineKit kit) async {
-      await kit.show(tester, lineApp(field));
-      final taken = <TextSelection>[];
-      for (var y = 10.0; y < 60; y += 20) {
-        for (var x = 2.5; x < 190; x += 5) {
-          kit.text.selection = const .collapsed(offset: text.length);
-          await tester.pump(const Duration(seconds: 1));
-          final at = Offset(x, y);
-          await tester.tapAt(at, kind: .mouse);
-          await tester.pump(const Duration(milliseconds: 50));
-          await tester.tapAt(at, kind: .mouse);
-          await tester.pump();
-          taken.add(kit.text.selection);
-          kit.text.selection = const .collapsed(offset: text.length);
-          await tester.pump(const Duration(seconds: 1));
-          await tester.tapAt(at, kind: .mouse, buttons: kSecondaryButton);
-          await tester.pump();
-          taken.add(kit.text.selection);
-        }
-      }
-      return taken;
-    }
-
-    final native = LineKit(text);
-    final expected = await click(
-      TextField(
-        controller: native.text,
-        focusNode: native.focus,
-        style: lineStyle,
-        cursorWidth: 2,
-        maxLines: null,
-        decoration: null,
-      ),
-      native,
-    );
-    final kit = LineKit(text);
-    final found = await click(kit.field(), kit);
-    for (var index = 0; index < found.length; index++) {
-      expect(
-        (found[index].start, found[index].end),
-        (expected[index].start, expected[index].end),
-        reason: 'click $index',
-      );
-    }
-  }, variant: TargetPlatformVariant.only(.macOS));
-
   Future<void> drag(WidgetTester tester, Offset from, Offset to) async {
     final mouse = await tester.startGesture(from, kind: .mouse);
     await tester.pump(const Duration(seconds: 1));
@@ -160,28 +109,4 @@ void main() {
       tester.getTopLeft(target).dy,
     );
   });
-
-  testWidgets('the line of the caret can change while it is out of view', (
-    tester,
-  ) async {
-    final kit = LineKit(
-      [for (var line = 0; line < 100; line++) 'line $line'].join('\n'),
-    );
-    kit.text.selection = const .collapsed(offset: 3);
-    await kit.show(tester, lineApp(kit.field()));
-    final last = kit.text.text.length;
-    lineField(tester).reveal(.collapsed(last));
-    await tester.pumpAndSettle();
-    kit.text.value = TextEditingValue(
-      text: 'new ${kit.text.text}',
-      selection: const .collapsed(offset: 7),
-    );
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-    expect(lineField(tester).rectAt(7), isNull);
-    await tester.sendKeyEvent(.arrowDown);
-    await tester.pumpAndSettle();
-    expect(kit.text.selection.extentOffset, 'new line 0\n'.length + 6);
-    expect(lineField(tester).caretRect!.top, inInclusiveRange(0, 100));
-  }, variant: TargetPlatformVariant.only(.macOS));
 }

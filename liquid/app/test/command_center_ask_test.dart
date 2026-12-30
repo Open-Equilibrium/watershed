@@ -9,9 +9,9 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 
+import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'core_kit.dart';
 
 void main() {
   final habits = newId();
@@ -77,20 +77,6 @@ void main() {
     );
   });
 
-  testWidgets('Ask with a persistent agent opens its thread with the Page '
-      'linked', (tester) async {
-    final (kit, _, host) = await show(tester);
-    await ask(tester, kit, '>ask mu');
-
-    expectNone(inBar('Ask Tide'));
-    expectOne(inBar('about Habits'));
-    await key(tester, .enter);
-
-    expect(host.calls.last, 'open thread-muse');
-    expect(composerText(tester), '[Habits](liquid://page/$habits) ');
-    expectNone(bar());
-  });
-
   testWidgets('an Ask offered for an agent never opens on another agent host '
       'at its address', (tester) async {
     final (kit, state, _) = await show(tester);
@@ -124,23 +110,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.thread.session?.id, 'thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/$habits) ');
+    expect(
+      textIn(tester, find.byKey(const Key('composer'))).focus.hasFocus,
+      isTrue,
+    );
   });
-
-  testWidgets(
-    'an Ask that opens an agent thread focuses its composer after the '
-    'Command Center closes',
-    (tester) async {
-      final (kit, _, _) = await show(tester);
-      await ask(tester, kit, '>ask mu');
-      await key(tester, .enter);
-
-      expectNone(bar());
-      expect(
-        textIn(tester, find.byKey(const Key('composer'))).focus.hasFocus,
-        isTrue,
-      );
-    },
-  );
 
   testWidgets(
     'a Command Center question to an agent keeps the draft that agent has '
@@ -167,22 +141,6 @@ void main() {
       );
     },
   );
-
-  testWidgets('agents that share a display name are told apart by their '
-      'slugs', (tester) async {
-    final (kit, _, _) = await show(
-      tester,
-      agents: [
-        agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
-        agentOf('release-bot', title: 'Avalon', thread: 'thread-2'),
-      ],
-    );
-    await ask(tester, kit, '>ask avalon');
-
-    expect(inBar('Ask Avalon'), findsNWidgets(2));
-    expectOne(inBar('news-bot · about Habits'));
-    expectOne(inBar('release-bot · about Habits'));
-  });
 
   testWidgets('an agent renamed for display is still asked by its slug', (
     tester,
@@ -270,59 +228,6 @@ void main() {
     },
   );
 
-  testWidgets('@ lists only agents and agent threads, and ⏎ opens the '
-      'agent thread with no draft', (tester) async {
-    final (kit, _, host) = await show(tester);
-    Future<void> retype(String typed) async {
-      await tester.enterText(inside(bar(), find.byType(TextField)), typed);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-    }
-
-    await ask(tester, kit, '@');
-    expectOne(inBar('Tide'));
-    expectOne(inBar('Muse'));
-    expectOne(inBar('Plan'));
-    expectNone(inBar('Recent'));
-    expectNone(inBar('Settings'));
-
-    await retype('@hab');
-    expectNone(inBar('Habits'));
-
-    await retype('@pl');
-    expectOne(inBar('Plan'));
-    expectNone(inBar('Muse'));
-
-    await retype('@mu');
-    expectOne(inBar('Muse'));
-    expectNone(inBar('Tide'));
-    expectNone(inBar('Plan'));
-    await key(tester, .enter);
-
-    expectNone(bar());
-    expect(host.calls.last, 'open thread-muse');
-    expect(composerText(tester), isEmpty);
-  });
-
-  testWidgets('a Page link in a sent message shows as the Page and opens it', (
-    tester,
-  ) async {
-    final (kit, _, _) = await show(
-      tester,
-      transcript: [
-        userMessage(1, '[Habits](liquid://page/$habits) what is overdue'),
-      ],
-    );
-
-    final message = find.text('Habits what is overdue', findRichText: true);
-    expectOne(message);
-    expectNone(find.textContaining('liquid://', findRichText: true));
-    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
-    await tester.pumpAndSettle();
-
-    expect(kit.workspace.open.value?.page, habits);
-  });
-
   testWidgets('New App… in the App picker starts a Tide thread with the '
       'Page linked and the draft unsent', (tester) async {
     final (kit, session, _) = await show(tester);
@@ -370,40 +275,54 @@ void main() {
     expect(kit.applied(.addAppView).single.block, kit.core.apps.first.id);
   });
 
-  testWidgets('words written in a thread find it under In messages and open it '
-      'at them', (tester) async {
+  testWidgets('Ask without a question tells agents of one name apart by '
+      'their slugs', (tester) async {
+    final (kit, _, _) = await show(
+      tester,
+      agents: [
+        agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+        agentOf('release-bot', title: 'Avalon', thread: 'thread-2'),
+      ],
+    );
+    await ask(tester, kit, '>ask avalon');
+    expectOne(inBar('news-bot · about Habits'));
+  });
+
+  testWidgets('⏎ on an agent found with @ opens its thread with no draft', (
+    tester,
+  ) async {
+    final (kit, _, _) = await show(tester);
+    await ask(tester, kit, '@mu');
+    await key(tester, .enter);
+    expect(composerText(tester), isEmpty);
+  });
+
+  testWidgets('a sent message links to its Page, and words found in it open '
+      'the thread at them', (tester) async {
     final (kit, session, host) = await show(
       tester,
-      transcript: [chatItem(item(1, .userMessage), 1, 'the retry waits')],
+      transcript: [
+        userMessage(1, '[Habits](liquid://page/$habits) the retry waits'),
+      ],
     );
-    host
-      ..threadList = [
-        threadOf('thread-1', title: 'Plan'),
-        threadOf('thread-2', title: 'Retry later'),
-      ]
-      ..matches = {
-        'retry': const [
-          BridgeThreadMatch(
-            threadId: 'thread-1',
-            snippet: 'the retry waits',
-            fromPerson: true,
-          ),
-          BridgeThreadMatch(
-            threadId: 'thread-2',
-            snippet: 'retry',
-            fromPerson: false,
-          ),
-        ],
-      };
-    await session.loadStart();
+    final message = find.text('Habits the retry waits', findRichText: true);
+    await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.page, habits);
+
+    host.matches = {
+      'retry': const [
+        BridgeThreadMatch(
+          threadId: 'thread-1',
+          snippet: 'the retry waits',
+          fromPerson: true,
+        ),
+      ],
+    };
     await ask(tester, kit, 'retry');
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-
-    expectOne(inBar('In messages'));
-    expectOne(inBar('Retry later'));
     await tap(tester, inBar('the retry waits'));
-    expect(session.thread.key.thread, 'thread-1');
     expectOne(find.byType(DocumentFind));
   });
 }

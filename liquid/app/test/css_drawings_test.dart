@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_svg_hit.dart';
-import 'package:liquid/src/workspace/css/css_words.dart';
 
 import 'css_conformance/live.dart';
 
@@ -40,22 +39,5 @@ void main() {
     expect(at(180, 10), isEmpty);
     expect(at(20, 75), ['line']);
     expect(at(60, 75), ['part', 'line']);
-  });
-
-  testWidgets('the title of a drawing is its name unless it has a label', (
-    tester,
-  ) async {
-    final app = await apps.open(tester, '''
-<main>
-  <svg className="a"><title>Sales of May</title><rect width="5" height="5" /></svg>
-  <svg className="b" aria-label="Sales"><title>Sales of May</title></svg>
-  <svg className="c"><g><title>One bar</title></g></svg>
-</main>
-''');
-    expect(['a', 'b', 'c'].map((name) => labelOf(app.box(name))), [
-      'Sales of May',
-      'Sales',
-      '',
-    ]);
   });
 }

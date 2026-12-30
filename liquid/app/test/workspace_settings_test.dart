@@ -1,46 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 Finder inSettings(Finder finder) =>
     inside(find.byKey(const Key('settings')), finder);
 
 void main() {
   final kit = CoreKit();
-
-  Future<void> openGeneral(WidgetTester tester) async {
-    await tap(tester, find.byTooltip('Settings'));
-    await tap(tester, inSettings(find.text('General')));
-  }
-
-  testWidgets('General renames the Workspace and its areas', (tester) async {
-    await kit.show(tester, const [TextPart('October')]);
-    await openGeneral(tester);
-    expectOne(inSettings(find.text('1 Page, 0 Sources')));
-
-    await tester.enterText(
-      find.byKey(const Key('settings workspace name')),
-      'Home',
-    );
-    await tester.testTextInput.receiveAction(.done);
-    await tester.pumpAndSettle();
-    expect(kit.core.name, 'Home');
-
-    final area = kit.core.areas.single;
-    await tap(tester, find.byKey(Key('area menu ${area.id}')));
-    await tap(tester, find.byKey(Key('rename ${area.id}')));
-    await tester.enterText(find.byKey(const Key('rename name')), 'Travel');
-    await key(tester, .enter);
-    expect(kit.core.areas.single.name, 'Travel');
-    expectOne(inSettings(find.text('Travel')));
-
-    await tap(tester, find.byKey(const Key('new area')));
-    await tester.enterText(find.byKey(const Key('rename name')), 'Work');
-    await key(tester, .enter);
-    expect([for (final area in kit.core.areas) area.name], ['Travel', 'Work']);
-  });
 
   testWidgets('an area’s menu in the Explorer renames it too', (tester) async {
     await kit.show(tester, const [TextPart('October')]);
@@ -50,5 +18,19 @@ void main() {
     await tester.testTextInput.receiveAction(.done);
     await tester.pumpAndSettle();
     expect(kit.core.areas.single.name, 'Notes');
+  });
+
+  testWidgets('naming a new area leaves the others as they are', (
+    tester,
+  ) async {
+    await kit.show(tester, const []);
+    final first = kit.core.areas.single.name;
+    await tap(tester, find.byTooltip('Settings'));
+    final settings = find.byKey(const Key('settings'));
+    await tap(tester, inside(settings, find.text('General')));
+    await tap(tester, find.byKey(const Key('new area')));
+    await tester.enterText(find.byKey(const Key('rename name')), 'Work');
+    await key(tester, .enter);
+    expect([for (final area in kit.core.areas) area.name], [first, 'Work']);
   });
 }

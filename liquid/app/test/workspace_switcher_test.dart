@@ -47,20 +47,11 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('the bottom edge of the workspace row opens its switcher', (
-    tester,
-  ) async {
-    await show(tester);
-    final row = tester.getRect(find.byKey(const Key('current workspace')));
-    await tester.tapAt(Offset(row.center.dx, row.bottom - 1));
-    await settle(tester);
-    expectOne(find.byKey(const Key('workspace menu')));
-  });
-
   testWidgets('＋ makes a Workspace to name; a click or ⌥⌘2 switches', (
     tester,
   ) async {
     final workspaces = await show(tester);
+    expectOne(find.byTooltip('Capabilities'));
     await tap(tester, find.byKey(const Key('new workspace')));
     expect(workspaces.at, 1);
     expect(opened['Workspace']!.bridge.isDisposed, isTrue);

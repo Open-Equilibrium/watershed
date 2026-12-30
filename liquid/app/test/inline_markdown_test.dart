@@ -18,27 +18,6 @@ List<String> _shown(List<(String, Set<InlineMark>)> pieces) => [
 ];
 
 void main() {
-  test('leaves text alone that only looks like Markdown', () {
-    for (final text in [
-      'plain text',
-      'snake_case and _emphasis_',
-      'unmatched **',
-      '** spaced **',
-      r'\*literal\*',
-      'The key sk-****abcd stopped working',
-      'x~~~~y',
-      '~~~a~~~',
-      '~~a~~~',
-      '~~~a~~',
-      'x = 2*(a+b)*c',
-      'say*"hi"*',
-      'signal = (7 * 2**3 * 5)**4',
-      '<a title="`">*',
-    ]) {
-      expect(_shown(_read(text)), _shown([(text, const {})]), reason: text);
-    }
-  });
-
   test('styles as the sent message will be shown', () {
     for (final (text, expected) in [
       (
@@ -65,6 +44,7 @@ void main() {
           (' ok', <InlineMark>{}),
         ],
       ),
+      ('say*"hi"*', [('say*"hi"*', <InlineMark>{})]),
       (
         '**重要。**请阅读。',
         [

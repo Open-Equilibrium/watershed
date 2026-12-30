@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_checks.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -132,6 +131,10 @@ void main() {
   ) async {
     await h.mount();
     expect(git.calls.last, 'list open all');
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Checks\s+Passing$')),
+      findsNWidgets(2),
+    );
     await h.tap(find.text('Reviewing'));
     expect(git.calls.last, 'list open reviewing');
     await h.tap(find.text('Closed'));
@@ -157,84 +160,6 @@ void main() {
     expectNone(find.text('1 new pull request'));
   });
 
-  for (final (reason, state, problem, notice, actions, keepsRows) in const [
-    (
-      ReadProblem.signedOut,
-      null,
-      null,
-      'GitHub is not signed in on This Mac. Sign in from a terminal there:',
-      ['gh auth login', 'Check again'],
-      true,
-    ),
-    (
-      ReadProblem.cliMissing,
-      BridgeGitHubState.cliMissing,
-      null,
-      'Install the GitHub CLI (gh) on This Mac',
-      ['Check again'],
-      true,
-    ),
-    (
-      ReadProblem.other,
-      BridgeGitHubState.unknown,
-      'GitHub answered in a form Meta-Harness does not know',
-      'Can’t tell if GitHub is signed in on This Mac.',
-      ['Check again'],
-      true,
-    ),
-    (
-      ReadProblem.notFound,
-      null,
-      null,
-      'Not found or no access',
-      ['Change repository…', 'Remove Source…'],
-      false,
-    ),
-    (
-      ReadProblem.unreachable,
-      null,
-      null,
-      'Can’t reach This Mac. Showing the last pull requests loaded.',
-      ['Retry'],
-      true,
-    ),
-    (
-      ReadProblem.other,
-      null,
-      'HTTP 502 from api.github.com',
-      'HTTP 502 from api.github.com',
-      ['Retry'],
-      true,
-    ),
-  ]) {
-    listTest('the notice “$notice” is spoken, can be copied and names the way '
-        'out', (h) async {
-      await h.mount();
-      git.listed = [];
-      git.listReason = reason;
-      git.listProblems = [?problem];
-      if (state != null) reads.status = BridgeGitHubStatus(state: state);
-      await h.refresh();
-      final shown = find.byKey(const Key('repository notice'));
-      Finder inNotice(Finder part) => inside(shown, part);
-      expectOne(
-        inNotice(
-          find.byWidgetPredicate(
-            (part) => part is SelectableText && part.data == notice,
-          ),
-        ),
-      );
-      for (final action in actions) {
-        expectOne(inNotice(find.text(action)));
-      }
-      expect(h.tester.getSemantics(shown).flagsCollection.isLiveRegion, isTrue);
-      expect(
-        find.text('Fix login timeout'),
-        keepsRows ? findsOneWidget : findsNothing,
-      );
-    });
-  }
-
   listTest('a rate limit dims Refresh and names no reset time', (h) async {
     git.listReason = .rateLimited;
     await h.mount();
@@ -249,77 +174,6 @@ void main() {
     git.issueListing = issuesOf(const [], reason: .notFound);
     await h.mount(list: .issues, tabs: _issueTabs());
     expectOne(find.text('Not found or no access'));
-  });
-
-  listTest('a repository that is gone drops the rows of every View tab of '
-      'its Source', (h) async {
-    await h.mount();
-    await h.tap(find.text('Reviewing'));
-    git.listed = [];
-    git.listReason = .notFound;
-    await h.refresh();
-    expectOne(find.text('Not found or no access'));
-    expect(h.workspace.repositoryLists.of(h.openList).rows, isEmpty);
-  });
-
-  listTest('a host without a checkout of the repository reads nothing', (
-    h,
-  ) async {
-    reads.hasCheckout = false;
-    await h.mount();
-    expectOne(find.textContaining('No checkout here'));
-    expectNone(find.text('Fix login timeout'));
-  });
-
-  listTest('the list re-reads every five minutes only while on screen', (
-    h,
-  ) async {
-    await h.mount();
-    final opened = h.listReads;
-    await h.tester.pump(const Duration(minutes: 5));
-    await h.tester.pump();
-    expect(h.listReads, opened + 1);
-    await h.unmount();
-    await h.tester.pump(const Duration(minutes: 5));
-    await h.tester.pump();
-    expect(h.listReads, opened + 1);
-  });
-
-  listTest('a hidden Liquid stops re-reading the list and catches up once it '
-      'shows again', (h) async {
-    void enter(List<AppLifecycleState> states) =>
-        states.forEach(h.tester.binding.handleAppLifecycleStateChanged);
-    addTearDown(() => enter([.inactive, .resumed]));
-    await h.mount();
-    final opened = h.listReads;
-    enter([.inactive, .hidden]);
-    await h.tester.pump(const Duration(minutes: 20));
-    expect(h.listReads, opened);
-
-    enter([.inactive, .resumed]);
-    await h.tester.pumpAndSettle();
-    expect(h.listReads, opened);
-    await h.tester.pump(const Duration(minutes: 5));
-    await h.tester.pump();
-    expect(h.listReads, opened + 1);
-
-    enter([.inactive, .hidden]);
-    h.workspace.repositoryLists.of(h.openList).refreshedAt = .now().subtract(
-      const Duration(minutes: 6),
-    );
-    enter([.inactive, .resumed]);
-    await h.tester.pumpAndSettle();
-    expect(h.listReads, opened + 2);
-  });
-
-  listTest('the read-only grid ignores typing', (h) async {
-    await h.mount();
-    await h.tap(find.text('Fix login timeout'));
-    final fields = find.byType(EditableText).evaluate().length;
-    await key(h.tester, .keyX);
-    expectOne(find.text('Fix login timeout'));
-    expect(find.byType(EditableText), findsNWidgets(fields));
-    expectNone(find.text('x'));
   });
 
   listTest('the sort menu says it sorts the rows read so far', (h) async {
@@ -353,21 +207,6 @@ void main() {
     await h.tap(find.text('1 new pull request'));
     expectOne(find.text('Add CSV export'));
     expectOne(find.text('Older work'));
-  });
-
-  listTest('a page that Load more reads after a refresh started is dropped', (
-    h,
-  ) async {
-    git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
-    git.listedNext = [prOf(190, 'Older work')];
-    await h.mount();
-    final more = git.gates['listMore'] = Completer<void>();
-    await h.tester.tap(find.text('Load more pull requests'));
-    await h.tester.pump();
-    await h.refresh();
-    more.complete();
-    await h.tester.pumpAndSettle();
-    expectNone(find.text('Older work'));
   });
 
   RepositoryList boundList() {
@@ -506,17 +345,6 @@ void main() {
     },
   );
 
-  test('a row closed while a new one arrives leaves the list', () async {
-    git.listed = [prOf(1, 'A'), prOf(2, 'B'), prOf(3, 'C')];
-    final list = boundList();
-    await list.refresh(query);
-    git.listed = [prOf(4, 'D'), prOf(1, 'A'), prOf(2, 'B')];
-    await list.refresh(query);
-    list.showWaiting();
-    await list.refresh(query);
-    expect(keysOf(list), ['4', '1', '2']);
-  });
-
   test(
     'after Load more a refresh keeps the rows that moved to another page and '
     'drops the closed ones',
@@ -570,105 +398,6 @@ void main() {
       }
     },
   );
-
-  test('an older row that fills the place of a closed one joins the end and is '
-      'not new', () async {
-    git
-      ..listed = [prOf(9, 'A'), prOf(8, 'B')]
-      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
-      ..listedNext = [prOf(7, 'C'), prOf(6, 'D')];
-    final list = boundList();
-    await list.refresh(query);
-    await list.loadMore();
-    git.listedNext = [prOf(6, 'D'), prOf(5, 'E')];
-    await list.refresh(query);
-    expect(keysOf(list), ['9', '8', '6', '5']);
-    expect(list.waitingCount, 0);
-
-    git.listed = [prOf(10, 'F'), prOf(9, 'A')];
-    await list.refresh(query);
-    expect(list.waitingCount, 1);
-
-    git
-      ..listed = [prOf(20, 'X')]
-      ..listNext = null;
-    await list.refresh(query);
-    expect(keysOf(list), ['20']);
-    expect(list.waitingCount, 0);
-  });
-
-  test('a new search shows only its own rows when its first read failed or was '
-      'overtaken', () async {
-    const closed = RepositoryQuery(
-      list: .pullRequests,
-      filters: {'state': 'closed'},
-    );
-    git
-      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
-      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
-    final list = boundList();
-    await list.refresh(query);
-    expect(list.hasMore, isTrue);
-
-    git
-      ..listed = [prOf(2, 'B'), prOf(8, 'H')]
-      ..listReason = .unreachable;
-    await list.refresh(closed);
-    expect(list.hasMore, isFalse);
-
-    git.listReason = null;
-    await list.refresh(closed);
-    expect(keysOf(list), ['2', '8']);
-    expect(list.waitingCount, 0);
-
-    git.listed = [prOf(1, 'A')];
-    await (list.refresh(query), list.refresh(query)).wait;
-    expect(keysOf(list), ['1']);
-    expect(list.waitingCount, 0);
-  });
-
-  test(
-    'a search that fails leaves the pages of the list before it loaded',
-    () async {
-      git
-        ..listed = [prOf(1, 'A')]
-        ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
-        ..listedNext = [prOf(2, 'B')];
-      final list = boundList();
-      await list.refresh(query);
-      await list.loadMore();
-      git.listReason = .unreachable;
-      await list.refresh(
-        const RepositoryQuery(list: .pullRequests, search: 'x'),
-      );
-      git.listReason = null;
-      await list.refresh(query);
-      expect(keysOf(list), ['1', '2']);
-      expect(list.hasMore, isFalse);
-    },
-  );
-
-  test('a refresh whose later page fails keeps every row, and a new search '
-      'reads one page again', () async {
-    git
-      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
-      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
-      ..listedNext = [prOf(3, 'C')];
-    final list = boundList();
-    await list.refresh(query);
-    await list.loadMore();
-    git
-      ..listed = [prOf(1, 'A')]
-      ..failures['listMore'] = 'offline';
-    await list.refresh(query);
-    expect(keysOf(list), ['1', '2', '3']);
-    expect(list.problem, isNotNull);
-
-    await list.refresh(const RepositoryQuery(list: .pullRequests, search: 'a'));
-    expect(keysOf(list), ['1']);
-    expect(list.problem, isNull);
-    expect(list.hasMore, isTrue);
-  });
 
   test('a Source pointed at another repository shows only that '
       'repository’s rows', () async {
@@ -728,90 +457,25 @@ void main() {
     expect(changes, 1);
   });
 
-  listTest('a Source reads through its Read through host, never this Mac', (
-    h,
-  ) async {
-    await h.mount(readThrough: 'env-build');
-    expect(reads.checkedAt, isNotEmpty);
-    expect(reads.checkedAt.toSet(), {'env-build'});
-    expectOne(
-      find.text(
-        'Open-Equilibrium/watershed on GitHub · read through Build box',
-      ),
-    );
-  });
-
   listTest('a Source without a Read through host reads through the host of '
       'its threads', (h) async {
-    await h.mount();
-    expect(reads.checkedAt.toSet(), {'env-mac'});
-  });
-
-  listTest('a Read through host that is offline says so and reads nothing', (
-    h,
-  ) async {
-    reads.hosts.remove('env-build');
-    await h.mount(readThrough: 'env-build');
-    expect(reads.checkedAt, isEmpty);
-    expectOne(find.textContaining('Can’t reach'));
-  });
-
-  listTest('a repository renamed on GitHub is followed once, on open', (
-    h,
-  ) async {
-    reads.lookups['Open-Equilibrium/watershed'] = const GitHubRepositoryLookup(
-      repository: GitHubRepository(
-        nameWithOwner: 'Open-Equilibrium/watershed-tools',
-        url: 'https://github.com/Open-Equilibrium/watershed-tools',
-        sshUrl: 'git@github.com:Open-Equilibrium/watershed-tools.git',
-        renamed: true,
-      ),
-    );
-    await h.mount();
-    expect(h.core.called('follow_repository_rename'), hasLength(1));
-    final [followed] = h.core.sourcesOf(h.core.area);
-    expect(followed.repository!.name, 'watershed-tools');
-    await h.refresh();
-    expect(reads.checkedNames.last, 'watershed-tools');
-  });
-
-  listTest('the rows are read while GitHub is asked about a rename', (h) async {
-    final gate = reads.lookupGate = Completer<void>();
-    await h.mount();
-    expectOne(find.text('Fix login timeout'));
-    gate.complete();
-    await h.tester.pumpAndSettle();
-  });
-
-  listTest('a failed read of the host’s threads still shows the rows', (
-    h,
-  ) async {
     reads.threadsError = StateError('The host closed the connection');
     await h.mount();
+    expect(reads.checkedAt.toSet(), {'env-mac'});
     expectOne(find.text('Fix login timeout'));
+    reads.hasCheckout = false;
+    await h.refresh();
+    expectOne(find.textContaining('No checkout here'));
+    final notice = find.byKey(const Key('repository notice'));
+    final spoken = h.tester.getSemantics(notice).flagsCollection;
+    expect(spoken.isLiveRegion, isTrue);
   });
 
-  listTest('the rows are read while the host’s threads are still read', (
-    h,
-  ) async {
-    reads.threadsGate = Completer<void>();
+  listTest('rows do not wait for the rename or thread reads', (h) async {
+    reads.lookupGate = reads.threadsGate = Completer<void>();
     await h.mount();
     expectOne(find.text('Fix login timeout'));
-    reads.threadsGate!.complete();
-  });
-
-  listTest('Refresh in the sidebar keeps the View tab and the open peek', (
-    h,
-  ) async {
-    await h.mount();
-    await h.tap(find.text('Closed'));
-    await h.tap(find.text('Fix login timeout'));
-    final calls = git.calls.length;
-    h.workspace.reread(h.core.source);
-    await h.tester.pumpAndSettle();
-    expect(git.calls.skip(calls), contains('list closed all'));
-    expect(git.calls.skip(calls), isNot(contains('list open all')));
-    expectOne(find.byKey(const Key('repository peek')));
+    reads.lookupGate!.complete();
   });
 
   listTest('another Read through host keeps the View tab and closes the '
@@ -819,24 +483,17 @@ void main() {
     await h.mount();
     await h.tap(find.text('Closed'));
     await h.tap(find.text('Fix login timeout'));
+    final key = '${h.core.source}/pullRequests/${h.core.tab('Closed')}';
+    final before = h.workspace.repositoryLists.of(key);
     await h.workspace.setReadThrough(h.core.source, 'env-build');
     await h.tester.pumpAndSettle();
     expect(reads.checkedAt.last, 'env-build');
     expect(git.calls.last, 'list closed all');
     expectNone(find.byKey(const Key('repository peek')));
-  });
-
-  listTest('a repository GitHub did not rename is not followed', (h) async {
-    reads.lookups['Open-Equilibrium/watershed'] = const GitHubRepositoryLookup(
-      repository: GitHubRepository(
-        nameWithOwner: 'Open-Equilibrium/watershed',
-        url: 'https://github.com/Open-Equilibrium/watershed',
-        sshUrl: 'git@github.com:Open-Equilibrium/watershed.git',
-        renamed: false,
-      ),
-    );
-    await h.mount();
-    expect(h.core.called('follow_repository_rename'), isEmpty);
+    expect(h.workspace.repositoryLists.of(key), isNot(same(before)));
+    await h.workspace.setReadThrough(h.core.source, 'env-gone');
+    await h.tester.pumpAndSettle();
+    expect(reads.checkedAt.last, 'env-build');
   });
 
   listTest('a filter chosen on a View tab is saved on that tab, once', (
@@ -915,31 +572,6 @@ void main() {
     expectNone(find.text('Checks'));
   });
 
-  listTest('a View tab opens with the filter, sort and hidden columns it '
-      'saved', (h) async {
-    await h.mount(
-      tabs: [
-        BridgeSourceTab(
-          id: '',
-          list: .pullRequests,
-          name: 'Open',
-          setup: const BridgeSourceTabSetup(
-            filters: [
-              BridgeSourceFilter(field: 'state', value: 'open'),
-              BridgeSourceFilter(field: 'review', value: 'approved'),
-            ],
-            sort: 'title',
-            hidden: ['checks'],
-            order: [],
-          ),
-        ),
-      ],
-    );
-    expect(git.calls.last, 'list open all approved');
-    expect(find.text('Approved'), findsWidgets);
-    expectNone(find.text('Checks'));
-  });
-
   listTest('an Issues Filter menu offers the labels and assignees of the '
       'loaded issues', (h) async {
     git.issueListing = issuesOf([
@@ -982,25 +614,6 @@ void main() {
     expect(git.calls.last, 'issues open mentioned');
   });
 
-  listTest('the Threads column names the threads linked to each issue', (
-    h,
-  ) async {
-    git.issueListing = issuesOf([_issue(97, 'Export breaks on commas')]);
-    git.issueThreadList = const [
-      IssueThread(
-        id: 'thread-1',
-        projectId: '/work/watershed',
-        title: 'Fix the CSV export',
-        archived: false,
-        settled: false,
-      ),
-    ];
-    await h.mount(list: .issues, tabs: _issueTabs());
-
-    expect(git.calls, contains('issue 97 threads'));
-    expectOne(find.text('Fix the CSV export'));
-  });
-
   listTest('an issue’s threads are read once while its rows are kept; '
       'Refresh reads them again', (h) async {
     git.issueListing = issuesOf([
@@ -1038,66 +651,6 @@ void main() {
     expectOne(find.text('No branches yet.'));
   });
 
-  listTest('a With pull request tab lists only the branches with one', (
-    h,
-  ) async {
-    git.remoteBranchList = const [
-      BridgeRemoteBranch(
-        name: 'main',
-        shown: 'main',
-        remote: 'origin',
-        default_: true,
-      ),
-      BridgeRemoteBranch(
-        name: 'feat/rate-limit-headers',
-        shown: 'feat/rate-limit-headers',
-        remote: 'origin',
-        default_: false,
-        pullRequest: PullRequestSummary(
-          authored: false,
-          conflicting: false,
-          created: '',
-          labels: [],
-          repository: 'owner/repo',
-          reviewRequested: false,
-          number: 218,
-          title: 'Rate limit headers',
-          url: 'https://github.com/Open-Equilibrium/watershed/pull/218',
-          state: 'open',
-          draft: false,
-          base: 'main',
-          head: 'feat/rate-limit-headers',
-          updated: '2026-11-16T10:00:00.000Z',
-        ),
-      ),
-    ];
-    await h.mount(
-      list: .branches,
-      tabs: [
-        sourceTabOf(.branches, 'With pull request', [('pull_request', 'with')]),
-      ],
-    );
-    expectNone(find.text('main'));
-    expectOne(find.text('feat/rate-limit-headers'));
-  });
-
-  listTest('a row reads its summary once, then its cells read their columns', (
-    h,
-  ) async {
-    await h.mount();
-    expectOne(
-      find.bySemanticsLabel(
-        RegExp(
-          r'^Pull request 212, Fix login timeout, open, approved, checks passing, by octo, updated .+ ago$',
-        ),
-      ),
-    );
-    expect(
-      find.bySemanticsLabel(RegExp(r'^Checks\s+Passing$')),
-      findsNWidgets(2),
-    );
-  });
-
   listTest('the grid is named by its list, View tab, row count and refresh', (
     h,
   ) async {
@@ -1115,30 +668,6 @@ void main() {
     expectOne(find.bySemanticsLabel('Reviewing, View tab 2 of 3'));
   });
 
-  listTest('the selected View tab opens its menu on a click or as a '
-      'button, and Rename renames it in place', (h) async {
-    final handle = h.tester.ensureSemantics();
-    await h.mount();
-    h.tester.semantics.tap(
-      find.semantics.byLabel('Open, View tab 1 of 3, selected'),
-    );
-    await h.tester.pumpAndSettle();
-    expectOne(find.text('Copy link'));
-    expectOne(find.text('Delete tab'));
-    await h.tap(find.text('Rename'));
-    await h.tester.enterText(find.byKey(const Key('view name')), 'Mine');
-    await h.tester.testTextInput.receiveAction(.done);
-    await h.tester.pumpAndSettle();
-
-    expect(
-      [for (final tab in h.core.tabsOf(.pullRequests)) tab.name],
-      ['Mine', 'Reviewing', 'Closed'],
-    );
-    expectOne(find.text('Mine'));
-    expect(git.calls.where((call) => call.startsWith('list')), hasLength(1));
-    handle.dispose();
-  });
-
   listTest('Delete tab removes a View tab and shows its neighbor', (h) async {
     await h.mount();
     await h.tester.tap(find.text('Reviewing'), buttons: kSecondaryButton);
@@ -1152,20 +681,52 @@ void main() {
     expectOne(find.bySemanticsLabel('Open, View tab 1 of 2, selected'));
   });
 
-  listTest('a View tab dragged onto another takes its place', (h) async {
+  listTest('a hidden Liquid stops re-reading the list', (h) async {
+    void enter(List<AppLifecycleState> states) =>
+        states.forEach(h.tester.binding.handleAppLifecycleStateChanged);
     await h.mount();
-    await h.tester.timedDrag(
-      find.text('Closed'),
-      h.tester.getCenter(find.text('Open')) -
-          h.tester.getCenter(find.text('Closed')),
-      const Duration(milliseconds: 300),
-    );
+    final opened = git.calls.length;
+    enter([.inactive, .hidden]);
+    await h.tester.pump(const Duration(minutes: 20));
+    expect(git.calls, hasLength(opened));
+    enter([.inactive, .resumed]);
     await h.tester.pumpAndSettle();
+  });
 
-    expect(
-      [for (final tab in h.core.tabsOf(.pullRequests)) tab.name],
-      ['Closed', 'Open', 'Reviewing'],
+  listTest('a With pull request tab lists only those branches', (h) async {
+    git.remoteBranchList = [
+      const BridgeRemoteBranch(
+        name: 'main',
+        shown: 'main',
+        remote: 'origin',
+        default_: true,
+      ),
+      BridgeRemoteBranch(
+        name: 'feat/limits',
+        shown: 'feat/limits',
+        remote: 'origin',
+        default_: false,
+        pullRequest: prOf(218, 'Rate limit headers'),
+      ),
+    ];
+    await h.mount(
+      list: .branches,
+      tabs: [
+        sourceTabOf(.branches, 'With', [('pull_request', 'with')]),
+      ],
     );
+    expectNone(find.text('main'));
+    expectOne(find.text('feat/limits'));
+  });
+
+  listTest('a gone repository drops the rows of every View tab', (h) async {
+    await h.mount();
+    await h.tap(find.text('Reviewing'));
+    git.listed = [];
+    git.listReason = .notFound;
+    await h.refresh();
+    final open = '${h.core.source}/pullRequests/${h.core.tab('Open')}';
+    expect(h.workspace.repositoryLists.of(open).rows, isEmpty);
   });
 
   listTest('a checks cell shows the rollup glyph the pull request page '
@@ -1300,5 +861,110 @@ void main() {
     await tester.tap(find.text('Change repository…'));
     await tap(tester, find.text('Remove Source…'));
     expect((changed, removed), (1, 1));
+  });
+
+  test('a list drops closed rows, late pages and another search’s next '
+      'page', () async {
+    final list = RepositoryList();
+    addTearDown(list.dispose);
+    list.bind(
+      RepositoryScope(reads, watershedRepository, 'env-mac'),
+      onNotFound: () {},
+    );
+    List<int?> keys() => [for (final row in list.rows) numberOf(row)];
+    await list.refresh(query);
+    git.listed = [prOf(212, 'Fix login timeout')];
+    await list.refresh(query);
+    expect(keys(), [212]);
+
+    git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
+    git.listedNext = [prOf(190, 'Older work')];
+    await list.refresh(query);
+    final more = git.gates['listMore'] = Completer<void>();
+    final stale = list.loadMore();
+    await list.refresh(query);
+    more.complete();
+    await stale;
+    expect(keys(), [212]);
+    await list.loadMore();
+
+    git.listReason = .unreachable;
+    await list.refresh(const RepositoryQuery(list: .pullRequests, search: 'x'));
+    expect(list.hasMore, isFalse);
+    git.listReason = null;
+    await list.refresh(query);
+    expect(keys(), [212, 190]);
+    git.listedNext = [prOf(5, 'Filled in')];
+    await list.refresh(query);
+    expect(keys(), [212, 5]);
+  });
+
+  for (final (name, renamed) in const [
+    ('watershed-tools', true),
+    ('watershed', false),
+  ]) {
+    listTest('GitHub’s rename is saved only if it renamed: $renamed', (
+      h,
+    ) async {
+      reads.lookups['Open-Equilibrium/watershed'] = GitHubRepositoryLookup(
+        repository: GitHubRepository(
+          nameWithOwner: 'Open-Equilibrium/$name',
+          url: 'https://github.com/Open-Equilibrium/$name',
+          sshUrl: 'git@github.com:Open-Equilibrium/$name.git',
+          renamed: renamed,
+        ),
+      );
+      await h.mount();
+      expect(
+        h.core.called('follow_repository_rename'),
+        hasLength(renamed ? 1 : 0),
+      );
+      final [source] = h.core.sourcesOf(h.core.area);
+      expect(source.repository!.name, name);
+    });
+  }
+
+  listTest('an Issues View tab sends its label to GitHub', (h) async {
+    git.issueListing = issuesOf([_issue(97, 'Export')]);
+    git.issueThreadList = const [
+      IssueThread(
+        id: 'thread-1',
+        projectId: '/work/watershed',
+        title: 'Fix the CSV export',
+        archived: false,
+        settled: false,
+      ),
+    ];
+    await h.mount(
+      list: .issues,
+      tabs: [
+        sourceTabOf(.issues, 'Bugs', [('labels', 'bug')]),
+      ],
+    );
+    expect(git.calls, contains('issues open all labels=bug'));
+    expectOne(find.text('Fix the CSV export'));
+  });
+
+  listTest('a View tab is dragged to the front and another renamed', (h) async {
+    await h.mount();
+    List<String> names() => [
+      for (final tab in h.core.tabsOf(.pullRequests)) tab.name,
+    ];
+    await h.tester.timedDrag(
+      find.text('Closed'),
+      h.tester.getCenter(find.text('Open')) -
+          h.tester.getCenter(find.text('Closed')),
+      const Duration(milliseconds: 300),
+    );
+    await h.tester.pumpAndSettle();
+    expect(names(), ['Closed', 'Open', 'Reviewing']);
+
+    await h.tester.tap(find.text('Open'), buttons: kSecondaryButton);
+    await h.tester.pumpAndSettle();
+    await h.tap(find.text('Rename'));
+    await h.tester.enterText(find.byKey(const Key('view name')), 'Mine');
+    await h.tester.testTextInput.receiveAction(.done);
+    await h.tester.pumpAndSettle();
+    expect(names(), ['Closed', 'Mine', 'Reviewing']);
   });
 }

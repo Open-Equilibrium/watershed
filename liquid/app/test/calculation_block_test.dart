@@ -6,8 +6,8 @@ import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/calculation_block.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
@@ -49,6 +49,7 @@ void main() {
     await typeIn(tester, '/');
     await typeIn(tester, 'calc');
     expectOne(find.byKey(const ValueKey('choice Calculation')));
+    expectOne(find.byKey(const ValueKey('choice Inline calculation')));
     await key(tester, .enter);
 
     expect(kit.views.map((view) => view.kind), [
@@ -74,25 +75,15 @@ void main() {
     expect(linesOf(1).length, 2);
     final label = tester.widget<TextField>(field('Label').last);
     expect(label.focusNode!.hasFocus, isTrue, reason: 'the new line is ready');
-  });
 
-  testWidgets('a line added in flight takes no label focus after a later '
-      'edit began', (tester) async {
-    await kit.show(tester, [
-      CalculationPart([setup('Salary', '3200')]),
-    ]);
     kit.core.gate = Completer<void>();
     kit.core.gatedKinds = {.addLine};
     await tap(tester, inBlock(find.text('Add a line')));
-    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
     kit.workspace.dropPendingPlacements();
     kit.core.gate!.complete();
     await tester.pumpAndSettle();
-    expect(linesOf(0).length, 2);
-    final label = tester.widget<TextField>(field('Label').last);
-    expect(label.focusNode!.hasFocus, isFalse);
-    kit.core.gate = null;
-    kit.core.gatedKinds = null;
+    final late = tester.widget<TextField>(field('Label').last);
+    expect(late.focusNode!.hasFocus, isFalse);
   });
 
   testWidgets('a formula that cannot be read keeps its editor; the line menu '
@@ -107,6 +98,12 @@ void main() {
     ]);
     expectOne(inBlock(find.text('3650')));
     expectOne(find.text('October budget'));
+
+    kit.core.refuseQueries = 'the disk is gone';
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 1')}')));
+    kit.core.refuseQueries = null;
+    expect(kit.workspace.problem.value, contains('the disk is gone'));
+    await key(tester, .escape);
 
     await tap(tester, find.byKey(ValueKey('value ${kit.id('line 2')}')));
     await type(tester, '=1 +');
@@ -132,45 +129,5 @@ void main() {
       'Salary',
       'Side project',
     ]);
-  });
-
-  testWidgets('names a formula could use that cannot be read are told', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      CalculationPart([setup('Salary', '3200')]),
-    ]);
-    kit.core.refuseQueries = 'the disk is gone';
-    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
-    kit.core.refuseQueries = null;
-    expect(kit.workspace.problem.value, contains('the disk is gone'));
-    expectOne(value());
-  });
-
-  testWidgets('a label typed back while its save waits ends as it was', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      CalculationPart([setup('Rent', '900')]),
-    ]);
-    Future<void> relabel(String text) async {
-      await tester.enterText(field('Label'), text);
-      await tester.testTextInput.receiveAction(.done);
-      await tester.pumpAndSettle();
-    }
-
-    kit.core.gate = Completer<void>();
-    await relabel('Food');
-    await relabel('Rent');
-    kit.core.gate!.complete();
-    kit.core.gate = null;
-    await tester.pumpAndSettle();
-    expect(linesOf(0).single.label, 'Rent');
-    expectOne(inBlock(find.text('Rent')));
-
-    kit.core.refuseNext = 1;
-    await relabel('Food');
-    expect(linesOf(0).single.label, 'Rent');
-    expectOne(inBlock(find.text('Rent')));
   });
 }

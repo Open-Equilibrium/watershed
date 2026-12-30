@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_workspace.dart';
@@ -36,19 +39,6 @@ void main() {
     expect(started, isTrue);
     expect(state.agentWork.grants.value.single.thread, 'thread-scribe');
     await state.dispose();
-  });
-
-  test('a failed page write leaves no page work and drains without an '
-      'uncaught error', () async {
-    final (_, state, page) = await startedPage();
-    final failing = Completer<void>();
-    state.trackPage(page, failing.future);
-    final handled = failing.future.then<void>((_) {}, onError: (Object _) {});
-    failing.completeError(StateError('the write failed'));
-    await handled;
-    await pumpEventQueue();
-    expect(state.pageWork(page), isNull);
-    await state.drain();
   });
 
   test('a failed read shows until a read succeeds, a refused change until a change does', () async {
@@ -84,6 +74,30 @@ void main() {
     );
     await state.read(pages);
     expect(state.problem.value, isNull);
+
+    core
+      ..refuse = null
+      ..unsaved = 'the disk is full';
+    await state.renameWorkspace('Home');
+    await pumpEventQueue();
+    expect(sent.last, (
+      NoticeLevel.error,
+      'Liquid did not save this change: the disk is full',
+    ));
+
+    state.trackPage(page, Future.value());
+    await pumpEventQueue();
+    expect(state.pageWork(page), isNull);
+
+    const told = ['One', 'Two'];
+    state.ran([const BridgeRan(automation: 'b', name: 'Pay', notices: told)]);
+    expect(sent.last, (NoticeLevel.warning, 'Two'));
+
+    await state.readPages(state.areas.value.single.id);
+    sent.clear();
+    core.refuseKinds = {.duplicatePage};
+    await state.duplicatePage(page);
+    expect(sent.single.$2, 'Liquid did not duplicate this Page: refused');
   });
 
   test('typing the disk could not take is told once', () async {
@@ -171,4 +185,16 @@ void main() {
       ]);
     },
   );
+
+  test('folded sections are kept on this device', () async {
+    final dir = await Directory.systemTemp.createTemp('liquid-sidebar');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = SettingsFile(File('${dir.path}/sidebar.json'));
+    final state = WorkspaceState(CoreWorkspace().bridge, layout: file)
+      ..toggleFold('tables');
+    await state.layoutSaved;
+    expect(await file.load(), {
+      'folded': ['tables'],
+    });
+  });
 }

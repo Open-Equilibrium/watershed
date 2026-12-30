@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
-import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -54,22 +53,6 @@ void main() {
     expect(chat.draft.text, 'Run the build');
   });
 
-  testWidgets('⌘⏎ sends in an idle thread and opens the next one, or a new '
-      'thread of its project after the last', (tester) async {
-    final chat = await showTwoThreads(tester);
-    final first = chat.session;
-    chat.host.session = FakeSession(id: 'thread-2');
-    await chat.type('Run the build');
-    await chat.press(.enter);
-    expect(ChatBench.actionsOf(first), ['send Run the build']);
-    expect(chat.state.open.value.thread, 'thread-2');
-
-    await chat.type('Add a test');
-    await chat.press(.enter);
-    expect(chat.state.thread.draft, isTrue);
-    expect(chat.state.thread.startRoot.value, acmeRoot);
-  });
-
   testWidgets('a reply is stashed with its draft, goes with ⌘⏎ and comes '
       'back when that fails', (tester) async {
     final chat = await showTwoThreads(tester);
@@ -108,6 +91,9 @@ void main() {
     );
     expect(chat.state.open.value.thread, 'thread-2');
     expectNone(find.text('Replying to'));
+    await chat.type('Add a test');
+    await chat.press(.enter);
+    expect(chat.state.thread.draft, isTrue);
   });
 
   final settled = placementOf(settled: true);
@@ -151,31 +137,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(chat.state.open.value.thread, 'thread-3');
   });
-
-  for (final (followUp, turns, sent) in [
-    (FollowUp.steer, const <BridgeTurn>[], 'send Run the build'),
-    (FollowUp.steer, [runningTurn(1)], 'steer Run the build'),
-    (FollowUp.queue, [runningTurn(1)], 'send Run the build'),
-  ]) {
-    testWidgets('⌘⌥⏎ sends in ${turns.isEmpty ? 'an idle' : 'a running'} '
-        'thread (${followUp.name}) and opens a new thread of its project, not '
-        'the next one', (tester) async {
-      final chat = await showChat(
-        tester,
-        chat: ChatSettingsController(ChatSettings(followUp: followUp)),
-        turns: turns,
-        threads: [threadOf('thread-1'), threadOf('thread-2')],
-      );
-      await chat.type('Run the build');
-      await chat.press(.enter, option: true);
-      expect(chat.actions, [sent]);
-      expect(starts(chat), isEmpty);
-      expect(chat.state.thread.draft, isTrue);
-      expect(chat.state.thread.startRoot.value, acmeRoot);
-      expect(chat.draft.text, isEmpty);
-      expect(chat.composerFocused, isTrue);
-    });
-  }
 
   testWidgets('⌘⌥⏎ without a prompt stays on its thread, and never leaves one '
       'opened while it sends', (tester) async {

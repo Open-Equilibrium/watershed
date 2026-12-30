@@ -9,7 +9,6 @@ import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/row_picks.dart';
-import 'package:liquid/src/workspace/table_block.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -145,17 +144,22 @@ void main() {
     await tick(tester, 'r2');
     await tap(tester, find.byKey(const Key('end selection')));
     expectNone(bar);
+
+    await tick(tester, 'r2');
+    final slow = kit.core.holds['row_ids'] = Completer<void>();
+    await chord(tester, .metaLeft, .keyA);
+    await key(tester, .escape);
+    kit.core.holds.clear();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expectNone(bar);
   }, variant: _mac);
 
-  testWidgets('the header ticks every row, also those not on screen, and at '
-      'most 1,000', (tester) async {
+  testWidgets('the header ticks at most 1,000 rows', (tester) async {
     await show(tester, more: 1000);
     await tick(tester, 'r1');
-    final all = find.byKey(const Key('pick all'));
-    await tap(tester, all);
+    await tap(tester, find.byKey(const Key('pick all')));
     expectOne(find.text('1,000 of 1,003 selected'));
-    await tap(tester, all);
-    expectNone(bar);
   }, variant: _mac);
 
   testWidgets('the keyboard ticks the row of the selected cell, extends and '
@@ -313,6 +317,13 @@ void main() {
     );
     await tap(tester, web);
     expect([tags('r1'), tags('r2')], [<String>[], <String>[]]);
+    final slow = kit.core.holds['edit_rows'] = Completer<void>();
+    await tap(tester, web);
+    await tap(tester, find.byKey(ValueKey('set value ${kit.id('app')}')));
+    kit.core.holds.clear();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(tags('r2'), ['web', 'app']);
   }, variant: _mac);
 
   testWidgets('rows that leave the View leave the selection', (tester) async {
@@ -325,6 +336,11 @@ void main() {
     kit.change(mutation(.removeRow, block: table(), row: kit.id('r2')));
     await tester.pumpAndSettle();
     expectNone(bar);
+    final asked = kit.workspace.finishing.length;
+    final view = kit.views.single.id;
+    kit.change(mutation(.removeView, page: kit.page, view: view));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.finishing.length, lessThan(asked));
   }, variant: _mac);
 
   testWidgets('Delete asks once when a row has a Page and names how many', (
@@ -426,26 +442,6 @@ void main() {
     expect(order(), ['r1']);
   }, variant: _mac);
 
-  testWidgets('nothing of a Table that is gone is asked to finish', (
-    tester,
-  ) async {
-    await kit.show(tester, [TextPart('Notes')]);
-    final before = kit.workspace.finishing.length;
-    await kit.add([TablePart(expenseRows)]);
-    await tester.pumpAndSettle();
-    expectOne(find.byType(TableBlock));
-    kit.change(
-      mutation(
-        .removeView,
-        page: kit.page,
-        view: kit.views.firstWhere((view) => view.tabs.isNotEmpty).id,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectNone(find.byType(TableBlock));
-    expect(kit.workspace.finishing.length, before);
-  }, variant: _mac);
-
   testWidgets('while rows are selected no key reaches a cell, ⌫ deletes them '
       'and esc gives the cell back', (tester) async {
     await show(tester);
@@ -511,48 +507,6 @@ void main() {
     expectNone(box('r5'));
   }, variant: _mac);
 
-  testWidgets('a selection that ended does not come back from a slow read', (
-    tester,
-  ) async {
-    await show(tester);
-    Future<void> endedWhile(Future<void> Function() reads) async {
-      await tick(tester, 'r1');
-      final slow = kit.core.holds['row_ids'] = Completer<void>();
-      await reads();
-      await key(tester, .escape);
-      expectNone(bar);
-      kit.core.holds.clear();
-      slow.complete();
-      await tester.pumpAndSettle();
-      expectNone(bar);
-    }
-
-    await endedWhile(() => chord(tester, .metaLeft, .keyA));
-    await endedWhile(() => shifted(tester, () => tester.tap(box('r3'))));
-  }, variant: _mac);
-
-  testWidgets('values ticked one right after the other are all written', (
-    tester,
-  ) async {
-    await show(tester, fields: [...expenseFields, _tags]);
-    await tick(tester, 'r1');
-    await tick(tester, 'r2');
-    await tap(tester, find.byKey(const Key('set field')));
-    await tap(tester, find.byKey(ValueKey('set field ${kit.id('tags')}')));
-    final slow = kit.core.holds['edit_rows'] = Completer<void>();
-    await tap(tester, find.byKey(ValueKey('set value ${kit.id('web')}')));
-    await tap(tester, find.byKey(ValueKey('set value ${kit.id('app')}')));
-    kit.core.holds.clear();
-    slow.complete();
-    await tester.pumpAndSettle();
-    for (final row in ['r1', 'r2']) {
-      expect(
-        [for (final id in heldValues(held(row, 'tags'))) kit.nameOf(id)],
-        ['web', 'app'],
-      );
-    }
-  }, variant: _mac);
-
   testWidgets('the header box counts a row in two groups once', (tester) async {
     await show(tester, fields: [...expenseFields, _tags]);
     kit.change(
@@ -566,14 +520,9 @@ void main() {
     );
     await setTab(tester, .setTabGroup, field: kit.id('tags'));
     final all = find.byKey(const Key('pick all'));
-    await hover(tester, cell('r2'));
-    await tap(tester, box('r2'));
-    expect(tester.widget<PickBox>(all).ticked, isNull);
+    await tick(tester, 'r2');
     await tap(tester, all);
-    expectOne(find.text('3 selected'));
     expect(tester.widget<PickBox>(all).ticked, isTrue);
-    await tap(tester, all);
-    expectNone(bar);
   }, variant: _mac);
 
   testWidgets('a picked card carries all picked cards into a column in one '

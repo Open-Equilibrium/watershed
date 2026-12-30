@@ -93,25 +93,6 @@ void main() {
     expect(kit.links.applied, contains(null));
   });
 
-  testWidgets('taking over a first open whose hosts differ clears the page and '
-      'sends the Workspace once', (tester) async {
-    await show(
-      tester,
-      seed: false,
-      macBlocks: {github: before},
-      buildBlocks: {github: '{"command":"gh2"}'},
-    );
-    expect(kit.connected.sync.firstOpen, isNotNull);
-
-    await kit.connected.sync.firstOpen!.hosts.first.takeOver!();
-    await settle(tester);
-
-    expect(kit.core.called('capabilities_import'), hasLength(1));
-    expect(kit.connected.sync.firstOpen, isNull);
-    expect(jsonDecode(kit.core.codeOf('github.json')), jsonDecode(before));
-    expect(kit.links.applied, contains(null));
-  });
-
   testWidgets('Start empty on the first open leaves the hosts as they are and '
       'opens the Area for new items', (tester) async {
     await show(
@@ -129,34 +110,6 @@ void main() {
     expect(kit.links.hosts[null]!.blocks[github], before);
     expect(find.text('Review'), findsOneWidget);
     expect(find.textContaining('They keep their versions'), findsOneWidget);
-  });
-
-  testWidgets('a skill’s Page and other files say why the skill waits, '
-      'naming the file that holds it', (tester) async {
-    await show(tester);
-    const script = 'scripts/budget_check.py';
-    kit.core.setCode(script, 'import sys\noops\n');
-    await settle(tester);
-
-    await tester.tap(inSidebar('budget-check'));
-    await settle(tester);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('held back'))).data,
-      'Not sent until the error in budget_check.py is fixed',
-    );
-
-    await tester.tap(find.byTooltip('Show budget-check files'));
-    await settle(tester);
-    await tester.tap(inSidebar('reference.md'));
-    await settle(tester);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('held back'))).data,
-      'Not sent until the error in budget_check.py is fixed',
-    );
-
-    kit.core.setCode(script, 'import sys\n');
-    await settle(tester);
-    expect(find.byKey(const Key('held back')), findsNothing);
   });
 
   testWidgets(
@@ -187,4 +140,16 @@ void main() {
       );
     },
   );
+
+  testWidgets('a skill says which other file holds it back', (tester) async {
+    await show(tester);
+    kit.core.setCode('scripts/budget_check.py', 'import sys\noops\n');
+    await settle(tester);
+    await tester.tap(inSidebar('budget-check'));
+    await settle(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('held back'))).data,
+      'Not sent until the error in budget_check.py is fixed',
+    );
+  });
 }

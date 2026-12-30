@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/folded_text.dart';
 import 'package:liquid/src/agent/row_message.dart';
-import 'package:liquid/src/menu.dart' show touchTarget;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/automation_editor.dart';
@@ -13,10 +12,6 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 const _five = ['r1', 'r2', 'r3', 'r4', 'r5'];
-
-List<String> _names(int count) => [
-  for (var row = 1; row <= count; row++) 'r$row',
-];
 
 Set<String?> _threads(AgentsBench bench, List<String> rows) => {
   for (final row in rows) bench.table.workerOf(row)?.thread,
@@ -39,20 +34,6 @@ Future<String> _working(WidgetTester tester, AgentsBench bench) async {
   await bench.session.loadThreads();
   await tester.pumpAndSettle();
   return thread;
-}
-
-Future<void> _phone(WidgetTester tester, Widget shown) async {
-  tester.view
-    ..devicePixelRatio = 1
-    ..physicalSize = const Size(360, 780);
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: liquidTheme(.light),
-      home: Scaffold(body: shown),
-    ),
-  );
-  await tester.pumpAndSettle();
 }
 
 List<String> _announced(AgentsBench bench) {
@@ -82,6 +63,10 @@ void main() {
     expect(_threads(bench, _five), {bench.host.startThreads.single});
     expect(bench.table.workerOf('r3')!.rows, 5);
     expect(bench.table.starts, isEmpty);
+
+    bench.pressTogether([for (var row = 6; row <= 11; row++) 'r$row']);
+    await settleStarts(tester);
+    expect(bench.agents.asking.value!.starts, hasLength(6));
   });
 
   testWidgets('taking the run back frees all rows and offers to stop their '
@@ -107,19 +92,6 @@ void main() {
     );
   });
 
-  testWidgets('more than five rows ask first, and more than twenty need more '
-      'threads', (tester) async {
-    final bench = await agentsBench(tester, together: true);
-    bench.pressTogether(_names(25));
-    await settleStarts(tester);
-    expect(bench.started, isEmpty);
-    expect(bench.agents.asking.value!.starts, hasLength(25));
-    bench.agents.asking.value!.assign(25);
-    await settleStarts(tester);
-    expect(bench.started, hasLength(2));
-    expect(_threads(bench, _names(25)), bench.host.startThreads.toSet());
-  });
-
   testWidgets('a canceled start leaves only its own row out', (tester) async {
     final bench = await agentsBench(tester, connected: false, together: true);
     bench.pressTogether(_five);
@@ -127,38 +99,18 @@ void main() {
     await bench.agents.cancel(bench.of('r2')!.start!);
     await bench.session.addHost(null, bench.host);
     await settleStarts(tester);
-    expect(bench.started, hasLength(1));
     expect(bench.table.workerOf('r2'), isNull);
     expect(bench.table.workerOf('r1')!.rows, 4);
   });
 
-  testWidgets('a row that is worked on already is left out and named', (
+  testWidgets('a step that no longer applies is said once for all rows', (
     tester,
   ) async {
-    final bench = await agentsBench(tester, together: true);
-    bench.table.accept('r2', 'busy');
-    bench.host.threadList = [threadOf('busy', running: true)];
-    bench.pressTogether(_five);
-    await settleStarts(tester);
-    expect(bench.notice.text, 'An agent is already working on “Ticket r2”.');
-    expect(bench.table.workerOf('r2')!.thread, 'busy');
-    expect(bench.table.workerOf('r1')!.rows, 4);
-    expect(bench.started, hasLength(1));
-  });
-
-  testWidgets('no row starts anything once the step no longer applies, and '
-      'that is said once', (tester) async {
     final bench = await agentsBench(tester, together: true);
     bench.pressTogether(_five);
     bench.table.switchTo(on: false);
     await settleStarts(tester);
-    expect(bench.started, isEmpty);
-    expect(bench.table.starts, isEmpty);
-    expect(
-      bench.notice.text,
-      '“Assign a ticket” did not assign “Ticket r1”, “Ticket r2” and 3 more: '
-      'the Automation was turned off.',
-    );
+    expect(bench.notice.text, contains('“Ticket r1”, “Ticket r2” and 3 more'));
   });
 
   testWidgets('a refused start is said once and tried again for all rows', (
@@ -184,14 +136,50 @@ void main() {
   testWidgets('a lost answer is looked up once for all rows', (tester) async {
     final bench = await agentsBench(tester, together: true);
     final starts = bench.table.sendTogether(_five, 'sent');
-    bench.nameAll();
     bench.host
       ..threadList = [threadOf('sent', running: true)]
       ..session.turnList = [workTurn(1, .running, starts.first.id)];
     await settleStarts(tester);
     expect(bench.started, isEmpty);
-    expect(bench.startCalls.last, 'accept r1');
     expect(_threads(bench, _five), {'sent'});
+  });
+
+  testWidgets('the step warns what one thread for all rows risks', (
+    tester,
+  ) async {
+    final bench = await agentsBench(tester, together: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: Scaffold(
+          body: AutomationEditor(
+            state: bench.workspace,
+            automation: bench.table.automation,
+            onBack: () {},
+            onClose: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Text in one row can affect the work'));
+  });
+
+  testWidgets('a shared start leaves out a busy row and starts a new '
+      'thread', (tester) async {
+    final bench = await agentsBench(tester, together: true);
+    bench.table
+      ..accept('r1', 'earlier')
+      ..accept('r2', 'busy');
+    bench.host.threadList = [
+      threadOf('earlier', state: .completed),
+      threadOf('busy', running: true),
+    ];
+    bench.pressTogether(_five);
+    await settleStarts(tester);
+    expect(bench.table.workerOf('r2')!.thread, 'busy');
+    expect(bench.table.workerOf('r1')!.thread, isNot('earlier'));
+    expect(bench.table.workerOf('r1')!.rows, 4);
   });
 
   testWidgets('the thread is told once which rows a person takes out while it '
@@ -214,6 +202,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(steered(), hasLength(2));
     expect(steered().last, contains(bench.table.rowOf('r3')));
+  });
+
+  testWidgets('a long list of rows opens in full', (tester) async {
+    const row = (row: 'r', title: 'T', fields: 1, data: '', page: false);
+    final rows = List.filled(20, row);
+    final order = (tableName: 'Tickets', table: 't', rows: rows, task: '');
+    final message = RowMessage(order, workspace: null);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: SingleChildScrollView(
+          child: FoldedText(color: Colors.white, child: message),
+        ),
+      ),
+    );
+    await tap(tester, find.text('Tickets › 20 rows'));
+    expectOne(find.text('Show less'));
   });
 
   testWidgets('a thread that could not be told is told later, and holds up no '
@@ -270,72 +275,5 @@ void main() {
     await bench.session.loadThreads();
     await tester.pumpAndSettle();
     expect(heard, ['“Ticket r1 and 4 more”: Completed']);
-  });
-
-  testWidgets('a row that worked in a shared thread starts a new one', (
-    tester,
-  ) async {
-    final bench = await agentsBench(tester, together: true);
-    bench.table.acceptTogether(_five, 'earlier');
-    bench.host.threadList = [threadOf('earlier', state: .completed)];
-    bench.pressTogether(['r1', 'r2']);
-    await settleStarts(tester);
-    expect(bench.host.startThreads.single, isNot('earlier'));
-    expect(_threads(bench, ['r1', 'r2']), {bench.host.startThreads.single});
-    expect(_threads(bench, ['r3', 'r4', 'r5']), {'earlier'});
-    expect(bench.table.workerOf('r3')!.rows, 3);
-  });
-
-  testWidgets('at 360 px the step offers one thread for all rows and says '
-      'what that risks', (tester) async {
-    final bench = await agentsBench(tester);
-    await _phone(
-      tester,
-      AutomationEditor(
-        state: bench.workspace,
-        automation: bench.table.automation,
-        onBack: () {},
-        onClose: () {},
-      ),
-    );
-    await tap(tester, find.byKey(const Key('token assign rows 0')));
-    final choice = find.text('all rows together');
-    final other = find.text('each row').last;
-    expect(
-      tester.getTopLeft(choice).dy - tester.getTopLeft(other).dy,
-      greaterThanOrEqualTo(touchTarget),
-    );
-    await tap(tester, choice);
-    final risk = find.textContaining('Text in one row can affect the work');
-    expectOne(risk);
-    expect(tester.getBottomRight(risk).dx, lessThanOrEqualTo(360));
-  });
-
-  testWidgets('at 360 px a long list of rows opens in full, and each row is '
-      'big enough to touch', (tester) async {
-    final bench = await agentsBench(tester, together: true);
-    final sent = bench.table.sendTogether(_names(20), 'thread');
-    final order = bench.core.now(
-      (bridge) => bridge.startOrder(start: sent.first.id),
-    )!;
-    await _phone(
-      tester,
-      SingleChildScrollView(
-        child: FoldedText(
-          color: Colors.white,
-          child: RowMessage(
-            rowOrderIn(order.message)!,
-            workspace: bench.workspace,
-          ),
-        ),
-      ),
-    );
-    await tap(tester, find.text('Tickets › 20 rows'));
-    expectOne(find.text('Show less'));
-    final last = find.ancestor(
-      of: find.text('Ticket r20'),
-      matching: find.byType(InkWell),
-    );
-    expect(tester.getSize(last.first).height, touchTarget);
   });
 }

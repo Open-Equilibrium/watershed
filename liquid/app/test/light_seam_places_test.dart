@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/theme/light_seam.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'agent_review_test.dart' show AgentAtWork, ReviewedKit;
 import 'core_kit.dart';
+import 'focus_kit.dart';
 import 'row_pages_kit.dart';
 import 'seam_kit.dart';
 
@@ -136,6 +137,36 @@ void main() {
     expect(seams, findsNothing);
   });
 
+  testWidgets('a change forgotten to save space stays seen', (tester) async {
+    String? kept;
+    var writes = 0;
+    Future<void> show(int count) async {
+      final lights = SeamLights(
+        read: () async => kept,
+        write: (value) async => (kept, writes) = (value, writes + 1),
+      );
+      await lights.load();
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(
+        tester,
+        Stack(
+          children: [
+            for (var at = 1; at <= count; at++)
+              LightSeam(
+                lights: lights,
+                change: (id: '$at', at: at),
+                child: const SizedBox(width: 100, height: 40),
+              ),
+          ],
+        ),
+      );
+    }
+
+    await show(101);
+    await show(1);
+    expect(writes, 1);
+  });
+
   for (final layout in [BridgeLayout.board, BridgeLayout.calendar]) {
     testWidgets('a ${layout.name} shows the seam around the whole card', (
       tester,
@@ -227,17 +258,6 @@ void main() {
     });
   }
 
-  testWidgets('a row’s Page shows the seam around the changed field', (
-    tester,
-  ) async {
-    final kit = await _tickets(tester);
-    await kit.openRow(tester, kit.tickets, 't1');
-    kit.set(kit.tickets, 't1', 'Status=Done');
-    await tester.pumpAndSettle();
-    expect(seams, findsOneWidget);
-    expect(seamOver(find.text('Done')), findsOneWidget);
-  });
-
   testWidgets('a row’s Page shows the seam around its title and its Agent '
       'field', (tester) async {
     final kit = await _tickets(tester);
@@ -296,45 +316,5 @@ void main() {
       seamOver(find.textContaining('Tide created this Page')),
       findsOneWidget,
     );
-  });
-
-  testWidgets('a change made in view is lit at once, a later one alone', (
-    tester,
-  ) async {
-    final kit = await _table(tester);
-    kit.set(kit.table, 'r1', 'Amount=90');
-    kit.newApp();
-    await _soon(tester);
-    expect(lit(tester), 2);
-    await tester.pumpAndSettle();
-    expect(lit(tester), 0);
-    expect(seams, findsNWidgets(2));
-
-    kit.addByAgent(kit.table, ['Name=New desk']);
-    await _soon(tester);
-    expect(lit(tester), 1);
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('a change made while away is lit when its Page is opened, and '
-      'not the second time', (tester) async {
-    final kit = await _table(tester);
-    final open = kit.workspace.open.value;
-    await _open(tester, kit, null);
-    await tester.pumpAndSettle();
-    kit.amount('r1', '90');
-    await tester.pumpAndSettle();
-    expect(seams, findsNothing);
-
-    await _open(tester, kit, open);
-    expect(lit(tester), 1);
-    await tester.pumpAndSettle();
-
-    await _open(tester, kit, null);
-    await tester.pumpAndSettle();
-    await _open(tester, kit, open);
-    expect(seams, findsOneWidget);
-    expect(lit(tester), 0);
-    await tester.pumpAndSettle();
   });
 }

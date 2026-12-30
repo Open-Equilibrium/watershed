@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
 import 'package:liquid/src/agent/session_menus.dart' show openerOf;
+import 'package:liquid/src/agent/session_menus.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_defaults.dart';
 import 'package:liquid/src/rust/api/browser.dart';
@@ -128,6 +129,7 @@ void main() {
     expectOne(_miniPlayer);
     expectOne(find.text('Connecting...'));
     await tap(tester, find.byTooltip('Close floating preview'));
+    expectNone(find.byType(ServerBrowserTab));
 
     settings.change(settings.value.copyWith(autoShowFloatingPreview: false));
     await listServerTabs(chat, [tab('t1', reveal: 'r1'), tab('t2')]);

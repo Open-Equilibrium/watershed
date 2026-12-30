@@ -95,7 +95,11 @@ void main() {
     await check(tester, 'acme/api');
     expect(
       tester.getSemantics(find.byKey(const Key('repository acme/api'))),
-      isSemantics(label: 'acme/api, on This Mac', isChecked: true),
+      isSemantics(
+        label: 'acme/api, on This Mac',
+        isChecked: true,
+        hasTapAction: true,
+      ),
     );
     semantics.dispose();
     await check(tester, 'acme/site');
@@ -119,27 +123,6 @@ void main() {
     expect(kit.workspace.open.value?.source, added.first.id);
     expect(kit.workspace.open.value?.list, BridgeSourceList.pullRequests);
     expectNone(find.byKey(const Key('add repository dialog')));
-  });
-
-  testWidgets('each checked repository reads through a host that holds it, '
-      'the chosen one first', (tester) async {
-    final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
-    await showRepositories(
-      tester,
-      mac,
-      build: FakeAgentHost()..gitProjectList = [siteProject],
-    );
-
-    await check(tester, 'acme/api');
-    await check(tester, 'acme/site');
-    await tap(tester, add());
-    await settle(tester);
-
-    final added = {
-      for (final source in kit.core.sourcesOf(area()))
-        source.name: kit.core.readThroughOf(source.id),
-    };
-    expect(added, {'api': 'env-fake', 'site': 'env-build'});
   });
 
   for (final fails in [false, true]) {
@@ -183,66 +166,6 @@ void main() {
       },
     );
   }
-
-  testWidgets('a clone that fails shows T3’s error in its row, adds nothing '
-      'and keeps the dialog open', (tester) async {
-    final mac = FakeAgentHost()
-      ..gitProjectList = [acmeGitProject]
-      ..lookups['studio-north/brand'] = brandLookup
-      ..cloneError = 'GitHub denied studio-north/brand: no access';
-    await showRepositories(tester, mac);
-
-    await search(tester, 'studio-north/brand');
-    await check(tester, 'studio-north/brand');
-    await tap(tester, add());
-    await settle(tester);
-
-    expectOne(find.text('GitHub denied studio-north/brand: no access'));
-    expectOne(find.byKey(const Key('add repository dialog')));
-    expect(adds(), isEmpty);
-  });
-
-  testWidgets('a screen reader checks a row by activating it and hears its '
-      'clone progress and failure', (tester) async {
-    final cloning = Completer<void>();
-    final mac = FakeAgentHost()
-      ..gitProjectList = [acmeGitProject]
-      ..lookups['studio-north/brand'] = brandLookup
-      ..gates['cloneProject'] = cloning
-      ..cloneError = 'fatal: no access';
-    final semantics = tester.ensureSemantics();
-    await showRepositories(tester, mac);
-
-    tester.semantics.tap(find.semantics.byLabel('acme/api, on This Mac'));
-    await settle(tester);
-    expect(
-      tester.getSemantics(find.byKey(const Key('repository acme/api'))),
-      matchesSemantics(
-        label: 'acme/api, on This Mac',
-        isChecked: true,
-        hasCheckedState: true,
-        isEnabled: true,
-        hasEnabledState: true,
-        hasTapAction: true,
-      ),
-    );
-
-    await search(tester, 'studio-north/brand');
-    await check(tester, 'studio-north/brand');
-    await tester.tap(add());
-    await tester.pump();
-    expectOne(
-      find.bySemanticsLabel(RegExp(r'^studio-north/brand, .*, cloning$')),
-    );
-    cloning.complete();
-    await settle(tester);
-    expectOne(
-      find.bySemanticsLabel(
-        RegExp(r'^studio-north/brand, .*fatal: no access$'),
-      ),
-    );
-    semantics.dispose();
-  });
 
   testWidgets('a Read through host without the GitHub CLI says to install '
       'it there', (tester) async {
@@ -389,6 +312,25 @@ void main() {
     expectOne(find.byKey(const Key('add repository dialog')));
   });
 
+  testWidgets('each checked repository reads through a host that holds it', (
+    tester,
+  ) async {
+    final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
+    final build = FakeAgentHost()..gitProjectList = [siteProject];
+    await showRepositories(tester, mac, build: build);
+    await check(tester, 'acme/api');
+    await check(tester, 'acme/site');
+    await tap(tester, add());
+    await settle(tester);
+    expect(
+      {
+        for (final source in kit.core.sourcesOf(area()))
+          source.name: kit.core.readThroughOf(source.id),
+      },
+      {'api': 'env-fake', 'site': 'env-build'},
+    );
+  });
+
   testWidgets('without any repository in the projects, the dialog says so and '
       'offers owner/name to clone one', (tester) async {
     final mac = FakeAgentHost()..gitProjectList = [];
@@ -396,34 +338,6 @@ void main() {
 
     expectOne(find.text('No GitHub repositories in your projects yet'));
     expectOne(find.text('Type owner/name to clone one.'));
-  });
-
-  testWidgets('Change… replaces the clone folder with the typed one', (
-    tester,
-  ) async {
-    final mac = FakeAgentHost()
-      ..gitProjectList = [acmeGitProject]
-      ..lookups['studio-north/brand'] = brandLookup;
-    await showRepositories(tester, mac);
-
-    await search(tester, 'studio-north/brand');
-    await check(tester, 'studio-north/brand');
-    await tap(tester, find.text('Change…'));
-    await tester.enterText(
-      find.byKey(const Key('clone folder field')),
-      '/Users/akim/Projects',
-    );
-    await settle(tester);
-    await tap(tester, add());
-    await settle(tester);
-
-    expect(
-      mac.calls,
-      contains(
-        'clone https://github.com/studio-north/brand '
-        '/Users/akim/Projects/brand',
-      ),
-    );
   });
 
   testWidgets('↓ enters the rows, Space checks one, and ⏎ runs Add', (

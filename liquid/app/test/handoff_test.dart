@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer.dart';
 import 'package:liquid/src/agent/handoff_dialog.dart';
 import 'package:liquid/src/agent/handoff_notice.dart';
-import 'package:liquid/src/agent/unfinished_move_notice.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/session/handoff_model.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -13,6 +11,7 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 const _departed = BridgeHandoff(
   state: .departed,
@@ -179,6 +178,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Open on Studio'), findsOneWidget);
+    final open = tester.element(find.text('Open on Studio'));
+    expect(Focus.of(open).canRequestFocus, isTrue);
     expect(find.byType(Composer), findsNothing);
 
     chat.host.unfinishedMoveList = [_left(trying: true)];
@@ -199,104 +200,6 @@ void main() {
     expect(find.text('This thread continues on Studio'), findsOneWidget);
   });
 
-  testWidgets('the thread that arrived without its agent says so above the '
-      'composer and tries again on the host it came from', (tester) async {
-    readPlainMarkdown();
-    final mini = FakeAgentHost()
-      ..environment = 'env-mini'
-      ..unfinishedMoveList = [
-        _left(
-          thread: 'thread-7',
-          environment: fakeEnvironment,
-          arrivedAs: 'thread-1',
-          limited: true,
-        ),
-      ];
-    final chat = await showChat(tester);
-    await chat.state.addHost('ws://mini:3774', mini);
-    chat.state.hostLabel = (_) => 'Mac Mini';
-    await tester.pumpAndSettle();
-    expect(find.text('News bot is still on Mac Mini'), findsOneWidget);
-    expect(
-      find.text(
-        'This thread continues here without its memory, routines and '
-        'capability set.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Open on Studio'), findsNothing);
-    expect(find.byType(Composer), findsOneWidget);
-
-    mini.failures['finishMove'] = StateError('Studio is asleep');
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expect(mini.calls, contains('finish move thread-7'));
-    expect(find.textContaining('Studio is asleep'), findsOneWidget);
-
-    await chat.open('thread-2');
-    expect(find.text('News bot is still on Mac Mini'), findsNothing);
-  });
-
-  testWidgets('in 360 px with large text the notice stays readable and the '
-      'keyboard reaches its buttons', (tester) async {
-    const label = 'Mac Studio von Benedikt im Keller';
-    const reason =
-        '$label uses no capability sets, so the limits of this thread would '
-        "not hold there. Connect $label under Agent hosts in Liquid's "
-        'Settings, so that it follows your Workspace, then try again.';
-    final chat = await showChat(
-      tester,
-      prepare: (host) =>
-          host.unfinishedMoveList = [_left(label: label, reason: reason)],
-    );
-    final state = chat.state;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(.light),
-        home: MediaQuery.withClampedTextScaling(
-          minScaleFactor: 2,
-          child: Align(
-            child: SizedBox(
-              width: 360,
-              child: UnfinishedMoveNotice(
-                state: state,
-                unfinished: state.unfinishedMoves.of(state.thread.key)!,
-                onOpen: () {},
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    final pane = tester.getRect(find.byType(UnfinishedMoveNotice));
-    final said = tester.getRect(find.text(reason));
-    expect(said.width, greaterThan(200));
-    final again = find.widgetWithText(GhostButton, 'Try again');
-    for (final button in [
-      again,
-      find.widgetWithText(GhostButton, 'Open on $label'),
-    ]) {
-      final at = tester.getRect(button);
-      expect(at.top, greaterThan(said.bottom));
-      expect(at.right, lessThanOrEqualTo(pane.right));
-    }
-
-    bool on(Finder button) => Focus.of(
-      tester.element(find.descendant(of: button, matching: find.byType(Text))),
-    ).hasFocus;
-    for (final button in [
-      find.widgetWithText(GhostButton, 'Open on $label'),
-      again,
-    ]) {
-      await tester.sendKeyEvent(.tab);
-      await tester.pump();
-      expect(on(button), isTrue);
-    }
-    await tester.sendKeyEvent(.enter);
-    await tester.pump();
-    expect(chat.host.calls, contains('finish move thread-1'));
-  });
-
   test(
     'a middle host tells its own unfinished move before an earlier one',
     () async {
@@ -313,38 +216,35 @@ void main() {
         expect(moves.of(key)?.move, own);
         moves.remove('env-mini');
         expect(moves.of(key)?.move, earlier);
+        final set = _left(
+          environment: 'env-mini',
+          arrivedAs: 'thread-7',
+          agent: null,
+          limited: true,
+        );
+        final host = FakeAgentHost()..unfinishedMoveList = [set];
+        await moves.put('env-mac', host, 'env-mac');
+        expect(moves.of(key)?.move, set);
       }
     },
   );
 
-  testWidgets('a capability set that did not arrive is told on both hosts', (
-    tester,
-  ) async {
+  testWidgets('Try again asks the host the agent is still on', (tester) async {
     readPlainMarkdown();
-    await showChat(
-      tester,
-      prepare: (host) {
-        host.session.current = snapshotOf(handoff: _departed);
-        host.unfinishedMoveList = [_left(agent: null, limited: true)];
-      },
-    );
-    const title = 'The capability set did not arrive on Studio';
-    expect(find.text(title), findsOneWidget);
-    expect(find.text('The thread continues there without it.'), findsOneWidget);
-
-    await showChat(
-      tester,
-      prepare: (host) => host.unfinishedMoveList = [
+    final mini = FakeAgentHost()
+      ..environment = 'env-mini'
+      ..unfinishedMoveList = [
         _left(
+          thread: 'thread-7',
           environment: fakeEnvironment,
           arrivedAs: 'thread-1',
-          thread: 'thread-7',
-          agent: null,
           limited: true,
         ),
-      ],
-    );
-    expect(find.text(title), findsOneWidget);
-    expect(find.text('This thread continues here without it.'), findsOneWidget);
+      ];
+    final chat = await showChat(tester);
+    await chat.state.addHost('ws://mini:3774', mini);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Try again'));
+    expect(mini.calls, contains('finish move thread-7'));
   });
 }

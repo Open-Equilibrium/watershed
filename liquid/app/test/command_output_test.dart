@@ -212,6 +212,11 @@ void main() {
 
     await tap(tester, row);
     expect(counted(bench, 'output stop 2'), 1);
+
+    await tap(tester, row);
+    bench.session.commandOutputs[2]!.addError('gone');
+    await tester.pumpAndSettle();
+    expectOne(find.text("Couldn't load output: gone"));
   });
 
   testWidgets('new lines leave the lines above as they are laid out', (
@@ -228,22 +233,6 @@ void main() {
     final kept = tester.renderObject(find.textContaining('line 200\n'));
     await emit(bench, all.skip(80).join('\n'), firstLine: 80);
     expect(tester.renderObject(find.textContaining('line 200\n')), same(kept));
-  });
-
-  testWidgets('a finished command shows its whole output, that it had none, '
-      'or why it did not load', (tester) async {
-    var bench = await openLive(tester, ended: true);
-    await emit(bench, 'done\n', running: false);
-    expectOne(find.text('done'));
-
-    bench = await openLive(tester, ended: true);
-    await emit(bench, '', running: false);
-    expectOne(find.text('No output.'));
-
-    bench = await openLive(tester, ended: true);
-    bench.session.commandOutputs[2]!.addError('gone');
-    await tester.pumpAndSettle();
-    expectOne(find.text("Couldn't load output: gone"));
   });
 
   testWidgets('output that stops coming says so beside what came, and Retry '

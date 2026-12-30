@@ -198,7 +198,6 @@ class FakeHostLinks() implements AgentHostLinks {
   final followed = <(String?, String)>[];
   final applied = <String?>[];
   Completer<void>? stall;
-  bool losesAnswer = false;
   Future<void> Function()? during;
   final stallCompare = <String?, Completer<void>>{};
   final stallFollow = <String?, Completer<void>>{};
@@ -255,7 +254,6 @@ class FakeHostLinks() implements AgentHostLinks {
   final toolsOn = <String?, List<BridgeServerTools>>{};
   final looks = <(String?, String)>[];
   Completer<void>? stallTools;
-  Object? toolsError;
   BridgeServerTools Function(String server)? look;
 
   @override
@@ -309,10 +307,6 @@ class _LinkedHost(
       workspace: follows.workspace,
       write: true,
     );
-    if (links.losesAnswer) {
-      links.losesAnswer = false;
-      throw StateError('The connection was lost.');
-    }
     return report;
   }
 
@@ -392,7 +386,6 @@ class _LinkedHost(
   Future<List<BridgeServerTools>> capabilitiesServerTools() async {
     links._on(address, environment);
     final tools = links.toolsOn[address] ?? const <BridgeServerTools>[];
-    if (links.toolsError case final error?) throw error;
     await links.stallTools?.future;
     return tools;
   }
@@ -437,7 +430,6 @@ class FakeArea([Map<CapabilityBlock, Object>? config])
   Map<CapabilityBlock, Object> config;
   BridgeHostSets? sets;
   bool started = false;
-  final deletedSets = <String>{};
   final ids = <CapabilityBlock, String>{};
   final removed = <String>{};
   int _made = 0;
@@ -608,7 +600,6 @@ class FakeArea([Map<CapabilityBlock, Object>? config])
 
   @override
   Future<Set<String>> unknownSets(Set<String> ids) async => ids.difference({
-    ...deletedSets,
     for (final set in sets?.sets ?? const <BridgeHostSet>[]) set.id,
   });
 

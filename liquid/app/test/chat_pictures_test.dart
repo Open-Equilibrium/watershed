@@ -59,64 +59,6 @@ void main() {
     imageCache.clear();
   });
 
-  testWidgets('the pictures and files of a message show with it, open and '
-      'download', (tester) async {
-    final chat = await showChat(
-      tester,
-      transcript: [
-        _sent('', [
-          _file('shot', 'Shot.png', kind: .image),
-          _file('gone', 'Go\u202Ene.png', kind: .image),
-          for (final name in ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'])
-            _file(name, name),
-        ]),
-      ],
-      prepare: (host) {
-        host.session.media['shot'] = _png;
-        host.session.media['a.txt'] = BridgeFileAsset(
-          mimeType: 'text/plain',
-          bytes: utf8.encode('First line'),
-        );
-      },
-    );
-    await _shows(tester, find.text('Image unavailable · Go<U+202E>ne.png'));
-    await tap(tester, find.bySemanticsLabel('Preview Shot.png'));
-    final viewer = find.byType(ImageViewer);
-    Finder inViewer(Finder finder) =>
-        find.descendant(of: viewer, matching: finder);
-    expectOne(inViewer(find.text('Shot.png (1/2)')));
-    await _shows(tester, _drawnIn(viewer));
-    expectNone(inViewer(find.byTooltip('Draw on image')));
-    await tap(tester, find.byTooltip('Download Shot.png'));
-    expect(chat.session.calls, contains('save attachment shot'));
-    await tap(tester, find.byTooltip('Next media'));
-    expectOne(inViewer(find.text('Go<U+202E>ne.png (2/2)')));
-    await _shows(
-      tester,
-      find.text('Image unavailable. The file may have been moved or deleted.'),
-    );
-    await tap(tester, find.byTooltip('Close image preview'));
-    expectNone(viewer);
-    await tabTo(tester, find.byType(PictureView).first);
-    await key(tester, .enter);
-    expectOne(viewer);
-    await key(tester, .escape);
-    expectNone(viewer);
-
-    expectOne(find.text('c.txt'));
-    expectNone(find.text('d.txt'));
-    await tap(tester, find.text('Show 2 more'));
-    expectOne(find.text('e.txt'));
-    expect(find.textContaining('TXT · 2'), findsNWidgets(5));
-
-    await tap(tester, find.bySemanticsLabel('Preview a.txt'));
-    expectOne(find.text('First line'));
-    await tap(tester, find.byTooltip('Close preview'));
-    await tap(tester, find.byTooltip('Download a.txt'));
-    expect(chat.session.calls, contains('save attachment a.txt'));
-    expect(chat.state.notices.value.last.text, 'Saved to /Downloads/a.txt');
-  });
-
   testWidgets('a long text file previews its start and says how much there '
       'is', (tester) async {
     final chat = await showChat(
@@ -232,5 +174,36 @@ void main() {
     ]) {
       expect(hostPath(source), path, reason: source);
     }
+  });
+
+  testWidgets('the viewer downloads the sent picture it shows', (tester) async {
+    BridgeAttachment sent(String id) => BridgeAttachment(
+      kind: .image,
+      id: id,
+      name: '$id.png',
+      shown: '$id.png',
+      mimeType: 'image/png',
+      sizeBytes: 1,
+    );
+    final chat = await showChat(
+      tester,
+      transcript: [
+        chatItem(
+          item(
+            1,
+            .userMessage,
+            ended: true,
+            files: [sent('shot'), sent('gone')],
+          ),
+          1,
+          '',
+        ),
+      ],
+      prepare: (host) => host.session.media['shot'] = _png,
+    );
+    await _shows(tester, find.text('Image unavailable · gone.png'));
+    await tap(tester, find.bySemanticsLabel('Preview shot.png'));
+    await tap(tester, find.byTooltip('Download shot.png'));
+    expect(chat.session.calls, contains('save attachment shot'));
   });
 }

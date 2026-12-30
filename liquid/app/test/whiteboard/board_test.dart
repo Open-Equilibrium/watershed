@@ -1,9 +1,11 @@
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
+import 'package:liquid/src/whiteboard/drawn_images.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/shape_snap.dart';
 
@@ -43,6 +45,7 @@ void main() {
       expect(pieces[at].first, pieces[at - 1].last, reason: 'no gap between');
     }
     expect(splitInk(ink.take(10)), hasLength(1));
+    expect(() => unpackPoints(Uint8List(13)), throwsFormatException);
   });
 
   test('a custom color is kept per tool and comes back after a restart', () {
@@ -69,7 +72,22 @@ void main() {
     expect(shape.rotation, closeTo(25 * pi / 180, _angleTolerance));
   });
 
-  test('unpackPoints rejects a partial point', () {
-    expect(() => unpackPoints(Uint8List(13)), throwsFormatException);
+  test('pictures out of view are released beyond the kept ones', () async {
+    final pictures = DrawnImages<int>(
+      draw: (_, _) async {
+        final recorder = ui.PictureRecorder();
+        ui.Canvas(recorder);
+        return recorder.endRecording().toImageSync(1, 1);
+      },
+      onDrawn: () {},
+    );
+    addTearDown(pictures.close);
+    for (var at = 0; at <= DrawnImages.kept; at++) {
+      pictures
+        ..beginFrame()
+        ..shown(at, 1);
+      await pumpEventQueue();
+    }
+    expect(pictures.bytes, DrawnImages.kept * 4);
   });
 }

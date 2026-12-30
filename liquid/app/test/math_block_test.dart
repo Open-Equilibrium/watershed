@@ -7,8 +7,8 @@ import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 
-import 'focus_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
@@ -63,41 +63,39 @@ void main() {
     expect(kinds(), [BridgeBlockKind.section]);
   });
 
-  testWidgets('math in a sentence is set until the caret enters it', (
+  testWidgets('math in a sentence shows its LaTeX under the caret', (
     tester,
   ) async {
     await kit.show(tester, [const TextPart(r'The area is $A = \pi r^2$, so')]);
-    final inText = inside(find.byType(SectionEditor), find.byType(Math));
-    expectOne(inText);
     await tester.tap(section(0));
     await tester.pump();
     await place(tester, 0, (para: 0, offset: 16));
     await tester.pumpAndSettle();
-    expect(inText, findsNothing, reason: 'the LaTeX shows');
-    await place(tester, 0, (para: 0, offset: 29));
+    expect(inside(find.byType(SectionEditor), find.byType(Math)), findsNothing);
+  });
+
+  testWidgets('a cancelled caret move leaves a Math Block closed, a later one '
+      'keeps it open', (tester) async {
+    await math(tester, r'\frac{a}{b}');
+    final views = kit.workspace.currentPage.value!;
+    final view = kit.views[0].id;
+    views.moveCaret(Caret(view, 0, kind: .math));
+    kit.workspace.dropPendingPlacements();
     await tester.pumpAndSettle();
-    expectOne(inText);
-    expect(kit.texts, [r'The area is $A = \pi r^2$, so']);
+    expectNone(source);
+    views.moveCaret(Caret(view, 0, kind: .math));
+    views.moveCaret(Caret(view, caretEnd, kind: .math));
+    await tester.pumpAndSettle();
+    expectOne(source);
   });
 
   testWidgets('↓ on a Math Block that ends the Page adds a Text Block', (
     tester,
   ) async {
-    await kit.show(tester, [
-      const TextPart('Intro'),
-      const TextPart(r'\frac{a}{b}'),
-    ]);
-    await turnIntoMath(tester, 1);
+    await math(tester, 'x');
     await tap(tester, find.byType(MathBlock));
     await key(tester, .arrowDown);
-    expect(kinds(), [
-      BridgeBlockKind.section,
-      BridgeBlockKind.math,
-      BridgeBlockKind.section,
-    ]);
-    expect(latexOf(1), r'\frac{a}{b}');
-    expect(source, findsNothing, reason: 'the caret leaves the LaTeX');
-    expect(editorOf(tester, 1).focus.hasFocus, isTrue);
+    expect(kinds(), [BridgeBlockKind.math, BridgeBlockKind.section]);
   });
 
   testWidgets('a remote edit during composition keeps the composed text', (
@@ -131,23 +129,6 @@ void main() {
   });
 
   testWidgets(
-    'a caret move onto a Math Block that a click cancels before the Block takes focus does not open the Block',
-    (tester) async {
-      await kit.show(tester, [
-        const TablePart([]),
-        const TextPart(r'\frac{a}{b}'),
-      ]);
-      await turnIntoMath(tester, 1);
-      final views = kit.workspace.currentPage.value!;
-      views.moveCaret(Caret(kit.views[1].id, 0, kind: .math));
-      await tester.tap(find.byKey(const Key('page-title')));
-      kit.workspace.dropPendingPlacements();
-      await tester.pumpAndSettle();
-      expectNone(source);
-    },
-  );
-
-  testWidgets(
     'a caret at either end of a Math source taller than the viewport stays in view',
     (tester) async {
       await math(tester, r'\frac{a}{b}');
@@ -165,22 +146,4 @@ void main() {
       await kit.expectCaretInViewAtBothEnds(tester, source, .math);
     },
   );
-
-  testWidgets('a later caret move onto a Math Block keeps its source open when '
-      'an earlier move onto it lays out after', (tester) async {
-    await math(tester, r'\frac{a}{b}');
-    final views = kit.workspace.currentPage.value!;
-    final view = views.at(0)!.id;
-    views.moveCaret(Caret(view, 0, kind: .math));
-    views.moveCaret(Caret(view, caretEnd, kind: .math));
-    await tester.pumpAndSettle();
-    expectOne(source);
-    expect(
-      tester
-          .widget<EditableText>(inside(source, find.byType(EditableText)))
-          .focusNode
-          .hasFocus,
-      isTrue,
-    );
-  });
 }

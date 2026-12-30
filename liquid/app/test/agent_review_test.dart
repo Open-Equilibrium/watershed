@@ -12,7 +12,7 @@ import 'package:liquid/src/workspace/windowed_list.dart' show windowItems;
 import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'core_kit.dart';
-import 'history_test.dart' show inHistory;
+import 'focus_kit.dart';
 
 const _everything = BridgeAllows(
   read: true,
@@ -80,18 +80,6 @@ class ReviewedKit({super.statusBar}) extends CoreKit {
     agent('app new', {'page': page, 'name': 'Import'});
     return views.first;
   }
-}
-
-Future<ReviewedKit> _reviewedTwoViews(WidgetTester tester) async {
-  final kit = ReviewedKit();
-  await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-  kit
-    ..change(
-      mutation(.addTableView, page: kit.page, block: kit.table, text: 'Again'),
-    )
-    ..amount('r1', '90');
-  await tester.pumpAndSettle();
-  return kit;
 }
 
 void main() {
@@ -290,30 +278,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('two Views of one Table with a reviewed row anchor the review '
-      'popup once, under the row of the first View', (tester) async {
-    final kit = await _reviewedTwoViews(tester);
-    expect(tester.takeException(), isNull);
-    expect(kit.row('r1'), findsNWidgets(2));
-    expect(
-      tester.getRect(find.byKey(const Key('review bar'))).top,
-      tester.getRect(kit.row('r1').first).bottom,
-    );
-  });
-
-  testWidgets('deleting the View the review popup is anchored to moves it to '
-      'the other View of that Table', (tester) async {
-    final kit = await _reviewedTwoViews(tester);
-    final anchored = kit.views.firstWhere((view) => view.kind == .database);
-    kit.change(mutation(.removeView, page: kit.page, view: anchored.id));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(
-      tester.getRect(find.byKey(const Key('review bar'))).top,
-      tester.getRect(kit.row('r1')).bottom,
-    );
-  });
-
   testWidgets('hovering a changed Block shows what changed it and when', (
     tester,
   ) async {
@@ -363,6 +327,11 @@ void main() {
       findsOneWidget,
     );
     expect(kit.pending, hasLength(1));
+
+    await tap(tester, find.byKey(const Key('sidebar history')));
+    await tap(tester, find.byKey(const Key('filter to review')));
+    await tap(tester, find.byKey(const Key('history keep')));
+    expect(kit.pending, isEmpty);
   });
 
   testWidgets('the sidebar counts each Page’s changes to review', (
@@ -406,41 +375,23 @@ void main() {
     expect(find.textContaining('Tide created this Page'), findsNothing);
   });
 
-  testWidgets('History filters to agents and to what is left to review, and '
-      'keeps an entry', (tester) async {
+  testWidgets('the review popup anchors in one View and follows when it is '
+      'deleted', (tester) async {
     final kit = ReviewedKit();
     await kit.show(tester, [TablePart(expenses)]);
     kit
-      ..change(mutation(.renamePage, page: kit.page, text: 'Budget'))
+      ..change(
+        mutation(.addTableView, page: kit.page, block: kit.table, text: 'More'),
+      )
       ..amount('r1', '90');
-    final changed = kit.pending.single.action;
-    kit.core.now((bridge) => bridge.keep(actions: [changed]));
-    kit.agent('row add', {
-      'table': kit.table,
-      'set': ['Name=Rent'],
-    });
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('sidebar history')));
-    await tester.pumpAndSettle();
-    final renamed = inHistory(find.textContaining('“Budget”'));
+    expect(tester.takeException(), isNull);
+    double bar() => tester.getRect(find.byKey(const Key('review bar'))).top;
+    expect(bar(), tester.getRect(kit.row('r1').first).bottom);
 
-    expect(inHistory(find.text('To review')), findsWidgets);
-    expect(inHistory(find.text('Kept by you')), findsOneWidget);
-    expect(renamed, findsWidgets);
-
-    await tester.tap(find.byKey(const Key('filter actor')));
+    final first = kit.views.firstWhere((view) => view.kind == .database);
+    kit.change(mutation(.removeView, page: kit.page, view: first.id));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agents').last);
-    await tester.pumpAndSettle();
-    expect(renamed, findsNothing);
-    expect(inHistory(find.text('Kept by you')), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('filter to review')));
-    await tester.pumpAndSettle();
-    expect(inHistory(find.text('Kept by you')), findsNothing);
-
-    await tester.tap(inHistory(find.byKey(const Key('history keep'))));
-    await tester.pumpAndSettle();
-    expect(kit.pending, isEmpty);
+    expect(bar(), tester.getRect(kit.row('r1')).bottom);
   });
 }

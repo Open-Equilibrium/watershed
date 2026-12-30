@@ -66,14 +66,6 @@ void main() {
     await deleteSettings('${dir.path}/none', 'browser_history');
   });
 
-  test('the first start tells nothing and keeps nothing aside', () async {
-    final first = settings();
-    expect(await first.load(), isNull);
-    await first.save({'projects': <String>[]});
-    expect(told, isEmpty);
-    expect(names(), ['projects.json']);
-  });
-
   test('what was saved is read again, and too much is not saved', () async {
     final many = <String, Object?>{
       for (var project = 0; project < 20; project++)

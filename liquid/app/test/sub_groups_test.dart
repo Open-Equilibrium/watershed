@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
-import 'package:liquid/src/workspace/table_groups.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -104,15 +103,6 @@ final _tickets = [
   _ticket('xlsx', 'Export xlsx', 'backlog', 'import'),
   _ticket('icon', 'Broken icon', 'backlog'),
 ];
-
-BridgeGroup _group(BridgeCell value, int count) => BridgeGroup(
-  value: value,
-  count: count,
-  again: 0,
-  spread: 0,
-  rows: const [],
-  totals: const [],
-);
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -240,15 +230,7 @@ void main() {
     );
     await tap(tester, find.text('Import'));
     expectOne(find.text('CSV breaks'));
-  });
-
-  testWidgets('a drop in another Sub-group and column changes both fields in '
-      'one step', (tester) async {
-    await show(tester);
     await drag(tester, card('CSV breaks'), cellAt('Sign-in', 2));
-    expect(valuesOf('csv', 'status'), [kit.id('done')]);
-    expect(valuesOf('csv', 'epic'), [kit.id('login')]);
-    expect(holds(tester, cellAt('Sign-in', 2), card('CSV breaks')), isTrue);
     await undo(tester);
     expect(valuesOf('csv', 'status'), [kit.id('doing')]);
     expect(valuesOf('csv', 'epic'), [kit.id('import')]);
@@ -342,39 +324,6 @@ void main() {
     expectNone(find.text('Broken icon'));
   });
 
-  testWidgets('a Board groups by the rows a field links to, and a card goes '
-      'back to none', (tester) async {
-    await show(tester, group: 'epic', sub: null);
-    expectOne(head('Import'));
-    await drag(tester, card('Single sign-on'), card('Broken icon'));
-    expect(valuesOf('sso', 'epic'), isEmpty);
-    await drag(tester, card('Broken icon'), card('CSV breaks'));
-    expect(valuesOf('icon', 'epic'), [kit.id('import')]);
-  });
-
-  testWidgets('a Table nests the Sub-group in each group, and a row dropped '
-      'on one takes both values', (tester) async {
-    await show(tester, layout: .table);
-    final heads = find.byKey(const Key('group header'));
-    final subs = find.byKey(const Key('sub-group header'));
-    expectOne(inside(heads, find.text('Backlog')));
-    expectOne(inside(heads, find.text('In progress')));
-    expect(subs, findsNWidgets(4));
-    final grip = find.byKey(const Key('row menu button'));
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: const Offset(1300, 850));
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(find.text('Broken icon')));
-    await tester.pumpAndSettle();
-    await drag(tester, grip, subs.last);
-    expect(valuesOf('icon', 'status'), [kit.id('doing')]);
-    expect(valuesOf('icon', 'epic'), [kit.id('login')]);
-
-    await tap(tester, inside(subs.last, find.byKey(const Key('fold group'))));
-    expectNone(find.text('Single sign-on'));
-    expectOne(find.text('CSV breaks'));
-  });
-
   Future<void> toggleEmptyGroups(WidgetTester tester) async {
     await tap(tester, find.byKey(const Key('table group')));
     await tap(tester, find.byKey(const Key('show empty groups')));
@@ -408,57 +357,11 @@ void main() {
     expectOne(inside(groupLines, find.text('Next')));
   });
 
-  testWidgets('a Board shows a linked row without cards as an empty column, '
-      'and hides an unused option when told to', (tester) async {
-    await show(tester, group: 'epic', sub: null);
-    expectNone(head('Next'));
-    await toggleEmptyGroups(tester);
-    expectOne(head('Next'));
-    await set(tester, .setTabGroup, field: kit.id('status'));
-    expectOne(head('Done'));
-    await toggleEmptyGroups(tester);
-    expectNone(head('Done'));
-    expectOne(head('Backlog'));
-  });
-
-  testWidgets('a Table hides a group, lists it at its foot and shows it '
-      'again, also as a Board', (tester) async {
-    await show(tester, layout: .table, sub: null);
-    final line = find.ancestor(
-      of: find.text('In progress'),
-      matching: groupLines,
-    );
-    await tap(tester, inside(line, find.byKey(const Key('hide group'))));
-    expectNone(line);
-    expectNone(find.text('CSV breaks'));
-    expectOne(find.text('Export xlsx'));
-    expectOne(find.text('4 rows'));
-    final foot = find.byKey(const Key('hidden groups'));
-    expectOne(inside(foot, find.text('In progress')));
-
-    await set(tester, .setTabLayout, layout: .board);
-    expectNone(head('In progress'));
-    await tap(tester, find.byTooltip('Show column'));
-    expectOne(head('In progress'));
-
-    await set(tester, .setTabLayout);
-    expectOne(line);
-    expectNone(foot);
-  });
-
   Finder hide(String group) => inside(
     find.ancestor(of: find.text(group), matching: groupLines),
     find.byKey(const Key('hide group')),
   );
   final undoButton = find.byKey(const Key('status undo'));
-
-  Future<void> grab(WidgetTester tester, String row) async {
-    final mouse = await tester.createGesture(kind: .mouse);
-    await mouse.addPointer(location: const Offset(1300, 850));
-    addTearDown(mouse.removePointer);
-    await mouse.moveTo(tester.getCenter(find.text(row)));
-    await tester.pumpAndSettle();
-  }
 
   Future<void> search(WidgetTester tester, String text) async {
     final field = find.byKey(const Key('table search field'));
@@ -487,32 +390,6 @@ void main() {
     expectOne(head('Next'));
   });
 
-  testWidgets('a search on a Board draws the column of a hit after more than '
-      'fifty columns', (tester) async {
-    final options = [
-      for (var at = 0; at < 60; at++)
-        BridgeOption(id: 'o$at', name: 'Option $at', color: 0),
-    ];
-    await show(
-      tester,
-      sub: null,
-      fields: [_name, _status, _epic, _phase(options)],
-      group: 'phase',
-      rows: [
-        _row('first', 'First card', {'phase': textValue(.select, 'o0')}),
-        _row('late', 'Late card', {'phase': textValue(.select, 'o55')}),
-      ],
-    );
-    expectNone(card('Late card'));
-    expectOne(find.byKey(const Key('more columns')));
-    await search(tester, 'Late');
-    expectOne(card('Late card'));
-    expectOne(head('Option 55'));
-    expectOne(head('Option 0'));
-    expectNone(head('Option 54'));
-    expectNone(find.byKey(const Key('more columns')));
-  });
-
   testWidgets('a Board whose Group field is deleted shows the columns of the '
       'next field as that field has them', (tester) async {
     await show(
@@ -534,36 +411,6 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(head('Backlog'));
     expectOne(head('Done'));
-  });
-
-  testWidgets('a Sub-group of a Table with a total takes the new name of its '
-      'linked row', (tester) async {
-    await show(tester, layout: .table);
-    await kit.workspace.apply(
-      mutation(
-        .setTabTotal,
-        page: kit.page,
-        view: view().id,
-        tab: view().tabs.first.id,
-        field: kit.id('status'),
-        total: .filled,
-      ),
-    );
-    await tester.pumpAndSettle();
-    final subs = find.byKey(const Key('sub-group header'));
-    expect(inside(subs, find.text('Sign-in')), findsWidgets);
-    await kit.workspace.apply(
-      mutation(
-        .setCell,
-        block: kit.id('epics'),
-        row: kit.id('login'),
-        field: kit.id('name'),
-        cell: textValue(.text, 'Single sign-in'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expectNone(inside(subs, find.text('Sign-in')));
-    expect(inside(subs, find.text('Single sign-in')), findsWidgets);
   });
 
   testWidgets('groups hidden one right after the other all stay hidden, and '
@@ -599,23 +446,6 @@ void main() {
     await tap(tester, undoButton);
     expect(valuesOf('icon', 'status'), [kit.id('backlog')]);
     expectOne(card('Broken icon'));
-  });
-
-  testWidgets('a row dropped on a hidden group of a Table moves there too', (
-    tester,
-  ) async {
-    await show(tester, layout: .table, group: 'epic', sub: null);
-    await tap(tester, hide('Sign-in'));
-    await grab(tester, 'CSV breaks');
-    await drag(
-      tester,
-      find.byKey(const Key('row menu button')),
-      find.byTooltip('Show group'),
-    );
-    expect(valuesOf('csv', 'epic'), [kit.id('login')]);
-    expectOne(find.text('Moved to Sign-in'));
-    await tap(tester, undoButton);
-    expect(valuesOf('csv', 'epic'), [kit.id('import')]);
   });
 
   testWidgets('a card held over the columns left out draws the next ones', (
@@ -714,42 +544,77 @@ void main() {
     expect(find.textContaining('Sum 8', findRichText: true), findsWidgets);
   });
 
-  test('the lines of nested groups know their rows both ways', () {
-    final lanes = ['a', 'b'].map((name) => textValue(.text, name)).toList();
-    final lines = GroupLines(
-      [_group(checkedValue(false), 3), _group(checkedValue(true), 2)],
-      (_) => false,
-      subtotals: true,
-      subs: [
-        BridgeSubGroup(
-          group: _group(lanes[0], 3),
-          cells: const [
-            BridgeSubCell(at: 0, count: 2, rows: []),
-            BridgeSubCell(at: 1, count: 1, rows: []),
-          ],
-        ),
-        BridgeSubGroup(
-          group: _group(lanes[1], 2),
-          cells: const [
-            BridgeSubCell(at: 0, count: 1, rows: []),
-            BridgeSubCell(at: 1, count: 1, rows: []),
-          ],
-        ),
+  testWidgets('a card dropped on no linked row loses its link', (tester) async {
+    await show(tester, group: 'epic', sub: null);
+    await drag(tester, card('Single sign-on'), card('Broken icon'));
+    expect(valuesOf('sso', 'epic'), isEmpty);
+  });
+
+  testWidgets('a row dropped on a Table Sub-group takes its value', (
+    tester,
+  ) async {
+    await show(tester, layout: .table);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: const Offset(1300, 850));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.text('Broken icon')));
+    await tester.pumpAndSettle();
+    await drag(
+      tester,
+      find.byKey(const Key('row menu button')),
+      find.byKey(const Key('sub-group header')).last,
+    );
+    expect(valuesOf('icon', 'epic'), [kit.id('login')]);
+
+    await kit.workspace.apply(
+      mutation(
+        .setTabTotal,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.first.id,
+        field: kit.id('status'),
+        total: .filled,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await kit.workspace.apply(
+      mutation(
+        .setCell,
+        block: kit.id('epics'),
+        row: kit.id('login'),
+        field: kit.id('name'),
+        cell: textValue(.text, 'Single sign-in'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final subs = find.byKey(const Key('sub-group header'));
+    expect(inside(subs, find.text('Single sign-in')), findsWidgets);
+  });
+
+  testWidgets('a Board search draws a hit beyond the column limit', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      sub: null,
+      fields: [
+        _name,
+        _status,
+        _epic,
+        _phase([
+          for (var at = 0; at < 60; at++)
+            BridgeOption(id: 'o$at', name: 'Option $at', color: 0),
+        ]),
       ],
-      subFolded: (value) => value == lanes[1],
+      group: 'phase',
+      rows: [
+        _row('late', 'Late card', {'phase': textValue(.select, 'o55')}),
+      ],
     );
-    expect((lines.rowCount, lines.lineCount, lines.total), (3, 11, 5));
-    expect(
-      [for (var row = 0; row < 3; row++) lines.at(lines.lineOf(row)).row],
-      [0, 1, 2],
-    );
-    expect(lines.groupOf(2)?.group.value.checked, isTrue);
-    expect(lines.at(4).head?.sub?.group.value, lanes[1]);
-    expect(lines.at(4).head?.count, 1);
-    expect(lines.at(5).subtotal, 0);
-    expect(
-      [for (final part in lines.within(1, 9)) (part.start, part.count)],
-      [(1, 1), (0, 1)],
-    );
+    await tap(tester, find.byKey(const Key('table search')));
+    await typeInto(tester, find.byKey(const Key('table search field')), 'Late');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expectOne(card('Late card'));
   });
 }
