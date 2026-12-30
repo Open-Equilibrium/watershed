@@ -331,7 +331,7 @@ fn short_name(name: &str, driver: &str) -> Option<String> {
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct Model {
+    pub struct Model of "server.getConfig.providers.[].models.[]" {
         pub id: String = "slug",
         pub name: String,
         pub short_name: Option<String> => later,
@@ -355,7 +355,7 @@ answers! {
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct ModelOptionChoice {
+    pub struct ModelOptionChoice of "server.getConfig.providers.[].models.[].capabilities.optionDescriptors.[].options.[]" {
         pub id: String,
         pub label: String,
         pub description: Option<String>,
@@ -371,13 +371,13 @@ pub enum OptionValue {
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-    pub struct SlashCommand {
+    pub struct SlashCommand of "server.getConfig.providers.[].slashCommands.[]" {
         pub name: String,
         pub description: String,
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-    pub struct ProviderSkill {
+    pub struct ProviderSkill of "server.getConfig.providers.[].skills.[]" {
         pub name: String,
         pub description: String,
     }

@@ -15,7 +15,7 @@ pub enum FileChange {
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct DiffFile {
+    pub struct DiffFile of "review.getDiffPreview.sources.[].files.[]" {
         pub path: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub previous_path: Option<String> = "previousPath",

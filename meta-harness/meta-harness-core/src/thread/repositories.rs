@@ -26,7 +26,7 @@ pub struct Repository {
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct ProjectScript {
+    pub struct ProjectScript of "orchestration.subscribeShell.snapshot.projects.[].scripts.[]" {
         pub id: String = "id" required,
         pub name: String = "name" required,
         pub icon: String = "icon" => icon_of,

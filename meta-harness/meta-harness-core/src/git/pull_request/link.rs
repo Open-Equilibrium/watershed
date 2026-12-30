@@ -21,7 +21,7 @@ answers! {
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct LinkedPullRequest {
+    pub struct LinkedPullRequest of "orchestration.subscribeShell.snapshot.threads.[].pullRequests.[]" {
         pub key: PullRequestKey => Answer::of,
         pub source: String,
         pub read: bool = "snapshot" => Value::is_object,

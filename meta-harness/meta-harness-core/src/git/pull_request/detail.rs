@@ -21,7 +21,7 @@ answers! {
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct PullRequestDetail {
+    pub struct PullRequestDetail of "pullRequests.detail" {
         pub number: u64,
         pub title: String,
         pub body: String,

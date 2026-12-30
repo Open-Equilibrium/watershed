@@ -8,7 +8,7 @@ use crate::t3::answer::{Answer, answers};
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct FileListing {
+    pub struct FileListing of "projects.listEntries" {
         pub entries: Vec<FileEntry>,
         pub truncated: bool,
     }
@@ -91,7 +91,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-    pub struct ContentSearch {
+    pub struct ContentSearch of "projects.searchContents" {
         pub matches: Vec<ContentMatch>,
         pub truncated: bool,
         pub regex_error: Option<String> = "regexFallbackError",

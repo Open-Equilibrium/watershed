@@ -18,20 +18,20 @@ pub struct LineCount {
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct ChangedFile {
+    pub struct ChangedFile of "subscribeVcsStatus.local.workingTree.files.[]" {
         pub path: String,
         pub added: u32 = "insertions",
         pub removed: u32 = "deletions",
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct BranchChanges {
+    pub struct BranchChanges of "subscribeVcsStatus.local.branchChanges" {
         pub base: Option<String> = "baseRef",
         pub lines: LineCount => changed_lines,
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct BranchPullRequest {
+    pub struct BranchPullRequest of "subscribeVcsStatus.remote.pr" {
         pub number: u64,
         pub title: ShownName,
         pub url: String,

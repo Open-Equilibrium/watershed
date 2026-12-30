@@ -47,7 +47,7 @@ words!(InstallPhase, SignInPhase);
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct ProviderInstall {
+    pub struct ProviderInstall of "provider.install.subscribe" {
         pub phase: InstallPhase,
         pub operation: Option<String> = "operationId" => trimmed,
         pub downloaded_bytes: u64 = "downloadedBytes",
@@ -84,7 +84,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct ProviderSignIn {
+    pub struct ProviderSignIn of "provider.auth.subscribe" {
         pub phase: SignInPhase,
         pub flow: Option<String> = "flowId" => trimmed,
         pub message: Option<String> = "message" => trimmed,

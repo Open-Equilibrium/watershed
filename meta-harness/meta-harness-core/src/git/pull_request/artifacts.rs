@@ -21,7 +21,7 @@ answers! {
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct PullRequestArtifacts {
+    pub struct PullRequestArtifacts of "pullRequests.artifacts" {
         pub items: Vec<PullRequestArtifact>,
         pub more: bool = "hasNextPage",
     }

@@ -48,7 +48,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct WorkflowInbox {
+    pub struct WorkflowInbox of "workflows.subscribe" {
         pub runs: Vec<WorkflowRunSummary>,
         pub questions: Vec<WorkflowQuestion>,
     }

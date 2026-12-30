@@ -35,7 +35,7 @@ pub enum UsageRead {
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq)]
-    pub struct UsageSummary {
+    pub struct UsageSummary of "server.getUsageSummary" {
         pub read_at_ms: u64 = "readAt" => sent_at,
         pub buckets: Vec<UsageBucket>,
         pub sources: Vec<UsageSource>,
@@ -183,7 +183,7 @@ impl std::fmt::Debug for ProviderLimits {
 
 answers! {
     #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq)]
-    pub struct LimitsAccount {
+    pub struct LimitsAccount of "server.getConfig.providers.[]" {
         pub instance: String = "instanceId",
         pub driver: ShownName,
         pub name: Option<ShownName> = "displayName" => trimmed,

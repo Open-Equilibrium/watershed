@@ -13,7 +13,7 @@ use crate::t3::{Client, RESOLVED, fresh_id, iso};
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct HostProject {
+    pub struct HostProject of "orchestration.subscribeShell.snapshot.projects.[]" {
         pub root: String = "workspaceRoot",
         pub title: String,
         pub remote_url: Option<String> = "repositoryIdentity.locator.remoteUrl",

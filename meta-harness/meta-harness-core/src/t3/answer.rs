@@ -79,7 +79,7 @@ impl<T: Answer> Answer for BTreeMap<String, T> {
 }
 
 macro_rules! answers {
-    ($($(#[$meta:meta])* pub struct $name:ident {
+    ($($(#[$meta:meta])* pub struct $name:ident $(of $sent:literal)? {
         $($(#[$field_meta:meta])* pub $field:ident: $type:ty
             $(= $place:literal $($required:ident)?)? $(=> $reader:expr)?),* $(,)?
     })*) => {$(

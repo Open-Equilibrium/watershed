@@ -21,7 +21,7 @@ answers! {
     }
 
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct Refs {
+    pub struct Refs of "vcs.listRefs" {
         pub refs: Vec<Ref>,
         pub next: Option<u64> = "nextCursor",
         pub total: u64 = "totalCount",

@@ -43,7 +43,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct LinkedIssue {
+    pub struct LinkedIssue of "orchestration.subscribeShell.snapshot.threads.[].issues.[]" {
         pub reference: IssueRef => Answer::of,
         pub source: String,
         pub url: ShownName,
@@ -87,7 +87,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct IssueListing {
+    pub struct IssueListing of "issues.list" {
         pub issues: Vec<IssueSummary> = "entries",
         pub problems: Vec<String> => problems_of,
         pub projects: Vec<(String, String)> => later,
@@ -108,7 +108,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct IssueThread {
+    pub struct IssueThread of "issues.linkedThreads.threads.[]" {
         pub id: String,
         pub project_id: String = "projectId",
         pub title: ShownName,
@@ -138,7 +138,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct IssueDetail {
+    pub struct IssueDetail of "issues.detail" {
         pub summary: IssueSummary => Answer::of,
         pub body: String,
         pub reactions: Option<Vec<Reaction>> = "reactions"
@@ -154,7 +154,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct IssueCandidates {
+    pub struct IssueCandidates of "issues.candidates" {
         pub labels: Vec<String> = "labels" => names,
         pub assignees: Vec<(String, String)> = "assignees" => |people| {
             each(people).map(|person| (text(&person["id"]), text(&person["login"]))).collect()

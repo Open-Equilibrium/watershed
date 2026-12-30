@@ -6,7 +6,7 @@ const DIFF_PAGE_LIMIT: usize = 20;
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct PullRequestFile {
+    pub struct PullRequestFile of "/api/pull-requests/diff.omittedFileStats.[]" {
         pub path: String,
         pub added: u32 = "additions",
         pub removed: u32 = "deletions",

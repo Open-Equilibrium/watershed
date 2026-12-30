@@ -11,7 +11,7 @@ const VIEWED_BATCH: usize = 500;
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct FileViewed {
+    pub struct FileViewed of "pullRequests.filesViewed.files.[]" {
         pub path: String,
         pub state: String,
     }

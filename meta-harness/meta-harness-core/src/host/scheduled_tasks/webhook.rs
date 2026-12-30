@@ -50,7 +50,7 @@ impl WebhookFilter {
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct WebhookSignature {
+    pub struct WebhookSignature of "scheduledTasks.subscribe.tasks.[].schedule.signature" {
         pub header: ShownName,
         pub encoding: String,
         pub prefix: ShownName,
@@ -127,7 +127,7 @@ answers! {
     }
 
     #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
-    pub struct WebhookRequest {
+    pub struct WebhookRequest of "scheduledTasks.getWebhookDelivery.delivery" {
         pub delivery: WebhookDelivery => WebhookDelivery::of,
         pub query: String,
         pub headers: Vec<(String, String)> = "headers" => pairs,

@@ -114,7 +114,7 @@ def exported_names(module: str, library: str) -> list[str]:
 def shared_fields(names: list[str], source: str) -> dict[str, set[str]]:
     fields = {}
     for name in names:
-        kinds = rf"^( *)pub (?:struct|enum) {name} \{{\n(.*?)^\1\}}"
+        kinds = rf'^( *)pub (?:struct|enum) {name}(?: of "[^"]+")? \{{\n(.*?)^\1\}}'
         bodies = [body for _, body in re.findall(kinds, source, re.M | re.S)]
         assert len(bodies) == 1, f"{name} is written {len(bodies)} times in the core"
         bare = re.sub(r"^\s*#\[.*\]\n", "", bodies[0], flags=re.M)

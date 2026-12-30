@@ -28,7 +28,7 @@ pub struct PullRequestQuery {
 
 answers! {
     #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct PullRequestSummary {
+    pub struct PullRequestSummary of "pullRequests.list.entries.[]" {
         pub number: u64,
         pub title: ShownName,
         pub url: String,

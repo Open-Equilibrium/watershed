@@ -38,7 +38,7 @@ pub struct AccountProject {
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct BrokenAccount {
+    pub struct BrokenAccount of "server.discoverSourceControl.sourceControlProviders.[].auth.accounts.[]" {
         pub account: String,
         pub error: Option<ShownText>,
     }

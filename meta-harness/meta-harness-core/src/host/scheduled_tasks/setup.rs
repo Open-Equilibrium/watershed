@@ -129,7 +129,7 @@ impl NewTask {
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-    pub struct TaskProject {
+    pub struct TaskProject of "orchestration.subscribeShell.snapshot.projects.[]" {
         pub id: String = "id" required,
         pub root: String = "workspaceRoot",
         pub title: ShownName,

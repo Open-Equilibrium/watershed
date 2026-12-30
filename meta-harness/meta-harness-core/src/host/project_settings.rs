@@ -13,7 +13,7 @@ const ICONS: [&str; 6] = ["play", "test", "lint", "configure", "build", "debug"]
 
 answers! {
     #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
-    pub struct ProjectScriptConfig {
+    pub struct ProjectScriptConfig of "orchestration.subscribeShell.snapshot.projects.[].scripts.[]" {
         pub id: String,
         pub name: String,
         pub command: String,
