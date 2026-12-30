@@ -94,6 +94,7 @@ class _PageEditedState() extends State<PageEdited> {
 
   Future<void> _read() async {
     _timer = null;
+    if (widget.views.state.unsaved.holds(widget.views.page)) return;
     if (_reading) {
       _stale = true;
       return;

@@ -229,6 +229,10 @@ final class AppInk({
 
   bool spendLayer() => --_filterLayers >= 0;
 
+  bool affordsTile(Size tile, [double wanted = 2]) =>
+      tile.longestSide * wanted <= maxTileSide &&
+      tile.width * tile.height * wanted * wanted <= _tilePixels;
+
   double tileScale(Size tile, [double wanted = 2]) {
     final most = math.min(
       maxTileSide / tile.longestSide,

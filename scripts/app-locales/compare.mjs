@@ -16,6 +16,7 @@ export const SAMPLES = [
   'new Intl.NumberFormat("ar-EG", { style: "currency", currency: "EGP" }).format(-1234567.5)',
   'new Intl.NumberFormat("hi-IN", { notation: "compact" }).format(1234567)',
   '(1234567.891).toLocaleString("bn-BD")',
+  '["hi-IN-u-nu-deva", "th-u-nu-thai", "bn-BD-u-nu-latn"].map(tag => (1234567.891).toLocaleString(tag)).join(" ")',
   ...["ja-JP", "ko-KR", "ru-RU", "th-TH", "tr-TR", "vi-VN", "zh-TW"].map(tag => `new Date(Date.UTC(2024, 1, 29, 21, 5, 9)).toLocaleString("${tag}", { dateStyle: "full", timeStyle: "short", timeZone: "UTC" })`),
   ...['"en"', '"de"', '"sv", { sensitivity: "base" }', '"tr"', '"cs"', '"hu"', '"ru"', '"en", { numeric: true }', '"en-u-kn", { caseFirst: "upper" }', '"en", { ignorePunctuation: true }'].map(how => `["Zoë","zoe","Äpfel","apfel","Öl","ol","Ağaç","ılık","ilk","csak","cukor","čaj","chata","Жук","ёж","file 10","file 9","File-9","straße","STRASSE","日本","가나","ก","เก","🍎","€5","5","(a)"].sort(new Intl.Collator(${how}).compare).join(" ")`),
   '["b", "a", "C", "ä"].sort((one, other) => one.localeCompare(other)).join("")',

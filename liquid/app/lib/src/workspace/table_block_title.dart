@@ -301,8 +301,6 @@ extension _TableBlockTitle on _TableBlockState {
               plain: [
                 if (BlockMenuScope.maybeOf(context) case final scope?)
                   (LucideIcons.layoutGrid, 'Arrange', scope.arrange),
-              ],
-              items: [
                 (LucideIcons.copy, 'Duplicate', _duplicate),
                 (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
                 (
@@ -313,8 +311,8 @@ extension _TableBlockTitle on _TableBlockState {
                 if (_importInto != null)
                   (LucideIcons.upload, 'Import rows…', _importRows),
                 (LucideIcons.download, 'Export…', _export),
-                (LucideIcons.trash, 'Delete View…', _deleteView),
               ],
+              items: [(LucideIcons.trash, 'Delete View…', _deleteView)],
             ),
           ],
         ),

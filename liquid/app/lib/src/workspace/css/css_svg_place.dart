@@ -24,12 +24,12 @@ Matrix4? shapeMatrix(Box box, Rect view, {WordBounds? worded, Rect? bounds}) {
 }
 
 Matrix4? _turned(Box box, Rect view, Rect? Function() bounds) =>
-    switch (box.props['transform']) {
-      _ when box.style.transformed => box.style.transform(
+    switch (box.style.map['transform'] ?? box.props['transform']) {
+      null when !box.style.transformed => null,
+      final given => box.style.transform(
         _held(box, view, bounds),
+        own: given is String ? attributeMatrix(given) : null,
       ),
-      null => null,
-      final attribute => attributeMatrix('$attribute'),
     };
 
 Rect _held(Box box, Rect view, Rect? Function() bounds) =>
