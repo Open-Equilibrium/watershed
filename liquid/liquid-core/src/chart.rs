@@ -10,6 +10,7 @@ use crate::calculation;
 use crate::chart_axis::{self, ChartAxis, ChartEdge};
 use crate::chart_past::{self, DrawnAt};
 use crate::chart_problem::ChartProblem;
+use crate::database::date_shape;
 use crate::database_query::{asks_for_links, check_filter, numbered, trimmed};
 use crate::model::{self, BLOCKS, KIND};
 use crate::store::Store;
@@ -721,17 +722,7 @@ fn source_points(name: &str, table: &SourceTable, setup: &ChartSetup) -> Vec<Cha
         buckets.add(Key::Text(label), label, number);
     }
     let mut points: Vec<_> = buckets.points().collect();
-    let dated = |label: &str| {
-        let bytes = label.as_bytes();
-        bytes.len() == 10
-            && bytes[4] == b'-'
-            && bytes[7] == b'-'
-            && bytes
-                .iter()
-                .enumerate()
-                .all(|(at, byte)| at == 4 || at == 7 || byte.is_ascii_digit())
-    };
-    if points.iter().all(|point| dated(&point.label)) {
+    if points.iter().all(|point| date_shape(&point.label)) {
         points.sort_by(|a, b| a.label.cmp(&b.label));
     }
     points
