@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
+import 'host_settings_pane.dart' show SettingRow;
 
 class const NumberField({
   super.key,
@@ -46,11 +47,14 @@ class _NumberFieldState() extends State<NumberField> {
     children: [
       SizedBox(
         width: 72,
-        child: TextField(
-          controller: _text,
-          keyboardType: .number,
-          textAlign: .end,
-          onSubmitted: _commit,
+        child: SettingRow.named(
+          context,
+          TextField(
+            controller: _text,
+            keyboardType: .number,
+            textAlign: .end,
+            onSubmitted: _commit,
+          ),
         ),
       ),
       if (_problem case final problem?)

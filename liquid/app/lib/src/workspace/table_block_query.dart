@@ -424,23 +424,19 @@ extension _TableBlockQuery on _TableBlockState {
               listenable: _searchText,
               builder: (context, _) => _searchText.text.isEmpty
                   ? const SizedBox.shrink()
-                  : Semantics(
-                      button: true,
+                  : TapButton(
+                      key: const Key('table search clear'),
                       label: 'Clear search',
-                      child: GestureDetector(
-                        key: const Key('table search clear'),
-                        behavior: .opaque,
-                        onTap: () {
-                          _clearSearch();
-                          _searchFocus.requestFocus();
-                        },
-                        child: Padding(
-                          padding: const .only(left: WsMetrics.space2),
-                          child: Icon(
-                            LucideIcons.x,
-                            size: 14,
-                            color: ws.textFaint,
-                          ),
+                      onTap: () {
+                        _clearSearch();
+                        _searchFocus.requestFocus();
+                      },
+                      child: Padding(
+                        padding: const .only(left: WsMetrics.space2),
+                        child: Icon(
+                          LucideIcons.x,
+                          size: 14,
+                          color: ws.textFaint,
                         ),
                       ),
                     ),

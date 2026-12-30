@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -52,16 +53,12 @@ extension ShownField on BridgeField {
 class const AddField({super.key, required final VoidCallback onTap})
     extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
+  Widget build(BuildContext context) => TapButton(
+    key: const Key('add field'),
     label: 'Add field',
-    child: GestureDetector(
-      key: const Key('add field'),
-      behavior: .opaque,
-      onTap: onTap,
-      child: Center(
-        child: Icon(LucideIcons.plus, size: 14, color: context.ws.textMuted),
-      ),
+    onTap: onTap,
+    child: Center(
+      child: Icon(LucideIcons.plus, size: 14, color: context.ws.textMuted),
     ),
   );
 }

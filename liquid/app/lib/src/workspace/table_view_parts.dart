@@ -82,6 +82,7 @@ class const SetupControl({
     final control = Semantics(
       button: true,
       enabled: onTap != null,
+      expanded: MenuOpen.of(context),
       label: value == null ? label : '$label: $value',
       child: GestureDetector(
         behavior: .opaque,

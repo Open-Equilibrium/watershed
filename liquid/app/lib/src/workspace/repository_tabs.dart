@@ -94,6 +94,7 @@ class _RepositoryTabStripState()
             excludeSemantics: !editing,
             onTap: activate,
             child: GestureDetector(
+              excludeFromSemantics: true,
               onSecondaryTap: () {
                 if (!on) widget.onSelect(tab);
                 toggle();

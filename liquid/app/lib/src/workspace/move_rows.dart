@@ -601,31 +601,28 @@ class const _Picked({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
-      button: true,
+    return InkButton(
       label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: .circular(WsMetrics.radius),
-        child: ExcludeSemantics(
-          child: Container(
-            height: 28,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            decoration: roundedBox(
-              null,
-              border: open ? ws.focus : ws.borderStrong,
-            ),
-            child: DefaultTextStyle.merge(
-              style: uiStyle(ws.text, .normal),
-              child: Row(
-                mainAxisSize: .min,
-                spacing: WsMetrics.space2,
-                children: [
-                  Icon(icon, size: 14, color: ws.textFaint),
-                  ...children,
-                  Icon(LucideIcons.chevronDown, size: 14, color: ws.textFaint),
-                ],
-              ),
+      onTap: onTap,
+      borderRadius: .circular(WsMetrics.radius),
+      child: ExcludeSemantics(
+        child: Container(
+          height: 28,
+          padding: const .symmetric(horizontal: WsMetrics.space3),
+          decoration: roundedBox(
+            null,
+            border: open ? ws.focus : ws.borderStrong,
+          ),
+          child: DefaultTextStyle.merge(
+            style: uiStyle(ws.text, .normal),
+            child: Row(
+              mainAxisSize: .min,
+              spacing: WsMetrics.space2,
+              children: [
+                Icon(icon, size: 14, color: ws.textFaint),
+                ...children,
+                Icon(LucideIcons.chevronDown, size: 14, color: ws.textFaint),
+              ],
             ),
           ),
         ),

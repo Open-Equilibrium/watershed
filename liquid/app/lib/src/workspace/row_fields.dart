@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/theme.dart';
@@ -307,14 +308,15 @@ class _RowFieldsState() extends State<RowFields> {
     required double height,
     required Widget Function() menu,
   }) => AnchoredMenu(
+    opener: true,
     controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
     group: widget.group,
     height: height,
     onTapOutside: (_) => _closePick(),
     menu: (_) => menu(),
-    child: GestureDetector(
+    child: TapButton(
       key: Key('pick ${field.id}'),
-      behavior: .opaque,
+      label: titled(field.name),
       onTap: () => _pick(field),
       child: Align(alignment: .centerLeft, child: _shown(field, held)),
     ),
@@ -343,20 +345,23 @@ class _RowFieldsState() extends State<RowFields> {
                 : addressOf(field.address, text.text);
             return Stack(
               children: [
-                TextField(
-                  focusNode: _nodeOf(field.id),
-                  controller: text,
-                  onSubmitted: (typed) {
-                    _typed(field, typed);
-                    widget.onSubmitted?.call();
-                  },
-                  textAlign: .left,
-                  style: compactStyle(
-                    address == null ? ws.text : const Color(0x00000000),
-                  ),
-                  decoration: .collapsed(
-                    hintText: 'Empty',
-                    hintStyle: TextStyle(color: ws.textFaint),
+                Semantics(
+                  label: titled(field.name),
+                  child: TextField(
+                    focusNode: _nodeOf(field.id),
+                    controller: text,
+                    onSubmitted: (typed) {
+                      _typed(field, typed);
+                      widget.onSubmitted?.call();
+                    },
+                    textAlign: .left,
+                    style: compactStyle(
+                      address == null ? ws.text : const Color(0x00000000),
+                    ),
+                    decoration: .collapsed(
+                      hintText: 'Empty',
+                      hintStyle: TextStyle(color: ws.textFaint),
+                    ),
                   ),
                 ),
                 if (address != null)
@@ -383,7 +388,10 @@ class _RowFieldsState() extends State<RowFields> {
     final held = _held(field);
     final value = switch (field.kind) {
       .text || .number => _typedValue(field, held),
-      .checkbox => GestureDetector(
+      .checkbox => TapButton(
+        behavior: .deferToChild,
+        button: false,
+        label: titled(field.name),
         onTap: () => _write(field, checkedValue(!(held?.checked ?? false))),
         child: _shown(field, held),
       ),

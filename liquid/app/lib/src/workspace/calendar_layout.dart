@@ -250,8 +250,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
         child: SizedBox(width: 140, child: spaced(face(lifted: true))),
       ),
       childWhenDragging: Opacity(opacity: 0.4, child: spaced(face())),
-      child: GestureDetector(
-        behavior: .opaque,
+      child: TapButton(
         onTap: () {
           _listed = null;
           showRow(rowKey(row));
@@ -308,7 +307,8 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final inMonth = widget.tab.week || day.month == widget.month.month;
     final today = key == isoDay(.now());
     final more = rows.length - _shownPerDay;
-    Widget moreLabel = GestureDetector(
+    Widget moreLabel = TapButton(
+      behavior: .deferToChild,
       onTap: () => _openList(key),
       child: Padding(
         padding: const .only(top: 2, left: WsMetrics.space1),
@@ -376,22 +376,20 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                             hovered == key || touchFirst
                             ? add!
                             : const SizedBox.shrink(),
-                        child: Semantics(
-                          button: true,
+                        child: TapButton(
+                          key: Key('add on $key'),
                           label:
                               'Add a row on ${DateFormat.MMMd().format(day)}',
-                          child: GestureDetector(
-                            key: Key('add on $key'),
-                            onTap: () => joined == null
-                                ? unawaited(
-                                    addRow({widget.date!.id: _dayValue(key)}),
-                                  )
-                                : setState(() => _entering = key),
-                            child: Icon(
-                              LucideIcons.plus,
-                              size: 14,
-                              color: ws.textFaint,
-                            ),
+                          behavior: .deferToChild,
+                          onTap: () => joined == null
+                              ? unawaited(
+                                  addRow({widget.date!.id: _dayValue(key)}),
+                                )
+                              : setState(() => _entering = key),
+                          child: Icon(
+                            LucideIcons.plus,
+                            size: 14,
+                            color: ws.textFaint,
                           ),
                         ),
                       ),
@@ -451,7 +449,8 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final weekdays = DateFormat.E(
       DateFormat.localeExists(locale) ? locale : 'en',
     );
-    Widget noDate = GestureDetector(
+    Widget noDate = TapButton(
+      behavior: .deferToChild,
       onTap: () => _openList(''),
       child: Text(
         'No date · ${widget.data.numbers.format(_undatedCount)}',

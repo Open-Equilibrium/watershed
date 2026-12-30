@@ -88,36 +88,33 @@ class const _ValuesList({
               ),
         ],
       ),
-      anchor: (toggle, open) => Semantics(
-        button: true,
+      anchor: (toggle, open) => InkButton(
+        key: Key('value ${member.table} ${member.option}'),
         label: '$table: ${titled(option.name)}',
-        child: InkWell(
-          key: Key('value ${member.table} ${member.option}'),
-          onTap: toggle,
-          child: ExcludeSemantics(
-            child: Container(
-              height: 26,
-              constraints: const BoxConstraints(maxWidth: 220),
-              padding: const .symmetric(horizontal: WsMetrics.space3),
-              decoration: roundedBox(
-                null,
-                border: open ? ws.focus : ws.borderStrong,
-              ),
-              child: Row(
-                mainAxisSize: .min,
-                spacing: WsMetrics.space2,
-                children: [
-                  Flexible(
-                    child: cellText(table, style: compactStyle(ws.textMuted)),
+        onTap: toggle,
+        child: ExcludeSemantics(
+          child: Container(
+            height: 26,
+            constraints: const BoxConstraints(maxWidth: 220),
+            padding: const .symmetric(horizontal: WsMetrics.space3),
+            decoration: roundedBox(
+              null,
+              border: open ? ws.focus : ws.borderStrong,
+            ),
+            child: Row(
+              mainAxisSize: .min,
+              spacing: WsMetrics.space2,
+              children: [
+                Flexible(
+                  child: cellText(table, style: compactStyle(ws.textMuted)),
+                ),
+                Flexible(
+                  child: cellText(
+                    titled(option.name),
+                    style: compactStyle(ws.text),
                   ),
-                  Flexible(
-                    child: cellText(
-                      titled(option.name),
-                      style: compactStyle(ws.text),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

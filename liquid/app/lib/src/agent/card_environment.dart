@@ -38,6 +38,7 @@ class const EnvironmentRow({
       );
       if (path == null) return row;
       return GestureDetector(
+        excludeFromSemantics: true,
         onSecondaryTapUp: (details) =>
             _copyMenu(context, details.globalPosition, path),
         child: row,

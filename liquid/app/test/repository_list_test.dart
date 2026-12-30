@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_checks.dart';
+import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -791,7 +792,10 @@ void main() {
       await h.tester.sendKeyEvent(.tab);
       await h.tester.pump();
       final focus = FocusManager.instance.primaryFocus?.context;
-      final stop = focus?.findAncestorWidgetOfExactType<InkWell>()?.key;
+      final stop =
+          (focus?.findAncestorWidgetOfExactType<InkButton>() ??
+                  focus?.findAncestorWidgetOfExactType<InkWell>())
+              ?.key;
       if (stop == const Key('new rows') || stop is ValueKey<RowTarget>) {
         reached.add(stop);
       }

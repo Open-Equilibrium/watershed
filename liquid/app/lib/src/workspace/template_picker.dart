@@ -248,33 +248,30 @@ class const _Entry({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
+    return InkButton(
       selected: chosen,
-      button: true,
-      child: InkWell(
-        borderRadius: .circular(WsMetrics.radius),
-        onTap: onUse,
-        child: Container(
-          height: WsMetrics.rowMenu,
-          padding: const .symmetric(horizontal: WsMetrics.space3),
-          decoration: roundedBox(chosen ? ws.glassHighlight : null),
-          child: Row(
-            spacing: WsMetrics.space3,
-            children: [
-              PageIcon(entry.icon, color: ws.textMuted),
-              Expanded(child: OneLine(titled(entry.title), uiStyle(ws.text))),
-              if (entry.removed)
-                Text('Bring back', style: compactStyle(ws.textMuted))
-              else
-                LiquidIconButton(
-                  key: ValueKey('edit ${entry.id}'),
-                  icon: LucideIcons.pencil,
-                  tooltip: 'Edit template',
-                  onPressed: onEdit,
-                  size: WsMetrics.rowMenu,
-                ),
-            ],
-          ),
+      borderRadius: .circular(WsMetrics.radius),
+      onTap: onUse,
+      child: Container(
+        height: WsMetrics.rowMenu,
+        padding: const .symmetric(horizontal: WsMetrics.space3),
+        decoration: roundedBox(chosen ? ws.glassHighlight : null),
+        child: Row(
+          spacing: WsMetrics.space3,
+          children: [
+            PageIcon(entry.icon, color: ws.textMuted),
+            Expanded(child: OneLine(titled(entry.title), uiStyle(ws.text))),
+            if (entry.removed)
+              Text('Bring back', style: compactStyle(ws.textMuted))
+            else
+              LiquidIconButton(
+                key: ValueKey('edit ${entry.id}'),
+                icon: LucideIcons.pencil,
+                tooltip: 'Edit template',
+                onPressed: onEdit,
+                size: WsMetrics.rowMenu,
+              ),
+          ],
         ),
       ),
     );

@@ -126,7 +126,7 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                           ),
                           child: TapRegion(
                             groupId: _list,
-                            child: InkWell(
+                            child: InkButton(
                               onTap: _toggle,
                               child: Row(
                                 mainAxisSize: .min,
@@ -170,7 +170,7 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                     ),
                     if (working?.cancel case final cancel?) ...[
                       const SizedBox(width: WsMetrics.space3),
-                      InkWell(
+                      InkButton(
                         key: const Key('status cancel'),
                         onTap: cancel,
                         child: Text(
@@ -181,7 +181,7 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                     ],
                     if (notice?.undo case final undo?) ...[
                       const SizedBox(width: WsMetrics.space3),
-                      InkWell(
+                      InkButton(
                         key: const Key('status undo'),
                         onTap: undo,
                         child: Text(
@@ -192,7 +192,7 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                     ],
                     if (notice?.open case final open?) ...[
                       const SizedBox(width: WsMetrics.space3),
-                      InkWell(
+                      InkButton(
                         key: const Key('status open'),
                         onTap: open,
                         child: Text(
@@ -281,7 +281,7 @@ class _NoticeListState() extends State<_NoticeList> {
                             const SizedBox(width: WsMetrics.space2),
                             Text('Notifications', style: small),
                             const Spacer(),
-                            InkWell(
+                            InkButton(
                               onTap: () {
                                 state.clearNotices();
                                 widget.onClose();
@@ -299,7 +299,7 @@ class _NoticeListState() extends State<_NoticeList> {
                             for (final notice in notices) ...[
                               Shortcuts(
                                 shortcuts: activateKeys,
-                                child: InkWell(
+                                child: InkButton(
                                   onTap: () => setState(
                                     () =>
                                         _open = _open == notice ? null : notice,

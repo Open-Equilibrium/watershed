@@ -116,15 +116,11 @@ class const SidebarHeading(
                 alignment: .centerStart,
                 child: onToggle == null
                     ? label
-                    : Semantics(
-                        button: true,
+                    : TapButton(
+                        key: Key('fold $text'),
                         label: '${folded! ? 'Unfold' : 'Fold'} $text',
-                        child: GestureDetector(
-                          key: Key('fold $text'),
-                          behavior: .opaque,
-                          onTap: onToggle,
-                          child: ExcludeSemantics(child: label),
-                        ),
+                        onTap: onToggle,
+                        child: ExcludeSemantics(child: label),
                       ),
               ),
             ),
@@ -374,17 +370,15 @@ class const _RowShell({
     );
     final onOpen = this.onOpen;
     if (onOpen == null) return row;
-    return Semantics(
-      selected: selected,
-      child: OpensRow(
-        onOpen: () {
-          if (!OncePerActivation.repeats(context)) onOpen();
-        },
-        builder: (context, onTap) => InkWell(
-          onTap: onTap,
-          customBorder: sideRowShape,
-          child: selected ? SoftStart(child: row) : row,
-        ),
+    return OpensRow(
+      onOpen: () {
+        if (!OncePerActivation.repeats(context)) onOpen();
+      },
+      builder: (context, onTap) => InkButton(
+        selected: selected,
+        onTap: onTap,
+        customBorder: sideRowShape,
+        child: selected ? SoftStart(child: row) : row,
       ),
     );
   }
@@ -972,20 +966,17 @@ class const _PageRow({
           SizedBox(
             width: 12,
             child: nests
-                ? Semantics(
+                ? InkButton(
+                    key: const Key('disclosure'),
                     label: expanded ? 'Collapse' : 'Expand',
-                    button: true,
-                    child: InkWell(
-                      key: const Key('disclosure'),
-                      onTap: onToggle,
-                      borderRadius: .circular(WsMetrics.radius),
-                      child: Icon(
-                        expanded
-                            ? LucideIcons.chevronDown
-                            : LucideIcons.chevronRight,
-                        size: 11,
-                        color: ws.textFaint,
-                      ),
+                    onTap: onToggle,
+                    borderRadius: .circular(WsMetrics.radius),
+                    child: Icon(
+                      expanded
+                          ? LucideIcons.chevronDown
+                          : LucideIcons.chevronRight,
+                      size: 11,
+                      color: ws.textFaint,
                     ),
                   )
                 : null,
@@ -1031,7 +1022,8 @@ class _AddInsideState() extends State<_AddInside> {
     alwaysIncludeSemantics: true,
     child: Tooltip(
       message: 'Add a Page inside',
-      child: InkWell(
+      child: InkButton(
+        label: 'Add a Page inside',
         borderRadius: .circular(WsMetrics.radius),
         onFocusChange: (focused) => setState(() => _focused = focused),
         onTap: widget.onAdd,

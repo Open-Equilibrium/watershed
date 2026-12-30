@@ -34,7 +34,8 @@ class const FileTile({
         color: ws.textFaint,
       ),
     };
-    final tile = InkWell(
+    final tile = InkButton(
+      expanded: path == null ? !folded : null,
       canRequestFocus: false,
       onTap: path == null ? () => onFold(row.folder) : () => onTap(path),
       borderRadius: .circular(WsMetrics.radius),

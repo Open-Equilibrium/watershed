@@ -461,7 +461,8 @@ class _PageHistoryDialogState() extends State<PageHistoryDialog> {
           return const SizedBox.shrink();
         }
         final version = versions[index - 1];
-        return InkWell(
+        return InkButton(
+          selected: version == _chosen,
           borderRadius: .circular(WsMetrics.radius),
           onTap: () => unawaited(_choose(version)),
           child: Container(

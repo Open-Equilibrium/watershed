@@ -13,18 +13,21 @@ class const BlockTitleField({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return TextField(
-      controller: controller,
-      focusNode: focusNode,
-      selectAllOnFocus: selectAllOnFocus,
-      style: TextStyle(
-        fontSize: WsMetrics.fsProse,
-        fontWeight: WsMetrics.fwSemibold,
-        color: ws.text,
-      ),
-      decoration: .collapsed(
-        hintText: untitled,
-        hintStyle: TextStyle(color: ws.textFaint),
+    return Semantics(
+      label: 'Title',
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        selectAllOnFocus: selectAllOnFocus,
+        style: TextStyle(
+          fontSize: WsMetrics.fsProse,
+          fontWeight: WsMetrics.fwSemibold,
+          color: ws.text,
+        ),
+        decoration: .collapsed(
+          hintText: untitled,
+          hintStyle: TextStyle(color: ws.textFaint),
+        ),
       ),
     );
   }

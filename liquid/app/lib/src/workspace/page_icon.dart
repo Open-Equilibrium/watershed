@@ -283,6 +283,7 @@ class _TitleIconButtonState() extends State<TitleIconButton> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return AnchoredMenu(
+      opener: true,
       controller: _menu,
       onTapOutside: (_) => _close(),
       menu: (_) => FloatingPanel(
@@ -315,8 +316,9 @@ class _TitleIconButtonState() extends State<TitleIconButton> {
             )
           : Tooltip(
               message: 'Change icon',
-              child: InkWell(
+              child: InkButton(
                 key: const Key('page icon'),
+                label: 'Change icon',
                 borderRadius: .circular(WsMetrics.radius),
                 onTap: () => _open(_menu.toggle),
                 child: Padding(
@@ -392,46 +394,40 @@ class _IconPickerState() extends State<IconPicker> {
     final query = _query.trim().toLowerCase();
     final label = smallStyle(ws.textFaint);
     Widget tab(String text, bool on, VoidCallback onTap) => MergeSemantics(
-      child: Semantics(
-        button: true,
+      child: InkButton(
         selected: on,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const .symmetric(
-              horizontal: WsMetrics.space2,
-              vertical: WsMetrics.space1,
-            ),
-            child: Text(
-              text,
-              style: compactStyle(
-                on ? ws.text : ws.textMuted,
-                on ? WsMetrics.fwSemibold : WsMetrics.fwRegular,
-              ),
+        onTap: onTap,
+        child: Padding(
+          padding: const .symmetric(
+            horizontal: WsMetrics.space2,
+            vertical: WsMetrics.space1,
+          ),
+          child: Text(
+            text,
+            style: compactStyle(
+              on ? ws.text : ws.textMuted,
+              on ? WsMetrics.fwSemibold : WsMetrics.fwRegular,
             ),
           ),
         ),
       ),
     );
     Widget cell(String icon, {Key? key}) => MergeSemantics(
-      child: Semantics(
+      child: InkButton(
+        key: key,
         label: icon.startsWith(lucidePrefix)
             ? icon.substring(lucidePrefix.length)
             : _emojiWords[icon] ?? icon,
-        button: true,
         selected: icon == widget.icon,
-        child: InkWell(
-          key: key,
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: () => _pick(icon),
-          child: Container(
-            width: 32,
-            height: 32,
-            alignment: .center,
-            decoration: roundedBox(icon == widget.icon ? ws.selected : null),
-            child: ExcludeSemantics(
-              child: PageIcon(icon, size: 18, color: ws.textMuted),
-            ),
+        borderRadius: .circular(WsMetrics.radius),
+        onTap: () => _pick(icon),
+        child: Container(
+          width: 32,
+          height: 32,
+          alignment: .center,
+          decoration: roundedBox(icon == widget.icon ? ws.selected : null),
+          child: ExcludeSemantics(
+            child: PageIcon(icon, size: 18, color: ws.textMuted),
           ),
         ),
       ),

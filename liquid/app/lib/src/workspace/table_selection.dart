@@ -849,14 +849,17 @@ class CellSelection({
   Widget editor(BuildContext context, BridgeField field) => Align(
     key: const Key('cell editor'),
     alignment: .centerLeft,
-    child: TextField(
-      key: _editorKey,
-      controller: edit,
-      focusNode: editFocus,
-      selectAllOnFocus: false,
-      textAlign: field.kind == .number ? .right : .start,
-      style: uiStyle(context.ws.text),
-      decoration: const .collapsed(hintText: null),
+    child: Semantics(
+      label: titled(field.name),
+      child: TextField(
+        key: _editorKey,
+        controller: edit,
+        focusNode: editFocus,
+        selectAllOnFocus: false,
+        textAlign: field.kind == .number ? .right : .start,
+        style: uiStyle(context.ws.text),
+        decoration: const .collapsed(hintText: null),
+      ),
     ),
   );
 

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
-import '../controls.dart' show GhostButton;
+import '../controls.dart' show GhostButton, TapButton;
 import '../menu.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
@@ -362,9 +362,8 @@ class _ChartBlockState() extends NamedBlockState<ChartBlock> {
                   ],
                 ] else ...[
                   const SizedBox(width: WsMetrics.space3),
-                  GestureDetector(
+                  TapButton(
                     key: const Key('chart data'),
-                    behavior: .opaque,
                     onTap: _togglePanel,
                     child: Text(switch (chart?.source) {
                       final source? => 'from ${titled(source)}',
@@ -467,8 +466,7 @@ class const _Chip({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return GestureDetector(
-      behavior: .opaque,
+    return TapButton(
       onTap: onTap,
       child: Container(
         height: 24,

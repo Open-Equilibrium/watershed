@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../after_build.dart';
+import '../controls.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
@@ -423,9 +424,9 @@ class _LineState() extends State<_Line> {
 
   Widget _value(WsPalette ws, TextStyle text) {
     final empty = _line.value.isEmpty;
-    return GestureDetector(
+    return TapButton(
       key: ValueKey('value ${_line.id}'),
-      behavior: .opaque,
+      label: empty ? 'Value' : null,
       onTap: widget.onEdit,
       child: SizedBox(
         width: valueWidth,
@@ -452,21 +453,17 @@ class const _AddLine({required final VoidCallback onAdd})
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: .opaque,
-        onTap: onAdd,
-        child: SizedBox(
-          height: lineHeight,
-          child: Row(
-            children: [
-              const SizedBox(width: WsMetrics.space3),
-              Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
-              const SizedBox(width: WsMetrics.space2),
-              Text('Add a line', style: compactStyle(ws.textFaint)),
-            ],
-          ),
+    return TapButton(
+      onTap: onAdd,
+      child: SizedBox(
+        height: lineHeight,
+        child: Row(
+          children: [
+            const SizedBox(width: WsMetrics.space3),
+            Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+            const SizedBox(width: WsMetrics.space2),
+            Text('Add a line', style: compactStyle(ws.textFaint)),
+          ],
         ),
       ),
     );

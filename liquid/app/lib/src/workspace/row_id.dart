@@ -104,21 +104,25 @@ class const _PrefixInput({
               child: _InputBox(
                 focus: focus,
                 refused: refusal != null,
-                child: TextField(
-                  key: const Key('id prefix'),
-                  controller: text,
-                  focusNode: focus,
-                  style: uiStyle(ws.text),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.deny(_notInPrefix),
-                    LengthLimitingTextInputFormatter(longestPrefix),
-                    .withFunction(
-                      (_, next) => next.copyWith(text: next.text.toUpperCase()),
-                    ),
-                  ],
-                  decoration: const .collapsed(hintText: null),
-                  onChanged: (_) => onChanged(),
-                  onSubmitted: (_) => onSubmit(),
+                child: Semantics(
+                  label: 'Prefix',
+                  child: TextField(
+                    key: const Key('id prefix'),
+                    controller: text,
+                    focusNode: focus,
+                    style: uiStyle(ws.text),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.deny(_notInPrefix),
+                      LengthLimitingTextInputFormatter(longestPrefix),
+                      .withFunction(
+                        (_, next) =>
+                            next.copyWith(text: next.text.toUpperCase()),
+                      ),
+                    ],
+                    decoration: const .collapsed(hintText: null),
+                    onChanged: (_) => onChanged(),
+                    onSubmitted: (_) => onSubmit(),
+                  ),
                 ),
               ),
             ),
@@ -313,12 +317,15 @@ class _IdFormState() extends State<IdForm> {
                   'Name',
                   _InputBox(
                     focus: _nameFocus,
-                    child: TextField(
-                      controller: _name,
-                      focusNode: _nameFocus,
-                      style: uiStyle(ws.text),
-                      decoration: const .collapsed(hintText: null),
-                      onSubmitted: (_) => unawaited(_add()),
+                    child: Semantics(
+                      label: 'Name',
+                      child: TextField(
+                        controller: _name,
+                        focusNode: _nameFocus,
+                        style: uiStyle(ws.text),
+                        decoration: const .collapsed(hintText: null),
+                        onSubmitted: (_) => unawaited(_add()),
+                      ),
                     ),
                   ),
                 ),

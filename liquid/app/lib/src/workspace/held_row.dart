@@ -24,23 +24,20 @@ class const HeldTitle({
       spacing: WsMetrics.space2,
       children: [
         if (title.isNotEmpty) Flexible(child: cellText(title)),
-        Semantics(
-          button: true,
-          child: InkWell(
-            borderRadius: .circular(WsMetrics.radius),
-            onTap: onOpen,
-            child: Container(
-              height: 22,
-              padding: const .symmetric(horizontal: WsMetrics.space2),
-              decoration: roundedBox(ws.warningSubtle),
-              child: Row(
-                mainAxisSize: .min,
-                spacing: WsMetrics.space1,
-                children: [
-                  Icon(LucideIcons.lock, size: 12, color: ws.warning),
-                  Text('Held back', style: smallStyle(ws.warning)),
-                ],
-              ),
+        InkButton(
+          borderRadius: .circular(WsMetrics.radius),
+          onTap: onOpen,
+          child: Container(
+            height: 22,
+            padding: const .symmetric(horizontal: WsMetrics.space2),
+            decoration: roundedBox(ws.warningSubtle),
+            child: Row(
+              mainAxisSize: .min,
+              spacing: WsMetrics.space1,
+              children: [
+                Icon(LucideIcons.lock, size: 12, color: ws.warning),
+                Text('Held back', style: smallStyle(ws.warning)),
+              ],
             ),
           ),
         ),

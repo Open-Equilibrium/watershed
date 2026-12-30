@@ -255,7 +255,7 @@ class _TableModelLineState() extends State<TableModelLine> {
           for (final (at, each) in said.indexed) ...[
             if (at > 0) Text('·', style: muted),
             Flexible(
-              child: InkWell(
+              child: InkButton(
                 onTap: each.action == null ? each.run : null,
                 child: OneLine(each.text, muted),
               ),

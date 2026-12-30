@@ -209,6 +209,11 @@ class SettingRow extends StatelessWidget {
 
   final Widget? below;
 
+  static Widget named(BuildContext context, Widget control) => Semantics(
+    label: context.findAncestorWidgetOfExactType<SettingRow>()?.title,
+    child: control,
+  );
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -377,18 +382,21 @@ class _CommitTextFieldState() extends State<CommitTextField> {
     crossAxisAlignment: .end,
     children: [
       WithoutKeys(
-        builder: (keys) => TextField(
-          controller: _text,
-          focusNode: _focus,
-          minLines: widget.minLines,
-          maxLines: widget.maxLines,
-          onSubmitted: (_) => _commit(),
-          decoration: InputDecoration(
-            hintText: widget.hint,
-            isDense: widget.dense,
+        builder: (keys) => SettingRow.named(
+          context,
+          TextField(
+            controller: _text,
+            focusNode: _focus,
+            minLines: widget.minLines,
+            maxLines: widget.maxLines,
+            onSubmitted: (_) => _commit(),
+            decoration: InputDecoration(
+              hintText: widget.hint,
+              isDense: widget.dense,
+            ),
+            inputFormatters: [keys],
+            contextMenuBuilder: keys.menu,
           ),
-          inputFormatters: [keys],
-          contextMenuBuilder: keys.menu,
         ),
       ),
       if (_problem case final problem?)
@@ -411,6 +419,7 @@ class const SettingsFold({
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
+        internalAddSemanticForOnTap: true,
         initiallyExpanded:
             open ||
             focus != null &&
@@ -448,10 +457,13 @@ class const SettingSwitch({
         ),
         const SizedBox(width: WsMetrics.space2),
       ],
-      Switch(
-        value: value,
-        onChanged: onChanged,
-        activeTrackColor: context.ws.accent,
+      SettingRow.named(
+        context,
+        Switch(
+          value: value,
+          onChanged: onChanged,
+          activeTrackColor: context.ws.accent,
+        ),
       ),
     ],
   );

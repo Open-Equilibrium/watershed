@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../rust/api/git.dart';
@@ -77,8 +78,7 @@ class const BaseRefPicker({
         Flexible(
           child: Tooltip(
             message: 'Change the base to compare with',
-            child: GestureDetector(
-              behavior: .opaque,
+            child: TapButton(
               onTap: () => unawaited(_pick(context)),
               child: MenuTrigger(base),
             ),

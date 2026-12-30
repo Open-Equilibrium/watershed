@@ -1422,11 +1422,14 @@ class _AgentShellState() extends State<AgentShell> with Listening {
     state: state,
     builder: (git) => ListenableBuilder(
       listenable: _panels!,
-      builder: (context, _) => StatusBar(
-        state: state,
-        keys: _panels.shows(.diff) ? diffKeys() : '',
-        cells: widget.workspace?.selectedCells,
-        working: widget.workspace?.working,
+      builder: (context, _) => Semantics(
+        container: true,
+        child: StatusBar(
+          state: state,
+          keys: _panels.shows(.diff) ? diffKeys() : '',
+          cells: widget.workspace?.selectedCells,
+          working: widget.workspace?.working,
+        ),
       ),
     ),
   );

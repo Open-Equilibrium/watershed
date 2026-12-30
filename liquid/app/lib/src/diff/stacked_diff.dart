@@ -443,41 +443,38 @@ class const _Header({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return Semantics(
-      button: true,
+    return InkButton(
       expanded: !collapsed,
       label: collapsed ? 'Expand ${change.shown}' : 'Collapse ${change.shown}',
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          height: 36,
-          padding: const .symmetric(horizontal: WsMetrics.space4),
-          decoration: BoxDecoration(
-            color: ws.subtle,
-            border: Border(top: BorderSide(color: ws.border)),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                collapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
-                size: 14,
-                color: ws.textFaint,
+      onTap: onTap,
+      child: Container(
+        height: 36,
+        padding: const .symmetric(horizontal: WsMetrics.space4),
+        decoration: BoxDecoration(
+          color: ws.subtle,
+          border: Border(top: BorderSide(color: ws.border)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              collapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown,
+              size: 14,
+              color: ws.textFaint,
+            ),
+            const SizedBox(width: WsMetrics.space2),
+            Expanded(
+              child: Text(
+                change.shown,
+                overflow: .ellipsis,
+                style: monoStyle(context),
               ),
-              const SizedBox(width: WsMetrics.space2),
-              Expanded(
-                child: Text(
-                  change.shown,
-                  overflow: .ellipsis,
-                  style: monoStyle(context),
-                ),
-              ),
-              Text(
-                '+${change.added} −${change.removed}',
-                style: smallStyle(ws.textFaint),
-              ),
-              ?trailing,
-            ],
-          ),
+            ),
+            Text(
+              '+${change.added} −${change.removed}',
+              style: smallStyle(ws.textFaint),
+            ),
+            ?trailing,
+          ],
         ),
       ),
     );

@@ -107,6 +107,7 @@ class _RowMenuState() extends State<RowMenu> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
+        excludeFromSemantics: true,
         onSecondaryTapUp: (details) => _open(details.globalPosition),
         child: widget.builder(context, _menu(shown), shown),
       ),
