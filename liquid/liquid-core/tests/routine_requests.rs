@@ -342,13 +342,10 @@ fn titled(title: &str) -> Value {
 }
 
 fn filled(w: &mut Workspace, settle: impl Fn(&mut Workspace, usize, &str)) {
-    let mut at = 0;
     for thread in 0..100 {
         let thread = format!("t{thread}");
         allow_grant(w, &thread, Template::CanView, None, None);
         for title in 0..MAX_ROUTINE_REQUESTS {
-            at += 1;
-            liquid_core::passed::set(at);
             let told = call(w, &thread, "routine add", titled(&title.to_string())).unwrap();
             settle(w, title, told["routine"].as_str().unwrap());
         }
