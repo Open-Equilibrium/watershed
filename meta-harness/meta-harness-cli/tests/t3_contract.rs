@@ -40,7 +40,7 @@ fn docs() -> Blocks {
 
 fn for_device_calls(home: &Path) -> ServiceConfig {
     ServiceConfig {
-        relay: env!("CARGO_BIN_EXE_meta").into(),
+        meta: env!("CARGO_BIN_EXE_meta").into(),
         ..service_config(home)
     }
 }

@@ -86,7 +86,7 @@ pub fn default_home() -> Result<PathBuf, String> {
 pub struct ServiceConfig {
     pub home: PathBuf,
     pub t3: PathBuf,
-    pub relay: PathBuf,
+    pub meta: PathBuf,
     pub liq: PathBuf,
     pub acp_agents: Vec<AcpAgent>,
 }
@@ -231,7 +231,7 @@ impl Service {
         let _ = std::fs::remove_file(home.join(undo::CREATING));
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), &binary, t3_home);
-        let device_threads = DeviceThreads::new(&home, config.relay);
+        let device_threads = DeviceThreads::new(&home, config.meta);
         let linked = hosts::clients(&store.db())?;
         let linked = linked.iter().any(|client| client.kind == ClientKind::Host);
         let noted = device_threads.renew().and_then(|()| match linked {

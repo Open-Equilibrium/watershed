@@ -61,8 +61,8 @@ fn parts(db: &Connection) -> rusqlite::Result<BTreeSet<String>> {
 pub(crate) fn refused(path: &Path, home: &Path) -> String {
     format!(
         "This version of Meta-Harness cannot open {} and changed nothing: move the folder {} aside \
-         to start anew, after `meta service uninstall` has stopped Meta-Harness, or go on with the \
-         version that wrote it.",
+         with its T3 data after stopping Meta-Harness with `meta service uninstall`, or keep using \
+         the version that wrote it.",
         path.display(),
         home.display()
     )

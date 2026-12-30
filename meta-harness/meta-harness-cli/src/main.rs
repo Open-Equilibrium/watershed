@@ -366,7 +366,7 @@ fn service_config(home: PathBuf) -> Result<ServiceConfig, String> {
         home,
         t3: pinned_t3()?,
         liq: install::lasting_liq(&program),
-        relay: program,
+        meta: program,
         acp_agents: Vec::new(),
     })
 }

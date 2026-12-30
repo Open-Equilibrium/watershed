@@ -78,7 +78,7 @@ impl Stage {
         let service = Service::start(ServiceConfig {
             home: folder.join("home"),
             t3: folder.join("t3"),
-            relay: folder.join("relay"),
+            meta: folder.join("meta"),
             liq: folder.join("liq"),
             acp_agents: Vec::new(),
         })
