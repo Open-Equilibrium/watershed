@@ -2865,7 +2865,7 @@ fn only_a_persons_switch_on_this_device_lets_the_model_work() {
         .unwrap();
     let proposed = d.w.proposals().unwrap().remove(0).description;
     assert!(
-        proposed.ends_with("it lets AI read “Name” and fill in “Priority”"),
+        proposed.contains("fill in “Priority” with AI (reads “Name”"),
         "{proposed}"
     );
     assert_eq!(d.w.automations().unwrap()[0].setup.name, "Triage");

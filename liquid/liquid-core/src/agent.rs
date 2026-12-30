@@ -12,9 +12,10 @@ use crate::template_automation::Copying;
 use crate::template_brought::Becomes;
 use crate::workspace::Written;
 use crate::{
-    Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartEdge, ChartSetup,
-    ChartSource, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
-    Sensitive, SourceId, TableChange, Template, Workspace, agent_grant, calculation, chart,
+    Actor, AgentProfileId, AreaId, AutomationSetup, BlockId, Capability, Changed, ChartEdge,
+    ChartSetup, ChartSource, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission,
+    RoleId, Sensitive, SourceId, Step, TableChange, Template, Workspace, agent_grant, calculation,
+    chart,
 };
 
 pub(crate) const AGENTS: &str = "agents";
@@ -830,14 +831,20 @@ impl<S: Store> Workspace<S> {
         };
         let sensitive = self.holds_back(permission, mutation)?;
         let needs_person = self.needs_person(mutation)?;
+        let by_agent = matches!(permission, Permission::Agent { .. });
+        if by_agent {
+            self.check_choices(mutation)?;
+        }
         if needs_person && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
             return Err(Error::NotAllowed);
         }
-        Ok(if sensitive || needs_person || automations {
-            Gate::Propose
-        } else {
-            gate
-        })
+        Ok(
+            if sensitive || needs_person || automations || by_agent && mutation.sets_automation() {
+                Gate::Propose
+            } else {
+                gate
+            },
+        )
     }
 
     fn comment_gate(
@@ -910,6 +917,40 @@ impl<S: Store> Workspace<S> {
             true => Err(unreadable()),
             false => Ok(()),
         }
+    }
+
+    pub(crate) fn reads_automation(
+        &mut self,
+        permission: &Permission,
+        setup: &AutomationSetup,
+    ) -> Result<bool, Error> {
+        let setup = Box::new(setup.clone());
+        let mut walk = self.derived_reads(&Mutation::CreateAutomation {
+            setup: setup.clone(),
+        })?;
+        for table in setup.tables() {
+            self.table_scope(table.clone(), &mut walk)?;
+        }
+        for step in &setup.steps {
+            if let Step::CreatePage {
+                template,
+                area,
+                parent,
+                row,
+                ..
+            } = &step.act
+            {
+                let shipped = crate::liquid_template::title_of(template).is_some();
+                for page in parent.iter().chain((!shipped).then_some(template)) {
+                    match known(self.area_of(page))? {
+                        Some(_) => walk.found.push(Scope::Page(page.clone())),
+                        None => walk.gone.push(page.to_string()),
+                    }
+                }
+                walk.found.extend((!row).then(|| Scope::Area(area.clone())));
+            }
+        }
+        Ok(!self.withholds(permission, walk, &[])?)
     }
 
     pub(crate) fn reads_scope(

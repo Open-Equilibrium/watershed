@@ -276,6 +276,8 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
              "where":[],"sort":[],"clear":["where"]}],
         "view rows": ["V --tab Board --where x=1 --sort y:desc --limit 3 --cursor c",
             {"view":"V","tab":"Board","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
+        "automation list": ["", {}],
+        "automation set": ["--id A", {"id":"A","text":"stdin"}],
         "row add": ["T --set x=1 --set y=2", {"table":"T","set":["x=1","y=2"],"text":null}],
         "row set": ["T R S --set x=1 --add y=2 --add y=3 --remove z=4",
             {"table":"T","rows":["R","S"],"set":["x=1"],"add":["y=2","y=3"],"remove":["z=4"],"text":null}],

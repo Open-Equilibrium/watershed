@@ -212,7 +212,13 @@ impl Named {
                 ToldName::Condition(self.table.clone(), vec![condition])
             }
             Some(ToldName::Condition(..)) => ToldName::MadeFrom(self.template.clone()),
-            Some(ToldName::MadeFrom(_)) => return None,
+            Some(ToldName::MadeFrom(_)) => {
+                let automation = self.automation.clone();
+                let role = self.reads.clone();
+                let given = Mutation::SetAutomationRole { automation, role };
+                ToldName::Automated(Box::new(given), None, true)
+            }
+            Some(ToldName::Automated(..)) => return None,
         })
     }
 
@@ -248,7 +254,8 @@ impl Named {
                 self.w.rename_app(app, SECRET).unwrap();
                 return "Secret";
             }
-            ToldName::Automation(automation) => {
+            ToldName::Automation(_) | ToldName::Automated(..) => {
+                let automation = &self.automation;
                 let mut setup = self.w.automation(automation).unwrap().setup;
                 setup.name = name;
                 Mutation::SetAutomation {
@@ -314,8 +321,8 @@ impl Named {
                 self.w.unregister_app(app).unwrap();
                 return true;
             }
-            ToldName::Automation(automation) => Mutation::RemoveAutomation {
-                automation: automation.clone(),
+            ToldName::Automation(_) | ToldName::Automated(..) => Mutation::RemoveAutomation {
+                automation: self.automation.clone(),
             },
             ToldName::Capability(item) => Mutation::DeleteCapability { item: item.clone() },
             ToldName::Area(_) => return false,
@@ -365,7 +372,7 @@ fn names_and_values_in_the_text_of_a_step_go_through_the_same_quotes() {
     let task = crate::assign::named(&format!("Fix {{{field}}}."), &database);
     assert_eq!(task, format!("Fix the field {secret}."));
     let change = crate::skipped_step::StepKind::Change(field);
-    let step = named.w.step_text(&database.fields, &change).unwrap();
+    let step = named.w.step_text(&database.fields, &change, 80).unwrap();
     assert_eq!(step, format!("change {secret}"));
 }
 
@@ -394,5 +401,5 @@ fn every_kind_of_name_is_told_only_while_its_reader_could_read_it() {
             check_quotes(&named.told(&Permission::Owner, &name));
         }
     }
-    assert_eq!(told, 15);
+    assert_eq!(told, 16);
 }

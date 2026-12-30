@@ -6,10 +6,11 @@ use crate::capability::CapabilityRef;
 use crate::revision::Known;
 use crate::role::Scope;
 use crate::skipped_step::listed;
+use crate::step_condition::SHORT;
 use crate::store::Store;
 use crate::{
-    AreaId, AutomationId, BlockId, Error, FieldId, Filter, PageId, Permission, RoleId, RowId,
-    SourceId, Workspace,
+    AreaId, AutomationId, BlockId, Error, FieldId, Filter, Mutation, PageId, Permission, RoleId,
+    RowId, SourceId, Workspace,
 };
 
 const OPEN: char = '\u{2}';
@@ -30,6 +31,7 @@ pub(crate) enum ToldName {
     Role(RoleId),
     Condition(BlockId, Vec<Filter>),
     MadeFrom(PageId),
+    Automated(Box<Mutation>, Option<(String, String)>, bool),
 }
 
 impl ToldName {
@@ -126,6 +128,7 @@ impl<S: Store> Workspace<S> {
                 ToldName::Role(_) => "a Role",
                 ToldName::Condition(..) => "only under a condition",
                 ToldName::MadeFrom(_) => "",
+                ToldName::Automated(..) => ". It uses something deleted or hidden",
             }
             .into()
         })
@@ -151,7 +154,8 @@ impl<S: Store> Workspace<S> {
             | ToldName::Area(_)
             | ToldName::Role(_)
             | ToldName::Condition(..)
-            | ToldName::MadeFrom(_) => None,
+            | ToldName::MadeFrom(_)
+            | ToldName::Automated(..) => None,
         }
         .map(|name| quoted(&name))
     }
@@ -233,7 +237,11 @@ impl<S: Store> Workspace<S> {
                 .shows_table(reader, table)?
                 .then(|| self.fields_of(table))
                 .transpose()?
-                .map(|fields| crate::step_condition::only_if_text(&fields, conditions)),
+                .map(|fields| crate::step_condition::only_if_text(&fields, conditions, SHORT)),
+            ToldName::Automated(mutation, before, starts) => {
+                let before = before.as_ref().map(|(_, name)| name.as_str());
+                self.automation_told(reader, mutation, before, *starts)?
+            }
             ToldName::MadeFrom(template) => {
                 if !known.made.contains_key(template) {
                     let made = self.template_summary(reader, template).unwrap_or_default();

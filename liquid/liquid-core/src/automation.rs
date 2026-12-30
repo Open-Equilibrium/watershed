@@ -879,7 +879,7 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn settled(&mut self, setup: &AutomationSetup) -> Result<AutomationSetup, Error> {
+    pub(crate) fn settled(&mut self, setup: &AutomationSetup) -> Result<AutomationSetup, Error> {
         check_size(setup)?;
         let mut setup = setup.clone();
         if let Some(trigger) = &setup.trigger

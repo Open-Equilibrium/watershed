@@ -7,9 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
 use crate::agent_grant;
-use crate::assign::assign_summary;
 use crate::clock::now_ms;
-use crate::fill::filling;
 use crate::model;
 use crate::references::{attachments, references};
 use crate::revision::Known;
@@ -19,11 +17,14 @@ use crate::told_name::{ToldName, quoted};
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
-    Action, ActionId, Actor, Applied, AreaId, AttachmentId, AutomationSetup, BlockId, Capability,
-    Changed, Created, Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission,
-    Place, ProposalId, RowId, Sensitive, Worker, Workspace,
+    Action, ActionId, Actor, Applied, AreaId, AttachmentId, BlockId, Capability, Changed, Created,
+    Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission, Place, ProposalId,
+    RowId, Sensitive, Worker, Workspace,
 };
 
+const CHANGED_SINCE: &str = "This was proposed before an update, or the Automation or something \
+                             it uses changed or was deleted since. Deny it and let the agent \
+                             propose it again.";
 pub(crate) const PROPOSALS: &str = "proposals";
 const ACTOR: &str = "actor";
 const AT: &str = "at";
@@ -247,24 +248,6 @@ fn hostless(actor: &Actor) -> bool {
     }
 }
 
-fn assigning(setup: &AutomationSetup) -> String {
-    let Some(assign) = setup.assigns() else {
-        return String::new();
-    };
-    let when = match (&setup.trigger, setup.assign_step()) {
-        (Some(trigger), Some((_, step))) if !step.only_if.is_empty() => {
-            let condition = ToldName::Condition(trigger.table().clone(), step.only_if.clone());
-            format!(", {}", condition.later())
-        }
-        _ => String::new(),
-    };
-    let outside = match setup.passes_outside() {
-        true => ", also rows from outside without asking",
-        false => "",
-    };
-    format!("; it {}{when}{outside}", assign_summary(assign))
-}
-
 impl<S: Store> Workspace<S> {
     pub fn proposals(&mut self) -> Result<Vec<Proposal>, Error> {
         self.proposals_for(&Permission::Owner)
@@ -367,11 +350,10 @@ impl<S: Store> Workspace<S> {
         }
         let mut summary = summary.join("; ");
         for step in steps {
+            if step.mutation.sets_automation() {
+                summary.push_str(&self.automation_later(&step.mutation)?);
+            }
             match &step.mutation {
-                Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
-                    summary.push_str(&assigning(setup));
-                    summary.push_str(&filling(setup));
-                }
                 Mutation::CreatePageFrom {
                     template, parent, ..
                 } => {
@@ -580,6 +562,17 @@ impl<S: Store> Workspace<S> {
             self.authorize(approver, by, &step.mutation)
                 .and_then(|()| self.check_still_named(&stored.actor, &step.mutation))
                 .map_err(|error| gone(error, &missing))?;
+            if step.mutation.sets_automation() {
+                let now = self.described(&stored.steps, stored.run.as_ref());
+                let now = now.map_err(|error| gone(error, &missing))?;
+                if now != stored.description
+                    || self
+                        .automation_told(by, &step.mutation, None, false)?
+                        .is_none()
+                {
+                    return Err(Error::Refused(CHANGED_SINCE.into()));
+                }
+            }
         }
         if let Some(loss) = self.proposed_loss(&stored)?
             && told != Some(loss.mark.as_str())
