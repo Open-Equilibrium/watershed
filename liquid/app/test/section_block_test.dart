@@ -258,7 +258,7 @@ void main() {
     await kit.show(tester, const [TextPart('Plan')]);
     await place(tester, 0, (para: 0, offset: 0));
     final told = <String>[];
-    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
         told.add(text);
     for (var time = 0; time < 2; time++) {
       final gate = kit.core.gate = Completer<void>();

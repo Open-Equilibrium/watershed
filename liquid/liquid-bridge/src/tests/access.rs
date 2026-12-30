@@ -5,8 +5,7 @@ use super::space::{Space, all_of, every_entry, mutation, number, query, written}
 use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
 use crate::api::database::{BridgeCellKind, BridgeFieldKind};
 use crate::api::history::{
-    BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeLeft, BridgeReviewMarkKind,
-    BridgeWorkedOn,
+    BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeLeft, BridgeReviewMarkKind, BridgeWent,
 };
 use crate::api::role::{
     BridgeAgentRole, BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
@@ -461,6 +460,7 @@ fn undo_redo_and_revert_tell_what_others_added() {
         views: 0,
         app_views: 0,
         purged: 0,
+        unnamed: false,
     };
     let stays = BridgeLeft {
         blocks: 1,
@@ -471,7 +471,7 @@ fn undo_redo_and_revert_tell_what_others_added() {
     assert_eq!(space.redo().unwrap(), Some(nothing));
     assert_eq!(space.text(&section), ["Plans for Rome"]);
     let (section, action) = shared();
-    let reverted = space.revert(vec![action], None).unwrap();
+    let reverted = space.revert(vec![action]).unwrap();
     assert_eq!((reverted.left, reverted.conflict), (Some(stays), false));
     assert_eq!(space.text(&section), [" for Rome"]);
 }
@@ -531,7 +531,7 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     let changed = space.entry_changes(vec![typed.clone()]).unwrap();
     assert!(!changed.is_empty());
     assert!(space.undo().unwrap().is_some() && space.redo().unwrap().is_some());
-    let reverted = space.revert(vec![typed.clone()], None).unwrap();
+    let reverted = space.revert(vec![typed.clone()]).unwrap();
     assert!(!reverted.conflict && !reverted.purged);
     assert_eq!(space.text(block), ["Five days"]);
     let marks = space.version_marks(page.clone(), typed.clone()).unwrap();
@@ -548,7 +548,7 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
     space.restore(page.clone(), typed.clone()).unwrap();
     assert_eq!(space.text(block), ["Ours: Five days"]);
     space.purge(Some(page.clone()), None, None, None).unwrap();
-    assert!(space.revert(vec![typed], None).unwrap().purged);
+    assert!(space.revert(vec![typed]).unwrap().purged);
     let title = newest().title;
     assert!(
         title.starts_with("Deleted the earlier versions of"),
@@ -585,7 +585,7 @@ fn a_refusal_quotes_a_name_so_that_the_name_cannot_pose_as_its_text() {
 }
 
 #[test]
-fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
+fn what_went_with_a_revert_is_told_and_comes_back_with_undo() {
     let space = Space::new("review-work");
     let shown = mutation!(AddDatabaseBlock, page = &space.page, text = "Tasks");
     let table = space.make(shown).block.unwrap();
@@ -612,11 +612,6 @@ fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
     space.fill(&table, &row, &effort, number(3.));
     let action = added.action.to_string();
     let asked = || vec![action.clone()];
-    let taken = space.work_reverted_with(asked()).unwrap().unwrap();
-    let work = &taken.work;
-    assert_eq!((work.len(), work[0].what), (1, BridgeWorkedOn::Field));
-    assert_eq!((&*work[0].name, work[0].values), ("Effort", 1));
-    assert_eq!(work[0].by[0].kind, BridgeActorKind::Person);
     let threads = space.changes_to_review(space.page.clone()).unwrap();
     let titles = threads[0].lines.iter().map(|line| &*line.title);
     let titles: Vec<&str> = titles.collect();
@@ -628,27 +623,27 @@ fn work_of_people_is_told_before_a_revert_and_stays_with_revert_all() {
     let lines = threads[0].lines.iter();
     let every: Vec<Vec<String>> = lines.map(|line| line.actions.clone()).collect();
     assert_eq!(every, [asked(), vec![new_row.action.to_string()]]);
-    let nothing = || Some(crate::mirror::Mirror::mirror(liquid_core::Left::default()));
-    let done = space.revert_all(every.concat()).unwrap();
-    assert_eq!((done.action.is_some(), done.left), (true, nothing()));
-    assert_eq!(done.stayed, std::slice::from_ref(&action));
-    let again = space.revert_all(done.stayed).unwrap();
-    assert_eq!((again.action, again.stayed), (None, vec![action.clone()]));
     let kept = || {
         let rows = space.find(query!(Rows, block = &table)).rows;
         let kept = rows[0].cells.iter().find(|cell| cell.field == effort);
         (rows.len(), kept.map(|cell| cell.value.number))
     };
-    assert_eq!(kept(), (1, Some(3.)));
-    let unasked = space.revert(asked(), None).unwrap();
-    assert_eq!((unasked.action, unasked.work), (None, Some(taken.clone())));
-    space.fill(&table, &row, &effort, number(4.));
-    let refused = space.revert(asked(), Some(taken.mark.clone())).unwrap();
-    let now = refused.work.unwrap();
-    assert!(refused.action.is_none() && now.mark != taken.mark);
-    assert_eq!(kept(), (1, Some(4.)));
-    let reverted = space.revert(asked(), Some(now.mark)).unwrap();
-    assert!(reverted.action.is_some() && reverted.left == nothing());
+    assert_eq!(kept(), (2, Some(3.)));
+    let reverted = space.revert(every.concat()).unwrap();
+    let went = BridgeWent {
+        title: "Set “Effort” on 1 row in “Tasks”".into(),
+        words: None,
+        by_others: false,
+    };
+    assert_eq!(
+        (reverted.action.is_some(), reverted.went),
+        (true, vec![went])
+    );
     assert_eq!(kept(), (1, None));
     assert!(space.to_review().unwrap().is_empty());
+    space.undo().unwrap().unwrap();
+    assert_eq!(
+        (kept(), space.to_review().unwrap().len()),
+        ((2, Some(3.)), 2)
+    );
 }

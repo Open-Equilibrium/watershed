@@ -121,22 +121,17 @@ mod purge;
 mod references;
 mod repository_link;
 mod review;
-mod review_behind;
-mod review_inside;
 mod review_lines;
-mod review_links;
-mod review_moves;
 mod review_replay;
 mod review_stand;
-mod review_staying;
 mod review_text;
-mod review_uses;
 mod review_work;
 mod revision;
 mod revision_changes;
 mod revision_hidden;
 mod revision_restore;
 mod revision_undo;
+mod revision_went;
 mod role;
 mod root_map;
 mod row_json;
@@ -337,10 +332,11 @@ pub use review::{
     settled, targets,
 };
 pub use review_lines::{ChangeLine, ThreadChanges};
-pub use review_work::{Reverted, RevertedAll, WorkDone, WorkTaken, WorkedOn};
+pub use review_work::WorkedOn;
 pub use revision::{Entry, EntryQuery, SAVE_POINT_GAP_MS, TYPING_PAUSE_MS, Version};
 pub use revision_changes::{ObjectChange, ProposedChanges, VersionMarks};
 pub use revision_restore::{RowVersion, VersionWalk};
+pub use revision_went::Went;
 pub use role::{
     Allows, Capability, Grant, MAX_GRANTS, MAX_ROLE_NAME, MAX_ROLES, Role, RoleSetup, Sensitive,
     Target, Template,

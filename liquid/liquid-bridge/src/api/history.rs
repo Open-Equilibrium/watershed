@@ -1,6 +1,6 @@
 use flutter_rust_bridge::frb;
 
-use liquid_core::{ActionId, Error, PageId, Purge, Reverted, Workspace};
+use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
 use super::files::BridgeTextSpan;
 use super::moving::BridgeMovedSince;
@@ -184,6 +184,7 @@ pub struct BridgeLeft {
     pub views: u32,
     pub app_views: u32,
     pub purged: u32,
+    pub unnamed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,46 +196,15 @@ pub struct BridgeReverted {
     pub later_title: Option<String>,
     pub page: Option<String>,
     pub left: Option<BridgeLeft>,
+    pub went: Vec<BridgeWent>,
     pub moved: Option<BridgeMovedSince>,
-    pub work: Option<BridgeWorkTaken>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWorkTaken {
-    pub work: Vec<BridgeWork>,
-    pub mark: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeWorkedOn {
-    Field,
-    Kind,
-    Option,
-    Row,
-    Table,
-    Block,
-    View,
-    Tab,
-    App,
-    Page,
-    Area,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeWork {
-    pub what: BridgeWorkedOn,
-    pub name: String,
-    pub values: i64,
-    pub shaped: bool,
-    pub uses: i64,
-    pub by: Vec<BridgeActor>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeRevertedAll {
-    pub action: Option<String>,
-    pub stayed: Vec<String>,
-    pub left: Option<BridgeLeft>,
+pub struct BridgeWent {
+    pub title: String,
+    pub words: Option<String>,
+    pub by_others: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -244,7 +214,6 @@ pub struct BridgeChangeLine {
     pub places: i64,
     pub lost: i64,
     pub by: Vec<BridgeActor>,
-    pub work: Vec<BridgeWork>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -278,11 +247,7 @@ impl LiquidWorkspace {
         }))
     }
 
-    pub fn revert(
-        &self,
-        actions: Vec<String>,
-        told: Option<String>,
-    ) -> Result<BridgeReverted, String> {
+    pub fn revert(&self, actions: Vec<String>) -> Result<BridgeReverted, String> {
         let actions = each_given(&actions, "action")?;
         let mut answer = BridgeReverted {
             action: None,
@@ -292,24 +257,14 @@ impl LiquidWorkspace {
             later_title: None,
             page: None,
             left: None,
+            went: Vec::new(),
             moved: None,
-            work: None,
         };
-        let told = told.as_deref();
-        let mut asks = None;
-        let done =
-            self.change(
-                |workspace, owner| match workspace.revert_told(owner, &actions, told)? {
-                    Reverted::Applied(applied) => Ok(applied),
-                    Reverted::Asks(taken) => {
-                        asks = Some(taken);
-                        Err(Error::Loses)
-                    }
-                },
-            );
+        let done = self.change(|workspace, owner| workspace.revert(owner, &actions));
         match done {
             Ok(applied) => {
                 answer.left = Some(applied.left.mirror());
+                answer.went = applied.went.mirror();
                 answer.action = Some(applied.action.mirror());
             }
             Err(Error::Conflict) => {
@@ -323,39 +278,15 @@ impl LiquidWorkspace {
             }
             Err(Error::MovedSince(since)) => answer.moved = Some((*since).mirror()),
             Err(Error::Purged) => answer.purged = true,
-            Err(Error::Loses) => answer.work = asks.mirror(),
             Err(error) => return Err(message(error)),
         }
         Ok(answer)
     }
 
-    pub fn work_reverted_with(
-        &self,
-        actions: Vec<String>,
-    ) -> Result<Option<BridgeWorkTaken>, String> {
+    pub fn undone(&self, actions: Vec<String>) -> Result<Vec<String>, String> {
         let actions = each_given(&actions, "action")?;
-        self.ask(|workspace| workspace.work_reverted_with(&actions))
+        self.ask(|workspace| workspace.undone(&actions))
             .map(Mirror::mirror)
-    }
-
-    pub fn revert_all(&self, actions: Vec<String>) -> Result<BridgeRevertedAll, String> {
-        let actions = each_given(&actions, "action")?;
-        let mut stayed = Vec::new();
-        let done = self.change(|workspace, owner| {
-            let done = workspace.revert_all(owner, &actions)?;
-            stayed = done.stayed;
-            done.applied.ok_or(Error::NoChange)
-        });
-        let (action, left) = match done {
-            Ok(applied) => (Some(applied.action.mirror()), Some(applied.left.mirror())),
-            Err(Error::NoChange) => (None, None),
-            Err(error) => return Err(message(error)),
-        };
-        Ok(BridgeRevertedAll {
-            action,
-            stayed: stayed.mirror(),
-            left,
-        })
     }
 
     pub fn changes_to_review(&self, page: String) -> Result<Vec<BridgeThreadChanges>, String> {

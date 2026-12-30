@@ -382,6 +382,7 @@ impl<S: Store> Workspace<S> {
             changed: written.changed,
             ran,
             left: crate::Left::default(),
+            went: Vec::new(),
         })
     }
 

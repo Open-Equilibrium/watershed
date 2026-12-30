@@ -842,6 +842,7 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
             left,
+            went: Vec::new(),
         })
     }
 

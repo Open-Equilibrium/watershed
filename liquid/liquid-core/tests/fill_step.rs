@@ -1257,6 +1257,7 @@ fn reverting_a_run_keeps_and_counts_the_values_a_person_changed_since() {
         }
         let reverted = d.w.revert(&owner(), &actions).unwrap();
         assert_eq!(reverted.left.cells, changed);
+        assert!(reverted.went.is_empty(), "{:?}", reverted.went);
         for (at, row) in rows.iter().enumerate() {
             d.row = row.id.clone();
             let kept = match at {
@@ -1982,11 +1983,8 @@ fn a_value_that_the_revert_of_a_waiting_run_left_is_told_before_its_field_goes()
     d.w.revert(&owner(), &[run]).unwrap();
     let left = d.w.rows(&log, &all()).unwrap().rows.remove(0);
     assert_eq!(left.cell(&from), Some(&Text("Slow list".into())));
-    let told = d.w.work_reverted_with(&[added.action]).unwrap().unwrap();
-    let by = liquid_core::Actor::Automation(d.automation.unwrap());
-    let work = &told.work[0];
-    assert_eq!((work.values, work.uses), (1, 1));
-    assert_eq!(work.by, [by, owner()]);
+    let went = d.w.revert(&owner(), &[added.action]).unwrap().went;
+    assert!(went.iter().any(|went| went.by_others), "{went:?}");
 }
 
 #[test]

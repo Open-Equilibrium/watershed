@@ -107,7 +107,7 @@ void main() {
   test('a Page that could not be stored stays unsaved, says so once and keeps '
       'the title for the next try', () async {
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open, openLabel}) =>
+    state.notify = (level, text, {undo, open, openLabel, until}) =>
         sent.add((level, text));
     final page = start();
     core.refuseKinds = {.createPage, .addSection};
@@ -139,7 +139,8 @@ void main() {
   test('imported Markdown and an added Source take over the unsaved Page, and '
       'are only offered when something else is shown', () async {
     final notices = <String>[];
-    state.notify = (_, text, {undo, open, openLabel}) => notices.add(text);
+    state.notify = (_, text, {undo, open, openLabel, until}) =>
+        notices.add(text);
     start(parent: first);
     await state.importMarkdown(
       area,

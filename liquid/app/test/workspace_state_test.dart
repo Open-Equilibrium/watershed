@@ -69,7 +69,7 @@ void main() {
 
     state.readFailed('disk I/O error');
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open, openLabel}) =>
+    state.notify = (level, text, {undo, open, openLabel, until}) =>
         sent.add((level, text));
     core.refuse = 'the replica is read-only';
     await expectLater(state.rename(page, 'B'), throwsA(isA<String>()));
@@ -89,7 +89,7 @@ void main() {
   test('typing the disk could not take is told once', () async {
     final (core, state, _) = await startedPage();
     final sent = <(NoticeLevel, String)>[];
-    state.notify = (level, text, {undo, open, openLabel}) =>
+    state.notify = (level, text, {undo, open, openLabel, until}) =>
         sent.add((level, text));
     core.unsaved = 'the disk is full';
     await state.renameWorkspace('Home');
@@ -126,7 +126,7 @@ void main() {
       final (core, state, page) = await startedPage();
       await state.readPages(state.areas.value.single.id);
       final sent = <(NoticeLevel, String)>[];
-      state.notify = (level, text, {undo, open, openLabel}) =>
+      state.notify = (level, text, {undo, open, openLabel, until}) =>
           sent.add((level, text));
       core.refuseKinds = {.duplicatePage, .createPageFrom};
       await state.duplicatePage(page);
@@ -163,7 +163,7 @@ void main() {
         layout: null,
       );
       final sent = <(NoticeLevel, String)>[];
-      state.notify = (level, text, {undo, open, openLabel}) =>
+      state.notify = (level, text, {undo, open, openLabel, until}) =>
           sent.add((level, text));
       expect(problem, isNull);
       expect(sent, [

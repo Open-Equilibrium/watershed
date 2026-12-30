@@ -52,7 +52,7 @@ pub(crate) fn object(id: &ObjectId) -> ObjId {
     }
 }
 
-const LOOKED_UP: usize = 64;
+pub(crate) const LOOKED_UP: usize = 64;
 
 #[derive(Default)]
 pub(crate) struct Holders {
