@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use automerge::AutoCommit;
 use automerge::transaction::Transactable;
@@ -21,6 +21,9 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dependent {
+    Table(BlockId, String),
+    Link(String),
+    Formula(String),
     Chart(String),
     Calculation(String),
     View(String),
@@ -37,31 +40,126 @@ pub(crate) fn table_changed(table: &BlockId, created: Option<Created>) -> Writte
     written
 }
 
+pub struct TableLoss {
+    pub id: BlockId,
+    pub name: String,
+    pub rows: usize,
+    pub written: usize,
+    pub shown: Vec<String>,
+    pub dependents: Vec<Dependent>,
+}
+
 impl<S: Store> Workspace<S> {
-    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
-        self.scanning(|w| w.dependents_of(table))
+    pub fn deletion(
+        &mut self,
+        mutation: &Mutation,
+    ) -> Result<(Vec<PageId>, Vec<TableLoss>), Error> {
+        let mut taken = self.tables_taken(mutation)?;
+        let branch = match mutation {
+            Mutation::DeletePage { page } => {
+                let area = self.area_of(page)?;
+                self.branch(&area, page)?
+            }
+            Mutation::DeleteTable { block } => {
+                taken.insert(block.clone());
+                Vec::new()
+            }
+            _ => return Err(Error::NotAllowed),
+        };
+        let mut gone = branch.clone();
+        let mut losses = Vec::new();
+        for id in &taken {
+            gone.extend(self.written_row_pages(id)?);
+        }
+        for table in self
+            .every_table()?
+            .into_iter()
+            .filter(|t| taken.contains(&t.id))
+        {
+            let home = self.table_parent(&table)?;
+            let id = table.id;
+            let mut shown = Vec::new();
+            for (page, _) in self.table_views(&id)? {
+                if gone.contains(&page)
+                    || home.as_ref() == Some(&page)
+                    || !self.page_lives(&page)?
+                {
+                    continue;
+                }
+                let name = match self.row_page_title(&page)? {
+                    Some(title) => title,
+                    None => {
+                        let area = self.area_of(&page)?;
+                        self.page_entry(&area, &page)?.ok_or(Error::NotFound)?.title
+                    }
+                };
+                if !shown.contains(&name) {
+                    shown.push(name);
+                }
+            }
+            let dependents = self.scanning(|w| w.dependents_of(&id, &gone, &taken))?;
+            let index = self.table_index(&id)?.1;
+            losses.push(TableLoss {
+                rows: index.rows.len(),
+                written: index.written_rows().count(),
+                id,
+                name: table.name,
+                shown,
+                dependents,
+            });
+        }
+        Ok((branch, losses))
     }
 
-    fn pages_besides(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+    pub fn table_dependents(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+        self.scanning(|w| w.dependents_of(table, &[], &BTreeSet::new()))
+    }
+
+    fn pages_besides(
+        &mut self,
+        table: &BlockId,
+        found: &mut Vec<Dependent>,
+        taken: &BTreeSet<BlockId>,
+    ) -> Result<Vec<PageId>, Error> {
         let mut pages = Vec::new();
         for area in self.all_areas()? {
             pages.extend(self.pages(&area.id)?.into_iter().map(|page| page.id));
         }
         for shown in self.every_table()? {
-            if shown.id != *table {
+            if shown.id != *table && !taken.contains(&shown.id) {
                 let document = Document::Table(shown.id.clone());
-                pages.extend(self.visiting(document, |w| w.written_row_pages(&shown.id))?);
+                pages.extend(self.visiting(document, |w| {
+                    for field in w.table_fields(&shown.id)? {
+                        if field.kind == FieldKind::Formula && reads(&field.formula, table) {
+                            found.push(Dependent::Formula(field.name));
+                        }
+                    }
+                    w.written_row_pages(&shown.id)
+                })?);
             }
         }
         Ok(pages)
     }
 
-    fn dependents_of(&mut self, table: &BlockId) -> Result<Vec<Dependent>, Error> {
+    fn dependents_of(
+        &mut self,
+        table: &BlockId,
+        gone: &[PageId],
+        taken: &BTreeSet<BlockId>,
+    ) -> Result<Vec<Dependent>, Error> {
         if self.table_name(table)?.is_none() {
             return Err(Error::NotFound);
         }
         let mut found = Vec::new();
-        for page in self.pages_besides(table)? {
+        for reader in self.link_dependents(table)? {
+            if reader != *table && !taken.contains(&reader) {
+                found.extend(self.table_name(&reader)?.map(Dependent::Link));
+            }
+        }
+        for page in self.pages_besides(table, &mut found, taken)? {
+            if gone.contains(&page) {
+                continue;
+            }
             let document = Document::Page(page.clone());
             found.extend(self.visiting(document, |w| w.dependents_on(&page, table))?);
         }
@@ -285,6 +383,8 @@ impl<S: Store> Workspace<S> {
                 &[],
             )?;
             written.absorb(Written::pages(area));
+        } else {
+            written.changed.push(Changed::Pages(area.clone()));
         }
         let TablePart {
             id: table,
@@ -354,7 +454,18 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn write_delete_table(&mut self, table: &BlockId) -> Result<Written, Error> {
+        self.remove_table(table, true)
+    }
+
+    pub(crate) fn remove_table(
+        &mut self,
+        table: &BlockId,
+        keep_other_views: bool,
+    ) -> Result<Written, Error> {
         let area = self.live_table_area(table)?;
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let home = model::live(doc, model::PLACES, table.as_str())
+            .and_then(|entry| model::string(doc, &entry, model::PARENT));
         let shown = self.table_views(table)?;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let rows = self.row_keys(table)?;
@@ -410,7 +521,10 @@ impl<S: Store> Workspace<S> {
         }
         written = written.also(touched);
         for (page, view) in shown {
-            if own.contains(&page) || !self.page_lives(&page)? {
+            if keep_other_views && home.as_deref() != Some(page.as_str())
+                || own.contains(&page)
+                || !self.page_lives(&page)?
+            {
                 continue;
             }
             let (doc, order) = match self.page(&page) {

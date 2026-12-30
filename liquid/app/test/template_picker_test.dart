@@ -155,7 +155,7 @@ void main() {
     await show(tester);
     await tap(tester, inSidebar('Ticket board'));
     for (final folded in [false, true]) {
-      if (folded) await tap(tester, find.byKey(const Key('fold Tables')));
+      if (folded) await tap(tester, find.byKey(const Key('fold Private')));
       for (final gap in [0, 120, 250]) {
         await tester.pump(kDoubleTapTimeout);
         final before = kit.applied(.createPageFrom).length;
@@ -170,6 +170,20 @@ void main() {
         expect(kit.workspace.titleOf(open), 'CRM', reason: '$folded $gap');
       }
     }
+  });
+
+  testWidgets('a double click on New Page from template in the menu makes one '
+      'Page', (tester) async {
+    await show(tester);
+    final row = inSidebar('CRM');
+    await tester.tapAt(tester.getCenter(row), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    final at = tester.getCenter(find.text('New Page from template').last);
+    await tester.tapAt(at);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(kit.applied(.createPageFrom), hasLength(1));
   });
 
   testWidgets('Enter held or pressed twice on a template makes one Page, and '
@@ -297,6 +311,8 @@ void main() {
     final board = named('Board', template: true);
     final own = kit.core.pagesOf(area()).singleWhere((p) => p.parent == board);
     expect(templates.listed.map((entry) => entry.id), isNot(contains(own.id)));
+    await goInside(tester, 'Report');
+    expectText('This template belongs to “Board” and comes along with it.');
   });
 
   testWidgets('what belongs to a template is found only in it', (tester) async {
@@ -319,6 +335,13 @@ void main() {
     expect(templates.offered(all), isNot(contains(table)));
     expect(templates.offered(all, page: kit.page), isNot(contains(table)));
     expect(templates.offered(all, page: template), contains(table));
+    expectOne(inSidebar('Of the template'));
+    await tap(tester, inSidebar('Tables'));
+    expectNone(inSidebar('Of the template'));
+    await tap(tester, inSidebar('Tables'));
+    expectOne(inSidebar('Of the template'));
+    await kit.workspace.openPageById(kit.page);
+    await tester.pumpAndSettle();
     expectNone(inSidebar('Of the template'));
 
     await tap(tester, find.byKey(const Key('sidebar automations')));

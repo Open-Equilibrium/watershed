@@ -228,6 +228,15 @@ impl<S: Store> Workspace<S> {
         users.sort();
         users.dedup();
         let mut found = Vec::new();
+        for taken in self.tables_taken(&Mutation::RemoveRow {
+            block: table.clone(),
+            row: row.clone(),
+        })? {
+            found.extend(
+                self.table_name(&taken)?
+                    .map(|name| Dependent::Table(taken, name)),
+            );
+        }
         for user in users {
             let name = match user {
                 Used::Block(reader, _) if reader == page => continue,
@@ -507,7 +516,11 @@ impl<S: Store> Workspace<S> {
             let Some((table, row)) = self.row_of(&page)? else {
                 continue;
             };
-            let holds = self.holds_content(&page)?;
+            let area = self.live_table_area(&table)?;
+            let holds = self.holds_content(&page)?
+                || !self
+                    .under_pages(&area, &HashSet::from([page.clone()]))?
+                    .is_empty();
             let (doc, index) = match self.database_index(&table) {
                 Ok(found) => found,
                 Err(Error::NotFound) => continue,

@@ -87,6 +87,7 @@ pub struct PageEntry {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableEntry {
+    pub app: Option<BlockId>,
     pub id: BlockId,
     pub area: AreaId,
     pub name: String,
@@ -707,6 +708,7 @@ pub(crate) fn tables(doc: &AutoCommit) -> Vec<TableEntry> {
         .into_iter()
         .filter(within)
         .map(|entry| TableEntry {
+            app: entry.get(crate::app::OWNING_APP).map(BlockId::stored),
             id: BlockId::stored(&entry.id),
             area: AreaId::stored(entry.get(AREA).unwrap_or_default()),
             name: entry.get(NAME).unwrap_or_default().to_string(),

@@ -188,7 +188,7 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    pub(crate) fn tables_taken(&mut self, mutation: &Mutation) -> Result<BTreeSet<BlockId>, Error> {
+    pub fn tables_taken(&mut self, mutation: &Mutation) -> Result<BTreeSet<BlockId>, Error> {
         let mut pages = HashMap::<AreaId, HashSet<PageId>>::new();
         let mut removed = Vec::new();
         let mut add_rows = |block: &BlockId, rows: &[crate::RowId]| -> Result<(), Error> {

@@ -98,26 +98,31 @@ class const _Favorites({
             state.favorites.action(page),
           ],
           builder: (context, menu, _) => Draggable<_RowDrag>(
-            data: _RowDrag(page, favorite: true),
+            data: _RowDrag(page, label.title, page.area, favorite: true),
             feedback: _DragFeedback(name: label.title),
-            child: _FlatRow(
+            child: _RowShell(
               title: label.title,
-              icon: label.icon,
-              fallback: page.list == null ? label.glyph : LucideIcons.folderGit,
+              icon: PageIcon(
+                label.icon,
+                fallback: page.list == null
+                    ? label.glyph
+                    : LucideIcons.folderGit,
+              ),
               selected:
                   state.favorites.selected &&
                   PagePlace(state.open.value!).id == id,
               onOpen: open,
-              trailing: menu,
-              detail:
-                  rows.where((row) => row.label.title == label.title).length > 1
-                  ? Flexible(
-                      child: OneLine(
-                        location,
-                        compactStyle(context.ws.textFaint),
-                      ),
-                    )
-                  : null,
+              children: [
+                if (rows.where((row) => row.label.title == label.title).length >
+                    1)
+                  Flexible(
+                    child: OneLine(
+                      location,
+                      compactStyle(context.ws.textFaint),
+                    ),
+                  ),
+                menu,
+              ],
             ),
           ),
         ),

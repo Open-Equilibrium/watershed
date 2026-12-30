@@ -411,7 +411,7 @@ pub use workspace_markdown::{
     Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, SOURCE_LINK, SourceLink,
     resolve as resolve_markdown_path, source_link, source_reference,
 };
-pub use workspace_table::Dependent;
+pub use workspace_table::{Dependent, TableLoss};
 
 pub mod shared_types {
     pub use crate::{

@@ -1,6 +1,8 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/explorer.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
@@ -98,6 +100,22 @@ Future<void> _hover(WidgetTester tester, String text) async {
 }
 
 void main() {
+  testWidgets(
+    'a Table added to a live App follows its Page and cannot leave alone',
+    (tester) async {
+      final kit = await _openDraft(tester, dropsHabits: true);
+      final tree = find.byType(Explorer);
+      await tap(tester, inside(tree, find.byKey(const Key('disclosure'))));
+      final habits = inside(tree, find.text('Habits'));
+      expectOne(habits);
+      await tap(tester, habits, buttons: kSecondaryButton);
+      expectOne(find.text('Belongs to the App Fitness overview'));
+      expectNone(find.text('Move to…'));
+      expectNone(find.text('Delete Table…'));
+      expect(kit.workspace.open.value?.page, kit.page);
+    },
+  );
+
   for (final byAgent in [true, false]) {
     testWidgets('a draft by ${byAgent ? 'an agent' : 'a person'} shows '
         '${byAgent ? 'the' : 'no'} Light seam', (tester) async {

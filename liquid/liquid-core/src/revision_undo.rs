@@ -754,7 +754,7 @@ impl<S: Store> Workspace<S> {
         let written = match document {
             Document::Page(page) => self.write_delete_page(page)?,
             Document::Source(source) => self.write_remove_source(source)?,
-            Document::Table(table) => self.write_delete_table(table)?,
+            Document::Table(table) => self.remove_table(table, !undone)?,
             _ => Written::default(),
         };
         if undone {

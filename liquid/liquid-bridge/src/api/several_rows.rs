@@ -4,7 +4,7 @@ use super::automation::{BridgeAssign, BridgeRan, BridgeWorker};
 use super::database::{BridgeCell, BridgeFilter, BridgeLinkedRow, BridgeRegroup};
 use super::moving::BridgeFieldMove;
 use super::replica::LiquidWorkspace;
-use super::workspace::{BridgeApplied, BridgeQuery};
+use super::workspace::{BridgeApplied, BridgeDependent, BridgeQuery};
 use crate::answers::Asked;
 use crate::given::{each, each_given, given};
 use crate::message::message;
@@ -152,7 +152,12 @@ impl LiquidWorkspace {
         shown: BridgeRowsShown,
         agents: BridgeAgentsAnswer,
     ) -> Result<BridgeRowsDone, String> {
-        self.change_rows(RowsDeed::Edit(edit.to_core()?), &shown, &agents.to_core()?)
+        self.change_rows(
+            RowsDeed::Edit(edit.to_core()?),
+            &shown,
+            &agents.to_core()?,
+            vec![],
+        )
     }
 
     pub fn press_rows(
@@ -166,7 +171,7 @@ impl LiquidWorkspace {
             rows: each_given(&press.rows, "row")?,
             field: given(&press.field, "field")?,
         };
-        self.change_rows(deed, &shown, &agents.to_core()?)
+        self.change_rows(deed, &shown, &agents.to_core()?, vec![])
     }
 
     pub fn remove_picked(
@@ -174,12 +179,13 @@ impl LiquidWorkspace {
         table: String,
         rows: Vec<String>,
         shown: BridgeRowsShown,
+        expected: Vec<BridgeDependent>,
     ) -> Result<BridgeRowsDone, String> {
         let deed = RowsDeed::Remove {
             table: given(&table, "table")?,
             rows: each_given(&rows, "row")?,
         };
-        self.change_rows(deed, &shown, &AgentsAnswer::default())
+        self.change_rows(deed, &shown, &AgentsAnswer::default(), expected)
     }
 
     pub fn move_picked(
@@ -195,7 +201,7 @@ impl LiquidWorkspace {
             fields: each(&moved.moves, BridgeFieldMove::to_core)?,
             apart: moved.apart,
         };
-        self.change_rows(deed, &shown, &agents.to_core()?)
+        self.change_rows(deed, &shown, &agents.to_core()?, vec![])
     }
 
     fn change_rows(
@@ -203,12 +209,29 @@ impl LiquidWorkspace {
         deed: RowsDeed,
         shown: &BridgeRowsShown,
         agents: &AgentsAnswer,
+        expected: Vec<BridgeDependent>,
     ) -> Result<BridgeRowsDone, String> {
         let asked = Asked::new(&shown.query)?;
         let mut inner = self.writable().map_err(message)?;
         let owner = inner.owner();
         let (_, shown) = asked.rows_shown(&mut inner.workspace, shown)?;
         let workspace = &mut inner.workspace;
+        if let RowsDeed::Remove { table, rows } = &deed {
+            let range = liquid_core::CellRange {
+                tables: vec![liquid_core::RangeTable {
+                    table: table.clone(),
+                    fields: vec![],
+                }],
+                rows: rows
+                    .iter()
+                    .map(|row| liquid_core::RangeRow {
+                        table: 0,
+                        row: row.clone(),
+                    })
+                    .collect(),
+            };
+            super::cells::check_rows(workspace, &range, &expected).map_err(message)?;
+        }
         let done = workspace.change_together(&owner, Origin::Ui, deed, &shown, agents);
         inner.settle(done).map(Mirror::mirror).map_err(message)
     }

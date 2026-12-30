@@ -62,14 +62,22 @@ void main() {
     await tap(tester, find.text('Add a Page inside'));
   }
 
-  Future<void> dragRow(WidgetTester tester, Finder from, Finder onto) async {
+  Future<void> dragRow(
+    WidgetTester tester,
+    Finder from,
+    Finder onto, {
+    bool edge = false,
+  }) async {
     final drag = await tester.startGesture(
       tester.getCenter(from),
       kind: .mouse,
     );
     await drag.moveBy(const Offset(0, -20));
     await tester.pump();
-    await drag.moveTo(tester.getCenter(onto));
+    final box = tester.getRect(onto);
+    await drag.moveTo(
+      edge ? box.bottomCenter - const Offset(0, 3) : box.center,
+    );
     await tester.pump();
     await drag.up();
     await tester.pumpAndSettle();
@@ -96,6 +104,10 @@ void main() {
     await tap(tester, find.text('Add to Favorites'));
     expect(inSidebar('Trip'), findsNWidgets(2));
     expect(
+      tester.getBottomLeft(inSidebar('Pages')).dy,
+      lessThan(tester.getTopLeft(inSidebar('Favorites')).dy),
+    );
+    expect(
       tester.getTopLeft(inSidebar('Trip').first).dy,
       lessThan(tester.getTopLeft(find.byType(AreaHeading).first).dy),
     );
@@ -119,6 +131,8 @@ void main() {
       expect(inSidebar('Hotels'), findsNWidgets(2));
       expect(kit.pages.every((page) => page.parent == null), isTrue);
       final first = inSidebar('Hotels').first;
+      await dragRow(tester, first, inSidebar('Trip').last);
+      expect(kit.pages.every((page) => page.parent == null), isTrue);
       await tabTo(
         tester,
         find.ancestor(of: first, matching: find.byType(InkButton)).first,
@@ -174,6 +188,7 @@ void main() {
     (tester) async {
       final tickets = TicketKit();
       await tickets.showTickets(tester);
+      await tap(tester, inSidebar('Tables'));
       await tester.tap(inSidebar('Tickets'), buttons: kSecondaryButton);
       await tester.pumpAndSettle();
       await tap(tester, find.text('Add to Favorites'));
@@ -241,7 +256,7 @@ void main() {
     await undo(tester);
     expect(shownTitle(tester), 'Porto');
     expect(storedTitle(), 'Porto');
-    final add = find.byTooltip('Add a Page inside');
+    final add = find.byTooltip('Add inside Page');
     await tabTo(tester, add);
     final faded = find.ancestor(of: add, matching: find.byType(Opacity)).first;
     expect(tester.widget<Opacity>(faded).opacity, 1);
@@ -254,8 +269,9 @@ void main() {
 
     await tap(
       tester,
-      inside(find.byType(AreaHeading), find.byTooltip('New Page')),
+      inside(find.byType(AreaHeading), find.byTooltip('Add to Area')),
     );
+    await tap(tester, find.byKey(const Key('new page')));
     await tester.pumpAndSettle();
     expect(inSidebar('Untitled'), findsNothing);
     expect(storedTitle(), 'Trip');
@@ -300,6 +316,17 @@ void main() {
     final trip = kit.core.pagesOf(area).first.id;
     await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
     expect(kit.core.pagesOf(area).last.parent, trip);
+    await kit.workspace.apply(mutation(.createPage, area: area, text: 'Notes'));
+    await tester.pumpAndSettle();
+    final row = find
+        .ancestor(of: inSidebar('Trip'), matching: find.byType(InkButton))
+        .first;
+    await dragRow(tester, inSidebar('Notes'), row, edge: true);
+    expect(kit.core.pagesOf(area).map((page) => page.title), [
+      'Trip',
+      'Notes',
+      'Budget',
+    ]);
   });
 
   testWidgets(

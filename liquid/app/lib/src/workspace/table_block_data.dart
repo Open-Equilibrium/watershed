@@ -166,6 +166,7 @@ extension _TableBlockData on _TableBlockState {
       _report(error);
       return;
     }
+    if (_database == null) return;
     unawaited(_readHeld());
     await _rows.reread();
     if (mounted && _rowAdded && _rowsWriting == 0 && read > _readsAtRowAdd) {

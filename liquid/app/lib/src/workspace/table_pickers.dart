@@ -76,6 +76,7 @@ Future<Choice<BridgeTable>?> pickTableChoice(
   none: 'No Tables yet',
   items: state.templates.offered(state.tables.value, page: page),
   withNew: true,
+  detail: state.tablePath,
   label: (table) => table == null ? 'New Table' : titled(table.name),
   icon: (table) => table == null
       ? SmallIcon(LucideIcons.plus, context.ws.textFaint)

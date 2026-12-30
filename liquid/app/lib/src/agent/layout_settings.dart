@@ -7,13 +7,22 @@ import 'rail.dart';
 class const LayoutSettings({
   final RailItem rail = .library,
   final bool sidebar = true,
+  final double width = 240,
 }) {
   factory LayoutSettings.fromJson(Map<String, Object?> json) => LayoutSettings(
     rail: .values.asNameMap()[json['rail']] ?? .library,
     sidebar: json['sidebar'] != false,
+    width: switch (json['width']) {
+      final num n when n.isFinite => n.toDouble().clamp(236, 400),
+      _ => 240,
+    },
   );
 
-  Map<String, Object?> toJson() => {'rail': rail.name, 'sidebar': sidebar};
+  Map<String, Object?> toJson() => {
+    'rail': rail.name,
+    'sidebar': sidebar,
+    if (width != 240) 'width': width,
+  };
 }
 
 class LayoutSettingsController([

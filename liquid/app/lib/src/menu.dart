@@ -1308,7 +1308,8 @@ Widget choiceMenu(
                     overflow: .ellipsis,
                     style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
                   ),
-                  if (means.elementAtOrNull(index) case final meaning?)
+                  if (means.elementAtOrNull(index) case final meaning?
+                      when meaning.isNotEmpty)
                     Text(meaning, style: smallStyle(ws.textMuted)),
                 ],
               ),

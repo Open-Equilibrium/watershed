@@ -331,6 +331,37 @@ fn a_stopped_run_reaches_history_and_last_run_with_its_reason() {
 }
 
 #[test]
+fn a_dependent_names_what_would_break_by_its_kind() {
+    let name = || "Total".to_owned();
+    for (dependent, kind) in [
+        (Dependent::Chart(name()), BridgeDependentKind::Chart),
+        (
+            Dependent::Calculation(name()),
+            BridgeDependentKind::Calculation,
+        ),
+        (Dependent::View(name()), BridgeDependentKind::View),
+        (
+            Dependent::OwnAutomation(name()),
+            BridgeDependentKind::OwnAutomation,
+        ),
+        (
+            Dependent::WorkspaceAutomation(name()),
+            BridgeDependentKind::WorkspaceAutomation,
+        ),
+    ] {
+        let shown: BridgeDependent = dependent.mirror();
+        assert_eq!(
+            shown,
+            BridgeDependent {
+                kind,
+                name: name(),
+                table: None
+            }
+        );
+    }
+}
+
+#[test]
 fn an_automation_problem_names_the_lost_table_template_or_option() {
     let shown = |problem: Attention| -> BridgeAttention { problem.mirror() };
     let name = || "Tasks".to_owned();

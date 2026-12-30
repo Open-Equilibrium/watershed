@@ -16,9 +16,27 @@ fn deleting_a_page_takes_its_tables_and_undo_restores_them() {
             tabs: Vec::new(),
         },
     );
+    let actor = scribe(&mut w, liquid_core::Template::CanEdit);
     let before = w.library(&area).unwrap();
     apply(&mut w, Mutation::DeletePage { page: home.clone() }).unwrap();
     assert!(w.database(&id).unwrap().is_none());
+    assert_eq!(w.view(&other, &shown).unwrap().unwrap().block, id);
+    w.cli(actor, "page read", serde_json::json!({"page":other}))
+        .unwrap();
+    w.export_markdown(&other, false).unwrap();
+    w.markdown_of_views(&other, &shown, &shown).unwrap();
+    for template in [false, true] {
+        apply(
+            &mut w,
+            Mutation::DuplicatePage {
+                page: other.clone(),
+                template,
+                id: None,
+            },
+        )
+        .unwrap();
+        w.undo(&owner()).unwrap().unwrap();
+    }
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(w.library(&area).unwrap(), before);
     assert_eq!(w.view(&other, &shown).unwrap().unwrap().block, id);
@@ -81,7 +99,21 @@ fn a_row_takes_its_own_tables_with_it() {
     let (block, _) = table(&mut w, &home, "Trips");
     let row = row(&mut w, &block);
     let trip = w.row_page(&block, &row).unwrap();
-    let (costs, _) = table(&mut w, &trip, "Costs");
+    let (costs, view) = table(&mut w, &trip, "Costs");
+    apply(
+        &mut w,
+        Mutation::RemoveView {
+            page: trip.clone(),
+            view,
+        },
+    )
+    .unwrap();
+    assert!(w.rows(&block, &all()).unwrap().rows[0].page);
+    assert_eq!(
+        w.row_dependents(&block, &row).unwrap(),
+        [liquid_core::Dependent::Table(costs.clone(), "Costs".into())]
+    );
+    w.undo(&owner()).unwrap().unwrap();
     let before = w.library(&area).unwrap();
     assert!(before.contains(&(liquid_core::LibraryItem::Table(costs.clone()), Some(trip))));
     let moving = |to: &_| super::moved_rows::moving(&block, std::slice::from_ref(&row), to, vec![]);

@@ -4,6 +4,7 @@ typedef _Target = ({
   BridgeTargetKind kind,
   String? id,
   String label,
+  String place,
   bool protected,
 });
 
@@ -13,11 +14,13 @@ List<_Target> _targets(WorkspaceState state) {
     String? id,
     String name, [
     bool protected = false,
+    String place = '',
   ]) => (
     kind: kind,
     id: id,
     label: name.isEmpty && kind != .area ? untitled : name,
     protected: protected,
+    place: place,
   );
   final areas = state.areas.value;
   return [
@@ -30,7 +33,13 @@ List<_Target> _targets(WorkspaceState state) {
       for (final source in state.sources(area.id).value)
         target(.source, source.id, source.name, source.protected),
     for (final table in state.templates.offered(state.tables.value))
-      target(.table, table.id, table.name, table.protected),
+      target(
+        .table,
+        table.id,
+        table.name,
+        table.protected,
+        state.tablePath(table),
+      ),
     for (final app in state.apps.value) target(.app, app.id, app.name),
   ];
 }
@@ -51,23 +60,26 @@ Widget _addGrant(
 ) {
   final ids = {for (final grant in grants) grant.id};
   final all = grants.any((grant) => grant.kind == .workspace);
+  final available = targets.where(
+    (target) => target.kind == .workspace ? !all : !ids.contains(target.id),
+  );
   return Align(
     alignment: .centerLeft,
     child: Token(
       name: 'add grant',
       label: 'Add an area, Page, Source, Table or App',
       add: true,
+      means: available.map((target) => target.place).toList(),
       choices: [
-        for (final target in targets)
-          if (target.kind == .workspace ? !all : !ids.contains(target.id))
-            (
-              target.label,
-              false,
-              () => onChanged([
-                ...grants,
-                BridgeGrant(kind: target.kind, id: target.id, allows: _read),
-              ]),
-            ),
+        for (final target in available)
+          (
+            target.label,
+            false,
+            () => onChanged([
+              ...grants,
+              BridgeGrant(kind: target.kind, id: target.id, allows: _read),
+            ]),
+          ),
       ],
     ),
   );

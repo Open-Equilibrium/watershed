@@ -17,11 +17,31 @@ Future<void> deleteRow(
   BuildContext context,
   TableWriter table,
   BridgeRow row,
-) => row.page
-    ? deleteRowWithPage(context, table.views.state, table.block, row.id)
-    : table
-          .write(table.change(.removeRow, row: row.id))
-          .then<void>((_) {}, onError: (Object _) {});
+) async {
+  final overlay = Navigator.of(context, rootNavigator: true).overlay!;
+  if (!row.page) {
+    try {
+      final result = await table.write(
+        mutation(
+          .removeRow,
+          block: table.block,
+          row: row.id,
+          dependents: const [],
+        ),
+      );
+      if (result.action.isNotEmpty) return;
+    } on Object {
+      return;
+    }
+  }
+  if (!overlay.mounted) return;
+  await deleteRowWithPage(
+    overlay.context,
+    table.views.state,
+    table.block,
+    row.id,
+  );
+}
 
 Future<void> deleteRowWithPage(
   BuildContext context,
@@ -29,28 +49,41 @@ Future<void> deleteRowWithPage(
   String table,
   String row,
 ) async {
-  final load = _reading(state, table, row);
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (_) => LoadedDialog(
-      onError: (error) =>
-          state.report('Liquid did not delete this row: $error'),
-      title: 'Delete this row?',
-      load: load,
-      settle: (read) =>
-          read.place != null && read.dependents.isNotEmpty ? null : true,
-      builder: (context, read) => DangerDialog(
-        title: 'Delete the row “${titled(read.place?.title)}”?',
-        action: 'Delete row',
-        children: [
-          Text('Its Page goes with it.', style: DangerDialog.text(context)),
-          DependentsList(read.dependents, deleting: 'the row'),
-        ],
+  final overlay = Navigator.of(context, rootNavigator: true).overlay!;
+  var changed = false;
+  while (true) {
+    if (!overlay.mounted) return;
+    final load = _reading(state, table, row);
+    final confirmed = await showDialog<bool>(
+      context: overlay.context,
+      builder: (_) => LoadedDialog(
+        onError: (error) =>
+            state.report('Liquid did not delete this row: $error'),
+        title: 'Delete this row?',
+        load: load,
+        settle: (read) =>
+            read.place != null && (changed || read.dependents.isNotEmpty)
+            ? null
+            : true,
+        builder: (context, read) => DangerDialog(
+          title: 'Delete the row “${titled(read.place?.title)}”?',
+          action: 'Delete row',
+          children: [
+            Text('Its Page goes with it.', style: DangerDialog.text(context)),
+            if (read.dependents.isNotEmpty)
+              DependentsList(read.dependents, deleting: 'the row'),
+          ],
+        ),
       ),
-    ),
-  );
-  if (confirmed != true) return;
-  if ((await load).place case final place?) await state.removeRow(place);
+    );
+    if (confirmed != true) return;
+    final read = await load;
+    if (read.place == null ||
+        await state.removeRow(read.place!, read.dependents)) {
+      return;
+    }
+    changed = true;
+  }
 }
 
 Future<({BridgeRowPage? place, List<BridgeDependent> dependents})> _reading(
@@ -117,6 +150,7 @@ Future<bool> removeRows(
     );
   }
 
+  final overlay = Navigator.of(context, rootNavigator: true).overlay!;
   final load = reads ? read() : null;
   if (load != null) {
     final confirmed = await showDialog<bool>(
@@ -143,17 +177,20 @@ Future<bool> removeRows(
     final (rows, left, applied) = await state.inTurn('Deleting…', (
       write,
     ) async {
-      final cells = (await load)?.range ?? await range();
+      final read = await load;
+      final cells = read?.range ?? await range();
+      final expected = read?.dependents ?? const <BridgeDependent>[];
       final rows = {for (final row in cells.rows) (row.table, row.row)}.length;
       if (picked == null) {
         final applied = await write(
-          (workspace) => workspace.removeRows(range: cells),
+          (workspace) => workspace.removeRows(range: cells, expected: expected),
           (applied) => applied,
         );
         return (rows, 0, applied);
       }
       final done = await write(
         (workspace) => workspace.removePicked(
+          expected: expected,
           table: picked.table,
           rows: [for (final row in cells.rows) row.row],
           shown: picked.shown(),
@@ -170,6 +207,19 @@ Future<bool> removeRows(
     );
     return true;
   } on Object catch (error) {
+    if (error.toString() == 'The uses of these rows changed.' &&
+        overlay.mounted) {
+      return removeRows(
+        overlay.context,
+        state,
+        count: count,
+        asks: true,
+        reads: true,
+        note: note,
+        range: range,
+        picked: picked,
+      );
+    }
     failed(error);
     return false;
   }

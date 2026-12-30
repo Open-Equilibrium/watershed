@@ -87,6 +87,7 @@ class _AppConnectionsDialogState() extends State<_AppConnectionsDialog> {
                   for (final connection in summary.connections)
                     _ConnectionRow(
                       connection: connection,
+                      path: widget.state.tablePath,
                       tables: widget.state.templates.offered(
                         widget.state.tables.value,
                         page: widget.app.page,
@@ -113,6 +114,7 @@ class _AppConnectionsDialogState() extends State<_AppConnectionsDialog> {
 }
 
 class const _ConnectionRow({
+  required final String Function(BridgeTable) path,
   required final AppConnection connection,
   required final List<BridgeTable> tables,
   required final ValueChanged<String> onBind,
@@ -144,6 +146,7 @@ class const _ConnectionRow({
                 for (final table in tables)
                   MenuRow(
                     label: _name(table),
+                    detail: path(table),
                     icon: LucideIcons.table,
                     checked: table.id == bound,
                     onTap: () => choose(table.id),

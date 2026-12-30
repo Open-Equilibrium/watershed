@@ -80,6 +80,8 @@ String conflictOf(BridgeReverted reverted) => switch (reverted.laterTitle) {
 
 BridgeMutation mutation(
   BridgeMutationKind kind, {
+  BridgeDeletion? deletion,
+  List<BridgeDependent>? dependents,
   String? area,
   String? page,
   String? parent,
@@ -143,6 +145,8 @@ BridgeMutation mutation(
   BridgeRegroup? sub,
 }) => BridgeMutation(
   kind: kind,
+  deletion: deletion,
+  dependents: dependents,
   area: area,
   page: page,
   parent: parent,
@@ -931,6 +935,47 @@ class WorkspaceState(
 
   final problem = ValueNotifier<String?>(null);
 
+  final _places = <String, Map<String, BridgePlacement>>{};
+
+  Iterable<BridgePlacement> placements(String area) =>
+      _places[area]?.values ?? const [];
+
+  BridgePlacement? placement(BridgeTable table) =>
+      _places[table.area]?[table.id];
+
+  String tablePath(BridgeTable table, {bool area = true}) {
+    var place = placement(table);
+    final names = <String>[];
+    final seen = <String>{table.id};
+    while (place?.row != null) {
+      final row = place!.row!;
+      final owner = tables.value.byId(row.table);
+      if (owner == null || !seen.add(owner.id)) break;
+      names.addAll([titled(row.title), titled(owner.name)]);
+      place = placement(owner);
+    }
+    return pagePath(table.area, place?.parent, includeArea: area, names: names);
+  }
+
+  String pagePath(
+    String id,
+    String? parent, {
+    bool includeArea = true,
+    List<String>? names,
+  }) {
+    names ??= [];
+    final tree = pages(id).value;
+    for (
+      var page = tree.byId(parent);
+      page != null;
+      page = tree.byId(page.parent)
+    ) {
+      names.add(titled(page.title));
+    }
+    if (includeArea) names.add(areaName(id));
+    return names.reversed.join(' › ');
+  }
+
   final _trees = <String, ValueNotifier<List<BridgePage>>>{};
   final _treeReads = <String, Reread>{};
   final _keptPages = <String, KeptRead<BridgePage>>{};
@@ -1299,10 +1344,14 @@ class WorkspaceState(
     return branch;
   }
 
-  Future<void> deletePage(String area, String page) async {
+  Future<bool> deletePage(
+    String area,
+    String page, [
+    BridgeDeletion? deletion,
+  ]) async {
     final tree = pages(area).value;
     final at = tree.indexWhere((known) => known.id == page);
-    if (at < 0) return;
+    if (at < 0) return true;
     final visible = visiblePages(area);
     final above = visible.indexWhere((known) => known.id == page);
     final branch = branchOf(area, page);
@@ -1310,54 +1359,85 @@ class WorkspaceState(
         ? visible[above - 1]
         : visible.where((known) => !branch.contains(known.id)).firstOrNull;
     final opened = open.value;
-    if (opened != null && opened.area == area && branch.contains(opened.page)) {
-      _leave(next == null ? null : OpenPage(area, next.id));
-    }
     final BridgePage(:title, :template) = tree[at];
     final what = template ? 'template' : 'Page';
     final BridgeApplied deleted;
     try {
-      deleted = await apply(mutation(.deletePage, page: page));
+      deleted = await apply(
+        mutation(.deletePage, page: page, deletion: deletion),
+      );
     } on Object catch (error) {
       report('Liquid did not delete this $what: $error');
-      return;
+      return true;
+    }
+    if (deleted.action.isEmpty) return false;
+    if (opened != null && opened.area == area && branch.contains(opened.page)) {
+      _leave(next == null ? null : OpenPage(area, next.id));
     }
     _notify(
       .info,
       'Deleted the $what “${title.isEmpty ? 'Untitled' : title}”',
-      undo: () => unawaited(revertChanges([deleted.action])),
+      undo: undoFor(deleted),
     );
+    return true;
   }
 
-  Future<void> removeRow(BridgeRowPage place) async {
-    if (open.value?.page == place.page) {
-      _leave(.table(place.table));
-    }
+  Future<bool> removeRow(
+    BridgeRowPage place,
+    List<BridgeDependent> dependents,
+  ) async {
     final title = place.title.isEmpty ? 'Untitled' : place.title;
     final BridgeApplied deleted;
     try {
       deleted = await apply(
-        mutation(.removeRow, block: place.table, row: place.row),
+        mutation(
+          .removeRow,
+          block: place.table,
+          row: place.row,
+          dependents: dependents,
+        ),
         shouldReport: unreported,
       );
+      if (deleted.action.isEmpty) return false;
+      if (open.value?.page == place.page) {
+        _leave(.table(place.table));
+      }
     } on Object catch (error) {
       report('Liquid did not delete this row: $error');
-      return;
+      return true;
     }
     _notify(
       .info,
       place.written ? 'Deleted “$title” with its Page' : 'Deleted “$title”',
       undo: undoFor(deleted),
     );
+    return true;
   }
 
-  Future<void> movePage(String page, {String? parent, String? after}) async {
+  Future<void> moveEntry(
+    String id, {
+    String? parent,
+    String? after,
+    String? afterTable,
+    bool table = false,
+    bool first = false,
+  }) async {
     try {
       await track(
-        apply(mutation(.movePage, page: page, parent: parent, after: after)),
+        apply(
+          mutation(
+            table ? .moveTable : .movePage,
+            page: table ? null : id,
+            block: table ? id : null,
+            parent: parent,
+            after: after,
+            afterTable: afterTable,
+            last: !first,
+          ),
+        ),
       );
     } on Object catch (error) {
-      report('Liquid did not move this Page: $error');
+      report('Liquid did not move this ${table ? 'Table' : 'Page'}: $error');
     }
   }
 
@@ -1638,9 +1718,15 @@ class WorkspaceState(
     );
   }
 
-  Future<void> deleteTable(String table) async {
+  Future<bool> deleteTable(String table, BridgeDeletion deletion) async {
+    final name = titled(tables.value.byId(table)?.name);
+    final deleted = await apply(
+      mutation(.deleteTable, block: table, deletion: deletion),
+    );
+    if (deleted.action.isEmpty) return false;
     if (open.value?.table == table) _leave(_back);
-    await apply(mutation(.deleteTable, block: table));
+    _notify(.info, 'Deleted the Table “$name”', undo: undoFor(deleted));
+    return true;
   }
 
   Future<void> _readNamed() async {
@@ -1913,8 +1999,22 @@ class WorkspaceState(
     );
     final read = await kept();
     readSucceeded();
+    final places = <String, BridgePlacement>{};
+    var start = 0;
+    while (true) {
+      final answer = await this.read(
+        query(.library_, area: area, start: start),
+      );
+      for (final place in answer.library_) {
+        places[place.id] = place;
+        if (place.row case final row?) rowPages.learn(row);
+      }
+      start += answer.library_.length;
+      if (start >= answer.count || answer.library_.isEmpty) break;
+    }
     final placed = await workspace.sources(area: area);
     if (_disposed) return;
+    _places[area] = places;
     _trees[area]!.value = [
       for (final page in read) _heldTitle(area, page, since),
     ];

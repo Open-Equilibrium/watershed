@@ -11,10 +11,10 @@ use crate::api::events::BridgeFileChange;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppDraft, BridgeAppFile, BridgeAppFonts, BridgeAppVersion,
-    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState, BridgeHeading,
-    BridgeIdOffer, BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage, BridgeTable,
-    BridgeTextStyle, BridgeView,
+    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDeletion,
+    BridgeDependent, BridgeDependentKind, BridgeDraftConnection, BridgeFieldLoss, BridgeGrantState,
+    BridgeHeading, BridgeIdOffer, BridgeLoss, BridgePage, BridgeProposal, BridgeRowPage,
+    BridgeTable, BridgeTableLoss, BridgeTextStyle, BridgeView,
 };
 use crate::convert::int;
 use crate::subscriptions::ViewOutcome;
@@ -36,9 +36,11 @@ fn count(lines: &[DiffLine], changed: fn(&DiffLine) -> bool) -> i64 {
 }
 
 mirrors! {
+    (d: (Vec<liquid_core::PageId>,Vec<liquid_core::TableLoss>)) -> BridgeDeletion {pages:d.0.mirror(),tables:d.1.mirror()}
+    (t: liquid_core::TableLoss) -> BridgeTableLoss {id,name,rows,written,shown,dependents}
     (area: Area) -> BridgeArea { id, name }
     (page: PageEntry) -> BridgePage { id, parent, title, icon, spelling, template, protected }
-    (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template }
+    (table: TableEntry) -> BridgeTable { id, area, name, icon, protected, template, app }
     (view: View) -> BridgeView {
         kind_name: match &view.kind {
             BlockKind::Unknown(name) => Some(name.clone()),
@@ -189,13 +191,26 @@ impl Mirror<BridgeTextStyle> for TextStyle {
 impl Mirror<BridgeDependent> for Dependent {
     fn mirror(self) -> BridgeDependent {
         let (kind, name) = match self {
+            Self::Table(table, name) => {
+                return BridgeDependent {
+                    kind: BridgeDependentKind::Table,
+                    table: Some(table.mirror()),
+                    name,
+                };
+            }
+            Self::Formula(name) => (BridgeDependentKind::Formula, name),
+            Self::Link(name) => (BridgeDependentKind::Link, name),
             Self::Chart(name) => (BridgeDependentKind::Chart, name),
             Self::Calculation(name) => (BridgeDependentKind::Calculation, name),
             Self::View(name) => (BridgeDependentKind::View, name),
             Self::OwnAutomation(name) => (BridgeDependentKind::OwnAutomation, name),
             Self::WorkspaceAutomation(name) => (BridgeDependentKind::WorkspaceAutomation, name),
         };
-        BridgeDependent { kind, name }
+        BridgeDependent {
+            kind,
+            name,
+            table: None,
+        }
     }
 }
 

@@ -334,6 +334,37 @@ impl<'a> Asked<'a> {
                 let section = workspace.section(&self.page()?, &self.block()?)?;
                 answer.section = section.unwrap_or_default().mirror();
             }
+            Kind::Library => {
+                use liquid_core::LibraryItem;
+                let entries = workspace.library(&self.area()?)?;
+                answer.count = entries.len().mirror();
+                for (item, parent) in self.within(entries) {
+                    let (id, row) = match item {
+                        LibraryItem::Page(id) => (id.to_string(), None),
+                        LibraryItem::Table(id) => (
+                            id.to_string(),
+                            match &parent {
+                                Some(page) => workspace.row_place(page)?.mirror(),
+                                None => None,
+                            },
+                        ),
+                    };
+                    answer.library.push(crate::api::workspace::BridgePlacement {
+                        id,
+                        parent: parent.mirror(),
+                        row,
+                    });
+                }
+            }
+            Kind::TablesTaken => {
+                let mutation = match &self.query.page {
+                    Some(_) => liquid_core::Mutation::DeletePage { page: self.page()? },
+                    None => liquid_core::Mutation::DeleteTable {
+                        block: self.block()?,
+                    },
+                };
+                answer.deletion = Some(workspace.deletion(&mutation)?.mirror());
+            }
             Kind::TableDependents => {
                 let table = self.block()?;
                 match self.row()? {
@@ -693,6 +724,8 @@ fn split<R: Mirror<BridgeRow>>(
 
 fn nothing() -> BridgeAnswer {
     BridgeAnswer {
+        deletion: None,
+        library: Vec::new(),
         dependents: Vec::new(),
         apps: Vec::new(),
         app: None,

@@ -760,12 +760,41 @@ fn a_row_taken_back_is_no_longer_found_when_its_page_shows_its_table() {
     }
 }
 
-#[test]
-fn a_view_that_returned_does_not_wait_again_for_the_table_it_shows() {
+fn placed_view() -> (Workspace, PageId, BlockId, liquid_core::ActionId) {
     let (mut w, area, _) = private_page("Trip");
     let plan = page(&mut w, &area, "Plan");
     let costs = table_in_area(&mut w, &area, "Costs");
+    apply(
+        &mut w,
+        Mutation::MoveTable {
+            block: costs.clone(),
+            parent: Some(plan.clone()),
+            place: Place::Last,
+        },
+    )
+    .unwrap();
     let added = apply(&mut w, show_table(&plan, &costs)).unwrap().action;
+    (w, plan, costs, added)
+}
+
+#[test]
+fn a_view_whose_adding_is_taken_back_while_it_waits_does_not_return_with_its_table() {
+    let (mut w, plan, costs, added) = placed_view();
+    let delete = Mutation::DeleteTable { block: costs };
+    let gone = apply(&mut w, delete).unwrap().action;
+    w.restore(&owner(), &plan, &added).unwrap();
+    let back = w.revert(&owner(), &[gone]).unwrap().action;
+    assert_eq!(views_on(&mut w, &plan), 1);
+    let again = w.revert(&owner(), &[back]).unwrap().action;
+    w.revert(&owner(), &[added]).unwrap();
+    w.revert(&owner(), &[again]).unwrap();
+    assert_eq!(w.tables().unwrap().len(), 1);
+    assert_eq!(views_on(&mut w, &plan), 0);
+}
+
+#[test]
+fn a_view_that_returned_does_not_wait_again_for_the_table_it_shows() {
+    let (mut w, plan, costs, added) = placed_view();
     let delete = Mutation::DeleteTable { block: costs };
     apply(&mut w, delete).unwrap();
     w.restore(&owner(), &plan, &added).unwrap();

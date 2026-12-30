@@ -83,6 +83,19 @@ impl BridgeMutation {
                 Ok((given(&cell.field, "field")?, cell.value.to_core()?))
             })
         };
+        let library_place = || {
+            if let Some(table) = &self.after_table {
+                return Ok::<_, String>(Place::After(liquid_core::LibraryItem::Table(given(
+                    table,
+                    "after table",
+                )?)));
+            }
+            after_or(
+                if self.last { Place::Last } else { Place::First },
+                &self.after,
+                "after",
+            )
+        };
         let view_place = || -> Result<Place<ViewRow>, String> {
             Ok(match place::<RowId>(self.last, &self.after)? {
                 Place::First => Place::First,
@@ -104,7 +117,8 @@ impl BridgeMutation {
             EditTemplate { template, area, id }
             SetTemplateRemoved { template, removed: self.on }
             LeaveAutomationsOff { page }
-            MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
+            MovePage { page, parent, place: library_place()? }
+            MoveTable { block, parent, place: library_place()? }
             CreatePageFrom { area, parent, template, title: None, id }
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }

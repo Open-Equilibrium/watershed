@@ -249,7 +249,7 @@ class _TablesDialogState() extends State<_TablesDialog> with FocusOnOpen {
         Semantics(
           container: true,
           checked: on,
-          label: name,
+          label: "$name, ${_state.tablePath(table)}",
           onTap: () => _toggle(table.id),
           child: ExcludeSemantics(
             child: InkWell(
@@ -273,6 +273,9 @@ class _TablesDialogState() extends State<_TablesDialog> with FocusOnOpen {
                       color: ws.textFaint,
                     ),
                     Expanded(child: cellText(name, style: uiStyle(ws.text))),
+                    if (_state.tablePath(table, area: false) case final place
+                        when place.isNotEmpty)
+                      Flexible(child: OneLine(place, smallStyle(ws.textFaint))),
                     if (count != null)
                       Text(
                         '${numbers.format(count)} '

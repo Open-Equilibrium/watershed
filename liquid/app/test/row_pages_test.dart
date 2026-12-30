@@ -348,6 +348,19 @@ void _elsewhere() {
   ) async {
     final kit = TicketKit();
     await kit.showTickets(tester, written: {'t1': 'Steps to see it'});
+    await kit.workspace.rename(kit.page, 'Support');
+    await kit.workspace.apply(
+      mutation(.addDatabaseBlock, page: kit.pageOf('t1'), text: 'Checklist'),
+    );
+    await tester.pumpAndSettle();
+    final tree = find.byType(Explorer);
+    await tap(tester, inside(tree, find.byKey(const Key('disclosure'))));
+    expectNone(inside(tree, find.text('Checklist')));
+    final filter = inside(tree, find.text('Tables'));
+    await tap(tester, filter);
+    expectOne(inside(tree, find.text('Checklist')));
+    expectOne(inside(tree, find.text('Support › Tickets › CSV export breaks')));
+    await tap(tester, filter);
     kit.workspace.openTable(kit.tickets);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));

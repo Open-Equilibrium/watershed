@@ -104,13 +104,24 @@ class _RowMenuState() extends State<RowMenu> {
   @override
   Widget build(BuildContext context) {
     final shown = _hovered || _focused;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        excludeFromSemantics: true,
-        onSecondaryTapUp: (details) => _open(details.globalPosition),
-        child: widget.builder(context, _menu(shown), shown),
+    void below() {
+      final box = context.findRenderObject()! as RenderBox;
+      unawaited(_open(box.localToGlobal(box.size.bottomLeft(Offset.zero))));
+    }
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(.contextMenu): below,
+        const SingleActivator(.f10, shift: true): below,
+      },
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          excludeFromSemantics: true,
+          onSecondaryTapUp: (details) => _open(details.globalPosition),
+          child: widget.builder(context, _menu(shown), shown),
+        ),
       ),
     );
   }

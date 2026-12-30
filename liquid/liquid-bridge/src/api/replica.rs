@@ -97,6 +97,30 @@ impl LiquidWorkspace {
         if mutation.kind == BridgeMutationKind::LinkRow {
             return self.link_row(&mutation).map(Mirror::mirror);
         }
+        if mutation.deletion.is_some() || mutation.dependents.is_some() {
+            let change = mutation.to_core()?;
+            return self
+                .change_maybe(|workspace, owner| {
+                    let matches = match &change {
+                        Mutation::RemoveRow { block, row } => {
+                            Some(workspace.row_dependents(block, row)?.mirror())
+                                == mutation.dependents
+                        }
+                        _ => Some(workspace.deletion(&change)?.mirror()) == mutation.deletion,
+                    };
+                    if !matches {
+                        return Ok(None);
+                    }
+                    workspace
+                        .apply(liquid_core::Request {
+                            actor: owner.clone(),
+                            origin: liquid_core::Origin::Ui,
+                            mutation: change,
+                        })
+                        .map(Some)
+                })
+                .map(|done| done.map_or_else(|| applied(String::new()), Mirror::mirror));
+        }
         let edits = mutation.kind == BridgeMutationKind::EditSection;
         match self.mutate(mutation.to_core()?) {
             Err(Error::NoChange) if edits => Ok(applied(String::new())),

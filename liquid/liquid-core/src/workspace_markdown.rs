@@ -931,9 +931,10 @@ impl<S: Store> Workspace<S> {
                 }
             }
             BlockKind::Database => {
-                if self
-                    .permission_allows(reader.by, &Scope::Table(view.block.clone()))?
-                    .read
+                if self.table_name(&view.block)?.is_some()
+                    && self
+                        .permission_allows(reader.by, &Scope::Table(view.block.clone()))?
+                        .read
                 {
                     items.push(Item::Table(self.table_text(&view.block, reader)?.lines()));
                 } else {

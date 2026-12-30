@@ -684,7 +684,9 @@ class _CommandCenterState() extends State<CommandCenter> {
                   _ => LucideIcons.table,
                 },
                 label: titled(hit.text),
-                detail: 'Table',
+                detail: tables[hit.id] == null
+                    ? ''
+                    : _state.tablePath(tables[hit.id]!),
                 run: () async {
                   if (tables.containsKey(hit.id)) _state.openTable(hit.id);
                 },

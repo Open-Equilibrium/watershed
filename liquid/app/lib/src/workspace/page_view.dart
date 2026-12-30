@@ -1284,9 +1284,16 @@ class const _Breadcrumb({
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: share),
                       child: OneLine(
-                        state.templates.holding(open.area, open.page) == null
+                        state.templates.holding(open.area, open.page) != null
+                            ? 'Templates'
+                            : table == null
                             ? state.areaName(open.area)
-                            : 'Templates',
+                            : state.tablePath(
+                                table,
+                                area:
+                                    !narrow ||
+                                    state.placement(table)?.parent == null,
+                              ),
                         TextStyle(color: ws.textMuted),
                       ),
                     ),

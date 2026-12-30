@@ -19,6 +19,7 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required String Function(T?) label,
   required Widget Function(T?) icon,
   required Key Function(T?) rowKey,
+  String Function(T item)? detail,
   bool withNew = false,
   String heading = 'Existing',
 }) => showDialog<Choice<T>>(
@@ -30,6 +31,7 @@ Future<Choice<T>?> chooseOne<T extends Object>(
     search: search,
     none: none,
     items: items,
+    detail: detail,
     withNew: withNew,
     heading: heading,
     label: label,
@@ -44,6 +46,7 @@ class const _Chooser<T extends Object>({
   required final String search,
   required final String none,
   required final List<T> items,
+  required final String Function(T item)? detail,
   required final bool withNew,
   required final String heading,
   required final String Function(T?) label,
@@ -94,6 +97,9 @@ class _ChooserState<T extends Object>()
         itemBuilder: (context, index) => _Row(
           rowKey: widget.rowKey(rows[index]),
           label: widget.label(rows[index]),
+          detail: rows[index] == null
+              ? null
+              : widget.detail?.call(rows[index]!),
           icon: widget.icon(rows[index]),
         ),
       ),
@@ -104,6 +110,7 @@ class _ChooserState<T extends Object>()
 class const _Row({
   required final Key rowKey,
   required final String label,
+  required final String? detail,
   required final Widget icon,
 }) extends StatelessWidget {
   @override
@@ -112,13 +119,15 @@ class const _Row({
     return MergeSemantics(
       child: Semantics(
         key: rowKey,
-        label: label,
+        label: detail == null ? label : "$label, $detail",
         button: true,
         child: Row(
           children: [
             icon,
             const SizedBox(width: WsMetrics.space3),
             Expanded(child: OneLine(label, uiStyle(ws.text))),
+            if (detail case final place? when place.isNotEmpty)
+              Flexible(child: OneLine(place, smallStyle(ws.textFaint))),
           ],
         ),
       ),
