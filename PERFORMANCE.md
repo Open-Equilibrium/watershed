@@ -6,7 +6,7 @@ Review each product change across callers and consumers. Bound work and retained
 
 ## Evidence convention
 
-Document each fixed workload, environment, exact inputs, exclusions, raw observations and useful aggregates (p50, p95, maximum, RSS growth). Compare like runs without subtracting estimated costs. Keep all workload definitions and only the latest comparable result per workload plus the result before a workload change. Remove decided spikes with their evidence.
+Document each fixed workload, environment, exact inputs, exclusions, raw observations and useful aggregates (p50, p95, maximum, RSS growth). Once `main` holds the raw observations, a record may name that commit instead of keeping them. Compare like runs without subtracting estimated costs. Keep all workload definitions and only the latest comparable result per workload plus the result before a workload change. Remove decided spikes with their evidence.
 
 Investigate material regressions. If no maintainable fix is clear, keep evidence and record the trade-off through the [decision flow](AGENTS.md#decision-flow). CI may reject invalid workloads, lifecycle, schema, measurements, incomplete reports or missing artifacts. Timeouts guard deadlocks. Timing, throughput and RSS changes never block builds or releases. A binding SLO requires maintainer approval of a measured user need, reference environment, stable workload and enforcement method.
 

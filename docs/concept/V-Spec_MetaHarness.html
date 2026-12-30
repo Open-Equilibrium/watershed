@@ -10,72 +10,72 @@
 </head>
 <body>
 <div class="layout">
-  <aside class="toc">
-    <h2>Contents</h2>
-    <a href="#purpose">1. Purpose & scope</a>
-    <a href="#boundary">2. Product boundary</a>
-    <a href="#liquid">3. Relationship to Liquid</a>
-    <a href="#deployment">4. Deployment modes</a>
-    <a href="#surfaces">5. Public surfaces</a>
-    <a href="#architecture">6. Architecture</a>
-    <a href="#config">7. Central config</a>
-    <a href="#agentpulse">8. AgentPulse</a>
-    <a href="#automations">9. Agent scheduling &amp; orchestration</a>
-    <a href="#durability">10. Durability</a>
-    <a href="#byoa">11. BYOA / external control</a>
-    <a href="#m2">12. M2 implementation reference</a>
-    <a href="#open">13. Open decisions</a>
-  </aside>
-  <main>
-    <header class="hero">
-      <div class="eyebrow">Watershed visual V-Spec</div>
-      <h1>V-Spec — Meta-Harness</h1>
-      <p class="muted">Self-contained headless control plane for many agents. This V-Spec is the target; built parts state their contract and name the code in <code>meta-harness/meta-harness-core</code>, whose tests are the detailed specification. Canonical shared docs: <a href="../../GLOSSARY.md">GLOSSARY.md</a>, <a href="../../VISION.md">VISION.md</a>, <a href="../../SECURITY.md">SECURITY.md</a>, <a href="../../PERFORMANCE.md">PERFORMANCE.md</a>, <a href="../../TESTING.md">TESTING.md</a>.</p>
-    </header>
+<aside class="toc">
+<h2>Contents</h2>
+<a href="#purpose">1. Purpose & scope</a>
+<a href="#boundary">2. Product boundary</a>
+<a href="#liquid">3. Relationship to Liquid</a>
+<a href="#deployment">4. Deployment modes</a>
+<a href="#surfaces">5. Public surfaces</a>
+<a href="#architecture">6. Architecture</a>
+<a href="#config">7. Central config</a>
+<a href="#agentpulse">8. AgentPulse</a>
+<a href="#automations">9. Agent scheduling &amp; orchestration</a>
+<a href="#durability">10. Durability</a>
+<a href="#byoa">11. BYOA / external control</a>
+<a href="#m2">12. M2 implementation reference</a>
+<a href="#open">13. Open decisions</a>
+</aside>
+<main>
+<header class="hero">
+<div class="eyebrow">Watershed visual V-Spec</div>
+<h1>V-Spec — Meta-Harness</h1>
+<p class="muted">Self-contained headless control plane for many agents. This V-Spec is the target; built parts state their contract and name the code in <code>meta-harness/meta-harness-core</code>, whose tests are the detailed specification. Canonical shared docs: <a href="../../GLOSSARY.md">GLOSSARY.md</a>, <a href="../../VISION.md">VISION.md</a>, <a href="../../SECURITY.md">SECURITY.md</a>, <a href="../../PERFORMANCE.md">PERFORMANCE.md</a>, <a href="../../TESTING.md">TESTING.md</a>.</p>
+</header>
 
-    <section id="purpose" class="section"><h2>1. Purpose & scope</h2><div class="body">
-      <p><strong>Meta-Harness is a self-contained, host-scoped headless control plane.</strong> It centralizes configuration, starts and monitors CLI agents on its own host, normalizes their events, runs agent schedules and triggers, and computes AgentPulse metrics. External coding agents (Codex CLI, Claude Code and future agents) plug in through adapters — Codex is an adapter/target.</p>
-      <p>Meta-Harness is the Watershed platform's <strong>control layer</strong> and its orchestration wedge (<a href="../../GLOSSARY.md">GLOSSARY.md</a>, <a href="../../VISION.md">VISION.md</a>, <a href="../../PLAN.md">PLAN.md</a>). It is a vendor-neutral, self-hostable control plane for heterogeneous host-local CLI agents.</p>
-      <p>The three-layer model is in <a href="../../VISION.md#thesis">VISION.md</a>; native targets and current availability follow <a href="../../PLATFORMS.md">PLATFORMS.md</a>.</p>
-      <p><strong>Meta-Harness can run without Liquid.</strong> Its CLI/API/service may be reached locally or, with authenticated transport, from another device; execution ownership stays host-local (<a href="../../VISION.md#topology-and-ownership-invariants">VISION.md</a>). Liquid is the primary rich UI, not a prerequisite; Meta-Harness does not ship a competing rich GUI in the MVP (packaging: ADR-0286).</p>
-    </div></section>
+<section id="purpose" class="section"><h2>1. Purpose & scope</h2><div class="body">
+<p><strong>Meta-Harness is a self-contained, host-scoped headless control plane.</strong> It centralizes configuration, starts and monitors CLI agents on its own host, normalizes their events, runs agent schedules and triggers, and computes AgentPulse metrics. External coding agents (Codex CLI, Claude Code and future agents) plug in through adapters — Codex is an adapter/target.</p>
+<p>Meta-Harness is the Watershed platform's <strong>control layer</strong> and its orchestration wedge (<a href="../../GLOSSARY.md">GLOSSARY.md</a>, <a href="../../VISION.md">VISION.md</a>, <a href="../../PLAN.md">PLAN.md</a>). It is a vendor-neutral, self-hostable control plane for heterogeneous host-local CLI agents.</p>
+<p>The three-layer model is in <a href="../../VISION.md#thesis">VISION.md</a>; native targets and current availability follow <a href="../../PLATFORMS.md">PLATFORMS.md</a>.</p>
+<p><strong>Meta-Harness can run without Liquid.</strong> Its CLI/API/service may be reached locally or, with authenticated transport, from another device; execution ownership stays host-local (<a href="../../VISION.md#topology-and-ownership-invariants">VISION.md</a>). Liquid is the primary rich UI, not a prerequisite; Meta-Harness does not ship a competing rich GUI in the MVP (packaging: ADR-0286).</p>
+</div></section>
 
-    <section id="boundary" class="section"><h2>2. Product boundary</h2><div class="body">
-      <div class="grid">
-        <div class="card"><h3 class="good">Meta-Harness owns</h3><ul>
-          <li>multi-agent session registry;</li>
-          <li>agent adapter model;</li>
-          <li>central configuration resolution;</li>
-          <li>schedules;</li>
-          <li>event-driven agent triggers and orchestration of threads across harnesses, model providers and devices, including agents that start, message and steer other agents (<a href="#orchestration">orchestration</a>, ADR-0253);</li>
+<section id="boundary" class="section"><h2>2. Product boundary</h2><div class="body">
+<div class="grid">
+<div class="card"><h3 class="good">Meta-Harness owns</h3><ul>
+<li>multi-agent session registry;</li>
+<li>agent adapter model;</li>
+<li>central configuration resolution;</li>
+<li>schedules;</li>
+<li>event-driven agent triggers and orchestration of threads across harnesses, model providers and devices, including agents that start, message and steer other agents (<a href="#orchestration">orchestration</a>, ADR-0253);</li>
 <li>the four durability levels;</li>
 <li>materializing the harness configurations Liquid manages;</li>
 <li>monitoring and observability of harness sessions;</li>
-          <li>event/transcript ingestion from agents;</li>
-          <li>artifact/log/handoff indexing;</li>
-          <li>AgentPulse metric computation;</li>
-          <li>policy-gated configuration writes;</li>
-          <li>approval/audit flow for configuration changes;</li>
-          <li>Git operations on agent projects for Liquid's Git integration;</li>
-          <li>BYOA/API access for external agents and tools;</li>
-          <li>host-local execution plus local-or-remote client surfaces.</li>
-        </ul></div>
-        <div class="card"><h3 class="bad">Meta-Harness does not own</h3><ul>
-          <li>Liquid Pages, Blocks or rendering;</li>
-          <li>mobile/desktop app UX;</li>
-          <li>Command Center UX;</li>
-          <li>the visual workspace model;</li>
+<li>event/transcript ingestion from agents;</li>
+<li>artifact/log/handoff indexing;</li>
+<li>AgentPulse metric computation;</li>
+<li>policy-gated configuration writes;</li>
+<li>approval/audit flow for configuration changes;</li>
+<li>Git operations on agent projects for Liquid's Git integration;</li>
+<li>BYOA/API access for external agents and tools;</li>
+<li>host-local execution plus local-or-remote client surfaces.</li>
+</ul></div>
+<div class="card"><h3 class="bad">Meta-Harness does not own</h3><ul>
+<li>Liquid Pages, Blocks or rendering;</li>
+<li>mobile/desktop app UX;</li>
+<li>Command Center UX;</li>
+<li>the visual workspace model;</li>
 <li>governance inside a harness, such as tool approvals and sandboxes, which the harness brings and Meta-Harness neither adds nor changes (ADR-0252);</li>
-          <li>agent execution on another host;</li>
-          <li>a project VCS/history engine;</li>
-          <li>a full separate rich GUI in the MVP.</li>
-        </ul></div>
-      </div>
-      <p><strong>Session record (ADR-0257):</strong> “Export record” writes what Meta-Harness holds about one session (T3's thread record and <code>record.json</code>, schema <code>watershed-session-record-v2</code>) as a folder in Downloads; observe-only, it adds no gate or recording (<code>thread/record.rs</code>; trust limits in <a href="../../SECURITY.md">SECURITY.md</a>).</p>
-    </div></section>
+<li>agent execution on another host;</li>
+<li>a project VCS/history engine;</li>
+<li>a full separate rich GUI in the MVP.</li>
+</ul></div>
+</div>
+<p><strong>Session record (ADR-0257):</strong> “Export record” writes what Meta-Harness holds about one session (T3's thread record and <code>record.json</code>, schema <code>watershed-session-record-v2</code>) as a folder in Downloads; observe-only, it adds no gate or recording (<code>thread/record.rs</code>; trust limits in <a href="../../SECURITY.md">SECURITY.md</a>).</p>
+</div></section>
 
-    <section id="liquid" class="section"><h2>3. Relationship to Liquid</h2><div class="body">
-      <pre><code>Meta-Harness
+<section id="liquid" class="section"><h2>3. Relationship to Liquid</h2><div class="body">
+<pre><code>Meta-Harness
   headless control plane
   CLI / API / service
   session / config / metric / agent-schedule backend
@@ -84,145 +84,145 @@ Liquid
   native UI / workspace
   Pages, Blocks, Views, Command Center
   visual session / config / metric surfaces</code></pre>
-      <p>Projections from one or more Meta-Harness instances may be combined visually; their ownership rules are in <a href="../../VISION.md#topology-and-ownership-invariants">VISION.md</a>.</p>
-      <p>Liquid <strong>must not duplicate</strong> a Meta-Harness session registry, adapter logic, config resolution, AgentPulse engine or scheduling engine, and it must not invent global cross-instance authority.</p>
-      <p><strong>Liquid is a standalone local-first workspace product, not merely Meta-Harness's UI.</strong> When an owning Meta-Harness is unreachable, Liquid may render cached state only as offline/stale and must not queue commands as if success were guaranteed. Boundaries: <a href="../../VISION.md">VISION.md</a>.</p>
-      <h3 id="git-integration">Git integration</h3>
-      <p>Implemented (ADR-0282, ADR-0294, ADR-0295): Liquid's thread details card and Git dialogs copy T3 Code's desktop app, and Git runs as T3 ships it: T3's per-turn checkpoints under <code>refs/t3/</code> with “Edit from here” and, where the thread has a worktree of its own and the files from before the turn were kept, “Revert files too”, its Git actions and commit dialog, and an optional new worktree per session from the default branch. Trust boundary: <a href="../../SECURITY.md#mvp-vcs-boundary">SECURITY.md</a>; code: <code>git</code> (core) and <code>liquid/app/lib/src/agent</code>. Repository Sources (ADR-0363) read a repository's pull requests, issues and remote branches through one T3 project of it on the chosen host; GitHub reports a repository without access as not found (<code>git/repository</code> in core, <code>api/github.rs</code> in the bridge).</p>
-      <h3 id="statistics">Thread details and statistics</h3>
-      <p>Implemented (ADR-0279, ADR-0287, ADR-0293): the thread details card copies T3 Code's, with Liquid's statistics, usage limits and context window. The Statistics row opens a tip with turns, tokens in and out, working time and failed tools, only as T3 reports them and never estimated; it reports no cost per turn (ADR-0437; <code>statistics</code> in core).</p>
-    </div></section>
+<p>Projections from one or more Meta-Harness instances may be combined visually; their ownership rules are in <a href="../../VISION.md#topology-and-ownership-invariants">VISION.md</a>.</p>
+<p>Liquid <strong>must not duplicate</strong> a Meta-Harness session registry, adapter logic, config resolution, AgentPulse engine or scheduling engine, and it must not invent global cross-instance authority.</p>
+<p><strong>Liquid is a standalone local-first workspace product, not merely Meta-Harness's UI.</strong> When an owning Meta-Harness is unreachable, Liquid may render cached state only as offline/stale and must not queue commands as if success were guaranteed. Boundaries: <a href="../../VISION.md">VISION.md</a>.</p>
+<h3 id="git-integration">Git integration</h3>
+<p>Implemented (ADR-0282, ADR-0294, ADR-0295): Liquid's thread details card and Git dialogs copy T3 Code's desktop app, and Git runs as T3 ships it: T3's per-turn checkpoints under <code>refs/t3/</code> with “Edit from here” and, where the thread has a worktree of its own and the files from before the turn were kept, “Revert files too”, its Git actions and commit dialog, and an optional new worktree per session from the default branch. Trust boundary: <a href="../../SECURITY.md#mvp-vcs-boundary">SECURITY.md</a>; code: <code>git</code> (core) and <code>liquid/app/lib/src/agent</code>. Repository Sources (ADR-0363) read a repository's pull requests, issues and remote branches through one T3 project of it on the chosen host; GitHub reports a repository without access as not found (<code>git/repository</code> in core, <code>api/github.rs</code> in the bridge).</p>
+<h3 id="statistics">Thread details and statistics</h3>
+<p>Implemented (ADR-0279, ADR-0287, ADR-0293): the thread details card copies T3 Code's, with Liquid's statistics, usage limits and context window. The Statistics row opens a tip with turns, tokens in and out, working time and failed tools, only as T3 reports them and never estimated; it reports no cost per turn (ADR-0437; <code>statistics</code> in core).</p>
+</div></section>
 
-    <section id="deployment" class="section"><h2>4. Deployment modes</h2><div class="body">
-      <div class="card"><h3>Mode A — local service (default single-user)</h3>
-        <pre><code>Liquid Desktop
+<section id="deployment" class="section"><h2>4. Deployment modes</h2><div class="body">
+<div class="card"><h3>Mode A — local service (default single-user)</h3>
+<pre><code>Liquid Desktop
   connects to the local Meta-Harness service
     starts/monitors Codex CLI, Claude Code, ...
     stores local sessions/config/metrics</code></pre>
-        <p class="muted">Liquid reaches the Meta-Harness on its own host over the private local connection, like any client (ADR-0215); a login service starts it (ADR-0286). Command Center commands go to the service, which owns the CLI processes on that host; Liquid Blocks render sessions, transcripts, metrics and the approvals a harness itself asks for.</p>
-      </div>
-      <div class="card"><h3>Mode B — server-host Meta-Harness</h3>
-        <pre><code>Liquid Desktop/Mobile → authenticated Meta-Harness API
+<p class="muted">Liquid reaches the Meta-Harness on its own host over the private local connection, like any client (ADR-0215); a login service starts it (ADR-0286). Command Center commands go to the service, which owns the CLI processes on that host; Liquid Blocks render sessions, transcripts, metrics and the approvals a harness itself asks for.</p>
+</div>
+<div class="card"><h3>Mode B — server-host Meta-Harness</h3>
+<pre><code>Liquid Desktop/Mobile → authenticated Meta-Harness API
                              → CLI agents on server host</code></pre>
-        <p class="muted">The API client is remote; execution is not. The server instance owns only its host-local agents, sessions, config, metrics and scheduled work.</p>
-      </div>
-      <div class="card"><h3>Mode C — headless Meta-Harness only (no Liquid)</h3>
-        <pre><code>meta serve
+<p class="muted">The API client is remote; execution is not. The server instance owns only its host-local agents, sessions, config, metrics and scheduled work.</p>
+</div>
+<div class="card"><h3>Mode C — headless Meta-Harness only (no Liquid)</h3>
+<pre><code>meta serve
 meta run ...
 meta attach ...
 meta sessions ...
 meta schedule ...
 meta metrics ...
 meta price ...</code></pre>
-        <p class="muted">CI, server automation, power users, external tools, BYOA agents, and early development before Liquid exists.</p>
-      </div>
-      <p>The host-scoped ownership invariant applies to every mode. M2 implements the local service and preserves authenticated remote API reachability as a protocol seam; execution ownership never crosses hosts.</p>
-      <h3 id="updates">Releases and updates</h3>
-      <p>Target (ADR-0406); built are <a href="../design/guidelines.md">Update all</a> for providers and everything <code>meta update</code> needs: fetching, checking and unpacking a release, the service launcher with its trial, and going back. No release and no built-in keys exist yet, and no device can ask for an update. <a href="../../PLAN.md">PLAN.md</a> holds the order.</p>
-      <ul>
-        <li><strong>Release statement:</strong> each release carries one signed file with product, version, API version and, per platform, name, size, unpacked size and SHA-256 of one <code>.tar.gz</code>; Windows also gets a <code>.zip</code> for the first installation by hand. Meta-Harness has two public Ed25519 keys built in: the release key, and an offline recovery key that can only replace the release key or withdraw a version. It checks with <code>aws-lc-rs</code>. The signature covers the hash of the archive, so it fixes every name and byte in it.</li>
-        <li><strong>Unpacking</strong> (<code>release/archive.rs</code>): only after signature, size and hash fit, from the same open file, as a stream into a new private folder that a failure removes. The reader knows only USTAR with plain files and folders and refuses everything else: links, devices and extensions; names that leave the folder, are not printable ASCII, cannot stand on Windows, or repeat, also if they differ only in case; a size other than the signed one; anything after the end; a <code>bundle-info</code> for another version or platform. It takes archives up to 1 GiB, 2 GiB unpacked and 20,000 entries, because a host keeps the limits it was installed with. The packaging refuses names and sizes that this reader would and leaves special rights out, so a release cannot fail on them.</li>
-        <li><strong>Form:</strong> a JSON object with <code>statement</code>, the signed text, and <code>signature</code>, base64 of the Ed25519 signature over exactly that text. The text is itself JSON; its <code>format</code> (<code>watershed-release-1</code>) names kind and version, so neither passes for another. Fields a version does not know are ignored; an unknown format is refused. Versions are three plain numbers.</li>
-        <li><strong>Recovery notice:</strong> the same form (<code>watershed-recovery-1</code>), signed with the recovery key: a <code>number</code>, the <code>release_key</code> that counts, named even if it is the built-in one, and every <code>withdrawn</code> version. The highest number counts and stands alone, so each notice repeats what still holds; one without a release key is refused. The host stores the highest one it has seen and never goes back.</li>
-        <li><strong>Limit:</strong> an offline signature proves origin, not freshness. Whoever controls the download can hold back a newer release or recovery notice, and the host cannot tell.</li>
-        <li><strong>The host fetches and checks.</strong> A device names a version, never an address, file or command. The download address is built in; a mirror changes where a file comes from, never whose signature counts. Anything not newer than the installed version is refused; going back on purpose stays an act at the machine.</li>
-        <li><strong>Service launcher:</strong> a small, rarely changing program, installed as <code>meta</code> and as <code>liq</code>. The login service calls it, and it starts one version from <code>versions/&lt;version&gt;_&lt;number&gt;/</code>; <code>meta serve</code> by hand goes the same way; every other command goes to the program of its name in the current version. Devices are told the path of this <code>liq</code>, which stays the same over updates. Each installation gets a new folder that nothing changes afterwards, also for the same version, so nothing running is overwritten. The switch is one atomic change of <code>versions/state.json</code>, made when everything it names is safely on the disk. <code>versions/</code> keeps the version before, one that still runs, and until the next installation the folder just replaced, which a command may still use.</li>
-        <li><strong>Trial:</strong> for an update the launcher stops the service, copies Meta-Harness's and T3's databases with their folder rights, and starts the new version. That version opens both databases and its port, then T3; no thread runs before T3's own go, and T3 publishes itself right after it, which ends the trial. Until T3 starts its threads, a failed update goes back by itself and nothing is lost; after that only a person goes back, and loses what the databases got since the update. The reason of a failure reaches every device that asks.</li>
-        <li><strong>By hand:</strong> <code>meta update</code> takes the newest release, <code>meta update &lt;version&gt;</code> a newer one by name. The service names missing disk space before the download, unpacks into <code>versions/</code> and hands the version to the launcher only when its own <code>meta --version</code> answers with the signed version. The command reads the end from <code>versions/state.json</code>, because the service it asked is gone by then. <code>meta update back</code> names the data folder and what is lost, asks, and has the launcher do what a failed trial does; without a running service the next start does it. Settings files, agents' memory and projects are not part of it. It goes back only with the copies this installation made of this data folder. The way back lasts until the next installation or update.</li>
-        <li><strong>Recorded, then done:</strong> an update is copying, trying, begun or going back. The launcher writes each of these down before it acts on it, and after a power cut it only carries on: once it goes back, it does not decide again. Until then nothing else opens the data. Each file is written down before it is put back, so a copy that is missing for any other reason stops the return and starts nothing; the reason and the way out stand in <code>versions/state.json</code>, and the command shows them. Installing, updating and uninstalling exclude each other, until a copy under way has ended.</li>
-        <li><strong>T3 has ended only when that is certain:</strong> Meta-Harness writes down the process number and start time of each T3 it starts, and ends only that process. Each T3 gets a locked file as its input, so it counts as running from its first moment, also when Meta-Harness ends before it could write the number down. Without a note, Meta-Harness ends the process T3 published itself, but only while T3 holds the lock on this data. That lock decides in the end: a T3 that runs but cannot be found stops the update, never counts as ended.</li>
-        <li><strong>Never back over recorded work:</strong> if T3 got its go but never published itself, the launcher goes back only if T3 claimed no work since the copy, which T3 records before it lets an agent act. If it did, or the databases cannot be compared, the new version stays, starts again and says what is wrong. A fault that shows only later undoes nothing. Project files and provider logins are never copied or returned.</li>
-        <li><strong>Update contract:</strong> calls with a version of their own, answered after the token check and before the API version is compared, so an outdated host can be updated from a device. <em>Describe</em> gives version, API version, platform, running threads and whether the host can update itself; <em>start</em> takes an exact version; <em>progress</em> reports. Recorded messages freeze its form. It is open to paired devices and local clients, refused for Host tokens, and no agent tool, <code>liq</code> command or App reaches it. A stolen Device token can thus only start a genuine newer version.</li>
-        <li><strong>Running threads</strong> are interrupted and continue afterwards, as in T3; the dialog counts them first. One update runs at a time, and a version that failed is not tried again without a person.</li>
-        <li><strong>Managed installation:</strong> if the service's user cannot write the installation folder, the host says that the organization updates it and offers nothing.</li>
-      </ul>
-    </div></section>
+<p class="muted">CI, server automation, power users, external tools, BYOA agents, and early development before Liquid exists.</p>
+</div>
+<p>The host-scoped ownership invariant applies to every mode. M2 implements the local service and preserves authenticated remote API reachability as a protocol seam; execution ownership never crosses hosts.</p>
+<h3 id="updates">Releases and updates</h3>
+<p>Target (ADR-0406); built are <a href="../design/guidelines.md">Update all</a> for providers and everything <code>meta update</code> needs: fetching, checking and unpacking a release, the service launcher with its trial, and going back. No release and no built-in keys exist yet, and no device can ask for an update. <a href="../../PLAN.md">PLAN.md</a> holds the order.</p>
+<ul>
+<li><strong>Release statement:</strong> each release carries one signed file with product, version, API version and, per platform, name, size, unpacked size and SHA-256 of one <code>.tar.gz</code>; Windows also gets a <code>.zip</code> for the first installation by hand. Meta-Harness has two public Ed25519 keys built in: the release key, and an offline recovery key that can only replace the release key or withdraw a version. It checks with <code>aws-lc-rs</code>. The signature covers the hash of the archive, so it fixes every name and byte in it.</li>
+<li><strong>Unpacking</strong> (<code>release/archive.rs</code>): only after signature, size and hash fit, from the same open file, as a stream into a new private folder that a failure removes. The reader knows only USTAR with plain files and folders and refuses everything else: links, devices and extensions; names that leave the folder, are not printable ASCII, cannot stand on Windows, or repeat, also if they differ only in case; a size other than the signed one; anything after the end; a <code>bundle-info</code> for another version or platform. It takes archives up to 1 GiB, 2 GiB unpacked and 20,000 entries, because a host keeps the limits it was installed with. The packaging refuses names and sizes that this reader would and leaves special rights out, so a release cannot fail on them.</li>
+<li><strong>Form:</strong> a JSON object with <code>statement</code>, the signed text, and <code>signature</code>, base64 of the Ed25519 signature over exactly that text. The text is itself JSON; its <code>format</code> (<code>watershed-release-1</code>) names kind and version, so neither passes for another. Fields a version does not know are ignored; an unknown format is refused. Versions are three plain numbers.</li>
+<li><strong>Recovery notice:</strong> the same form (<code>watershed-recovery-1</code>), signed with the recovery key: a <code>number</code>, the <code>release_key</code> that counts, named even if it is the built-in one, and every <code>withdrawn</code> version. The highest number counts and stands alone, so each notice repeats what still holds; one without a release key is refused. The host stores the highest one it has seen and never goes back.</li>
+<li><strong>Limit:</strong> an offline signature proves origin, not freshness. Whoever controls the download can hold back a newer release or recovery notice, and the host cannot tell.</li>
+<li><strong>The host fetches and checks.</strong> A device names a version, never an address, file or command. The download address is built in; a mirror changes where a file comes from, never whose signature counts. Anything not newer than the installed version is refused; going back on purpose stays an act at the machine.</li>
+<li><strong>Service launcher:</strong> a small, rarely changing program, installed as <code>meta</code> and as <code>liq</code>. The login service calls it, and it starts one version from <code>versions/&lt;version&gt;_&lt;number&gt;/</code>; <code>meta serve</code> by hand goes the same way; every other command goes to the program of its name in the current version. Devices are told the path of this <code>liq</code>, which stays the same over updates. Each installation gets a new folder that nothing changes afterwards, also for the same version, so nothing running is overwritten. The switch is one atomic change of <code>versions/state.json</code>, made when everything it names is safely on the disk. <code>versions/</code> keeps the version before, one that still runs, and until the next installation the folder just replaced, which a command may still use.</li>
+<li><strong>Trial:</strong> for an update the launcher stops the service, copies Meta-Harness's and T3's databases with their folder rights, and starts the new version. That version opens both databases and its port, then T3; no thread runs before T3's own go, and T3 publishes itself right after it, which ends the trial. Until T3 starts its threads, a failed update goes back by itself and nothing is lost; after that only a person goes back, and loses what the databases got since the update. The reason of a failure reaches every device that asks.</li>
+<li><strong>By hand:</strong> <code>meta update</code> takes the newest release, <code>meta update &lt;version&gt;</code> a newer one by name. The service names missing disk space before the download, unpacks into <code>versions/</code> and hands the version to the launcher only when its own <code>meta --version</code> answers with the signed version. The command reads the end from <code>versions/state.json</code>, because the service it asked is gone by then. <code>meta update back</code> names the data folder and what is lost, asks, and has the launcher do what a failed trial does; without a running service the next start does it. Settings files, agents' memory and projects are not part of it. It goes back only with the copies this installation made of this data folder. The way back lasts until the next installation or update.</li>
+<li><strong>Recorded, then done:</strong> an update is copying, trying, begun or going back. The launcher writes each of these down before it acts on it, and after a power cut it only carries on: once it goes back, it does not decide again. Until then nothing else opens the data. Each file is written down before it is put back, so a copy that is missing for any other reason stops the return and starts nothing; the reason and the way out stand in <code>versions/state.json</code>, and the command shows them. Installing, updating and uninstalling exclude each other, until a copy under way has ended.</li>
+<li><strong>T3 has ended only when that is certain:</strong> Meta-Harness writes down the process number and start time of each T3 it starts, and ends only that process. Each T3 gets a locked file as its input, so it counts as running from its first moment, also when Meta-Harness ends before it could write the number down. Without a note, Meta-Harness ends the process T3 published itself, but only while T3 holds the lock on this data. That lock decides in the end: a T3 that runs but cannot be found stops the update, never counts as ended.</li>
+<li><strong>Never back over recorded work:</strong> if T3 got its go but never published itself, the launcher goes back only if T3 claimed no work since the copy, which T3 records before it lets an agent act. If it did, or the databases cannot be compared, the new version stays, starts again and says what is wrong. A fault that shows only later undoes nothing. Project files and provider logins are never copied or returned.</li>
+<li><strong>Update contract:</strong> calls with a version of their own, answered after the token check and before the API version is compared, so an outdated host can be updated from a device. <em>Describe</em> gives version, API version, platform, running threads and whether the host can update itself; <em>start</em> takes an exact version; <em>progress</em> reports. Recorded messages freeze its form. It is open to paired devices and local clients, refused for Host tokens, and no agent tool, <code>liq</code> command or App reaches it. A stolen Device token can thus only start a genuine newer version.</li>
+<li><strong>Running threads</strong> are interrupted and continue afterwards, as in T3; the dialog counts them first. One update runs at a time, and a version that failed is not tried again without a person.</li>
+<li><strong>Managed installation:</strong> if the service's user cannot write the installation folder, the host says that the organization updates it and offers nothing.</li>
+</ul>
+</div></section>
 
-    <section id="surfaces" class="section"><h2>5. Public surfaces</h2><div class="body">
-      <div class="grid">
-        <div class="card"><h3>CLI surface</h3>
-          <p>Implemented (ADR-0296, ADR-0299): <code>meta serve</code>, <code>status</code>, <code>config</code> (show, log, pending, propose, approve, reject, revert, mcp), <code>remote</code>, <code>invite</code>, <code>host</code>, <code>agent</code>, <code>run</code>, <code>attach</code>, <code>sessions</code> (list, show, send, answer, stop), <code>schedule</code> (list, add, edit, pause, resume, run, remove), <code>metrics</code>, <code>price</code> (list, set, map, reset), <code>service install</code> and <code>service uninstall</code> for the login service, <code>update</code>, <code>uninstall</code>, and <code>install</code> on Windows; <code>meta help</code> describes each, and remote access and host links are in the <a href="../../meta-harness/README.md#remote-access-and-host-links">README</a>. <code>run</code> and <code>attach</code> follow a thread to its end, through turns its background work wakes, and <a href="../../meta-harness/README.md#without-liquid">exit by its result</a>. <code>schedule</code> covers every scheduled task, routines included. <code>metrics</code> prints the tokens, cost and limits T3 reads; AgentPulse joins it once <a href="../decisions/open-decisions.html#d-010">its formulas</a> are decided. These five, <code>update</code>, <code>config approve</code>, <code>config reject</code> and <code>config mcp</code> <a href="../../SECURITY.md#meta-harness-service-and-configuration">refuse to run for an agent</a>.</p></div>
-        <div class="card"><h3>API / protocol surface</h3><ul>
-          <li>session registry;</li>
-          <li>live event stream;</li>
-          <li>transcript stream;</li>
-          <li>artifact/log/handoff queries;</li>
-          <li>config read/write proposals, Capabilities apply and checks;</li>
-          <li>agent schedule and trigger control;</li>
-          <li>AgentPulse metric queries;</li>
-          <li>BYOA command surface;</li>
-          <li>answers to a harness's own approvals, questions and secret requests;</li>
-          <li>approval, rejection and revert of configuration-change proposals.</li>
-        </ul></div>
-      </div>
-      <p id="remote-control">Accepted target (ADR-0185): an agent executor controls only whole CLI agent processes created or adopted on its own host under an explicit local identity and rejects cross-host process claims. Exposing the API to another device requires authenticated, integrity-protected transport and does not expand agent-executor authority. Command routing: <a href="../../VISION.md#topology-and-ownership-invariants">VISION.md</a>.</p>
-      <h3>Service / daemon surface</h3>
-      <p>Implemented (ADR-0215, ADR-0286, ADR-0297); platforms in <a href="../../PLATFORMS.md">PLATFORMS.md</a>. <code>meta serve</code> runs the service in its own process, started at login by the login service. It owns its data folder, <code>META_HARNESS_HOME</code> or else <code>~/.meta-harness</code>, and serves one WebSocket on 127.0.0.1, as T3 Code serves its clients, admitting only connections with the bearer token it writes into <code>connection.json</code> (<a href="../../SECURITY.md#meta-harness-service-and-configuration">trust limits</a>). With remote access on (ADR-0299), it serves the same WebSocket on this computer's Tailscale addresses as well.</p>
-      <ul>
-        <li><strong>Messages:</strong> JSON text frames defined in <code>api.rs</code>: a call gets one answer; a stream gets a first value, such as a thread's snapshot (ADR-0290), then items until it ends or the client cancels it. A snapshot holds the thread window, or the thread from the item on that the client names; the items before it are read page by page. Snapshot and page name the sequence they are true for, and exactly the events after it apply on top. Each connection names its API version in the <code>meta-harness-api</code> header, and the service refuses any other or none with HTTP 426. Defaulted fields may be added within a version; a new, renamed or removed call, a required field, or a defaulted request field an older host would silently ignore raises <code>API_VERSION</code>, so an older host refuses the connection instead of answering unknown-request. The message set stays internal until the BYOA deliverable in <a href="../../PLAN.md">PLAN.md</a>.</li>
-        <li><strong>Clients:</strong> <code>meta</code> and Liquid's agent surface, which keeps nothing of the core or T3 running in its process and leaves the service and its agents running when it quits. A lost connection fails what it left unanswered, which is never sent again; requests in progress, stream backlogs and errors are bounded per connection.</li>
-        <li><strong>Remote clients:</strong> a device or another host pairs once with a single-use code (ADR-0299, ADR-0300), then presents its token; <a href="../../SECURITY.md#meta-harness-service-and-configuration">trust limits</a> state what each token reaches. Until the Liquid account exists, Tailscale carries the connection (ADR-0285); execution ownership never moves with it.</li>
-        <li><strong>Device calls (ADR-0399):</strong> a paired device may ask for the calls of a thread it starts. <code>device-threads.json</code> in the data folder names the threads whose calls go to a device or nowhere, and the <code>meta</code> program to ask. Every <code>liq</code> on the host reads it first: no such thread, on a host that never gave a linked host access to its T3, means the Liquid of its own computer, without another process. Otherwise it runs <code>meta device-call &lt;thread&gt;</code>, which prints one line with the state and then passes bytes both ways through the service to that device (<code>service/device_calls.rs</code>). For a thread the file does not name, the service follows who made it in T3 and notes the answer; a thread that came over a T3 link counts as refused until its earlier host has called <code>FreeDeviceCalls</code> (<code>service/freed.rs</code>). Only the state <code>not_passed</code> lets <code>liq</code> use the channel of its own computer; every other one ends the call. Meta-Harness never reads the bytes. <a href="../../SECURITY.md#device-calls">Limits and risk</a>.</li>
-      </ul>
-    </div></section>
+<section id="surfaces" class="section"><h2>5. Public surfaces</h2><div class="body">
+<div class="grid">
+<div class="card"><h3>CLI surface</h3>
+<p>Implemented (ADR-0296, ADR-0299): <code>meta serve</code>, <code>status</code>, <code>config</code> (show, log, pending, propose, approve, reject, revert, mcp), <code>remote</code>, <code>invite</code>, <code>host</code>, <code>agent</code>, <code>run</code>, <code>attach</code>, <code>sessions</code> (list, show, send, answer, stop), <code>schedule</code> (list, add, edit, pause, resume, run, remove), <code>metrics</code>, <code>price</code> (list, set, map, reset), <code>service install</code> and <code>service uninstall</code> for the login service, <code>update</code>, <code>uninstall</code>, and <code>install</code> on Windows; <code>meta help</code> describes each, and remote access and host links are in the <a href="../../meta-harness/README.md#remote-access-and-host-links">README</a>. <code>run</code> and <code>attach</code> follow a thread to its end, through turns its background work wakes, and <a href="../../meta-harness/README.md#without-liquid">exit by its result</a>. <code>schedule</code> covers every scheduled task, routines included. <code>metrics</code> prints the tokens, cost and limits T3 reads; AgentPulse joins it once <a href="../decisions/open-decisions.html#d-010">its formulas</a> are decided. These five, <code>update</code>, <code>config approve</code>, <code>config reject</code> and <code>config mcp</code> <a href="../../SECURITY.md#meta-harness-service-and-configuration">refuse to run for an agent</a>.</p></div>
+<div class="card"><h3>API / protocol surface</h3><ul>
+<li>session registry;</li>
+<li>live event stream;</li>
+<li>transcript stream;</li>
+<li>artifact/log/handoff queries;</li>
+<li>config read/write proposals, Capabilities apply and checks;</li>
+<li>agent schedule and trigger control;</li>
+<li>AgentPulse metric queries;</li>
+<li>BYOA command surface;</li>
+<li>answers to a harness's own approvals, questions and secret requests;</li>
+<li>approval, rejection and revert of configuration-change proposals.</li>
+</ul></div>
+</div>
+<p id="remote-control">Accepted target (ADR-0185): an agent executor controls only whole CLI agent processes created or adopted on its own host under an explicit local identity and rejects cross-host process claims. Exposing the API to another device requires authenticated, integrity-protected transport and does not expand agent-executor authority. Command routing: <a href="../../VISION.md#topology-and-ownership-invariants">VISION.md</a>.</p>
+<h3>Service / daemon surface</h3>
+<p>Implemented (ADR-0215, ADR-0286, ADR-0297); platforms in <a href="../../PLATFORMS.md">PLATFORMS.md</a>. <code>meta serve</code> runs the service in its own process, started at login by the login service. It owns its data folder, <code>META_HARNESS_HOME</code> or else <code>~/.meta-harness</code>, and serves one WebSocket on 127.0.0.1, as T3 Code serves its clients, admitting only connections with the bearer token it writes into <code>connection.json</code> (<a href="../../SECURITY.md#meta-harness-service-and-configuration">trust limits</a>). With remote access on (ADR-0299), it serves the same WebSocket on this computer's Tailscale addresses as well.</p>
+<ul>
+<li><strong>Messages:</strong> JSON text frames defined in <code>api.rs</code>: a call gets one answer; a stream gets a first value, such as a thread's snapshot (ADR-0290), then items until it ends or the client cancels it. A snapshot holds the thread window, or the thread from the item on that the client names; the items before it are read page by page. Snapshot and page name the sequence they are true for, and exactly the events after it apply on top. Each connection names its API version in the <code>meta-harness-api</code> header, and the service refuses any other or none with HTTP 426. Defaulted fields may be added within a version; a new, renamed or removed call, a required field, or a defaulted request field an older host would silently ignore raises <code>API_VERSION</code>, so an older host refuses the connection instead of answering unknown-request. The message set stays internal until the BYOA deliverable in <a href="../../PLAN.md">PLAN.md</a>.</li>
+<li><strong>Clients:</strong> <code>meta</code> and Liquid's agent surface, which keeps nothing of the core or T3 running in its process and leaves the service and its agents running when it quits. A lost connection fails what it left unanswered, which is never sent again; requests in progress, stream backlogs and errors are bounded per connection.</li>
+<li><strong>Remote clients:</strong> a device or another host pairs once with a single-use code (ADR-0299, ADR-0300), then presents its token; <a href="../../SECURITY.md#meta-harness-service-and-configuration">trust limits</a> state what each token reaches. Until the Liquid account exists, Tailscale carries the connection (ADR-0285); execution ownership never moves with it.</li>
+<li><strong>Device calls (ADR-0399):</strong> a paired device may ask for the calls of a thread it starts. <code>device-threads.json</code> in the data folder names the threads whose calls go to a device or nowhere, and the <code>meta</code> program to ask. Every <code>liq</code> on the host reads it first: no such thread, on a host that never gave a linked host access to its T3, means the Liquid of its own computer, without another process. Otherwise it runs <code>meta device-call &lt;thread&gt;</code>, which prints one line with the state and then passes bytes both ways through the service to that device (<code>service/device_calls.rs</code>). For a thread the file does not name, the service follows who made it in T3 and notes the answer; a thread that came over a T3 link counts as refused until its earlier host has called <code>FreeDeviceCalls</code> (<code>service/freed.rs</code>). Only the state <code>not_passed</code> lets <code>liq</code> use the channel of its own computer; every other one ends the call. Meta-Harness never reads the bytes. <a href="../../SECURITY.md#device-calls">Limits and risk</a>.</li>
+</ul>
+</div></section>
 
-    <section id="architecture" class="section"><h2>6. Architecture</h2><div class="body">
-      <h3 id="t3-stack">Agent host on T3 Code</h3>
-      <p>Accepted (ADR-0280 to ADR-0282, ADR-0286); implemented as the Meta-Harness service, with platforms in <a href="../../PLATFORMS.md">PLATFORMS.md</a>. The pipeline further down predates building on T3 Code and follows it once reworked.</p>
-      <ul>
-        <li><strong>Start:</strong> Meta-Harness runs the pinned <code>t3</code> itself on 127.0.0.1 with its own <code>T3CODE_HOME</code> and telemetry off (<a href="../../SECURITY.md#meta-harness-agent-sessions">SECURITY.md</a>), and stops a pinned T3 a dead Meta-Harness left (<code>t3</code> in core).</li>
-        <li><strong>Protocol:</strong> T3's Effect RPC over WebSocket (ADR-0292); a followed thread keeps T3's projection, updated by each event as T3's own client applies it, and restarts from T3's snapshot after a reconnect.</li>
-        <li><strong>Version pin and contract tests (ADR-0281):</strong> <code>meta-harness/t3.lock</code> holds the T3 version and each archive's SHA-256. The contract tests start that T3 with a scripted local ACP agent as the provider and check what Meta-Harness relies on; live providers stay a manual check.</li>
-      </ul>
+<section id="architecture" class="section"><h2>6. Architecture</h2><div class="body">
+<h3 id="t3-stack">Agent host on T3 Code</h3>
+<p>Accepted (ADR-0280 to ADR-0282, ADR-0286); implemented as the Meta-Harness service, with platforms in <a href="../../PLATFORMS.md">PLATFORMS.md</a>. The pipeline further down predates building on T3 Code and follows it once reworked.</p>
+<ul>
+<li><strong>Start:</strong> Meta-Harness runs the pinned <code>t3</code> itself on 127.0.0.1 with its own <code>T3CODE_HOME</code> and telemetry off (<a href="../../SECURITY.md#meta-harness-agent-sessions">SECURITY.md</a>), and stops a pinned T3 a dead Meta-Harness left (<code>t3</code> in core).</li>
+<li><strong>Protocol:</strong> T3's Effect RPC over WebSocket (ADR-0292); a followed thread keeps T3's projection, updated by each event as T3's own client applies it, and restarts from T3's snapshot after a reconnect.</li>
+<li><strong>Version pin and contract tests (ADR-0281):</strong> <code>meta-harness/t3.lock</code> holds the T3 version and each archive's SHA-256. The contract tests start that T3 with a scripted local ACP agent as the provider and check what Meta-Harness relies on; live providers stay a manual check.</li>
+</ul>
 <p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>
-      <div class="pd-row">
-        <div>
-          <div class="pd-b pd-ws">Liquid on any device</div>
-          <div class="pd-a">Meta-Harness's client protocol, Liquid's only way in (ADR-0281)</div>
-          <div class="pd-b pd-ws">Meta-Harness (Rust)<small>central configuration with approval and audit, host links, host moves, agent profiles</small></div>
-          <div class="pd-a">starts a pinned T3 Code on loopback, telemetry and activity publishing off; client protocol and MCP, contract-tested</div>
-          <div class="pd-b pd-t3">T3 Code server<small>harness runs, checkpoints, diff, revert, Git, pull requests, worktrees, crash resume, schedules, agent tools (ADR-0282)</small></div>
-          <div class="pd-a">ACP or a native adapter</div>
-          <div class="pd-b pd-h">Harnesses<small>Codex, Claude Code, ACP agents, …</small></div>
-        </div>
-        <div>
-          <div class="pd-cap">Start and packaging (ADR-0286, ADR-0296)</div>
-          <div class="pd-b pd-ws">Installer<small>steps in <a href="../../meta-harness/README.md#install">meta-harness/README.md</a></small></div>
-          <div class="pd-a"><code>meta service install</code></div>
-          <div class="pd-b pd-ws">Login service, no administrator rights<small>a launch agent, a systemd user unit or a Windows logon task (ADR-0291)</small></div>
-          <div class="pd-a">at sign-in and after a crash</div>
-          <div class="pd-b pd-ws">Meta-Harness<small>own state in SQLite with an append-only approval log</small></div>
-          <div class="pd-a">starts and supervises</div>
-          <div class="pd-b pd-t3">T3 Code</div>
-          <div class="pd-box"><strong>Windows 11:</strong> target (ADR-0291); availability in <a href="../../PLATFORMS.md">PLATFORMS.md</a>.</div>
-        </div>
-      </div>
-      <div class="flow" aria-label="Meta-Harness control-plane pipeline">
-        <div class="node">CLI / API / BYOA / Liquid command</div><div class="arrow">→</div><div class="node">Control plane + policy gate</div><div class="arrow">→</div><div class="node">Config resolver</div>
-        <div class="node">Meta-Harness agent executor</div><div class="arrow">→</div><div class="node">Agent adapter</div><div class="arrow">→</div><div class="node">Artifact index</div>
-        <div class="node">AgentPulse</div><div class="arrow">→</div><div class="node">Metrics / events</div><div class="arrow">→</div><div class="node">API / service</div>
-      </div>
-      <p>Crates and their responsibilities: <a href="../architecture.md#rust-workspace-crates">architecture.md</a>.</p>
-      <ul>
-        <li><strong>Control plane:</strong> session registry, task state, attention state and schedules for this instance/host.</li>
-        <li><strong>Config resolver:</strong> writes the configuration blocks into each harness home (<a href="#config">central config</a>).</li>
-        <li><strong>Meta-Harness agent executor:</strong> host-local supervisor for whole CLI agents (<a href="../../GLOSSARY.md">GLOSSARY.md</a>); cross-host execution is outside the architecture.</li>
-        <li><strong>Adapters:</strong> T3 Code runs each harness through its built-in providers or as a local ACP command (ADR-0282).</li>
-        <li><strong>Artifact index:</strong> logs, summaries, checkpoints, handoff packs and host-provided diffs.</li>
-        <li><strong>Policy gate:</strong> every configuration change is a proposal that needs approval (<a href="#policy-gate">approval and log</a>); control commands leave governance to the harness (ADR-0252).</li>
-      </ul>
-    </div></section>
+<div class="pd-row">
+<div>
+<div class="pd-b pd-ws">Liquid on any device</div>
+<div class="pd-a">Meta-Harness's client protocol, Liquid's only way in (ADR-0281)</div>
+<div class="pd-b pd-ws">Meta-Harness (Rust)<small>central configuration with approval and audit, host links, host moves, agent profiles</small></div>
+<div class="pd-a">starts a pinned T3 Code on loopback, telemetry and activity publishing off; client protocol and MCP, contract-tested</div>
+<div class="pd-b pd-t3">T3 Code server<small>harness runs, checkpoints, diff, revert, Git, pull requests, worktrees, crash resume, schedules, agent tools (ADR-0282)</small></div>
+<div class="pd-a">ACP or a native adapter</div>
+<div class="pd-b pd-h">Harnesses<small>Codex, Claude Code, ACP agents, …</small></div>
+</div>
+<div>
+<div class="pd-cap">Start and packaging (ADR-0286, ADR-0296)</div>
+<div class="pd-b pd-ws">Installer<small>steps in <a href="../../meta-harness/README.md#install">meta-harness/README.md</a></small></div>
+<div class="pd-a"><code>meta service install</code></div>
+<div class="pd-b pd-ws">Login service, no administrator rights<small>a launch agent, a systemd user unit or a Windows logon task (ADR-0291)</small></div>
+<div class="pd-a">at sign-in and after a crash</div>
+<div class="pd-b pd-ws">Meta-Harness<small>own state in SQLite with an append-only approval log</small></div>
+<div class="pd-a">starts and supervises</div>
+<div class="pd-b pd-t3">T3 Code</div>
+<div class="pd-box"><strong>Windows 11:</strong> target (ADR-0291); availability in <a href="../../PLATFORMS.md">PLATFORMS.md</a>.</div>
+</div>
+</div>
+<div class="flow" aria-label="Meta-Harness control-plane pipeline">
+<div class="node">CLI / API / BYOA / Liquid command</div><div class="arrow">→</div><div class="node">Control plane + policy gate</div><div class="arrow">→</div><div class="node">Config resolver</div>
+<div class="node">Meta-Harness agent executor</div><div class="arrow">→</div><div class="node">Agent adapter</div><div class="arrow">→</div><div class="node">Artifact index</div>
+<div class="node">AgentPulse</div><div class="arrow">→</div><div class="node">Metrics / events</div><div class="arrow">→</div><div class="node">API / service</div>
+</div>
+<p>Crates and their responsibilities: <a href="../architecture.md#rust-workspace-crates">architecture.md</a>.</p>
+<ul>
+<li><strong>Control plane:</strong> session registry, task state, attention state and schedules for this instance/host.</li>
+<li><strong>Config resolver:</strong> writes the configuration blocks into each harness home (<a href="#config">central config</a>).</li>
+<li><strong>Meta-Harness agent executor:</strong> host-local supervisor for whole CLI agents (<a href="../../GLOSSARY.md">GLOSSARY.md</a>); cross-host execution is outside the architecture.</li>
+<li><strong>Adapters:</strong> T3 Code runs each harness through its built-in providers or as a local ACP command (ADR-0282).</li>
+<li><strong>Artifact index:</strong> logs, summaries, checkpoints, handoff packs and host-provided diffs.</li>
+<li><strong>Policy gate:</strong> every configuration change is a proposal that needs approval (<a href="#policy-gate">approval and log</a>); control commands leave governance to the harness (ADR-0252).</li>
+</ul>
+</div></section>
 
-    <section id="config" class="section"><h2>7. Central config</h2><div class="body">
-      <p>Unlike T3 Code, Meta-Harness keeps harness configurations centrally (ADR-0225, ADR-0227, ADR-0298). Implemented for Claude Code and Codex (<code>config</code> in core): a revision holds instructions, skills and MCP servers. Meta-Harness writes the current instructions and skills into a home of its own for every Claude Code and Codex instance, which T3 starts that instance with (<code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>), and the MCP servers into T3's settings, from which T3 gives them to every harness.</p>
-      <table style="width:100%;table-layout:fixed;overflow-wrap:anywhere">
-        <tr><th>Block</th><th>Claude Code home</th><th>Codex home</th></tr>
-        <tr><td>Instructions, joined in name order</td><td><code>CLAUDE.md</code></td><td><code>AGENTS.md</code></td></tr>
-        <tr><td>Skills: a folder of text files with a <code>SKILL.md</code></td><td><code>skills/&lt;name&gt;/</code></td><td><code>skills/&lt;name&gt;/</code></td></tr>
-        <tr><td>MCP servers: a command with <code>env</code> keys, or an http(s) address with <code>headers</code> keys</td><td colspan="2">none: <code>mcpServers</code> in T3's settings</td></tr>
-      </table>
-      <p>The person's own <code>~/.claude</code> and <code>~/.codex</code>, and the home entered for an added instance, stay unchanged and do not configure these sessions; every instance keeps its own login (<a href="../../SECURITY.md#meta-harness-service-and-configuration">linked files</a>). A change counts as applied once every home has it. Every 30 seconds Meta-Harness compares the homes, and what T3's settings say about each instance, with the current revision and puts right what differs. Meta-Harness replaces only what it wrote. A change is a JSON array of blocks to set, or with <code>null</code> to remove, at most 256 per proposal:</p>
-      <pre><code>meta config propose change.json "Test first"
+<section id="config" class="section"><h2>7. Central config</h2><div class="body">
+<p>Unlike T3 Code, Meta-Harness keeps harness configurations centrally (ADR-0225, ADR-0227, ADR-0298). Implemented for Claude Code and Codex (<code>config</code> in core): a revision holds instructions, skills and MCP servers. Meta-Harness writes the current instructions and skills into a home of its own for every Claude Code and Codex instance, which T3 starts that instance with (<code>CLAUDE_CONFIG_DIR</code>, <code>CODEX_HOME</code>), and the MCP servers into T3's settings, from which T3 gives them to every harness.</p>
+<table style="width:100%;table-layout:fixed;overflow-wrap:anywhere">
+<tr><th>Block</th><th>Claude Code home</th><th>Codex home</th></tr>
+<tr><td>Instructions, joined in name order</td><td><code>CLAUDE.md</code></td><td><code>AGENTS.md</code></td></tr>
+<tr><td>Skills: a folder of text files with a <code>SKILL.md</code></td><td><code>skills/&lt;name&gt;/</code></td><td><code>skills/&lt;name&gt;/</code></td></tr>
+<tr><td>MCP servers: a command with <code>env</code> keys, or an http(s) address with <code>headers</code> keys</td><td colspan="2">none: <code>mcpServers</code> in T3's settings</td></tr>
+</table>
+<p>The person's own <code>~/.claude</code> and <code>~/.codex</code>, and the home entered for an added instance, stay unchanged and do not configure these sessions; every instance keeps its own login (<a href="../../SECURITY.md#meta-harness-service-and-configuration">linked files</a>). A change counts as applied once every home has it. Every 30 seconds Meta-Harness compares the homes, and what T3's settings say about each instance, with the current revision and puts right what differs. Meta-Harness replaces only what it wrote. A change is a JSON array of blocks to set, or with <code>null</code> to remove, at most 256 per proposal:</p>
+<pre><code>meta config propose change.json "Test first"
 [{"instruction": {"name": "rules", "text": "Run the tests."}},
  {"instruction": {"name": "old", "text": null}},
  {"skill": {"name": "review", "files": {"SKILL.md": "# Review"}}},
@@ -230,189 +230,189 @@ meta price ...</code></pre>
    "args": ["--stdio"], "env": {"DOCS_TOKEN": null}}}},
  {"mcp_server": {"name": "wiki", "server": {"url": "https://example.com/mcp",
    "headers": {"Authorization": null}}}}]</code></pre>
-      <p>A skill or MCP server name uses letters, digits, <code>-</code> and <code>_</code>; an instruction name is printable, without <code>/</code>, <code>\</code> or leading and trailing spaces. A skill needs a <code>SKILL.md</code> and relative paths. An MCP server's <code>env</code> and <code>headers</code> name keys only, with <code>null</code> values: each host keeps its own values (<code>meta config mcp set-env</code>, <code>set-header</code>, from standard input) and gives them to T3 as secrets (<a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>).</p>
-      <p id="t3-tools"><strong>MCP servers and Skill switches in T3 (<code>config/tools.rs</code>, <code>service/config.rs</code>):</strong> until a host first takes capability sets, its MCP servers are on and no skill is off. From then on its MCP servers are off and its skills, except Liquid's three, are listed in T3's <code>disabledSkills</code>, so a thread without a set gets none. Meta-Harness remembers the names it wrote and touches no other. T3 takes MCP server names of up to 48 lowercase letters, digits, <code>-</code> and <code>_</code> that start with a letter; another name, or one T3 already has for a server of the person, fails alone with its reason. Meta-Harness commits a change first and then hands it to T3: if T3 does not take it, the blocks count as failed and it tries again every 30 seconds.</p>
-      <p id="thread-sets"><strong>A thread's capability set (<code>thread_sets.rs</code>, <code>service/sets.rs</code>):</strong> Meta-Harness stores the set and the thread's own changes per thread and turns them on as T3's tool switches of that thread, before its first message. Editing a set reaches an idle thread at once and a busy one when its turn ends, without Liquid. T3 refuses a switch while the thread works. The sets name each entry with its identity, so a thread's own change follows a renamed entry and goes with a deleted one. A fork, a persistent agent's next thread and a host move keep the set; a moved thread's first turn still runs without it, and where the Workspace or the set is another, the thread says that it continues with No set. A copy that T3 makes itself shows its switches as Custom and follows no set until it uses an MCP server whose tools are limited; then it takes the set and changes of the thread it came from. The first apply with sets gives every existing agent and listed thread without a choice the Default set. A thread's snapshot also lists its instruction sources, each marked if it changed since the thread began in its folder (<code>instruction_sources.rs</code>). Limits: <a href="../../SECURITY.md#configuration-and-installation">SECURITY.md</a>.</p>
-      <p id="tool-relay"><strong>Single tools of an MCP server (<code>relay/</code>, <code>config/server_tools.rs</code>, <code>service/tools.rs</code>):</strong> a set's <code>tools</code> gives a server all tools, those its <code>readOnlyHint</code> marks, or a list. While any set limits a server, its T3 entry starts <code>meta mcp-relay</code>, which runs the command or speaks Streamable HTTP to the URL, filters <code>tools/list</code> and refuses <code>tools/call</code>. It asks the service over the owner-only local connection each time, so a change counts from the next call; the agent's list follows when T3 reopens the idle session. For that Meta-Harness adds a second tool switch, <code>server#choice</code>, which names no server and only makes the thread's switches differ. Until T3 holds the relay the server is off for threads with the limit. Idle threads that follow no set but have the server on get their maker's set at once, or a switch that reopens them behind the relay. A server that asks for a sign-in keeps the relay under its name, is off for sets that limit it, and gets a second, direct entry (<code>server-direct-1a2b3c</code>) for the others. Its end is a digest of the limiting sets, so a new limit invalidates every copied switch; the agent signs in to it once per name. Which entries T3 holds follows from what is stored, and Meta-Harness writes them whenever they differ. Over HTTP the relay renews a lost session once for all waiting calls, reopens the server's own stream with growing pauses, and picks up an answer at its last event id; it never sends a call twice, and says that a call may have run when no answer comes. What was seen of a server counts until its definition or values change. The relay reports the tools it saw; a look-up starts the server once, without running a tool. Limits exist only in sets: a server that a thread turns on beside its set has all tools. Limits: <a href="../../SECURITY.md#configuration-and-installation">SECURITY.md</a>.</p>
-      <p id="capabilities"><strong>Capabilities (ADR-0360, ADR-0362):</strong> a Liquid Workspace's Capabilities are the desired state of every agent host that follows it (<a href="../../GLOSSARY.md">GLOSSARY.md</a>); a host follows one Workspace and refuses an apply from any other. An apply sets the Workspace's version of each block the host still holds as last applied; a block changed or held only on the host keeps the host's version and is reported as differing, unless the apply names that exact version as seen. For an MCP server that differs, the report names the stored values its replacement would delete, found by the rule that deletes them (<code>config/values.rs</code>). These names belong to the version seen, never the values. If a version named so or its names changed, the apply changes nothing. A differing block the Workspace deleted stays reported as newer there until the answer. An apply can carry the Workspace's capability sets, which replace the host's. The whole apply is one revision, logged for the Workspace; a compare reports the same and writes nothing. A check parses scripts and MCP server files and never runs them (<code>config/desired.rs</code>, <code>config/check.rs</code>).</p>
-      <p>Until Liquid syncs (M3c), the configuration lives in Meta-Harness's SQLite on its host. Target (ADR-0225): every harness can use local inference; Meta-Harness will write endpoints per host, and an area may be kept to local models, checked before a session starts.</p>
-      <p id="policy-gate"><strong>Approval and log (ADR-0298):</strong> a change from any client is a proposal (<a href="../../GLOSSARY.md">GLOSSARY.md</a>) that takes effect only once approved through the CLI or the API. Proposals, revisions and the log only grow, and a revert proposes an earlier revision, approved like any change. An approval counts only once the homes of the built-in instances took the new revision, while the home of an added one that did not is reported and put right later; a failed write whose rollback succeeds changes nothing, while homes that cannot be restored, or did not take the current revision at start, count as not reconciled in <code>meta status</code> until a write succeeds, as do T3's settings until T3 takes them; the service still starts so a revert stays possible. Trust limits: <a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>.</p>
-    </div></section>
+<p>A skill or MCP server name uses letters, digits, <code>-</code> and <code>_</code>; an instruction name is printable, without <code>/</code>, <code>\</code> or leading and trailing spaces. A skill needs a <code>SKILL.md</code> and relative paths. An MCP server's <code>env</code> and <code>headers</code> name keys only, with <code>null</code> values: each host keeps its own values (<code>meta config mcp set-env</code>, <code>set-header</code>, from standard input) and gives them to T3 as secrets (<a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>).</p>
+<p id="t3-tools"><strong>MCP servers and Skill switches in T3 (<code>config/tools.rs</code>, <code>service/config.rs</code>):</strong> until a host first takes capability sets, its MCP servers are on and no skill is off. From then on its MCP servers are off and its skills, except Liquid's three, are listed in T3's <code>disabledSkills</code>, so a thread without a set gets none. Meta-Harness remembers the names it wrote and touches no other. T3 takes MCP server names of up to 48 lowercase letters, digits, <code>-</code> and <code>_</code> that start with a letter; another name, or one T3 already has for a server of the person, fails alone with its reason. Meta-Harness commits a change first and then hands it to T3: if T3 does not take it, the blocks count as failed and it tries again every 30 seconds.</p>
+<p id="thread-sets"><strong>A thread's capability set (<code>thread_sets.rs</code>, <code>service/sets.rs</code>):</strong> Meta-Harness stores the set and the thread's own changes per thread and turns them on as T3's tool switches of that thread, before its first message. Editing a set reaches an idle thread at once and a busy one when its turn ends, without Liquid. T3 refuses a switch while the thread works. The sets name each entry with its identity, so a thread's own change follows a renamed entry and goes with a deleted one. A fork, a persistent agent's next thread and a host move keep the set; a moved thread's first turn still runs without it, and where the Workspace or the set is another, the thread says that it continues with No set. A copy that T3 makes itself shows its switches as Custom and follows no set until it uses an MCP server whose tools are limited; then it takes the set and changes of the thread it came from. The first apply with sets gives every existing agent and listed thread without a choice the Default set. A thread's snapshot also lists its instruction sources, each marked if it changed since the thread began in its folder (<code>instruction_sources.rs</code>). Limits: <a href="../../SECURITY.md#configuration-and-installation">SECURITY.md</a>.</p>
+<p id="tool-relay"><strong>Single tools of an MCP server (<code>relay/</code>, <code>config/server_tools.rs</code>, <code>service/tools.rs</code>):</strong> a set's <code>tools</code> gives a server all tools, those its <code>readOnlyHint</code> marks, or a list. While any set limits a server, its T3 entry starts <code>meta mcp-relay</code>, which runs the command or speaks Streamable HTTP to the URL, filters <code>tools/list</code> and refuses <code>tools/call</code>. It asks the service over the owner-only local connection each time, so a change counts from the next call; the agent's list follows when T3 reopens the idle session. For that Meta-Harness adds a second tool switch, <code>server#choice</code>, which names no server and only makes the thread's switches differ. Until T3 holds the relay the server is off for threads with the limit. Idle threads that follow no set but have the server on get their maker's set at once, or a switch that reopens them behind the relay. A server that asks for a sign-in keeps the relay under its name, is off for sets that limit it, and gets a second, direct entry (<code>server-direct-1a2b3c</code>) for the others. Its end is a digest of the limiting sets, so a new limit invalidates every copied switch; the agent signs in to it once per name. Which entries T3 holds follows from what is stored, and Meta-Harness writes them whenever they differ. Over HTTP the relay renews a lost session once for all waiting calls, reopens the server's own stream with growing pauses, and picks up an answer at its last event id; it never sends a call twice, and says that a call may have run when no answer comes. What was seen of a server counts until its definition or values change. The relay reports the tools it saw; a look-up starts the server once, without running a tool. Limits exist only in sets: a server that a thread turns on beside its set has all tools. Limits: <a href="../../SECURITY.md#configuration-and-installation">SECURITY.md</a>.</p>
+<p id="capabilities"><strong>Capabilities (ADR-0360, ADR-0362):</strong> a Liquid Workspace's Capabilities are the desired state of every agent host that follows it (<a href="../../GLOSSARY.md">GLOSSARY.md</a>); a host follows one Workspace and refuses an apply from any other. An apply sets the Workspace's version of each block the host still holds as last applied; a block changed or held only on the host keeps the host's version and is reported as differing, unless the apply names that exact version as seen. For an MCP server that differs, the report names the stored values its replacement would delete, found by the rule that deletes them (<code>config/values.rs</code>). These names belong to the version seen, never the values. If a version named so or its names changed, the apply changes nothing. A differing block the Workspace deleted stays reported as newer there until the answer. An apply can carry the Workspace's capability sets, which replace the host's. The whole apply is one revision, logged for the Workspace; a compare reports the same and writes nothing. A check parses scripts and MCP server files and never runs them (<code>config/desired.rs</code>, <code>config/check.rs</code>).</p>
+<p>Until Liquid syncs (M3c), the configuration lives in Meta-Harness's SQLite on its host. Target (ADR-0225): every harness can use local inference; Meta-Harness will write endpoints per host, and an area may be kept to local models, checked before a session starts.</p>
+<p id="policy-gate"><strong>Approval and log (ADR-0298):</strong> a change from any client is a proposal (<a href="../../GLOSSARY.md">GLOSSARY.md</a>) that takes effect only once approved through the CLI or the API. Proposals, revisions and the log only grow, and a revert proposes an earlier revision, approved like any change. An approval counts only once the homes of the built-in instances took the new revision, while the home of an added one that did not is reported and put right later; a failed write whose rollback succeeds changes nothing, while homes that cannot be restored, or did not take the current revision at start, count as not reconciled in <code>meta status</code> until a write succeeds, as do T3's settings until T3 takes them; the service still starts so a revert stays possible. Trust limits: <a href="../../SECURITY.md#meta-harness-service-and-configuration">SECURITY.md</a>.</p>
+</div></section>
 
-    <section id="agentpulse" class="section"><h2>8. AgentPulse</h2><div class="body">
-      <p><strong>AgentPulse belongs to Meta-Harness, not Liquid.</strong> Each instance computes and stores metrics from normalized events/artifacts produced on its host. Liquid may render them through Blocks/Views and visually compare instances, but never rewrites their ownership. Metrics are queryable through the CLI/API.</p>
-      <ul><li>the v0 metrics in <a href="../../GLOSSARY.md">GLOSSARY.md</a>;</li><li>comparison across agents and configurations.</li></ul>
-      <p>Roadmap position: <a href="../../PLAN.md#agentpulse--last-roadmap-item">PLAN.md</a>; open formulas: <a href="../decisions/open-decisions.html#d-010">D-010</a>.</p>
-    </div></section>
+<section id="agentpulse" class="section"><h2>8. AgentPulse</h2><div class="body">
+<p><strong>AgentPulse belongs to Meta-Harness, not Liquid.</strong> Each instance computes and stores metrics from normalized events/artifacts produced on its host. Liquid may render them through Blocks/Views and visually compare instances, but never rewrites their ownership. Metrics are queryable through the CLI/API.</p>
+<ul><li>the v0 metrics in <a href="../../GLOSSARY.md">GLOSSARY.md</a>;</li><li>comparison across agents and configurations.</li></ul>
+<p>Roadmap position: <a href="../../PLAN.md#agentpulse--last-roadmap-item">PLAN.md</a>; open formulas: <a href="../decisions/open-decisions.html#d-010">D-010</a>.</p>
+</div></section>
 
-    <section id="automations" class="section"><h2>9. Agent scheduling &amp; orchestration</h2><div class="body">
-      <p>Meta-Harness owns schedules, triggers and orchestration for agent sessions on its host. Liquid may render and configure them through the public API. Liquid Automations are a separate concept (<a href="../../GLOSSARY.md">GLOSSARY.md</a>). Examples owned by Meta-Harness:</p>
-      <ul>
-        <li>recurring tasks;</li>
-        <li>event-driven agent starts;</li>
-        <li>session follow-ups;</li>
-        <li>memory-building / "dreaming" jobs;</li>
-        <li>central-config research;</li>
-        <li>automated metric collection;</li>
-        <li>policy-gated config-improvement proposals.</li>
-      </ul>
-      <h3 id="orchestration">Agents orchestrating agents</h3>
-      <p>Accepted target (ADR-0288): agents use T3 Code's own orchestration tools, and a tool that takes an <code>environmentId</code> acts on another host through T3's peer links. Each host's T3 stays on loopback and publishes itself over Tailscale HTTPS with <code>--tailscale-serve</code> (ADR-0350); Meta-Harness links two T3 servers with T3's own peer link, sets its access level by policy, and builds no tools of its own for this.</p>
-      <p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>
-      <div class="pd-row">
-        <div>
-          <div class="pd-cap">Linking two hosts: once per direction, without a person</div>
-          <ol class="pd-steps">
-            <li>Both hosts are signed in to the Liquid account (ADR-0285).</li>
-            <li>Meta-Harness on the receiving host has its T3 issue a pairing code, as that T3's owner, at the access level it sets for that host (ADR-0300).</li>
-            <li>The receiving Meta-Harness gives the linking Meta-Harness its T3's tailnet address and the code over its host pairing, which carries persistent agents later (ADR-0350).</li>
-            <li>That Meta-Harness runs <code>t3 environment link --from -</code> with the address and the code on stdin, never on the command line (<a href="../../SECURITY.md#pairing-and-revocation">pairing</a>), and the access level its policy sets.</li>
-            <li>The linking T3 signs in to the other T3's <code>/mcp</code> as an OAuth client and keeps the token in its secret store; the receiving T3 lists it under Settings → Connections, where it can be revoked.</li>
-          </ol>
-          <p class="muted">Linked work cannot use the receiving host's own links, so every pair of hosts gets its own link, six for three hosts; Meta-Harness adds and removes them.</p>
-        </div>
-        <div>
-          <div class="pd-cap">One call: Codex on a Mac has Claude Code on a Windows PC review</div>
-          <div class="pd-b pd-h"><code>delegate_task(environmentId: "Windows PC", …)</code><small>the tool it also uses on its own host</small></div>
-          <div class="pd-a">to its own T3</div>
-          <div class="pd-b pd-t3">T3 on the Mac refuses read-only or ended callers and attaches the caller's mode</div>
-          <div class="pd-a">over T3's peer link (ADR-0350)</div>
-          <div class="pd-b pd-sy">T3 Mac → Tailscale HTTPS → T3 Windows<small>T3's own peer link; Tailscale Serve forwards to loopback</small></div>
-          <div class="pd-a">T3 on the Windows PC answers</div>
-          <div class="pd-b pd-t3">T3 on the Windows PC grants the lower of the link's level and the caller's mode and stamps <code>linkOrigin</code></div>
-          <div class="pd-a">starts</div>
-          <div class="pd-b pd-h">Claude Code thread<small>configured by Meta-Harness there, like every local thread</small></div>
-          <div class="pd-a">T3 on the Mac waits in calls of at most 50 s</div>
-          <div class="pd-b pd-t3">The result completes the parent's task; a Mac that was offline picks open remote tasks up again at start</div>
-        </div>
-      </div>
-      <ul>
-        <li><strong>Interim (ADR-0350):</strong> until the Liquid account exists, the steps above run over the host pairing and Tailscale instead of the account; a link idle for 30 days expires and is not made again by itself, and a host without Tailscale offers no tailnet address.</li>
-        <li><strong>Authority:</strong> the caller's mode limits the remote work, so a subagent never exceeds its parent (ADR-0223); a plan-mode agent cannot start full-access work.</li>
-        <li><strong>Below full access</strong> linked work changes only threads of its own origin and no projects, settings or schedules, and setup scripts are skipped; it can still read every thread on that host. At full access it runs as the receiving host's user, unfenced, still stamped with its origin.</li>
-        <li><strong>The person</strong> sees each child under its parent in Liquid and can stop it.</li>
-        <li><strong>Constraints of the pinned T3 that the link relies on:</strong>
-          <ul>
-            <li><strong>Address:</strong> <code>t3 environment link</code> accepts plain http only on loopback or Tailscale names and https elsewhere; the tailnet HTTPS address of Tailscale Serve is what the other host hands out (ADR-0350).</li>
-            <li><strong>Pairing:</strong> <code>t3 auth pairing create --json</code> mints a single-use code valid for 5 minutes; linking needs no approval on either side. The link's session lasts 30 days of inactivity.</li>
-            <li><strong>Peer links:</strong> on unless an administrator's managed T3 policy turns them off.</li>
-          </ul>
-        </li>
-      </ul>
-    </div></section>
+<section id="automations" class="section"><h2>9. Agent scheduling &amp; orchestration</h2><div class="body">
+<p>Meta-Harness owns schedules, triggers and orchestration for agent sessions on its host. Liquid may render and configure them through the public API. Liquid Automations are a separate concept (<a href="../../GLOSSARY.md">GLOSSARY.md</a>). Examples owned by Meta-Harness:</p>
+<ul>
+<li>recurring tasks;</li>
+<li>event-driven agent starts;</li>
+<li>session follow-ups;</li>
+<li>memory-building / "dreaming" jobs;</li>
+<li>central-config research;</li>
+<li>automated metric collection;</li>
+<li>policy-gated config-improvement proposals.</li>
+</ul>
+<h3 id="orchestration">Agents orchestrating agents</h3>
+<p>Accepted target (ADR-0288): agents use T3 Code's own orchestration tools, and a tool that takes an <code>environmentId</code> acts on another host through T3's peer links. Each host's T3 stays on loopback and publishes itself over Tailscale HTTPS with <code>--tailscale-serve</code> (ADR-0350); Meta-Harness links two T3 servers with T3's own peer link, sets its access level by policy, and builds no tools of its own for this.</p>
+<p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>
+<div class="pd-row">
+<div>
+<div class="pd-cap">Linking two hosts: once per direction, without a person</div>
+<ol class="pd-steps">
+<li>Both hosts are signed in to the Liquid account (ADR-0285).</li>
+<li>Meta-Harness on the receiving host has its T3 issue a pairing code, as that T3's owner, at the access level it sets for that host (ADR-0300).</li>
+<li>The receiving Meta-Harness gives the linking Meta-Harness its T3's tailnet address and the code over its host pairing, which carries persistent agents later (ADR-0350).</li>
+<li>That Meta-Harness runs <code>t3 environment link --from -</code> with the address and the code on stdin, never on the command line (<a href="../../SECURITY.md#pairing-and-revocation">pairing</a>), and the access level its policy sets.</li>
+<li>The linking T3 signs in to the other T3's <code>/mcp</code> as an OAuth client and keeps the token in its secret store; the receiving T3 lists it under Settings → Connections, where it can be revoked.</li>
+</ol>
+<p class="muted">Linked work cannot use the receiving host's own links, so every pair of hosts gets its own link, six for three hosts; Meta-Harness adds and removes them.</p>
+</div>
+<div>
+<div class="pd-cap">One call: Codex on a Mac has Claude Code on a Windows PC review</div>
+<div class="pd-b pd-h"><code>delegate_task(environmentId: "Windows PC", …)</code><small>the tool it also uses on its own host</small></div>
+<div class="pd-a">to its own T3</div>
+<div class="pd-b pd-t3">T3 on the Mac refuses read-only or ended callers and attaches the caller's mode</div>
+<div class="pd-a">over T3's peer link (ADR-0350)</div>
+<div class="pd-b pd-sy">T3 Mac → Tailscale HTTPS → T3 Windows<small>T3's own peer link; Tailscale Serve forwards to loopback</small></div>
+<div class="pd-a">T3 on the Windows PC answers</div>
+<div class="pd-b pd-t3">T3 on the Windows PC grants the lower of the link's level and the caller's mode and stamps <code>linkOrigin</code></div>
+<div class="pd-a">starts</div>
+<div class="pd-b pd-h">Claude Code thread<small>configured by Meta-Harness there, like every local thread</small></div>
+<div class="pd-a">T3 on the Mac waits in calls of at most 50 s</div>
+<div class="pd-b pd-t3">The result completes the parent's task; a Mac that was offline picks open remote tasks up again at start</div>
+</div>
+</div>
+<ul>
+<li><strong>Interim (ADR-0350):</strong> until the Liquid account exists, the steps above run over the host pairing and Tailscale instead of the account; a link idle for 30 days expires and is not made again by itself, and a host without Tailscale offers no tailnet address.</li>
+<li><strong>Authority:</strong> the caller's mode limits the remote work, so a subagent never exceeds its parent (ADR-0223); a plan-mode agent cannot start full-access work.</li>
+<li><strong>Below full access</strong> linked work changes only threads of its own origin and no projects, settings or schedules, and setup scripts are skipped; it can still read every thread on that host. At full access it runs as the receiving host's user, unfenced, still stamped with its origin.</li>
+<li><strong>The person</strong> sees each child under its parent in Liquid and can stop it.</li>
+<li><strong>Constraints of the pinned T3 that the link relies on:</strong>
+<ul>
+<li><strong>Address:</strong> <code>t3 environment link</code> accepts plain http only on loopback or Tailscale names and https elsewhere; the tailnet HTTPS address of Tailscale Serve is what the other host hands out (ADR-0350).</li>
+<li><strong>Pairing:</strong> <code>t3 auth pairing create --json</code> mints a single-use code valid for 5 minutes; linking needs no approval on either side. The link's session lasts 30 days of inactivity.</li>
+<li><strong>Peer links:</strong> on unless an administrator's managed T3 policy turns them off.</li>
+</ul>
+</li>
+</ul>
+</div></section>
 
-    <section id="durability" class="section"><h2>10. Durability</h2><div class="body">
-      <p>Restoring the Chat (ADR-0290): one snapshot of T3's projection carries the transcript, turns and pending requests with its stream position; Liquid ignores live events up to that position and applies later ones, so each counts once. When Liquid falls behind or turns are reverted, it restores from a new snapshot.</p>
-      <p>Accepted target (ADR-0229). Durable work has four levels, and Meta-Harness with T3 Code on every host covers all four: agents depend on the files, tools and credentials of a machine, so every host needs its own supervisor, and Liquid sync plus Git checkpoints give the hosts a shared state.</p>
-      <p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>
-      <div style="overflow-x:auto">
-      <table>
-        <tr><th>Level</th><th>Who</th><th>How</th></tr>
-        <tr><td>A · Switch the client</td><td>Meta-Harness</td><td>Liquid on any device attaches to Meta-Harness on the host, through the host connection when remote (ADR-0285).</td></tr>
-        <tr><td>B · Survive a crash</td><td>T3 Code</td><td>T3 resumes the harness session and sends a continue prompt; the login service restarts Meta-Harness, which restarts T3 (ADR-0278, ADR-0286).</td></tr>
-        <tr><td>C · Move a session</td><td>Meta-Harness</td><td>Another host continues at a turn boundary by a handoff that feels like a compaction (ADR-0284, ADR-0289); today T3 Code's thread handoff moves a thread only while both hosts answer, and a persistent agent's memory follows once T3 reports it departed (ADR-0350, <a href="#host-move">host move</a>).</td></tr>
-        <tr><td>D · Several hosts</td><td>T3 Code over Meta-Harness's connection</td><td>Agents start and steer threads on other hosts with T3's tools (ADR-0288, <a href="#orchestration">orchestration</a>).</td></tr>
-      </table>
-      </div>
-      <p>After a cut (ADR-0229), Meta-Harness journals before display; the agent confirms that a cut-off action did not take effect before any repeat, at most three times in a row, never while the session awaits the person or after a stop or newer input, and again after a usage limit resets. There is no replay-safe tool list or tool-intent journal.</p>
-      <h3 id="host-links">Linking hosts</h3>
-      <p>Accepted target (ADR-0285): one sign-in per host, nothing else to set up.</p>
-      <div class="pd-row">
-        <div>
-          <div class="pd-b pd-ws">Sign in to the Liquid account on each host (ADR-0224)</div>
-          <div class="pd-a">the sync server hands out each host's id and keys</div>
-          <div class="pd-b pd-sy">Direct connection where hole punching works, else an end-to-end encrypted relay such as iroh<small>the relay sees who sends how much, never content; Tailscale until it exists</small></div>
-          <div class="pd-a">trust within the account, each host's access level limiting what linked agents may do</div>
-          <div class="pd-b pd-ws">Every host appears in Liquid on every device</div>
-        </div>
-        <div>
-          <div class="pd-b pd-h">Outside agents: Grok Bot, Claude Duet, OpenAI Dots</div>
-          <div class="pd-a">one public HTTPS MCP address on the relay, OAuth with a chosen level</div>
-          <div class="pd-b pd-ws">An always-on host's Meta-Harness</div>
-          <div class="pd-a">T3's tools across hosts (ADR-0288)</div>
-          <div class="pd-b pd-t3">Threads on every host</div>
-          <p class="muted">The tasks' content reaches the bot's provider.</p>
-        </div>
-      </div>
-      <h3 id="host-move">Moving a thread to another host</h3>
-      <p>Built (ADR-0350): until the account exists, a move is T3 Code's thread handoff, proxied by Meta-Harness; it works only while both T3 servers answer, and T3 owns its states, refusals and recovery. Meta-Harness adds one step: a persistent agent's memory and routines are carried to the target, the routines switched off, and the agent leaves the source only after that succeeded (<code>service/carry.rs</code>). Liquid's "Continue on another agent host" dialog brings the configuration the person chose (ADR-0308).</p>
-      <p>Accepted target (ADR-0284, ADR-0289). Usually the old host is gone, for example crashed, so the move asks the person for as little as possible and feels like a compaction: only the transcript becomes a summary, and every other part of the session is restored.</p>
-      <div class="pd-row">
-        <div>
-          <div class="pd-cap">At every turn's end, on the owning host</div>
-          <div class="pd-b pd-ws">Meta-Harness puts into Liquid's encrypted sync: the T3 thread record, the agent configuration used, the harness's session file as a compressed delta, the checkpoint as an incremental Git bundle, the owning host and the session state below</div>
-          <div class="pd-a">the owner is offline and the person writes</div>
-          <div class="pd-b pd-ws">Liquid offers the move; a host that continues concurrently forks the thread</div>
-          <div class="pd-a">on the new host</div>
-          <div class="pd-b pd-h">The harness's own compaction summarizes the session file; a harness without one gets a Meta-Harness prompt with the same model</div>
-          <div class="pd-a">T3 starts the thread with the summary, the last turns verbatim and the restored state</div>
-          <div class="pd-b pd-t3">The agent continues; Liquid marks the thread "continued on" the new host, like a compaction marker</div>
-        </div>
-        <div>
-          <div style="overflow-x:auto">
-          <table>
-            <tr><th>Part of the session</th><th>On the new host</th></tr>
-            <tr><td>Transcript</td><td>summary, last turns verbatim, a tool that reads the earlier session</td></tr>
-            <tr><td>Agent configuration</td><td>same harness, model, effort and mode; rules, MCP servers, skills and hooks from the same central configuration revision</td></tr>
-            <tr><td>Goals, to-dos, open questions</td><td>restored, natively where the harness supports it</td></tr>
-            <tr><td>Session approvals</td><td>set again as session rules</td></tr>
-            <tr><td>Permissions</td><td>those from before, narrowed only by the new host's policy; Liquid shows what is missing before the move</td></tr>
-            <tr><td>Secrets the person entered</td><td>from the end-to-end encrypted sync, so nothing is asked again; a policy can switch this off</td></tr>
-            <tr><td>Running processes and subagents</td><td>listed as interrupted for the agent to restart</td></tr>
-            <tr><td>Hidden reasoning, read-file markers, prompt cache</td><td>lost, as in a compaction; the agent reads files again</td></tr>
-          </table>
-          </div>
-        </div>
-      </div>
-      <h3 id="persistent-agents">Persistent agents</h3>
-      <p>Built (ADR-0283; <code>agents</code> in core, <a href="../design/guidelines.md">design guidelines</a>). The agent profile, not a thread, is the lasting unit, as with Grok Bot: a fixed name used for <code>@</code>-mentions, a project, a model, a T3 permission mode (Full Access for Liquid on an operator-isolated agent host), a private owner-only memory folder outside any repository with its <code>instructions.md</code>, one current T3 thread, and routines that are T3 scheduled tasks on that thread (interval, time, once or webhook).</p>
-      <ul>
-        <li><strong>Changes:</strong> when a turn ends, Meta-Harness records the differences it finds in the agent's instructions and routines, with the turn. The person can ask to undo a recorded change, which can be refused; a recorded change from a turn a routine started is held until the person applies or discards it (<a href="../../SECURITY.md#host-moves-and-persistent-agents">limits</a>). Changing the model leaves thread restrictions in place. Liquid never selects a different mode on continuation. Other T3 clients retain their mode choices.</li>
-        <li><strong>Full context:</strong> when a turn ends with the context window at least 80% full, Meta-Harness opens the next thread with the host-move handoff text (ADR-0231) and moves the routines; the old thread stays listed. Each routine keeps its Destination here, and as far as it is known when it is recreated after its thread was deleted; with an unknown one it continues the thread (ADR-0430).</li>
-        <li><strong>Deleted thread:</strong> when its current thread is deleted, in Liquid or T3 Code, the agent opens a new one without the deleted conversation and keeps its profile, memory, capability set and routines. T3 deletes the thread's routines with it, so a webhook routine, whose address is gone, and a one-time routine whose time has passed appear as removed in the agent's changes. The other routines return as T3 last listed them. If the service did not follow T3 up to the deletion, or an unfinished turn had changed a routine, that routine returns paused and appears as a change. An agent waiting to leave with a departed thread still moves and takes no edits until then. If that move failed or a restart cut it off after the agent was sent, Meta-Harness first asks the other host. An agent that arrived there leaves here, even if it was moved on or removed there since, with any routine added here since. If the host gives no certain answer, the agent opens a new thread here. An agent that did not arrive elsewhere stays here in a new thread. Either way its routines stay paused until a person starts them. That needs a certain answer, or the person's statement in Liquid that the unreachable host is gone (<a href="../../SECURITY.md#host-moves-and-persistent-agents">rules</a>).</li>
-        <li><strong>Host move:</strong> moving the current thread (ADR-0350) moves the agent with its memory and routines, at most 100 MiB; the old host removes the profile only after that carry succeeded. The old host pauses the routines before the thread leaves and never starts them again by itself, and they arrive paused. Those not started before a further move go along, still paused. A person starts them on the host that has the agent (<a href="../design/guidelines.md#patterns">texts</a>, <a href="../../SECURITY.md#host-moves-and-persistent-agents">rules</a>). Meta-Harness asks the other host first and refuses the whole move if the agent could not go along (<a href="../../SECURITY.md#host-moves-and-persistent-agents">checks</a>). What fails only afterwards is an unfinished move: Liquid shows it with its reason in the thread on both hosts until it has arrived, and Try again repeats a carry that gave up, without a restart. While a carry still waits for a host that never answers again, unlinking that host ends the wait.
-          <br><strong id="open-reviews">Open reviews (ADR-0428):</strong> those of the agent's name, instructions and routines managed by Liquid move along. Notices of tasks Liquid does not manage stay on the old host, where they can still be dismissed. The new host creates the moved routines itself, so Liquid manages them there only once a person starts them or keeps them paused on that host. That applies no held change: each still needs its own approval. It covers only the routines the move is proven to have brought, brings no grants from the old host, keeps every existing limit and creates no second routine. Starting one needs Full access, keeping one does not.
-          <br><strong>Destination (ADR-0430):</strong> the move sends each routine's Destination; one without it continues the thread.
-          <br><strong>Accepted risk of this confirmation:</strong> after the click Liquid reads the routines from T3 again and records its management only if all chosen ones are as shown. T3 cannot tie a write to a version, so an edit there between this read and the record goes unnoticed. The confirmation changes no permission, and later edits in T3 are allowed anyway.
-          <br><strong>Closed reviews:</strong> closing a review stores in the same step whether the change was discarded or only its notice dismissed. Where this is not known, Liquid does not say which.</li>
-        <li id="restricted-routines"><strong>Routines without Full access (ADR-0430):</strong> if the agent has none, Liquid shows, pauses and deletes its routines, but does not run, edit or turn them on, nor apply a change or undo one in effect. It can still close a held change; that writes nothing to T3, and a pending rollback goes on. If the agent has it and only a routine does not, that routine too is only shown, paused and deleted, and Apply and Undo never edit it. They still add it, after a question and with its own mode, remove it and restore it; Discard stays. While Liquid does not know a routine's mode from a current entry of the agent host, it treats it the same. It never raises a mode by itself. Direct Meta-Harness clients are not affected.</li>
-        <li><strong>Stale actions (ADR-0430):</strong> every change to a routine names its ID and creation time. The host refuses it if they no longer match, and Liquid reads the list again. A new webhook address names only the ID; the host checks the creation time it recorded for Liquid. T3 checks and changes in two steps, so a small gap remains.</li>
-        <li id="missing-routines"><strong>Routines that may be missing (ADR-0430):</strong> with its task list the host reports agents whose list may be incomplete, and Liquid says so (<a href="../design/guidelines.md#patterns">texts</a>); no list is held back. This is the case only if a managed routine last seen on the agent is absent and its change to a new thread is unfinished, its thread is gone or its thread could not be checked.</li>
-        <li id="outside-tasks"><strong>Tasks created directly in T3 (ADR-0425):</strong> they stay with their thread and agent host, for every agent, wherever it was created. When the agent moves to another host, or gets a new thread because its context is full or its thread was deleted, they are neither moved nor recreated. Where the thread remains they may keep running, without the review of the agent's changes; T3 deletes those of a deleted thread.
-          <br><strong>Model and permissions:</strong> when the agent changes, these tasks keep their model, and their permissions can only be reduced, never extended.
-          <br><strong>Advance warning:</strong> Liquid says what happens to these tasks before it moves an agent or deletes its thread. Deleting an agent's thread always asks first, also among several threads and with that confirmation switched off. From 70% context a notice that can be dismissed announces the automatic switch at 80%, which does not wait for an answer; one long turn can pass both marks before the notice is seen. What is done directly in T3 gets no advance warning.</li>
-        <li id="self-scheduling"><strong>An agent's own routines (ADR-0429):</strong> an agent may ask Liquid for a routine that runs at set times, only for itself, in its current thread on its agent host. Liquid refuses a webhook routine, and a thread or host that does not match what T3 reports. A match does not prove who calls: anything under the same operating system account can name that thread. This is accepted; whoever runs the agent host keeps programs that must not trust each other apart. The request grants nothing else, and Liquid checks Workspace access and every other right on its own.
-          <br><strong>Confirmation:</strong> a request takes effect at once, with Undo in the Chat, only if Liquid can tell without relying on the caller that it comes from a turn that a person started and that still runs. An automatic, late or unclear request waits and runs nothing until a person adds it, also after a restart. T3 gives Liquid no supported way to tell, so for now every request waits.
-          <br><strong>Thread switch:</strong> a waiting request that nobody has tried to add expires, and the agent has to ask again. One that somebody tried to add stays until the outcome of that Add, and of any Decline after it, is known or a person closes it (<a href="../design/guidelines.md#patterns">card</a>).
-          <br><strong>Unconfirmed Add:</strong> while Liquid is open and connected to that host, it checks by itself what became of it. Meta-Harness identifies the T3 process that receives the Add by its process ID and start time. While exactly that process may still run, a missing routine proves nothing, as it can still appear. It counts as missing only once that process is proven gone and its successor, identified in the same way, has freshly listed its tasks, after a restart that happens anyway; Liquid neither forces nor offers one. Once sent, an Add is never sent again; Check again only checks its status.
-          <br><strong>Missing routine:</strong> if that list lacks the routine, one-time or recurring, or a confirmed one is no longer there, Liquid cannot tell whether it ran or was removed, or in the first case ever existed. A request already declined then closes as declined. For any other, Keep as is, or Close request for a one-time routine, only closes the request, and adding the routine takes a new one that a person approves; Decline closes it too and refuses the same request if it comes again in this thread.
-          <br><strong>Decline after it</strong> deletes nothing: T3 0.1.18 deletes by ID only and cannot check in the same step that this request created the routine and that it has not changed since. The request stays unresolved, and a person removes the routine in T3 if needed. If the routine there has changed, moved to another host with its agent or cannot be proven to come from this request, Keep as is closes the request at once, without waiting for a restart and without altering the routine.
-          <br><strong>Kept requests:</strong> only when a new one would exceed 1,000 does Liquid remove the oldest finished ones, as many as needed. Open ones stay, and so does what keeps a removed one from running again. If all 1,000 are open, unresolved ones included, Liquid refuses new requests until one is finished; it goes on checking the unconfirmed ones.</li>
-        <li><strong>Target, sharing:</strong> with the Liquid account, the creator always edits an agent and grants other members the Role Can use (write to it, mention it) or Can edit (also instructions, routines and model). An approval goes to the person whose message caused it; a routine's to the creator or an editor.</li>
-      </ul>
-      <p><strong>Another harness</strong> (ADR-0231): a session moves to another harness, such as from Claude Code to Codex, only as a handoff, as in T3 Code. The target starts a new session that receives the conversation so far as text, at most 16,000 tokens by default, marked as context, not a new request; attachments and the provider's tool and reasoning state do not move. A target that already saw part of the conversation receives only what followed; the files come from T3's Git checkpoint ref.</p>
-    </div></section>
+<section id="durability" class="section"><h2>10. Durability</h2><div class="body">
+<p>Restoring the Chat (ADR-0290): one snapshot of T3's projection carries the transcript, turns and pending requests with its stream position; Liquid ignores live events up to that position and applies later ones, so each counts once. When Liquid falls behind or turns are reverted, it restores from a new snapshot.</p>
+<p>Accepted target (ADR-0229). Durable work has four levels, and Meta-Harness with T3 Code on every host covers all four: agents depend on the files, tools and credentials of a machine, so every host needs its own supervisor, and Liquid sync plus Git checkpoints give the hosts a shared state.</p>
+<p><span class="pd-key pd-ws">Watershed</span><span class="pd-key pd-t3">T3 Code, unchanged</span><span class="pd-key pd-h">Harness or outside agent</span><span class="pd-key pd-sy">Host connection</span></p>
+<div style="overflow-x:auto">
+<table>
+<tr><th>Level</th><th>Who</th><th>How</th></tr>
+<tr><td>A · Switch the client</td><td>Meta-Harness</td><td>Liquid on any device attaches to Meta-Harness on the host, through the host connection when remote (ADR-0285).</td></tr>
+<tr><td>B · Survive a crash</td><td>T3 Code</td><td>T3 resumes the harness session and sends a continue prompt; the login service restarts Meta-Harness, which restarts T3 (ADR-0278, ADR-0286).</td></tr>
+<tr><td>C · Move a session</td><td>Meta-Harness</td><td>Another host continues at a turn boundary by a handoff that feels like a compaction (ADR-0284, ADR-0289); today T3 Code's thread handoff moves a thread only while both hosts answer, and a persistent agent's memory follows once T3 reports it departed (ADR-0350, <a href="#host-move">host move</a>).</td></tr>
+<tr><td>D · Several hosts</td><td>T3 Code over Meta-Harness's connection</td><td>Agents start and steer threads on other hosts with T3's tools (ADR-0288, <a href="#orchestration">orchestration</a>).</td></tr>
+</table>
+</div>
+<p>After a cut (ADR-0229), Meta-Harness journals before display; the agent confirms that a cut-off action did not take effect before any repeat, at most three times in a row, never while the session awaits the person or after a stop or newer input, and again after a usage limit resets. There is no replay-safe tool list or tool-intent journal.</p>
+<h3 id="host-links">Linking hosts</h3>
+<p>Accepted target (ADR-0285): one sign-in per host, nothing else to set up.</p>
+<div class="pd-row">
+<div>
+<div class="pd-b pd-ws">Sign in to the Liquid account on each host (ADR-0224)</div>
+<div class="pd-a">the sync server hands out each host's id and keys</div>
+<div class="pd-b pd-sy">Direct connection where hole punching works, else an end-to-end encrypted relay such as iroh<small>the relay sees who sends how much, never content; Tailscale until it exists</small></div>
+<div class="pd-a">trust within the account, each host's access level limiting what linked agents may do</div>
+<div class="pd-b pd-ws">Every host appears in Liquid on every device</div>
+</div>
+<div>
+<div class="pd-b pd-h">Outside agents: Grok Bot, Claude Duet, OpenAI Dots</div>
+<div class="pd-a">one public HTTPS MCP address on the relay, OAuth with a chosen level</div>
+<div class="pd-b pd-ws">An always-on host's Meta-Harness</div>
+<div class="pd-a">T3's tools across hosts (ADR-0288)</div>
+<div class="pd-b pd-t3">Threads on every host</div>
+<p class="muted">The tasks' content reaches the bot's provider.</p>
+</div>
+</div>
+<h3 id="host-move">Moving a thread to another host</h3>
+<p>Built (ADR-0350): until the account exists, a move is T3 Code's thread handoff, proxied by Meta-Harness; it works only while both T3 servers answer, and T3 owns its states, refusals and recovery. Meta-Harness adds one step: a persistent agent's memory and routines are carried to the target, the routines switched off, and the agent leaves the source only after that succeeded (<code>service/carry.rs</code>). Liquid's "Continue on another agent host" dialog brings the configuration the person chose (ADR-0308).</p>
+<p>Accepted target (ADR-0284, ADR-0289). Usually the old host is gone, for example crashed, so the move asks the person for as little as possible and feels like a compaction: only the transcript becomes a summary, and every other part of the session is restored.</p>
+<div class="pd-row">
+<div>
+<div class="pd-cap">At every turn's end, on the owning host</div>
+<div class="pd-b pd-ws">Meta-Harness puts into Liquid's encrypted sync: the T3 thread record, the agent configuration used, the harness's session file as a compressed delta, the checkpoint as an incremental Git bundle, the owning host and the session state below</div>
+<div class="pd-a">the owner is offline and the person writes</div>
+<div class="pd-b pd-ws">Liquid offers the move; a host that continues concurrently forks the thread</div>
+<div class="pd-a">on the new host</div>
+<div class="pd-b pd-h">The harness's own compaction summarizes the session file; a harness without one gets a Meta-Harness prompt with the same model</div>
+<div class="pd-a">T3 starts the thread with the summary, the last turns verbatim and the restored state</div>
+<div class="pd-b pd-t3">The agent continues; Liquid marks the thread "continued on" the new host, like a compaction marker</div>
+</div>
+<div>
+<div style="overflow-x:auto">
+<table>
+<tr><th>Part of the session</th><th>On the new host</th></tr>
+<tr><td>Transcript</td><td>summary, last turns verbatim, a tool that reads the earlier session</td></tr>
+<tr><td>Agent configuration</td><td>same harness, model, effort and mode; rules, MCP servers, skills and hooks from the same central configuration revision</td></tr>
+<tr><td>Goals, to-dos, open questions</td><td>restored, natively where the harness supports it</td></tr>
+<tr><td>Session approvals</td><td>set again as session rules</td></tr>
+<tr><td>Permissions</td><td>those from before, narrowed only by the new host's policy; Liquid shows what is missing before the move</td></tr>
+<tr><td>Secrets the person entered</td><td>from the end-to-end encrypted sync, so nothing is asked again; a policy can switch this off</td></tr>
+<tr><td>Running processes and subagents</td><td>listed as interrupted for the agent to restart</td></tr>
+<tr><td>Hidden reasoning, read-file markers, prompt cache</td><td>lost, as in a compaction; the agent reads files again</td></tr>
+</table>
+</div>
+</div>
+</div>
+<h3 id="persistent-agents">Persistent agents</h3>
+<p>Built (ADR-0283; <code>agents</code> in core, <a href="../design/guidelines.md">design guidelines</a>). The agent profile, not a thread, is the lasting unit, as with Grok Bot: a fixed name used for <code>@</code>-mentions, a project, a model, a T3 permission mode (Full Access for Liquid on an operator-isolated agent host), a private owner-only memory folder outside any repository with its <code>instructions.md</code>, one current T3 thread, and routines that are T3 scheduled tasks on that thread (interval, time, once or webhook).</p>
+<ul>
+<li><strong>Changes:</strong> when a turn ends, Meta-Harness records the differences it finds in the agent's instructions and routines, with the turn. The person can ask to undo a recorded change, which can be refused; a recorded change from a turn a routine started is held until the person applies or discards it (<a href="../../SECURITY.md#host-moves-and-persistent-agents">limits</a>). Changing the model leaves thread restrictions in place. Liquid never selects a different mode on continuation. Other T3 clients retain their mode choices.</li>
+<li><strong>Full context:</strong> when a turn ends with the context window at least 80% full, Meta-Harness opens the next thread with the host-move handoff text (ADR-0231) and moves the routines; the old thread stays listed. Each routine keeps its Destination here, and as far as it is known when it is recreated after its thread was deleted; with an unknown one it continues the thread (ADR-0430).</li>
+<li><strong>Deleted thread:</strong> when its current thread is deleted, in Liquid or T3 Code, the agent opens a new one without the deleted conversation and keeps its profile, memory, capability set and routines. T3 deletes the thread's routines with it, so a webhook routine, whose address is gone, and a one-time routine whose time has passed appear as removed in the agent's changes. The other routines return as T3 last listed them. If the service did not follow T3 up to the deletion, or an unfinished turn had changed a routine, that routine returns paused and appears as a change. An agent waiting to leave with a departed thread still moves and takes no edits until then. If that move failed or a restart cut it off after the agent was sent, Meta-Harness first asks the other host. An agent that arrived there leaves here, even if it was moved on or removed there since, with any routine added here since. If the host gives no certain answer, the agent opens a new thread here. An agent that did not arrive elsewhere stays here in a new thread. Either way its routines stay paused until a person starts them. That needs a certain answer, or the person's statement in Liquid that the unreachable host is gone (<a href="../../SECURITY.md#host-moves-and-persistent-agents">rules</a>).</li>
+<li><strong>Host move:</strong> moving the current thread (ADR-0350) moves the agent with its memory and routines, at most 100 MiB; the old host removes the profile only after that carry succeeded. The old host pauses the routines before the thread leaves and never starts them again by itself, and they arrive paused. Those not started before a further move go along, still paused. A person starts them on the host that has the agent (<a href="../design/guidelines.md#patterns">texts</a>, <a href="../../SECURITY.md#host-moves-and-persistent-agents">rules</a>). Meta-Harness asks the other host first and refuses the whole move if the agent could not go along (<a href="../../SECURITY.md#host-moves-and-persistent-agents">checks</a>). What fails only afterwards is an unfinished move: Liquid shows it with its reason in the thread on both hosts until it has arrived, and Try again repeats a carry that gave up, without a restart. While a carry still waits for a host that never answers again, unlinking that host ends the wait.
+<br><strong id="open-reviews">Open reviews (ADR-0428):</strong> those of the agent's name, instructions and routines managed by Liquid move along. Notices of tasks Liquid does not manage stay on the old host, where they can still be dismissed. The new host creates the moved routines itself, so Liquid manages them there only once a person starts them or keeps them paused on that host. That applies no held change: each still needs its own approval. It covers only the routines the move is proven to have brought, brings no grants from the old host, keeps every existing limit and creates no second routine. Starting one needs Full access, keeping one does not.
+<br><strong>Destination (ADR-0430):</strong> the move sends each routine's Destination; one without it continues the thread.
+<br><strong>Accepted risk of this confirmation:</strong> after the click Liquid reads the routines from T3 again and records its management only if all chosen ones are as shown. T3 cannot tie a write to a version, so an edit there between this read and the record goes unnoticed. The confirmation changes no permission, and later edits in T3 are allowed anyway.
+<br><strong>Closed reviews:</strong> closing a review stores in the same step whether the change was discarded or only its notice dismissed. Where this is not known, Liquid does not say which.</li>
+<li id="restricted-routines"><strong>Routines without Full access (ADR-0430):</strong> if the agent has none, Liquid shows, pauses and deletes its routines, but does not run, edit or turn them on, nor apply a change or undo one in effect. It can still close a held change; that writes nothing to T3, and a pending rollback goes on. If the agent has it and only a routine does not, that routine too is only shown, paused and deleted, and Apply and Undo never edit it. They still add it, after a question and with its own mode, remove it and restore it; Discard stays. While Liquid does not know a routine's mode from a current entry of the agent host, it treats it the same. It never raises a mode by itself. Direct Meta-Harness clients are not affected.</li>
+<li><strong>Stale actions (ADR-0430):</strong> every change to a routine names its ID and creation time. The host refuses it if they no longer match, and Liquid reads the list again. A new webhook address names only the ID; the host checks the creation time it recorded for Liquid. T3 checks and changes in two steps, so a small gap remains.</li>
+<li id="missing-routines"><strong>Routines that may be missing (ADR-0430):</strong> with its task list the host reports agents whose list may be incomplete, and Liquid says so (<a href="../design/guidelines.md#patterns">texts</a>); no list is held back. This is the case only if a managed routine last seen on the agent is absent and its change to a new thread is unfinished, its thread is gone or its thread could not be checked.</li>
+<li id="outside-tasks"><strong>Tasks created directly in T3 (ADR-0425):</strong> they stay with their thread and agent host, for every agent, wherever it was created. When the agent moves to another host, or gets a new thread because its context is full or its thread was deleted, they are neither moved nor recreated. Where the thread remains they may keep running, without the review of the agent's changes; T3 deletes those of a deleted thread.
+<br><strong>Model and permissions:</strong> when the agent changes, these tasks keep their model, and their permissions can only be reduced, never extended.
+<br><strong>Advance warning:</strong> Liquid says what happens to these tasks before it moves an agent or deletes its thread. Deleting an agent's thread always asks first, also among several threads and with that confirmation switched off. From 70% context a notice that can be dismissed announces the automatic switch at 80%, which does not wait for an answer; one long turn can pass both marks before the notice is seen. What is done directly in T3 gets no advance warning.</li>
+<li id="self-scheduling"><strong>An agent's own routines (ADR-0429):</strong> an agent may ask Liquid for a routine that runs at set times, only for itself, in its current thread on its agent host. Liquid refuses a webhook routine, and a thread or host that does not match what T3 reports. A match does not prove who calls: anything under the same operating system account can name that thread. This is accepted; whoever runs the agent host keeps programs that must not trust each other apart. The request grants nothing else, and Liquid checks Workspace access and every other right on its own.
+<br><strong>Confirmation:</strong> a request takes effect at once, with Undo in the Chat, only if Liquid can tell without relying on the caller that it comes from a turn that a person started and that still runs. An automatic, late or unclear request waits and runs nothing until a person adds it, also after a restart. T3 gives Liquid no supported way to tell, so for now every request waits.
+<br><strong>Thread switch:</strong> a waiting request that nobody has tried to add expires, and the agent has to ask again. One that somebody tried to add stays until the outcome of that Add, and of any Decline after it, is known or a person closes it (<a href="../design/guidelines.md#patterns">card</a>).
+<br><strong>Unconfirmed Add:</strong> while Liquid is open and connected to that host, it checks by itself what became of it. Meta-Harness identifies the T3 process that receives the Add by its process ID and start time. While exactly that process may still run, a missing routine proves nothing, as it can still appear. It counts as missing only once that process is proven gone and its successor, identified in the same way, has freshly listed its tasks, after a restart that happens anyway; Liquid neither forces nor offers one. Once sent, an Add is never sent again; Check again only checks its status.
+<br><strong>Missing routine:</strong> if that list lacks the routine, one-time or recurring, or a confirmed one is no longer there, Liquid cannot tell whether it ran or was removed, or in the first case ever existed. A request already declined then closes as declined. For any other, Keep as is, or Close request for a one-time routine, only closes the request, and adding the routine takes a new one that a person approves; Decline closes it too and refuses the same request if it comes again in this thread.
+<br><strong>Decline after it</strong> deletes nothing: T3 0.1.18 deletes by ID only and cannot check in the same step that this request created the routine and that it has not changed since. The request stays unresolved, and a person removes the routine in T3 if needed. If the routine there has changed, moved to another host with its agent or cannot be proven to come from this request, Keep as is closes the request at once, without waiting for a restart and without altering the routine.
+<br><strong>Kept requests:</strong> only when a new one would exceed 1,000 does Liquid remove the oldest finished ones, as many as needed. Open ones stay, and so does what keeps a removed one from running again. If all 1,000 are open, unresolved ones included, Liquid refuses new requests until one is finished; it goes on checking the unconfirmed ones.</li>
+<li><strong>Target, sharing:</strong> with the Liquid account, the creator always edits an agent and grants other members the Role Can use (write to it, mention it) or Can edit (also instructions, routines and model). An approval goes to the person whose message caused it; a routine's to the creator or an editor.</li>
+</ul>
+<p><strong>Another harness</strong> (ADR-0231): a session moves to another harness, such as from Claude Code to Codex, only as a handoff, as in T3 Code. The target starts a new session that receives the conversation so far as text, at most 16,000 tokens by default, marked as context, not a new request; attachments and the provider's tool and reasoning state do not move. A target that already saw part of the conversation receives only what followed; the files come from T3's Git checkpoint ref.</p>
+</div></section>
 
-    <section id="byoa" class="section"><h2>11. BYOA / external control</h2><div class="body">
-      <p>Meta-Harness exposes itself to other tools and agents through its API/CLI. Typical BYOA interactions:</p>
-      <ul>
-        <li>an external agent asks Meta-Harness for current sessions;</li>
-        <li>an external agent starts or steers a session;</li>
-        <li>an external agent proposes a config change;</li>
-        <li>an external tool queries AgentPulse;</li>
-        <li>an external CLI monitors live transcripts.</li>
-      </ul>
-      <p>Configuration changes from any client are proposals that need approval (<a href="#policy-gate">approval and log</a>).</p>
-    </div></section>
+<section id="byoa" class="section"><h2>11. BYOA / external control</h2><div class="body">
+<p>Meta-Harness exposes itself to other tools and agents through its API/CLI. Typical BYOA interactions:</p>
+<ul>
+<li>an external agent asks Meta-Harness for current sessions;</li>
+<li>an external agent starts or steers a session;</li>
+<li>an external agent proposes a config change;</li>
+<li>an external tool queries AgentPulse;</li>
+<li>an external CLI monitors live transcripts.</li>
+</ul>
+<p>Configuration changes from any client are proposals that need approval (<a href="#policy-gate">approval and log</a>).</p>
+</div></section>
 
-    <section id="m2" class="section"><h2>12. M2 implementation reference</h2><div class="body">
-      <p>See the canonical M2 scope and Definition of Done in <a href="../../PLAN.md">PLAN.md</a>. This V-Spec defines the product and runtime shape without moving agent-process ownership across hosts.</p>
-    </div></section>
+<section id="m2" class="section"><h2>12. M2 implementation reference</h2><div class="body">
+<p>See the canonical M2 scope and Definition of Done in <a href="../../PLAN.md">PLAN.md</a>. This V-Spec defines the product and runtime shape without moving agent-process ownership across hosts.</p>
+</div></section>
 
-    <section id="open" class="section"><h2>13. Open decisions</h2><div class="body">
-      <p>Live entries in <a href="../decisions/open-decisions.html">open-decisions.html</a> that this V-Spec links: <a href="../decisions/open-decisions.html#d-010">D-010</a> AgentPulse formulas. Host-scoped execution and multi-instance projection ownership are decided, not open.</p>
-    </div></section>
-  </main>
+<section id="open" class="section"><h2>13. Open decisions</h2><div class="body">
+<p>Live entries in <a href="../decisions/open-decisions.html">open-decisions.html</a> that this V-Spec links: <a href="../decisions/open-decisions.html#d-010">D-010</a> AgentPulse formulas. Host-scoped execution and multi-instance projection ownership are decided, not open.</p>
+</div></section>
+</main>
 </div>
 </body>
 </html>
