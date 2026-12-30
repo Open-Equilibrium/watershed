@@ -57,6 +57,17 @@ LIQUID_APP=<built Liquid.app> META="$CARGO_TARGET_DIR/release/meta" \
 
 `node scripts/css-pages.mjs <folder of Apps>... --out <folder>` compares whole Apps with Chromium on a Mac: boxes, lines of text and pixels at 390 and 760 px, light and dark, on a 2x screen, drawn by the macOS app's renderer. Build it first with `liquid/app/tool/app-lab build`. The limits are in [pixels.dart](liquid/app/test/css_conformance/pixels.dart); a spot counts only where Chromium's GPU and software drawing agree. A second run continues where the first stopped; another Chromium, palette or time zone records anew, and `--record` does only that. `report.html` in the output ranks the causes beside both pictures. Apps whose number is divisible by three stay unseen without `--unseen`, for a final check on Apps nobody tuned for.
 
+### Symbols of released programs
+
+Released programs carry no function names. Each build keeps them in files beside the program, to be stored with the release: whoever reads a crash report needs the files of exactly that build.
+
+| Program | Names lie in | Read an address with |
+|---|---|---|
+| Liquid on macOS | `*.dSYM` in `liquid/app/build/macos/Build/Products/Release` | `atos -o <file in the .dSYM> -l <load address> <address>` |
+| Meta-Harness on macOS | `symbols/*.dSYM` beside the archive | the same |
+| Meta-Harness on Linux | `symbols/*.debug` beside the archive | `gdb`, or `addr2line -fe <file> <address>` |
+| Meta-Harness on Windows | `symbols/*.pdb` beside the archive | WinDbg or Visual Studio |
+
 ## CI
 
 [Workflow](.github/workflows/ci.yml) and [path selection](scripts/ci-product-scope.mjs) define mandatory jobs and packages. Verify actual results for the latest PR head before merge. Every selected gate must pass. Manual runs exercise all gates. New PR updates supersede earlier runs. Main keeps each run. [CI reuse](#ci-reuse) skips jobs that passed on the same tree. Keep `[skip ci]` out of PR titles, bodies and final commits or required results may never appear.

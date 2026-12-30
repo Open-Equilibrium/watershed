@@ -100,6 +100,22 @@ class Distribution(unittest.TestCase):
             self.assertFalse(self.out.exists())
             program.write_bytes(built)
 
+    @unittest.skipUnless(shutil.which("cc") and os.name != "nt", "needs a C compiler")
+    def test_the_names_of_functions_lie_beside_the_archive_and_not_in_it(self):
+        source = "static int crash_here(int n) { return n - 1; }\nint main(int n, char **all) { return crash_here(n); }\n"
+        subprocess.run(["cc", "-O0", "-x", "c", "-", "-o", self.meta], input=source, text=True, check=True)
+        folder = self.root / f"t3-{T3}-linux-x64"
+        folder.mkdir()
+        (folder / "t3").write_bytes(b"program")
+        result = self.package("linux-x64", folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with tarfile.open(next(self.out.glob("*.tar.gz"))) as update:
+            update.extractall(self.root / "shipped", filter="data")
+        shipped = next(self.root.glob("shipped/*/bin/meta"))
+        self.assertEqual(subprocess.run([shipped]).returncode, 0)
+        self.assertFalse(b"crash_here" in shipped.read_bytes())
+        self.assertTrue(any(b"crash_here" in file.read_bytes() for file in (self.out / "symbols").rglob("*") if file.is_file()))
+
     def test_a_file_that_an_update_would_refuse_stops_the_packaging(self):
         folder = self.root / f"t3-{T3}-linux-x64"
         folder.mkdir()

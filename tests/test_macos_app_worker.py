@@ -68,8 +68,13 @@ printf %s "$bin" > "$out/$bin"
 chmod +x "$out/$bin"
 """)
         cargo.chmod(0o755)
+        (root / "xcrun").write_text("""#!/bin/sh
+if [ "$1" = dsymutil ]; then cp "$2" "$4"; else printf %s stripped >> "$4"; fi
+""")
+        (root / "xcrun").chmod(0o755)
         env = dict(PATH=f"{root}:{os.environ['PATH']}", PROJECT_DIR=str(project), TARGET_BUILD_DIR=str(root),
-                   EXECUTABLE_FOLDER_PATH="out", ARCHS="arm64", CODE_SIGNING_ALLOWED="NO")
+                   EXECUTABLE_FOLDER_PATH="out", ARCHS="arm64", CODE_SIGNING_ALLOWED="NO",
+                   DWARF_DSYM_FOLDER_PATH=str(root), CONFIGURATION="Release")
         command = ["sh", "scripts/build-macos-app-worker.sh"]
         hashless = root / "hashless"
         hashless.mkdir()
@@ -84,10 +89,11 @@ chmod +x "$out/$bin"
             self.assertNotEqual(refused.returncode, 0)
             self.assertIn("run node scripts/install-viewers.mjs", refused.stderr)
         installed.write_text(inventory())
-        for target in ({}, {"CARGO_TARGET_DIR": str(root / "custom")}):
+        for target, ending in (({"CONFIGURATION": "Debug"}, ""), ({}, "stripped"), ({"CARGO_TARGET_DIR": str(root / "custom")}, "stripped")):
             run(*command, env=env | target, check=True)
             for name in ("liquid-app-worker", "liq"):
-                self.assertEqual((root / "out" / name).read_text(), name)
+                self.assertEqual((root / "out" / name).read_text(), name + ending)
+                self.assertEqual((root / f"{name}.dSYM").exists(), ending == "stripped")
         cargo.write_text("#!/bin/sh\nexit 0\n")
         self.assertNotEqual(run(*command, env=env | target).returncode, 0)
         self.assertFalse((root / "out/liquid-app-worker").exists())

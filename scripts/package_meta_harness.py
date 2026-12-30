@@ -4,11 +4,15 @@ import json
 import re
 import shutil
 import stat
+import sys
 import tarfile
 import time
 import tomllib
 import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.split_symbols import split
 
 ROOT = Path(__file__).resolve().parents[1]
 META = ROOT / "meta-harness"
@@ -83,6 +87,7 @@ def package(args):
             if TEST_ENTRY in binary.read_bytes():
                 raise ValueError(f"{source_file} was built for tests: it trusts keys and releases from its environment")
             binary.chmod(0o755)
+            split(binary, output / "symbols", source_file)
         (stage / "bundle-info").write_bytes(f"{version}\n{platform}\n".encode())
         shutil.copytree(source, stage / "lib/meta-harness" / args.t3.name, symlinks=True)
         files = list(stage.rglob("*"))
