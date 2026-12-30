@@ -177,8 +177,10 @@ class _ConversationBlockState()
       _main.hostLabel?.call(address) ?? _main.hostNameOf(address);
 
   @override
-  bool hover(Offset global) {
-    final box = context.findRenderObject();
+  bool hover(Offset global) => _covers(context, global);
+
+  static bool _covers(BuildContext? context, Offset global) {
+    final box = context?.findRenderObject();
     return box is RenderBox &&
         box.hasSize &&
         (box.localToGlobal(.zero) & box.size).contains(global);
@@ -219,13 +221,8 @@ class _ConversationBlockState()
 
   bool get _live => _held.place == .shown && _held.session != null;
 
-  bool _chains(Offset global) {
-    if (!_scrolls) return true;
-    final box = _input.currentContext?.findRenderObject();
-    return box is RenderBox &&
-        box.hasSize &&
-        (box.localToGlobal(.zero) & box.size).contains(global);
-  }
+  bool _chains(Offset global) =>
+      !_scrolls || _covers(_input.currentContext, global);
 
   bool _measured(ScrollMetricsNotification changed) {
     final context = changed.context;
@@ -323,6 +320,10 @@ class _ConversationBlockState()
       final address? => _hostName(address),
       null => 'another device',
     };
+    final hosts = SecondaryButton(
+      label: 'Agent hosts',
+      onPressed: widget.conversations.onHosts,
+    );
     return switch (_held.place) {
       .loading => const Center(child: LoadingRow()),
       .shown => _conversation(),
@@ -345,21 +346,11 @@ class _ConversationBlockState()
       .offline => _state(
         'Liquid cannot reach the agent host of this conversation. '
         '${_held.hostProblem ?? ''}',
-        [
-          SecondaryButton(
-            label: 'Agent hosts',
-            onPressed: widget.conversations.onHosts,
-          ),
-        ],
+        [hosts],
       ),
       .unlinked => _state(
         'This conversation runs on $host, which is not linked on this device.',
-        [
-          SecondaryButton(
-            label: 'Agent hosts',
-            onPressed: widget.conversations.onHosts,
-          ),
-        ],
+        [hosts],
       ),
     };
   }
