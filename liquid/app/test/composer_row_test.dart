@@ -17,7 +17,7 @@ import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-const smallestWindow = Size(1050, 640);
+const smallestWindow = Size(940, 640);
 
 const _levels = [
   'none',

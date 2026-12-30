@@ -9,8 +9,9 @@ import 'sealed_navigation.dart';
 const _minHeight = 80.0;
 const _maxHeight = 20000.0;
 
-Widget webKitNotebookHtmlView(String document, String label) =>
-    _NotebookHtmlView(document: document, label: label);
+Widget webKitNotebookHtmlView(String document, String label) => drawsPages
+    ? _NotebookHtmlView(document: document, label: label)
+    : const PageNotDrawn();
 
 Future<void> loadNotebookHtml(
   WebViewController controller,

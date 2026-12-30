@@ -19,6 +19,7 @@ import '../hidden_characters.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -655,7 +656,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
 
   void _tap(RepositoryRow row) {
     _focus(row.target);
-    if (HardwareKeyboard.instance.isMetaPressed) {
+    if (HardwareKeyboard.instance.isLeadPressed) {
       _openOnGitHub(row);
     } else {
       _open(row);
@@ -713,8 +714,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       const SingleActivator(.arrowDown): () => _move(1, list),
       const SingleActivator(.arrowUp): () => _move(-1, list),
       const SingleActivator(.enter): () => _focusedRow(list, _open),
-      const SingleActivator(.enter, meta: true): () =>
-          _focusedRow(list, _openOnGitHub),
+      withLead(.enter): () => _focusedRow(list, _openOnGitHub),
       if (_peek != null) const SingleActivator(.escape): _closePeek,
       const SingleActivator(.f10, shift: true): _openMenu,
       const SingleActivator(.contextMenu): _openMenu,
@@ -824,8 +824,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> {
       },
       child: CallbackShortcuts(
         bindings: {
-          const SingleActivator(.keyR, meta: true): _askRefresh,
-          const SingleActivator(.keyF, meta: true): _searchFocus.requestFocus,
+          withLead(.keyR): _askRefresh,
+          withLead(.keyF): _searchFocus.requestFocus,
           const SingleActivator(.f6): _toggleFocus,
         },
         child: Focus(

@@ -6,8 +6,10 @@ import '../theme/logo.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../theme/tumbled.dart';
+import 'title_bar.dart';
 
 const double railWidth = 68;
+const _markSize = 26.0;
 
 enum RailItem(final String label, final TumbledGlyph glyph) {
   library('Library', .library),
@@ -26,13 +28,16 @@ class const Rail({
   Widget build(BuildContext context) => SizedBox(
     width: railWidth,
     child: Padding(
-      padding: const .only(top: 50, bottom: 10),
+      padding: .only(
+        top: (WsMetrics.rowHeader - _markSize) / 2 + windowButtonsRoom,
+        bottom: 10,
+      ),
       child: Column(
         spacing: 2,
         children: [
           const Padding(
             padding: .only(bottom: 14),
-            child: LiquidMark(size: 26),
+            child: LiquidMark(size: _markSize),
           ),
           for (final item in items)
             if (item != .capabilities)

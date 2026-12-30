@@ -7,6 +7,7 @@ import '../format.dart';
 import '../rust/api/timeline.dart';
 import '../session/send_intent.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -171,7 +172,10 @@ class const SuggestionHint({super.key, required final VoidCallback onUse})
         child: Container(
           padding: const .symmetric(horizontal: WsMetrics.space2),
           decoration: roundedBox(null, border: context.ws.border),
-          child: Text('⇥ Tab', style: smallStyle(context.ws.textMuted)),
+          child: Text(
+            controlLeads ? 'Tab' : '⇥ Tab',
+            style: smallStyle(context.ws.textMuted),
+          ),
         ),
       ),
     ),

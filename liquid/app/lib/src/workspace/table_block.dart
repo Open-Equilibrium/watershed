@@ -593,12 +593,9 @@ class _TableBlockState()
   Widget build(BuildContext context) {
     final ws = context.ws;
     final database = _database;
-    final locale = Localizations.localeOf(context);
-    final numberFormat = NumberFormat.decimalPattern(
-      intlLocale(locale, NumberFormat.localeExists),
-    );
+    final numberFormat = NumberFormat.decimalPattern(numbersLocale(context));
     _cells.numbers = numberFormat;
-    final days = intlLocale(locale, DateFormat.localeExists);
+    final days = daysLocale(context);
     _cells.days = days;
     final count = _rows.count ?? 0;
     final lineCount = _rows.lines?.lineCount ?? count;

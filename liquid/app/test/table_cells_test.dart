@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 
@@ -50,6 +51,72 @@ void main() {
     await key(tester, .keyB);
     expect(tester.widget<TextField>(editor()).controller!.text, 'ab');
   });
+
+  testWidgets('a dead key opens a selected cell with its letter', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'name'));
+    final system = tester.testTextInput;
+    system.updateEditingValue(
+      const TextEditingValue(
+        text: '´',
+        selection: .collapsed(offset: 1),
+        composing: TextRange(start: 0, end: 1),
+      ),
+    );
+    await tester.sendKeyEvent(.keyE);
+    expectNone(editor());
+    system.updateEditingValue(
+      const TextEditingValue(text: 'é', selection: .collapsed(offset: 1)),
+    );
+    await key(tester, .keyT);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'ét');
+  }, variant: TargetPlatformVariant.only(.linux));
+
+  testWidgets('a dead key out of sight still opens a cell with its letter', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'name'));
+    final cells = primaryFocus!;
+    cells.onKeyEvent!(
+      cells,
+      const KeyDownEvent(
+        physicalKey: .equal,
+        logicalKey: .equal,
+        timeStamp: .zero,
+      ),
+    );
+    await tester.sendKeyEvent(.shiftLeft);
+    await tester.sendKeyEvent(.keyE);
+    expectNone(editor());
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: 'é', selection: .collapsed(offset: 1)),
+    );
+    await key(tester, .keyT);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'ét');
+  }, variant: TargetPlatformVariant.only(.linux));
+
+  testWidgets('an arrow or ⇥ after a dead key leaves the focus in the Table', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'name'));
+    final cells = primaryFocus!;
+    for (final next in <LogicalKeyboardKey>[.arrowDown, .tab]) {
+      cells.onKeyEvent!(
+        cells,
+        const KeyDownEvent(
+          physicalKey: .equal,
+          logicalKey: .equal,
+          timeStamp: .zero,
+        ),
+      );
+      await key(tester, next);
+      expect(primaryFocus, cells);
+    }
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('Space ticks a checkbox', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

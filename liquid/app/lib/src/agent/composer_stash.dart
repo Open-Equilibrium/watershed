@@ -13,6 +13,7 @@ import '../rust/api/thread.dart';
 import '../session/assistant_citation.dart';
 import '../session/prompt_stash.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -114,9 +115,10 @@ class ComposerStash(
     if (!open) return .ignored;
     final keyboard = HardwareKeyboard.instance;
     if (event.logicalKey == .backspace &&
-        keyboard.isMetaPressed &&
+        keyboard.isMetaPressed != controlLeads &&
+        keyboard.isAltPressed == controlLeads &&
+        !keyboard.isControlPressed &&
         !keyboard.isShiftPressed &&
-        !keyboard.isAltPressed &&
         entries.isNotEmpty) {
       if (event is KeyDownEvent) delete(entries[chosen]);
       return .handled;

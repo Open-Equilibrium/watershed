@@ -18,6 +18,14 @@ String settingsDirectory(
     '${_xdg(environment, 'XDG_CONFIG_HOME') ?? '${environment['HOME']}/.config'}/liquid',
 };
 
+String dataDirectory(
+  Map<String, String> environment,
+  TargetPlatform platform,
+) => switch (platform) {
+  .macOS || .windows => settingsDirectory(environment, platform),
+  _ => '${environment['HOME']}/.local/share/liquid',
+};
+
 class ShortcutStore(final SettingsFile _file) {
   Future<ShortcutSettings?> load() async {
     final json = await _file.load();

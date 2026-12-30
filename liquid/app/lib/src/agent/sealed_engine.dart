@@ -28,6 +28,8 @@ abstract interface class SealedEngine() {
   })
   start = _WebKitEngine.new;
 
+  static bool get draws => start != _WebKitEngine.new || drawsPages;
+
   void call(String name, List<Object?> arguments);
 
   Widget view(String label);

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../format.dart';
+import '../reveal_file.dart';
 import '../rust/api/private_text.dart';
 import '../settings_file.dart';
 import 'panel_memory.dart';
@@ -62,7 +63,7 @@ class PrivateText(
   var _movesPlain = false;
 
   Future<void> load() async {
-    _keepsNoComments('the keychain has not answered yet');
+    _keepsNoComments('the $keyStoreName has not answered yet');
     try {
       await _opened();
     } on Object catch (error) {

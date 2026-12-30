@@ -653,6 +653,7 @@ void main() {
         startsWith('Rent,2026-10-27,Home,950,'),
       ]);
       await tap(tester, find.byKey(const Key('status open')));
+      await answer(tester, 'The folder', () => opened.isNotEmpty);
       expect(opened.single, contains('/Downloads'));
       await tester.pump(noticeFade);
     },

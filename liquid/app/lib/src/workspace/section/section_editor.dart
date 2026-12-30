@@ -11,6 +11,7 @@ import '../../menu.dart';
 import '../../rust/api/markdown.dart';
 import '../../rust/api/section.dart';
 import '../../rust/api/workspace.dart';
+import '../../shortcuts/keymap.dart';
 import '../paste.dart' show writeClipboard;
 import 'section_links.dart';
 import 'section_model.dart';
@@ -563,21 +564,25 @@ class SectionEditorState() extends State<SectionEditor> {
       (choose) => [
         MenuRow(
           label: 'Cut',
-          detail: '⌘X',
+          detail: shownKeys('⌘X'),
           onTap: selected ? () => choose(() => _copy(cut: true)) : null,
           disabledReason: selected ? null : none,
         ),
         MenuRow(
           label: 'Copy',
-          detail: '⌘C',
+          detail: shownKeys('⌘C'),
           onTap: selected ? () => choose(_copy) : null,
           disabledReason: selected ? null : none,
         ),
-        MenuRow(label: 'Paste', detail: '⌘V', onTap: () => choose(_pastePlain)),
+        MenuRow(
+          label: 'Paste',
+          detail: shownKeys('⌘V'),
+          onTap: () => choose(_pastePlain),
+        ),
         const MenuDivider(),
         MenuRow(
           label: run != null ? 'Edit link…' : 'Add link…',
-          detail: '⌘K',
+          detail: shownKeys('⌘K'),
           onTap: selected || run != null
               ? () => choose(() => editLink(run))
               : null,
@@ -585,7 +590,7 @@ class SectionEditorState() extends State<SectionEditor> {
         ),
         MenuRow(
           label: 'Clear formatting',
-          detail: '⌘\\',
+          detail: shownKeys('⌘\\'),
           onTap: selected ? () => choose(clearMarks) : null,
           disabledReason: selected ? null : none,
         ),

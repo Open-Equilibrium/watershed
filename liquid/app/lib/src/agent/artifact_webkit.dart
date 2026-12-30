@@ -29,7 +29,7 @@ NavigationDecision artifactNavigation(
     : sealedNavigation(request.url, loaded: loaded);
 
 Widget webKitArtifactView(String page, String name) =>
-    _ArtifactView(page: page, name: name);
+    drawsPages ? _ArtifactView(page: page, name: name) : const PageNotDrawn();
 
 class const _ArtifactView({
   required final String page,

@@ -100,6 +100,7 @@ class LineFieldState()
   }
 
   static const _blink = Duration(milliseconds: 500);
+  static const _blinks = 20;
 
   late Lines _lines;
   late TextEditingValue _value;
@@ -125,6 +126,7 @@ class LineFieldState()
   ViewportOffset? _sideways;
   ({String text, TextChange? change})? _known;
   Timer? _blinking;
+  var _resting = false;
   var _lit = true;
   var _inHistory = false;
   _Goal? _goal;
@@ -234,7 +236,7 @@ class LineFieldState()
     widget.controller.removeListener(_changed);
     widget.focusNode.removeListener(_focusChanged);
     _input.detach();
-    _blinking?.cancel();
+    _wake();
     _stopEdges();
     if (_menu.isShown) _menu.remove();
     _ownScroll.dispose();
@@ -398,15 +400,40 @@ class LineFieldState()
     keyboardAppearance: Theme.of(context).brightness,
   );
 
-  void _relight() {
+  void _rest() {
+    _blinking?.cancel();
+    _resting = true;
+    HardwareKeyboard.instance.addHandler(_keyWakes);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_clickWakes);
+  }
+
+  void _wake() {
     _blinking?.cancel();
     _blinking = null;
+    if (!_resting) return;
+    _resting = false;
+    HardwareKeyboard.instance.removeHandler(_keyWakes);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_clickWakes);
+  }
+
+  bool _keyWakes(KeyEvent _) {
+    _relight();
+    return false;
+  }
+
+  void _clickWakes(PointerEvent event) {
+    if (event is PointerDownEvent) _relight();
+  }
+
+  void _relight() {
+    _wake();
     _lit = true;
     if (!_focused || widget.readOnly || !_value.selection.isCollapsed) return;
     if (EditableText.debugDeterministicCursor) return;
-    _blinking = Timer.periodic(_blink, (_) {
-      _lit = !_lit;
-      _ink.tick();
+    _blinking = Timer.periodic(_blink, (timer) {
+      _lit = !_lit || timer.tick >= _blinks;
+      if (timer.tick >= _blinks) _rest();
+      _texts[_ids[_caretLine]]?.markNeedsPaint();
     });
   }
 

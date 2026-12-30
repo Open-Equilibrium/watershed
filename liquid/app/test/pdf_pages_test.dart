@@ -56,6 +56,9 @@ void main() {
     expect(pixels!.buffer.asUint8List(), [255, 0, 0, 255, 0, 0, 255, 255]);
   });
 
+  test('a platform without the renderer throws PdfUnsupported', () async {
+    await expectLater(PdfPages.open(pdf), throwsA(isA<PdfUnsupported>()));
+  });
   test(
     'select answers the lines of a page it selects and their text',
     () async {

@@ -190,7 +190,9 @@ class _StatusBarState() extends State<StatusBar> with Listening<StatusBar> {
                         key: const Key('status undo'),
                         onTap: undo,
                         child: Text(
-                          notice?.until == null ? 'Undo ⌘Z' : 'Undo',
+                          notice?.until == null
+                              ? 'Undo ${shownKeys('⌘Z')}'
+                              : 'Undo',
                           style: text.copyWith(color: context.ws.accent),
                         ),
                       ),

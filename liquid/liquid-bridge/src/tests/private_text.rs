@@ -1,7 +1,7 @@
 use super::opening::{Memory, Scripted};
 use super::workspace::Folder;
 use crate::api::private_text::LiquidPrivateText;
-use crate::keys::{Keychain, private_text_key};
+use crate::keys::{KEY_STORE, Keychain, private_text_key};
 
 const NAME: &str = "recent-searches";
 
@@ -63,11 +63,17 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
     let forgetful = LiquidPrivateText::open_with(&folder.0, &Scripted::default()).err();
     assert_eq!(
         forgetful.as_deref(),
-        Some("the keychain did not keep the key")
+        Some(format!("the {KEY_STORE} did not keep the key").as_str())
     );
     assert!(sealed(&folder).exists());
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();
     assert!(texts.read(NAME.into()).unwrap().text.is_some());
+}
+
+#[test]
+fn a_computer_without_a_keyring_is_told_to_set_one_up() {
+    let told = crate::keys::refused(keyring::Error::NoDefaultStore);
+    assert!(told.contains("Set up GNOME Keyring or KWallet"));
 }
 
 #[cfg(unix)]

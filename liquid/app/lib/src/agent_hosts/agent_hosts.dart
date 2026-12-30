@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../reveal_file.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
 import '../settings_file.dart';
@@ -330,7 +331,7 @@ class AgentHostsController({
         await bridge.forget(address);
       } on Object catch (forgetting) {
         throw AgentHostsError(
-          'Could not add the agent host. $kept Its device token could not be forgotten, so the keychain still holds it. ${messageOf(forgetting)}',
+          'Could not add the agent host. $kept Its device token could not be forgotten, so the $keyStoreName still holds it. ${messageOf(forgetting)}',
         );
       }
       throw AgentHostsError(

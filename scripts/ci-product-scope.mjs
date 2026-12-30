@@ -8,6 +8,7 @@ const RULES = [
   [/^(AGENTS\.md$|\.agents\/|\.codex\/)/, null],
   [/^liquid\/app\/(test|integration_test|test_driver)\//, ["flutter"]],
   [/^liquid\/app\/macos\//, ["macos_app"]],
+  [/^(liquid\/app\/linux\/|scripts\/package_liquid_deb\.py$)/, ["flutter"]],
   [/^liquid\/app\//, ["flutter", "macos_app"]],
   [/^liquid\/liquid-cli\/(?!skills\/)/, ["rust", "macos_app", "meta_harness"]],
   [/^liquid\/liquid-(app-runtime|channel)\//, [...LIQUID, "meta_harness"]],

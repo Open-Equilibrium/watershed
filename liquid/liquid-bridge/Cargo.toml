@@ -45,3 +45,7 @@ unwrap_used = "deny"
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 rustix = { workspace = true, features = ["event"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring-core.workspace = true
+zbus-secret-service-keyring-store.workspace = true

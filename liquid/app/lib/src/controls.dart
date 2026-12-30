@@ -58,7 +58,7 @@ class const KeyBadge(final String text, {super.key}) extends StatelessWidget {
         boxShadow: ws.shadow,
       ),
       child: Text(
-        text,
+        shownKeys(text),
         style: TextStyle(
           fontSize: WsMetrics.fsCaption,
           height: WsMetrics.lhCaption / WsMetrics.fsCaption,

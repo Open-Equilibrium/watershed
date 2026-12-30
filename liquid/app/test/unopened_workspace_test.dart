@@ -7,6 +7,7 @@ import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/launch.dart';
+import 'package:liquid/src/reveal_file.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
@@ -185,7 +186,9 @@ void main() {
   ) async {
     core.keychain = Uint8List(32)..fillRange(0, 32, 9);
     final workspaces = await show(tester);
-    expectOne(find.textContaining('The key in the keychain does not open'));
+    expectOne(
+      find.textContaining('The key in the $keyStoreName does not open'),
+    );
     expectOne(find.text(kept));
 
     core.keychain = rightKey;
@@ -218,7 +221,9 @@ void main() {
       tester,
       const .new(why: .noKey, text: 'no key', untouched: true),
     );
-    expectOne(find.textContaining('did not find its key in the keychain.'));
+    expectOne(
+      find.textContaining('did not find its key in the $keyStoreName.'),
+    );
     expectOne(find.textContaining('choose New Workspace in the sidebar'));
     await card(
       tester,

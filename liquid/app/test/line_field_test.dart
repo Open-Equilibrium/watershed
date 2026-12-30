@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_look.dart';
+import 'package:liquid/src/editing/line_text.dart';
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/theme/theme.dart';
 
@@ -94,6 +95,39 @@ TextEditingValue _remote(WidgetTester tester) =>
     .fromJSON(tester.testTextInput.editingState!);
 
 void main() {
+  testWidgets('a blinking caret paints only its own line and rests lit after '
+      'ten seconds without a key', (tester) async {
+    _hold('one\ntwo\nthree');
+    await tester.pumpWidget(_app(_lineField()));
+    _focus.requestFocus();
+    _text.selection = const .collapsed(offset: 5);
+    await tester.pump();
+    await tester.pump();
+    await tester.binding.delayed(const Duration(milliseconds: 500));
+    final lines = tester.renderObjectList<RenderLineText>(
+      find.byType(LineText),
+    );
+    List<bool> painting() => [for (final line in lines) line.debugNeedsPaint];
+    expect(painting(), [false, true, false]);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+    expect(_state(tester).inkOf(lines.elementAt(1).id).caret, 1);
+    await tester.binding.delayed(const Duration(seconds: 1));
+    expect(painting(), [false, false, false]);
+    for (final wake in [
+      () => tester.sendKeyEvent(.shiftLeft),
+      () => tester.tapAt(const Offset(700, 500)),
+    ]) {
+      await wake();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.binding.delayed(const Duration(milliseconds: 500));
+      expect(painting(), contains(true));
+      await tester.pump(const Duration(seconds: 11));
+      await tester.pump();
+      expect(painting(), [false, false, false]);
+    }
+  });
+
   testWidgets('keys move, select and delete as in a text field', (
     tester,
   ) async {

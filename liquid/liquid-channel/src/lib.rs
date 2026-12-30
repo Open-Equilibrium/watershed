@@ -42,7 +42,11 @@ pub const MAX_ROUTINE_PROMPT: usize = 20_000;
 pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 
-const SUPPORT_DIR: &str = "Library/Application Support/Liquid";
+const SUPPORT_DIR: &str = if cfg!(target_os = "linux") {
+    ".local/share/liquid"
+} else {
+    "Library/Application Support/Liquid"
+};
 
 pub fn socket_path_in(home: &Path) -> PathBuf {
     home.join(SUPPORT_DIR).join("cli/channel.sock")
@@ -79,7 +83,22 @@ pub fn off_path(socket: &Path) -> PathBuf {
 
 pub fn socket_path() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
+    #[cfg(target_os = "linux")]
+    if let Some(socket) = runtime_socket(Path::new(&home), std::env::var_os("XDG_RUNTIME_DIR")) {
+        return Ok(socket);
+    }
     Ok(socket_path_in(Path::new(&home)))
+}
+
+#[cfg(target_os = "linux")]
+fn runtime_socket(home: &Path, runtime: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+
+    let owner = std::fs::metadata(home).ok()?.uid();
+    let runtime = runtime.map_or_else(|| format!("/run/user/{owner}").into(), PathBuf::from);
+    let found = std::fs::symlink_metadata(&runtime).ok()?;
+    (runtime.is_absolute() && found.is_dir() && found.uid() == owner && found.mode() & 0o022 == 0)
+        .then(|| runtime.join("liquid/channel.sock"))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -156,5 +175,30 @@ impl From<Result<Value, Failure>> for Response {
             result,
             error,
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn the_socket_lives_only_in_a_runtime_folder_of_the_same_account() {
+        let home = std::env::temp_dir().join(format!("liquid-runtime-{}", std::process::id()));
+        let own = home.join("run");
+        std::fs::create_dir_all(&own).unwrap();
+        let link = home.join("link");
+        std::os::unix::fs::symlink(&own, &link).unwrap();
+        let socket = |runtime: &Path| runtime_socket(&home, Some(runtime.into()));
+        assert_eq!(socket(&own), Some(own.join("liquid/channel.sock")));
+        for refused in ["", "run", "/proc", "/none"] {
+            assert_eq!(socket(Path::new(refused)), None, "{refused}");
+        }
+        assert_eq!(socket(&link), None);
+        std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(socket(&own), None);
+        std::fs::remove_dir_all(&home).unwrap();
     }
 }
