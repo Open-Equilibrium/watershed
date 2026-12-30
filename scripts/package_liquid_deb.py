@@ -42,15 +42,13 @@ def package(bundle, version, output):
         stage = Path(folder)
         stage.chmod(0o755)
         shutil.copytree(bundle, stage / "opt/liquid", symlinks=True)
-        for name, target in [(f"{ID}.desktop", "applications"), *(
-                (f"{size}.png", f"icons/hicolor/{size}x{size}/apps") for size in [16, 32, 64, 128, 256, 512])]:
-            place = stage / "usr/share" / target
+        for icon in (APP / "linux/package/icons").glob("*.png"):
+            place = stage / f"usr/share/icons/hicolor/{icon.stem}x{icon.stem}/apps"
             place.mkdir(parents=True)
-            if name.endswith(".png"):
-                icon = APP / "macos/Runner/Assets.xcassets/AppIcon.appiconset" / f"app_icon_{name}"
-                shutil.copy(icon, place / f"{ID}.png")
-            else:
-                shutil.copy(APP / "linux/package" / name, place)
+            shutil.copy(icon, place / f"{ID}.png")
+        desktop = stage / "usr/share/applications"
+        desktop.mkdir(parents=True)
+        shutil.copy(APP / "linux/package" / f"{ID}.desktop", desktop)
         notices = stage / "usr/share/doc/liquid"
         notices.mkdir(parents=True)
         shutil.copy(ROOT / "LICENSE", notices / "copyright")

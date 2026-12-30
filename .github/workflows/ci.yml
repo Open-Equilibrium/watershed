@@ -536,7 +536,9 @@ jobs:
         run: node scripts/run-python.mjs scripts/check_release_bundle.py liquid/app/build/linux/x64/debug/bundle
 
       - name: Start the Liquid Linux app
-        run: sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle
+        run: |
+          sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle
+          GDK_GL=disable sh liquid/app/linux/start.sh liquid/app/build/linux/x64/debug/bundle
 
       - *save-target
 
