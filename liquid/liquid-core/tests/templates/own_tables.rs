@@ -11,7 +11,7 @@ impl Board {
 fn the_tables_of_a_template_are_nowhere_but_in_it() {
     let mut b = Board::new();
     let before = b.w.tables().unwrap();
-    let template = b.save(b.whole());
+    let template = b.filled();
     assert_eq!(b.w.tables().unwrap(), before);
     assert_eq!(b.w.search("csv", Found::Row, 10).unwrap().len(), 1);
     assert_eq!(b.w.search("tickets", Found::Table, 10).unwrap().len(), 1);
@@ -33,7 +33,7 @@ fn the_tables_of_a_template_are_nowhere_but_in_it() {
 #[test]
 fn the_tables_of_a_template_cannot_leave_it() {
     let mut b = Board::new();
-    let template = b.save(b.whole());
+    let template = b.filled();
     let own = b.shown(&template, BlockKind::Database);
     let area = b.area.clone();
     let notes = page(&mut b.w, &area, "Notes");
@@ -68,7 +68,7 @@ fn the_tables_of_a_template_cannot_leave_it() {
 #[test]
 fn deleting_a_template_takes_its_tables_along_and_undo_brings_them_back() {
     let mut b = Board::new();
-    let template = b.save(b.whole());
+    let template = b.filled();
     let own = b.shown(&template, BlockKind::Database);
     let deleted = b.delete(&template);
     assert!(b.w.database(&own).unwrap().is_none());
@@ -85,7 +85,8 @@ fn deleting_a_template_takes_its_tables_along_and_undo_brings_them_back() {
 #[test]
 fn a_table_made_in_a_template_comes_along_to_each_page() {
     let mut b = Board::new();
-    let template = b.save(Copied::default());
+    b.share_all();
+    let template = b.save();
     let (labels, _) = table(&mut b.w, &template, "Labels");
     assert_eq!(b.w.tables().unwrap().len(), 2);
     let page = b.from(&template);
@@ -110,12 +111,11 @@ fn a_table_made_in_a_template_comes_along_to_each_page() {
 #[test]
 fn duplicating_a_template_makes_another_with_its_own_tables() {
     let mut b = Board::new();
-    let template = b.save(b.whole());
+    let template = b.filled();
     let copy = DuplicatePage {
         id: None,
         page: template.clone(),
         template: false,
-        with: Copied::default(),
     };
     let copy = page_of(created(&mut b.w, copy));
     let entry = b.w.pages(&b.area).unwrap();

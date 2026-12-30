@@ -50,7 +50,6 @@ import 'page_edited.dart';
 import 'page_icon.dart';
 import 'paste.dart' show writeClipboard;
 import 'section/section_links.dart' show pageLink;
-import 'template_dialog.dart';
 import 'template_lines.dart';
 import 'workspace_state.dart';
 
@@ -1265,9 +1264,8 @@ class const _Breadcrumb({
                               icon: LucideIcons.filePlus,
                               label: 'Save as template',
                               onTap: () => choose(
-                                () => unawaited(
-                                  saveAsTemplate(context, state, open.page),
-                                ),
+                                () =>
+                                    unawaited(state.templates.save(open.page)),
                               ),
                             ),
                           MenuRow(

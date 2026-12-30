@@ -182,7 +182,6 @@ impl Crew {
         let save = Mutation::DuplicatePage {
             page: draft.clone(),
             template: true,
-            with: crate::Copied::default(),
             id: None,
         };
         let Created::Page(template) = created(&mut here, save) else {

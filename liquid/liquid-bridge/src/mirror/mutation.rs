@@ -1,6 +1,6 @@
 use liquid_core::{
-    Cell, Copied, FieldId, FieldKind, Mutation, OutsideState, Place, Regroup, RowId, TabSetup,
-    ValueChange, ViewRow,
+    Cell, FieldId, FieldKind, Mutation, OutsideState, Place, Regroup, RowId, TabSetup, ValueChange,
+    ViewRow,
 };
 
 use super::Mirror;
@@ -67,10 +67,6 @@ impl BridgeMutation {
         };
         let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
         let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
-        let copied = || match &self.copied {
-            Some(copied) => copied.to_core(),
-            None => Ok(Copied::default()),
-        };
         let role = || needed(&self.role_setup, "role_setup")?.to_core();
         let group = || -> Result<Option<(FieldId, Cell)>, String> {
             let cell = self.cell.as_ref();
@@ -99,10 +95,9 @@ impl BridgeMutation {
             CreateArea { name = text, id }
             RenameArea { area, name = text }
             CreatePage { area, parent, title = text, id, table = view }
-            DuplicatePage { page, template: self.on, with: copied()?, id }
+            DuplicatePage { page, template: self.on, id }
             DeletePage { page }
             EditTemplate { template, area, id }
-            SetTemplateTables { page, with: copied()? }
             SetTemplateRemoved { template, removed: self.on }
             LeaveAutomationsOff { page }
             MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }

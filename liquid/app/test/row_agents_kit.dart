@@ -2,7 +2,6 @@ import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/several_rows.dart';
-import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 
 import 'package:liquid/src/workspace/cell_values.dart' show emptyValue;
@@ -257,20 +256,7 @@ class AssigningTable(final CoreWorkspace core, final String table) {
 
 List<AssigningTable> pageFromTemplate(CoreKit kit, {BridgeAssign? assign}) {
   final template = kit
-      .change(
-        mutation(
-          .duplicatePage,
-          page: kit.page,
-          on: true,
-          copied: BridgeCopied(
-            pages: false,
-            parts: [
-              for (final view in kit.views)
-                BridgeCopiedPart(id: view.block, app: false, rows: false),
-            ],
-          ),
-        ),
-      )
+      .change(mutation(.duplicatePage, page: kit.page, on: true))
       .page!;
   kit.page = kit
       .change(

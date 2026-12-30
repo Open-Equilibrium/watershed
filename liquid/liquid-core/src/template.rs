@@ -2,23 +2,22 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use automerge::AutoCommit;
-use serde::{Deserialize, Serialize};
 
-use crate::{AreaId, AutomationId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
+use crate::{AreaId, AutomationSetup, BlockId, Error, PageId, RoleId, RowId};
 
 const ID: usize = 32;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Copied {
-    pub pages: bool,
-    pub tables: Vec<CopiedPart>,
-    pub apps: Vec<CopiedPart>,
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Copied {
+    pub(crate) pages: bool,
+    pub(crate) tables: Vec<CopiedPart>,
+    pub(crate) apps: Vec<CopiedPart>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CopiedPart {
-    pub part: BlockId,
-    pub rows: bool,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CopiedPart {
+    pub(crate) part: BlockId,
+    pub(crate) rows: bool,
 }
 
 impl Copied {
@@ -26,6 +25,11 @@ impl Copied {
         self.pages |= more.pages;
         self.tables.extend(more.tables.iter().cloned());
         self.apps.extend(more.apps.iter().cloned());
+    }
+
+    pub(crate) fn leave_rows(&mut self) {
+        let parts = self.tables.iter_mut().chain(&mut self.apps);
+        parts.for_each(|part| part.rows = false);
     }
 
     pub(crate) fn leave(&mut self, less: &Self) {
@@ -75,17 +79,6 @@ pub(crate) struct Definition {
     pub(crate) outside: BTreeSet<String>,
     pub(crate) renamed: Vec<Renamed>,
     pub(crate) sources: BTreeSet<String>,
-    pub(crate) stays: Staying,
-}
-
-#[derive(Default)]
-pub(crate) struct Staying {
-    pub(crate) names: Names,
-    pub(crate) pages: Vec<PageId>,
-    pub(crate) tables: Vec<BlockId>,
-    pub(crate) shows: Vec<(BlockId, PageId)>,
-    pub(crate) apps: Vec<BlockId>,
-    pub(crate) automations: Vec<(AutomationId, Option<AutomationSetup>)>,
 }
 
 pub(crate) struct PagePart {
@@ -136,10 +129,6 @@ impl Names {
         self.fresh.insert(name.to_owned(), id.to_owned());
     }
 
-    pub(crate) fn keep(&mut self, name: &str) {
-        self.set(name, name);
-    }
-
     pub(crate) fn block(&mut self, name: &BlockId) -> Result<(), Error> {
         if !self.fresh.contains_key(name.as_str()) {
             self.set(name.as_str(), BlockId::new()?.as_str());
@@ -149,10 +138,6 @@ impl Names {
 
     pub(crate) fn knows(&self, name: &str) -> bool {
         self.fresh.contains_key(name)
-    }
-
-    pub(crate) fn renames(&self, name: &str) -> bool {
-        self.fresh.get(name).is_some_and(|id| id != name)
     }
 
     pub(crate) fn without_rows(&mut self, table: &BlockId) {

@@ -10,7 +10,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'lookup.dart';
 import 'page_views.dart';
-import 'template_dialog.dart';
 import 'workspace_state.dart';
 
 class const PageLines({
@@ -61,14 +60,9 @@ class _PageLinesState() extends State<PageLines> {
     if (!_isTemplate) return;
     final read = ++_reads;
     try {
-      final choices = await _state.workspace.templateChoices(page: _page);
+      final shown = await _state.workspace.templatePreview(template: _page);
       if (!mounted || read != _reads) return;
-      setState(
-        () => _shared = [
-          for (final part in choices.parts)
-            if (part.under == null) titled(part.name),
-        ],
-      );
+      setState(() => _shared = [...shown.shared.map(titled)]);
     } on Object catch (error) {
       _state.readFailed(error);
     }
@@ -108,17 +102,10 @@ class _PageLinesState() extends State<PageLines> {
         : _shared.isEmpty
         ? 'This is a template. What you change here is in every new Page made '
               'from it.'
-        : 'This is a template. Pages made from it show the same '
+        : 'This is a template. Pages made from it use the same '
               '${_shared.length == 1 ? 'Table' : 'Tables'}: '
               '${_shared.join(', ')}.',
     actions: [
-      if (_around == null && _shared.isNotEmpty)
-        SecondaryButton(
-          key: const Key('change template'),
-          label: 'Change…',
-          onPressed: () =>
-              unawaited(changeTemplateTables(context, _state, _page)),
-        ),
       if (_around == null)
         SecondaryButton(
           key: const Key('use template'),

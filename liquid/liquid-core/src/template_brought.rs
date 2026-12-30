@@ -14,14 +14,14 @@ use crate::{AutomationSetup, BlockId, BlockKind, Document, Error, PageId};
 pub(crate) enum Becomes {
     Page(Option<PageId>),
     Template(Option<PageId>),
-    Same(PageId),
+    Saved,
 }
 
 impl Becomes {
     pub(crate) fn within(&self) -> Option<&PageId> {
         match self {
             Self::Page(within) | Self::Template(within) => within.as_ref(),
-            Self::Same(template) => Some(template),
+            Self::Saved => None,
         }
     }
 }
@@ -38,7 +38,10 @@ pub(crate) struct Node {
 }
 
 #[derive(Default)]
-pub(crate) struct Nodes(HashMap<PageId, Rc<Node>>);
+pub(crate) struct Nodes {
+    known: HashMap<PageId, Rc<Node>>,
+    pub(crate) rowless: bool,
+}
 
 pub(crate) struct Plan {
     pub(crate) pages: Vec<PageId>,
@@ -46,7 +49,6 @@ pub(crate) struct Plan {
     pub(crate) brought: Vec<Rc<Node>>,
     pub(crate) again: Option<Rc<Node>>,
     pub(crate) moves_root: bool,
-    pub(crate) stays: Option<Copied>,
     apart: Vec<Rc<Node>>,
     means: HashMap<PageId, PageId>,
     originals: BTreeMap<String, String>,
@@ -61,7 +63,6 @@ impl Plan {
             brought: Vec::new(),
             again: None,
             moves_root: false,
-            stays: None,
             apart: Vec::new(),
             means: HashMap::new(),
             originals: BTreeMap::new(),
@@ -95,7 +96,6 @@ impl Plan {
 #[derive(Default)]
 struct Taken {
     moved: HashSet<PageId>,
-    stay: HashSet<String>,
     copied: HashSet<String>,
     originals: HashMap<String, String>,
     in_rows: HashMap<PageId, HashSet<String>>,
@@ -104,8 +104,7 @@ struct Taken {
 impl Taken {
     fn holds(&self, id: &str, near: bool) -> bool {
         let own = self.originals.get(id).filter(|_| !near);
-        let own = own.is_some_and(|own| self.copied.contains(own) || self.stay.contains(own));
-        own || self.copied.contains(id)
+        own.is_some_and(|own| self.copied.contains(own)) || self.copied.contains(id)
     }
 
     fn reached(mut self, plan: &Plan, found: Vec<Rc<Node>>) -> Vec<Rc<Node>> {
@@ -116,9 +115,7 @@ impl Taken {
                 let near = node.near;
                 let makes = |page: &PageId| {
                     let meant = plan.meant(page, near);
-                    self.moved.contains(&meant)
-                        || roots.contains(&meant)
-                        || meant != *page && self.stay.contains(meant.as_str())
+                    self.moved.contains(&meant) || roots.contains(&meant)
                 };
                 if !roots.contains(&node.root)
                     && (node.refers.iter().any(|id| self.holds(id, near))
@@ -206,14 +203,12 @@ impl<S: Store> Workspace<S> {
         nodes: &mut Nodes,
     ) -> Result<Plan, Error> {
         let mut plan = Plan::alone(self.pages_copied(root, with)?, with.clone());
-        plan.moves_root = matches!(becomes, Becomes::Template(_) | Becomes::Same(_));
-        if let Becomes::Same(template) = becomes {
-            plan.stays = Some(self.brought(template)?);
-        }
+        plan.moves_root = !matches!(becomes, Becomes::Page(_));
+        let rows = !nodes.rowless && *becomes != Becomes::Saved;
         let own = self.template_of(root)?;
         let around = self.around(own.as_ref())?;
         if matches!(becomes, Becomes::Page(_)) {
-            self.set_apart(&mut plan, own.as_ref(), nodes)?;
+            self.set_apart(&mut plan, own.as_ref(), rows, nodes)?;
         }
         if let Some(own) = &own {
             self.find_means(&mut plan, own)?;
@@ -222,12 +217,10 @@ impl<S: Store> Workspace<S> {
             let chosen = self.chosen(root, &plan.with)?;
             let mut next: VecDeque<PageId> =
                 (plan.apart.iter()).map(|node| node.root.clone()).collect();
-            for (automation, stays) in self.automations_copied(&chosen)? {
-                if stays.is_none() {
-                    let near = self.near(own.as_ref(), automation.template.as_ref())?;
-                    let used = self.page_templates(&automation.setup)?.into_iter();
-                    next.extend(used.map(|(_, page)| plan.meant(&page, near)));
-                }
+            for automation in self.automations_copied(&chosen)? {
+                let near = self.near(own.as_ref(), automation.template.as_ref())?;
+                let used = self.page_templates(&automation.setup)?.into_iter();
+                next.extend(used.map(|(_, page)| plan.meant(&page, near)));
             }
             for (table, _) in &chosen.tables {
                 if let Some(page) = self.named_template(table)? {
@@ -245,19 +238,19 @@ impl<S: Store> Workspace<S> {
                 if !seen.insert(page.clone()) {
                     continue;
                 }
-                let node = self.node(&page, own.as_ref(), nodes)?;
+                let node = self.node(&page, own.as_ref(), rows, nodes)?;
                 next.extend(node.uses.iter().map(|page| plan.meant(page, node.near)));
                 found.push(node);
             }
             if found.is_empty() {
                 return Ok(plan);
             }
-            let taken = self.taken(&plan, &chosen, becomes, &found)?;
+            let taken = self.taken(&plan, &chosen, &found)?;
             let (again, brought) = (taken.reached(&plan, found).into_iter())
                 .partition(|node| around.contains(&node.root));
             plan.again = outermost(again).pop();
             plan.brought = outermost(brought);
-            if !self.take_missing(&mut plan, becomes)? {
+            if !self.take_missing(&mut plan, becomes.within(), rows)? {
                 return Ok(plan);
             }
         }
@@ -279,6 +272,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         plan: &mut Plan,
         own: Option<&PageId>,
+        rows: bool,
         nodes: &mut Nodes,
     ) -> Result<(), Error> {
         let mut apart: Vec<Rc<Node>> = Vec::new();
@@ -288,7 +282,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             if at > 0 && self.template_of(&page)?.as_ref() == Some(&page) {
-                let node = self.node(&page, own, nodes)?;
+                let node = self.node(&page, own, rows, nodes)?;
                 plan.with.leave(&node.parts);
                 apart.push(node);
             } else {
@@ -315,34 +309,20 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn taken(
-        &mut self,
-        plan: &Plan,
-        chosen: &Chosen,
-        becomes: &Becomes,
-        found: &[Rc<Node>],
-    ) -> Result<Taken, Error> {
+    fn taken(&mut self, plan: &Plan, chosen: &Chosen, found: &[Rc<Node>]) -> Result<Taken, Error> {
         let loose = found.iter().flat_map(|node| &node.loose).cloned().collect();
-        let mut taken = Taken::default();
-        let mut with = plan.with.clone();
-        let mut staying = HashSet::new();
-        if let Some(stays) = &plan.stays {
-            taken.stay = self.things(&plan.pages, stays)?;
-            taken.stay.extend(self.in_rows(stays, &loose)?);
-            let own = self.copied_tables(stays)?.into_iter();
-            staying.extend(own.map(|(table, _)| table));
-            with.leave(stays);
-            taken.copied = self.things(&[], &with)?;
-        } else {
-            taken.copied = self.things(&plan.pages, &with)?;
-        }
-        taken.copied.extend(self.in_rows(&with, &loose)?);
+        let mut taken = Taken {
+            copied: self.things(&plan.pages, &plan.with)?,
+            ..Taken::default()
+        };
+        taken.copied.extend(self.in_rows(&plan.with, &loose)?);
         let mut within: HashMap<BlockId, Vec<&PageId>> = HashMap::new();
         for node in found {
             let in_rows = self.in_rows(&node.parts, &loose)?;
             taken.in_rows.insert(node.root.clone(), in_rows);
             if !loose.is_empty() {
-                for (table, _) in self.copied_tables(&node.parts)? {
+                let tables = self.copied_tables(&node.parts)?.into_iter();
+                for (table, _) in tables.filter(|(_, rows)| *rows) {
                     within.entry(table).or_default().push(&node.root);
                 }
             }
@@ -364,10 +344,8 @@ impl<S: Store> Workspace<S> {
                     continue;
                 }
                 let copy = id_of(&copied, &row).to_string();
-                match (now, staying.contains(&copied)) {
-                    (true, true) => drop(taken.stay.insert(copy.clone())),
-                    (true, false) => drop(taken.copied.insert(copy.clone())),
-                    (false, _) => {}
+                if now {
+                    taken.copied.insert(copy.clone());
                 }
                 for root in &later {
                     let rows = taken.in_rows.entry((*root).clone()).or_default();
@@ -376,7 +354,7 @@ impl<S: Store> Workspace<S> {
                 taken.originals.insert(original, copy);
             }
         }
-        if matches!(becomes, Becomes::Template(_)) {
+        if plan.moves_root {
             taken.moved = plan.pages.iter().cloned().collect();
         }
         Ok(taken)
@@ -426,13 +404,17 @@ impl<S: Store> Workspace<S> {
         &mut self,
         template: &PageId,
         own: Option<&PageId>,
+        rows: bool,
         nodes: &mut Nodes,
     ) -> Result<Rc<Node>, Error> {
-        if let Some(known) = nodes.0.get(template) {
+        if let Some(known) = nodes.known.get(template) {
             return Ok(known.clone());
         }
         let near = self.near(own, Some(template))?;
-        let parts = self.brought(template)?;
+        let mut parts = self.brought(template)?;
+        if !rows {
+            parts.leave_rows();
+        }
         let pages = self.pages_copied(template, &parts)?;
         let things = self.things(&pages, &parts)?;
         let mut refers = self.outside(&pages, &parts, Threads::LeftOut)?;
@@ -473,11 +455,16 @@ impl<S: Store> Workspace<S> {
             uses,
             things,
         });
-        nodes.0.insert(template.clone(), node.clone());
+        nodes.known.insert(template.clone(), node.clone());
         Ok(node)
     }
 
-    fn take_missing(&mut self, plan: &mut Plan, becomes: &Becomes) -> Result<bool, Error> {
+    fn take_missing(
+        &mut self,
+        plan: &mut Plan,
+        within: Option<&PageId>,
+        rows: bool,
+    ) -> Result<bool, Error> {
         let all = plan.all();
         let mut copied: HashSet<String> = all.apps.iter().map(|app| app.part.to_string()).collect();
         let tables = self.copied_tables(&all)?.into_iter();
@@ -490,28 +477,27 @@ impl<S: Store> Workspace<S> {
                 let Some(template) = self.part_template(&part)? else {
                     continue;
                 };
-                if copied.contains(part.as_str()) || self.encloses(&template, becomes.within())? {
+                if copied.contains(part.as_str()) || self.encloses(&template, within)? {
                     continue;
                 }
                 let app = self.is_app(part.as_str())?;
-                let part = CopiedPart { part, rows: true };
+                let part = CopiedPart { part, rows };
                 match app {
                     true => missing.apps.push(part),
                     false => missing.tables.push(part),
                 }
             }
             if missing != Copied::default() {
-                let within = becomes.within();
                 let leaks = match plan.leaks.take() {
                     Some(leaks) => leaks,
                     None => {
-                        let mut leaks = self.with_parts(&plan.pages, &plan.with, true, within)?;
+                        let mut leaks = self.with_parts(&plan.pages, &plan.with, rows, within)?;
                         leaks.leave(&plan.with);
                         leaks
                     }
                 };
                 missing.add(&plan.with);
-                let mut more = self.with_parts(&plan.pages, &missing, true, within)?;
+                let mut more = self.with_parts(&plan.pages, &missing, rows, within)?;
                 more.leave(&all);
                 more.leave(&leaks);
                 more.pages = false;

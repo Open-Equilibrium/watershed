@@ -8,7 +8,6 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/session.dart' show BridgeThreadSummary;
-import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -655,12 +654,7 @@ void main() {
           mutation(.createPage, area: area, parent: sprints, text: 'Plans'),
         );
         final template = change(
-          mutation(
-            .duplicatePage,
-            page: sprints,
-            on: true,
-            copied: const BridgeCopied(pages: true, parts: []),
-          ),
+          mutation(.duplicatePage, page: sprints, on: true),
         ).page!;
         final plans = core
             .pagesOf(area)

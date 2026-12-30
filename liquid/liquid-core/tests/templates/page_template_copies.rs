@@ -1,4 +1,4 @@
-use super::brought_templates::{as_template, page};
+use super::brought_templates::page;
 use super::page_template::{Customers, sets};
 use super::*;
 use liquid_core::{Clipboard, Origin, Region};
@@ -32,7 +32,7 @@ fn plan_of_tickets(b: &mut Board) -> PageId {
     let area = b.area.clone();
     let draft = page(&mut b.w, &area, None, "Plan");
     show(&mut b.w, &draft, &b.tickets);
-    let plan = as_template(&mut b.w, &draft, copied(&[], true));
+    let plan = as_template(&mut b.w, &draft);
     apply(&mut b.w, DeletePage { page: draft }).unwrap();
     apply(&mut b.w, sets(&b.tickets, Some(&plan))).unwrap();
     plan
@@ -57,7 +57,7 @@ fn a_copied_table_shows_the_same_template() {
 fn a_template_brings_the_page_template_that_shows_its_tables() {
     let mut b = Board::new();
     let plan = plan_of_tickets(&mut b);
-    let template = b.save(b.whole());
+    let template = b.save();
     let own = b.shown(&template, BlockKind::Database);
     let inner = shows(&mut b.w, &own).unwrap();
     assert_ne!(inner, plan);
@@ -72,40 +72,17 @@ fn a_template_brings_the_page_template_that_shows_its_tables() {
 }
 
 #[test]
-fn a_table_that_joins_a_template_brings_its_page_template() {
-    let mut b = Board::new();
-    let plan = plan_of_tickets(&mut b);
-    let template = b.save(copied(&[], true));
-    let join = SetTemplateTables {
-        page: template.clone(),
-        with: copied(&[(&b.tickets, true)], false),
-    };
-    let joined = apply(&mut b.w, join).unwrap();
-    let own = b.shown(&template, BlockKind::Database);
-    let inner = shows(&mut b.w, &own).unwrap();
-    assert_ne!(inner, plan);
-    assert_eq!(b.shown(&inner, BlockKind::Database), own);
-    b.w.revert(&owner(), &[joined.action]).unwrap();
-    assert_eq!(b.shown(&template, BlockKind::Database), b.tickets);
-    assert_eq!(shows(&mut b.w, &b.tickets.clone()), Some(plan));
-}
-
-#[test]
 fn a_template_with_tables_of_its_own_is_no_page_template() {
     let mut b = Board::new();
-    let whole = b.save(b.whole());
+    let whole = b.save();
     let refused = |done: Result<Applied, Error>| {
         assert_eq!(done.unwrap_err(), Error::Refused(OWN.into()));
     };
     refused(apply(&mut b.w, sets(&b.epics, Some(&whole))));
-    let shared = b.save(copied(&[], false));
+    b.share_all();
+    let shared = b.save();
     apply(&mut b.w, sets(&b.epics, Some(&shared))).unwrap();
     let steps = b.w.history(None, 100).unwrap().len();
-    let join = SetTemplateTables {
-        page: shared.clone(),
-        with: copied(&[(&b.tickets, false)], false),
-    };
-    refused(apply(&mut b.w, join));
     let add = AddDatabaseBlock {
         id: None,
         page: shared.clone(),

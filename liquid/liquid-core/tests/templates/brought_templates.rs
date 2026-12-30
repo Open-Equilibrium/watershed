@@ -50,23 +50,13 @@ pub(super) fn page(
     page_of(created(w, create))
 }
 
-pub(super) fn as_template(w: &mut Workspace, page: &PageId, with: Copied) -> PageId {
-    let save = DuplicatePage {
-        id: None,
-        page: page.clone(),
-        template: true,
-        with,
-    };
-    page_of(created(w, save))
-}
-
 impl Reports {
     pub(super) fn new() -> Self {
         let mut b = Board::new();
         let area = b.area.clone();
         let draft = page(&mut b.w, &area, None, "Report");
         show(&mut b.w, &draft, &b.tickets);
-        let report = as_template(&mut b.w, &draft, copied(&[], true));
+        let report = as_template(&mut b.w, &draft);
         apply(&mut b.w, DeletePage { page: draft }).unwrap();
         let (tickets, step) = (b.tickets.clone(), fills(&b, &report));
         on_new_row(&mut b, &tickets, step);
@@ -92,7 +82,7 @@ impl Reports {
 #[test]
 fn the_page_of_a_new_row_shows_the_tables_of_its_own_board() {
     let mut r = Reports::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let page = r.b.from(&template);
     let automation = r.automation(&page).id;
     apply(
@@ -119,7 +109,7 @@ fn listed(w: &mut Workspace) -> Vec<String> {
 #[test]
 fn a_template_keeps_the_ones_it_brings_to_itself() {
     let mut r = Reports::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let own = r.used(&template);
     assert_ne!(own, r.report);
     assert_eq!(listed(&mut r.b.w), ["Report", "Ticket board"]);
@@ -156,7 +146,7 @@ fn a_template_keeps_the_ones_it_brings_to_itself() {
 #[test]
 fn a_page_made_from_a_template_puts_the_brought_one_beside_the_others() {
     let mut r = Reports::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let made = r.b.make(&template);
     let page = page_of(made.created.unwrap());
     let own = r.used(&page);
@@ -184,7 +174,7 @@ fn a_page_made_from_a_template_puts_the_brought_one_beside_the_others() {
 #[test]
 fn undo_takes_a_page_and_the_template_it_brought_back() {
     let mut r = Reports::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let before = r.b.w.pages(&r.b.area).unwrap();
     r.b.make(&template);
     r.b.w.undo(&owner()).unwrap().unwrap();
@@ -196,36 +186,14 @@ fn a_template_that_shows_nothing_of_the_copy_stays_shared() {
     let mut b = Board::new();
     let area = b.area.clone();
     let draft = page(&mut b.w, &area, None, "Report");
-    let report = as_template(&mut b.w, &draft, copied(&[], true));
+    let report = as_template(&mut b.w, &draft);
     let (tickets, step) = (b.tickets.clone(), fills(&b, &report));
     on_new_row(&mut b, &tickets, step);
     let mut r = Reports { b, report };
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let page = r.b.from(&template);
     assert_eq!(r.used(&template), r.report);
     assert_eq!(r.used(&page), r.report);
-}
-
-#[test]
-fn choosing_the_tables_later_brings_the_template_as_choosing_them_at_once_does() {
-    let mut r = Reports::new();
-    let template = r.b.save(copied(&[], true));
-    assert_eq!(r.b.children(&template).len(), 1);
-    let later = |with| SetTemplateTables {
-        page: template.clone(),
-        with,
-    };
-    apply(&mut r.b.w, later(copied(&[(&r.b.tickets, true)], false))).unwrap();
-    let own = r.used(&template);
-    let tickets = r.b.shown(&template, BlockKind::Database);
-    assert_eq!(r.b.shown(&own, BlockKind::Database), tickets);
-    assert_eq!(r.b.children(&template).len(), 2);
-
-    apply(&mut r.b.w, later(copied(&[(&r.b.epics, true)], false))).unwrap();
-    assert_eq!(r.used(&template), own);
-    assert_eq!(r.b.children(&template).len(), 2);
-    let tickets = r.b.shown(&template, BlockKind::Database);
-    assert_eq!(r.b.shown(&own, BlockKind::Database), tickets);
 }
 
 #[test]
@@ -240,19 +208,19 @@ fn a_brought_template_keeps_its_own_tables_pages_and_automations() {
         message: "Checked".into(),
     };
     on_new_row(&mut b, &checks, notify);
-    let report = as_template(&mut b.w, &draft, copied(&[(&checks, true)], true));
+    let report = as_template(&mut b.w, &draft);
+    apply(&mut b.w, DeletePage { page: draft }).unwrap();
     let (tickets, step) = (b.tickets.clone(), fills(&b, &report));
     on_new_row(&mut b, &tickets, step);
     let mut r = Reports { b, report };
 
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let page = r.b.from(&template);
     let copy = {
         let duplicate = DuplicatePage {
             id: None,
             page: template.clone(),
             template: true,
-            with: Copied::default(),
         };
         page_of(created(&mut r.b.w, duplicate))
     };
@@ -281,8 +249,8 @@ fn made_from(b: &mut Board, title: &str, shown: &[&BlockId], own: bool) -> (Page
     for table in shown {
         show(&mut b.w, &draft, table);
     }
-    let (table, _) = table(&mut b.w, &draft, title);
-    let template = as_template(&mut b.w, &draft, copied(&[(&table, true)], true));
+    table(&mut b.w, &draft, title);
+    let template = as_template(&mut b.w, &draft);
     apply(&mut b.w, DeletePage { page: draft }).unwrap();
     let table = b.shown(&template, BlockKind::Database);
     if !own {
@@ -315,19 +283,15 @@ fn alone() -> Reports {
 #[test]
 fn a_template_that_leads_to_the_copy_through_another_comes_along() {
     let mut r = alone();
-    let (tickets, board) = (r.b.tickets.clone(), r.b.page.clone());
+    let tickets = r.b.tickets.clone();
     let (follow, _) = made_from(&mut r.b, "Follow-up", &[&tickets], false);
     let (report, checks) = made_from(&mut r.b, "Report", &[], true);
     use_from(&mut r, &checks, &follow);
     use_from(&mut r, &tickets, &report);
 
-    let choices = r.b.w.template_choices(&board).unwrap().parts;
-    let chosen = choices.iter().find(|part| part.part == tickets).unwrap();
-    assert_eq!((chosen.own, chosen.elsewhere), (true, 0));
-    let said = r.b.w.template_along(&board, &r.b.whole()).unwrap();
-    assert_eq!(said.templates, ["Report", "Follow-up"]);
-
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
+    let preview = r.b.w.template_preview(&template).unwrap();
+    assert_eq!(preview.templates, ["Report", "Follow-up"]);
     let made = r.b.from(&template);
     for root in [&template, &made] {
         let tickets = r.b.shown(root, BlockKind::Database);
@@ -353,7 +317,7 @@ fn templates_that_use_each_other_come_along_once() {
     use_from(&mut r, &own, &review);
     use_from(&mut r, &other, &report);
     use_from(&mut r, &tickets, &report);
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let brought = r.b.children(&template);
     let titles: Vec<_> = brought.iter().map(|(_, title)| title.as_str()).collect();
     assert_eq!(titles, ["How we triage", "Report", "Review"]);
@@ -394,7 +358,7 @@ fn a_page_is_never_what_further_pages_are_made_from() {
 #[test]
 fn a_template_below_another_that_comes_along_is_there_once() {
     let mut r = Reports::new();
-    let outer = r.b.save(r.b.whole());
+    let outer = r.b.save();
     let nested = r.used(&outer);
     let area = r.b.area.clone();
     let plan = page(&mut r.b.w, &area, None, "Plan");
@@ -405,7 +369,7 @@ fn a_template_below_another_that_comes_along_is_there_once() {
         steps.push(fills(&r.b, template));
     }
     on_new_row_all(&mut r.b, &tasks, steps);
-    let template = as_template(&mut r.b.w, &plan, copied(&[(&tasks, true)], true));
+    let template = as_template(&mut r.b.w, &plan);
     let brought = r.b.children(&template);
     assert_eq!(brought.len(), 1);
     assert_eq!(brought[0].1, "Ticket board");
@@ -418,7 +382,7 @@ fn a_template_below_another_that_comes_along_is_there_once() {
 #[test]
 fn a_template_below_one_that_comes_along_is_named_too() {
     let mut r = Reports::new();
-    let outer = r.b.save(r.b.whole());
+    let outer = r.b.save();
     let nested = r.used(&outer);
     let area = r.b.area.clone();
     let plan = page(&mut r.b.w, &area, None, "Plan");
@@ -428,15 +392,15 @@ fn a_template_below_one_that_comes_along_is_named_too() {
         let step = fills(&r.b, template);
         on_new_row(&mut r.b, &tasks, step);
     }
-    let with = copied(&[(&tasks, true)], true);
-    let said = r.b.w.template_along(&plan, &with).unwrap();
+    let template = as_template(&mut r.b.w, &plan);
+    let said = r.b.w.template_preview(&template).unwrap();
     assert_eq!(said.templates, ["Ticket board", "Report"]);
 }
 
 #[test]
 fn a_template_below_that_shows_nothing_of_the_copy_stays_shared() {
     let mut r = Reports::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let own = r.used(&template);
     let view = r.b.w.views(&own, 0, 1).unwrap().remove(0).id;
     let remove = RemoveView {
@@ -460,7 +424,7 @@ fn a_template_from_another_area_makes_its_pages_beside_the_copy() {
     show(&mut r.b.w, &draft, &tickets);
     let (checks, _) = table(&mut r.b.w, &draft, "Checks");
     let plain = page(&mut r.b.w, &zone, None, "Plain");
-    let plain = as_template(&mut r.b.w, &plain, copied(&[], true));
+    let plain = as_template(&mut r.b.w, &plain);
     let step = Step::CreatePage {
         template: plain,
         area: zone,
@@ -469,9 +433,10 @@ fn a_template_from_another_area_makes_its_pages_beside_the_copy() {
         row: false,
     };
     on_new_row(&mut r.b, &checks, step);
-    let report = as_template(&mut r.b.w, &draft, copied(&[(&checks, true)], true));
+    let report = as_template(&mut r.b.w, &draft);
+    apply(&mut r.b.w, DeletePage { page: draft }).unwrap();
     use_from(&mut r, &tickets, &report);
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let made = r.b.from(&template);
     for root in [&template, &made] {
         let own = r.used(root);
@@ -489,10 +454,10 @@ fn a_template_from_another_area_makes_its_pages_beside_the_copy() {
 #[test]
 fn starting_a_row_from_a_template_beside_it_shows_the_tables_there() {
     let mut r = Reports::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let own = r.used(&template);
     let tickets = r.b.shown(&template, BlockKind::Database);
-    let row = r.b.w.rows(&tickets, &all()).unwrap().rows[0].id.clone();
+    let row = common::row(&mut r.b.w, &tickets);
     let page = r.b.w.row_page(&tickets, &row).unwrap();
     let before = r.b.w.every_table().unwrap().len();
     let start = InsertTemplate {
@@ -508,20 +473,12 @@ fn starting_a_row_from_a_template_beside_it_shows_the_tables_there() {
 #[test]
 fn a_table_the_brought_template_shows_is_not_used_elsewhere() {
     let mut r = Reports::new();
-    let choices = r.b.w.template_choices(&r.b.page.clone()).unwrap();
-    let tickets = choices.parts.iter().find(|part| part.part == r.b.tickets);
-    let tickets = tickets.unwrap();
-    assert_eq!((tickets.own, tickets.elsewhere), (true, 0));
-    let said = r.b.w.template_along(&r.b.page, &r.b.whole()).unwrap();
-    assert_eq!(said.automations.len(), 1);
-    assert_eq!(said.templates, ["Report"]);
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let preview = r.b.w.template_preview(&template).unwrap();
     assert_eq!(preview.pages, ["How we triage"]);
     assert_eq!(preview.templates, ["Report"]);
     assert_eq!(preview.shared, Vec::<String>::new());
-    let choices = r.b.w.template_choices(&template).unwrap();
-    assert_eq!(choices.pages, ["How we triage"]);
+    assert_eq!(preview.automations.len(), 1);
 }
 
 #[test]
@@ -540,8 +497,7 @@ fn an_agent_needs_to_read_the_template_a_copy_brings() {
         mutation: DuplicatePage {
             id: None,
             page: r.b.page.clone(),
-            template: false,
-            with: r.b.whole(),
+            template: true,
         },
     };
     r.b.w.apply(request.clone()).unwrap();
@@ -549,7 +505,8 @@ fn an_agent_needs_to_read_the_template_a_copy_brings() {
     let secret = area(&mut r.b.w, "Secret");
     let draft = page(&mut r.b.w, &secret, None, "Private report");
     show(&mut r.b.w, &draft, &r.b.tickets);
-    let hidden = as_template(&mut r.b.w, &draft, copied(&[], true));
+    let hidden = as_template(&mut r.b.w, &draft);
+    apply(&mut r.b.w, DeletePage { page: draft }).unwrap();
     let (epics, step) = (r.b.epics.clone(), fills(&r.b, &hidden));
     on_new_row(&mut r.b, &epics, step);
     let refused = r.b.w.apply(request).unwrap_err();
@@ -559,7 +516,7 @@ fn an_agent_needs_to_read_the_template_a_copy_brings() {
 #[test]
 fn a_proposal_names_the_template_that_comes_along() {
     let mut r = Reports::new();
-    let template = r.b.save(r.b.whole());
+    let template = r.b.save();
     let scribe = scribe(&mut r.b.w, Role::CanManage);
     let request = Request {
         actor: scribe,

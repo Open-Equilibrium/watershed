@@ -114,12 +114,9 @@ impl<S: Store> Workspace<S> {
                 }
             }
             Mutation::RenamePage { page, title } => self.write_rename_page(page, title),
-            Mutation::DuplicatePage {
-                page,
-                template,
-                with,
-                id,
-            } => self.write_duplicate_page(page, *template, with, id.as_ref()),
+            Mutation::DuplicatePage { page, template, id } => {
+                self.write_duplicate_page(page, *template, id.as_ref())
+            }
             Mutation::DeletePage { page } => self.write_delete_page(page),
             Mutation::MovePage {
                 page,
@@ -912,7 +909,6 @@ impl<S: Store> Workspace<S> {
             Mutation::EditTemplate { template, area, id } => {
                 self.write_edit_template(template, area, id.as_ref())
             }
-            Mutation::SetTemplateTables { page, with } => self.write_template_tables(page, with),
             Mutation::SetTemplateRemoved { template, removed } => {
                 self.write_template_removed(template, *removed)
             }

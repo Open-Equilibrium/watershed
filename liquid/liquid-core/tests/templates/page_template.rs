@@ -1,4 +1,4 @@
-use super::brought_templates::{as_template, page};
+use super::brought_templates::page;
 use super::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, Document, Grant, MemoryStore, Origin, Request, Store, Target,
@@ -29,7 +29,7 @@ impl Customers {
         let draft = page(&mut w, &area, None, "Customer");
         let (_, first) = section(&mut w, &draft, None, "# Contact");
         section(&mut w, &draft, Some(&first), "Who calls them");
-        let template = as_template(&mut w, &draft, Copied::default());
+        let template = as_template(&mut w, &draft);
         apply(&mut w, DeletePage { page: draft }).unwrap();
         apply(&mut w, sets(&table, Some(&template))).unwrap();
         Self {
@@ -197,7 +197,7 @@ fn a_role_names_only_a_template_it_reads_and_hears_only_of_its_deletion() {
     let mut c = Customers::new();
     let secret = area(&mut c.w, "Secret");
     let draft = page(&mut c.w, &secret, None, "Hidden plan");
-    let template = as_template(&mut c.w, &draft, Copied::default());
+    let template = as_template(&mut c.w, &draft);
     let table = c.table.clone();
     let here = (Target::Area(c.area.clone()), EDIT);
     let there = (Target::Area(secret), READ);

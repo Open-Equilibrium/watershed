@@ -40,16 +40,6 @@ impl Board {
         apply(&mut self.w, to)
     }
 
-    fn save_page(&mut self, page: &PageId, with: Copied) -> PageId {
-        let save = DuplicatePage {
-            id: None,
-            page: page.clone(),
-            template: true,
-            with,
-        };
-        page_of(created(&mut self.w, save))
-    }
-
     fn within(&mut self, parent: &PageId, title: &str) -> PageId {
         let create = CreatePage {
             table: None,
@@ -83,32 +73,22 @@ impl Board {
 #[test]
 fn a_template_saved_from_a_page_in_a_template_copies_what_it_uses_of_it() {
     let mut b = Board::new();
-    let template = b.save(b.whole());
+    let template = b.save();
     let own = b.shown(&template, BlockKind::Database);
     let part = b.within(&template, "Part");
     b.show(&part, &own).unwrap();
-    let choices = b.w.template_choices(&part).unwrap().parts;
-    let told: Vec<_> = choices
-        .iter()
-        .map(|part| (part.name.as_str(), part.own, part.always))
-        .collect();
-    assert_eq!(told, [("Tickets", true, true), ("Epics", true, true)]);
-
-    for with in [Copied::default(), copied(&[(&own, true)], false)] {
-        let nested = b.save_page(&part, with);
-        let tickets = b.shown(&nested, BlockKind::Database);
-        assert_eq!(b.owner_of(&tickets), Some(nested.clone()));
-        let epics = b.linked(&tickets).unwrap();
-        assert_eq!(b.owner_of(&epics), Some(nested.clone()));
-        assert!(b.w.template_preview(&nested).unwrap().shared.is_empty());
-    }
-    assert!(b.w.template_choices(&template).unwrap().parts.is_empty());
+    let nested = as_template(&mut b.w, &part);
+    let tickets = b.shown(&nested, BlockKind::Database);
+    assert_eq!(b.owner_of(&tickets), Some(nested.clone()));
+    let epics = b.linked(&tickets).unwrap();
+    assert_eq!(b.owner_of(&epics), Some(nested.clone()));
+    assert!(b.w.template_preview(&nested).unwrap().shared.is_empty());
 }
 
 #[test]
 fn a_chart_or_a_copy_of_a_table_does_not_carry_a_template_out() {
     let mut b = Board::new();
-    let template = b.save(b.whole());
+    let template = b.save();
     let area = b.area.clone();
     let notes = page(&mut b.w, &area, "Notes");
     for kind in [BlockKind::Chart, BlockKind::Calculation] {
@@ -134,7 +114,7 @@ fn a_chart_or_a_copy_of_a_table_does_not_carry_a_template_out() {
 #[test]
 fn a_formula_reads_the_tables_of_a_template_only_in_it() {
     let mut b = Board::new();
-    let template = b.save(b.whole());
+    let template = b.save();
     let own = b.shown(&template, BlockKind::Database);
     let formula = format!("COUNTA({{{own}.{}}})", b.title);
     let (area, epics) = (b.area.clone(), b.epics.clone());
@@ -184,7 +164,7 @@ fn an_app_shown_in_and_outside_a_template_stays_off_the_tables_of_it() {
     let (w, area, page) = app_workspace();
     let mut b = Board::on(w, area, page);
     let area = b.area.clone();
-    let template = b.save(b.whole());
+    let template = b.save();
     let own = b.shown(&template, BlockKind::Database);
     let notes = common::page(&mut b.w, &area, "Notes");
     let shown = |page: &PageId, app: &BlockId| AddAppView {
@@ -223,7 +203,7 @@ fn an_app_shown_in_and_outside_a_template_stays_off_the_tables_of_it() {
 #[test]
 fn a_page_leaves_a_template_unless_it_uses_the_tables_of_it() {
     let mut b = Board::new();
-    let template = b.save(b.whole());
+    let template = b.save();
     let own = b.shown(&template, BlockKind::Database);
     let area = b.area.clone();
     let notes = page(&mut b.w, &area, "Notes");

@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/agent/tabs/new_tab_page.dart';
-import 'package:liquid/src/rust/api/templates.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/area_heading.dart';
@@ -211,15 +210,13 @@ void main() {
       'Page there', (tester) async {
     await show(tester);
     final template = kit.core.pagesOf(area()).single.id;
-    await kit.workspace.templates.save(
-      template,
-      const BridgeCopied(pages: false, parts: []),
-    );
+    await kit.workspace.templates.save(template);
     await tester.pumpAndSettle();
+    final own = kit.workspace.templates.own.single.id;
     kit.workspace.newPage(area(), parent: kit.page);
     await tester.pumpAndSettle();
     await tap(tester, find.text('From template…'));
-    await tap(tester, find.byKey(const Key('make from template')));
+    await tap(tester, find.byKey(ValueKey('pick $own')));
     final made = kit.core.applied.last;
     expect(made.kind, BridgeMutationKind.createPageFrom);
     expect(made.parent, kit.page);

@@ -1127,9 +1127,6 @@ impl<S: Store> Workspace<S> {
                 Mutation::EditTemplate { template, .. } => {
                     format!("Made the template {} editable", page(template))
                 }
-                Mutation::SetTemplateTables { page: on, .. } => {
-                    format!("Gave {} its own Tables", page(on))
-                }
                 Mutation::SetTemplateRemoved { template, removed } => match removed {
                     true => format!("Removed the template {}", page(template)),
                     false => format!("Brought back the template {}", page(template)),
