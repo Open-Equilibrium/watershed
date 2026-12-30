@@ -985,6 +985,7 @@ class const UndoScope({
       shortcuts: {
         withLead(.keyZ): const UndoIntent(),
         withLead(.keyZ, shift: true): const RedoIntent(),
+        if (controlLeads) withLead(.keyY): const RedoIntent(),
       },
       child: Actions(
         actions: {

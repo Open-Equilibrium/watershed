@@ -4,13 +4,24 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
-static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer window) {
-  const gboolean closes = g_strcmp0(fl_method_call_get_name(call), "close") == 0;
+static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
+  GtkWindow* window = GTK_WINDOW(data);
+  const gchar* name = fl_method_call_get_name(call);
+  const gboolean closes = g_strcmp0(name, "close") == 0;
+  const gboolean fills = g_strcmp0(name, "fullScreen") == 0;
   g_autoptr(GError) error = nullptr;
-  const gboolean answered = closes ? fl_method_call_respond_success(call, nullptr, &error)
-                                   : fl_method_call_respond_not_implemented(call, &error);
+  const gboolean answered = closes || fills
+                                ? fl_method_call_respond_success(call, nullptr, &error)
+                                : fl_method_call_respond_not_implemented(call, &error);
   if (!answered) g_warning("The window did not answer Liquid: %s", error->message);
-  if (closes) gtk_window_close(GTK_WINDOW(window));
+  if (closes) gtk_window_close(window);
+  if (!fills) return;
+  GdkWindow* shown = gtk_widget_get_window(GTK_WIDGET(window));
+  if (gdk_window_get_state(shown) & GDK_WINDOW_STATE_FULLSCREEN) {
+    gtk_window_unfullscreen(window);
+  } else {
+    gtk_window_fullscreen(window);
+  }
 }
 
 static void show_first_frame(FlView*, gpointer window) {

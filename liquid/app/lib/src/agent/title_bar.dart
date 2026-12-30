@@ -14,6 +14,8 @@ class const TitleBar({super.key}) extends StatelessWidget {
 
   static void closeWindow() => _call('close');
 
+  static void toggleFullScreen() => _call('fullScreen');
+
   @override
   Widget build(BuildContext context) => GestureDetector(
     behavior: .translucent,

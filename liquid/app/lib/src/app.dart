@@ -6,6 +6,7 @@ import 'agent/chat_settings.dart';
 import 'agent/layout_settings.dart';
 import 'agent/session_card_settings.dart';
 import 'agent/shell.dart';
+import 'agent/system_keys.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'appearance.dart';
 import 'capabilities/area_state.dart';
@@ -75,7 +76,10 @@ class _LiquidAppState() extends State<LiquidApp> {
           localeListResolutionCallback: (locales, _) => appLocale(locales),
           builder: (context, child) => DisplayFormats(
             appearance: chosen,
-            child: UiScale(scale: chosen.textSize.scale, child: child!),
+            child: UiScale(
+              scale: chosen.textSize.scale,
+              child: SystemKeys(child: child!),
+            ),
           ),
           home: ListenableBuilder(
             listenable: .merge([widget.workspaces]),

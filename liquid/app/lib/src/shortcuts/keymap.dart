@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../editing/line_field.dart' show textFieldFocused;
+
 bool get controlLeads =>
     defaultTargetPlatform == .linux || defaultTargetPlatform == .windows;
 
@@ -213,7 +215,11 @@ class const _KeysActivator(
       state.isAltPressed == keys.alt &&
       state.isShiftPressed == keys.shift &&
       state.isControlPressed == keys.control &&
-      (whileTyping || !_typing);
+      (whileTyping || !_typing) &&
+      !(controlLeads &&
+          keys.alt &&
+          (keys.key == .arrowLeft || keys.key == .arrowRight) &&
+          textFieldFocused);
 
   static bool get _typing =>
       primaryFocus?.context
@@ -573,6 +579,11 @@ List<(Area?, Keys, String)> get _reserved => <(Area?, Keys, String)>[
     (null, Keys(.keyM, meta: true), 'Minimize'),
     (null, Keys(.keyF, meta: true, control: true), 'Full Screen'),
   ],
+  if (controlLeads) ...const [
+    (null, Keys(.keyQ, control: true), 'Quit'),
+    (null, Keys(.f11), 'Full Screen'),
+    (null, Keys(.keyY, control: true), 'Redo'),
+  ],
   for (final (keys, use) in const [
     (Keys(.keyC, meta: true), 'Copy'),
     (Keys(.keyV, meta: true), 'Paste'),
@@ -597,7 +608,12 @@ class const ShortcutSettings._(
   Map<Command, List<Keys>> get changes =>
       profile == .custom ? custom! : const {};
 
-  static List<Keys> _defaults(Command command) => [?command.keys];
+  static List<Keys> _defaults(Command command) => [
+    ?command.keys,
+    if (controlLeads && command == .goBack) const Keys(.arrowLeft, alt: true),
+    if (controlLeads && command == .goForward)
+      const Keys(.arrowRight, alt: true),
+  ];
 
   List<Keys> bindings(Command command) =>
       changes[command] ?? _defaults(command);

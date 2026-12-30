@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/settings/shortcut_groups.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 
 void main() {
@@ -14,6 +15,37 @@ void main() {
           reason: '${command.name} ${bound.label}',
         );
       }
+    }
+  });
+
+  test('Linux adds its usual keys beside the others and lists them', () {
+    final standard = ShortcutSettings.standard();
+    List<String> labels(Command command) => [
+      for (final keys in standard.bindings(command)) keys.label,
+    ];
+    expect(labels(.goBack), ['⌘[']);
+    expect(systemGroups, isEmpty);
+    debugDefaultTargetPlatformOverride = .linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(labels(.goBack), ['Ctrl+[', 'Alt+←']);
+    expect(labels(.goForward), ['Ctrl+]', 'Alt+→']);
+    expect(
+      [
+        for (final entry in systemGroups.single.$2)
+          (entry.label, entry.fixedKeys),
+      ],
+      [
+        ('Redo', 'Ctrl+Shift+Z Ctrl+Y'),
+        ('Full screen', 'F11'),
+        ('Quit', 'Ctrl+Q'),
+      ],
+    );
+    for (final (keys, use) in const [
+      (Keys(.keyQ, control: true), 'Quit'),
+      (Keys(.f11), 'Full Screen'),
+      (Keys(.keyY, control: true), 'Redo'),
+    ]) {
+      expect(reserved(.diff, keys), use);
     }
   });
 

@@ -242,7 +242,8 @@ class _PaneState() extends State<_Pane> {
   bool _forLiquid(KeyEvent event) {
     final keys = HardwareKeyboard.instance;
     if (!controlLeads) return keys.isMetaPressed;
-    return Keymap.of(context).pressed(event, .terminal) ||
+    return event.logicalKey == .f11 ||
+        Keymap.of(context).pressed(event, .terminal) ||
         keys.isControlPressed &&
             (keys.isAltPressed ||
                 keys.isShiftPressed &&
