@@ -1068,8 +1068,17 @@ impl<S: Store> Workspace<S> {
             if let Document::Table(table) = document {
                 gone.extend(row_move::left_alone(doc, table, &changes));
             }
-            let others = past.others.get(document).map_or(&[][..], Vec::as_slice);
-            let others = Others::of(doc, others);
+            let started = actions.iter().any(|action| matches!(
+                (&action.operation, document),
+                (Operation::Mutation(Mutation::InsertTemplate { page, .. }), Document::Page(id)) if page == id
+            ));
+            let others = if started {
+                let heads: Vec<_> = changes.iter().map(Change::hash).collect();
+                Others::of(doc.get_changes(&heads))
+            } else {
+                let hashes = past.others.get(document).into_iter().flatten();
+                Others::of(hashes.filter_map(|hash| doc.get_change_by_hash(hash)))
+            };
             let again = oldest_first(past.again.iter(), document).into_iter();
             let again: Vec<Change> = again
                 .filter_map(|hash| doc.get_change_by_hash(&hash))
