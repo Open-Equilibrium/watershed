@@ -19,7 +19,11 @@ import 'workspace_state.dart';
 
 typedef _Offered = ({BridgeField field, int empty, int all});
 
-typedef _Said = ({String text, String? action, VoidCallback? run});
+class const _Said(
+  final String text, {
+  final String? action,
+  final VoidCallback? run,
+});
 
 class const TableModelLine({
   super.key,
@@ -173,13 +177,12 @@ class _TableModelLineState() extends State<TableModelLine> {
     final status = modelStatus(_local, model);
     final next = status.next;
     if (status.line case final line?) {
-      return (text: line, action: next?.label, run: next?.run);
+      return _Said(line, action: next?.label, run: next?.run);
     }
     if (progress == null || progress.total < 2) return null;
-    return (
-      text:
-          'AI fills in ${_fieldsOf(progress.automation)}, '
-          '${progress.done} of ${progress.total}',
+    return _Said(
+      'AI fills in ${_fieldsOf(progress.automation)}, '
+      '${progress.done} of ${progress.total}',
       action: 'Stop',
       run: () => unawaited(_local.stop(progress.automation)),
     );
@@ -195,33 +198,24 @@ class _TableModelLineState() extends State<TableModelLine> {
 
   List<_Said> _waiting() => [
     if (widget.held case [final first, ...])
-      (
-        text: '${plural(widget.held.length, 'row')} held back',
-        action: null,
+      _Said(
+        '${plural(widget.held.length, 'row')} held back',
         run: () => widget.onHeld(first),
       ),
     if (_local.failedOn(widget.table) case final failed when failed.isNotEmpty)
-      (
-        text: 'AI could not fill in ${plural(failed.length, 'row')}',
+      _Said(
+        'AI could not fill in ${plural(failed.length, 'row')}',
         action: 'Try again',
         run: () => unawaited(_local.retry(failed)),
       ),
     if (_local.openOn(widget.table) case final open when open > 0)
-      (
-        text: open == 1
-            ? '1 row waits for a person'
-            : '$open rows wait for a person',
-        action: null,
-        run: null,
-      ),
+      _waits(open, 'a person'),
     for (final BridgeRowsWaiting(:computer, :rows) in _elsewhere)
-      (
-        text:
-            '${rows == 1 ? '1 row waits' : '$rows rows wait'} for ${computerNamed(computer)}',
-        action: null,
-        run: null,
-      ),
+      _waits(rows, computerNamed(computer)),
   ];
+
+  _Said _waits(int rows, String who) =>
+      _Said('${rows == 1 ? '1 row waits' : '$rows rows wait'} for $who');
 
   @override
   Widget build(BuildContext context) {
