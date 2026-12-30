@@ -50,6 +50,10 @@ const UNENCRYPTED: &str = "the address leads neither to this computer nor into T
      connection would not be encrypted. No code or token was sent. Check that Tailscale is on, and use an \
      address that meta invite prints.";
 
+pub const SERVICE_LOG: &str = "On Linux run `journalctl --user -u meta-harness.service`. \
+    On macOS and Windows see `service.log` in the data folder.";
+const START: &str = "Run `meta serve` now or `meta service install` for startup at login.";
+
 const CONNECTION_ERRORS: [&str; 3] = [
     "Meta-Harness closed the connection",
     "Meta-Harness is not running",
@@ -142,9 +146,7 @@ impl Endpoint {
                         return format!("Could not read {}: {error}", path.display());
                     }
                     format!(
-                        "Meta-Harness is not running: {} is missing. Start it with \"meta serve\", \
-                     or with \"meta service install\" for the login service, whose log is \
-                     service.log in the data folder.",
+                        "Meta-Harness is not running: {} is missing. {START} {SERVICE_LOG}",
                         path.display()
                     )
                 })?;
@@ -338,9 +340,7 @@ impl Host {
                 if io.kind() == std::io::ErrorKind::ConnectionRefused =>
             {
                 format!(
-                    "Meta-Harness is not running: nothing answers at {url}. Start it with \
-                         \"meta serve\", or with \"meta service install\" for the login service, \
-                         whose log is service.log in the data folder."
+                    "Meta-Harness is not running: nothing answers at {url}. {START} {SERVICE_LOG}"
                 )
             }
             tokio_tungstenite::tungstenite::Error::Http(response)

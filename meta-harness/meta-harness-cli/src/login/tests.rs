@@ -124,8 +124,7 @@ fn systemd_keeps_paths_literal_and_the_installation_recognizes_its_launcher() {
         assert!(unit.contains(&format!(r#"Environment="{name}={quoted}""#)));
     }
     for stream in ["Output", "Error"] {
-        let log = path.replace('%', "%%");
-        assert!(unit.contains(&format!("Standard{stream}=append:{log}/service.log")));
+        assert!(unit.contains(&format!("Standard{stream}=journal\n")));
     }
     assert_eq!(unit_home(&unit).as_deref(), Some(path));
     assert_eq!(service_program(&unit).as_deref(), Some(path));

@@ -844,7 +844,6 @@ fn unit_of(plan: &Plan) -> String {
     } else {
         ""
     };
-    let log = plan.log().to_string_lossy().replace('%', "%%");
     format!(
         "[Unit]\n\
          Description=Meta-Harness\n\
@@ -859,8 +858,8 @@ fn unit_of(plan: &Plan) -> String {
          KillMode=mixed\n\
          Restart=always\n\
          RestartSec=5\n\
-         StandardOutput=append:{log}\n\
-         StandardError=append:{log}\n\
+         StandardOutput=journal\n\
+         StandardError=journal\n\
          \n\
          [Install]\n\
          WantedBy=default.target\n",
