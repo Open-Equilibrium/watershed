@@ -22,7 +22,7 @@ extension SessionActions on SessionState {
 
   Future<BridgeAttachment> uploadAttachment(
     String? environment,
-    BridgeAttachmentKind kind,
+    AttachmentKind kind,
     String name,
     String mimeType,
     Uint8List bytes,
@@ -1055,7 +1055,7 @@ extension ThreadActions on ThreadSession {
 
   Future<void> setAutomationDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _changeAutomation(
     task,
     () => _open.setAutomationDelivery(task, delivery),

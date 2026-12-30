@@ -13,6 +13,7 @@ import '../found_text.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/glass.dart';
 import '../theme/icons.dart';
@@ -600,7 +601,7 @@ class _ChatViewState() extends State<ChatView> with Listening<ChatView> {
                 final phase = shown.compacting
                     ? null
                     : setupHoldsAgent(setup)
-                    ? BridgeRunPhase.preparingWorktree
+                    ? RunPhase.preparingWorktree
                     : activity.phase;
                 final agents = workingTurn == null
                     ? null

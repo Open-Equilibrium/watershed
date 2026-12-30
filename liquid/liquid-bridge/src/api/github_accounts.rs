@@ -1,17 +1,11 @@
-use meta_harness_core::AccountRule;
+use meta_harness_core::{AccountRule, AccountRuleKind};
 
 use crate::api::session::{AgentHost, run};
 use crate::mirror::Mirror;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeAccountRuleKind {
-    Owner,
-    Repository,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAccountOverride {
-    pub kind: BridgeAccountRuleKind,
+    pub kind: AccountRuleKind,
     pub name: String,
     pub account: String,
     pub signed_in: bool,
@@ -19,7 +13,7 @@ pub struct BridgeAccountOverride {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAccountCandidate {
-    pub kind: BridgeAccountRuleKind,
+    pub kind: AccountRuleKind,
     pub name: String,
     pub account: Option<String>,
 }
@@ -71,7 +65,7 @@ impl AgentHost {
     pub fn set_github_account_override(
         &self,
         host: String,
-        kind: BridgeAccountRuleKind,
+        kind: AccountRuleKind,
         name: String,
         account: Option<String>,
     ) -> Result<(), String> {
@@ -81,12 +75,12 @@ impl AgentHost {
     fn set_account(
         &self,
         host: String,
-        scope: Option<(BridgeAccountRuleKind, String)>,
+        scope: Option<(AccountRuleKind, String)>,
         account: Option<String>,
     ) -> Result<(), String> {
         run(self.host.set_github_account(&AccountRule {
             host,
-            scope: scope.map(|(kind, name)| (kind.mirror(), name)),
+            scope,
             account,
         }))
     }

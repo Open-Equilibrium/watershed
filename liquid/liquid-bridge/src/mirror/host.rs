@@ -1,28 +1,27 @@
 use meta_harness_core::{
-    AddedRoutine, Agent, AgentChange, AgentChangeKind, ArrivedRoutine, Attachment, AttachmentKind,
-    Change, ContentMatch, ContentSearch, Delivery, Difference, Direction, Elsewhere, FileContents,
-    HandoffOption, HostProject, HostSettings, HostSettingsPatch, Listing, Mention, MissingRoutines,
-    ModelFallback, Permissions, ProjectChoice, ProjectFile, ProjectSettings, ProjectSettingsPatch,
-    ProviderLimits, Retention, Schedule, ScheduleKind, ScheduledTask, ScheduledTasks, Secret,
-    SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace, UnfinishedMove,
-    UsageAccessRequest, UsageLimits, UsageSource, UsageSummary, WebhookRequest, WebhookSettings,
-    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
-    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
+    AddedRoutine, Agent, AgentChange, ArrivedRoutine, Attachment, Change, ContentMatch,
+    ContentSearch, Difference, Elsewhere, FileContents, HandoffOption, HostProject, HostSettings,
+    HostSettingsPatch, Listing, Mention, MissingRoutines, ModelFallback, Permissions, ProjectChoice,
+    ProjectFile, ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule,
+    ScheduledTask, ScheduledTasks, Secret, SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup,
+    TaskWorkspace, UnfinishedMove, UsageAccessRequest, UsageLimits, UsageSource, UsageSummary,
+    WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice, WorkflowDefinitions,
+    WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, from_mirror, mirrors, same_kinds};
 use crate::api::agents::{
-    BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind,
-    BridgeArrivedRoutine, BridgeElsewhere, BridgeMention,
+    BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeArrivedRoutine, BridgeElsewhere,
+    BridgeMention,
 };
-use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
-use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
+use crate::api::attachments::BridgeAttachment;
+use crate::api::details::{BridgeSchedule, BridgeUsageLimits};
 use crate::api::files::{
     BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
 };
 use crate::api::handoff::{
-    BridgeConfigChange, BridgeConfigKind, BridgeDirection, BridgeHandoffOption, BridgeHostProject,
+    BridgeConfigChange, BridgeConfigKind, BridgeHandoffOption, BridgeHostProject,
     BridgeProjectChoice, BridgeUnfinishedMove,
 };
 use crate::api::host_settings::{
@@ -50,17 +49,9 @@ use crate::given::each;
 
 same_kinds! {
     BridgePermissions = Permissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
-    BridgeAgentChangeKind = AgentChangeKind {
-        Name, Instructions, RoutineAdded, RoutineRemoved, RoutineChanged,
-    }
-    BridgeAttachmentKind = AttachmentKind { Image, File }
-    BridgeDirection = Direction { Add, Replace, Remove }
-    BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
-    BridgeDelivery = Delivery { Queue, SteerOrStart }
 }
 
 from_mirror! {
-    BridgeAttachmentKind => AttachmentKind,
     BridgeAttachment => Attachment,
     Attachment => BridgeAttachment,
     HostSettings => BridgeHostSettings,
@@ -372,7 +363,7 @@ impl Mirror<BridgeConfigChange> for &Difference {
         BridgeConfigChange {
             kind,
             name: name.clone(),
-            direction: self.direction.mirror(),
+            direction: self.direction,
         }
     }
 }
@@ -381,7 +372,7 @@ impl BridgeSchedule {
     pub(crate) fn to_core(&self) -> Result<Schedule, String> {
         let every = self.every_ms.map(u64::try_from).transpose();
         Ok(Schedule {
-            kind: self.kind.mirror(),
+            kind: self.kind,
             every_ms: every.map_err(|_| "A routine's numbers are never negative.")?,
             time_of_day: self.time_of_day.clone(),
             weekdays: each(&self.weekdays, |day| {

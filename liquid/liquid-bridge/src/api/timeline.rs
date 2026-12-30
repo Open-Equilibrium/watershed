@@ -1,49 +1,20 @@
 use flutter_rust_bridge::frb;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeToolAction {
-    Other,
-    Read,
-    Edit,
-    Command,
-    FileSearch,
-    CodeSearch,
-    WebSearch,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeFileOperation {
-    Create,
-    Edit,
-}
+use meta_harness_core::{
+    BackgroundKind, ChatEventKind, ChatEventState, FileOperation, RunPhase, SetupPhase,
+    SetupStageKind, SetupStatus, ToolAction,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeToolUse {
-    pub action: BridgeToolAction,
+    pub action: ToolAction,
     pub files: Vec<String>,
-    pub operation: Option<BridgeFileOperation>,
+    pub operation: Option<FileOperation>,
     pub label: Option<String>,
     pub program: Option<String>,
     pub tool: Option<String>,
     pub act: Option<String>,
     pub source: Option<String>,
     pub integration: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChatEventKind {
-    Other,
-    Compaction,
-    Interrupted,
-    Handoff,
-    Fork,
-    ForkedFrom,
-    ThreadCreated,
-    Subagent,
-    Notification,
-    Questions,
-    HandoffRequest,
-    LinkRequest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,21 +24,10 @@ pub struct BridgeHandoffRequest {
     pub project: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChatEventState {
-    Queued,
-    Running,
-    Waiting,
-    Idle,
-    Completed,
-    Failed,
-    Stopped,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeChatEvent {
-    pub kind: BridgeChatEventKind,
-    pub state: BridgeChatEventState,
+    pub kind: ChatEventKind,
+    pub state: ChatEventState,
     pub title: Option<String>,
     pub note: Option<String>,
     pub thread: Option<String>,
@@ -87,24 +47,10 @@ pub struct BridgeMediaSize {
     pub height: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeRunPhase {
-    PreparingWorktree,
-    Compacting,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeBackgroundKind {
-    Subagent,
-    Command,
-    Monitor,
-    Task,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeBackgroundTask {
     pub id: String,
-    pub kind: BridgeBackgroundKind,
+    pub kind: BackgroundKind,
     pub label: Option<String>,
     pub progress: Option<String>,
     pub thread: Option<String>,
@@ -125,7 +71,7 @@ pub struct BridgeLimitPause {
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadActivity {
-    pub phase: Option<BridgeRunPhase>,
+    pub phase: Option<RunPhase>,
     pub background: Vec<BridgeBackgroundTask>,
     pub limit: Option<BridgeLimitPause>,
     pub suggestion: Option<BridgePromptSuggestion>,
@@ -153,34 +99,6 @@ pub struct BridgeThreadFailure {
     pub source: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSetupPhase {
-    Running,
-    Done,
-    Failed,
-    Cancelled,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSetupStageKind {
-    CheckProject,
-    Fetch,
-    Checkout,
-    Submodules,
-    Script,
-    Agent,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSetupStatus {
-    Pending,
-    Running,
-    Done,
-    Skipped,
-    Warning,
-    Failed,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSetupScript {
     pub name: String,
@@ -191,8 +109,8 @@ pub struct BridgeSetupScript {
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSetupStage {
-    pub kind: BridgeSetupStageKind,
-    pub status: BridgeSetupStatus,
+    pub kind: SetupStageKind,
+    pub status: SetupStatus,
     pub started_ms: Option<i64>,
     pub ended_ms: Option<i64>,
     pub percent: Option<u32>,
@@ -204,7 +122,7 @@ pub struct BridgeSetupStage {
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWorktreeSetup {
-    pub phase: BridgeSetupPhase,
+    pub phase: SetupPhase,
     pub started_ms: Option<i64>,
     pub ended_ms: Option<i64>,
     pub branch: Option<String>,

@@ -7,15 +7,15 @@ use super::fake_t3::{chunk, ok};
 use super::thread::{follow_answering, projection};
 use super::within;
 use crate::t3::{Projection, millis};
-use crate::thread::lineage::{Group, Relation, derive};
+use crate::thread::lineage::{LineageGroup, LineageRelation, derive};
 
 const START: &str = "2026-11-15T10:00:00Z";
 const END: &str = "2026-11-15T10:05:00Z";
 
 #[test]
 fn lineage_orders_relations_and_resolves_unlisted_titles() {
-    use Group::*;
-    use Relation::*;
+    use LineageGroup::*;
+    use LineageRelation::*;
     let fork = json!({"id":"fork","title":"Fork","createdAt":START,"status":"completed",
         "forkedFrom":{"type":"run","threadId":"root"},"lineage":{"relationshipToParent":"fork"}});
     let shells = [

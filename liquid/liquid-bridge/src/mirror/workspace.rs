@@ -6,9 +6,10 @@ use liquid_core::{
     RoleId, RowPlace, TableEntry, TextStyle, Tile, View,
 };
 
+use meta_harness_core::FileChange;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::diff_lines::{BridgeDiffLines, BridgeFileLines};
-use crate::api::events::{BridgeChangeStatus, BridgeFileChange};
+use crate::api::events::BridgeFileChange;
 use crate::api::hosts::BridgeLinkedHost;
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
@@ -110,9 +111,9 @@ mirrors! {
             path: change.path,
             previous_path: None,
             status: match change.kind {
-                ChangeKind::Added => BridgeChangeStatus::Added,
-                ChangeKind::Changed => BridgeChangeStatus::Modified,
-                ChangeKind::Removed => BridgeChangeStatus::Deleted,
+                ChangeKind::Added => FileChange::Added,
+                ChangeKind::Changed => FileChange::Modified,
+                ChangeKind::Removed => FileChange::Deleted,
             },
             added: count(&change.lines, DiffLine::is_added),
             removed: count(&change.lines, DiffLine::is_removed),

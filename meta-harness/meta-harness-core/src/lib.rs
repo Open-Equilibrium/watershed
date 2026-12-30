@@ -54,10 +54,10 @@ pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
-    Choices, Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer,
-    Proposal, Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion, SetChoice, Sets,
-    SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind, Versions, diff_blocks,
-    fixed_version,
+    ChangeDirection, Choices, Current, Diagnostic, Difference, Follows, HostSets, LogEntry,
+    McpServer, Proposal, Proposed, Sent, SentBlock, ServerTool, ServerTools, ServerVersion,
+    SetChoice, Sets, SyntaxCheck, ToolChanges, ToolChoice, UnusedHome, ValueKeys, ValueKind,
+    Versions, diff_blocks, fixed_version,
 };
 pub use context::Context;
 pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};
@@ -161,10 +161,10 @@ pub use thread::files::{
 pub use thread::{
     Automation, BackgroundKind, BackgroundTask, BrowserAdjust, BrowserDownload, BrowserFile,
     BrowserLook, BrowserViewItem, BrowserViewport, ChatItem, CommandOutputFrame, CommandOutputKind,
-    CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, Group, HostResources,
-    LimitPause, Lineage, LineageRow, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem,
-    LinkedThreadView, LocalServer, MAX_BROWSER_FILE_BYTES, MAX_BROWSER_FILES, McpSignInPage, Pace,
-    ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach, Relation,
+    CompactFirst, Delivery, EarlierItems, EarlierTurns, FileShell, HostResources, LimitPause,
+    Lineage, LineageGroup, LineageRelation, LineageRow, LinkedThreadFailure, LinkedThreadFrame,
+    LinkedThreadProblem, LinkedThreadView, LocalServer, MAX_BROWSER_FILES, MAX_BROWSER_FILE_BYTES,
+    McpSignInPage, Pace, ProjectScript, PromptSuggestion, QueuedMessage, QueuedSource, Reach,
     RemoteOpenTarget, Repository, Resumed, Revertible, RunPhase, RunStatus, Schedule, ScheduleKind,
     ServerBrowserTab, ServerBrowserTabState, SetupPhase, SetupScript, SetupStage, SetupStageKind,
     SetupStatus, Snapshot, StreamPoint, SubagentAsk, SubagentRow, SubagentState, TerminalEvent,
@@ -196,6 +196,14 @@ pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
 }
 
 pub mod shared_types {
+    pub use crate::{
+        AccountRuleKind, AgentChangeKind, AttachmentKind, BackgroundKind, ChangeDirection,
+        ChatEventKind, ChatEventState, ChecksState, Delivery, EarlierTurns, FileChange,
+        FileOperation, InstructionOrigin, ItemKind, LineageGroup, LineageRelation,
+        LinkedThreadProblem, Pace, PastedBack, ProviderStatusKey, PullRequestState, Revertible,
+        RunPhase, ScheduleKind, SetupPhase, SetupStageKind, SetupStatus, SignInPhase, SubagentAsk,
+        SubagentState, ThreadState, ToolAction, TurnStatus,
+    };
     pub use crate::agents::{AgentChangeOutcome, ArrivedChoice, ElsewhereStanding};
     pub use crate::git::{
         ArtifactPage, BranchCommit, BranchCommits, BranchPullRequest, FileEntry, GitAction,

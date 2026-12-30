@@ -1,29 +1,27 @@
 use liquid_core::{ignoring_spaces, patch_lines};
 use meta_harness_core::{
-    AgentEvent, Attached, Automation, ChatItem, ChecksState, Context, DiffFile, DiffSource,
-    EarlierItems, FileAsset, FilePatch, GitStatus, Group, GuideRun, GuideStop, HostResources,
-    ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, OptionValue,
-    Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestDetail, PullRequestFile,
-    PullRequestState, Question, QueuedMessage, QueuedSource, Relation, Repository, Request,
-    Revertible, ReviewGuideState, ReviewThread, RunStatus, ScheduleKind, Signals, Snapshot,
-    Statistics, StepStatus, SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadEvent,
-    ThreadPullRequest, ThreadState, ThreadSummary, Turn, TurnDiff, TurnStatus, Undoable, Usage,
-    UsageLimits, visible, visible_lines, visible_name,
+    AgentEvent, Attached, Automation, ChatItem, Context, DiffFile, DiffSource, EarlierItems,
+    FileAsset, FileChange, FilePatch, GitStatus, GuideRun, GuideStop, HostResources, ItemDetail,
+    ItemKind, ItemStatus, Lineage, LineageRow, LocalServer, ModelChoice, OptionValue,
+    PendingRequest, Placement, ProjectScript, Provider, PullRequestDetail, PullRequestFile,
+    Question, QueuedMessage, QueuedSource, Repository, Request, ReviewGuideState, ReviewThread,
+    RunStatus, Signals, Snapshot, Statistics, StepStatus, SubagentRow, ThreadChange, ThreadEvent,
+    ThreadPullRequest, ThreadSummary, Turn, TurnDiff, Undoable, Usage, UsageLimits, visible,
+    visible_lines, visible_name,
 };
 
 use crate::api::details::{
-    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLineageGroup,
-    BridgeLineageRelation, BridgeLineageRow, BridgeLocalServer, BridgePace, BridgeProjectScript,
-    BridgeRepository, BridgeRunStatus, BridgeSchedule, BridgeScheduleKind, BridgeSubagent,
-    BridgeSubagentAsk, BridgeSubagentState, BridgeUsageLimits, BridgeUsageWindow,
+    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLineageRow, BridgeLocalServer,
+    BridgeProjectScript, BridgeRepository, BridgeRunStatus, BridgeSchedule, BridgeSubagent,
+    BridgeUsageLimits, BridgeUsageWindow,
 };
 use crate::api::diff_lines::{BridgeDiffLines, status_of};
 use crate::api::events::{
-    BridgeApproval, BridgeApprovalOption, BridgeChangeStatus, BridgeDiffKind, BridgeDiffSection,
-    BridgeDiffSource, BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeFilePatch,
-    BridgeHtmlRender, BridgeItem, BridgeItemKind, BridgeMcpSignIn, BridgeOpening, BridgeQuestion,
-    BridgeRenderHeight, BridgeRequest, BridgeSecretField, BridgeSecretRequest, BridgeSteer,
-    BridgeStepStatus, BridgeTaskStep, BridgeTurnDiff, BridgeUsage,
+    BridgeApproval, BridgeApprovalOption, BridgeDiffKind, BridgeDiffSection, BridgeDiffSource,
+    BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeFilePatch, BridgeHtmlRender, BridgeItem,
+    BridgeMcpSignIn, BridgeOpening, BridgeQuestion, BridgeRenderHeight, BridgeRequest,
+    BridgeSecretField, BridgeSecretRequest, BridgeSteer, BridgeStepStatus, BridgeTaskStep,
+    BridgeTurnDiff, BridgeUsage,
 };
 use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
@@ -32,14 +30,13 @@ use crate::api::git::{
     BridgePullRequestFile, BridgeReviewGuide, BridgeReviewThread,
 };
 use crate::api::session::{
-    BridgeChecksState, BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider,
-    BridgePullRequestState, BridgeThreadAgent, BridgeThreadChange, BridgeThreadPlacement,
-    BridgeThreadPullRequest, BridgeThreadSignals, BridgeThreadState, BridgeThreadSummary,
-    BridgeThreadUndo,
+    BridgeModel, BridgeModelChoice, BridgeModelOption, BridgeProvider, BridgeThreadAgent,
+    BridgeThreadChange, BridgeThreadPlacement, BridgeThreadPullRequest, BridgeThreadSignals,
+    BridgeThreadSummary, BridgeThreadUndo,
 };
 use crate::api::thread::{
-    BridgeContext, BridgeEarlierItems, BridgeQueuedMessage, BridgeQueuedSource, BridgeRevertible,
-    BridgeSnapshot, BridgeStatistics, BridgeTranscriptItem, BridgeTurn, BridgeTurnStatus,
+    BridgeContext, BridgeEarlierItems, BridgeQueuedMessage, BridgeQueuedSource, BridgeSnapshot,
+    BridgeStatistics, BridgeTranscriptItem, BridgeTurn,
 };
 use crate::mirror::Mirror;
 
@@ -62,23 +59,6 @@ pub(crate) fn event(kind: BridgeEventKind, sequence: i64) -> BridgeEvent {
         turns: Vec::new(),
         turn_order: None,
         snapshot: None,
-    }
-}
-
-fn item_kind(kind: ItemKind) -> BridgeItemKind {
-    match kind {
-        ItemKind::UserMessage => BridgeItemKind::UserMessage,
-        ItemKind::AssistantMessage => BridgeItemKind::AssistantMessage,
-        ItemKind::Reasoning => BridgeItemKind::Reasoning,
-        ItemKind::CommandExecution => BridgeItemKind::CommandExecution,
-        ItemKind::FileChange => BridgeItemKind::FileChange,
-        ItemKind::DynamicToolCall => BridgeItemKind::DynamicToolCall,
-        ItemKind::Error => BridgeItemKind::Error,
-        ItemKind::TaskList => BridgeItemKind::TaskList,
-        ItemKind::ProposedPlan => BridgeItemKind::ProposedPlan,
-        ItemKind::ApprovalRequest => BridgeItemKind::ApprovalRequest,
-        ItemKind::SystemNotice => BridgeItemKind::SystemNotice,
-        ItemKind::Event => BridgeItemKind::Event,
     }
 }
 
@@ -151,7 +131,7 @@ fn item(
     };
     BridgeItem {
         id: int(id.0),
-        kind: item_kind(kind),
+        kind,
         tool,
         target,
         ended: status.is_some(),
@@ -475,12 +455,7 @@ pub(crate) fn transcript_item(chat: ChatItem) -> BridgeTranscriptItem {
 pub(crate) fn turn(turn: Turn) -> BridgeTurn {
     BridgeTurn {
         number: int(turn.number),
-        status: match turn.status {
-            TurnStatus::Queued => BridgeTurnStatus::Queued,
-            TurnStatus::Running => BridgeTurnStatus::Running,
-            TurnStatus::Completed => BridgeTurnStatus::Completed,
-            TurnStatus::Aborted => BridgeTurnStatus::Aborted,
-        },
+        status: turn.status,
         prompt: turn.prompt,
         started_ms: turn.started_ms.map(int),
         ended_ms: turn.ended_ms.map(int),
@@ -488,12 +463,7 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
-        revertible: turn.revertible.map(|kept| match kept {
-            Revertible::No => BridgeRevertible::No,
-            Revertible::Chat => BridgeRevertible::Chat,
-            Revertible::SharedFolder => BridgeRevertible::SharedFolder,
-            Revertible::Files => BridgeRevertible::Files,
-        }),
+        revertible: turn.revertible,
         repositories_changed: turn.repositories_changed,
         retryable: turn.retryable,
         queued: turn.queued.map(queued),
@@ -667,7 +637,7 @@ pub(crate) fn thread_summary(thread: ThreadSummary) -> BridgeThreadSummary {
         running: thread.running,
         archived: thread.archived,
         visited_ms: thread.visited_ms.map(int),
-        state: thread.state.map(thread_state),
+        state: thread.state,
         placement: placement(thread.placement),
         regenerating_title: thread.regenerating_title,
         pull_request: thread.pull_request.map(thread_pull_request),
@@ -740,18 +710,8 @@ pub(crate) fn thread_undo(action: BridgeThreadUndo, before: BridgeThreadPlacemen
 fn thread_pull_request(pull: ThreadPullRequest) -> BridgeThreadPullRequest {
     BridgeThreadPullRequest {
         number: int(pull.number),
-        state: match pull.state {
-            PullRequestState::Open => BridgePullRequestState::Open,
-            PullRequestState::Draft => BridgePullRequestState::Draft,
-            PullRequestState::Merged => BridgePullRequestState::Merged,
-            PullRequestState::Closed => BridgePullRequestState::Closed,
-        },
-        checks: match pull.checks {
-            ChecksState::Passing => BridgeChecksState::Passing,
-            ChecksState::Failing => BridgeChecksState::Failing,
-            ChecksState::Running => BridgeChecksState::Running,
-            ChecksState::None => BridgeChecksState::None,
-        },
+        state: pull.state,
+        checks: pull.checks,
     }
 }
 
@@ -792,22 +752,6 @@ fn placement(placement: Placement) -> BridgeThreadPlacement {
     }
 }
 
-fn thread_state(state: ThreadState) -> BridgeThreadState {
-    match state {
-        ThreadState::PendingApproval => BridgeThreadState::PendingApproval,
-        ThreadState::AwaitingInput => BridgeThreadState::AwaitingInput,
-        ThreadState::NeedsYou => BridgeThreadState::NeedsYou,
-        ThreadState::SettingUp => BridgeThreadState::SettingUp,
-        ThreadState::Working => BridgeThreadState::Working,
-        ThreadState::Connecting => BridgeThreadState::Connecting,
-        ThreadState::Waiting => BridgeThreadState::Waiting,
-        ThreadState::Limited => BridgeThreadState::Limited,
-        ThreadState::Failed => BridgeThreadState::Failed,
-        ThreadState::PlanReady => BridgeThreadState::PlanReady,
-        ThreadState::Completed => BridgeThreadState::Completed,
-    }
-}
-
 pub(crate) fn git_status(status: GitStatus) -> BridgeGitStatus {
     BridgeGitStatus {
         repository: status.repository,
@@ -822,7 +766,7 @@ pub(crate) fn git_status(status: GitStatus) -> BridgeGitStatus {
                 shown: visible_name(&f.path),
                 path: f.path,
                 previous_path: None,
-                status: BridgeChangeStatus::Modified,
+                status: FileChange::Modified,
                 added: int(f.added),
                 removed: int(f.removed),
             })
@@ -1027,7 +971,7 @@ pub(crate) fn file_change(file: DiffFile) -> BridgeFileChange {
         shown: visible_name(&file.path),
         path: file.path,
         previous_path: file.previous_path,
-        status: file.change.mirror(),
+        status: file.change,
         added: int(file.added),
         removed: int(file.removed),
     }
@@ -1038,7 +982,7 @@ pub(crate) fn asked_file(file: BridgeFileChange) -> DiffFile {
     DiffFile {
         path: file.path,
         previous_path: file.previous_path,
-        change: file.status.mirror(),
+        change: file.status,
         added: count(file.added),
         removed: count(file.removed),
     }
@@ -1135,12 +1079,7 @@ pub(crate) fn automation(task: Automation) -> BridgeAutomation {
         created_at: task.created_at,
         title: visible_name(&task.title),
         schedule: BridgeSchedule {
-            kind: match task.schedule.kind {
-                ScheduleKind::Interval => BridgeScheduleKind::Interval,
-                ScheduleKind::FixedTime => BridgeScheduleKind::FixedTime,
-                ScheduleKind::Once => BridgeScheduleKind::Once,
-                ScheduleKind::Webhook => BridgeScheduleKind::Webhook,
-            },
+            kind: task.schedule.kind,
             every_ms: task.schedule.every_ms.map(int),
             time_of_day: task.schedule.time_of_day.map(|time| visible_name(&time)),
             weekdays: task.schedule.weekdays.into_iter().map(int).collect(),
@@ -1156,7 +1095,7 @@ pub(crate) fn automation(task: Automation) -> BridgeAutomation {
             RunStatus::Failed => BridgeRunStatus::Failed,
         },
         blocked_by_policy: task.blocked_by_policy.map(|reason| visible(&reason)),
-        delivery: task.delivery.mirror(),
+        delivery: task.delivery,
     }
 }
 
@@ -1179,19 +1118,8 @@ fn subagent(row: SubagentRow) -> BridgeSubagent {
         depth: int(row.depth),
         thread_id: row.thread,
         title: visible_name(&row.title),
-        state: match row.state {
-            SubagentState::Queued => BridgeSubagentState::Queued,
-            SubagentState::Running => BridgeSubagentState::Running,
-            SubagentState::Waiting => BridgeSubagentState::Waiting,
-            SubagentState::Done => BridgeSubagentState::Done,
-            SubagentState::Failed => BridgeSubagentState::Failed,
-            SubagentState::Stopped => BridgeSubagentState::Stopped,
-            SubagentState::Idle => BridgeSubagentState::Idle,
-        },
-        ask: row.ask.map(|ask| match ask {
-            SubagentAsk::Approval => BridgeSubagentAsk::Approval,
-            SubagentAsk::Input => BridgeSubagentAsk::Input,
-        }),
+        state: row.state,
+        ask: row.ask,
         children: int(row.children),
         workflow: row.workflow,
         phase: row.phase.map(|phase| visible_name(&phase)),
@@ -1212,20 +1140,8 @@ fn subagent(row: SubagentRow) -> BridgeSubagent {
 fn lineage_row(row: LineageRow) -> BridgeLineageRow {
     BridgeLineageRow {
         thread_id: row.thread,
-        relation: match row.relation {
-            Relation::ContextTransfer => BridgeLineageRelation::ContextTransfer,
-            Relation::Subagent => BridgeLineageRelation::Subagent,
-            Relation::ParentAgent => BridgeLineageRelation::ParentAgent,
-            Relation::Fork => BridgeLineageRelation::Fork,
-            Relation::ParentThread => BridgeLineageRelation::ParentThread,
-            Relation::SideChat => BridgeLineageRelation::SideChat,
-        },
-        group: match row.group {
-            Group::Related => BridgeLineageGroup::Related,
-            Group::Active => BridgeLineageGroup::Active,
-            Group::Previous => BridgeLineageGroup::Previous,
-            Group::SideChats => BridgeLineageGroup::SideChats,
-        },
+        relation: row.relation,
+        group: row.group,
         title: visible_name(&row.title),
         status: row.status.map(|status| visible_name(&status)),
         status_label: row.status_label,
@@ -1253,11 +1169,7 @@ pub(crate) fn usage_limits(limits: UsageLimits) -> BridgeUsageLimits {
                 label: visible_name(&window.label),
                 remaining_percent: window.remaining_percent,
                 resets_at_ms: window.resets_at_ms.map(int),
-                pace: window.pace.map(|pace| match pace {
-                    Pace::Ahead => BridgePace::Ahead,
-                    Pace::On => BridgePace::On,
-                    Pace::Under => BridgePace::Under,
-                }),
+                pace: window.pace,
                 window_left_percent: window.window_left_percent,
             })
             .collect(),

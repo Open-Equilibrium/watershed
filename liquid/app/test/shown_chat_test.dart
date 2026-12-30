@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/chat_log.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -119,15 +120,15 @@ void main() {
 
 void _random(Random random, String reason) {
   const kinds = [
-    BridgeItemKind.userMessage,
-    BridgeItemKind.assistantMessage,
-    BridgeItemKind.commandExecution,
-    BridgeItemKind.commandExecution,
-    BridgeItemKind.reasoning,
-    BridgeItemKind.event,
-    BridgeItemKind.approvalRequest,
+    ItemKind.userMessage,
+    ItemKind.assistantMessage,
+    ItemKind.commandExecution,
+    ItemKind.commandExecution,
+    ItemKind.reasoning,
+    ItemKind.event,
+    ItemKind.approvalRequest,
   ];
-  BridgeTurn turn(int number, BridgeTurnStatus status) => turnOf(
+  BridgeTurn turn(int number, TurnStatus status) => turnOf(
     number,
     status: status,
     startedMs: random.nextInt(8) == 0 ? null : number * 10,
@@ -176,7 +177,7 @@ void _random(Random random, String reason) {
                   kind: random.nextBool() ? .subagent : .compaction,
                   state:
                       .values[random.nextInt(
-                        BridgeChatEventState.values.length,
+                        ChatEventState.values.length,
                       )],
                   from: const [],
                 ),

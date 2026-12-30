@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use flutter_rust_bridge::frb;
-use meta_harness_core::McpServer;
+use meta_harness_core::{InstructionOrigin, McpServer};
 
 use crate::api::capability_sets::BridgeToolChoice;
 use crate::api::session::{AgentHost, AgentSession, run};
@@ -80,16 +80,9 @@ pub struct BridgeThreadTools {
     pub reaches_lost: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeInstructionOrigin {
-    EveryAgent,
-    Project,
-    Agent,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeInstructionSource {
-    pub origin: BridgeInstructionOrigin,
+    pub origin: InstructionOrigin,
     pub name: String,
     pub changed: bool,
 }

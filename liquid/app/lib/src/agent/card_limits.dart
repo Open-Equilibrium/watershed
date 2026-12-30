@@ -1,5 +1,6 @@
 import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'usage_limits.dart';
 import 'usage_sources.dart';
 
@@ -27,7 +28,7 @@ class CardLimit {
   final String label;
   final int remaining;
   final int? resetsAt;
-  final BridgePace? pace;
+  final Pace? pace;
   final int accounts;
   final int? restores;
   final String? account;

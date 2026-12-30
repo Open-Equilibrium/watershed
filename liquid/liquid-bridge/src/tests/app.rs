@@ -1,3 +1,4 @@
+use meta_harness_core::FileChange;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -11,7 +12,6 @@ use super::app_view::TODO_UI;
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::t3::until;
 use crate::api::diff_lines::BridgeFileLines;
-use crate::api::events::BridgeChangeStatus;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeGrant, BridgeTargetKind};
 use crate::api::workspace::{
@@ -295,7 +295,7 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
     );
     let BridgeFileLines { file, lines } = &shown.changes[0];
     assert_eq!(file.path, "app.ts");
-    assert_eq!(file.status, BridgeChangeStatus::Modified);
+    assert_eq!(file.status, FileChange::Modified);
     assert_eq!((file.added, file.removed), (1, 1));
     assert!(lines.text.contains("Adds one habit"));
 

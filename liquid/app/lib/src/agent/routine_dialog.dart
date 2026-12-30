@@ -10,6 +10,7 @@ import '../random_hex.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/agents_state.dart';
 import '../session/task_setup.dart';
 import '../theme/theme.dart';
@@ -80,7 +81,7 @@ class _RoutineDialogState() extends State<RoutineDialog> {
   String? _problem;
   final _problemKey = GlobalKey();
   String? _webhook;
-  BridgeDelivery? _delivery = .queue;
+  Delivery? _delivery = .queue;
   var _saving = false;
   String? _shown;
   late final _setup = widget.setup?.call();
@@ -101,7 +102,7 @@ class _RoutineDialogState() extends State<RoutineDialog> {
         final task => !_wasWebhook || task.webhook != null,
       };
 
-  BridgeDelivery? get _delivers => switch (_setup?.destination) {
+  Delivery? get _delivers => switch (_setup?.destination) {
     null => _delivery,
     .continue_ => _delivery ?? .queue,
     _ => null,
@@ -159,7 +160,7 @@ class _RoutineDialogState() extends State<RoutineDialog> {
 
   BridgeSchedule? _schedule() {
     BridgeSchedule of(
-      BridgeScheduleKind kind, {
+      ScheduleKind kind, {
       int? everyMs,
       String? time,
       List<int> weekdays = const [],
@@ -454,7 +455,7 @@ class _RoutineDialogState() extends State<RoutineDialog> {
               for (final (choice, _, meaning) in deliveryChoices)
                 if (choice == delivery) meaning,
             ],
-            child: Segments<BridgeDelivery>(
+            child: Segments<Delivery>(
               options: [
                 for (final (choice, name, _) in deliveryChoices) (choice, name),
               ],

@@ -8,6 +8,7 @@ import '../hidden_characters.dart';
 import '../menu.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/agents_state.dart';
 import '../session/arrived_routines.dart';
 import '../session/session_state.dart';
@@ -107,12 +108,12 @@ String automationLine(BridgeAutomation task, DateTime now) {
 
 const deliveryChoices = [
   (
-    BridgeDelivery.queue,
+    Delivery.queue,
     'Queue',
     'Waits for the current turn to finish, then starts a new turn.',
   ),
   (
-    BridgeDelivery.steerOrStart,
+    Delivery.steerOrStart,
     'Steer or start',
     'Steers the current turn when it can take new input. Otherwise works like '
         'Queue, which starts a new turn when the thread is idle.',
@@ -298,7 +299,7 @@ class const _AutomationRow({
           )
         else ...[
           if (task.delivery case final delivery?)
-            MenuButton<BridgeDelivery>(
+            MenuButton<Delivery>(
               icon: delivery == .queue
                   ? LucideIcons.listOrdered
                   : LucideIcons.cornerUpRight,

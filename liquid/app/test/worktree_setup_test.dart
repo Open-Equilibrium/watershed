@@ -2,14 +2,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/worktree_setup.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 BridgeSetupStage _stage(
-  BridgeSetupStageKind kind,
-  BridgeSetupStatus status, {
+  SetupStageKind kind,
+  SetupStatus status, {
   int? percent,
   String? detail,
   List<String> tail = const [],
@@ -24,7 +25,7 @@ BridgeSetupStage _stage(
 );
 
 BridgeThreadActivity _setup(
-  BridgeSetupPhase phase,
+  SetupPhase phase,
   List<BridgeSetupStage> stages, {
   bool handedOff = false,
   String? error,
@@ -56,7 +57,7 @@ final _checkingOut = [
   _stage(.agent, .pending),
 ];
 
-List<BridgeSetupStage> _script(BridgeSetupStatus status, List<String> tail) => [
+List<BridgeSetupStage> _script(SetupStatus status, List<String> tail) => [
   _stage(.checkout, .done),
   _stage(.script, status, tail: tail),
   _stage(.agent, .done),

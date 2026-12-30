@@ -27,7 +27,7 @@ BridgeAutomation _routine(
   String id,
   String title, {
   bool enabled = true,
-  BridgeDelivery? delivery = .queue,
+  Delivery? delivery = .queue,
   BridgeSchedule? schedule,
 }) => BridgeAutomation(
   id: id,
@@ -43,7 +43,7 @@ BridgeArrivedRoutine _arrived(
   String id,
   String title, {
   bool enabled = false,
-  BridgeDelivery? delivery = .queue,
+  Delivery? delivery = .queue,
   bool came = true,
   bool starts = true,
   bool proposed = false,

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../media_type.dart';
 import '../rust/api/attachments.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../workspace/media_block.dart';
 import 'image_fit.dart';
 
@@ -30,7 +31,7 @@ class const ComposerAttachment({
   required final String name,
   required final String mimeType,
   required final int size,
-  required final BridgeAttachmentKind kind,
+  required final AttachmentKind kind,
   required final String? environment,
   required final ComposerAttachmentState state,
   final BridgeAttachment? uploaded,
@@ -59,7 +60,7 @@ class const ComposerAttachment({
 
 typedef AttachmentUpload = Future<BridgeAttachment> Function(
   String? environment,
-  BridgeAttachmentKind kind,
+  AttachmentKind kind,
   String name,
   String mimeType,
   Uint8List bytes,
@@ -405,7 +406,7 @@ class ComposerAttachments({
   }
 }
 
-BridgeAttachmentKind _kindOf(String name) =>
+AttachmentKind _kindOf(String name) =>
     pictureTypes.contains(_mimeTypeOf(name)) ? .image : .file;
 
 String _mimeTypeOf(String name) {

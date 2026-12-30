@@ -21,7 +21,7 @@ pub(super) fn end_tidying(inner: &Arc<Mutex<Inner>>) {
         std::thread::sleep(Duration::from_millis(1));
     }
 }
-use crate::tidy::{Pace, Stop, run, start_with, tidy};
+use crate::tidy::{TidyPace, Stop, run, start_with, tidy};
 
 #[test]
 fn typed_text_is_packed_step_by_step_and_a_stop_loses_nothing() {
@@ -85,7 +85,7 @@ fn typed_text_is_packed_step_by_step_and_a_stop_loses_nothing() {
 #[test]
 fn tidying_waits_for_a_pause_but_not_forever() {
     let millis = Duration::from_millis;
-    let pace = Pace {
+    let pace = TidyPace {
         quiet: millis(400),
         busy: millis(800),
         longest: millis(400),
@@ -124,7 +124,7 @@ fn a_workspace_that_closes_stops_the_packing_of_a_document() {
     }
     let (packing, begun) = channel();
     let (release, held) = channel::<()>();
-    let pace = Pace {
+    let pace = TidyPace {
         quiet: Duration::from_millis(1),
         busy: Duration::from_secs(60),
         longest: Duration::from_millis(1),
@@ -166,7 +166,7 @@ fn a_document_that_leaves_memory_wakes_tidying() {
 #[test]
 fn tidying_that_fails_waits_longer_each_time_and_is_told_once() {
     let millis = Duration::from_millis;
-    let pace = Pace {
+    let pace = TidyPace {
         quiet: millis(10),
         busy: millis(10),
         longest: millis(40),

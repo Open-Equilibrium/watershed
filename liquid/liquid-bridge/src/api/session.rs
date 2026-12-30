@@ -6,18 +6,19 @@ use std::time::Duration;
 
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
-    Attachment, LineageChanges, LocalServer, ModelFavorite, Outgoing, ProviderStatusKey,
-    ProviderUpdate, Reach, Resumed, ReviewComment, SetupOffer, StartThread, StreamPoint,
-    ThreadChange, ThreadEvent, ThreadReference, ThreadSummary, TurnStatus, Workspace, default_home,
-    from_visible, visible, visible_lines, visible_name,
+    Attachment, AttachmentKind, ChecksState, Delivery, LineageChanges, LocalServer, ModelFavorite,
+    Outgoing, ProviderStatusKey, ProviderUpdate, PullRequestState, Reach, Resumed, ReviewComment,
+    SetupOffer, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadReference, ThreadState,
+    ThreadSummary, TurnStatus, Workspace, default_home, from_visible, visible, visible_lines,
+    visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
 use crate::api::agents::bridge_permissions;
-use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
+use crate::api::attachments::BridgeAttachment;
 use crate::api::details::{
-    BridgeAutomation, BridgeDelivery, BridgeHostResources, BridgeLineage, BridgeLocalServer,
-    BridgeProjectScript, BridgeRepository, BridgeUsageLimits,
+    BridgeAutomation, BridgeHostResources, BridgeLineage, BridgeLocalServer, BridgeProjectScript,
+    BridgeRepository, BridgeUsageLimits,
 };
 use crate::api::events::{BridgeEvent, BridgeEventKind, BridgeFilePatch, BridgeTurnDiff};
 use crate::api::file_database::FileDatabase;
@@ -100,22 +101,13 @@ pub struct BridgeProvider {
     pub models: Vec<BridgeModel>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeProviderStatusKey {
-    Disabled,
-    Neutral,
-    Ready,
-    Warning,
-    Error,
-}
-
 #[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProviderStatus {
     pub instance: String,
     pub name: String,
     pub enabled: bool,
-    pub status: BridgeProviderStatusKey,
+    pub status: ProviderStatusKey,
     pub headline: String,
     pub detail: Option<String>,
     pub version: Option<String>,
@@ -254,7 +246,7 @@ pub struct BridgeThreadSummary {
     pub running: bool,
     pub archived: bool,
     pub visited_ms: Option<i64>,
-    pub state: Option<BridgeThreadState>,
+    pub state: Option<ThreadState>,
     pub placement: BridgeThreadPlacement,
     pub regenerating_title: bool,
     pub pull_request: Option<BridgeThreadPullRequest>,
@@ -289,24 +281,8 @@ pub struct BridgeThreadSignals {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeThreadPullRequest {
     pub number: i64,
-    pub state: BridgePullRequestState,
-    pub checks: BridgeChecksState,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgePullRequestState {
-    Open,
-    Draft,
-    Merged,
-    Closed,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChecksState {
-    Passing,
-    Failing,
-    Running,
-    None,
+    pub state: PullRequestState,
+    pub checks: ChecksState,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -356,21 +332,6 @@ pub struct BridgeThreadMatch {
     pub thread_id: String,
     pub snippet: String,
     pub from_person: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeThreadState {
-    PendingApproval,
-    AwaitingInput,
-    NeedsYou,
-    SettingUp,
-    Connecting,
-    Working,
-    Waiting,
-    Limited,
-    Failed,
-    PlanReady,
-    Completed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -559,13 +520,7 @@ impl AgentHost {
                 instance: status.instance,
                 name: status.name,
                 enabled: status.enabled,
-                status: match status.status {
-                    ProviderStatusKey::Disabled => BridgeProviderStatusKey::Disabled,
-                    ProviderStatusKey::Neutral => BridgeProviderStatusKey::Neutral,
-                    ProviderStatusKey::Ready => BridgeProviderStatusKey::Ready,
-                    ProviderStatusKey::Warning => BridgeProviderStatusKey::Warning,
-                    ProviderStatusKey::Error => BridgeProviderStatusKey::Error,
-                },
+                status: status.status,
                 headline: status.headline,
                 detail: status.detail,
                 version: status.version,
@@ -604,14 +559,14 @@ impl AgentHost {
 
     pub fn upload_attachment(
         &self,
-        kind: BridgeAttachmentKind,
+        kind: AttachmentKind,
         name: String,
         mime_type: String,
         bytes: Vec<u8>,
     ) -> Result<BridgeAttachment, String> {
         run(self
             .host
-            .upload_attachment(kind.into(), &name, &mime_type, &bytes))
+            .upload_attachment(kind, &name, &mime_type, &bytes))
         .map(BridgeAttachment::from)
     }
 
@@ -1550,11 +1505,11 @@ impl AgentSession {
         &self,
         id: String,
         created_at: String,
-        delivery: BridgeDelivery,
+        delivery: Delivery,
     ) -> Result<(), String> {
         run(self
             .thread
-            .set_automation_delivery(&id, &created_at, delivery.mirror()))
+            .set_automation_delivery(&id, &created_at, delivery))
     }
 
     pub fn run_automation_now(&self, id: String, created_at: String) -> Result<(), String> {

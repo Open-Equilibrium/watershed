@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../owned_subtree.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/agents_state.dart';
 import '../session/arrived_routines.dart';
 import '../session/scheduled_tasks.dart';
@@ -379,7 +380,7 @@ class const _TaskRow({
     semanticsLabel: 'Actions for ${_automation.title}',
     end: true,
     onSelected: (choice) => switch (choice) {
-      final BridgeDelivery delivery => unawaited(
+      final Delivery delivery => unawaited(
         tasks.setDelivery(on, _automation, delivery),
       ),
       _Act.run => unawaited(tasks.run(on, _automation)),

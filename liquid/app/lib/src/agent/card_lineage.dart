@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../format.dart';
 import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -31,7 +32,7 @@ class const LineageSection({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    List<BridgeLineageRow> rowsIn(BridgeLineageGroup group) => [
+    List<BridgeLineageRow> rowsIn(LineageGroup group) => [
       for (final row in lineage.rows)
         if (row.group == group) row,
     ];
@@ -235,7 +236,7 @@ class const _LineageRow({
         : 'Merge this conversation back into $target';
   }
 
-  static String _relationLabel(BridgeLineageRelation relation) =>
+  static String _relationLabel(LineageRelation relation) =>
       switch (relation) {
         .contextTransfer => 'Context transfer',
         .subagent => 'Subagent',
@@ -245,7 +246,7 @@ class const _LineageRow({
         .sideChat => 'Side chat',
       };
 
-  static IconData _relationIcon(BridgeLineageRelation relation) =>
+  static IconData _relationIcon(LineageRelation relation) =>
       switch (relation) {
         .parentAgent || .parentThread => LucideIcons.cornerLeftUp,
         .subagent => LucideIcons.bot,

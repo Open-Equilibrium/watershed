@@ -1,9 +1,9 @@
 use meta_harness_core::{
-    AgentChangeOutcome, ArrivedChoice, ElsewhereStanding, NewAgent, NewRoutine, Permissions,
-    from_visible, in_time,
+    AgentChangeKind, AgentChangeOutcome, ArrivedChoice, Delivery, ElsewhereStanding, NewAgent,
+    NewRoutine, Permissions, from_visible, in_time,
 };
 
-use crate::api::details::{BridgeAutomation, BridgeDelivery, BridgeSchedule};
+use crate::api::details::{BridgeAutomation, BridgeSchedule};
 use crate::api::session::{AgentHost, BridgeModelChoice, BridgePermissions, run};
 use crate::api::thread_tools::BridgeSetChoice;
 use crate::convert;
@@ -35,21 +35,12 @@ pub struct BridgeElsewhere {
     pub standing: ElsewhereStanding,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeAgentChangeKind {
-    Name,
-    Instructions,
-    RoutineAdded,
-    RoutineRemoved,
-    RoutineChanged,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAgentChange {
     pub id: i64,
     pub thread: String,
     pub turn: Option<i64>,
-    pub kind: BridgeAgentChangeKind,
+    pub kind: AgentChangeKind,
     pub before: Option<String>,
     pub after: Option<String>,
     pub routine: Option<BridgeAutomation>,
@@ -241,7 +232,7 @@ impl AgentHost {
         title: String,
         prompt: String,
         schedule: BridgeSchedule,
-        delivery: BridgeDelivery,
+        delivery: Delivery,
     ) -> Result<BridgeAddedRoutine, String> {
         run(self.host.agent_routine_add(
             &name,
@@ -250,7 +241,7 @@ impl AgentHost {
                 title,
                 prompt,
                 schedule: schedule.to_core()?,
-                delivery: delivery.mirror(),
+                delivery,
             },
         ))
         .map(Mirror::mirror)

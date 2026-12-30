@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_links.dart';
 
@@ -26,7 +27,7 @@ final _png = BridgeFileAsset(
 BridgeAttachment _file(
   String id,
   String name, {
-  BridgeAttachmentKind kind = .file,
+  AttachmentKind kind = .file,
   String mimeType = 'text/plain',
 }) => BridgeAttachment(
   kind: kind,

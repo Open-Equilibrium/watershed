@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -14,7 +15,7 @@ import 'ticking.dart';
 const _stopRetry = Duration(seconds: 10);
 const _watch = 'pull-request-watch:';
 
-String _noun(BridgeBackgroundKind kind) => switch (kind) {
+String _noun(BackgroundKind kind) => switch (kind) {
   .subagent => 'subagent',
   .command => 'command',
   .monitor => 'monitor',
@@ -34,7 +35,7 @@ String backgroundTitle(List<BridgeBackgroundTask> tasks) {
     };
   }
   final counts = [
-    for (final kind in BridgeBackgroundKind.values)
+    for (final kind in BackgroundKind.values)
       if (tasks.where((task) => task.kind == kind).length case final count
           when count > 0)
         plural(count, _noun(kind)),

@@ -2,13 +2,13 @@ use std::fmt::Debug;
 
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, AgentChangeOutcome, BrowserDownload, BrowserViewport,
-    CategoryCost, ChatItem, ChecksState, GitHubStatus, Group, HostResources, ItemDetail, ItemId,
-    ItemKind, LimitSource, LimitsAccount, Lineage, LineageRow, ModelChoice, Pace, Permissions,
-    Placement, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation, RemoteBranches,
-    Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk,
-    SubagentRow, SubagentState, ThreadAgent, ThreadChange, ThreadPullRequest, ThreadState,
-    ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket, UsageLimits,
-    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
+    CategoryCost, ChatItem, ChecksState, GitHubStatus, HostResources, ItemDetail, ItemId, ItemKind,
+    LimitSource, LimitsAccount, Lineage, LineageGroup, LineageRelation, LineageRow, ModelChoice,
+    Pace, Permissions, Placement, ProjectScript, ProviderLimits, PullRequestState, Refs,
+    RemoteBranches, Repository, SavedLimitSource, ServerBrowserTab, ServerBrowserTabState, Signals,
+    SubagentAsk, SubagentRow, SubagentState, ThreadAgent, ThreadChange, ThreadPullRequest,
+    ThreadState, ThreadSummary, TokenSplit, TurnId, Undoable, UsageAccessRequest, UsageBucket,
+    UsageLimits, UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
 };
 use serde_json::json;
 
@@ -259,12 +259,12 @@ fn a_lineage_keeps_each_relation_group_and_count() {
     };
     let lineage = Lineage {
         rows: vec![
-            row(Relation::ContextTransfer, Group::Related),
-            row(Relation::Subagent, Group::Active),
-            row(Relation::ParentAgent, Group::Previous),
-            row(Relation::Fork, Group::SideChats),
-            row(Relation::ParentThread, Group::Related),
-            row(Relation::SideChat, Group::SideChats),
+            row(LineageRelation::ContextTransfer, LineageGroup::Related),
+            row(LineageRelation::Subagent, LineageGroup::Active),
+            row(LineageRelation::ParentAgent, LineageGroup::Previous),
+            row(LineageRelation::Fork, LineageGroup::SideChats),
+            row(LineageRelation::ParentThread, LineageGroup::Related),
+            row(LineageRelation::SideChat, LineageGroup::SideChats),
         ],
         running: 2,
         side_chats_running: 1,

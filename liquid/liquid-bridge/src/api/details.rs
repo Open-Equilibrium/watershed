@@ -1,3 +1,7 @@
+use meta_harness_core::{
+    Delivery, LineageGroup, LineageRelation, Pace, ScheduleKind, SubagentAsk, SubagentState,
+};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLocalServer {
     pub host: String,
@@ -38,17 +42,9 @@ pub enum BridgeRunStatus {
     Failed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeScheduleKind {
-    Interval,
-    FixedTime,
-    Once,
-    Webhook,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSchedule {
-    pub kind: BridgeScheduleKind,
+    pub kind: ScheduleKind,
     pub every_ms: Option<i64>,
     pub time_of_day: Option<String>,
     pub weekdays: Vec<i64>,
@@ -65,38 +61,14 @@ pub struct BridgeAutomation {
     pub next_run_ms: Option<i64>,
     pub last_run: BridgeRunStatus,
     pub blocked_by_policy: Option<String>,
-    pub delivery: Option<BridgeDelivery>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeDelivery {
-    Queue,
-    SteerOrStart,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeLineageRelation {
-    ContextTransfer,
-    Subagent,
-    ParentAgent,
-    Fork,
-    ParentThread,
-    SideChat,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeLineageGroup {
-    Related,
-    Active,
-    Previous,
-    SideChats,
+    pub delivery: Option<Delivery>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLineageRow {
     pub thread_id: String,
-    pub relation: BridgeLineageRelation,
-    pub group: BridgeLineageGroup,
+    pub relation: LineageRelation,
+    pub group: LineageGroup,
     pub title: String,
     pub status: Option<String>,
     pub status_label: String,
@@ -119,31 +91,14 @@ pub struct BridgeLineage {
     pub subagents: Vec<BridgeSubagent>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSubagentState {
-    Queued,
-    Running,
-    Waiting,
-    Done,
-    Failed,
-    Stopped,
-    Idle,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSubagentAsk {
-    Approval,
-    Input,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSubagent {
     pub key: String,
     pub depth: i64,
     pub thread_id: Option<String>,
     pub title: String,
-    pub state: BridgeSubagentState,
-    pub ask: Option<BridgeSubagentAsk>,
+    pub state: SubagentState,
+    pub ask: Option<SubagentAsk>,
     pub children: i64,
     pub workflow: bool,
     pub phase: Option<String>,
@@ -160,13 +115,6 @@ pub struct BridgeSubagent {
     pub stop: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgePace {
-    Ahead,
-    On,
-    Under,
-}
-
 #[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeUsageWindow {
@@ -181,7 +129,7 @@ pub struct BridgeUsageWindow {
     pub label: String,
     pub remaining_percent: i64,
     pub resets_at_ms: Option<i64>,
-    pub pace: Option<BridgePace>,
+    pub pace: Option<Pace>,
     pub window_left_percent: Option<i64>,
 }
 

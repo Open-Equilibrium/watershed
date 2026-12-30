@@ -691,7 +691,7 @@ void main() {
     );
     expect(
       (byKind.schedule!.kind, byKind.signature),
-      (BridgeScheduleKind.interval, null),
+      (ScheduleKind.interval, null),
     );
   });
 
@@ -719,7 +719,7 @@ void main() {
     expect(mac.taskEdits, hasLength(1));
     await tap(tester, find.text('Save'));
     await tap(tester, find.text('Change schedule'));
-    expect(mac.taskEdits.last.schedule!.kind, BridgeScheduleKind.interval);
+    expect(mac.taskEdits.last.schedule!.kind, ScheduleKind.interval);
   });
 
   testWidgets('the deliveries of a webhook task say what became of each '

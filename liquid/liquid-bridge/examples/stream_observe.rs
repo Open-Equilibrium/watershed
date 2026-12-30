@@ -90,7 +90,7 @@ fn main() {
             .transcript
             .iter()
             .filter(|item| {
-                item.item.kind == liquid_bridge::api::events::BridgeItemKind::AssistantMessage
+                item.item.kind == meta_harness_core::ItemKind::AssistantMessage
             })
             .map(|item| item.text.len())
             .sum();

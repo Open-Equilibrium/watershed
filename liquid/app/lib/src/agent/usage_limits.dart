@@ -263,7 +263,7 @@ double? _elapsed(BridgeUsageWindow window, int now) {
   return ((length - (at - now)) / length).clamp(0.0, 1.0);
 }
 
-BridgePace _pace(double used, double elapsed) {
+Pace _pace(double used, double elapsed) {
   final gap = used - elapsed * 100;
   if (gap > 5) return .ahead;
   if (gap < -5) return .under;
@@ -281,7 +281,7 @@ double _used(BridgeUsageWindow window) =>
 
 int remainingOf(BridgeUsageWindow window) => (100 - _used(window)).round();
 
-BridgePace? paceOfWindow(BridgeUsageWindow window, int now) =>
+Pace? paceOfWindow(BridgeUsageWindow window, int now) =>
     switch (_elapsed(window, now)) {
       final elapsed? => _pace(_used(window), elapsed),
       null => null,
@@ -303,7 +303,7 @@ class PoolWindow({
   required final List<(LimitAccount, PoolMember?)> columns,
   required final int usedPercent,
   required final int remainingPercent,
-  required final BridgePace? pace,
+  required final Pace? pace,
   required final List<PoolReset> resets,
 });
 

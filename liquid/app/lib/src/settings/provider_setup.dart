@@ -177,7 +177,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     if (mounted) setState(() => _problem = problem);
   }
 
-  Future<void> _finish(String flow, String step, BridgePastedBack asked) async {
+  Future<void> _finish(String flow, String step, PastedBack asked) async {
     final pasted = _pasted.text.trim();
     if (_asking || pasted.isEmpty) return;
     _pasted.clear();
@@ -450,7 +450,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     ];
   }
 
-  Widget _pasteBack(String flow, String step, BridgePastedBack paste) => Row(
+  Widget _pasteBack(String flow, String step, PastedBack paste) => Row(
     crossAxisAlignment: .start,
     spacing: WsMetrics.space3,
     children: [
@@ -497,7 +497,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
 
 const _waiting = 'Wait until the agent host answers';
 
-(String?, String?, BridgePastedBack?) _pasteOf(BridgeProviderSetup? setup) {
+(String?, String?, PastedBack?) _pasteOf(BridgeProviderSetup? setup) {
   final signIn = setup?.signIn;
   return (signIn?.flow, signIn?.step?.id, signIn?.step?.paste);
 }

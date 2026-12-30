@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/theme/icons.dart';
 
 import 'chat_kit.dart';
@@ -12,9 +13,9 @@ import 'focus_kit.dart';
 final _group = find.byKey(const Key('tool group'));
 
 BridgeToolUse _use(
-  BridgeToolAction action, {
+  ToolAction action, {
   List<String> files = const [],
-  BridgeFileOperation? operation,
+  FileOperation? operation,
   String? label,
   String? program,
   String? tool,
@@ -33,7 +34,7 @@ BridgeToolUse _use(
   integration: integration,
 );
 
-BridgeToolUse _edits(String path, [BridgeFileOperation? operation]) =>
+BridgeToolUse _edits(String path, [FileOperation? operation]) =>
     _use(.edit, files: [path], operation: operation);
 
 BridgeToolUse _t3(String tool, {String? act}) =>

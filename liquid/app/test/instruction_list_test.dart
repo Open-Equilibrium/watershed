@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -10,7 +11,7 @@ import 'sets_kit.dart';
 const _changed = 'Changed since this thread started';
 
 BridgeInstructionSource _source(
-  BridgeInstructionOrigin origin,
+  InstructionOrigin origin,
   String name, {
   bool changed = false,
 }) => BridgeInstructionSource(origin: origin, name: name, changed: changed);

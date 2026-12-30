@@ -1,20 +1,16 @@
 use meta_harness_core::{
-    AccountCandidate, AccountOverride, AccountProject, AccountRuleKind, BrokenAccount,
-    GitHubAccountHost, HostNotices, HostPressure, PressureAgent, ToolApproval,
+    AccountCandidate, AccountOverride, AccountProject, BrokenAccount, GitHubAccountHost,
+    HostNotices, HostPressure, PressureAgent, ToolApproval,
 };
 
 use super::visible::Visible;
-use super::{fitting, mirrors, same_kinds};
+use super::{fitting, mirrors};
 use crate::api::github_accounts::{
-    BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountProject, BridgeAccountRuleKind,
-    BridgeBrokenAccount, BridgeGitHubAccountHost,
+    BridgeAccountCandidate, BridgeAccountOverride, BridgeAccountProject, BridgeBrokenAccount,
+    BridgeGitHubAccountHost,
 };
 use crate::api::host_notices::{BridgeHostNotices, BridgeHostPressure, BridgePressureAgent};
 use crate::api::tool_approvals::BridgeToolApproval;
-
-same_kinds! {
-    BridgeAccountRuleKind = AccountRuleKind { Owner, Repository }
-}
 
 mirrors! {
     (approval: ToolApproval) -> BridgeToolApproval {

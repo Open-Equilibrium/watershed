@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../rust/api/details.dart';
 import '../rust/api/usage.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import 'card_limits.dart';
@@ -121,7 +122,7 @@ class const _LimitRow(final CardLimit limit) extends StatelessWidget {
     );
   }
 
-  static String _paceLabel(BridgePace pace) => switch (pace) {
+  static String _paceLabel(Pace pace) => switch (pace) {
     .ahead => 'Ahead of pace',
     .on_ => 'On pace',
     .under => 'Under pace',

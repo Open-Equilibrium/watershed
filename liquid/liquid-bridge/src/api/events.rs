@@ -4,6 +4,7 @@ use crate::api::attachments::BridgeAttachment;
 use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::thread::{BridgeSnapshot, BridgeTurn};
 use crate::api::timeline::{BridgeChatEvent, BridgeMediaSize, BridgeThreadActivity, BridgeToolUse};
+use meta_harness_core::{FileChange, ItemKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeEventKind {
@@ -43,27 +44,11 @@ pub struct BridgeEvent {
     pub snapshot: Option<BridgeSnapshot>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeItemKind {
-    UserMessage,
-    AssistantMessage,
-    Reasoning,
-    CommandExecution,
-    FileChange,
-    DynamicToolCall,
-    Error,
-    TaskList,
-    ProposedPlan,
-    ApprovalRequest,
-    SystemNotice,
-    Event,
-}
-
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeItem {
     pub id: i64,
-    pub kind: BridgeItemKind,
+    pub kind: ItemKind,
     pub tool: Option<String>,
     pub target: Option<String>,
     pub ended: bool,
@@ -202,14 +187,6 @@ pub struct BridgeQuestion {
     pub custom: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChangeStatus {
-    Added,
-    Modified,
-    Deleted,
-    Renamed,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeDiffSection {
     pub repository_path: Option<String>,
@@ -223,7 +200,7 @@ pub struct BridgeFileChange {
     pub path: String,
     pub previous_path: Option<String>,
     pub shown: String,
-    pub status: BridgeChangeStatus,
+    pub status: FileChange,
     pub added: i64,
     pub removed: i64,
 }

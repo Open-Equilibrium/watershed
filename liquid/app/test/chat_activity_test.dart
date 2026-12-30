@@ -1,12 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-BridgeTranscriptItem _agent(int id, String title, BridgeChatEventState state) =>
+BridgeTranscriptItem _agent(int id, String title, ChatEventState state) =>
     chatItem(
       item(
         id,
@@ -24,7 +25,7 @@ BridgeTranscriptItem _agent(int id, String title, BridgeChatEventState state) =>
 
 BridgeBackgroundTask _task(
   String id,
-  BridgeBackgroundKind kind, {
+  BackgroundKind kind, {
   String? label,
   String? progress,
   bool awaited = false,
@@ -91,7 +92,7 @@ void main() {
   testWidgets('work left running after a turn is named and can be stopped', (
     tester,
   ) async {
-    const command = BridgeBackgroundKind.command;
+    const command = BackgroundKind.command;
     final chat = await showChat(tester, transcript: [userMessage(1, 'Go')]);
     for (final (tasks, texts) in [
       (

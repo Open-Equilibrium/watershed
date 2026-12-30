@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/project_approvals.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/providers_pane.dart';
@@ -29,7 +30,7 @@ final _request = approvalOf(
   ],
 );
 
-BridgeLineage _childOf(String parent, BridgeLineageRelation relation) =>
+BridgeLineage _childOf(String parent, LineageRelation relation) =>
     lineageOf(
       rows: [
         BridgeLineageRow(
@@ -116,8 +117,8 @@ void main() {
       tester,
     ) async {
       for (final relation in [
-        BridgeLineageRelation.parentAgent,
-        BridgeLineageRelation.parentThread,
+        LineageRelation.parentAgent,
+        LineageRelation.parentThread,
       ]) {
         for (final (parent, offered) in [
           ('thread-2', true),

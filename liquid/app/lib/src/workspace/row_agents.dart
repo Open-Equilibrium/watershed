@@ -8,6 +8,7 @@ import '../rust/api/automation.dart';
 import '../rust/api/hosts.dart';
 import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
+import '../rust/third_party/meta_harness_core/thread_state.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import 'known_agents.dart';
@@ -118,7 +119,7 @@ class _Asked(final HostBackend host, final Future<BridgeHostAccess> answer) {
   BridgeHostAccess? access;
 }
 
-const _halted = {BridgeThreadState.completed, BridgeThreadState.failed};
+const _halted = {ThreadState.completed, ThreadState.failed};
 
 bool _occupied(BridgeThreadSummary thread) =>
     thread.running || (thread.state != null && !_halted.contains(thread.state));

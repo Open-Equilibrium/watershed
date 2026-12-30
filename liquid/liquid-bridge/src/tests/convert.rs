@@ -3,7 +3,7 @@ use meta_harness_core::{
     BranchPullRequest, ChangedFile, ChatEvent, ChatEventKind, CompactFirst, Context, DiffFile,
     DiffSection, FileAsset, FileChange, FileOperation, GitStatus, GuideAttention, GuideExcerpt,
     GuideFile, GuideNote, GuideRun, GuideStop, HandoffRequest, HtmlRender, ItemDetail, ItemId,
-    ItemKind, ItemStatus, LineCount, McpSignIn, ModelChoice, ModelUsage, OptionValue,
+    ItemKind, ItemStatus, LineCount, LinkedThreadProblem, McpSignIn, ModelChoice, ModelUsage, OptionValue,
     PendingRequest, PromptSuggestion, PullRequestArtifact, PullRequestCheck, PullRequestDetail,
     PullRequestFile, PullRequestLabel, Question, Reaction, Request, RequestId, ReviewGuide,
     ReviewGuideState, ReviewPosition, ReviewThread, SecretField, SecretRequest, SetupPhase,
@@ -25,7 +25,6 @@ use crate::api::git::{
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeStatistics};
-use crate::api::timeline::{BridgeChatEventKind, BridgeFileOperation, BridgeToolAction};
 use crate::convert;
 
 fn sequenced(sequence: u64, event: AgentEvent) -> BridgeEvent {
@@ -353,7 +352,7 @@ fn a_git_status_crosses_with_its_changes_counts_and_pull_request() {
                 path: "a\u{200b}.txt".to_owned(),
                 previous_path: None,
                 shown: "a<U+200B>.txt".to_owned(),
-                status: BridgeChangeStatus::Modified,
+                status: FileChange::Modified,
                 added: 2,
                 removed: 1,
             }],
@@ -416,7 +415,7 @@ fn a_pull_request_file_and_timeline_event_cross_with_hidden_characters_written_o
                 path: "src/\u{202e}a.rs".to_owned(),
                 previous_path: None,
                 shown: "src/<U+202E>a.rs".to_owned(),
-                status: BridgeChangeStatus::Added,
+                status: FileChange::Added,
                 added: 2,
                 removed: 1,
             },
@@ -740,8 +739,8 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     );
     let used = edit.used.expect("what the step did");
     assert_eq!(edit.at_ms, Some(7));
-    assert_eq!(used.action, BridgeToolAction::Edit);
-    assert_eq!(used.operation, Some(BridgeFileOperation::Create));
+    assert_eq!(used.action, ToolAction::Edit);
+    assert_eq!(used.operation, Some(FileOperation::Create));
     assert_eq!(used.files, ["a<U+202E>.rs"]);
     assert_eq!(used.program.as_deref(), Some("cargo<U+200B>"));
     assert_eq!(used.tool.as_deref(), Some("open<U+2066>"));
@@ -765,7 +764,7 @@ fn a_step_an_event_and_a_declined_end_cross_with_what_they_did() {
     )
     .event
     .expect("what happened");
-    assert_eq!(compacted.kind, BridgeChatEventKind::Compaction);
+    assert_eq!(compacted.kind, ChatEventKind::Compaction);
     assert_eq!(
         (compacted.tokens_before, compacted.tokens_after),
         (Some(900), Some(90))
@@ -807,7 +806,7 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
             request: RequestId("req-5".to_owned()),
         },
     );
-    assert_eq!(approval.kind, BridgeItemKind::ApprovalRequest);
+    assert_eq!(approval.kind, ItemKind::ApprovalRequest);
     assert_eq!(approval.request_id.as_deref(), Some("req-5"));
     let notice = started(
         ItemKind::SystemNotice,
@@ -820,7 +819,7 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
             }),
         },
     );
-    assert_eq!(notice.kind, BridgeItemKind::SystemNotice);
+    assert_eq!(notice.kind, ItemKind::SystemNotice);
     assert!(notice.warning);
     let sign_in = notice.mcp_sign_in.expect("a sign-in");
     assert_eq!(sign_in.server, "lin<U+202E>ear");
@@ -973,15 +972,15 @@ fn a_changed_file_shows_a_safe_name_and_is_asked_for_by_its_own() {
     assert!(!section.name.contains('\u{202e}') && !shown.shown.contains('\u{202e}'));
     assert_eq!(
         (shown.status, shown.added, shown.removed),
-        (BridgeChangeStatus::Renamed, 3, 1)
+        (FileChange::Renamed, 3, 1)
     );
     assert_eq!(convert::asked_file(shown.clone()), file);
 }
 
 #[test]
 fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
-    use crate::api::linked_thread::{BridgeLinkedThreadFrame, BridgeLinkedThreadProblem};
-    use meta_harness_core::{LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem};
+    use crate::api::linked_thread::BridgeLinkedThreadFrame;
+    use meta_harness_core::{LinkedThreadFailure, LinkedThreadFrame};
     let crossed = crate::api::linked_thread::linked_frame;
     let title = crossed(LinkedThreadFrame::Title("Port\u{202e}o".to_owned()));
     assert!(!title.title.unwrap().contains('\u{202e}'));
@@ -993,7 +992,7 @@ fn a_linked_thread_crosses_with_its_names_and_failures_made_visible() {
     let failed = crossed(LinkedThreadFrame::Failure(Some(failure)))
         .failure
         .unwrap();
-    assert_eq!(failed.problem, BridgeLinkedThreadProblem::Expired);
+    assert_eq!(failed.problem, LinkedThreadProblem::Expired);
     assert!(!format!("{}{}", failed.label.unwrap(), failed.message).contains('\u{202e}'));
     assert_eq!(
         crossed(LinkedThreadFrame::Failure(None)),

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -10,7 +11,7 @@ import 'focus_kit.dart';
 const _question = 'Move this thread to another agent host?';
 
 BridgeItem _asked({
-  BridgeChatEventState state = .waiting,
+  ChatEventState state = .waiting,
   String source = 'pending',
   String? to,
   String? note,

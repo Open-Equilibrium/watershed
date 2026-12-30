@@ -312,7 +312,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String title,
     String prompt,
     BridgeSchedule schedule,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _host.agentRoutineAdd(
     name: name,
     id: id,
@@ -369,7 +369,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   Future<void> setScheduledTaskDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _host.setScheduledTaskDelivery(
     id: task.id,
     createdAt: task.createdAt,
@@ -468,7 +468,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
 
   Future<void> setGithubAccountOverride(
     String host,
-    BridgeAccountRuleKind kind,
+    AccountRuleKind kind,
     String name,
     String? account,
   ) => _host.setGithubAccountOverride(
@@ -529,7 +529,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   }
 
   Future<BridgeAttachment> uploadAttachment(
-    BridgeAttachmentKind kind,
+    AttachmentKind kind,
     String name,
     String mimeType,
     Uint8List bytes,
@@ -973,7 +973,7 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   );
   Future<void> setAutomationDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => _session.setAutomationDelivery(
     id: task.id,
     createdAt: task.createdAt,

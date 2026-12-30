@@ -4,10 +4,11 @@ import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 
 class ItemView({
   required final int id,
-  required final BridgeItemKind kind,
+  required final ItemKind kind,
   required final int turn,
   final int? place,
   final BridgeTurn? turnEnd,

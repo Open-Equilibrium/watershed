@@ -1,4 +1,4 @@
-use meta_harness_core::{Change, Difference, Handoff, diff_blocks};
+use meta_harness_core::{Change, ChangeDirection, Difference, Handoff, diff_blocks};
 
 use super::session::{AgentHost, AgentSession, run};
 use super::skills::LiqPaths;
@@ -67,18 +67,11 @@ pub enum BridgeConfigKind {
     McpServer,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeDirection {
-    Add,
-    Replace,
-    Remove,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeConfigChange {
     pub kind: BridgeConfigKind,
     pub name: String,
-    pub direction: BridgeDirection,
+    pub direction: ChangeDirection,
 }
 
 #[flutter_rust_bridge::frb(opaque)]

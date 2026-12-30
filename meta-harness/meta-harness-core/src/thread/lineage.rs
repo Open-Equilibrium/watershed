@@ -9,7 +9,7 @@ use crate::git::optional;
 use crate::t3::{Projection, millis};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Relation {
+pub enum LineageRelation {
     ContextTransfer,
     Subagent,
     ParentAgent,
@@ -19,7 +19,7 @@ pub enum Relation {
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Group {
+pub enum LineageGroup {
     Related,
     Active,
     Previous,
@@ -29,8 +29,8 @@ pub enum Group {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct LineageRow {
     pub thread: String,
-    pub relation: Relation,
-    pub group: Group,
+    pub relation: LineageRelation,
+    pub group: LineageGroup,
     pub title: String,
     pub status: Option<String>,
     pub status_label: String,
@@ -216,24 +216,24 @@ pub(crate) fn derive(
         };
         let (relation, group) = match (edge.kind, parent) {
             (_, false) if shell.is_some_and(|s| s["lineage"]["sideChat"] == true) => {
-                (Relation::SideChat, Group::SideChats)
+                (LineageRelation::SideChat, LineageGroup::SideChats)
             }
-            (Kind::Transfer, _) => (Relation::ContextTransfer, Group::Related),
-            (Kind::Subagent, true) => (Relation::ParentAgent, Group::Related),
+            (Kind::Transfer, _) => (LineageRelation::ContextTransfer, LineageGroup::Related),
+            (Kind::Subagent, true) => (LineageRelation::ParentAgent, LineageGroup::Related),
             (Kind::Subagent, false) => (
-                Relation::Subagent,
+                LineageRelation::Subagent,
                 if finished(edge.status) {
-                    Group::Previous
+                    LineageGroup::Previous
                 } else {
-                    Group::Active
+                    LineageGroup::Active
                 },
             ),
-            (Kind::Fork, true) => (Relation::ParentThread, Group::Related),
-            (Kind::Fork, false) => (Relation::Fork, Group::Related),
+            (Kind::Fork, true) => (LineageRelation::ParentThread, LineageGroup::Related),
+            (Kind::Fork, false) => (LineageRelation::Fork, LineageGroup::Related),
         };
         if edge.status == Some("running") {
-            running += usize::from(group == Group::Active);
-            side_chats_running += usize::from(group == Group::SideChats);
+            running += usize::from(group == LineageGroup::Active);
+            side_chats_running += usize::from(group == LineageGroup::SideChats);
         }
         let (started_ms, ended_ms, stop_subagent) = span(agent_record, shell);
         let row = LineageRow {

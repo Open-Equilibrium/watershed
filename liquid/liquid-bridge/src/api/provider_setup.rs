@@ -1,4 +1,6 @@
-use meta_harness_core::{InstanceChange, NewInstance, ProviderInstall, from_visible};
+use meta_harness_core::{
+    InstanceChange, NewInstance, PastedBack, ProviderInstall, SignInPhase, from_visible,
+};
 use tokio::sync::watch;
 
 use crate::api::session::{AgentHost, RUNTIME, run};
@@ -6,17 +8,6 @@ use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::state::locked;
 use crate::stream::{attach_results, follow_watch, reconnect};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSignInPhase {
-    Idle,
-    Starting,
-    Waiting,
-    Verifying,
-    Succeeded,
-    Failed,
-    Cancelled,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSignInMethod {
@@ -33,12 +24,6 @@ pub enum BridgeSignInStepKind {
     UnsafeLink,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgePastedBack {
-    Code,
-    Address,
-}
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeSignInStep {
     pub kind: BridgeSignInStepKind,
@@ -46,20 +31,20 @@ pub struct BridgeSignInStep {
     pub url: Option<String>,
     pub code: Option<String>,
     pub consent: bool,
-    pub paste: Option<BridgePastedBack>,
+    pub paste: Option<PastedBack>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeSignInCode {
     pub flow: String,
     pub step: String,
-    pub asked: BridgePastedBack,
+    pub asked: PastedBack,
     pub pasted: String,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeProviderSignIn {
-    pub phase: BridgeSignInPhase,
+    pub phase: SignInPhase,
     pub flow: Option<String>,
     pub message: Option<String>,
     pub methods: Vec<BridgeSignInMethod>,

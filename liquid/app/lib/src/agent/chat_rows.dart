@@ -1,6 +1,6 @@
 import '../format.dart';
 import '../rust/api/thread.dart';
-import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import 'chat_settings.dart';
 import 'event_rows.dart';
@@ -195,8 +195,8 @@ bool foldsWithAgents(ItemView item) =>
     isWork(item) ||
     (_isSubagent(item) &&
         !const {
-          BridgeChatEventState.failed,
-          BridgeChatEventState.waiting,
+          ChatEventState.failed,
+          ChatEventState.waiting,
         }.contains(item.facts.value.event!.state));
 
 bool onlyCompacts(List<ItemView> items, int turn) {

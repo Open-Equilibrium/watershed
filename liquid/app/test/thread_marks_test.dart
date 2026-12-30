@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
@@ -69,7 +70,7 @@ void main() {
   testWidgets(
     'the open thread tells the same state as any other while it runs',
     (tester) async {
-      BridgeThreadSummary running(BridgeThreadState state) =>
+      BridgeThreadSummary running(ThreadState state) =>
           threadOf('one', title: 'Fix login', running: true, state: state);
       final bench = await show(tester, [running(.working)]);
       final turns = [runningTurn(1)];
@@ -78,9 +79,9 @@ void main() {
         ..turnList = turns;
       await tap(tester, find.text('Fix login'));
       for (final (state, word) in [
-        (BridgeThreadState.working, 'Working'),
-        (BridgeThreadState.waiting, 'Waiting'),
-        (BridgeThreadState.connecting, 'Connecting'),
+        (ThreadState.working, 'Working'),
+        (ThreadState.waiting, 'Waiting'),
+        (ThreadState.connecting, 'Connecting'),
       ]) {
         bench.host.announceThreads([running(state)]);
         await tester.pump(const Duration(milliseconds: 50));

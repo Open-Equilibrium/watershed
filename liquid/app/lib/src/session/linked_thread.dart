@@ -19,7 +19,7 @@ class LinkedThread(
   final read = ValueNotifier(false);
   final failure = ValueNotifier<BridgeLinkedThreadFailure?>(null);
 
-  ValueNotifier<BridgeEarlierTurns> get earlier => state.thread.earlier;
+  ValueNotifier<EarlierTurns> get earlier => state.thread.earlier;
 
   void follow(SessionBackend? source) {
     if (_closed || _frames != null && identical(source, _source)) return;

@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -17,7 +18,7 @@ const _popoverWidth = 440.0;
 
 BridgeSetupStage? _stageOf(
   BridgeWorktreeSetup setup,
-  BridgeSetupStageKind kind,
+  SetupStageKind kind,
 ) => setup.stages.where((stage) => stage.kind == kind).firstOrNull;
 
 bool _runs(BridgeWorktreeSetup setup) => setup.phase == .running;
@@ -34,7 +35,7 @@ String setupTitle(BridgeWorktreeSetup setup) => switch (setup.phase) {
   .cancelled => 'Worktree setup cancelled',
 };
 
-String _stageName(BridgeSetupStageKind kind) => switch (kind) {
+String _stageName(SetupStageKind kind) => switch (kind) {
   .checkProject => 'Check project and base branch',
   .fetch => 'Fetch base branch',
   .checkout => 'Check out files',
@@ -43,7 +44,7 @@ String _stageName(BridgeSetupStageKind kind) => switch (kind) {
   .agent => 'Start agent',
 };
 
-IconData _stageIcon(BridgeSetupStatus status) => switch (status) {
+IconData _stageIcon(SetupStatus status) => switch (status) {
   .pending => LucideIcons.circle,
   .running => LucideIcons.loader,
   .done => LucideIcons.check,
@@ -52,7 +53,7 @@ IconData _stageIcon(BridgeSetupStatus status) => switch (status) {
   .failed => LucideIcons.x,
 };
 
-Color _stageColor(WsPalette ws, BridgeSetupStatus status) => switch (status) {
+Color _stageColor(WsPalette ws, SetupStatus status) => switch (status) {
   .failed => ws.danger,
   .warning => ws.warning,
   .pending => ws.textDisabled,
@@ -202,7 +203,7 @@ class _WorktreeSetupCardState() extends State<WorktreeSetupCard> {
 class const _SetupRow({
   required final String label,
   required final bool live,
-  final BridgeSetupStatus? status,
+  final SetupStatus? status,
   final Color? color,
   final String? trailing,
   final int? startedMs,

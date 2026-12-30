@@ -37,7 +37,7 @@ class ThreadSession._(
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
-  final earlier = ValueNotifier(BridgeEarlierTurns.none);
+  final earlier = ValueNotifier(EarlierTurns.none);
   final request = ValueNotifier<BridgeRequest?>(null);
   final requests = ValueNotifier<List<BridgeRequest>>(const []);
   final secretRequest = ValueNotifier<BridgeRequest?>(null);

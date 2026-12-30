@@ -2,6 +2,7 @@ import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/details.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'card_harness.dart';
 import 'fake_backend.dart';
@@ -9,8 +10,8 @@ import 'fake_backend.dart';
 BridgeLineageRow rowOf(
   String id, {
   String title = 'Thread',
-  BridgeLineageRelation relation = .subagent,
-  BridgeLineageGroup group = .active,
+  LineageRelation relation = .subagent,
+  LineageGroup group = .active,
   String statusLabel = 'Running',
   bool failed = false,
   bool mergeTarget = false,

@@ -1,41 +1,16 @@
 use meta_harness_core::{
-    BackgroundKind, BackgroundTask, ChatEvent, ChatEventKind, ChatEventState, CompactFirst,
-    FileOperation, HandoffRequest, LimitPause, MediaSize, PromptSuggestion, RunPhase, SetupPhase,
-    SetupScript, SetupStage, SetupStageKind, SetupStatus, ThreadActivity, ThreadFailure,
-    ToolAction, ToolUse, WorktreeSetup,
+    BackgroundTask, ChatEvent, CompactFirst, HandoffRequest, LimitPause, MediaSize,
+    PromptSuggestion, SetupScript, SetupStage, ThreadActivity, ThreadFailure, ToolUse,
+    WorktreeSetup,
 };
 
 use super::visible::Visible;
-use super::{mirrors, same_kinds};
+use super::{mirrors};
 use crate::api::timeline::{
-    BridgeBackgroundKind, BridgeBackgroundTask, BridgeChatEvent, BridgeChatEventKind,
-    BridgeChatEventState, BridgeCompactFirst, BridgeFileOperation, BridgeHandoffRequest,
-    BridgeLimitPause, BridgeMediaSize, BridgePromptSuggestion, BridgeRunPhase, BridgeSetupPhase,
-    BridgeSetupScript, BridgeSetupStage, BridgeSetupStageKind, BridgeSetupStatus,
-    BridgeThreadActivity, BridgeThreadFailure, BridgeToolAction, BridgeToolUse,
-    BridgeWorktreeSetup,
+    BridgeBackgroundTask, BridgeChatEvent, BridgeCompactFirst, BridgeHandoffRequest,
+    BridgeLimitPause, BridgeMediaSize, BridgePromptSuggestion, BridgeSetupScript, BridgeSetupStage,
+    BridgeThreadActivity, BridgeThreadFailure, BridgeToolUse, BridgeWorktreeSetup,
 };
-
-same_kinds! {
-    BridgeToolAction = ToolAction {
-        Other, Read, Edit, Command, FileSearch, CodeSearch, WebSearch,
-    }
-    BridgeFileOperation = FileOperation { Create, Edit }
-    BridgeChatEventKind = ChatEventKind {
-        Other, Compaction, Interrupted, Handoff, Fork, ForkedFrom, ThreadCreated, Subagent,
-        Notification, Questions, HandoffRequest, LinkRequest,
-    }
-    BridgeChatEventState = ChatEventState {
-        Queued, Running, Waiting, Idle, Completed, Failed, Stopped,
-    }
-    BridgeRunPhase = RunPhase { PreparingWorktree, Compacting }
-    BridgeBackgroundKind = BackgroundKind { Subagent, Command, Monitor, Task }
-    BridgeSetupPhase = SetupPhase { Running, Done, Failed, Cancelled }
-    BridgeSetupStageKind = SetupStageKind {
-        CheckProject, Fetch, Checkout, Submodules, Script, Agent,
-    }
-    BridgeSetupStatus = SetupStatus { Pending, Running, Done, Skipped, Warning, Failed }
-}
 
 mirrors! {
     (used: ToolUse) -> BridgeToolUse {

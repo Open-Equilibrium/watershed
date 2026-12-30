@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/github_accounts.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -64,7 +65,7 @@ abstract class _AccountsState<W extends HostPane>() extends HostPaneState<W> {
 
   void _saveRule(
     BridgeGitHubAccountHost host,
-    BridgeAccountRuleKind kind,
+    AccountRuleKind kind,
     String name,
     String? account,
   ) => _save(
@@ -256,7 +257,7 @@ class _GitHubAccountsSectionState()
     List<MenuEntry> group(
       String heading,
       IconData icon,
-      BridgeAccountRuleKind kind,
+      AccountRuleKind kind,
       ValueChanged<BridgeAccountCandidate> choose,
     ) {
       final found = host.candidates.where((one) => one.kind == kind);

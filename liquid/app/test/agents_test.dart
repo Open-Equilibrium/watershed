@@ -23,7 +23,7 @@ import 'scheduled_tasks_kit.dart';
 
 BridgeAgentChange _change(
   int id,
-  BridgeAgentChangeKind kind, {
+  AgentChangeKind kind, {
   String? before,
   String? after,
   BridgeAutomation? routine,
@@ -420,8 +420,8 @@ void main() {
       'and a held change waits until it is applied or discarded', (
     tester,
   ) async {
-    const saved = BridgeAgentChangeKind.instructions;
-    const added = BridgeAgentChangeKind.routineAdded;
+    const saved = AgentChangeKind.instructions;
+    const added = AgentChangeKind.routineAdded;
     Finder action(int id, String name) => find.byKey(Key('change-$id-$name'));
     final chat = await show(
       tester,
@@ -571,7 +571,7 @@ void main() {
     'have Full Access',
     (tester) async {
       const auto = '{"runtimeMode":"auto"}';
-      final cases = <(BridgeAgentChangeKind, String?, String?, bool)>[
+      final cases = <(AgentChangeKind, String?, String?, bool)>[
         (.routineChanged, auto, '{"runtimeMode":"full-access"}', true),
         (.routineChanged, '{"runtimeMode":"full-access"}', auto, false),
         (.routineChanged, null, '{"title":"News"}', false),

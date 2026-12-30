@@ -22,7 +22,7 @@ use crate::api::session::{
     BridgePermissions, BridgeReviewComment, BridgeThreadChange, BridgeThreadReference,
     BridgeThreadSummary,
 };
-use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
+use crate::api::thread::BridgeSnapshot;
 use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 use crate::state::locked;
 
@@ -171,7 +171,7 @@ fn follow_turns(session: &AgentSession, turns: usize) -> (BridgeSnapshot, Vec<Br
         let running = snapshot.turns.iter().any(|t| {
             matches!(
                 t.status,
-                BridgeTurnStatus::Queued | BridgeTurnStatus::Running
+                TurnStatus::Queued | TurnStatus::Running
             )
         });
         completed(turns)(session) && (!running || events.iter().any(turn_ended))
@@ -198,7 +198,7 @@ fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {
             .turns()
             .expect("the turns")
             .iter()
-            .filter(|t| t.status == BridgeTurnStatus::Completed && t.checkpoint)
+            .filter(|t| t.status == TurnStatus::Completed && t.checkpoint)
             .count()
             >= n
     }
@@ -319,7 +319,7 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
         (changes[0].path.as_str(), changes[0].added),
         ("contract.txt", 1)
     );
-    assert_eq!(changes[0].status, BridgeChangeStatus::Modified);
+    assert_eq!(changes[0].status, FileChange::Modified);
     let patch = session
         .turn_patch(1, 2, "contract.txt".to_owned(), false)
         .expect("patch")
@@ -369,7 +369,7 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     );
     assert!(
         snapshot.transcript.iter().any(
-            |item| item.item.kind == BridgeItemKind::UserMessage && item.text == "append first"
+            |item| item.item.kind == ItemKind::UserMessage && item.text == "append first"
         )
     );
     stop(service);
@@ -388,7 +388,7 @@ fn follows_resume_after_meta_harness_restarts() {
     if !snapshot
         .turns
         .iter()
-        .any(|t| t.status == BridgeTurnStatus::Completed)
+        .any(|t| t.status == TurnStatus::Completed)
     {
         receive_until(&receiver, |e| e.kind == BridgeEventKind::TurnCompleted);
     }
@@ -655,7 +655,7 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
     send(&fork, "append in fork");
     until(|| {
         fork.turns().expect("the turns").iter().any(|t| {
-            t.prompt == "append in fork" && t.status == BridgeTurnStatus::Completed && t.checkpoint
+            t.prompt == "append in fork" && t.status == TurnStatus::Completed && t.checkpoint
         })
     });
     let parent = session.lineage_subscribe().expect("lineage");
@@ -663,7 +663,7 @@ fn the_details_card_reads_and_acts_on_a_session_through_the_bridge() {
         parent
             .rows
             .iter()
-            .any(|row| { row.thread_id == fork_id && row.relation == BridgeLineageRelation::Fork })
+            .any(|row| { row.thread_id == fork_id && row.relation == LineageRelation::Fork })
     );
     let lineage = fork.lineage_subscribe().expect("the fork's lineage");
     assert!(lineage.can_merge && lineage.rows.iter().any(|row| row.merge_target));
@@ -702,7 +702,7 @@ fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it()
         side.turns()
             .expect("the turns")
             .iter()
-            .any(|t| t.prompt == "append aside" && t.status == BridgeTurnStatus::Completed)
+            .any(|t| t.prompt == "append aside" && t.status == TurnStatus::Completed)
     });
     session
         .send(
@@ -725,7 +725,7 @@ fn a_side_chat_hangs_on_its_thread_and_goes_only_while_nothing_was_asked_in_it()
             .turns()
             .expect("the turns")
             .iter()
-            .any(|t| t.prompt.contains("append after") && t.status == BridgeTurnStatus::Completed)
+            .any(|t| t.prompt.contains("append after") && t.status == TurnStatus::Completed)
     });
     stop(service);
 }
@@ -842,7 +842,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     cancelled.cancel_queued(2).expect("cancelled");
     second_turn_is(&cancelled, BridgeTurnStatus::Aborted);
     cancelled.stop().expect("stopped");
-    until(|| cancelled.turns().expect("the turns")[0].status == BridgeTurnStatus::Aborted);
+    until(|| cancelled.turns().expect("the turns")[0].status == TurnStatus::Aborted);
 
     let edited = queued_behind_a_running_turn(&project, "append queued");
     edited
@@ -853,7 +853,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             .turns()
             .expect("the turns")
             .get(1)
-            .is_some_and(|t| t.prompt == "append edited" && t.status == BridgeTurnStatus::Queued)
+            .is_some_and(|t| t.prompt == "append edited" && t.status == TurnStatus::Queued)
     });
     send(&edited, "append next");
     let queue = |order: &[i64]| {
@@ -862,7 +862,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
                 .turns()
                 .unwrap()
                 .into_iter()
-                .filter(|turn| turn.status == BridgeTurnStatus::Queued)
+                .filter(|turn| turn.status == TurnStatus::Queued)
                 .map(|turn| turn.number)
                 .eq(order.iter().copied())
         })
@@ -873,7 +873,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     edited.cancel_queued(2).unwrap();
     queue(&[3]);
     edited.stop().expect("stopped");
-    until(|| edited.turns().expect("the turns")[0].status == BridgeTurnStatus::Aborted);
+    until(|| edited.turns().expect("the turns")[0].status == TurnStatus::Aborted);
 
     let sent = queued_behind_a_running_turn(&project, "append now");
     assert_eq!(
@@ -934,7 +934,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
     let request = asked.snapshot().unwrap().requests.remove(0);
     assert!(request.approval.is_some());
     asked.respond(request.id, "accept".into()).unwrap();
-    until(|| asked.turns().unwrap()[1].status == BridgeTurnStatus::Completed);
+    until(|| asked.turns().unwrap()[1].status == TurnStatus::Completed);
     for mode in [
         meta_harness_core::Permissions::Supervised,
         meta_harness_core::Permissions::AutoAcceptEdits,
@@ -1215,12 +1215,12 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     };
     let sign_in = follow("scripted").expect("a setup").sign_in;
     let sign_in = sign_in.expect("a way to sign in");
-    assert!(sign_in.phase == BridgeSignInPhase::Idle && sign_in.step.is_none());
+    assert!(sign_in.phase == SignInPhase::Idle && sign_in.step.is_none());
     let instance = || "scripted".to_owned();
     let code = BridgeSignInCode {
         flow: "other".into(),
         step: "prompt".into(),
-        asked: BridgePastedBack::Code,
+        asked: PastedBack::Code,
         pasted: String::new(),
     };
     for result in [
@@ -1341,7 +1341,7 @@ fn a_session_reads_searches_attaches_and_drives_a_terminal_through_the_bridge() 
 
     let attachment = host
         .upload_attachment(
-            BridgeAttachmentKind::File,
+            AttachmentKind::File,
             "notes.txt".to_owned(),
             "text/plain".to_owned(),
             b"hello".to_vec(),

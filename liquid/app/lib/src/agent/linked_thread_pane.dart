@@ -7,6 +7,7 @@ import '../browser/browser_address.dart' show browserHostOf, browserIsLoopback;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/linked_thread.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
@@ -264,20 +265,20 @@ class const EarlierTurnsRow(final ThreadSession thread, {super.key})
         ),
       );
       return switch (earlier) {
-        BridgeEarlierTurns.none => const SizedBox.shrink(),
-        BridgeEarlierTurns.more => load,
-        BridgeEarlierTurns.loading => Text(
+        EarlierTurns.none => const SizedBox.shrink(),
+        EarlierTurns.more => load,
+        EarlierTurns.loading => Text(
           'Loading earlier turns…',
           textAlign: .center,
           style: small,
         ),
-        BridgeEarlierTurns.failed => Column(
+        EarlierTurns.failed => Column(
           children: [
             Text('Could not load earlier turns. Try again.', style: small),
             load,
           ],
         ),
-        BridgeEarlierTurns.full => Text(
+        EarlierTurns.full => Text(
           'No more turns fit here. The earlier ones are on '
           '${thread.linked?.label}.',
           textAlign: .center,

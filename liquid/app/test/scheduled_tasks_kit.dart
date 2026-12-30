@@ -1,6 +1,7 @@
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 BridgeScheduledTask scheduledTaskOf(
   String id,
@@ -8,7 +9,7 @@ BridgeScheduledTask scheduledTaskOf(
   bool enabled = true,
   String? thread,
   String? failure,
-  BridgeDelivery? delivery = .queue,
+  Delivery? delivery = .queue,
   BridgeRunStatus lastRun = .never,
   BridgeSchedule? schedule,
   String? policy,

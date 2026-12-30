@@ -51,7 +51,7 @@ pub use details::{
 };
 pub(crate) use details::{editor_ids, routine};
 pub use earlier::{EarlierItems, Reach};
-pub use lineage::{Group, Lineage, LineageRow, Relation};
+pub use lineage::{Lineage, LineageGroup, LineageRelation, LineageRow};
 pub use linked::{
     EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
 };

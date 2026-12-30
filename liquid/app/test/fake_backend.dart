@@ -39,6 +39,7 @@ import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core/thread_state.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/live.dart';
 import 'package:liquid/src/session/chat_items.dart' show idleActivity;
@@ -328,7 +329,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   @override
   Future<BridgeAttachment> uploadAttachment(
-    BridgeAttachmentKind kind,
+    AttachmentKind kind,
     String name,
     String mimeType,
     Uint8List bytes,
@@ -1031,7 +1032,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<void> setScheduledTaskDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) async {
     calls.add('deliver ${task.id} ${task.createdAt} ${delivery.name}');
     await hook('setScheduledTaskDelivery');
@@ -1251,7 +1252,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<void> setGithubAccountOverride(
     String host,
-    BridgeAccountRuleKind kind,
+    AccountRuleKind kind,
     String name,
     String? account,
   ) async {
@@ -1564,7 +1565,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     String title,
     String prompt,
     BridgeSchedule schedule,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) async {
     taskIds.add(id);
     await hook('agentRoutineAdd');
@@ -2211,7 +2212,7 @@ class FakeSession({@override var String id = 'thread-1'})
   @override
   Future<void> setAutomationDelivery(
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) async {
     calls.add(
       'automation ${task.id} ${task.createdAt} delivery=${delivery.name}',
@@ -3288,7 +3289,7 @@ BridgeThreadSummary threadOf(
   bool archived = false,
   int? updatedMs,
   int? visitedMs,
-  BridgeThreadState? state,
+  ThreadState? state,
   BridgeThreadPlacement? placement,
   bool regeneratingTitle = false,
   String? branch,
@@ -3476,7 +3477,7 @@ BridgeEvent turnsChanged(
 
 BridgeItem item(
   int id,
-  BridgeItemKind kind, {
+  ItemKind kind, {
   String? tool,
   String? target,
   bool ended = false,
@@ -3554,13 +3555,13 @@ BridgeUsage usage(int input, int output) => BridgeUsage(
 
 BridgeTurn turnOf(
   int number, {
-  BridgeTurnStatus status = .completed,
+  TurnStatus status = .completed,
   String prompt = '',
   int files = 0,
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
-  BridgeRevertible? revertible = .files,
+  Revertible? revertible = .files,
   bool repositoriesChanged = false,
   bool retryable = false,
   BridgeQueuedMessage? queued,
@@ -3643,7 +3644,7 @@ BridgeStatistics statisticsOf({int turns = 0}) => BridgeStatistics(
 
 BridgeFileChange fileOf(
   String path, {
-  BridgeChangeStatus status = .modified,
+  FileChange status = .modified,
   int added = 1,
   int removed = 0,
 }) => BridgeFileChange(

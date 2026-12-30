@@ -1,11 +1,11 @@
 use meta_harness_core::{
-    NewTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
+    Delivery, NewTask, SignatureEdit, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
     TaskWorkspace, WebhookDelivery, WebhookFilter, WebhookSignature, from_visible,
     remote::answer_lost,
 };
 
 use crate::api::agents::BridgeAddedRoutine;
-use crate::api::details::{BridgeAutomation, BridgeDelivery, BridgeSchedule};
+use crate::api::details::{BridgeAutomation, BridgeSchedule};
 use crate::api::session::{
     AgentHost, BridgeModelChoice, BridgePermissions, BridgeSecretValue, run,
 };
@@ -167,7 +167,7 @@ pub struct BridgeNewTask {
     pub title: String,
     pub prompt: String,
     pub schedule: BridgeSchedule,
-    pub delivery: BridgeDelivery,
+    pub delivery: Delivery,
     pub filters: Vec<WebhookFilter>,
     pub signature: Option<BridgeSignatureEdit>,
     pub setup: BridgeTaskSetup,
@@ -180,7 +180,7 @@ impl BridgeNewTask {
             title: self.title,
             prompt: self.prompt,
             schedule: self.schedule.to_core()?,
-            delivery: self.delivery.mirror(),
+            delivery: self.delivery,
             filters: filters(&self.filters),
             signature: self.signature.as_ref().map(BridgeSignatureEdit::to_core),
             setup: self.setup.into_core()?,
@@ -193,7 +193,7 @@ pub struct BridgeTaskEdit {
     pub title: Option<String>,
     pub prompt: Option<String>,
     pub schedule: Option<BridgeSchedule>,
-    pub delivery: Option<BridgeDelivery>,
+    pub delivery: Option<Delivery>,
     pub filters: Option<Vec<WebhookFilter>>,
     pub signature: Option<BridgeSignatureEdit>,
     pub project: Option<String>,
@@ -213,7 +213,7 @@ impl BridgeTaskEdit {
                 .as_ref()
                 .map(BridgeSchedule::to_core)
                 .transpose()?,
-            delivery: self.delivery.mirror(),
+            delivery: self.delivery,
             filters: self.filters.as_deref().map(filters),
             signature: self.signature.as_ref().map(BridgeSignatureEdit::to_core),
             project: self.project.clone(),
@@ -267,9 +267,9 @@ impl AgentHost {
         &self,
         id: String,
         created_at: String,
-        delivery: BridgeDelivery,
+        delivery: Delivery,
     ) -> Result<(), String> {
-        self.change_task(&id, &created_at, TaskChange::Delivery(delivery.mirror()))
+        self.change_task(&id, &created_at, TaskChange::Delivery(delivery))
     }
 
     pub fn delete_scheduled_task(&self, id: String, created_at: String) -> Result<(), String> {

@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/routine_access.dart';
 import 'package:liquid/src/session/session_state.dart';
 
@@ -518,7 +519,7 @@ void main() {
   group('before a proposed routine is applied', () {
     Future<ChatBench> chat(
       WidgetTester tester, {
-      required BridgeAgentChangeKind kind,
+      required AgentChangeKind kind,
       String? before,
       String? after,
       BridgeAutomation? routine,
@@ -634,11 +635,11 @@ void main() {
         'a question', (tester) async {
       for (final (kind, before, after) in [
         (
-          BridgeAgentChangeKind.routineAdded,
+          AgentChangeKind.routineAdded,
           null,
           '{"runtimeMode":"full-access"}',
         ),
-        (BridgeAgentChangeKind.routineRemoved, auto, null),
+        (AgentChangeKind.routineRemoved, auto, null),
       ]) {
         final shown = await chat(
           tester,

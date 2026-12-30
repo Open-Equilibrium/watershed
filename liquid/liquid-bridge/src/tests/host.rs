@@ -12,7 +12,7 @@ use meta_harness_core::{
 use crate::api::browser::{
     BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
 };
-use crate::api::details::{BridgeDelivery, BridgeRunStatus, BridgeScheduleKind};
+use crate::api::details::BridgeRunStatus;
 use crate::api::git::{
     BridgeIssueCandidates, BridgeIssueDetail, BridgeLabelCandidates, BridgeReviewerCandidates,
     BridgeStackHead, BridgeStackHeads,
@@ -212,7 +212,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         delivery: Some(Delivery::SteerOrStart),
     }]);
     let routine = &routine[0];
-    assert_eq!(routine.delivery, Some(BridgeDelivery::SteerOrStart));
+    assert_eq!(routine.delivery, Some(Delivery::SteerOrStart));
     let blocked = routine.blocked_by_policy.as_deref();
     assert_eq!(routine.next_run_ms, Some(1_000));
     assert_eq!(routine.created_at, "2026-01-01T00:00:00.000Z");
@@ -221,7 +221,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
         routine.schedule.kind,
         routine.schedule.time_of_day.as_deref(),
     );
-    assert_eq!(kept, (BridgeScheduleKind::FixedTime, Some("09:30")));
+    assert_eq!(kept, (ScheduleKind::FixedTime, Some("09:30")));
     let shown = (&*routine.title, blocked);
     assert_eq!(
         shown,

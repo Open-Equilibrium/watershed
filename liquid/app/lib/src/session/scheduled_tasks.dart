@@ -6,6 +6,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'agents_state.dart';
 import 'arrived_routines.dart';
 import 'backend.dart';
@@ -188,7 +189,7 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
   Future<void> setDelivery(
     HostTasks on,
     BridgeAutomation task,
-    BridgeDelivery delivery,
+    Delivery delivery,
   ) => change(
     on.host,
     task,

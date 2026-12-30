@@ -80,7 +80,7 @@ BridgeProviderSetup _installs(
 );
 
 BridgeProviderSetup _signs(
-  BridgeSignInPhase phase, {
+  SignInPhase phase, {
   String? flow = 'flow-1',
   String? message,
   List<BridgeSignInMethod> methods = const [],
@@ -101,7 +101,7 @@ BridgeProviderSetup _waits(BridgeSignInStep? step, {String? message}) =>
 BridgeSignInStep _browser({
   bool consent = false,
   String url = _signInPage,
-  BridgePastedBack? paste,
+  PastedBack? paste,
 }) => BridgeSignInStep(
   kind: .browser,
   id: 'step-1',
@@ -111,7 +111,7 @@ BridgeSignInStep _browser({
 );
 
 const _idleInstall = InstallPhase.idle;
-const _idleSignIn = BridgeSignInPhase.idle;
+const _idleSignIn = SignInPhase.idle;
 
 void main() {
   late FakeAgentHost host;

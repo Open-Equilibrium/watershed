@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../rust/api/timeline.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -14,10 +15,10 @@ import 'ticking.dart';
 import 'work_rows.dart';
 
 const _resting = {
-  BridgeChatEventState.idle,
-  BridgeChatEventState.completed,
-  BridgeChatEventState.failed,
-  BridgeChatEventState.stopped,
+  ChatEventState.idle,
+  ChatEventState.completed,
+  ChatEventState.failed,
+  ChatEventState.stopped,
 };
 
 bool eventRests(BridgeChatEvent event) => _resting.contains(event.state);
@@ -28,7 +29,7 @@ bool eventStays(BridgeChatEvent event) => switch (event.kind) {
   _ => true,
 };
 
-String _stateWord(BridgeChatEventState state) => switch (state) {
+String _stateWord(ChatEventState state) => switch (state) {
   .queued => 'Queued',
   .running => 'Running',
   .waiting => 'Waiting',

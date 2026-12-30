@@ -3,6 +3,7 @@ use flutter_rust_bridge::frb;
 use crate::api::attachments::BridgeAttachment;
 use crate::api::events::{BridgeItem, BridgeRequest};
 use crate::api::thread_tools::{BridgeInstructionSource, BridgeThreadTools};
+use meta_harness_core::{Revertible, TurnStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSnapshot {
@@ -26,19 +27,11 @@ pub struct BridgeEarlierItems {
     pub sequence: i64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeTurnStatus {
-    Queued,
-    Running,
-    Completed,
-    Aborted,
-}
-
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTurn {
     pub number: i64,
-    pub status: BridgeTurnStatus,
+    pub status: TurnStatus,
     pub prompt: String,
     pub started_ms: Option<i64>,
     pub ended_ms: Option<i64>,
@@ -46,19 +39,11 @@ pub struct BridgeTurn {
     pub added: i64,
     pub removed: i64,
     pub checkpoint: bool,
-    pub revertible: Option<BridgeRevertible>,
+    pub revertible: Option<Revertible>,
     #[frb(default = false)]
     pub repositories_changed: bool,
     pub retryable: bool,
     pub queued: Option<BridgeQueuedMessage>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeRevertible {
-    No,
-    Chat,
-    SharedFolder,
-    Files,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
