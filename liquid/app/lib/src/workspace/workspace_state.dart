@@ -108,7 +108,7 @@ BridgeMutation mutation(
   List<BridgeTab> tabs = const [],
   String? mediaType,
   String? attachment,
-  BridgeDrawingStyle? drawingStyle,
+  DrawingStyle? drawingStyle,
   BridgeDrawingEdit? drawing,
   String? line,
   BridgeLineSetup? lineSetup,

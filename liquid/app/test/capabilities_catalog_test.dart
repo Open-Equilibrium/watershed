@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/sidebar_row.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/rust/api/capability_sets.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 
 import 'capabilities_kit.dart';
 import 'core_workspace.dart';
@@ -14,7 +14,7 @@ Future<void> _menu(WidgetTester tester, String row) =>
     tap(tester, inSidebar(row), buttons: kSecondaryButton);
 
 void _office(CoreWorkspace core) {
-  const kind = BridgeFolderKind.mcpServer;
+  const kind = FolderKind.mcpServer;
   final folder = core.now(
     (bridge) => bridge.capabilitiesNewFolder(kind: kind, name: 'Office'),
   );
@@ -101,7 +101,7 @@ void main() {
     await typeInto(tester, field('Name'), 'Finance');
     await tap(tester, find.widgetWithText(PrimaryButton, 'Create folder'));
     final finance = kit.core.tree.folders.single;
-    expect((finance.name, finance.kind), ('Finance', BridgeFolderKind.skill));
+    expect((finance.name, finance.kind), ('Finance', FolderKind.skill));
 
     await _menu(tester, 'budget-check');
     await tap(tester, find.text('Move to folder'));

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import 'area_meta.dart' show changesToReview;
 import 'area_state.dart';
@@ -129,7 +130,7 @@ class CapabilityRows(
   }
 
   List<CapabilityRow> _grouped<T>(
-    BridgeFolderKind kind,
+    FolderKind kind,
     List<T> entries,
     String? Function(T entry) folderOf,
     List<CapabilityRow> Function(T entry, int depth, String? parent) rows,

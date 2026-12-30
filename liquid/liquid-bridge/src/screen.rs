@@ -21,7 +21,7 @@ pub(crate) enum Color {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Pen {
+pub(crate) struct TerminalPen {
     pub(crate) foreground: Color,
     pub(crate) background: Color,
     pub(crate) bold: bool,
@@ -35,7 +35,7 @@ pub(crate) struct Pen {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Shown {
     pub(crate) text: String,
-    pub(crate) styles: Vec<(usize, Pen)>,
+    pub(crate) styles: Vec<(usize, TerminalPen)>,
     pub(crate) first_line: usize,
 }
 
@@ -43,11 +43,11 @@ pub(crate) struct Shown {
 struct Cell {
     glyph: char,
     marks: Option<String>,
-    pen: Pen,
+    pen: TerminalPen,
 }
 
 impl Cell {
-    fn new(glyph: char, pen: Pen) -> Self {
+    fn new(glyph: char, pen: TerminalPen) -> Self {
         Self {
             glyph,
             marks: None,
@@ -56,7 +56,7 @@ impl Cell {
     }
 
     fn blank() -> Self {
-        Self::new(' ', Pen::default())
+        Self::new(' ', TerminalPen::default())
     }
 
     fn is_filler(&self) -> bool {
@@ -67,7 +67,7 @@ impl Cell {
 #[derive(Default)]
 struct Settled {
     text: String,
-    styles: Vec<(usize, Pen)>,
+    styles: Vec<(usize, TerminalPen)>,
     units: usize,
 }
 
@@ -110,7 +110,7 @@ enum Parser {
 struct Saved {
     row: usize,
     col: usize,
-    pen: Option<Pen>,
+    pen: Option<TerminalPen>,
 }
 
 pub(crate) struct Screen {
@@ -122,7 +122,7 @@ pub(crate) struct Screen {
     lines: Vec<Vec<Cell>>,
     row: usize,
     col: usize,
-    pen: Pen,
+    pen: TerminalPen,
     saved: Option<Saved>,
     parser: Parser,
 }
@@ -138,7 +138,7 @@ impl Default for Screen {
             lines: vec![Vec::new()],
             row: 0,
             col: 0,
-            pen: Pen::default(),
+            pen: TerminalPen::default(),
             saved: None,
             parser: Parser::Text,
         }
@@ -297,7 +297,7 @@ fn written_units(glyph: char) -> usize {
 
 fn settle(line: &[Cell]) -> Settled {
     let mut settled = Settled::default();
-    let mut pen = Pen::default();
+    let mut pen = TerminalPen::default();
     for (at, cell) in line
         .iter()
         .enumerate()
@@ -350,7 +350,7 @@ fn colored(fields: &[Option<u16>]) -> Option<Color> {
     }
 }
 
-impl Pen {
+impl TerminalPen {
     fn apply(&mut self, parameters: &str) {
         let groups: Vec<Vec<Option<u16>>> = parameters
             .split(';')
@@ -429,14 +429,14 @@ impl Screen {
             ..Shown::default()
         };
         let mut units = 0;
-        let mut pen = Pen::default();
+        let mut pen = TerminalPen::default();
         for (index, line) in self.settled.iter().chain(&live).enumerate() {
             if index > 0 {
                 shown.text.push('\n');
                 units += 1;
             }
             let starts = line.styles.first().is_none_or(|(at, _)| *at > 0);
-            let first = starts.then_some((0, Pen::default()));
+            let first = starts.then_some((0, TerminalPen::default()));
             for (at, next) in first.into_iter().chain(line.styles.iter().copied()) {
                 if next != pen {
                     shown.styles.push((units + at, next));
@@ -536,7 +536,7 @@ impl Screen {
             'c' => {
                 self.forget();
                 self.clear();
-                self.pen = Pen::default();
+                self.pen = TerminalPen::default();
                 self.saved = None;
             }
             '7' => {

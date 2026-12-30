@@ -1,13 +1,13 @@
 use std::sync::Arc;
 use std::thread;
 
-use liquid_core::{Cell, FieldKind, ModelFailure, ModelState, OutsideState};
+use liquid_core::{Cell, FieldKind, FillLimit, ModelFailure, ModelState, OutsideState};
 
 use super::automation::{new_thread, step, when};
 use super::opening::Memory;
 use super::space::{Space, all_of, mutation, query, written};
 use crate::api::automation::{
-    BridgeAutomationSetup, BridgeFill, BridgeStep, BridgeStepKind, BridgeTriggerKind, BridgeUnsure,
+    BridgeAutomationSetup, BridgeFill, BridgeStep, BridgeStepKind, BridgeTriggerKind,
 };
 use crate::api::database::{BridgeCellKind, BridgeMarkState, BridgeRow};
 use crate::api::local_model::{BridgeModelStage, BridgeModelTurnKind};
@@ -61,7 +61,7 @@ impl Desk {
             fill: vec![self.priority.clone()],
             instruction: "High when customers are waiting".into(),
             like: 10,
-            unsure: BridgeUnsure::Below60,
+            unsure: FillLimit::Below60,
         }
     }
 

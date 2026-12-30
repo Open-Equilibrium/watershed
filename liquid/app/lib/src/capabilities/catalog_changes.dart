@@ -1,4 +1,5 @@
 import '../rust/api/capability_sets.dart';
+import '../rust/third_party/liquid_core.dart';
 import 'area_state.dart';
 
 extension CatalogChanges on CapabilitiesState {
@@ -58,7 +59,7 @@ extension CatalogChanges on CapabilitiesState {
   Future<void> deleteCli(BridgeCliEntry cli) =>
       remove(cli.id, () => api.capabilitiesDeleteCli(cli: cli.id));
 
-  Future<String?> newFolder(BridgeFolderKind kind, String name) =>
+  Future<String?> newFolder(FolderKind kind, String name) =>
       create(() => api.capabilitiesNewFolder(kind: kind, name: name), 'folder');
 
   Future<void> renameFolder(BridgeCapabilityFolder folder, String name) =>
@@ -74,7 +75,7 @@ extension CatalogChanges on CapabilitiesState {
 
   Future<void> moveToFolder(
     String item,
-    BridgeFolderKind kind,
+    FolderKind kind,
     String? folder,
   ) => change(
     () => api.capabilitiesMoveToFolder(item: item, kind: kind, folder: folder),

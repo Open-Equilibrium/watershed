@@ -70,7 +70,7 @@ impl Desk {
             fill: vec![self.urgent.clone()],
             instruction: String::new(),
             like: 0,
-            unsure: Unsure::FillAll,
+            unsure: FillLimit::FillAll,
         }))
     }
 

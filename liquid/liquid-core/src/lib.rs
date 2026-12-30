@@ -195,7 +195,7 @@ pub use agent::{LIQUID_AI, OTHER_AGENTS, sensitive_kind};
 pub use agent_grant::{AgentGrant, GrantState, Lister, MAX_AGENT_GRANTS};
 pub use agent_link::{ChosenPairing, HeldLink, LinkedHost, callable, link_of, no_access};
 pub use liquid_template::TemplateEntry;
-pub use template_automation::Missing;
+pub use template_automation::MissingPart;
 pub use template_preview::{PreviewTable, TemplatePreview};
 pub use workspace_commit::MAX_PAGE_BYTES;
 mod workspace_index;
@@ -276,7 +276,7 @@ pub use drawing::{
     MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_ELEMENTS, MAX_DRAWING_POINTS, MAX_ELEMENT_TEXT,
     MAX_ELEMENTS, MAX_POINTS, Pen, Shape,
 };
-pub use fill::{Fill, Filled, MAX_LIKE, Unsure};
+pub use fill::{Fill, FillLimit, Filled, MAX_LIKE};
 pub use fill_queue::{Decided, Task, Work};
 pub use fill_run::{Asking, MAX_FAILURES, MAX_FILLED_AT_ONCE};
 pub use fill_trial::{MAX_TRIED, MIN_TRIED, Trial, TrialCount};
@@ -402,7 +402,8 @@ pub use workspace_table::Dependent;
 
 pub mod shared_types {
     pub use crate::{
-        AddressKind, ChartKind, FieldKind, ImportMisfit, LineStyle, OutsideState, RowTurn,
+        AddressKind, ChartKind, ChosenPairing, DrawingStyle, FieldKind, FillLimit, FolderKind,
+        ImportMisfit, LineStyle, MissingPart, OutsideState, Pen, RowTurn,
     };
 }
 

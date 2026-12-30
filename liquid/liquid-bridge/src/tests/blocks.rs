@@ -1,4 +1,4 @@
-use liquid_core::{ChartKind, LineStyle};
+use liquid_core::{ChartKind, DrawingStyle, LineStyle, Pen};
 
 use super::space::{Space, mutation, query};
 use crate::api::calculation::{BridgeLineSetup, BridgeValueKind};
@@ -6,8 +6,8 @@ use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::conversation::{BridgeConversation, BridgeConversationThread};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::drawing::{
-    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle,
-    BridgeElement, BridgeElementChange, BridgeElementKind, BridgePen, BridgeShape,
+    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeElement,
+    BridgeElementChange, BridgeElementKind, BridgeShape,
 };
 use crate::api::media::BridgeMedia;
 use crate::api::workspace::{BridgeApplied, BridgeResourceKind};
@@ -24,7 +24,7 @@ fn element(kind: BridgeElementKind) -> BridgeElement {
         color: "data-1".into(),
         width: 1,
         doc_page: 0,
-        pen: BridgePen::Ball,
+        pen: Pen::Ball,
         points: Vec::new(),
         shape: BridgeShape::Rectangle,
         seed: 0,
@@ -88,7 +88,7 @@ fn a_whiteboard_s_elements_come_back_as_drawn_and_changed() {
     };
     let mut drawn = vec![
         BridgeElement {
-            pen: BridgePen::Brush,
+            pen: Pen::Brush,
             points: ink.iter().flat_map(|value| value.to_le_bytes()).collect(),
             ..element(BridgeElementKind::Stroke)
         },
@@ -126,7 +126,7 @@ fn a_whiteboard_s_elements_come_back_as_drawn_and_changed() {
     }
     drawn[5].media = Some(media(14));
     let read = board.read();
-    assert_eq!(read.style, BridgeDrawingStyle::HandDrawn);
+    assert_eq!(read.style, DrawingStyle::HandDrawn);
     assert_eq!(read.elements, drawn);
 
     let anchor = BridgeAnchor {
@@ -165,7 +165,7 @@ fn a_whiteboard_s_elements_come_back_as_drawn_and_changed() {
         ..Default::default()
     };
     board.edit(edit).unwrap();
-    let clean = BridgeDrawingStyle::Clean;
+    let clean = DrawingStyle::Clean;
     board.space.make(mutation!(
         SetDrawingStyle,
         page = &board.space.page,

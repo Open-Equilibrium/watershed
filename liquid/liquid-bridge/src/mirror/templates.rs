@@ -1,13 +1,7 @@
-use liquid_core::{Missing, PreviewTable, TemplateEntry, TemplatePreview};
+use liquid_core::{PreviewTable, TemplateEntry, TemplatePreview};
 
-use super::{mirrors, same_kinds};
-use crate::api::templates::{
-    BridgeMissing, BridgePreviewTable, BridgeTemplateEntry, BridgeTemplatePreview,
-};
-
-same_kinds! {
-    BridgeMissing = Missing { Agent, Project, Access }
-}
+use super::mirrors;
+use crate::api::templates::{BridgePreviewTable, BridgeTemplateEntry, BridgeTemplatePreview};
 
 mirrors! {
     (entry: TemplateEntry) -> BridgeTemplateEntry { id, title, icon, area, removed }

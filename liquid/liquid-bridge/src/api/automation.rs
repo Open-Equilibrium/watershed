@@ -1,11 +1,10 @@
 use flutter_rust_bridge::frb;
-use liquid_core::Changed;
+use liquid_core::{Changed, ChosenPairing, FillLimit, MissingPart};
 
 use super::chart::BridgeMovedCell;
 use super::database::{BridgeCell, BridgeField, BridgeFilter};
 use super::replica::LiquidWorkspace;
 use super::session::{BridgeModelChoice, BridgePermissions};
-use super::templates::BridgeMissing;
 use crate::given::{each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -44,20 +43,13 @@ pub enum BridgeCellChange {
     Remove,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeUnsure {
-    FillAll,
-    Below60,
-    Below90,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeFill {
     pub read: Vec<String>,
     pub fill: Vec<String>,
     pub instruction: String,
     pub like: u8,
-    pub unsure: BridgeUnsure,
+    pub unsure: FillLimit,
 }
 
 #[frb]
@@ -318,15 +310,8 @@ pub struct BridgeWorkspaceAutomation {
     pub role: String,
     pub template: Option<String>,
     pub came_with: Option<String>,
-    pub missing: Vec<BridgeMissing>,
-    pub pairing: BridgeChosenPairing,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeChosenPairing {
-    Same,
-    Other,
-    Missing,
+    pub missing: Vec<MissingPart>,
+    pub pairing: ChosenPairing,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

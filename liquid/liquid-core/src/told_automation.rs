@@ -9,8 +9,8 @@ use crate::step_condition::{
 use crate::store::Store;
 use crate::told_name::{ToldName, quoted};
 use crate::{
-    AutomationId, AutomationStep, BlockId, CellChange, CellInput, Error, Field, FieldId, Mutation,
-    Permission, Step, StepKind, Template, Trigger, Unsure, Workspace,
+    AutomationId, AutomationStep, BlockId, CellChange, CellInput, Error, Field, FieldId, FillLimit,
+    Mutation, Permission, Step, StepKind, Template, Trigger, Workspace,
 };
 
 impl Mutation {
@@ -254,9 +254,9 @@ impl<S: Store> Workspace<S> {
                     like => format!(" and up to {like} rows a person filled in"),
                 };
                 let open = match fill.unsure {
-                    Unsure::FillAll => "",
-                    Unsure::Below60 => ", leaves open below 60 %",
-                    Unsure::Below90 => ", leaves open below 90 %",
+                    FillLimit::FillAll => "",
+                    FillLimit::Below60 => ", leaves open below 60 %",
+                    FillLimit::Below90 => ", leaves open below 90 %",
                 };
                 let reads = field_names(own, &fill.read, WHOLE);
                 let told = value(&fill.instruction, WHOLE);

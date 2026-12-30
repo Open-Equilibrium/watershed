@@ -47,7 +47,7 @@ impl Tickets {
             fill: vec![priority.clone()],
             instruction: "High when customers wait".into(),
             like: 0,
-            unsure: Unsure::Below60,
+            unsure: FillLimit::Below60,
         }));
         let set = Step::Set {
             field: points.clone(),

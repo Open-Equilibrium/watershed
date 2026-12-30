@@ -6,6 +6,7 @@ import 'package:perfect_freehand/perfect_freehand.dart';
 
 import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/tokens.g.dart';
 import 'ink_geometry.dart';
 import 'rough.dart';
@@ -125,10 +126,10 @@ bool isHighlight(BridgeElement element) =>
 
 const highlighterSizes = [12.0, 18.0, 26.0];
 
-double inkWidth(BridgePen pen, int width) =>
+double inkWidth(Pen pen, int width) =>
     (pen == .highlighter ? highlighterSizes : penSizes)[width.clamp(0, 2)];
 
-StrokeOptions penOptions(BridgePen pen, int width, {bool complete = true}) =>
+StrokeOptions penOptions(Pen pen, int width, {bool complete = true}) =>
     StrokeOptions(
       size: inkWidth(pen, width),
       thinning: switch (pen) {
@@ -451,7 +452,7 @@ List<BridgeElement> inkStrokes(
   List<InkPoint> ink, {
   required String color,
   required int width,
-  required BridgePen pen,
+  required Pen pen,
 }) => [
   for (final piece in splitInk(ink))
     newElement(
@@ -469,7 +470,7 @@ BridgeElement newElement(
   required Rect frame,
   required String color,
   required int width,
-  BridgePen pen = .ball,
+  Pen pen = .ball,
   Uint8List? points,
   BridgeShape shape = .rectangle,
   bool arrowhead = false,

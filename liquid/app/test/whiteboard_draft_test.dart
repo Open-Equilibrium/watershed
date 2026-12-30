@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/board_painter.dart';
@@ -13,7 +14,7 @@ import 'core_kit.dart';
 
 BridgeElement _line(
   double y, {
-  BridgePen pen = .fountain,
+  Pen pen = .fountain,
   String color = InkName.data3,
 }) {
   final ink = [

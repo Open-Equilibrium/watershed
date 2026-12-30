@@ -3,10 +3,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, Applied, AutomationId, AutomationSetup, BlockId, Cell,
-    Created, Error, FieldId, FieldKind, Fill, GroupUnit, Layout, ModelState, Mutation, Origin,
-    PageId, Place, Request, RowId, RowQuery, SectionEdit, Step as Act, Template, Trigger, Unsure,
-    Workspace,
+    ActionId, Actor, AgentProfileId, Applied, AutomationId, AutomationSetup, BlockId, Cell, Created,
+    Error, FieldId, FieldKind, Fill, FillLimit, GroupUnit, Layout, ModelState, Mutation, Origin,
+    PageId, Place, Request, RowId, RowQuery, SectionEdit, Step as Act, Template, Trigger, Workspace,
 };
 use serde_json::json;
 
@@ -678,7 +677,7 @@ impl Tickets {
             fill: vec![priority.clone()],
             instruction: "High when customers wait".into(),
             like: 0,
-            unsure: Unsure::Below60,
+            unsure: FillLimit::Below60,
         }));
         let setup = AutomationSetup {
             name: "Priority".into(),

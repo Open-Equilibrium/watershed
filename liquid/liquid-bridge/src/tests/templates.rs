@@ -1,6 +1,7 @@
+use liquid_core::MissingPart;
+
 use super::space::{Space, all_of, mutation, query, written};
 use crate::api::database::BridgeCellKind;
-use crate::api::templates::BridgeMissing;
 use crate::api::workspace::BridgeResourceKind;
 
 #[test]
@@ -30,7 +31,7 @@ fn a_template_of_liquid_shows_what_it_brings_and_says_what_came_along() {
     );
     assert_eq!(
         brought.missing,
-        [BridgeMissing::Project, BridgeMissing::Access]
+        [MissingPart::Project, MissingPart::Access]
     );
     space.make(mutation!(LeaveAutomationsOff, page = &page));
     let left = automations().pop().unwrap();

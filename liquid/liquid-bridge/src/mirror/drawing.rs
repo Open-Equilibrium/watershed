@@ -1,20 +1,15 @@
 use liquid_core::{
-    Anchor, Binding, Content, Drawing, DrawingStyle, Element, ElementChange, ElementId, Frame,
-    InkColor, Media, Pen, Shape,
+    Anchor, Binding, Content, Drawing, Element, ElementChange, ElementId, Frame, InkColor, Media,
+    Pen, Shape,
 };
 
-use super::{Mirror, mirrors, same_kinds};
+use super::{Mirror, mirrors};
 use crate::api::drawing::{
-    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle,
-    BridgeElement, BridgeElementKind, BridgePen, BridgeShape,
+    BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeElement, BridgeElementKind,
+    BridgeShape,
 };
 use crate::api::media::BridgeMedia;
 use crate::given::{each, each_given, given, stored};
-
-same_kinds! {
-    BridgeDrawingStyle = DrawingStyle { HandDrawn, Clean }
-    BridgePen = Pen { Ball, Fountain, Brush, Highlighter }
-}
 
 mirrors! {
     (drawing: Drawing) -> BridgeDrawing { style, elements }
@@ -78,7 +73,7 @@ impl Mirror<BridgeElement> for (ElementId, Element) {
             color: element.color.name(),
             width: element.width.mirror(),
             doc_page: element.doc_page.mirror(),
-            pen: BridgePen::Ball,
+            pen: Pen::Ball,
             points: Vec::new(),
             shape: BridgeShape::Rectangle,
             seed: 0,

@@ -1,21 +1,19 @@
 use liquid_core::{
     Access, Assign, AssignedRow, Assignee, Attention, Automation, AutomationSetup, AutomationStep,
-    CellChange, CellInput, ChangeRows, ChosenPairing, FieldId, Fill, LastRun, LeftRow, ModelPick,
-    NamedAgent, NewThread, Order, OrderRow, OtherRow, PlannedRow, PlannedStep, Ran, SharedThreads,
-    Start, StartFor, StartState, Step, TakenOut, TestPlan, ThreadPermissions, Trigger, Unsure,
-    Worker,
+    CellChange, CellInput, ChangeRows, FieldId, Fill, LastRun, LeftRow, ModelPick, NamedAgent,
+    NewThread, Order, OrderRow, OtherRow, PlannedRow, PlannedStep, Ran, SharedThreads, Start,
+    StartFor, StartState, Step, TakenOut, TestPlan, ThreadPermissions, Trigger, Worker,
 };
 
 use super::database::filters;
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAssignedRow, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup,
-    BridgeCellChange, BridgeChosenPairing, BridgeFill, BridgeLastRun, BridgeLeftRow,
-    BridgeNamedAgent, BridgeNewThread, BridgeOrder, BridgeOrderRow, BridgeOtherRow,
-    BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeSharedThreads, BridgeStart,
-    BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
-    BridgeStepKind, BridgeTakenOut, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeUnsure,
-    BridgeWorker, BridgeWorkspaceAutomation,
+    BridgeCellChange, BridgeFill, BridgeLastRun, BridgeLeftRow, BridgeNamedAgent, BridgeNewThread,
+    BridgeOrder, BridgeOrderRow, BridgeOtherRow, BridgePlannedRow, BridgePlannedStep, BridgeRan,
+    BridgeSharedThreads, BridgeStart, BridgeStartComment, BridgeStartRow, BridgeStartState,
+    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTakenOut, BridgeTestPlan, BridgeTrigger,
+    BridgeTriggerKind, BridgeWorker, BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, each_given, given, needed};
@@ -104,9 +102,7 @@ same_fields! {
 }
 
 same_kinds! {
-    BridgeUnsure = Unsure { FillAll, Below60, Below90 }
     BridgePermissions = ThreadPermissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
-    BridgeChosenPairing = ChosenPairing { Same, Other, Missing }
 }
 
 impl Mirror<BridgeWorker> for Box<Worker> {

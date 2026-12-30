@@ -65,7 +65,7 @@ impl Desk {
                 fill: vec![urgent],
                 instruction: String::new(),
                 like: 0,
-                unsure: Unsure::FillAll,
+                unsure: FillLimit::FillAll,
             }));
             steps.insert(0, fill);
         }

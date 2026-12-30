@@ -1,5 +1,5 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{AddressKind, FieldKind};
+use liquid_core::{AddressKind, DrawingStyle, FieldKind};
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
@@ -12,7 +12,7 @@ use super::database::{
     BridgeSort, BridgeSubGroup, BridgeSubGrouping, BridgeTab,
 };
 use super::diff_lines::BridgeFileLines;
-use super::drawing::{BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle};
+use super::drawing::{BridgeDrawing, BridgeDrawingEdit};
 use super::history::BridgeActor;
 use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
@@ -196,7 +196,7 @@ pub struct BridgeMutation {
     pub tabs: Vec<BridgeTab>,
     pub media_type: Option<String>,
     pub attachment: Option<String>,
-    pub drawing_style: Option<BridgeDrawingStyle>,
+    pub drawing_style: Option<DrawingStyle>,
     pub drawing: Option<BridgeDrawingEdit>,
     pub line: Option<String>,
     pub line_setup: Option<BridgeLineSetup>,

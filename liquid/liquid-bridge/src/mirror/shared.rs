@@ -35,5 +35,6 @@ as_is! {
 }
 
 as_is! {
-    AddressKind, ChartKind, FieldKind, ImportMisfit, LineStyle, OutsideState, RowTurn,
+    AddressKind, ChartKind, ChosenPairing, DrawingStyle, FieldKind, FillLimit, FolderKind,
+    ImportMisfit, LineStyle, MissingPart, OutsideState, Pen, RowTurn,
 }

@@ -206,7 +206,7 @@ impl Desk {
             fill: fields.iter().map(|field| (*field).clone()).collect(),
             instruction: "High when customers are waiting".into(),
             like: 10,
-            unsure: Unsure::default(),
+            unsure: FillLimit::default(),
         }))
     }
 
@@ -818,12 +818,12 @@ fn an_answer_that_does_not_fit_the_question_is_refused_and_the_row_keeps_waiting
 #[test]
 fn the_persons_limit_decides_what_stays_open() {
     let cases = [
-        (Unsure::FillAll, [34, 33], Some(33), true),
-        (Unsure::Below60, [59, 41], None, false),
-        (Unsure::Below60, [60, 40], None, true),
-        (Unsure::Below90, [89, 11], None, false),
-        (Unsure::Below90, [90, 10], None, true),
-        (Unsure::Below60, [40, 0], Some(60), false),
+        (FillLimit::FillAll, [34, 33], Some(33), true),
+        (FillLimit::Below60, [59, 41], None, false),
+        (FillLimit::Below60, [60, 40], None, true),
+        (FillLimit::Below90, [89, 11], None, false),
+        (FillLimit::Below90, [90, 10], None, true),
+        (FillLimit::Below60, [40, 0], Some(60), false),
     ];
     let mut d = Desk::filling(|_| Vec::new());
     for (limit, percents, unsure, fills) in cases {
@@ -2088,7 +2088,7 @@ fn a_try_asks_about_rows_the_person_sorted_and_counts_for_every_limit() {
         }
     }
     assert_eq!(trial.rows, 4);
-    assert_eq!(trial.counts.map(|count| count.limit), Unsure::ALL);
+    assert_eq!(trial.counts.map(|count| count.limit), FillLimit::ALL);
     assert_eq!(trial.counts.map(|count| count.filled), [4, 3, 2]);
     assert_eq!(trial.counts.map(|count| count.wrong), [1, 1, 1]);
     d.add("By AI");

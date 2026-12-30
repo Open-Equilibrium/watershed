@@ -1,4 +1,4 @@
-use crate::fill::{Unsure, best, choices, own_answers};
+use crate::fill::{FillLimit, best, choices, own_answers};
 use crate::local_model::{Answer, Ask};
 use crate::step_condition::known;
 use crate::store::Store;
@@ -9,7 +9,7 @@ pub const MIN_TRIED: usize = 10;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TrialCount {
-    pub limit: Unsure,
+    pub limit: FillLimit,
     pub filled: usize,
     pub wrong: usize,
 }
@@ -29,7 +29,7 @@ impl Default for Trial {
         };
         Self {
             rows: 0,
-            counts: Unsure::ALL.map(empty),
+            counts: FillLimit::ALL.map(empty),
         }
     }
 }

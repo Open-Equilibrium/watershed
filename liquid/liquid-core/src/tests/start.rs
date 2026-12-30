@@ -426,7 +426,7 @@ fn a_confirmation_that_fails_confirms_nothing() {
                 fill: vec![urgent.clone()],
                 instruction: String::new(),
                 like: 0,
-                unsure: Unsure::default(),
+                unsure: FillLimit::default(),
             };
             let setup = Box::new(AutomationSetup {
                 name: "Triage".into(),

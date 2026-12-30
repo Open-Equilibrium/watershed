@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../rust/api/drawing.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_controller.dart';
@@ -12,7 +13,7 @@ import 'ink_geometry.dart';
 
 class const Draft({
   final List<InkPoint> ink = const [],
-  final BridgePen pen = .fountain,
+  final Pen pen = .fountain,
   final BridgeElement? shape,
   final List<Offset> loop = const [],
   final Offset? eraser,

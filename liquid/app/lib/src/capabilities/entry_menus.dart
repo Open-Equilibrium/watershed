@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../menu.dart';
 import '../rust/api/capability_sets.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -33,7 +34,7 @@ MenuRow _row(
   onTap: () => choose(run),
 );
 
-BridgeFolderKind? folderKindOf(CapabilityItem item) => switch (item.kind) {
+FolderKind? folderKindOf(CapabilityItem item) => switch (item.kind) {
   _ when !item.inSets => null,
   .skill => .skill,
   _ => .mcpServer,
@@ -44,7 +45,7 @@ MenuRow _moveToFolder(
   CapabilitiesState caps,
   Choose choose,
   String item,
-  BridgeFolderKind kind,
+  FolderKind kind,
   String? held,
 ) {
   final folders = caps.tree.value?.foldersOf(kind) ?? const [];

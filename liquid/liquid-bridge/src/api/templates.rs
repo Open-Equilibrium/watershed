@@ -11,13 +11,6 @@ pub struct BridgeTemplateEntry {
     pub removed: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeMissing {
-    Agent,
-    Project,
-    Access,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePreviewTable {
     pub name: String,

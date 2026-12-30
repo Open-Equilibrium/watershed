@@ -21,7 +21,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Missing {
+pub enum MissingPart {
     Agent,
     Project,
     Access,
@@ -65,13 +65,13 @@ impl Assign {
         }
     }
 
-    pub fn missing(&self) -> Vec<Missing> {
+    pub fn missing(&self) -> Vec<MissingPart> {
         match &self.to {
-            Assignee::Agent(agent) if agent.id.is_empty() => vec![Missing::Agent],
+            Assignee::Agent(agent) if agent.id.is_empty() => vec![MissingPart::Agent],
             Assignee::Agent(_) => Vec::new(),
             Assignee::Thread(thread) => {
-                let project = thread.root.is_empty().then_some(Missing::Project);
-                let access = thread.ask_access.then_some(Missing::Access);
+                let project = thread.root.is_empty().then_some(MissingPart::Project);
+                let access = thread.ask_access.then_some(MissingPart::Access);
                 project.into_iter().chain(access).collect()
             }
         }
@@ -98,7 +98,7 @@ impl Assign {
 }
 
 impl AutomationSetup {
-    pub fn missing(&self) -> Vec<Missing> {
+    pub fn missing(&self) -> Vec<MissingPart> {
         self.assigns().map(Assign::missing).unwrap_or_default()
     }
 

@@ -380,7 +380,7 @@ impl Shop {
                 fill: fields.iter().map(|field| (*field).clone()).collect(),
                 instruction: format!("Automation {at}, version {version}"),
                 like: LIKE,
-                unsure: Unsure::Below60,
+                unsure: FillLimit::Below60,
             }))
             .into()
         };

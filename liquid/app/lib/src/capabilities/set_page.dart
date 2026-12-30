@@ -6,6 +6,7 @@ import '../agent/agents_section.dart' show AgentIcon;
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../rust/api/capability_sets.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -103,7 +104,7 @@ class const SetPage({
       );
 
   List<Widget> _grouped<T>(
-    BridgeFolderKind kind,
+    FolderKind kind,
     List<T> entries,
     String? Function(T entry) folderOf,
     Widget Function(T entry, bool indented) row,
