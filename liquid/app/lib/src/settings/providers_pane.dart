@@ -2,13 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../agent/model_picker.dart';
 import '../agent/usage_access.dart';
 import '../after_build.dart';
 import '../agent/usage_providers.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
-import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/host_notices.dart';
@@ -16,13 +14,11 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_model_row.dart';
-import 'host_pages.dart' show fallbackModelText;
 import 'host_settings_pane.dart';
 import 'limit_sources_section.dart';
 import 'provider_instances.dart';
 import 'provider_setup.dart';
 import 'provider_updates.dart';
-import 'source_control_pane.dart' show sourceControlWriterModelText;
 import 'tool_approvals_section.dart';
 
 class const ProvidersPane({
@@ -46,7 +42,7 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
   final _refused = <String, String>{};
   final _unchecked = <String, Object>{};
   final _reset = <String, List<String>>{};
-  final _textGeneration = GlobalKey<_TextGenerationRowState>();
+  final _textGeneration = GlobalKey<HostModelRowState>();
   final _revealed = GlobalKey();
   late var _reveal = widget.reveal != null;
   late var _notices = widget.notices ?? HostNotices();
@@ -128,12 +124,8 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
 
   Future<List<String>> _using(HostBackend host, String instance) async {
     return [
-      for (final (choice, setting) in [
-        (await host.textGenerationModel(), textGenerationText),
-        (await host.fallbackModel(), fallbackModelText),
-        (await host.sourceControlWriterModel(), sourceControlWriterModelText),
-      ])
-        if (choice?.instance == instance) setting.title,
+      for (final model in HostModel.values)
+        if ((await model.load(host))?.instance == instance) model.text.title,
     ];
   }
 
@@ -316,67 +308,9 @@ class _ProvidersPaneState() extends HostPaneState<ProvidersPane> {
           ),
         ),
       LimitSourcesSection(host: widget.host),
-      _TextGenerationRow(key: _textGeneration, host: widget.host),
+      HostModelRow(key: _textGeneration, host: widget.host, model: .generation),
       ToolApprovalsSection(host: widget.host),
       ProviderUpdatesFold(host: widget.host),
-    ],
-  );
-}
-
-class const _TextGenerationRow({super.key, required super.host})
-    extends HostPane {
-  @override
-  State<_TextGenerationRow> createState() => _TextGenerationRowState();
-}
-
-class _TextGenerationRowState() extends HostModelRowState<_TextGenerationRow> {
-  static const _default = BridgeModelChoice(
-    instance: 'codex',
-    model: 'gpt-6-luna',
-    optionIds: [],
-    values: [],
-  );
-
-  @override
-  String get what => 'text generation model';
-
-  @override
-  Future<BridgeModelChoice?> load(HostBackend host) =>
-      host.textGenerationModel();
-
-  @override
-  Future<void> store(HostBackend host, BridgeModelChoice? next) =>
-      host.setTextGenerationModel(next ?? _default);
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: .start,
-    children: [
-      SettingRow.text(
-        textGenerationText,
-        reset: switch (choice) {
-          final choice?
-              when choice.instance != _default.instance ||
-                  choice.model != _default.model =>
-            SettingResetIcon(
-              label: 'Reset text generation model to default',
-              onPressed: () => unawaited(choose(_default)),
-            ),
-          _ => null,
-        },
-        below: switch (providers) {
-          final offered? => ModelMenu(
-            providers: offered,
-            favorites: favorites,
-            choice: choice,
-            onChanged: (next) => unawaited(choose(next)),
-            onFavorite: (model) => unawaited(star(model)),
-          ),
-          null when problem == null => const LoadingRow(),
-          null => null,
-        },
-      ),
-      if (problem case final problem?) WarningNotice(problem, danger: true),
     ],
   );
 }
@@ -527,11 +461,6 @@ class const _ProviderStatusRow({
     );
   }
 }
-
-const textGenerationText = SettingText(
-  'Text generation',
-  'For thread titles and other generated text.',
-);
 
 const providersTexts = [
   addProviderText,

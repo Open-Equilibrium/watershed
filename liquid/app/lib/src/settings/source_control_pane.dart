@@ -1,10 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../agent/model_picker.dart';
 import '../controls.dart';
-import '../rust/api/session.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
@@ -95,7 +91,7 @@ class const SourceControlPane({
             BridgeHostSettingsPatch(followTemplates: on, settleAfterOff: false),
           ),
         ),
-        _WriterModelRow(host: host),
+        WriterModelRow(host: host),
         const SettingsSectionTitle('Merging'),
         SettingRow.text(
           defaultMergeMethodText,
@@ -173,60 +169,6 @@ String _writingDescription(WritingMode mode) => switch (mode) {
   .custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
 };
 
-class const _WriterModelRow({required super.host}) extends HostPane {
-  @override
-  State<_WriterModelRow> createState() => _WriterModelRowState();
-}
-
-class _WriterModelRowState() extends HostModelRowState<_WriterModelRow> {
-  BridgeModelChoice? _textGeneration;
-
-  @override
-  String get what => 'source control writer model';
-
-  @override
-  Future<BridgeModelChoice?> load(HostBackend host) async {
-    _textGeneration = await host.textGenerationModel();
-    return host.sourceControlWriterModel();
-  }
-
-  @override
-  Future<void> store(HostBackend host, BridgeModelChoice? next) =>
-      host.setSourceControlWriterModel(next);
-
-  @override
-  Widget build(BuildContext context) {
-    final offered = providers;
-    final writer = choice;
-    final textGeneration = _textGeneration;
-    return Column(
-      crossAxisAlignment: .start,
-      children: [
-        switchSetting(
-          sourceControlWriterModelText,
-          key: const Key('source-control-writer-switch'),
-          value: writer != null,
-          onChanged: textGeneration == null && writer == null
-              ? null
-              : (on) => unawaited(choose(on ? textGeneration : null)),
-        ),
-        if (offered != null && writer != null)
-          Padding(
-            padding: const .only(bottom: WsMetrics.space5),
-            child: ModelMenu(
-              providers: offered,
-              favorites: favorites,
-              choice: writer,
-              onChanged: (next) => unawaited(choose(next)),
-              onFavorite: (model) => unawaited(star(model)),
-            ),
-          ),
-        if (problem case final problem?) WarningNotice(problem, danger: true),
-      ],
-    );
-  }
-}
-
 const _mergeMethods = [
   (DefaultMergeMethod.lastSelected, 'Last selected'),
   (DefaultMergeMethod.merge, 'Merge'),
@@ -252,11 +194,6 @@ const gitFetchIntervalText = SettingText(
 const followPullRequestTemplatesText = SettingText(
   'Follow pull request templates',
   'Use the repository’s pull request template when it has one.',
-);
-
-const sourceControlWriterModelText = SettingText(
-  'Source control writer model',
-  'Model for commit messages, pull request text, and branch or bookmark names. When disabled, use the text generation model.',
 );
 
 const reviewGuidesText = SettingText(

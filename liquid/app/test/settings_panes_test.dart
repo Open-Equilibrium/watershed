@@ -124,6 +124,17 @@ void main() {
     expect(host.hostSettingsValue.mergeMethod, DefaultMergeMethod.lastSelected);
   });
 
+  testWidgets('Down and Enter choose the second fallback model', (
+    tester,
+  ) async {
+    final host = twoModels();
+    await show(tester, ThreadsPane(host: host));
+    await tap(tester, find.text('None'));
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    expect(host.fallback?.model, 'claude-sonnet-5-5');
+  });
+
   testWidgets('Threads sets the fallback model, continuing after restarts and '
       'keeping awake on the agent host', (tester) async {
     final host = FakeAgentHost();
