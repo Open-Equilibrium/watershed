@@ -295,14 +295,7 @@ class const _ThreadRow({
           child: Row(
             spacing: WsMetrics.space2,
             children: [
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: TextStyle(color: ws.text),
-                ),
-              ),
+              Expanded(child: OneLine(title, TextStyle(color: ws.text))),
               Text(
                 linked ? 'Linked' : project,
                 style: smallStyle(ws.textMuted),

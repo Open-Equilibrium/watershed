@@ -199,11 +199,9 @@ class _FontListState() extends State<_FontList> {
                 spacing: WsMetrics.space2,
                 children: [
                   Expanded(
-                    child: Text(
+                    child: OneLine(
                       standard ? widget.standard : family,
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: uiStyle(ws.text)
+                      uiStyle(ws.text)
                           .copyWith(fontFamily: standard ? null : family),
                     ),
                   ),

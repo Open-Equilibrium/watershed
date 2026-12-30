@@ -217,14 +217,9 @@ class _BaseRefDialogState() extends State<_BaseRefDialog> {
               spacing: WsMetrics.space3,
               children: [
                 Expanded(
-                  child: Text(
+                  child: OneLine(
                     choice?.label ?? 'Automatic',
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: compactStyle(
-                      ws.text,
-                      held ? WsMetrics.fwSemibold : null,
-                    ),
+                    compactStyle(ws.text, held ? WsMetrics.fwSemibold : null),
                   ),
                 ),
                 if (choice != null) ?_side(context, choice),

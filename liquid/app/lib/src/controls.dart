@@ -220,14 +220,9 @@ class const _Button({
               Flexible(
                 child: ExcludeSemantics(
                   excluding: semanticsLabel != null,
-                  child: Text(
+                  child: OneLine(
                     label,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: _buttonLabel.copyWith(
-                      color: color,
-                      fontWeight: weight,
-                    ),
+                    _buttonLabel.copyWith(color: color, fontWeight: weight),
                   ),
                 ),
               ),
@@ -1328,14 +1323,9 @@ class const ChipRow<T>({
                 spacing: WsMetrics.space2,
                 children: [
                   Flexible(
-                    child: Text(
+                    child: OneLine(
                       label(item),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                      ),
+                      TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
                     ),
                   ),
                   Tooltip(

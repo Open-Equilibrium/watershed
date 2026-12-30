@@ -52,24 +52,14 @@ class const _SourceRow({
         Expanded(
           child: ExcludeSemantics(
             excluding: kind != null,
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: .ellipsis,
-              style: _rowText(context, selected: selected),
-            ),
+            child: OneLine(name, _rowText(context, selected: selected)),
           ),
         ),
         if (note case final note?)
           Flexible(
             child: ExcludeSemantics(
               excluding: kind != null,
-              child: Text(
-                note,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.warning),
-              ),
+              child: OneLine(note, compactStyle(ws.warning)),
             ),
           ),
         ?menu,

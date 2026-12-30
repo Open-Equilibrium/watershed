@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../after_build.dart';
 import '../choice_dialog.dart';
+import '../controls.dart';
 import '../menu.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -117,14 +118,7 @@ class const _Row({
           children: [
             icon,
             const SizedBox(width: WsMetrics.space3),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: uiStyle(ws.text),
-              ),
-            ),
+            Expanded(child: OneLine(label, uiStyle(ws.text))),
           ],
         ),
       ),

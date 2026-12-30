@@ -148,14 +148,7 @@ class _RowMessageState() extends State<RowMessage> {
           padding: WsMetrics.space3,
           children: [
             Icon(LucideIcons.table, size: 14, color: ws.textMuted),
-            Flexible(
-              child: Text(
-                text,
-                maxLines: 1,
-                overflow: .ellipsis,
-                style: compactStyle(ws.accent),
-              ),
-            ),
+            Flexible(child: OneLine(text, compactStyle(ws.accent))),
             if (listed != null)
               Icon(
                 listed ? LucideIcons.chevronDown : LucideIcons.chevronRight,
@@ -194,11 +187,9 @@ class _RowMessageState() extends State<RowMessage> {
                     color: context.ws.textFaint,
                   ),
                   Flexible(
-                    child: Text(
+                    child: OneLine(
                       titled(row.title.replaceAll('\n', ' ')),
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: compactStyle(context.ws.text),
+                      compactStyle(context.ws.text),
                     ),
                   ),
                 ],

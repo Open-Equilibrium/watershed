@@ -152,19 +152,13 @@ class _FilePickerState() extends State<FilePicker> {
                             size: WsMetrics.iconMd,
                             color: ws.textMuted,
                           ),
-                          child: Text(
-                            path.substring(slash + 1),
-                            maxLines: 1,
-                            overflow: .ellipsis,
-                          ),
+                          child: OneLine(path.substring(slash + 1), null),
                           trailing: slash < 0
                               ? null
                               : Flexible(
-                                  child: Text(
+                                  child: OneLine(
                                     path.substring(0, slash),
-                                    maxLines: 1,
-                                    overflow: .ellipsis,
-                                    style: smallStyle(ws.textFaint),
+                                    smallStyle(ws.textFaint),
                                   ),
                                 ),
                           onTap: take,

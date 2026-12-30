@@ -79,11 +79,9 @@ class _BranchRowState() extends State<BranchRow> {
                         hoverColor: Colors.transparent,
                         highlightColor: Colors.transparent,
                         onTap: open,
-                        child: Text(
+                        child: OneLine(
                           name,
-                          maxLines: 1,
-                          overflow: .ellipsis,
-                          style: TextStyle(fontWeight: WsMetrics.fwRegular),
+                          TextStyle(fontWeight: WsMetrics.fwRegular),
                         ),
                       ),
                     ),
@@ -466,14 +464,7 @@ class const _MenuRow({
                 ),
               ),
               if (detail case final detail?)
-                Flexible(
-                  child: Text(
-                    detail,
-                    style: smallStyle(ws.textFaint),
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                  ),
-                ),
+                Flexible(child: OneLine(detail, smallStyle(ws.textFaint))),
             ],
           ),
         ),

@@ -212,11 +212,9 @@ class _IssueMenuState() extends State<IssueMenu> {
                     color: ws.textMuted,
                   ),
                   Expanded(
-                    child: Text(
+                    child: OneLine(
                       '${shown[index].displayKey} ${shown[index].title}',
-                      maxLines: 1,
-                      overflow: .ellipsis,
-                      style: uiStyle(ws.text),
+                      uiStyle(ws.text),
                     ),
                   ),
                 ],

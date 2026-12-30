@@ -26,20 +26,13 @@ class const GitSummaryRow({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final time = DateTime.tryParse(updated);
-    final heading = Text(
-      title,
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: compactStyle(ws.text, WsMetrics.fwMedium),
-    );
-    final meta = Text(
+    final heading = OneLine(title, compactStyle(ws.text, WsMetrics.fwMedium));
+    final meta = OneLine(
       [
         ...metadata,
         if (time != null) formatAgo(time.millisecondsSinceEpoch, .now()),
       ].join(' · '),
-      maxLines: 1,
-      overflow: .ellipsis,
-      style: smallStyle(ws.textMuted),
+      smallStyle(ws.textMuted),
     );
     return InkButton(
       onTap: onTap,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../choice_dialog.dart';
+import '../controls.dart';
 import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/projects.dart';
@@ -164,24 +165,10 @@ class const _Row({
             children: [
               Icon(icon, size: WsMetrics.iconMd, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space3),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: uiStyle(ws.text),
-                ),
-              ),
+              Expanded(child: OneLine(label, uiStyle(ws.text))),
               if (detail case final detail?) ...[
                 const SizedBox(width: WsMetrics.space3),
-                Flexible(
-                  child: Text(
-                    detail,
-                    maxLines: 1,
-                    overflow: .ellipsis,
-                    style: smallStyle(ws.textFaint),
-                  ),
-                ),
+                Flexible(child: OneLine(detail, smallStyle(ws.textFaint))),
               ],
               if (current)
                 Icon(

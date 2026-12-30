@@ -413,12 +413,8 @@ class _RowPicksBarState() extends State<RowPicksBar> {
         focusable: true,
       );
 
-  Widget _count() => Text(
-    _picks.text,
-    maxLines: 1,
-    overflow: .ellipsis,
-    style: compactStyle(context.ws.text, WsMetrics.fwSemibold),
-  );
+  Widget _count() =>
+      OneLine(_picks.text, compactStyle(context.ws.text, WsMetrics.fwSemibold));
 
   Widget _end() => LiquidIconButton(
     key: const Key('end selection'),
