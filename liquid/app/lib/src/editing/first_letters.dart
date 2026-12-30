@@ -24,7 +24,7 @@ class FirstLetters({
       return _accented;
     }
     final followed = _accented;
-    _accented = _isDead(event.logicalKey);
+    _accented = _isDead(event);
     return followed || _accented;
   }
 
@@ -33,8 +33,12 @@ class FirstLetters({
     LogicalKeyboardKey.altGraph,
   };
 
-  static bool _isDead(LogicalKeyboardKey key) =>
-      key.keyId >= 0x150000fe50 && key.keyId <= 0x150000fe93;
+  static bool _isDead(KeyDownEvent event) =>
+      event.character == null &&
+      event.logicalKey.keyId < LogicalKeyboardKey.unprintablePlane &&
+      !HardwareKeyboard.instance.isControlPressed &&
+      !HardwareKeyboard.instance.isMetaPressed &&
+      !HardwareKeyboard.instance.isAltPressed;
 
   void _listen() {
     if (!plainInsertions) return;

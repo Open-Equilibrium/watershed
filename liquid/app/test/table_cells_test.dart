@@ -84,7 +84,7 @@ void main() {
       cells,
       const KeyDownEvent(
         physicalKey: .equal,
-        logicalKey: LogicalKeyboardKey(0x150000fe51),
+        logicalKey: .equal,
         timeStamp: .zero,
       ),
     );
