@@ -8,7 +8,7 @@ use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_index::page_entry;
 use crate::{
     Actor, BlockId, Changed, Document, Error, Mutation, Origin, Region, Request, RowCount,
-    TableChange, clipboard_cells, csv_file, model,
+    TableChange, model,
 };
 
 const NAMED: usize = 5;
@@ -46,26 +46,25 @@ impl<S: Store> Workspace<S> {
     pub fn import_tables(
         &mut self,
         (actor, origin): (Actor, Origin),
-        import: &mut TableImport,
+        import: &TableImport,
         (place, choices): (Option<&ImportPlace>, &ImportChoices),
-        (region, checked): (&Region, &str),
+        region: &Region,
         progress: Option<&ImportProgress>,
     ) -> Result<Imported, Error> {
         let mut plan = self.import_plan(import, place, choices, region)?;
-        if !plan.check.fits {
-            let most = csv_file::MAX_IMPORTED_ROWS;
-            return Err(clipboard_cells::limit("rows", most));
-        }
-        if plan.check.digest != checked {
+        let unmatched = choices.by_name && plan.check.sheets.iter().any(|it| it.unmatched);
+        if !plan.check.fits || unmatched || plan.tables.is_empty() {
             shorten(&mut plan.check);
-            return Ok(Imported::Changed(Box::new(plan.check)));
-        }
-        if plan.tables.is_empty() {
-            return Err(Error::NoChange);
+            return Ok(Imported {
+                check: plan.check,
+                applied: None,
+                tables: Vec::new(),
+            });
         }
         let mut tables = Vec::new();
         for change in &plan.tables {
             let count = change.counted();
+            let old = change.rows.iter().filter(|row| !row.added);
             let made = plan.made.iter().find(|(table, _)| *table == change.table);
             let name = match made {
                 Some((_, name)) => name.clone(),
@@ -76,6 +75,7 @@ impl<S: Store> Workspace<S> {
                 name,
                 added: count.added,
                 changed: count.changed,
+                values: old.map(|row| row.cells.len()).sum(),
             });
         }
         let files = import.sheets.iter().zip(&plan.check.sheets);
@@ -99,12 +99,13 @@ impl<S: Store> Workspace<S> {
                 place: place.cloned().filter(|_| !plan.made.is_empty()),
                 made: plan.made,
                 tables: plan.tables,
-                starts: choices.starts,
             },
         });
         self.importing = None;
-        Ok(Imported::Done {
-            applied: Box::new(applied?),
+        shorten(&mut plan.check);
+        Ok(Imported {
+            check: plan.check,
+            applied: Some(applied?),
             tables,
         })
     }

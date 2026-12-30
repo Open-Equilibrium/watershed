@@ -4,8 +4,8 @@ use std::fmt::Write;
 use std::time::Instant;
 
 use liquid_core::{
-    Actor, BlockId, Created, ImportChoices, ImportPlace, Imported, ImportedFile, MemoryStore,
-    Mutation, Origin, Permission, PersonId, Region, Request, SheetChoices, TableImport, Workspace,
+    Actor, BlockId, Created, ImportPlace, ImportedFile, MemoryStore, Mutation, Origin, Permission,
+    PersonId, Region, Request, TableImport, Workspace,
 };
 
 const COLUMNS: usize = 10;
@@ -40,7 +40,7 @@ fn file(rows: usize, round: usize) -> TableImport {
 
 fn import(
     w: &mut Workspace<MemoryStore>,
-    import: &mut TableImport,
+    import: &TableImport,
     place: Option<&ImportPlace>,
     into: Option<BlockId>,
 ) -> BlockId {
@@ -53,24 +53,17 @@ fn import(
         language: "en".into(),
         months: Vec::new(),
     };
-    let choices = ImportChoices {
-        sheets: vec![SheetChoices {
-            into,
-            ..SheetChoices::default()
-        }],
-        starts: false,
-    };
-    let check = timed("check", || {
-        w.check_import(import, place, &choices, &region).unwrap()
-    });
+    let choices = import.by_name(into);
     let done = timed("import", || {
-        let (asked, told) = ((place, &choices), (&region, check.digest.as_str()));
-        w.import_tables((owner, Origin::Ui), import, asked, told, None)
+        w.import_tables(
+            (owner, Origin::Ui),
+            import,
+            (place, &choices),
+            &region,
+            None,
+        )
     });
-    let Imported::Done { tables, .. } = done.unwrap() else {
-        panic!()
-    };
-    tables[0].table.clone()
+    done.unwrap().tables[0].table.clone()
 }
 
 fn main() {
@@ -92,8 +85,8 @@ fn main() {
     };
     println!("{rows} rows, {COLUMNS} columns");
     let place = ImportPlace::Area { area, parent: None };
-    let table = import(&mut w, &mut file(rows, 0), Some(&place), None);
-    import(&mut w, &mut file(rows, 1), None, Some(table.clone()));
+    let table = import(&mut w, &file(rows, 0), Some(&place), None);
+    import(&mut w, &file(rows, 1), None, Some(table.clone()));
     timed("undo the update", || w.undo(&owner).unwrap().unwrap());
     let export = timed("export", || {
         let (range, names) = w.whole_table(&table).unwrap();

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use crate::csv_file::MAX_IMPORTED_ROWS;
 use crate::paste_fit::Orders;
 use crate::store::Store;
-use crate::table_import::{ColumnChoice, ColumnTo, SameRows, Sheet, SheetCheck, SheetChoices};
+use crate::table_import::{ColumnTo, SameRows, Sheet, SheetCheck, SheetChoices};
 use crate::table_paste::{numbered_name, short_name};
 use crate::table_range::writable;
 use crate::typed_text::without_time;
@@ -16,6 +16,8 @@ use crate::{
 const ERRORS: [&str; 8] = [
     "#N/A", "#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#NULL!", "#NUM!", "#SPILL!",
 ];
+
+const NAMED: usize = 3;
 
 pub(crate) struct There {
     pub(crate) database: Database,
@@ -35,7 +37,8 @@ pub(crate) struct Taken {
     pub(crate) cells: Vec<Given>,
     pub(crate) errors: usize,
     pub(crate) times: usize,
-    pub(crate) turned: bool,
+    pub(crate) alike: usize,
+    pub(crate) cut: bool,
     pub(crate) unasked: bool,
     pub(crate) joins: Option<FieldId>,
     pub(crate) fills_itself: Option<FieldId>,
@@ -125,32 +128,29 @@ impl<S: Store> Workspace<S> {
         };
         let database = there.as_ref().map(|there| &there.database);
         let rows = &sheet.read.rows;
-        let named = choices.named.unwrap_or_else(|| {
-            let known = |name: &String| {
-                let name = name.trim().to_lowercase();
-                let mut fields = database.into_iter().flat_map(|it| &it.fields);
-                fields.any(|field| field.name.trim().to_lowercase() == name)
-            };
-            let first = rows.first();
-            first.is_some_and(|row| row.iter().any(known) || looks_like_header(row, region))
-        });
+        let known = |name: &String| {
+            let name = name.trim().to_lowercase();
+            let mut fields = database.into_iter().flat_map(|it| &it.fields);
+            fields.any(|field| field.name.trim().to_lowercase() == name)
+        };
+        let named = (rows.first())
+            .is_some_and(|row| row.iter().any(known) || looks_like_header(row, region));
         let body = usize::from(named && !rows.is_empty());
         let mut check = SheetCheck {
             name: sheet.name.clone(),
             file: sheet.file.clone(),
             total: sheet.read.total,
             rows: sheet.read.total - body.min(sheet.read.total),
-            skip: choices.skip,
             named,
             separator: sheet.read.separator,
             others: sheet.read.others.clone(),
+            unclosed: sheet.read.unclosed,
             into: choices.into.clone(),
-            id: choices.into.as_ref().unwrap_or(&sheet.table).to_string(),
             table: database.map_or_else(|| sheet.name.clone(), |it| it.name.clone()),
             ..SheetCheck::default()
         };
         let mut columns = Vec::new();
-        if fits && !choices.skip && check.rows > 0 {
+        if fits && check.rows > 0 {
             let header = named.then(|| rows[0].as_slice());
             columns = targets(header, sheet.fields.len(), &choices.columns, database)?;
             join_new(&mut columns, &earlier);
@@ -162,8 +162,8 @@ impl<S: Store> Workspace<S> {
                 }
                 column.cells = cells;
             }
-        } else {
-            check.rows = if choices.skip { 0 } else { check.rows };
+            let named_as = |it: &Taken| named && matches!(it.to, ColumnTo::Field(_));
+            check.unmatched = there.is_some() && !columns.iter().any(named_as);
         }
         let mut reading = Reading {
             sheet,
@@ -240,16 +240,22 @@ fn names_a_row(kind: FieldKind) -> bool {
     )
 }
 
+fn too_long(heading: &str) -> bool {
+    let words: Vec<&str> = heading.split_whitespace().collect();
+    let whole = words.join(" ");
+    short_name(&whole) != whole
+}
+
 fn targets(
     header: Option<&[String]>,
     width: usize,
-    choices: &[ColumnChoice],
+    choices: &[Option<ColumnTo>],
     there: Option<&Database>,
 ) -> Result<Vec<Taken>, Error> {
     let mut free: Vec<&Field> = there.iter().flat_map(|it| &it.fields).collect();
     let mut chosen: Vec<&Field> = Vec::new();
     for choice in choices.iter().take(width) {
-        if let Some(ColumnTo::Field(id)) = &choice.to {
+        if let Some(ColumnTo::Field(id)) = choice {
             let Some(at) = free.iter().position(|field| field.id == *id) else {
                 let twice = chosen.iter().find(|field| field.id == *id);
                 let field = told_name::quoted(&twice.ok_or(Error::NotFound)?.name);
@@ -263,17 +269,26 @@ fn targets(
     for at in 0..width {
         let named = header.map(|names| short_name(&names[at]));
         let named = named.filter(|name| !name.is_empty());
-        let choice = choices.get(at).cloned().unwrap_or_default();
+        let choice = choices.get(at).cloned().flatten();
         let lower = named.as_ref().map(|name| name.to_lowercase());
-        let suggested = free.iter().position(|field| match (&lower, header) {
-            (Some(name), _) => field.name.trim().to_lowercase() == *name,
-            (None, None) => writable(field.kind) && field.kind != FieldKind::File,
-            (None, Some(_)) => false,
+        let exact = |field: &&Field| Some(field.name.trim()) == named.as_deref();
+        let suggested = free.iter().position(exact).or_else(|| {
+            free.iter().position(|field| match (&lower, header) {
+                (Some(name), _) => field.name.trim().to_lowercase() == *name,
+                (None, None) => writable(field.kind) && field.kind != FieldKind::File,
+                (None, Some(_)) => false,
+            })
         });
         let mut fills_itself = None;
         let named_as = |field: &&Field| Some(field.name.trim().to_lowercase()) == lower;
         let filled = suggested.is_none() && chosen.iter().any(named_as);
-        let to = choice.to.clone().unwrap_or_else(|| {
+        let all = || there.iter().flat_map(|it| &it.fields);
+        let alike = match all().filter(exact).count() {
+            0 => all().filter(named_as).count(),
+            same => same,
+        };
+        let unasked = choice.is_none() && named.is_none();
+        let to = choice.unwrap_or_else(|| {
             if filled {
                 return ColumnTo::LeaveOut;
             }
@@ -290,17 +305,16 @@ fn targets(
         if let ColumnTo::Field(id) = &to {
             free.retain(|field| field.id != *id);
         }
-        let unasked = choice.to.is_none() && named.is_none();
-        let name = choice.name.or(named);
         columns.push(Taken {
             unasked,
             joins: None,
             to,
-            name: name.unwrap_or_else(|| numbered_name(at)),
+            name: named.unwrap_or_else(|| numbered_name(at)),
             cells: Vec::new(),
             errors: 0,
             times: 0,
-            turned: choice.turned,
+            alike,
+            cut: header.is_some_and(|names| too_long(&names[at])),
             fills_itself,
         });
     }
@@ -334,18 +348,16 @@ pub(crate) fn orders(
     if two_ways {
         let other = read().turned(region);
         let (now, turned) = (agrees(&cells, &orders), agrees(&cells, &other));
-        unsure = now == turned || column.turned;
+        unsure = now == turned;
         if turned > now {
             orders = other;
         }
-    }
-    if column.turned {
-        orders = orders.turned(region);
     }
     (orders, unsure)
 }
 
 type Listed = HashMap<String, Vec<RowId>>;
+type Keyed = (FieldId, Listed, Vec<Option<String>>);
 
 fn keys(
     (field, column): (&Field, &Taken),
@@ -430,6 +442,8 @@ fn find_rows(reading: &mut Reading, earlier: &[&Reading], region: &Region) -> Re
         let keys = keys((field, column), region, Some(&listed));
         Some((field.id.clone(), listed, keys))
     };
+    let title = || there.database.title().filter(named).and_then(read);
+    let only_ids = reading.choices.same == Some(SameRows::ById);
     let chosen = match &reading.choices.same {
         Some(SameRows::AddAll) => None,
         Some(SameRows::By(wanted)) => {
@@ -437,19 +451,37 @@ fn find_rows(reading: &mut Reading, earlier: &[&Reading], region: &Region) -> Re
             let chosen = field.filter(named).and_then(read);
             Some(chosen.ok_or_else(|| refused(reading, wanted, there))?)
         }
-        None => {
+        None | Some(SameRows::ById) => {
             let id = fields.clone().find(|field| field.kind == FieldKind::Id);
             let id = id.and_then(read);
             let id = id.filter(|(_, _, keys)| keys.iter().any(Option::is_some));
             id.or_else(|| {
-                let title = there.database.title().filter(named).and_then(read);
-                title.filter(|(_, listed, keys)| once_on_both_sides(keys, listed))
+                let once = |(_, listed, keys): &(_, _, Vec<_>)| once_on_both_sides(keys, listed);
+                title().filter(|_| !only_ids).filter(once)
             })
         }
     };
-    let Some((field, listed, keys)) = chosen else {
+    let doubles = title().filter(|_| only_ids);
+    if let Some(chosen) = chosen {
+        same_rows(reading, chosen);
+    }
+    let Some((_, listed, keys)) = doubles else {
         return Ok(());
     };
+    let check = &mut reading.check;
+    for (key, fate) in keys.into_iter().zip(&reading.fates) {
+        let Some(key) = key.filter(|key| *fate == Fate::New && listed.contains_key(key)) else {
+            continue;
+        };
+        check.doubled += 1;
+        if !check.doubles.contains(&key) && check.doubles.len() < NAMED {
+            check.doubles.push(key);
+        }
+    }
+    Ok(())
+}
+
+fn same_rows(reading: &mut Reading, (field, listed, keys): Keyed) {
     let mut last: HashMap<&String, usize> = HashMap::new();
     for (row, key) in keys.iter().enumerate() {
         if let Some(key) = key {
@@ -457,6 +489,8 @@ fn find_rows(reading: &mut Reading, earlier: &[&Reading], region: &Region) -> Re
         }
     }
     let mut seen = HashSet::new();
+    let mut fields = reading.there.iter().flat_map(|it| &it.database.fields);
+    let by_id = fields.any(|it| it.id == field && it.kind == FieldKind::Id);
     let check = &mut reading.check;
     check.same_by = Some(field);
     for (row, key) in keys.iter().enumerate() {
@@ -471,7 +505,13 @@ fn find_rows(reading: &mut Reading, earlier: &[&Reading], region: &Region) -> Re
                 }
                 Fate::Stays
             }
-            None | Some([]) => Fate::New,
+            None | Some([]) => {
+                check.unknown += usize::from(by_id);
+                if by_id && check.unknowns.len() < NAMED {
+                    check.unknowns.push(key.clone());
+                }
+                Fate::New
+            }
             Some([one]) => Fate::Of(one.clone()),
             Some(_) => {
                 check.left += 1;
@@ -480,7 +520,6 @@ fn find_rows(reading: &mut Reading, earlier: &[&Reading], region: &Region) -> Re
             }
         };
     }
-    Ok(())
 }
 
 pub(crate) fn label(there: Option<&There>, row: &RowId) -> String {

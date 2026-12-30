@@ -932,8 +932,6 @@ mutations! {
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             made: Vec<(BlockId, String)>,
             tables: Vec<crate::TableChange>,
-            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-            starts: bool,
         }
         MoveRows {
             from: BlockId,
@@ -1213,7 +1211,6 @@ impl Mutation {
                 place,
                 made,
                 tables,
-                starts,
             } => Self::ImportTables {
                 file,
                 place,
@@ -1222,7 +1219,6 @@ impl Mutation {
                     .into_iter()
                     .map(crate::TableChange::recorded)
                     .collect(),
-                starts,
             },
             Self::PasteTable {
                 page,

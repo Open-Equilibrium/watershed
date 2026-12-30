@@ -274,13 +274,6 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<String?> channelNotice();
 
-  Future<BridgeImportCheck> checkImport({
-    required BridgeTableImport files,
-    BridgeImportPlace? place,
-    required BridgeImportChoices choices,
-    required BridgeRegion region,
-  });
-
   Future<BridgeApplied> chooseFoundKind({
     required String table,
     required String field,
@@ -409,12 +402,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required List<String> paths,
   });
 
-  Future<BridgeImportedTables> importTables({
+  Future<BridgeImported> importTables({
     required BridgeTableImport files,
     BridgeImportPlace? place,
-    required BridgeImportChoices choices,
+    String? into,
     required BridgeRegion region,
-    required String checked,
   });
 
   Future<void> keep({required List<String> actions});
