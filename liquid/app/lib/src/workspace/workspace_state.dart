@@ -29,6 +29,7 @@ import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
 import 'local_model.dart';
+import 'lookup.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
@@ -1007,6 +1008,7 @@ class WorkspaceState(
   var _stamp = 0;
   final _touched = <String, int>{};
   final _writing = <String, int>{};
+  final _unlisted = <String, String>{};
   final _renamedPages = <String, Set<String>>{};
   final _staleTitles = <String, String>{};
   final _followed = <StreamSubscription<BridgeChange>>[];
@@ -1777,7 +1779,11 @@ class WorkspaceState(
     }
     _writing[page] = (_writing[page] ?? 0) + 1;
     _touched[page] = ++_stamp;
-    if (areaOfPage(page) case final area?) _retitle(area, page, title);
+    if (areaOfPage(page) case final area?) {
+      _retitle(area, page, title);
+    } else {
+      _unlisted[page] = title;
+    }
     return apply(mutation(.renamePage, page: page, text: title))
         .whenComplete(() => _settled(page));
   }
@@ -1926,17 +1932,13 @@ class WorkspaceState(
       _writing.containsKey(page) || (_touched[page] ?? 0) > since;
 
   BridgePage _heldTitle(String area, BridgePage read, int since) {
+    final unlisted = _unlisted.remove(read.id);
     if (!_holdsTitle(read.id, since)) return read;
-    for (final known in _trees[area]!.value) {
-      if (known.id == read.id) {
-        if (known.title != read.title) {
-          _staleTitles[read.id] = area;
-          if (!_writing.containsKey(read.id)) _rereadStale(read.id);
-        }
-        return _titled(read, known.title);
-      }
-    }
-    return read;
+    final title = _trees[area]!.value.byId(read.id)?.title ?? unlisted;
+    if (title == null || title == read.title) return read;
+    _staleTitles[read.id] = area;
+    if (!_writing.containsKey(read.id)) _rereadStale(read.id);
+    return _titled(read, title);
   }
 
   void _rereadStale(String page) {
