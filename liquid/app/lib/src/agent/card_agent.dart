@@ -109,7 +109,7 @@ class _AgentSectionState() extends State<AgentSection> with Listening {
                 children: [
                   Tooltip(
                     message: 'Change icon',
-                    child: InkWell(
+                    child: InkButton(
                       key: const Key('agent icon'),
                       customBorder: const CircleBorder(),
                       focusColor: ws.glassHighlightRim,

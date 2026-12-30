@@ -354,26 +354,23 @@ class const _ArchiveFolder({
   }
 
   Widget _row(WsPalette ws, TextStyle muted, ArchiveRow row) => MergeSemantics(
-    child: Semantics(
-      button: true,
-      child: InkWell(
-        onTap: () => onOpen(row),
-        child: _columns(
-          Row(
-            spacing: WsMetrics.space2,
-            children: [
-              Icon(
-                row.directory ? LucideIcons.folder : LucideIcons.file,
-                size: WsMetrics.iconMd,
-                color: ws.textMuted,
-              ),
-              Flexible(child: OneLine(row.name, smallStyle(ws.text))),
-            ],
-          ),
-          formatBytes(row.size),
-          _date(row.modified),
-          muted,
+    child: InkButton(
+      onTap: () => onOpen(row),
+      child: _columns(
+        Row(
+          spacing: WsMetrics.space2,
+          children: [
+            Icon(
+              row.directory ? LucideIcons.folder : LucideIcons.file,
+              size: WsMetrics.iconMd,
+              color: ws.textMuted,
+            ),
+            Flexible(child: OneLine(row.name, smallStyle(ws.text))),
+          ],
         ),
+        formatBytes(row.size),
+        _date(row.modified),
+        muted,
       ),
     ),
   );

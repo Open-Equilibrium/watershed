@@ -340,6 +340,7 @@ class _ImageViewerState() extends State<ImageViewer> {
         child: Material(
           type: .transparency,
           child: GestureDetector(
+            excludeFromSemantics: true,
             behavior: .opaque,
             onTap: _drawing == null ? _close : null,
             child: Padding(
@@ -348,6 +349,7 @@ class _ImageViewerState() extends State<ImageViewer> {
                 spacing: WsMetrics.space3,
                 children: [
                   GestureDetector(
+                    excludeFromSemantics: true,
                     onTap: () {},
                     child: _bar(shown, images.length),
                   ),
@@ -360,6 +362,7 @@ class _ImageViewerState() extends State<ImageViewer> {
                         Expanded(
                           child: Center(
                             child: GestureDetector(
+                              excludeFromSemantics: true,
                               onTap: () {},
                               child: _image(shown),
                             ),

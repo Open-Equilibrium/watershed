@@ -328,49 +328,53 @@ class const _Option({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final text = description;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: .circular(WsMetrics.radius),
-      child: Container(
-        padding: const .symmetric(
-          horizontal: WsMetrics.space2,
-          vertical: WsMetrics.space1,
-        ),
-        decoration: roundedBox(chosen ? ws.selected : null),
-        child: Row(
-          crossAxisAlignment: .start,
-          children: [
-            Container(
-              width: 14,
-              height: 14,
-              margin: const .only(top: 2),
-              decoration: BoxDecoration(
-                shape: multi ? .rectangle : .circle,
-                borderRadius: multi ? .circular(3) : null,
-                color: chosen ? ws.accent : null,
-                border: .all(color: ws.borderStrong),
+    return Semantics(
+      checked: chosen,
+      inMutuallyExclusiveGroup: !multi,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: .circular(WsMetrics.radius),
+        child: Container(
+          padding: const .symmetric(
+            horizontal: WsMetrics.space2,
+            vertical: WsMetrics.space1,
+          ),
+          decoration: roundedBox(chosen ? ws.selected : null),
+          child: Row(
+            crossAxisAlignment: .start,
+            children: [
+              Container(
+                width: 14,
+                height: 14,
+                margin: const .only(top: 2),
+                decoration: BoxDecoration(
+                  shape: multi ? .rectangle : .circle,
+                  borderRadius: multi ? .circular(3) : null,
+                  color: chosen ? ws.accent : null,
+                  border: .all(color: ws.borderStrong),
+                ),
+                child: !chosen
+                    ? null
+                    : multi
+                    ? Icon(LucideIcons.check, size: 10, color: ws.onAccent)
+                    : Center(child: ColourDot(ws.onAccent, size: 6)),
               ),
-              child: !chosen
-                  ? null
-                  : multi
-                  ? Icon(LucideIcons.check, size: 10, color: ws.onAccent)
-                  : Center(child: ColourDot(ws.onAccent, size: 6)),
-            ),
-            const SizedBox(width: WsMetrics.space3),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: .start,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(fontWeight: WsMetrics.fwMedium),
-                  ),
-                  if (text != null && text.isNotEmpty && text != label)
-                    Text(text, style: smallStyle(ws.textMuted)),
-                ],
+              const SizedBox(width: WsMetrics.space3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: .start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(fontWeight: WsMetrics.fwMedium),
+                    ),
+                    if (text != null && text.isNotEmpty && text != label)
+                      Text(text, style: smallStyle(ws.textMuted)),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -212,10 +212,12 @@ class SettingRow extends StatelessWidget {
 
   final Widget? below;
 
-  static Widget named(BuildContext context, Widget control) => Semantics(
-    label: context.findAncestorWidgetOfExactType<SettingRow>()?.title,
-    child: control,
-  );
+  static Widget named(BuildContext context, Widget control, [String? name]) =>
+      Semantics(
+        label:
+            name ?? context.findAncestorWidgetOfExactType<SettingRow>()?.title,
+        child: control,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -336,6 +338,7 @@ class const CommitTextField({
   final int maxLines = 1,
   final bool dense = true,
   final bool keepsEntry = false,
+  final String? name,
 }) extends StatefulWidget {
   @override
   State<CommitTextField> createState() => _CommitTextFieldState();
@@ -400,6 +403,7 @@ class _CommitTextFieldState() extends State<CommitTextField> {
             inputFormatters: [keys],
             contextMenuBuilder: keys.menu,
           ),
+          widget.name,
         ),
       ),
       if (_problem case final problem?)

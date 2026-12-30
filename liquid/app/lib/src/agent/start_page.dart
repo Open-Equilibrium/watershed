@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/composer_menu.dart';
@@ -246,7 +247,7 @@ class const ProjectMenu({super.key, required final SessionState state})
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.startRoot,
-    builder: (context, root, _) => InkWell(
+    builder: (context, root, _) => InkButton(
       key: const Key('start project'),
       borderRadius: .circular(WsMetrics.radius),
       onTap: () {
@@ -359,7 +360,7 @@ class BasePickerState() extends State<BasePicker> {
       for (final ref in _refs?.refs ?? const [])
         MenuRow(label: ref.shown, onTap: () => choose(ref.name)),
     ],
-    trigger: (_) => InkWell(
+    trigger: (_) => InkButton(
       borderRadius: .circular(WsMetrics.radius),
       onTap: () => unawaited(toggle()),
       child: StartChip(

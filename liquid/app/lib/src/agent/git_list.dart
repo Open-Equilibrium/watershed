@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -40,7 +41,7 @@ class const GitSummaryRow({
       overflow: .ellipsis,
       style: smallStyle(ws.textMuted),
     );
-    return InkWell(
+    return InkButton(
       onTap: onTap,
       hoverColor: ws.hover,
       child: Padding(

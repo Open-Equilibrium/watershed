@@ -47,11 +47,12 @@ class MentionChip extends StatelessWidget {
     final chip = open == null
         ? name
         : LineSolid(
-            child: Semantics(
-              button: true,
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(onTap: open, child: name),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: TapButton(
+                behavior: .deferToChild,
+                onTap: open,
+                child: name,
               ),
             ),
           );

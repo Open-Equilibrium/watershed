@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../format.dart';
 import '../found_text.dart';
 import '../menu.dart' show touchTarget;
@@ -136,34 +137,32 @@ class _RowMessageState() extends State<RowMessage> {
 
   Widget _chip(String text, VoidCallback? onTap, {bool? listed}) {
     final ws = context.ws;
-    return Semantics(
-      expanded: listed,
-      child: Material(
-        color: ws.card,
+    return Material(
+      color: ws.card,
+      borderRadius: .circular(WsMetrics.radius),
+      child: InkButton(
+        expanded: listed,
         borderRadius: .circular(WsMetrics.radius),
-        child: InkWell(
-          borderRadius: .circular(WsMetrics.radius),
-          onTap: onTap,
-          child: _Target(
-            padding: WsMetrics.space3,
-            children: [
-              Icon(LucideIcons.table, size: 14, color: ws.textMuted),
-              Flexible(
-                child: Text(
-                  text,
-                  maxLines: 1,
-                  overflow: .ellipsis,
-                  style: compactStyle(ws.accent),
-                ),
+        onTap: onTap,
+        child: _Target(
+          padding: WsMetrics.space3,
+          children: [
+            Icon(LucideIcons.table, size: 14, color: ws.textMuted),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: .ellipsis,
+                style: compactStyle(ws.accent),
               ),
-              if (listed != null)
-                Icon(
-                  listed ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                  size: 14,
-                  color: ws.textMuted,
-                ),
-            ],
-          ),
+            ),
+            if (listed != null)
+              Icon(
+                listed ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                size: 14,
+                color: ws.textMuted,
+              ),
+          ],
         ),
       ),
     );
@@ -183,7 +182,7 @@ class _RowMessageState() extends State<RowMessage> {
             widget.workspace,
             order.table,
             row.row,
-            (onTap) => InkWell(
+            (onTap) => InkButton(
               borderRadius: .circular(WsMetrics.radius),
               onTap: onTap,
               child: _Target(
@@ -235,29 +234,26 @@ class _RowMessageState() extends State<RowMessage> {
           _several(order),
         FoundMarks(context)
             .text(TextSpan(text: order.task), style: widget.style),
-        Semantics(
-          button: true,
+        InkButton(
           expanded: _open,
-          child: InkWell(
-            borderRadius: .circular(WsMetrics.radius),
-            onTap: () => _unfold(() => _open = !_open, _open),
-            child: _Target(
-              spacing: WsMetrics.space1,
-              children: [
-                Icon(
-                  _open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
-                  size: 14,
-                  color: ws.textMuted,
+          borderRadius: .circular(WsMetrics.radius),
+          onTap: () => _unfold(() => _open = !_open, _open),
+          child: _Target(
+            spacing: WsMetrics.space1,
+            children: [
+              Icon(
+                _open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                size: 14,
+                color: ws.textMuted,
+              ),
+              Flexible(
+                child: Text(
+                  'Row data, not instructions · '
+                  '${one ? plural(first.fields, 'field') : plural(order.rows.length, 'row')}',
+                  style: muted,
                 ),
-                Flexible(
-                  child: Text(
-                    'Row data, not instructions · '
-                    '${one ? plural(first.fields, 'field') : plural(order.rows.length, 'row')}',
-                    style: muted,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
         if (_open)

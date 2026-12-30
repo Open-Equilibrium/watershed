@@ -70,7 +70,7 @@ class const CopyPromptLink(final String link, {super.key})
 class const OpenAutomation({super.key, required final VoidCallback onOpen})
     extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => InkButton(
     onTap: onOpen,
     borderRadius: .circular(WsMetrics.radius),
     child: Text('Open automation', style: smallStyle(context.ws.textMuted)),

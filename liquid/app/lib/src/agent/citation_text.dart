@@ -196,20 +196,17 @@ class _CitationChipState() extends State<CitationChip> {
                 },
                 child: Tooltip(
                   message: tip,
-                  child: Semantics(
-                    button: true,
-                    label: tip,
-                    child: Shortcuts(
-                      shortcuts: activateKeys,
-                      child: InkWell(
-                        borderRadius: .circular(WsMetrics.radius),
-                        focusNode: _pencil,
-                        onTap: () => edit(context),
-                        child: Icon(
-                          LucideIcons.pencil,
-                          size: 12,
-                          color: ws.textMuted,
-                        ),
+                  child: Shortcuts(
+                    shortcuts: activateKeys,
+                    child: InkButton(
+                      label: tip,
+                      borderRadius: .circular(WsMetrics.radius),
+                      focusNode: _pencil,
+                      onTap: () => edit(context),
+                      child: Icon(
+                        LucideIcons.pencil,
+                        size: 12,
+                        color: ws.textMuted,
                       ),
                     ),
                   ),

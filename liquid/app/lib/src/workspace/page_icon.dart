@@ -311,7 +311,12 @@ class _TitleIconButtonState() extends State<TitleIconButton> {
                   size: 14,
                   color: ws.textFaint,
                 ),
-                label: Text('Add icon', style: compactStyle(ws.textFaint)),
+                label: Builder(
+                  builder: (context) => Semantics(
+                    expanded: MenuOpen.of(context),
+                    child: Text('Add icon', style: compactStyle(ws.textFaint)),
+                  ),
+                ),
               ),
             )
           : Tooltip(

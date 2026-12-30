@@ -94,11 +94,7 @@ void main() {
   ) async {
     final checks = await slot(tester, failing([(6, "expected ':'")]));
     expect(find.text('1 error'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel("1 error: line 6, expected ':'"),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('1 error'));
+    await pressTold(tester, "1 error: line 6, expected ':'");
     expect(checks.opened.value, ('f1', 0));
 
     await slot(tester, failing([(1, 'a'), (2, 'b')]));

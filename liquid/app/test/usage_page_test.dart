@@ -510,7 +510,7 @@ void main() {
     await key(tester, .escape);
     await tabTo(
       tester,
-      find.ancestor(of: find.text('gpt'), matching: find.byType(InkWell)),
+      find.ancestor(of: find.text('gpt'), matching: find.bySubtype<InkWell>()),
     );
     await key(tester, enter);
     await tabTo(tester, find.byTooltip('Copy command'));

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/workflows.dart';
 import '../shortcuts/keymap.dart';
@@ -177,7 +178,8 @@ class const _Choice({
     final ws = context.ws;
     return Material(
       type: .transparency,
-      child: InkWell(
+      child: InkButton(
+        selected: armed,
         onTap: enabled ? onTap : null,
         hoverColor: ws.hover,
         borderRadius: .circular(WsMetrics.radius),

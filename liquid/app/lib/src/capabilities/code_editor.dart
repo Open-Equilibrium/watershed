@@ -548,7 +548,6 @@ class _CodeEditorState() extends State<CodeEditor> {
       child: Semantics(
         button: true,
         label: label,
-        excludeSemantics: true,
         child: FocusableActionDetector(
           focusNode: _markers[index],
           mouseCursor: SystemMouseCursors.click,

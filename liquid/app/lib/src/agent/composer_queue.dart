@@ -22,7 +22,7 @@ class const _QueueIcon({
   @override
   Widget build(BuildContext context) => Tooltip(
     message: message,
-    child: InkWell(
+    child: InkButton(
       onTap: onTap,
       child: Padding(
         padding: const .symmetric(horizontal: WsMetrics.space2),
@@ -190,7 +190,7 @@ class _ComposerQueueState() extends State<ComposerQueue> {
     final (tooltip, open) = opens;
     return Tooltip(
       message: tooltip,
-      child: InkWell(onTap: open, child: line),
+      child: InkButton(onTap: open, child: line),
     );
   }
 

@@ -282,7 +282,7 @@ class const _ThreadRow({
     final title = listed.thread.title.isEmpty
         ? 'Untitled thread'
         : listed.thread.title;
-    return InkWell(
+    return InkButton(
       onTap: linked ? null : () => Navigator.of(context).pop(listed),
       hoverColor: ws.hover,
       child: Opacity(

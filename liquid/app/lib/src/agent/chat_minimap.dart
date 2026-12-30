@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -82,7 +83,7 @@ class _MinimapState() extends State<Minimap> {
                   Tooltip(
                     message: sentPlainText(group.first.text),
                     child: Builder(
-                      builder: (mark) => InkWell(
+                      builder: (mark) => InkButton(
                         onTap: () => unawaited(_open(mark, group)),
                         child: SizedBox(
                           width: WsMetrics.space7,
