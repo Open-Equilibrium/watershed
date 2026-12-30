@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_dialogs.dart';
 import 'agents_section.dart';
+import 'agent_card_frame.dart';
 import 'apply_routine.dart';
 import 'arrived_routines.dart';
 import 'card_automations.dart';
@@ -118,43 +119,17 @@ class const _EarlierThread({required final SessionState state})
           ? null
           : state.agents.before(hosted, state.thread.key.thread);
       if (hosted == null || earlier == null) return const SizedBox.shrink();
-      final ws = context.ws;
-      return _TaskLine(
-        children: [
-          Expanded(
-            child: Text(
-              'Any tasks created directly in T3 Code stay with the earlier '
-              'thread',
-              style: compactStyle(ws.text),
-            ),
-          ),
-          InkWell(
+      return TaskLine(
+        'Any tasks created directly in T3 Code stay with the earlier thread',
+        actions: [
+          ActionLink(
+            'Open earlier thread',
             onTap: () =>
                 unawaited(state.agents.show(hosted, earlier.thread.id)),
-            child: Text('Open earlier thread', style: smallStyle(ws.accent)),
           ),
         ],
       );
     },
-  );
-}
-
-class const _TaskLine({required final List<Widget> children})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const .symmetric(
-      horizontal: WsMetrics.space4,
-      vertical: WsMetrics.space2,
-    ),
-    decoration: roundedBox(context.ws.subtle),
-    child: Row(
-      spacing: WsMetrics.space3,
-      children: [
-        SmallIcon(LucideIcons.calendarClock, context.ws.textFaint),
-        ...children,
-      ],
-    ),
   );
 }
 
@@ -260,22 +235,17 @@ class _OutsideNoticeState() extends State<_OutsideNotice> {
     return Semantics(
       container: true,
       liveRegion: true,
-      child: _TaskLine(
-        children: [
-          Expanded(
-            child: Text(
-              'Change detected for a scheduled task managed outside Liquid',
-              style: compactStyle(ws.text),
-            ),
-          ),
+      child: TaskLine(
+        'Change detected for a scheduled task managed outside Liquid',
+        actions: [
           if (widget.hosted case final hosted?
               when !change.undone &&
                   hosted.agent.thread == widget.state.thread.key.thread)
-            InkWell(
+            ActionLink(
+              'Review…',
               key: Key('change-${change.id}-Review'),
               onTap: () =>
                   unawaited(reviewOutsideTasks(context, widget.state, hosted)),
-              child: Text('Review…', style: smallStyle(ws.accent)),
             ),
           if (change.held)
             Focus(
@@ -286,11 +256,11 @@ class _OutsideNoticeState() extends State<_OutsideNotice> {
               ),
             ),
           if (change.held && !change.undone)
-            InkWell(
+            ActionLink(
+              'Dismiss',
               key: Key('change-${change.id}-Dismiss'),
               focusNode: _dismiss,
               onTap: () => unawaited(_close()),
-              child: Text('Dismiss', style: smallStyle(ws.accent)),
             ),
         ],
       ),
@@ -350,16 +320,8 @@ class const _ChangeLine({
         routineText('Routine changed'),
       ),
     };
-    final link = smallStyle(ws.accent);
-    Widget action(String label, VoidCallback onTap) => Semantics(
-      container: true,
-      button: true,
-      child: InkWell(
-        key: Key('change-${change.id}-$label'),
-        onTap: onTap,
-        child: Text(label, style: link),
-      ),
-    );
+    Widget action(String label, VoidCallback onTap) =>
+        ActionLink(label, key: Key('change-${change.id}-$label'), onTap: onTap);
     final waiting = change.held && !change.undone;
     final limited =
         change.kind == .routineChanged &&
@@ -497,9 +459,9 @@ class const MentionBlock({
               ),
               const Spacer(),
               if (hosted != null)
-                InkWell(
+                ActionLink(
+                  'Open',
                   onTap: () => unawaited(state.agents.show(hosted)),
-                  child: Text('Open', style: smallStyle(ws.accent)),
                 ),
             ],
           ),

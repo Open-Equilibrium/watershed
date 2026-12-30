@@ -154,7 +154,7 @@ fn a_waiting_review_of_a_routine_is_bound_to_its_copy_only_while_it_applies() {
         let carried: CarriedChange = carried_change(&store.db(), change, routines, &list).unwrap();
         let carry = AgentCarry {
             name: "news-bot".into(),
-            title: String::new(),
+            title: "news-bot".into(),
             icon: String::new(),
             named: true,
             model: new_agent(Permissions::Auto).model,

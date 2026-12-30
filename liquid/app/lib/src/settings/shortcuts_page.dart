@@ -289,7 +289,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
                   style: small,
                 ),
                 const Spacer(),
-                _Link(
+                ActionLink(
                   'Reset all to defaults',
                   onTap: () => _shortcuts.change(settings.resetAll()),
                 ),
@@ -345,7 +345,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
           recording: true,
           keys: [
             _Kbd(pressed?.label ?? 'Press keys…', tone: .recording),
-            _Link('Cancel', onTap: _stop),
+            ActionLink('Cancel', onTap: _stop),
           ],
         ),
         if (refused != null) WarningNotice(refused),
@@ -364,7 +364,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
             WarningNotice(
               '${conflict.keys.label} already runs ${_ownerNames(conflict.owners)}.',
             ),
-          _Link(
+          ActionLink(
             'Use anyway, clear ${_ownerNames(owners)}',
             onTap: () => _restoring
                 ? _restore(command)
@@ -392,7 +392,7 @@ class _ShortcutsPaneState() extends State<ShortcutsPane> {
                   : .plain,
             ),
           if (changed)
-            _Link(
+            ActionLink(
               defaults.isEmpty ? 'Reset' : 'Reset to $defaults',
               onTap: () => _reset(command),
             ),
@@ -523,16 +523,6 @@ class const _Kbd(final String text, {final _Tone tone = .plain})
       ),
     );
   }
-}
-
-class const _Link(final String text, {required final VoidCallback onTap})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: .circular(WsMetrics.radius),
-    child: Text(text, style: smallStyle(context.ws.accent)),
-  );
 }
 
 class const _ReplaceCustom({

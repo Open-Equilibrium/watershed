@@ -7,10 +7,10 @@ use super::{Blocks, Change, MAX_ENTRIES, MAX_SUMMARY, Sent, ValueKeys, check_tex
 use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS follows (
+CREATE TABLE follows (
     only INTEGER PRIMARY KEY CHECK (only = 0), workspace TEXT NOT NULL, name TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS baseline (
-    workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL, sent TEXT, deleted TEXT);
+CREATE TABLE baseline (
+    workspace TEXT PRIMARY KEY, blocks TEXT NOT NULL, sent TEXT, deleted TEXT NOT NULL);
 ";
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

@@ -5,35 +5,36 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::config::json;
 use crate::database::{Database, failed};
-use crate::store::{now_ms, sql};
+use crate::store::{now_ms, parse, sql};
 use crate::{ModelChoice, Permissions};
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS liquid_agent (agent TEXT PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS left_thread (
+CREATE TABLE liquid_agent (agent TEXT PRIMARY KEY);
+CREATE TABLE left_thread (
     thread TEXT PRIMARY KEY, agent TEXT NOT NULL, title TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS agent_unreverted (agent TEXT PRIMARY KEY, changes TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS agent_profile (
+CREATE TABLE agent_unreverted (agent TEXT PRIMARY KEY, changes TEXT NOT NULL);
+CREATE TABLE agent_profile (
     id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, named INTEGER NOT NULL, root TEXT NOT NULL,
     model TEXT NOT NULL, permissions TEXT NOT NULL, request TEXT, thread TEXT NOT NULL,
     previous TEXT, generation INTEGER NOT NULL, seen_instructions TEXT NOT NULL,
-    seen_routines TEXT NOT NULL, created_ms INTEGER NOT NULL, title TEXT,
-    icon TEXT NOT NULL DEFAULT '', carried TEXT, set_id TEXT, sent TEXT, noticed TEXT);
-CREATE TABLE IF NOT EXISTS agent_given_up (
+    seen_routines TEXT NOT NULL, created_ms INTEGER NOT NULL,
+    title TEXT NOT NULL, icon TEXT NOT NULL DEFAULT '', carried TEXT, set_id TEXT,
+    sent TEXT, noticed TEXT);
+CREATE TABLE agent_given_up (
     agent TEXT NOT NULL, job TEXT NOT NULL, sent TEXT NOT NULL, stated_ms INTEGER NOT NULL,
     state TEXT NOT NULL, PRIMARY KEY (agent, job));
-CREATE TABLE IF NOT EXISTS agent_thread (
+CREATE TABLE agent_thread (
     agent TEXT NOT NULL, thread TEXT NOT NULL, generation INTEGER NOT NULL,
     PRIMARY KEY (agent, generation));
-CREATE TABLE IF NOT EXISTS agent_change (
+CREATE TABLE agent_change (
     id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, thread TEXT NOT NULL,
     turn INTEGER, kind TEXT NOT NULL, before TEXT, after TEXT, created_ms INTEGER NOT NULL,
     undone INTEGER NOT NULL DEFAULT 0, held INTEGER NOT NULL DEFAULT 0, outcome TEXT);
-CREATE TABLE IF NOT EXISTS agent_mention (
+CREATE TABLE agent_mention (
     id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, source TEXT NOT NULL,
     thread TEXT NOT NULL, message TEXT NOT NULL, text TEXT NOT NULL,
     created_ms INTEGER NOT NULL);
@@ -215,27 +216,18 @@ pub struct Mention {
 pub(crate) struct Snapshot {
     pub instructions: String,
     pub routines: Vec<Value>,
-    pub fresh: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub(crate) struct Sent {
-    #[serde(default)]
     pub job: String,
-    #[serde(default)]
     pub fingerprint: String,
     pub handoff: String,
-    #[serde(default)]
     pub carried: Vec<Value>,
-    #[serde(default)]
     pub thread: String,
-    #[serde(default)]
     pub environment: String,
-    #[serde(default)]
     pub departed_as: String,
-    #[serde(default)]
     pub label: String,
-    #[serde(default)]
     pub waiting: Vec<i64>,
 }
 
@@ -258,9 +250,7 @@ pub const MAX_MEMORY_BYTES: u64 = 100 * 1024 * 1024;
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct AgentCarry {
     pub name: String,
-    #[serde(default)]
     pub title: String,
-    #[serde(default)]
     pub icon: String,
     pub named: bool,
     pub model: ModelChoice,
@@ -744,9 +734,9 @@ pub(crate) fn insert(
     seen: &str,
 ) -> Result<(), String> {
     db.run(
-        "INSERT INTO agent_profile (id, name, named, root, model, permissions, request, thread,
-         previous, generation, seen_instructions, seen_routines, created_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0, ?9, '[]', ?10)",
+        "INSERT INTO agent_profile (id, name, title, named, root, model, permissions, request,
+         thread, previous, generation, seen_instructions, seen_routines, created_ms)
+         VALUES (?1, ?2, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0, ?9, '[]', ?10)",
         params![
             id,
             new.name.as_deref().unwrap_or(id),
@@ -827,12 +817,7 @@ pub(crate) fn replaced(db: &Connection, agent: &Agent) -> Result<Option<String>,
 }
 
 pub(crate) fn settle(db: &Connection, id: &str) -> Result<(), String> {
-    update(
-        db,
-        id,
-        "UPDATE agent_profile SET previous = NULL WHERE id = ?1",
-        [id],
-    )
+    set(db, id, "previous", None)
 }
 
 pub(crate) fn rename(db: &Connection, id: &str, title: &str) -> Result<(), String> {
@@ -855,48 +840,25 @@ pub(crate) fn check_icon(icon: &str) -> Result<(), String> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Mark {
-    Carried,
-    Sent,
-    Noticed,
-}
-
-impl Mark {
-    fn column(self) -> &'static str {
-        match self {
-            Self::Carried => "carried",
-            Self::Sent => "sent",
-            Self::Noticed => "noticed",
-        }
-    }
-}
-
-pub(crate) fn mark_of(db: &Connection, id: &str, mark: Mark) -> Result<Option<String>, String> {
-    let column = mark.column();
-    let sql = format!("SELECT {column} FROM agent_profile WHERE id = ?1");
-    db.one(&sql, [id], |row| row.get(0))
-}
-
-pub(crate) fn set_mark(
-    db: &Connection,
-    id: &str,
-    mark: Mark,
-    to: Option<&str>,
-) -> Result<(), String> {
-    let sql = format!(
-        "UPDATE agent_profile SET {} = ?2 WHERE id = ?1",
-        mark.column()
-    );
+fn set(db: &Connection, id: &str, column: &str, to: Option<&str>) -> Result<(), String> {
+    let sql = format!("UPDATE agent_profile SET {column} = ?2 WHERE id = ?1");
     update(db, id, &sql, params![id, to])
 }
 
 pub(crate) fn note_sent(db: &Connection, id: &str, sent: &Sent) -> Result<(), String> {
-    set_mark(db, id, Mark::Sent, Some(&json(sent)))
+    set(db, id, "sent", Some(&json(sent)))
+}
+
+pub(crate) fn forget_sent(db: &Connection, id: &str) -> Result<(), String> {
+    set(db, id, "sent", None)
+}
+
+pub(crate) fn note_carried(db: &Connection, id: &str, handoff: &str) -> Result<(), String> {
+    set(db, id, "carried", Some(handoff))
 }
 
 pub(crate) fn give_up(db: &mut Connection, id: &str, sent: &Sent) -> Result<(), String> {
-    let tx = db.transaction().map_err(crate::database::failed)?;
+    let tx = db.transaction().map_err(failed)?;
     tx.run(
         "INSERT OR REPLACE INTO agent_given_up (agent, job, sent, stated_ms, state)
          VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -908,17 +870,17 @@ pub(crate) fn give_up(db: &mut Connection, id: &str, sent: &Sent) -> Result<(), 
             json(&GivenUpState::Stated)
         ],
     )?;
-    set_mark(&tx, id, Mark::Sent, None)?;
-    tx.commit().map_err(crate::database::failed)
+    forget_sent(&tx, id)?;
+    tx.commit().map_err(failed)
 }
 
 pub(crate) fn given_up(db: &Connection, id: &str) -> Result<Vec<GivenUp>, String> {
     let sql = "SELECT sent, state FROM agent_given_up WHERE agent = ?1 ORDER BY stated_ms DESC";
-    let rows: Vec<(String, String)> = db.all(sql, [id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    let given_up = rows.into_iter().map(|(sent, state)| {
+    let rows: Vec<[String; 2]> = db.all(sql, [id], |row| Ok([row.get(0)?, row.get(1)?]))?;
+    let given_up = rows.iter().map(|[sent, state]| {
         Ok(GivenUp {
-            sent: serde_json::from_str(&sent).map_err(|e| e.to_string())?,
-            state: serde_json::from_str(&state).map_err(|e| e.to_string())?,
+            sent: parse(sent)?,
+            state: parse(state)?,
         })
     });
     given_up.collect()
@@ -937,36 +899,28 @@ pub(crate) fn settle_given_up(
 }
 
 fn unresolved(db: &Connection, id: &str) -> Result<(), String> {
-    let Some(mark) = mark_of(db, id, Mark::Sent)? else {
-        return Ok(());
-    };
-    let carried = match sent_in(Some(&mark)) {
-        Ok(sent) => sent
-            .unwrap_or_default()
-            .carried
-            .into_iter()
-            .map(Some)
-            .collect(),
-        Err(_) => vec![None],
-    };
-    for task in carried {
+    for task in sent(db, id)?.unwrap_or_default().carried {
         db.run(
             "UPDATE routine SET state = 'untraced'
-             WHERE origin = 'request' AND state IN ('here', 'waits', 'sent')
-             AND (id = ?2 OR ?2 IS NULL AND agent = ?1)",
-            params![id, task.as_ref().and_then(|task| task["id"].as_str())],
+             WHERE id = ?1 AND origin = 'request' AND state IN ('here', 'waits', 'sent')",
+            [task["id"].as_str()],
         )?;
     }
     Ok(())
 }
 
 pub(crate) fn sent(db: &Connection, id: &str) -> Result<Option<Sent>, String> {
-    sent_in(mark_of(db, id, Mark::Sent)?.as_deref())
+    marked(db, id, "sent")
 }
 
-fn sent_in(mark: Option<&str>) -> Result<Option<Sent>, String> {
-    mark.map(|sent| serde_json::from_str(sent).map_err(|e| e.to_string()))
-        .transpose()
+fn marked<T: serde::de::DeserializeOwned>(
+    db: &Connection,
+    id: &str,
+    column: &str,
+) -> Result<Option<T>, String> {
+    let sql = format!("SELECT {column} FROM agent_profile WHERE id = ?1");
+    let mark: Option<String> = db.one(&sql, [id], |row| row.get(0))?;
+    mark.as_deref().map(parse).transpose()
 }
 
 pub(crate) fn noticed(
@@ -974,12 +928,8 @@ pub(crate) fn noticed(
     id: &str,
     thread: &str,
 ) -> Result<Option<Option<u64>>, String> {
-    let Some(noticed) = mark_of(db, id, Mark::Noticed)? else {
-        return Ok(None);
-    };
-    let (at, turn): (String, Option<u64>) =
-        serde_json::from_str(&noticed).map_err(|e| e.to_string())?;
-    Ok((at == thread).then_some(turn))
+    let noticed: Option<(String, Option<u64>)> = marked(db, id, "noticed")?;
+    Ok(noticed.filter(|(at, _)| at == thread).map(|(_, turn)| turn))
 }
 
 pub(crate) fn note(
@@ -988,26 +938,16 @@ pub(crate) fn note(
     thread: &str,
     turn: Option<u64>,
 ) -> Result<(), String> {
-    set_mark(db, id, Mark::Noticed, Some(&json(&(thread, turn))))
+    set(db, id, "noticed", Some(&json(&(thread, turn))))
 }
 
 pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), String> {
     check_icon(icon)?;
-    update(
-        db,
-        id,
-        "UPDATE agent_profile SET icon = ?2 WHERE id = ?1",
-        params![id, icon],
-    )
+    set(db, id, "icon", Some(icon))
 }
 
-pub(crate) fn set_tools(db: &Connection, id: &str, set: Option<&str>) -> Result<(), String> {
-    update(
-        db,
-        id,
-        "UPDATE agent_profile SET set_id = ?2 WHERE id = ?1",
-        params![id, set],
-    )
+pub(crate) fn set_tools(db: &Connection, id: &str, tools: Option<&str>) -> Result<(), String> {
+    set(db, id, "set_id", tools)
 }
 
 pub(crate) fn set_model(
@@ -1056,9 +996,7 @@ fn erase(db: &Connection, id: &str) -> Result<(), String> {
 pub(crate) fn unreverted(db: &Connection, id: &str) -> Result<Vec<Unreverted>, String> {
     let sql = "SELECT changes FROM agent_unreverted WHERE agent = ?1";
     let saved: Option<String> = db.found(sql, [id], |row| row.get(0))?;
-    saved.map_or(Ok(Vec::new()), |saved| {
-        serde_json::from_str(&saved).map_err(|e| e.to_string())
-    })
+    saved.map_or(Ok(Vec::new()), |saved| parse(&saved))
 }
 
 pub(crate) fn set_unreverted(
@@ -1116,7 +1054,7 @@ pub(crate) fn mark_threads(
     listed: &mut [crate::HostThread],
 ) -> Result<(), String> {
     let mut known: std::collections::HashMap<_, _> = db.all(
-        "SELECT t.thread, p.id, COALESCE(NULLIF(p.title, ''), p.name), t.thread = p.thread
+        "SELECT t.thread, p.id, p.title, t.thread = p.thread
          FROM agent_thread t JOIN agent_profile p ON p.id = t.agent
          UNION ALL SELECT thread, agent, title, 0 FROM left_thread
          WHERE thread NOT IN (SELECT thread FROM agent_thread)",
@@ -1151,12 +1089,9 @@ pub(crate) fn seen(db: &Connection, id: &str) -> Result<Snapshot, String> {
         [id],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let routines: Option<Vec<Value>> =
-        serde_json::from_str(&routines).map_err(|e| e.to_string())?;
     Ok(Snapshot {
         instructions,
-        fresh: routines.is_none(),
-        routines: routines.unwrap_or_default(),
+        routines: parse(&routines)?,
     })
 }
 
@@ -1174,7 +1109,7 @@ pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
         .as_str()
         .and_then(Permissions::from_mode)
         .unwrap_or(Permissions::Supervised);
-    let mut adopted = serde_json::json!({
+    let mut adopted = json!({
         "title": task["title"].clone(),
         "prompt": task["prompt"].clone(),
         "enabled": task["enabled"].clone(),
@@ -1221,7 +1156,7 @@ pub(crate) fn remembered_routine(task: &Value) -> Value {
 }
 
 pub(crate) fn routine_copy(task: &Value) -> Value {
-    let mut copy = serde_json::json!({});
+    let mut copy = json!({});
     for key in ROUTINE_KEYS {
         copy[key] = task[key].clone();
     }
@@ -1304,9 +1239,6 @@ pub(crate) fn differences(
     now: &Snapshot,
 ) -> Vec<(AgentChangeKind, Option<String>, Option<String>)> {
     let mut found = Vec::new();
-    if seen.fresh {
-        return found;
-    }
     let named = |text: &str| heading(text).map(str::to_owned);
     if named(&seen.instructions) != named(&now.instructions)
         && let Some(after) = named(&now.instructions)
@@ -1461,7 +1393,7 @@ pub(crate) fn add_mention(
 
 pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, String> {
     db.all(
-        "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text,
+        "SELECT m.agent, p.name, p.title, m.thread, m.message, m.created_ms, p.root, m.text,
                 CASE WHEN p.named THEN p.icon ELSE '' END
          FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
          WHERE m.source = ?1 ORDER BY m.id",
@@ -1568,7 +1500,7 @@ fn change_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Result<AgentChange, St
     let thread: String = row.get(1)?;
     let turn: Option<i64> = row.get(2)?;
     Ok((|| {
-        let kind: AgentChangeKind = serde_json::from_str(&kind).map_err(|e| e.to_string())?;
+        let kind: AgentChangeKind = parse(&kind)?;
         let routine = match kind {
             AgentChangeKind::RoutineAdded | AgentChangeKind::RoutineChanged => after.as_deref(),
             AgentChangeKind::RoutineRemoved => before.as_deref(),
@@ -1601,19 +1533,15 @@ fn row_of(row: &rusqlite::Row<'_>, home: &Path) -> rusqlite::Result<Result<Agent
     let permissions: String = row.get(5)?;
     let generation: i64 = row.get(9)?;
     Ok((|| {
-        let name: String = row.get(1).map_err(failed)?;
-        let title: Option<String> = row.get(10).map_err(failed)?;
         Ok(Agent {
             memory: memory(home, &id),
-            title: title
-                .filter(|title| !title.is_empty())
-                .unwrap_or_else(|| name.clone()),
+            title: row.get(10).map_err(failed)?,
             icon: row.get(11).map_err(failed)?,
-            name,
+            name: row.get(1).map_err(failed)?,
             named: row.get(2).map_err(failed)?,
             root: row.get(3).map_err(failed)?,
-            model: serde_json::from_str(&model).map_err(|e| e.to_string())?,
-            permissions: serde_json::from_str(&permissions).map_err(|e| e.to_string())?,
+            model: parse(&model)?,
+            permissions: parse(&permissions)?,
             request: row.get(6).map_err(failed)?,
             thread: row.get(7).map_err(failed)?,
             previous: row.get(8).map_err(failed)?,

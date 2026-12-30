@@ -77,14 +77,14 @@ async fn removal_rolls_back_with_an_unfinished_introduction() {
 #[cfg(feature = "test-harness")]
 #[tokio::test(flavor = "multi_thread")]
 async fn disconnected_cleanup_cannot_remove_a_retried_profiles_memory() {
-    use meta_harness_core::harness::{removal, within};
+    use meta_harness_core::harness::{mutation, within};
     let pair = Pair::moved().await;
     let (db, target) = (&pair.db, &pair.target);
     keep_arrivals(db);
     pair.send("original", &request("move-a")).await.unwrap();
     let original = target.agents().await.unwrap().remove(0);
     cut_off(target, db).await;
-    let (validated, resume, done) = removal::pause(original.memory.clone());
+    let (validated, resume) = mutation::hold(&original.memory.to_string_lossy());
     let (going, source) = (pair.thread.clone(), pair.dir.path().join("a"));
     tokio::task::spawn_blocking(move || {
         let client = tokio::runtime::Runtime::new().unwrap();
@@ -107,7 +107,10 @@ async fn disconnected_cleanup_cannot_remove_a_retried_profiles_memory() {
     tokio::pin!(retry);
     let early = tokio::time::timeout(Duration::from_secs(5), &mut retry).await;
     resume.send(()).unwrap();
-    within("the old deletion ended", done).await.unwrap();
+    settle("the old deletion ended", async || {
+        (!original.memory.exists()).then_some(())
+    })
+    .await;
     let outcome = match early {
         Ok(result) => result,
         Err(_) => within("the waiting retry completes", retry).await,

@@ -88,7 +88,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> agentConfirmRoutines({
     required String name,
-    required List<BridgeArrivedChoice> routines,
+    required List<ArrivedChoice> routines,
     required bool outside,
   });
 
@@ -132,7 +132,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> agentStartRoutines({
     required String name,
-    required List<BridgeArrivedChoice> routines,
+    required List<ArrivedChoice> routines,
   });
 
   Future<void> agentUndo({required String name, required int change});

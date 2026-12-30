@@ -83,56 +83,6 @@ fn each_paired_host_gets_its_own_t3_label_and_holds_only_the_others() {
 }
 
 #[test]
-fn reopening_preserves_assigned_labels_and_reservations_for_existing_t3_sessions() {
-    let home = Dir::new();
-    let path = home.join("meta-harness.sqlite");
-    let store = Store::open(&path).unwrap();
-    store
-        .db()
-        .execute_batch(
-            "INSERT INTO host_label (client, requested, label, migrated_from) VALUES
-                 ('alpha', 'Work', 'Work', NULL), ('beta', 'Work', 'Work 3', 'Work'),
-                 ('gamma', 'Work 2', 'Work 2', NULL);",
-        )
-        .unwrap();
-    drop(store);
-    let labels = |store: &Store| -> Vec<(String, String, Option<String>)> {
-        let db = store.db();
-        let mut query = db
-            .prepare("SELECT client, label, migrated_from FROM host_label ORDER BY rowid")
-            .unwrap();
-        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
-        rows.unwrap().collect::<Result<_, _>>().unwrap()
-    };
-    let row = |client: &str, label: &str, from: Option<&str>| {
-        (client.to_owned(), label.to_owned(), from.map(str::to_owned))
-    };
-    let expected = vec![
-        row("alpha", "Work", None),
-        row("beta", "Work 3", Some("Work")),
-        row("gamma", "Work 2", None),
-    ];
-    let store = Store::open(&path).unwrap();
-    assert_eq!(labels(&store), expected);
-    let held = hosts::held_t3_labels(&store.db(), "beta").unwrap();
-    assert!(!held.contains(&hosts::link_session_label("Work")));
-    drop(store);
-    crate::check_databases(&home).unwrap();
-    let store = Store::open(&path).unwrap();
-    assert_eq!(labels(&store), expected);
-    assert_eq!(
-        hosts::pin_t3_label(&store.db(), "beta", "Work").unwrap(),
-        "Work 3"
-    );
-    hosts::revoke(&store.db(), "alpha").unwrap();
-    assert_eq!(labels(&store), expected[1..]);
-    assert_eq!(
-        hosts::pin_t3_label(&store.db(), "omega", "Work").unwrap(),
-        "Work 4"
-    );
-}
-
-#[test]
 fn the_remote_port_is_kept_until_remote_access_is_turned_off() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();

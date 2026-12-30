@@ -56,64 +56,18 @@ pub fn run(id: &str, ordinal: u64, status: &str, message: &str) -> Value {
     })
 }
 
-pub mod removal {
-    use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, mpsc};
-    use tokio::sync::oneshot;
-
-    struct Pause {
-        folder: PathBuf,
-        ready: oneshot::Sender<()>,
-        resume: mpsc::Receiver<()>,
-        done: oneshot::Sender<()>,
-    }
-
-    static PAUSES: Mutex<Vec<Pause>> = Mutex::new(Vec::new());
-
-    pub fn pause(
-        folder: PathBuf,
-    ) -> (
-        oneshot::Receiver<()>,
-        mpsc::Sender<()>,
-        oneshot::Receiver<()>,
-    ) {
-        let (ready, waiting) = oneshot::channel();
-        let (release, resume) = mpsc::channel();
-        let (done, ended) = oneshot::channel();
-        crate::util::lock(&PAUSES).push(Pause {
-            folder,
-            ready,
-            resume,
-            done,
-        });
-        (waiting, release, ended)
-    }
-
-    pub(crate) fn before(folder: &Path) -> Option<oneshot::Sender<()>> {
-        let pause = {
-            let mut pauses = crate::util::lock(&PAUSES);
-            let at = pauses.iter().position(|p| p.folder == folder)?;
-            pauses.swap_remove(at)
-        };
-        let _ = pause.ready.send(());
-        let _ = pause.resume.recv_timeout(super::WAIT * 3);
-        Some(pause.done)
-    }
-}
-
 #[cfg(feature = "test-harness")]
 pub mod mutation {
     use std::sync::Mutex;
-    use tokio::sync::oneshot::{self, Receiver, Sender};
+    use std::time::Duration;
 
-    pub(crate) struct Hold {
-        thread: String,
-        sent: Sender<()>,
-        resume: Receiver<()>,
-    }
+    use serde_json::Value;
+    use tokio::sync::oneshot::{self, Receiver, Sender, error::TryRecvError};
 
-    static HOLDS: Mutex<Vec<Hold>> = Mutex::new(Vec::new());
+    use crate::t3::{Client, LOST_CALL};
+
     static LOST: Mutex<Vec<(String, Loss)>> = Mutex::new(Vec::new());
+    const FAILED: &str = "T3 failed.";
 
     pub enum Loss {
         Call,
@@ -121,48 +75,86 @@ pub mod mutation {
         CallFailure,
         AnswerFailure(Receiver<()>),
         AnswerHeld(Receiver<()>),
-        AnswerAfter(&'static str, serde_json::Value),
-        CallAfter(&'static str, serde_json::Value),
+        AnswerAfter(&'static str, Value),
+        CallAfter(&'static str, Value),
+        Pause(Sender<()>, Receiver<()>),
     }
 
-    pub fn lose(task: &str, loss: Loss) {
-        crate::util::lock(&LOST).push((task.into(), loss));
+    pub fn lose(about: &str, loss: Loss) {
+        crate::util::lock(&LOST).push((about.into(), loss));
     }
 
-    pub(crate) fn lost(tag: &str, payload: &serde_json::Value) -> Option<Loss> {
-        let mut lost = crate::util::lock(&LOST);
-        let at = lost
-            .iter()
-            .position(|(task, _)| tag == "scheduledTasks.upsert" && payload["id"] == **task);
-        at.map(|at| lost.swap_remove(at).1)
-    }
-
-    pub fn hold(thread: &str) -> (Receiver<()>, Sender<()>) {
+    pub fn hold(about: &str) -> (Receiver<()>, Sender<()>) {
         let (sent, dispatched) = oneshot::channel();
         let (release, resume) = oneshot::channel();
-        crate::util::lock(&HOLDS).push(Hold {
-            thread: thread.into(),
-            sent,
-            resume,
-        });
+        lose(about, Loss::Pause(sent, resume));
         (dispatched, release)
     }
 
-    pub(crate) fn take(tag: &str, payload: &serde_json::Value) -> Option<Hold> {
-        if tag != "threads.moveWorkspace"
-            && !(tag == "orchestration.dispatchCommand" && payload["type"] == "thread.delete")
-        {
-            return None;
-        }
-        let mut holds = crate::util::lock(&HOLDS);
-        let at = holds.iter().position(|h| payload["threadId"] == h.thread)?;
-        Some(holds.swap_remove(at))
+    fn taken(about: &str) -> Option<Loss> {
+        let mut lost = crate::util::lock(&LOST);
+        let at = lost.iter().position(|(known, _)| known == about)?;
+        Some(lost.swap_remove(at).1)
     }
 
-    impl Hold {
-        pub(crate) async fn dispatched(self) {
-            let _ = self.sent.send(());
-            let _ = self.resume.await;
+    pub(crate) fn pause(about: &str) {
+        if let Some(Loss::Pause(sent, mut resume)) = taken(about) {
+            let _ = sent.send(());
+            while resume.try_recv() == Err(TryRecvError::Empty) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
+    pub(crate) fn lost(tag: &str, payload: &Value) -> Option<Loss> {
+        let about = match tag {
+            "scheduledTasks.upsert" => "id",
+            "threads.moveWorkspace" => "threadId",
+            "orchestration.dispatchCommand" if payload["type"] == "thread.delete" => "threadId",
+            _ => return None,
+        };
+        taken(payload[about].as_str()?)
+    }
+
+    pub(crate) async fn deliver(
+        client: &Client,
+        loss: Loss,
+        tag: &str,
+        payload: Value,
+    ) -> Result<Value, String> {
+        match loss {
+            Loss::Call => return Err(LOST_CALL.to_owned()),
+            Loss::CallFailure => return Err(FAILED.to_owned()),
+            Loss::CallAfter(first, other) => {
+                client.call(first, other).await?;
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                return client.deliver(tag, payload).await;
+            }
+            _ => {}
+        }
+        let answer = client.deliver(tag, payload);
+        match loss {
+            Loss::Pause(sent, resume) => {
+                let paused = async {
+                    let _ = sent.send(());
+                    let _ = resume.await;
+                };
+                return tokio::join!(answer, paused).0;
+            }
+            Loss::AnswerFailure(until) => {
+                let _ = (answer.await, until.await);
+                Err(FAILED.to_owned())
+            }
+            Loss::AnswerAfter(next, other) => {
+                let answer = answer.await;
+                client.call(next, other).await?;
+                answer
+            }
+            Loss::AnswerHeld(until) => (answer.await, until.await).0,
+            _ => {
+                let _ = answer.await;
+                Err(LOST_CALL.to_owned())
+            }
         }
     }
 }

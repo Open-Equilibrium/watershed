@@ -1,5 +1,5 @@
 use super::Dir;
-use crate::routines::{self, Manager};
+use crate::routines;
 use crate::store::Store;
 use serde_json::{Value, json};
 
@@ -16,6 +16,12 @@ fn with_store(check: impl FnOnce(&rusqlite::Connection)) {
     check(&store.db());
 }
 
+fn manager(db: &rusqlite::Connection, task: &Value) -> Option<&'static str> {
+    let liquid = routines::is_liquids(db, task).unwrap();
+    let here = routines::is_here(db, task).unwrap();
+    here.then_some(if liquid { "liquid" } else { "host" })
+}
+
 #[test]
 fn liquid_manages_only_the_exact_routine_it_was_given() {
     with_store(|db| {
@@ -24,12 +30,12 @@ fn liquid_manages_only_the_exact_routine_it_was_given() {
         routines::arrived(db, "agent-1", &task("waits", FIRST), true).unwrap();
         routines::give_to_liquid(db, ("own", FIRST)).unwrap();
         let managers = |ids: &[&str]| -> Vec<_> {
-            let manager = |id: &&str| routines::manager(db, &task(id, FIRST)).unwrap();
+            let manager = |id: &&str| manager(db, &task(id, FIRST));
             ids.iter().map(manager).collect()
         };
         let ids = ["host", "came", "waits", "own", "stranger"];
-        let host = Some(Manager::Host);
-        let liquid = Some(Manager::Liquid);
+        let host = Some("host");
+        let liquid = Some("liquid");
         assert_eq!(managers(&ids), [host, host, host, liquid, None]);
         let came = task("came", FIRST);
         assert!(routines::has_arrived(db, "agent-1", &came).unwrap());
@@ -44,11 +50,7 @@ fn liquid_manages_only_the_exact_routine_it_was_given() {
             json!({"id": "own"}),
             json!({"createdAt": FIRST}),
         ] {
-            assert_eq!(
-                routines::manager(db, &stranger).unwrap(),
-                None,
-                "{stranger}"
-            );
+            assert_eq!(manager(db, &stranger), None, "{stranger}");
             assert!(
                 !routines::is_or_was_liquids(db, &stranger).unwrap(),
                 "{stranger}"
@@ -84,7 +86,7 @@ fn an_unfinished_or_ended_record_gives_nobody_a_routine() {
                 )
                 .unwrap();
                 for seen in [created, FIRST] {
-                    let manager = routines::manager(db, &task("asked", seen)).unwrap();
+                    let manager = manager(db, &task("asked", seen));
                     assert_eq!(manager, None, "{state} {seen}");
                 }
             }
@@ -98,8 +100,8 @@ fn a_replacement_under_the_same_number_is_liquids_only_if_the_replaced_routine_w
         let (first, later) = (task("one", FIRST), task("one", LATER));
         routines::made(db, &first).unwrap();
         routines::replaced(db, &first, &later).unwrap();
-        assert_eq!(routines::manager(db, &first).unwrap(), None);
-        assert_eq!(routines::manager(db, &later).unwrap(), Some(Manager::Host));
+        assert_eq!(manager(db, &first), None);
+        assert_eq!(manager(db, &later), Some("host"));
 
         let (own, again) = (task("own", FIRST), task("own", LATER));
         routines::give_to_liquid(db, ("own", FIRST)).unwrap();
@@ -111,11 +113,11 @@ fn a_replacement_under_the_same_number_is_liquids_only_if_the_replaced_routine_w
         assert!(routines::is_or_was_liquids(db, &own).unwrap());
         let back = task("own", "2026-01-03T00:00:00.000Z");
         routines::replaced(db, &own, &back).unwrap();
-        assert_eq!(routines::manager(db, &back).unwrap(), Some(Manager::Host));
+        assert_eq!(manager(db, &back), Some("host"));
 
         let stranger = task("stranger", LATER);
         routines::replaced(db, &task("stranger", FIRST), &stranger).unwrap();
-        assert_eq!(routines::manager(db, &stranger).unwrap(), None);
+        assert_eq!(manager(db, &stranger), None);
     });
 }
 
@@ -127,11 +129,11 @@ fn a_routine_that_moved_away_is_nobodys_here() {
             routines::pause(db, &task(id, FIRST)).unwrap();
         }
         routines::moved(db, &[task("gone", FIRST), task("stays", LATER)]).unwrap();
-        assert_eq!(routines::manager(db, &task("gone", FIRST)).unwrap(), None);
+        assert_eq!(manager(db, &task("gone", FIRST)), None);
         assert!(!routines::is_or_was_liquids(db, &task("gone", FIRST)).unwrap());
         assert!(routines::pause(db, &task("gone", FIRST)).is_err());
         routines::decided(db, ("gone", FIRST)).unwrap();
-        assert_eq!(routines::manager(db, &task("gone", FIRST)).unwrap(), None);
+        assert_eq!(manager(db, &task("gone", FIRST)), None);
         assert!(routines::is_liquids(db, &task("stays", FIRST)).unwrap());
     });
 }

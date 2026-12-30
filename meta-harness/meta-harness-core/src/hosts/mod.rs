@@ -22,18 +22,18 @@ const T3_CLIENT_NAME_UNITS: usize = 100;
 const T3_LABEL_PREFIX: &str = "T3 Code · ";
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS pairing (
+CREATE TABLE pairing (
     code_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, access TEXT NOT NULL,
     expires_ms INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS client (
+CREATE TABLE client (
     token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, access TEXT NOT NULL, name TEXT NOT NULL,
     created_ms INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS host_link (
+CREATE TABLE host_link (
     name TEXT PRIMARY KEY, address TEXT NOT NULL UNIQUE, token TEXT NOT NULL, access TEXT NOT NULL,
     environment TEXT NOT NULL, client TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS host_label (
-    client TEXT PRIMARY KEY, requested TEXT NOT NULL, label TEXT NOT NULL, migrated_from TEXT);
-CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE host_label (
+    client TEXT PRIMARY KEY, requested TEXT NOT NULL, label TEXT NOT NULL);
+CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,22 +137,12 @@ pub(crate) fn link_session_label(environment: &str) -> String {
 }
 
 pub(crate) fn held_t3_labels(db: &Connection, client: &str) -> Result<Vec<String>, String> {
-    let sql = "SELECT client, label, migrated_from FROM host_label";
-    let rows: Vec<(String, String, Option<String>)> =
-        db.all(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
-    let (mut held, mut own) = (Vec::new(), Vec::new());
-    for (holder, label, migrated_from) in rows {
-        let labels = std::iter::once(label)
-            .chain(migrated_from)
-            .map(|label| link_session_label(&label));
-        if holder == client {
-            own.extend(labels);
-        } else {
-            held.extend(labels);
-        }
-    }
-    held.retain(|label| !own.contains(label));
-    Ok(held)
+    let sql = "SELECT label FROM host_label WHERE client != ?1";
+    let labels: Vec<String> = db.all(sql, [client], |row| row.get(0))?;
+    Ok(labels
+        .iter()
+        .map(|label| link_session_label(label))
+        .collect())
 }
 
 fn unique_label(requested: &str, held: &[String]) -> String {
@@ -194,17 +184,10 @@ pub(crate) fn requested_t3_label(db: &Connection, client: &str) -> Result<Option
     )
 }
 
-pub(crate) fn own_session_labels(db: &Connection, client: &str) -> Result<Vec<String>, String> {
-    let recorded: Option<(String, Option<String>)> = db.found(
-        "SELECT label, migrated_from FROM host_label WHERE client = ?1",
-        [client],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    Ok(recorded
-        .into_iter()
-        .flat_map(|(label, migrated_from)| std::iter::once(label).chain(migrated_from))
-        .map(|label| link_session_label(&label))
-        .collect())
+pub(crate) fn own_session_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
+    let sql = "SELECT label FROM host_label WHERE client = ?1";
+    let label: Option<String> = db.found(sql, [client], |row| row.get(0))?;
+    Ok(label.map(|label| link_session_label(&label)))
 }
 
 pub(crate) fn random<const N: usize>() -> [u8; N] {

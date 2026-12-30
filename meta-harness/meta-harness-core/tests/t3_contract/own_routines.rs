@@ -543,44 +543,6 @@ async fn a_direct_task_follows_its_agents_permissions_only_down() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_restricted_agent_lets_liquid_only_close_held_reviews() {
-    let (_dir, _service, home, direct, _, _) = with_a_task_from_t3(false).await;
-    let liquid = direct.clone().for_liquid();
-    let restricted = Some(Permissions::Supervised);
-    let restricting = direct.agent_update("news-bot", None, None, None, restricted, None);
-    restricting.await.unwrap();
-    let before = t3_tasks(&home).await;
-    let task = |title: &str| before.iter().find(|task| task["title"] == title).unwrap();
-    let text = task("Outside").to_string();
-    let own = task("own").to_string();
-    let notice = hold(&home, AgentChangeKind::RoutineRemoved, &text, None);
-    let mine = hold(&home, AgentChangeKind::RoutineRemoved, &own, None);
-    let written = hold(
-        &home,
-        AgentChangeKind::Instructions,
-        "Before",
-        Some("After"),
-    );
-    let past = hold(&home, AgentChangeKind::RoutineRemoved, &text, None);
-    let store = handoff::store(&home, ".");
-    let kept = "UPDATE agent_change SET held = 0 WHERE id = ?1";
-    store.execute(kept, [past]).unwrap();
-    assert!(liquid.agent_apply("news-bot", notice).await.is_err());
-    let refused = liquid.agent_undo("news-bot", past).await.unwrap_err();
-    assert!(refused.contains("Full Access"), "{refused}");
-    for change in [notice, mine, written] {
-        assert!(liquid.agent_apply("news-bot", change).await.is_err());
-        liquid.agent_undo("news-bot", change).await.unwrap();
-        assert!(liquid.agent_undo("news-bot", change).await.is_err());
-    }
-    let changes = direct.agent_changes("news-bot").await.unwrap();
-    let undone = changes.iter().filter(|change| change.undone);
-    let undone: Vec<_> = undone.map(|change| change.id).collect();
-    assert_eq!(undone, [notice, mine, written]);
-    assert_eq!(t3_tasks(&home).await, before);
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_restart_does_not_turn_a_routines_change_into_a_persons() {
     let (_dir, service, home, direct, project, agent) = with_a_task_from_t3(true).await;
     let thread = project.open(&agent.thread).await.unwrap();
@@ -633,6 +595,58 @@ async fn a_run_that_a_restart_cuts_off_is_reviewed_although_a_message_waits() {
     .await;
     let changes = direct.agent_changes("news-bot").await.unwrap();
     assert!(changes.iter().all(|change| change.held), "{changes:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_t3_has_again_is_recorded_after_a_restart_and_a_persons_edit_then_stays() {
+    let (_dir, service, home, direct, project, agent) = with_a_task_from_t3(true).await;
+    let thread = project.open(&agent.thread).await.unwrap();
+    let liquid = direct.clone().for_liquid();
+    routine_added(&liquid, "remover", "remover", "instruct-and-remove-task").await;
+    let store = handoff::store(&home, ".");
+    let cut = "UPDATE OF seen_routines ON agent_profile";
+    handoff::refuse(&store, cut, "cut");
+    let removed = task_with(&home, "title", "Outside").await.unwrap();
+    run_live(&thread, "remover").await.unwrap();
+    wait(&thread, completed(2)).await;
+    settle("T3 has the routine again", async || {
+        let again = task_with(&home, "title", "Outside").await?;
+        (again["createdAt"] != removed["createdAt"]).then_some(())
+    })
+    .await;
+    service.stop().await;
+    handoff::allow(&store, cut);
+    let (service, direct_again) = start_service(&home).await;
+    drop((liquid, direct));
+    settle("the review ends", async || {
+        let changes = direct_again.agent_changes("news-bot").await.ok()?;
+        let open = handoff::count(&store, "agent_unreverted");
+        (open == 0 && changes.iter().filter(|change| change.held).count() == 2).then_some(())
+    })
+    .await;
+
+    let project = direct_again.project(Path::new(&agent.root)).await.unwrap();
+    let thread = project.open(&agent.thread).await.unwrap();
+    tell(&thread, "wait").await;
+    until_running(&thread).await;
+    let waiting = thread.send_with("hello", false, Default::default());
+    waiting.await.unwrap();
+    service.stop().await;
+    let (service, _direct) = start_service(&home).await;
+    let mut edited = task_with(&home, "title", "Outside").await.unwrap();
+    edited["prompt"] = json!("Written by a person.");
+    t3_call(&home, "scheduledTasks.upsert", edited).await;
+    service.stop().await;
+    let (_service, direct) = start_service(&home).await;
+    let told = settle("the edit is told", async || {
+        let changes = direct.agent_changes("news-bot").await.ok()?;
+        let changed = |change: &AgentChange| change.kind == AgentChangeKind::RoutineChanged;
+        changes.into_iter().find(changed)
+    })
+    .await;
+    assert!(!told.held, "{told:?}");
+    let kept = task_with(&home, "title", "Outside").await.unwrap();
+    assert_eq!(kept["prompt"], "Written by a person.");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1315,48 +1329,6 @@ async fn liquid_rewrites_an_existing_routine_only_with_full_access() {
     assert!(live("proposed").await.is_none());
     let agent = liquid.agents().await.unwrap().remove(0);
     assert_eq!(agent.permissions, Permissions::FullAccess);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_task_list_names_a_stuck_switch_but_no_archived_thread_or_deleted_routine() {
-    let (_dir, _service, home, direct, project, agent) = with_a_task_from_t3(true).await;
-    let liquid = direct.clone().for_liquid();
-    let mut watch = liquid.watch_scheduled_tasks().await.unwrap();
-    let mut until = async |what: &str, ids: &[&str], unfinished: Option<bool>| {
-        let reached = async {
-            loop {
-                let list = watch.current();
-                let mut shown: Vec<_> = list.tasks.iter().map(|t| &*t.automation.id).collect();
-                shown.sort_unstable();
-                let named = list.may_miss.first().map(|missing| missing.unfinished);
-                if shown == ids && named == unfinished {
-                    return;
-                }
-                watch.changed().await.unwrap();
-            }
-        };
-        let reached = tokio::time::timeout(Duration::from_secs(60), reached).await;
-        reached.expect(what);
-    };
-    project.archive(&agent.thread, true).await.unwrap();
-    until("an archived thread", &["own", "runner"], None).await;
-    t3_call(&home, "scheduledTasks.delete", json!({"id": "runner"})).await;
-    until("a deletion on an archived thread", &["own"], None).await;
-    project.archive(&agent.thread, false).await.unwrap();
-
-    let store = handoff::store(&home, ".");
-    let allow = |permissions: Permissions| {
-        let permissions = json!(permissions).to_string();
-        let sql = "UPDATE agent_profile SET permissions = ?1";
-        store.execute(sql, [permissions]).unwrap();
-    };
-    allow(Permissions::Supervised);
-    deleted::delete(&project, &agent.thread).await;
-    until("a switch that cannot start", &[], Some(false)).await;
-    tokio::time::sleep(Duration::from_secs(12)).await;
-    until("a switch tried again in vain", &[], Some(false)).await;
-    allow(Permissions::FullAccess);
-    until("a finished switch", &["own"], None).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

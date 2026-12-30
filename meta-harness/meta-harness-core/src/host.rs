@@ -825,7 +825,6 @@ pub struct ThreadSummary {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub earlier_providers: Vec<String>,
-    #[serde(default)]
     pub reaches_lost: bool,
     pub agent: Option<ThreadAgent>,
 }

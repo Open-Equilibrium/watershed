@@ -239,54 +239,23 @@ impl Client {
     }
 
     pub(super) async fn send(&self, tag: &str, payload: Value) -> Result<Value, String> {
+        #[cfg(feature = "test-harness")]
+        if let Some(loss) = crate::harness::mutation::lost(tag, &payload) {
+            return Box::pin(crate::harness::mutation::deliver(self, loss, tag, payload)).await;
+        }
+        self.deliver(tag, payload).await
+    }
+
+    pub(crate) async fn deliver(&self, tag: &str, payload: Value) -> Result<Value, String> {
         let _write = self.shell.writes(tag);
         let id = self.next_id();
         let (reply, answer) = oneshot::channel();
-        #[cfg(feature = "test-harness")]
-        let loss = crate::harness::mutation::lost(tag, &payload);
-        #[cfg(feature = "test-harness")]
-        match &loss {
-            Some(crate::harness::mutation::Loss::Call) => return Err(LOST_CALL.to_owned()),
-            Some(crate::harness::mutation::Loss::CallFailure) => {
-                return Err("T3 failed.".to_owned());
-            }
-            Some(crate::harness::mutation::Loss::CallAfter(tag, payload)) => {
-                Box::pin(self.call(tag, payload.clone())).await?;
-                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-            }
-            _ => {}
-        }
-        #[cfg(feature = "test-harness")]
-        let hold = crate::harness::mutation::take(tag, &payload);
         self.request(&id, request_frame(&id, tag, payload), Waiter::Call(reply))?;
         let _waiter = Waiting {
             link: self.link.clone(),
             id,
         };
-        #[cfg(feature = "test-harness")]
-        if let Some(hold) = hold {
-            hold.dispatched().await;
-        }
-        let answer = answer.await.map_err(|_| LOST_CALL.to_owned())?;
-        #[cfg(feature = "test-harness")]
-        match loss {
-            Some(crate::harness::mutation::Loss::AnswerFailure(until)) => {
-                let _ = until.await;
-                Err("T3 failed.".to_owned())
-            }
-            Some(crate::harness::mutation::Loss::AnswerAfter(tag, payload)) => {
-                Box::pin(self.call(tag, payload)).await?;
-                answer
-            }
-            Some(crate::harness::mutation::Loss::AnswerHeld(until)) => {
-                let _ = until.await;
-                answer
-            }
-            Some(crate::harness::mutation::Loss::CallAfter(..)) | None => answer,
-            Some(_) => Err(LOST_CALL.to_owned()),
-        }
-        #[cfg(not(feature = "test-harness"))]
-        answer
+        answer.await.map_err(|_| LOST_CALL.to_owned())?
     }
 
     pub async fn command(&self, tag: &str, payload: Value) -> Result<Value, String> {

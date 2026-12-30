@@ -12,6 +12,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_selection.dart';
 
@@ -561,7 +562,7 @@ void main() {
       int id, {
       bool outside = true,
       bool undone = false,
-      BridgeAgentChangeOutcome? outcome,
+      AgentChangeOutcome? outcome,
     }) => BridgeAgentChange(
       id: id,
       thread: 'current',

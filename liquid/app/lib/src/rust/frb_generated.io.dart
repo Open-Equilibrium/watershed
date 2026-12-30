@@ -450,6 +450,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AgentChangeOutcome dco_decode_agent_change_outcome(dynamic raw);
+
+  @protected
+  ArrivedChoice dco_decode_arrived_choice(dynamic raw);
+
+  @protected
   ArtifactPage dco_decode_artifact_page(dynamic raw);
 
   @protected
@@ -460,6 +466,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeTableCells(
     dynamic raw,
   );
+
+  @protected
+  AgentChangeOutcome dco_decode_box_autoadd_agent_change_outcome(dynamic raw);
 
   @protected
   ArtifactPage dco_decode_box_autoadd_artifact_page(dynamic raw);
@@ -481,11 +490,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAddressKind dco_decode_box_autoadd_bridge_address_kind(dynamic raw);
-
-  @protected
-  BridgeAgentChangeOutcome dco_decode_box_autoadd_bridge_agent_change_outcome(
-    dynamic raw,
-  );
 
   @protected
   BridgeAgentsAnswer dco_decode_box_autoadd_bridge_agents_answer(dynamic raw);
@@ -1202,9 +1206,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAgentChangeKind dco_decode_bridge_agent_change_kind(dynamic raw);
 
   @protected
-  BridgeAgentChangeOutcome dco_decode_bridge_agent_change_outcome(dynamic raw);
-
-  @protected
   BridgeAgentGrant dco_decode_bridge_agent_grant(dynamic raw);
 
   @protected
@@ -1278,9 +1279,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeArea dco_decode_bridge_area(dynamic raw);
-
-  @protected
-  BridgeArrivedChoice dco_decode_bridge_arrived_choice(dynamic raw);
 
   @protected
   BridgeArrivedRoutine dco_decode_bridge_arrived_routine(dynamic raw);
@@ -1604,9 +1602,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeElsewhere dco_decode_bridge_elsewhere(dynamic raw);
-
-  @protected
-  BridgeElsewhereStanding dco_decode_bridge_elsewhere_standing(dynamic raw);
 
   @protected
   BridgeEmptyGroups dco_decode_bridge_empty_groups(dynamic raw);
@@ -3036,6 +3031,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DefaultMergeMethod dco_decode_default_merge_method(dynamic raw);
 
   @protected
+  ElsewhereStanding dco_decode_elsewhere_standing(dynamic raw);
+
+  @protected
   ExternalUsage dco_decode_external_usage(dynamic raw);
 
   @protected
@@ -3132,6 +3130,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<ArrivedChoice> dco_decode_list_arrived_choice(dynamic raw);
+
+  @protected
   List<BranchCommit> dco_decode_list_branch_commit(dynamic raw);
 
   @protected
@@ -3189,9 +3190,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeArea> dco_decode_list_bridge_area(dynamic raw);
-
-  @protected
-  List<BridgeArrivedChoice> dco_decode_list_bridge_arrived_choice(dynamic raw);
 
   @protected
   List<BridgeArrivedRoutine> dco_decode_list_bridge_arrived_routine(
@@ -4143,6 +4141,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AgentChangeOutcome? dco_decode_opt_box_autoadd_agent_change_outcome(
+    dynamic raw,
+  );
+
+  @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
@@ -4163,10 +4166,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeAddressKind? dco_decode_opt_box_autoadd_bridge_address_kind(
     dynamic raw,
   );
-
-  @protected
-  BridgeAgentChangeOutcome?
-  dco_decode_opt_box_autoadd_bridge_agent_change_outcome(dynamic raw);
 
   @protected
   BridgeAgentsAsked? dco_decode_opt_box_autoadd_bridge_agents_asked(
@@ -5329,6 +5328,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AgentChangeOutcome sse_decode_agent_change_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ArrivedChoice sse_decode_arrived_choice(SseDeserializer deserializer);
+
+  @protected
   ArtifactPage sse_decode_artifact_page(SseDeserializer deserializer);
 
   @protected
@@ -5337,6 +5344,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   BridgeTableCells
   sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeTableCells(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AgentChangeOutcome sse_decode_box_autoadd_agent_change_outcome(
     SseDeserializer deserializer,
   );
 
@@ -5368,11 +5380,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAddressKind sse_decode_box_autoadd_bridge_address_kind(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeAgentChangeOutcome sse_decode_box_autoadd_bridge_agent_change_outcome(
     SseDeserializer deserializer,
   );
 
@@ -6411,11 +6418,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  BridgeAgentChangeOutcome sse_decode_bridge_agent_change_outcome(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   BridgeAgentGrant sse_decode_bridge_agent_grant(SseDeserializer deserializer);
 
   @protected
@@ -6501,11 +6503,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeArea sse_decode_bridge_area(SseDeserializer deserializer);
-
-  @protected
-  BridgeArrivedChoice sse_decode_bridge_arrived_choice(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeArrivedRoutine sse_decode_bridge_arrived_routine(
@@ -6931,11 +6928,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeElsewhere sse_decode_bridge_elsewhere(SseDeserializer deserializer);
-
-  @protected
-  BridgeElsewhereStanding sse_decode_bridge_elsewhere_standing(
-    SseDeserializer deserializer,
-  );
 
   @protected
   BridgeEmptyGroups sse_decode_bridge_empty_groups(
@@ -8795,6 +8787,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ElsewhereStanding sse_decode_elsewhere_standing(SseDeserializer deserializer);
+
+  @protected
   ExternalUsage sse_decode_external_usage(SseDeserializer deserializer);
 
   @protected
@@ -8897,6 +8892,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<ArrivedChoice> sse_decode_list_arrived_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BranchCommit> sse_decode_list_branch_commit(
     SseDeserializer deserializer,
   );
@@ -8974,11 +8974,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeArea> sse_decode_list_bridge_area(SseDeserializer deserializer);
-
-  @protected
-  List<BridgeArrivedChoice> sse_decode_list_bridge_arrived_choice(
-    SseDeserializer deserializer,
-  );
 
   @protected
   List<BridgeArrivedRoutine> sse_decode_list_bridge_arrived_routine(
@@ -10334,6 +10329,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AgentChangeOutcome? sse_decode_opt_box_autoadd_agent_change_outcome(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
@@ -10358,12 +10358,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeAddressKind? sse_decode_opt_box_autoadd_bridge_address_kind(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  BridgeAgentChangeOutcome?
-  sse_decode_opt_box_autoadd_bridge_agent_change_outcome(
     SseDeserializer deserializer,
   );
 
@@ -11849,6 +11843,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_agent_change_outcome(
+    AgentChangeOutcome self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_arrived_choice(ArrivedChoice self, SseSerializer serializer);
+
+  @protected
   void sse_encode_artifact_page(ArtifactPage self, SseSerializer serializer);
 
   @protected
@@ -11858,6 +11861,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeTableCells(
     BridgeTableCells self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_agent_change_outcome(
+    AgentChangeOutcome self,
     SseSerializer serializer,
   );
 
@@ -11897,12 +11906,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_address_kind(
     BridgeAddressKind self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_box_autoadd_bridge_agent_change_outcome(
-    BridgeAgentChangeOutcome self,
     SseSerializer serializer,
   );
 
@@ -13221,12 +13224,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_bridge_agent_change_outcome(
-    BridgeAgentChangeOutcome self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_bridge_agent_grant(
     BridgeAgentGrant self,
     SseSerializer serializer,
@@ -13345,12 +13342,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_area(BridgeArea self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bridge_arrived_choice(
-    BridgeArrivedChoice self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_bridge_arrived_routine(
@@ -13940,12 +13931,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_elsewhere(
     BridgeElsewhere self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_bridge_elsewhere_standing(
-    BridgeElsewhereStanding self,
     SseSerializer serializer,
   );
 
@@ -16497,6 +16482,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_elsewhere_standing(
+    ElsewhereStanding self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_external_usage(ExternalUsage self, SseSerializer serializer);
 
   @protected
@@ -16612,6 +16603,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_arrived_choice(
+    List<ArrivedChoice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_branch_commit(
     List<BranchCommit> self,
     SseSerializer serializer,
@@ -16710,12 +16707,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_area(
     List<BridgeArea> self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_list_bridge_arrived_choice(
-    List<BridgeArrivedChoice> self,
     SseSerializer serializer,
   );
 
@@ -18438,6 +18429,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_agent_change_outcome(
+    AgentChangeOutcome? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
@@ -18467,12 +18464,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_address_kind(
     BridgeAddressKind? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_opt_box_autoadd_bridge_agent_change_outcome(
-    BridgeAgentChangeOutcome? self,
     SseSerializer serializer,
   );
 

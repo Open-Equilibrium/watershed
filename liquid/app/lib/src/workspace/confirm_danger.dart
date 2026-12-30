@@ -24,6 +24,7 @@ Future<bool> confirmAction(
   required String title,
   required String action,
   required String text,
+  List<Widget> above = const [],
 }) async =>
     await showOwnedDialog<bool>(
       context: context,
@@ -35,7 +36,10 @@ Future<bool> confirmAction(
             onPressed: () => Navigator.of(context).pop(true),
           ),
         ],
-        children: [Text(text, style: DangerDialog.text(context))],
+        children: [
+          ...above,
+          Text(text, style: DangerDialog.text(context)),
+        ],
       ),
     ) ??
     false;

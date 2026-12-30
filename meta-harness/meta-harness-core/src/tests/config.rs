@@ -516,35 +516,23 @@ fn current_store_keeps_approved_and_pending_changes_on_reopen() {
 }
 
 #[test]
-fn incompatible_meta_stores_are_refused_without_rewriting_them() {
-    for change in [
-        "INSERT INTO host_label (client, requested, label) VALUES
-         ('one', 'Work', 'Work'), ('two', 'Work', 'Work ')",
-        "PRAGMA user_version = 0",
-        "PRAGMA user_version = 1; ALTER TABLE mcp_value DROP COLUMN target",
-        "ALTER TABLE host_label DROP COLUMN requested",
-        "ALTER TABLE host_label DROP COLUMN requested;
-         ALTER TABLE host_label ADD COLUMN requested TEXT NOT NULL DEFAULT ''",
-        "ALTER TABLE agent_profile ADD COLUMN move_failed TEXT",
-        "ALTER TABLE thread_set DROP COLUMN confined",
-        "ALTER TABLE baseline DROP COLUMN deleted",
-        "DROP TRIGGER revision_no_UPDATE",
-        "DROP TABLE routine; DROP TABLE agent_given_up",
-        "ALTER TABLE agent_change DROP COLUMN outcome",
-        "PRAGMA user_version = 3",
-    ] {
+fn a_store_of_another_form_is_refused_unchanged_with_its_folder_named() {
+    for form in [0, 2, 99] {
         let home = Dir::new();
         let path = home.join("meta-harness.sqlite");
         let store = Store::open(&path).unwrap();
         propose(&store, vec![instruction("rules", "keep")]);
-        store.db().execute_batch(change).unwrap();
+        let number = store.db().pragma_update(None, "user_version", form);
+        number.unwrap();
         drop(store);
         let before = std::fs::read(&path).unwrap();
+        let aside = format!("move the folder {} aside", home.display());
         let checked = crate::check_databases(&home).unwrap_err();
-        assert!(checked.contains("Nothing was changed."), "{checked}");
-        assert!(std::fs::read(&path).unwrap() == before, "{change}");
-        let refused = Store::open(&path).is_err();
-        assert!(std::fs::read(&path).unwrap() == before, "{change}");
-        assert!(refused, "{change}");
+        let opened = Store::open(&path).err().unwrap();
+        for refused in [checked, opened] {
+            assert!(refused.contains(&aside), "{form}: {refused}");
+            assert_eq!(refused.matches(". ").count(), 0, "{refused}");
+        }
+        assert!(std::fs::read(&path).unwrap() == before, "{form}");
     }
 }

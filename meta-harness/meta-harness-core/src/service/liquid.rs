@@ -1,11 +1,12 @@
 use super::{Outgoing, Shared, answer, missing::Missing, to};
 use crate::database::Database;
+use crate::host::each;
 use crate::host::scheduled_tasks;
 use crate::requests::Begins;
 use crate::routines;
 use crate::store::Store;
 use crate::{Permissions, ScheduledTasks, TaskChange, Thread};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::sync::broadcast::error::RecvError;
 
 pub(super) const FOREIGN: &str = "Liquid did not create this scheduled task on this host.";
@@ -87,13 +88,13 @@ pub(super) fn profile(shared: &Shared, thread: &str) -> Result<(), String> {
 }
 
 pub(super) fn owned_list(shared: &Shared, list: &Value) -> Result<Value, String> {
-    let tasks = crate::host::each(&list["tasks"]).cloned().collect();
-    Ok(serde_json::json!({"tasks": owned(&shared.store, tasks)?}))
+    let tasks = each(&list["tasks"]).cloned().collect();
+    Ok(json!({"tasks": owned(&shared.store, tasks)?}))
 }
 
 pub(super) fn incomplete(shared: &Shared, owned: &Value) -> Result<Vec<crate::Agent>, String> {
     let db = shared.store.db();
-    let shown: Vec<&Value> = crate::host::each(&owned["tasks"]).collect();
+    let shown: Vec<&Value> = each(&owned["tasks"]).collect();
     let mut incomplete = Vec::new();
     for agent in crate::agents::list(&db, &shared.home)? {
         let seen = crate::agents::seen(&db, &agent.id)?;
@@ -119,7 +120,7 @@ pub(super) async fn watch(
     let mut stream = shared
         .host
         .client
-        .action("scheduledTasks.subscribe", serde_json::json!({}))
+        .action("scheduledTasks.subscribe", json!({}))
         .await?;
     let serial = &shared.agents.serial;
     let read = |list: &Value, missing: &mut Missing| {
@@ -128,7 +129,7 @@ pub(super) async fn watch(
         if let Some(thread) = &thread {
             return to(crate::thread::details::automations(&list, thread));
         }
-        let tasks = crate::host::each(&list["tasks"]);
+        let tasks = each(&list["tasks"]);
         to(ScheduledTasks {
             tasks: tasks.filter_map(scheduled_tasks::scheduled_task).collect(),
             may_miss: missing.routines(&list)?,
@@ -186,7 +187,7 @@ pub(crate) fn automation<'a>(
 ) -> Result<&'a Value, String> {
     let owned =
         |task: &Value| require_owned(store, task, active, scheduled_tasks::TASK_UNAVAILABLE);
-    scheduled_tasks::created(list, identity, &serde_json::json!(thread), &owned)
+    scheduled_tasks::created(list, identity, &json!(thread), &owned)
 }
 
 pub(super) async fn check_automation(
@@ -246,7 +247,7 @@ pub(super) fn check_id(id: Option<&str>) -> Result<(), String> {
         .ok_or_else(|| FOREIGN.into())
 }
 
-pub(super) fn managed(store: &crate::store::Store, agent: &str) -> Result<bool, String> {
+pub(super) fn managed(store: &Store, agent: &str) -> Result<bool, String> {
     store.db().one(
         "SELECT EXISTS(SELECT 1 FROM liquid_agent WHERE agent=?1)",
         [agent],
@@ -255,7 +256,7 @@ pub(super) fn managed(store: &crate::store::Store, agent: &str) -> Result<bool, 
 }
 
 pub(super) fn routines(
-    store: &crate::store::Store,
+    store: &Store,
     agent: &crate::Agent,
     list: &Value,
     thread: &str,
@@ -268,7 +269,7 @@ pub(super) fn routines(
 }
 
 pub(crate) fn carried(
-    store: &crate::store::Store,
+    store: &Store,
     agent: &crate::Agent,
     tasks: Vec<Value>,
 ) -> Result<Vec<Value>, String> {
@@ -276,7 +277,7 @@ pub(crate) fn carried(
 }
 
 pub(super) fn along(
-    store: &crate::store::Store,
+    store: &Store,
     agent: &crate::Agent,
     scoped: bool,
     tasks: Vec<Value>,
@@ -287,7 +288,7 @@ pub(super) fn along(
     })
 }
 
-pub(super) fn owned(store: &crate::store::Store, tasks: Vec<Value>) -> Result<Vec<Value>, String> {
+pub(super) fn owned(store: &Store, tasks: Vec<Value>) -> Result<Vec<Value>, String> {
     let db = store.db();
     kept(tasks, |task| routines::is_liquids(&db, task))
 }
@@ -312,10 +313,7 @@ pub(super) fn check_edit(shared: &Shared, change: &crate::AgentChange) -> Result
     Ok(())
 }
 
-pub(super) fn waiting(
-    store: &crate::store::Store,
-    agent: &str,
-) -> Result<Vec<crate::AgentChange>, String> {
+pub(super) fn waiting(store: &Store, agent: &str) -> Result<Vec<crate::AgentChange>, String> {
     let db = store.db();
     kept(crate::agents::changes(&db, agent)?, |change| {
         Ok(change.held && !change.undone && !outside(&db, change)?)

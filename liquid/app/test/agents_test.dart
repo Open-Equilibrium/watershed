@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
 import 'package:liquid/src/session/session_state.dart' show ThreadActions;
 
@@ -32,7 +33,7 @@ BridgeAgentChange _change(
   String thread = 'thread-1',
   String shownIn = 'thread-1',
   bool? applies,
-  BridgeAgentChangeOutcome? outcome,
+  AgentChangeOutcome? outcome,
 }) => BridgeAgentChange(
   id: id,
   thread: thread,
@@ -732,8 +733,8 @@ void main() {
 
   for (final outside in [false, true]) {
     for (final (outcome, says) in const [
-      (BridgeAgentChangeOutcome.dismissed, 'Dismissed'),
-      (BridgeAgentChangeOutcome.discarded, 'Discarded'),
+      (AgentChangeOutcome.dismissed, 'Dismissed'),
+      (AgentChangeOutcome.discarded, 'Discarded'),
       (null, 'No longer waiting'),
     ]) {
       testWidgets('a closed review of a task ${outside ? 'outside' : 'in'} '

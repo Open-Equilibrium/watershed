@@ -196,6 +196,7 @@ pub(crate) fn spawn_alone<T>(spawn: impl FnOnce() -> T) -> T {
 }
 
 pub mod shared_types {
+    pub use crate::agents::{AgentChangeOutcome, ArrivedChoice, ElsewhereStanding};
     pub use crate::git::{
         ArtifactPage, BranchCommit, BranchCommits, BranchPullRequest, FileEntry, GitAction,
         GitHubRepository, GitHubRepositoryLookup, IssueComment, IssueEdit, IssueEvent,

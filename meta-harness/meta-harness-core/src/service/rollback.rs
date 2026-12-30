@@ -1,3 +1,4 @@
+use crate::database::failed;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -189,10 +190,10 @@ pub(super) fn persist(
 ) -> Result<(), String> {
     let mut db = shared.store.db();
     agents::set_unreverted(&db, &agent.id, held)?;
-    let tx = db.transaction().map_err(crate::database::failed)?;
+    let tx = db.transaction().map_err(failed)?;
     keep_record(&tx, agent, held)?;
     agents::set_unreverted(&tx, &agent.id, held)?;
-    tx.commit().map_err(crate::database::failed)
+    tx.commit().map_err(failed)
 }
 
 pub(crate) fn keep_record(
@@ -336,14 +337,13 @@ pub(super) fn take_back_without_thread(shared: &Shared, agent: &Agent) -> Result
     let last = Snapshot {
         instructions: agents::instructions(agent)?,
         routines: last_known(&seen.routines, listed.as_deref(), &pending)?,
-        fresh: false,
     };
     let mut review = review(agent, &seen, &last, &pending, unreviewed, None)?;
     cap(&mut review.held, &pending, agent.permissions)?;
     let held: Vec<Found> = review.held.iter().map(undoing).collect();
     if !held.is_empty() {
         let mut db = shared.store.db();
-        let tx = db.transaction().map_err(crate::database::failed)?;
+        let tx = db.transaction().map_err(failed)?;
         keep_record(&tx, agent, &mut review.held)?;
         for change in review.beside {
             agents::record(&tx, &agent.id, &agent.thread, None, false, change)?;
@@ -353,7 +353,7 @@ pub(super) fn take_back_without_thread(shared: &Shared, agent: &Agent) -> Result
         seen.instructions = instructions;
         agents::set_seen(&tx, &agent.id, &seen)?;
         agents::set_unreverted(&tx, &agent.id, &review.held)?;
-        tx.commit().map_err(crate::database::failed)?;
+        tx.commit().map_err(failed)?;
     }
     if held
         .iter()
@@ -384,10 +384,6 @@ pub(super) async fn notice(
         return Ok(());
     }
     let mut seen = agents::seen(&shared.store.db(), &agent.id)?;
-    if seen.fresh {
-        agents::set_seen(&shared.store.db(), &agent.id, &now)?;
-        return agents::note(&shared.store.db(), &agent.id, thread.id(), turn);
-    }
     if at_rest(&shared.store, &shared.agents, &agent.id, thread.id())?.is_some() {
         seen.routines.clone_from(&now.routines);
     } else {
@@ -397,9 +393,7 @@ pub(super) async fn notice(
         });
     }
     let pending = agents::unreverted(&shared.store.db(), &agent.id)?;
-    let compared = pending.iter().any(|pending| pending.turn == turn);
-    let routine = turn.is_none_or(|turn| !compared && thread.started_by_routine(turn))
-        || unreviewed_run(shared, agent, thread)?;
+    let routine = turn.is_none() || unreviewed_run(shared, agent, thread)?;
     let mut review = review(agent, &seen, &now, &pending, routine, turn)?;
     let ceiling = thread
         .permissions()
@@ -454,11 +448,11 @@ pub(super) async fn notice(
         announce(shared);
     }
     let mut db = shared.store.db();
-    let tx = db.transaction().map_err(crate::database::failed)?;
+    let tx = db.transaction().map_err(failed)?;
     agents::set_seen(&tx, &agent.id, &baseline(now, &held))?;
     agents::note(&tx, &agent.id, thread.id(), turn)?;
     agents::set_unreverted(&tx, &agent.id, &[])?;
-    tx.commit().map_err(crate::database::failed)
+    tx.commit().map_err(failed)
 }
 
 fn baseline(mut now: Snapshot, held: &[Found]) -> Snapshot {
@@ -490,7 +484,6 @@ async fn snapshot(agent: &Agent, thread: &Thread) -> Result<Snapshot, String> {
     Ok(Snapshot {
         instructions: agents::instructions(agent)?,
         routines: routines_of(thread).await?,
-        fresh: false,
     })
 }
 

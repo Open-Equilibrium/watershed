@@ -224,9 +224,6 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
     let store = store(dir.path(), "b");
-    store
-        .execute_batch("UPDATE host_label SET migrated_from = label, label = label || ' 2';")
-        .unwrap();
     let _second = second_host(dir.path(), &link).await;
     let host = &link.b.1;
     refuse_alike(dir.path(), &link, &id).await;
@@ -956,6 +953,16 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
     assert_refused(a.agent_remove("news-bot").await, MOVING);
     assert_eq!(a.agent_instructions("news-bot").await.unwrap(), before);
     assert!(a.agent_changes("news-bot").await.unwrap()[0].held);
+
+    let home = dir.path().join("a");
+    let mut sent = task_with(&home, "title", "Sent").await.unwrap();
+    sent["enabled"] = json!(true);
+    t3_call(&home, "scheduledTasks.upsert", sent).await;
+    settle("nothing starts where the agent leaves", async || {
+        let sent = task_with(&home, "title", "Sent").await?;
+        (sent["enabled"] == false).then_some(())
+    })
+    .await;
 
     let Hosts {
         a: (stopped, _), b, ..

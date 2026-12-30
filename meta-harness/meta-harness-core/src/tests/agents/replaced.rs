@@ -140,7 +140,7 @@ impl Scene {
 
     fn unclaimed(&self, replacement: &Value) {
         let db = self.store.db();
-        assert_eq!(routines::manager(&db, replacement).unwrap(), None);
+        assert!(!routines::is_here(&db, replacement).unwrap());
         assert!(routines::is_liquids(&db, &task("later", "old")).unwrap());
         let seen = agents::seen(&db, &self.agent.id).unwrap().routines;
         assert!(seen.contains(&agents::observed_routine(&task("later", "old"))));
@@ -291,25 +291,6 @@ async fn routines_arrive_switched_off_and_a_retry_places_the_same_copies() {
     let copies = arrival::copies(&store.db(), &id).unwrap();
     remove_copies(&thread, &copies).await.unwrap();
     assert_eq!(field(&tasks.lock().unwrap(), "id"), json!([own["id"]]));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_routine_keeps_a_live_destination_in_the_new_thread_it_returns_to() {
-    let listed = ["first", "later"].map(|id| {
-        let mut task = task(id, "old");
-        task["threadMode"] = json!("fresh_session");
-        task
-    });
-    for (listed, mode) in [(listed.to_vec(), "fresh_session"), (Vec::new(), "continue")] {
-        let scene = scene(listed, usize::MAX, Value::Null).await;
-        scene.returned().await.unwrap();
-        let writes = scene.fake.payloads(UPSERT);
-        assert_eq!(writes.len(), 2);
-        for write in writes {
-            assert_eq!(write["threadId"], "thread-1");
-            assert_eq!(write["threadMode"], mode);
-        }
-    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

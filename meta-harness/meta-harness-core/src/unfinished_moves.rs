@@ -5,11 +5,10 @@ use crate::database::Database;
 use crate::handoff::Handoff;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS liquid_move (thread TEXT PRIMARY KEY, handoff TEXT);
-CREATE TABLE IF NOT EXISTS thread_move (
+CREATE TABLE liquid_move (thread TEXT PRIMARY KEY, handoff TEXT);
+CREATE TABLE thread_move (
     thread TEXT PRIMARY KEY, handoff TEXT NOT NULL, environment TEXT NOT NULL,
     label TEXT NOT NULL, arrived_as TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS departed_seen (once INTEGER PRIMARY KEY);
 ";
 
 const COLUMNS: &str = "thread, handoff, environment, label, arrived_as, state, reason";
@@ -95,11 +94,6 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Left> {
         state: known.unwrap_or(State::Done),
         reason: row.get(6)?,
     })
-}
-
-pub(crate) fn first_look(db: &Connection) -> Result<bool, String> {
-    db.changed("INSERT OR IGNORE INTO departed_seen (once) VALUES (1)", [])
-        .map(|noted| noted == 1)
 }
 
 pub(crate) fn note(db: &Connection, departed: &Departed, state: State) -> Result<(), String> {

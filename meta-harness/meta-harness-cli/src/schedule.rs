@@ -36,25 +36,16 @@ pub(crate) async fn schedule(host: &remote::Host, args: &[&str]) -> Result<Strin
             let edit = TaskChange::Edit(Box::new(edit(&given, Some(&task.schedule))?));
             change(host, &given, &task, edit, "Changed").await
         }
-        ["pause", rest @ ..] => {
-            let given = given("meta schedule pause", rest, &[], &["--json"])?;
+        [verb @ ("pause" | "resume" | "run" | "remove"), rest @ ..] => {
+            let (command, how, done) = match *verb {
+                "pause" => ("meta schedule pause", TaskChange::Enabled(false), "Paused"),
+                "resume" => ("meta schedule resume", TaskChange::Enabled(true), "Resumed"),
+                "run" => ("meta schedule run", TaskChange::RunNow, "Started"),
+                _ => ("meta schedule remove", TaskChange::Delete, "Removed"),
+            };
+            let given = given(command, rest, &[], &["--json"])?;
             let task = listed(host, &given).await?;
-            change(host, &given, &task, TaskChange::Enabled(false), "Paused").await
-        }
-        ["resume", rest @ ..] => {
-            let given = given("meta schedule resume", rest, &[], &["--json"])?;
-            let task = listed(host, &given).await?;
-            change(host, &given, &task, TaskChange::Enabled(true), "Resumed").await
-        }
-        ["run", rest @ ..] => {
-            let given = given("meta schedule run", rest, &[], &["--json"])?;
-            let task = listed(host, &given).await?;
-            change(host, &given, &task, TaskChange::RunNow, "Started").await
-        }
-        ["remove", rest @ ..] => {
-            let given = given("meta schedule remove", rest, &[], &["--json"])?;
-            let task = listed(host, &given).await?;
-            change(host, &given, &task, TaskChange::Delete, "Removed").await
+            change(host, &given, &task, how, done).await
         }
         _ => Err(format!("unknown schedule command\n{USAGE}")),
     }

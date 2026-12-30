@@ -15,12 +15,12 @@ pub use ceilings::Ceilings;
 use ceilings::Servers;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS thread_set (
+CREATE TABLE thread_set (
     thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL, notice INTEGER,
     copied INTEGER NOT NULL DEFAULT 0, ceilings TEXT NOT NULL DEFAULT '[]', given TEXT,
     confined INTEGER NOT NULL DEFAULT 0, assumed INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS existing_bound (once INTEGER PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS host_ceilings (
+CREATE TABLE existing_bound (once INTEGER PRIMARY KEY);
+CREATE TABLE host_ceilings (
     only INTEGER PRIMARY KEY CHECK (only = 0), ceilings TEXT NOT NULL);
 ";
 
@@ -37,7 +37,6 @@ pub struct ThreadTools {
     pub set: ThreadSet,
     pub changes: ToolChanges,
     pub pending: bool,
-    #[serde(default)]
     pub reaches_lost: bool,
 }
 
@@ -45,12 +44,9 @@ pub struct ThreadTools {
 pub struct CarriedTools {
     pub workspace: String,
     pub set: Option<String>,
-    #[serde(default)]
     pub given: bool,
     pub changes: ToolChanges,
-    #[serde(default)]
     pub ceilings: Ceilings,
-    #[serde(default)]
     pub assumed: bool,
 }
 

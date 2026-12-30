@@ -105,7 +105,7 @@ fn a_move_that_arrived_is_known_after_its_agent_left_until_too_many_did() {
     let leave = |thread: &str| {
         let new = super::agents::new_agent(crate::Permissions::Auto);
         let id = agents::create(&db, &home, &new, thread).unwrap().id;
-        agents::set_mark(&db, &id, agents::Mark::Carried, Some("move")).unwrap();
+        agents::note_carried(&db, &id, "move").unwrap();
         agents::remove(&db, &id).unwrap();
     };
     let acknowledged = |thread, handoff| arrival::acknowledged(&db, thread, handoff).unwrap();
@@ -124,74 +124,6 @@ fn a_move_that_arrived_is_known_after_its_agent_left_until_too_many_did() {
     assert_eq!(count, arrival::MAX_ARRIVED);
     assert!(acknowledged("thread-3", "move"));
     assert!(!acknowledged("thread-1", "move") && forgotten("thread-1"));
-}
-
-#[test]
-fn retained_arrivals_need_unique_threads_even_after_a_trial_migration() {
-    let home = Dir::new();
-    let path = home.join("meta-harness.sqlite");
-    let store = Store::open(&path).unwrap();
-    store
-        .db()
-        .execute_batch(
-            "DROP TABLE agent_arrival;
-         CREATE TABLE agent_arrival (
-             agent TEXT PRIMARY KEY, thread TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '[]',
-             routines TEXT NOT NULL DEFAULT '[]');",
-        )
-        .unwrap();
-    for index in [
-        "",
-        "CREATE INDEX lookup ON agent_arrival(thread)",
-        "CREATE UNIQUE INDEX lookup ON agent_arrival(thread) WHERE agent <> ''",
-        "CREATE UNIQUE INDEX lookup ON agent_arrival(thread, agent)",
-        "CREATE UNIQUE INDEX lookup ON agent_arrival(thread COLLATE NOCASE)",
-    ] {
-        store
-            .db()
-            .execute_batch("DROP INDEX IF EXISTS lookup")
-            .unwrap();
-        store.db().execute_batch(index).unwrap();
-        assert!(crate::check_databases(&home).is_err(), "{index}");
-    }
-    store
-        .db()
-        .execute_batch("DROP INDEX lookup; CREATE UNIQUE INDEX lookup ON agent_arrival(thread);")
-        .unwrap();
-    crate::check_databases(&home).unwrap();
-}
-
-#[test]
-fn an_incomplete_trial_schema_rolls_back_before_commit() {
-    let home = Dir::new();
-    let path = home.join("meta-harness.sqlite");
-    let db = rusqlite::Connection::open(&path).unwrap();
-    db.execute_batch(
-        "CREATE TABLE agent_arrival (
-             agent TEXT PRIMARY KEY, thread TEXT NOT NULL, memory TEXT NOT NULL DEFAULT '[]');",
-    )
-    .unwrap();
-    assert!(Store::open(&path).is_err());
-    assert!(db.prepare("SELECT number FROM revision").is_err());
-}
-
-#[test]
-fn extra_unique_constraints_on_routines_refuse_both_startup_and_trial() {
-    let home = Dir::new();
-    let path = home.join("meta-harness.sqlite");
-    let store = Store::open(&path).unwrap();
-    let db = store.db();
-    for index in ["(agent)", "(agent) WHERE id <> ''", "(lower(id))"] {
-        db.execute_batch(&format!("CREATE UNIQUE INDEX extra ON routine{index}"))
-            .unwrap();
-        assert!(crate::check_databases(&home).is_err(), "{index}");
-        assert!(Store::open(&path).is_err(), "{index}");
-        db.execute_batch("DROP INDEX extra").unwrap();
-    }
-    db.execute_batch("CREATE INDEX lookup ON routine(agent) WHERE id <> ''")
-        .unwrap();
-    crate::check_databases(&home).unwrap();
-    Store::open(&path).unwrap();
 }
 
 #[tokio::test]

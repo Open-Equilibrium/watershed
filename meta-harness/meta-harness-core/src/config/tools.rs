@@ -8,7 +8,7 @@ use crate::database::Database;
 use crate::relay::Relay;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS managed_tool (
+CREATE TABLE managed_tool (
     kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, name));
 ";
 

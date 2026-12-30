@@ -1,22 +1,20 @@
 use meta_harness_core::{
-    AddedRoutine, Agent, AgentChange, AgentChangeKind, AgentChangeOutcome, ArrivedChoice,
-    ArrivedRoutine, Attachment, AttachmentKind, Change, ContentMatch, ContentSearch, Delivery,
-    Difference, Direction, Elsewhere, ElsewhereStanding, FileContents, HandoffOption, HostProject,
-    HostSettings, HostSettingsPatch, Listing, Mention, MissingRoutines, ModelFallback, Permissions,
-    ProjectChoice, ProjectFile, ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention,
-    Schedule, ScheduleKind, ScheduledTask, ScheduledTasks, Secret, SettleAfter, SnoozeDay,
-    SnoozePreset, Span, TaskSetup, TaskWorkspace, UnfinishedMove, UsageAccessRequest, UsageLimits,
-    UsageSource, UsageSummary, WebhookRequest, WebhookSettings, WebhookSignature, WorkflowChoice,
-    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowQuestion, WorkflowRunDetail,
-    WritingStylePatch,
+    AddedRoutine, Agent, AgentChange, AgentChangeKind, ArrivedRoutine, Attachment, AttachmentKind,
+    Change, ContentMatch, ContentSearch, Delivery, Difference, Direction, Elsewhere, FileContents,
+    HandoffOption, HostProject, HostSettings, HostSettingsPatch, Listing, Mention, MissingRoutines,
+    ModelFallback, Permissions, ProjectChoice, ProjectFile, ProjectSettings, ProjectSettingsPatch,
+    ProviderLimits, Retention, Schedule, ScheduleKind, ScheduledTask, ScheduledTasks, Secret,
+    SettleAfter, SnoozeDay, SnoozePreset, Span, TaskSetup, TaskWorkspace, UnfinishedMove,
+    UsageAccessRequest, UsageLimits, UsageSource, UsageSummary, WebhookRequest, WebhookSettings,
+    WebhookSignature, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
+    WorkflowQuestion, WorkflowRunDetail, WritingStylePatch,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, from_mirror, mirrors, same_kinds};
 use crate::api::agents::{
     BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind,
-    BridgeAgentChangeOutcome, BridgeArrivedChoice, BridgeArrivedRoutine, BridgeElsewhere,
-    BridgeElsewhereStanding, BridgeMention,
+    BridgeArrivedRoutine, BridgeElsewhere, BridgeMention,
 };
 use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::details::{BridgeDelivery, BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
@@ -55,8 +53,6 @@ same_kinds! {
     BridgeAgentChangeKind = AgentChangeKind {
         Name, Instructions, RoutineAdded, RoutineRemoved, RoutineChanged,
     }
-    BridgeAgentChangeOutcome = AgentChangeOutcome { Dismissed, Discarded }
-    BridgeElsewhereStanding = ElsewhereStanding { Silent, Unlinked, Unclear, Forgotten, Arrived }
     BridgeAttachmentKind = AttachmentKind { Image, File }
     BridgeDirection = Direction { Add, Replace, Remove }
     BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
@@ -172,7 +168,6 @@ mirrors! {
         proposed,
         version,
     }
-    (choice: BridgeArrivedChoice) -> ArrivedChoice { id, created_at, version }
     (attachment: Attachment) -> BridgeAttachment {
         kind, id, shown: attachment.name.clone().name(), name, mime_type, size_bytes,
     }

@@ -1,3 +1,4 @@
+use crate::util::lock;
 use std::time::Instant;
 
 use rusqlite::{Connection, params};
@@ -100,7 +101,7 @@ pub(super) async fn prepare(shared: &Shared, id: &str) -> Result<(), String> {
         )?,
         other => return Err(refusal(other)),
     }
-    let mut prepared = crate::util::lock(&shared.agents.prepared);
+    let mut prepared = lock(&shared.agents.prepared);
     prepared.retain(|_, at| in_time(*at));
     prepared.insert(id.to_owned(), Instant::now());
     Ok(())
@@ -239,7 +240,7 @@ pub(super) async fn standing(
         }
         Some(SENT) => Ok(RoutineStanding::Untraced),
         Some(PREPARED) => {
-            let prepared = crate::util::lock(&shared.agents.prepared);
+            let prepared = lock(&shared.agents.prepared);
             Ok(match prepared.get(id).is_some_and(|at| in_time(*at)) {
                 true => RoutineStanding::Unknown,
                 false => RoutineStanding::Absent,
@@ -279,7 +280,7 @@ fn kept_open(
         return Ok(carried);
     }
     if let Some(agent) = asked {
-        let retried = crate::util::lock(&shared.agents.retrying).contains(&agent.thread);
+        let retried = lock(&shared.agents.retrying).contains(&agent.thread);
         let noted = unfinished_moves::noted(db, &agent.thread)?;
         if retried || noted.is_some_and(|left| left.state == State::Waits) {
             return Ok(Some(RoutineStanding::Unknown));

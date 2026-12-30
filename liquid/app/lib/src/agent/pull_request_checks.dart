@@ -34,9 +34,9 @@ class const PullRequestCheckRow({
           ),
           Text(checkLabel(check), style: smallStyle(ws.textMuted)),
           if (url case final link?)
-            InkWell(
+            ActionLink(
+              'Details',
               onTap: () => unawaited(openLink(state, link)),
-              child: Text('Details', style: smallStyle(ws.accent)),
             ),
         ],
       ),

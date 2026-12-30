@@ -1,3 +1,5 @@
+use crate::host::each;
+use crate::util::lock;
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +11,7 @@ use tokio::sync::watch;
 use super::agents::Watchers;
 use super::{Shared, agents, elsewhere, freed, liquid, rollback, sets};
 use crate::CarriedTools;
-use crate::agents::{Agent, AgentCarry, CarriedChange, Mark, Sent};
+use crate::agents::{Agent, AgentCarry, CarriedChange, Sent};
 use crate::handoff::Handoff;
 use crate::host::scheduled_tasks;
 use crate::hosts;
@@ -112,7 +114,7 @@ fn follow(shared: &Arc<Shared>, departed: Departed, tries: Tries, again: bool) {
                 break;
             }
         }
-        crate::util::lock(&own.agents.retrying).remove(&departed.thread);
+        lock(&own.agents.retrying).remove(&departed.thread);
         agents::announce(&own);
     });
 }
@@ -122,7 +124,7 @@ pub(super) fn detach<T: Send + 'static>(
     task: impl Future<Output = T> + Send + 'static,
 ) -> tokio::task::JoinHandle<T> {
     let task = tokio::spawn(task);
-    let mut detached = crate::util::lock(&shared.detached);
+    let mut detached = lock(&shared.detached);
     detached.retain(|task| !task.is_finished());
     detached.push(task.abort_handle());
     task
@@ -185,7 +187,6 @@ fn new_among(shared: &Shared, departed: freed::Departed) -> Result<Vec<Departed>
     let uses_sets = sets::offered(shared)?.sets.is_some();
     let mut db = shared.store.db();
     let tx = db.transaction().map_err(crate::database::failed)?;
-    let earlier = unfinished_moves::first_look(&tx)?;
     let mut new = Vec::new();
     let departed = departed.into_iter();
     for departed in departed.filter_map(|(thread, handoff)| Departed::of(&thread, handoff)) {
@@ -193,7 +194,7 @@ fn new_among(shared: &Shared, departed: freed::Departed) -> Result<Vec<Departed>
         let noted = unfinished_moves::noted(&tx, thread)?.map(|left| left.state);
         let recorded = crate::thread_sets::earlier(&tx, thread)?.is_some()
             || crate::agents::of_thread(&tx, &shared.home, thread)?.is_some();
-        let brings = recorded || uses_sets && noted.is_none() && !earlier;
+        let brings = recorded || uses_sets && noted.is_none();
         match noted {
             Some(State::Waits | State::Failed) => {}
             _ if brings => {
@@ -287,7 +288,7 @@ pub(super) fn unfinished(shared: &Shared) -> Result<Vec<UnfinishedMove>, String>
         if agent.is_none() && !limited {
             continue;
         }
-        let retries = crate::util::lock(&shared.agents.retrying).contains(&thread);
+        let retries = lock(&shared.agents.retrying).contains(&thread);
         unfinished.push(UnfinishedMove {
             thread,
             environment,
@@ -473,8 +474,7 @@ async fn deliver(
                 if elsewhere::ask(shared, &sent).await.map_err(answered)? {
                     return Ok(delivered);
                 }
-                crate::agents::set_mark(&shared.store.db(), &id, Mark::Sent, None)
-                    .map_err(Failure::Lasting)?;
+                crate::agents::forget_sent(&shared.store.db(), &id).map_err(Failure::Lasting)?;
             }
             let job = crate::t3::fresh_id("transfer");
             let sent = Sent {
@@ -500,7 +500,7 @@ async fn deliver(
             if let Err(Failure::Lasting(refused)) = &transferred
                 && elsewhere::ask(shared, &sent).await == Ok(false)
             {
-                crate::agents::set_mark(&shared.store.db(), &id, Mark::Sent, None)
+                crate::agents::forget_sent(&shared.store.db(), &id)
                     .map_err(|kept| Failure::Lasting(format!("{refused}; {kept}")))?;
             }
             transferred
@@ -551,7 +551,7 @@ async fn going(
         going = left.into_iter().map(|(task, _)| task).collect();
         if scoped {
             going.retain(|task| {
-                !crate::host::each(&list["tasks"])
+                !each(&list["tasks"])
                     .any(|live| live["id"] == task["id"] && live["createdAt"] != task["createdAt"])
             });
         }
@@ -584,7 +584,7 @@ fn absorb_off(shared: &Shared, agent: &Agent, task: &Value) -> Result<(), String
     )
 }
 
-async fn switch_off(shared: &Shared, task: &Value) -> Result<(), String> {
+pub(super) async fn switch_off(shared: &Shared, task: &Value) -> Result<(), String> {
     let list = shared.host.scheduled_tasks().await?;
     let identity = crate::agents::routine_identity(task).ok_or(scheduled_tasks::TASK_CHANGED)?;
     let live = scheduled_tasks::same(&list, identity)?;
@@ -612,7 +612,7 @@ pub(super) async fn pause_again(
         task["enabled"] == true && carried.iter().any(|sent| sent["id"] == task["id"])
     });
     for task in &tasks {
-        if routines::manager(&shared.store.db(), task)?.is_some() {
+        if routines::is_here(&shared.store.db(), task)? {
             routines::pause(&shared.store.db(), task)?;
         }
         switch_off(shared, task).await?;
@@ -668,9 +668,7 @@ pub(crate) fn carried_change(
     let after = agents::routine_text(change.kind, &change.after)?;
     let applies = match (&before, &after) {
         (None, None) => true,
-        (None, Some(after)) => {
-            !crate::host::each(&list["tasks"]).any(|live| live["id"] == after["id"])
-        }
+        (None, Some(after)) => !each(&list["tasks"]).any(|live| live["id"] == after["id"]),
         (Some(before), after) => {
             let before = &routines::before_move(db, before)?;
             let identity = |task| crate::agents::routine_identity(task);
@@ -757,7 +755,7 @@ async fn may_move(
 
 async fn retry_move(shared: &Shared, thread: &str) {
     let _serial = shared.agents.serial.lock().await;
-    crate::util::lock(&shared.agents.retrying).insert(thread.to_owned());
+    lock(&shared.agents.retrying).insert(thread.to_owned());
 }
 
 async fn moved_away(

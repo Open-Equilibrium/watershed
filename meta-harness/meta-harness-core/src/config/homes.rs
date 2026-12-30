@@ -10,8 +10,6 @@ use crate::util::lock;
 
 const MANAGED: &str = ".meta-harness-skills.json";
 
-const OLD_CONFIG: &[u8] = b"# Written by Meta-Harness from its central configuration;";
-
 pub(super) const CODEX_LOGIN: [&str; 2] = ["auth.json", "auth.lock"];
 
 pub(crate) struct Homes {
@@ -93,16 +91,6 @@ impl Homes {
         }
         write_skills(home, &codex)
     }
-
-    pub fn retire_servers(&self) -> Result<(), String> {
-        remove(&self.claude.join("mcp.json"))?;
-        let config = self.codex.join("config.toml");
-        match std::fs::read(&config) {
-            Ok(text) if text.starts_with(OLD_CONFIG) => remove(&config),
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(&config, &e)),
-            _ => Ok(()),
-        }
-    }
 }
 
 pub(crate) async fn sign_out_codex(
@@ -131,17 +119,6 @@ pub(crate) fn provider_instances(
     instance(&mut instances, "codex")?["config"]["homePath"] = json!(homes.codex);
     let claude = instance(&mut instances, "claudeAgent")?;
     claude["config"]["homePath"] = json!(homes.claude);
-    let config = claude["config"].as_object_mut().expect("a config object");
-    let old = |args: &str| {
-        args.starts_with("--mcp-config \"") && args.ends_with("/harness/claude/mcp.json\"")
-    };
-    if config
-        .get("launchArgs")
-        .and_then(Value::as_str)
-        .is_some_and(old)
-    {
-        config.remove("launchArgs");
-    }
     point_claude_login(claude, claude_dir.unwrap_or_default());
     Ok(Value::Object(instances))
 }

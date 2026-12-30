@@ -149,31 +149,26 @@ void main() {
   }
 
   final links = _task('r2', 'Check links', .fullAccess);
-  final unknown = <String, List<BridgeScheduledTask>>{
-    'no entry': [_task('r1', 'Check links', .fullAccess)],
-    'an entry without a mode': [_task('r2', 'Check links', null)],
-    'a routine that was made again': [
+  final nameless = links.automation.copyMade('');
+  for (final (what, listed, shown) in [
+    ('no entry', _task('r1', 'Check links', .fullAccess), null),
+    ('an entry without a mode', _task('r2', 'Check links', null), null),
+    (
+      'a routine that was made again',
       _with(links, links.automation.copyMade('later')),
-    ],
-  };
-  for (final MapEntry(key: what, value: listed) in unknown.entries) {
+      null,
+    ),
+    ('a missing creation time', _with(links, nameless), [nameless]),
+  ]) {
     testWidgets('$what leaves the mode unknown, so pausing asks first', (
       tester,
     ) async {
-      await card(tester, listed);
+      await card(tester, [listed], shown: shown);
       expectLimited(caption: _unreadable);
       await tap(tester, pause);
       expectOne(find.text(_pauseUnknown));
     });
   }
-
-  testWidgets('two routines without a creation time never count as the same', (
-    tester,
-  ) async {
-    final nameless = links.automation.copyMade('');
-    await card(tester, [_with(links, nameless)], shown: [nameless]);
-    expectLimited(caption: _unreadable);
-  });
 
   testWidgets('while the list loads only safe actions show, and nothing claims '
       'it could not be read', (tester) async {

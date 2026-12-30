@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../addressed_text.dart';
 import '../controls.dart';
-import '../owned_subtree.dart';
 import '../rust/api/routine_requests.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/confirm_danger.dart';
 import 'agent_card_frame.dart';
 import 'routine_prompt.dart';
 import 'routine_requests.dart';
@@ -301,58 +301,28 @@ class const RoutineRequestCard({
   }
 
   Future<void> _askToDecline(BuildContext context) async {
-    final declines = await showOwnedDialog<bool>(
-      context: context,
-      builder: (context) => ActionDialog(
-        title: 'Decline $_named?',
-        actions: [
-          PrimaryButton(
-            label: 'Decline',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-        children: [
-          ..._name,
-          _Detail(
-            'Liquid cannot delete the routine safely, so it deletes nothing. '
-            'If the routine exists on $_host, it may keep running as '
-            'scheduled until you delete it in T3 Code there. The request '
-            'stays open until its outcome is clear.',
-          ),
-        ],
-      ),
+    final declines = await confirmAction(
+      context,
+      title: 'Decline $_named?',
+      action: 'Decline',
+      above: _name,
+      text:
+          'Liquid cannot delete the routine safely, so it deletes nothing. If '
+          'the routine exists on $_host, it may keep running as scheduled '
+          'until you delete it in T3 Code there. The request stays open until '
+          'its outcome is clear.',
     );
-    if ((declines ?? false) && context.mounted) await requests.decline(request);
+    if (declines && context.mounted) await requests.decline(request);
   }
 }
 
 class const SettledRoutineLine(final SettledRoutine routine, {super.key})
     extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Semantics(
-      liveRegion: true,
-      child: routine.added
-          ? Container(
-              padding: const .symmetric(
-                horizontal: WsMetrics.space4,
-                vertical: WsMetrics.space2,
-              ),
-              decoration: roundedBox(ws.subtle),
-              child: Row(
-                spacing: WsMetrics.space3,
-                children: [
-                  SmallIcon(LucideIcons.calendarClock, ws.textFaint),
-                  Expanded(
-                    child: Text(routine.text, style: compactStyle(ws.text)),
-                  ),
-                ],
-              ),
-            )
-          : CardLine(routine.text),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: routine.added ? TaskLine(routine.text) : CardLine(routine.text),
+  );
 }
 
 class const _Status(

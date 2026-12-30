@@ -8,9 +8,9 @@ use super::{Blocks, McpServer};
 use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS mcp_value (
-    server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, target TEXT,
-    PRIMARY KEY (server, kind, key));
+CREATE TABLE mcp_value (
+    server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+    target TEXT NOT NULL, PRIMARY KEY (server, kind, key));
 ";
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -187,14 +187,14 @@ type Row = (String, ValueKind, String);
 
 fn dropped(db: &Connection, [from, to]: [&Blocks; 2]) -> Result<Vec<Row>, String> {
     let sql = "SELECT server, kind, key, target FROM mcp_value";
-    let rows: Vec<(Row, Option<String>)> = db.all(sql, [], |row| {
+    let rows: Vec<(Row, String)> = db.all(sql, [], |row| {
         let kind: String = row.get(1)?;
         let key: Row = (row.get(0)?, ValueKind::of(&kind), row.get(2)?);
         Ok((key, row.get(3)?))
     })?;
     let mut dropped = Vec::new();
     for ((server, kind, key), set_for) in rows {
-        let for_target = |mcp: &McpServer| set_for.as_ref() == Some(&target(mcp));
+        let for_target = |mcp: &McpServer| set_for == target(mcp);
         let moves = |to: &McpServer| {
             let from = from.mcp_servers.get(&server);
             from.is_some_and(|from| {

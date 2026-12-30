@@ -5,7 +5,7 @@ use crate::agents::routine_identity;
 use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS routine (
+CREATE TABLE routine (
     id TEXT NOT NULL, created TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL,
     manager TEXT NOT NULL DEFAULT 'host', agent TEXT, state TEXT NOT NULL,
     thread TEXT, instance TEXT, digest TEXT, PRIMARY KEY (id, created));
@@ -13,55 +13,56 @@ CREATE TABLE IF NOT EXISTS routine (
 
 const UNKNOWN: &str = "Invalid routine identity.";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Manager {
-    Liquid,
-    Host,
+#[derive(Default)]
+struct Known {
+    state: String,
+    liquid: bool,
+    moved_with: Option<String>,
 }
 
-pub(crate) fn manager(db: &Connection, task: &Value) -> Result<Option<Manager>, String> {
-    let liquid = db.found(
-        "SELECT manager = 'liquid' FROM routine
-         WHERE id = ?1 AND created = ?2 AND state IN ('here', 'waits')",
+impl Known {
+    fn here(&self) -> bool {
+        ["here", "waits"].contains(&&*self.state)
+    }
+}
+
+fn known(db: &Connection, task: &Value) -> Result<Known, String> {
+    let known = db.found(
+        "SELECT state, manager = 'liquid', iif(origin = 'move', agent, NULL)
+         FROM routine WHERE id = ?1 AND created = ?2",
         routine_identity(task).unwrap_or_default(),
-        |row| row.get(0),
+        |row| {
+            Ok(Known {
+                state: row.get(0)?,
+                liquid: row.get(1)?,
+                moved_with: row.get(2)?,
+            })
+        },
     )?;
-    Ok(liquid.map(|liquid| match liquid {
-        true => Manager::Liquid,
-        false => Manager::Host,
-    }))
+    Ok(known.unwrap_or_default())
+}
+
+pub(crate) fn is_here(db: &Connection, task: &Value) -> Result<bool, String> {
+    Ok(known(db, task)?.here())
 }
 
 pub(crate) fn is_liquids(db: &Connection, task: &Value) -> Result<bool, String> {
-    Ok(manager(db, task)? == Some(Manager::Liquid))
+    let known = known(db, task)?;
+    Ok(known.liquid && known.here())
 }
 
 pub(crate) fn is_or_was_liquids(db: &Connection, task: &Value) -> Result<bool, String> {
-    db.one(
-        "SELECT EXISTS (SELECT 1 FROM routine WHERE id = ?1 AND created = ?2
-                        AND manager = 'liquid' AND state IN ('here', 'waits', 'former'))",
-        routine_identity(task).unwrap_or_default(),
-        |row| row.get(0),
-    )
+    let known = known(db, task)?;
+    Ok(known.liquid && (known.here() || known.state == "former"))
 }
 
 pub(crate) fn has_arrived(db: &Connection, agent: &str, task: &Value) -> Result<bool, String> {
-    let (id, created) = routine_identity(task).unwrap_or_default();
-    db.one(
-        "SELECT EXISTS (SELECT 1 FROM routine WHERE id = ?1 AND created = ?2 AND agent = ?3
-                        AND origin = 'move' AND state IN ('here', 'waits'))",
-        [id, created, agent],
-        |row| row.get(0),
-    )
+    let known = known(db, task)?;
+    Ok(known.here() && known.moved_with.as_deref() == Some(agent))
 }
 
 pub(crate) fn waits(db: &Connection, task: &Value) -> Result<bool, String> {
-    db.one(
-        "SELECT EXISTS (SELECT 1 FROM routine
-                        WHERE id = ?1 AND created = ?2 AND state = 'waits')",
-        routine_identity(task).unwrap_or_default(),
-        |row| row.get(0),
-    )
+    Ok(known(db, task)?.state == "waits")
 }
 
 pub(crate) fn before_move(db: &Connection, task: &Value) -> Result<Value, String> {
@@ -85,11 +86,9 @@ pub(crate) fn goes_along(
     task: &Value,
     scoped: bool,
 ) -> Result<bool, String> {
-    Ok(match manager(db, task)? {
-        Some(Manager::Liquid) => true,
-        Some(Manager::Host) => !scoped || waits(db, task)? && has_arrived(db, agent, task)?,
-        None => false,
-    })
+    let known = known(db, task)?;
+    let returns = known.state == "waits" && known.moved_with.as_deref() == Some(agent);
+    Ok(known.here() && (known.liquid || !scoped || returns))
 }
 
 pub(crate) fn give_to_liquid(db: &Connection, identity: (&str, &str)) -> Result<(), String> {

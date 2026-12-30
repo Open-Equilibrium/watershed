@@ -730,11 +730,6 @@ impl Thread {
             .map(|text| (*text).to_owned())
     }
 
-    pub(crate) fn started_by_routine(&self, turn: u64) -> bool {
-        let projection = &self.state().projection;
-        record::run_at(projection, turn).is_ok_and(|run| record::by_routine(projection, run))
-    }
-
     pub(crate) fn ran_a_routine_after(&self, turn: u64) -> bool {
         let projection = &self.state().projection;
         projection.runs.iter().any(|run| {

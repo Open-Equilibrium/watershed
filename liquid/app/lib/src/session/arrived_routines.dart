@@ -6,6 +6,7 @@ import '../format.dart';
 import '../hidden_characters.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import 'agents_state.dart';
 import 'session_state.dart';
 
@@ -171,7 +172,7 @@ class ArrivedReview(
     notifyListeners();
     final choices = [
       for (final BridgeArrivedRoutine(:routine, :version) in _sent)
-        BridgeArrivedChoice(
+        ArrivedChoice(
           id: routine.id,
           createdAt: routine.createdAt,
           version: version,

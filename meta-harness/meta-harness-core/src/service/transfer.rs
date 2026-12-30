@@ -84,7 +84,7 @@ async fn execute(
         &thread.root,
         &thread,
         transfer.carry,
-        transfer.access,
+        transfer.sender.access,
         &transfer.job,
         serial,
     )
@@ -153,8 +153,8 @@ async fn recover(shared: &Arc<Shared>, job: &str) -> Result<(), String> {
     if !transfer.authorized(&shared.store.db())? {
         return failed(shared, job, &transfer.thread);
     }
-    let destination =
-        Session::received(shared, &transfer.client, transfer.access, &transfer.thread).await;
+    let (sender, thread) = (&transfer.sender, &transfer.thread);
+    let destination = Session::received(shared, &sender.client, sender.access, thread).await;
     let destination = match destination {
         Ok(found) => found,
         Err(DestinationError::Temporary(error)) => return Err(error),

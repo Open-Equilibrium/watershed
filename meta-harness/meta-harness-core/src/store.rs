@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,17 +17,17 @@ use crate::thread_sets::{self, Binding, Offered};
 use crate::{CarriedTools, ToolChanges};
 
 const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS revision (number INTEGER PRIMARY KEY, blocks TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS proposal (
+CREATE TABLE revision (number INTEGER PRIMARY KEY, blocks TEXT NOT NULL);
+CREATE TABLE proposal (
     number INTEGER PRIMARY KEY, summary TEXT NOT NULL, proposed TEXT NOT NULL,
     client TEXT NOT NULL, at_ms INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS log (
+CREATE TABLE log (
     number INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, client TEXT NOT NULL,
     action TEXT NOT NULL, proposal INTEGER NOT NULL, revision INTEGER);
-INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
+INSERT INTO revision (number, blocks) VALUES (0, '{}');
 ";
 
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
 const TABLES: [&str; 4] = ["revision", "proposal", "log", "stored_block"];
 
@@ -41,80 +41,30 @@ pub(crate) struct Store {
     pub(crate) meanwhile: Mutex<Option<Meanwhile>>,
 }
 
-pub(crate) fn compatible(db: &Connection) -> rusqlite::Result<bool> {
-    let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    db.query_row("SELECT 1 FROM revision WHERE number = 0", [], |_| Ok(()))?;
-    if version != VERSION {
-        return Ok(false);
-    }
-    let mut reference = Connection::open_in_memory()?;
-    let Ok(fresh) = Store::initialize(&mut reference) else {
-        return Ok(false);
-    };
-    let mut objects = fresh
-        .prepare("SELECT type, name, sql FROM sqlite_schema WHERE type IN ('table', 'trigger')")?;
-    let mut rows = objects.query([])?;
-    while let Some(row) = rows.next()? {
-        let kind: String = row.get(0)?;
-        let name: String = row.get(1)?;
-        let sql: String = db.query_row(
-            "SELECT sql FROM sqlite_schema WHERE type = ?1 AND name = ?2",
-            [&kind, &name],
-            |row| row.get(0),
-        )?;
-        if kind == "trigger" {
-            if sql != row.get::<_, String>(2)? {
-                return Ok(false);
-            }
-        } else if columns(db, &name)? != columns(&fresh, &name)?
-            || unique_keys(db, &name)? != unique_keys(&fresh, &name)?
-        {
-            return Ok(false);
-        }
-    }
-    let mut labels = BTreeSet::new();
-    let mut hosts = db.prepare("SELECT label FROM host_label")?;
-    let mut rows = hosts.query([])?;
-    while let Some(row) = rows.next()? {
-        if !labels.insert(crate::hosts::link_session_label(&row.get::<_, String>(0)?)) {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+pub(crate) fn has_this_form(db: &Connection) -> rusqlite::Result<bool> {
+    let form: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    Ok(form == VERSION)
 }
 
-fn columns(db: &Connection, table: &str) -> rusqlite::Result<Vec<Vec<rusqlite::types::Value>>> {
-    db.prepare(
-        "SELECT name, type, [notnull], dflt_value, pk, hidden
-         FROM pragma_table_xinfo(?1) ORDER BY name",
-    )?
-    .query_map([table], |row| (0..6).map(|i| row.get(i)).collect())?
-    .collect()
-}
-
-fn unique_keys(db: &Connection, table: &str) -> rusqlite::Result<BTreeSet<(bool, String)>> {
-    db.prepare(
-        "SELECT i.partial, json_group_array(json_array(k.name, k.coll) ORDER BY k.seqno)
-         FROM pragma_index_list(?1) i JOIN pragma_index_xinfo(i.name) k
-         WHERE i.[unique] AND k.key GROUP BY i.name",
-    )?
-    .query_map([table], |row| Ok((row.get(0)?, row.get(1)?)))?
-    .collect()
+pub(crate) fn refused(path: &Path, home: &Path) -> String {
+    format!(
+        "Meta-Harness cannot open {} with T3 {} and changed nothing: move the folder {} aside to \
+         start anew, or go on with the version that wrote it.",
+        path.display(),
+        crate::t3_version(),
+        home.display()
+    )
 }
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self, String> {
         let mut db = Connection::open(path).map_err(failed)?;
         let empty = "SELECT NOT EXISTS (SELECT 1 FROM sqlite_schema)";
-        let tx = if db.query_row(empty, [], |row| row.get(0)).map_err(failed)? {
-            Self::initialize(&mut db)?
-        } else {
-            db.transaction().map_err(failed)?
-        };
-        if !compatible(&tx).map_err(failed)? {
-            return Err("The Meta-Harness database has an incompatible schema.".to_owned());
+        if db.query_row(empty, [], |row| row.get(0)).map_err(failed)? {
+            Self::create(&mut db)?;
+        } else if !has_this_form(&db).map_err(failed)? {
+            return Err(refused(path, path.parent().unwrap_or(path)));
         }
-        tx.commit().map_err(failed)?;
         Ok(Self {
             db: Mutex::new(db),
             reconciled: AtomicBool::new(true),
@@ -123,12 +73,12 @@ impl Store {
         })
     }
 
-    fn initialize(db: &mut Connection) -> Result<rusqlite::Transaction<'_>, String> {
+    fn create(db: &mut Connection) -> Result<(), String> {
         let mut triggers = String::new();
         for table in TABLES {
             for verb in ["UPDATE", "DELETE"] {
                 triggers.push_str(&format!(
-                    "CREATE TRIGGER IF NOT EXISTS {table}_no_{verb} BEFORE {verb} ON {table} \
+                    "CREATE TRIGGER {table}_no_{verb} BEFORE {verb} ON {table} \
                      BEGIN SELECT RAISE(ABORT, '{table} rows never change'); END;\n"
                 ));
             }
@@ -156,7 +106,7 @@ impl Store {
         tx.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
         tx.execute_batch(&triggers).map_err(failed)?;
-        Ok(tx)
+        tx.commit().map_err(failed)
     }
 
     pub fn reconciled(&self) -> bool {

@@ -41,6 +41,7 @@ use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall, UpdateStep,
     UpdateTo,
 };
+use crate::arrival::transfer::{Sender, Transfer};
 use crate::backlog::{self, MOST_BYTES};
 use crate::config::{Homes, Person, provider_instances, sign_out_codex};
 use crate::device_threads::{DeviceThreads, Pairing};
@@ -894,6 +895,14 @@ impl Session {
             .map_err(String::from)
     }
 
+    fn sender(&self) -> Result<Sender, String> {
+        Ok(Sender {
+            client: self.client.clone(),
+            paired: self.since.ok_or(REFUSED_CALL)?,
+            access: self.caller.access(),
+        })
+    }
+
     async fn received(
         shared: &Shared,
         client: &str,
@@ -956,12 +965,10 @@ impl Session {
             }
             HostsCall::Carry { thread, job, carry } => {
                 let destination = self.arrived(&thread).await?;
-                let transfer = crate::arrival::transfer::Transfer {
+                let transfer = Transfer {
                     job,
                     thread,
-                    client: self.client.clone(),
-                    paired: self.since.ok_or(REFUSED_CALL)?,
-                    access: self.caller.access(),
+                    sender: self.sender()?,
                     carry: *carry,
                 };
                 to(transfer::submit(shared, destination, transfer).await?)

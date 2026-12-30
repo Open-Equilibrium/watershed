@@ -171,6 +171,7 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
             '${_notConnected(_state, _state.thread.address)}.',
           )
         : failed ?? _head(hosted, all);
+    final calm = failed == null && elsewhere == null;
     final startable =
         hosted != null &&
         elsewhere == null &&
@@ -188,19 +189,16 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
             padding: const .fromLTRB(10, 0, 10, WsMetrics.space1),
             child: Semantics(
               container: true,
-              liveRegion: failed != null || elsewhere != null,
+              liveRegion: !calm,
               child: Row(
                 crossAxisAlignment: .start,
                 spacing: 10,
                 children: [
-                  if (failed == null && elsewhere == null)
-                    Icon(LucideIcons.circlePause, size: 16, color: ws.textFaint)
-                  else
-                    Icon(
-                      LucideIcons.triangleAlert,
-                      size: 16,
-                      color: ws.warning,
-                    ),
+                  Icon(
+                    calm ? LucideIcons.circlePause : LucideIcons.triangleAlert,
+                    size: 16,
+                    color: calm ? ws.textFaint : ws.warning,
+                  ),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: .start,
@@ -253,23 +251,16 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
                       disabledReason:
                           'Waiting for ${_state.hostNameOf(hosted.address)}',
                     ),
-                  Semantics(
-                    container: true,
-                    button: true,
-                    child: InkWell(
-                      onTap: () => unawaited(
-                        showOwnedDialog<void>(
-                          context: context,
-                          builder: (_) => _ArrivedRoutinesDialog(
-                            state: _state,
-                            hosted: hosted,
-                          ),
+                  ActionLink(
+                    'Review…',
+                    key: const Key('review-arrived'),
+                    onTap: () => unawaited(
+                      showOwnedDialog<void>(
+                        context: context,
+                        builder: (_) => _ArrivedRoutinesDialog(
+                          state: _state,
+                          hosted: hosted,
                         ),
-                      ),
-                      child: Text(
-                        'Review…',
-                        key: const Key('review-arrived'),
-                        style: smallStyle(ws.accent),
                       ),
                     ),
                   ),
@@ -498,6 +489,7 @@ class _ArrivedRoutinesDialogState() extends State<_ArrivedRoutinesDialog> {
     final chosen = _review.chosen;
     final unread = _review.answer == .unread;
     final muted = compactStyle(context.ws.textMuted);
+    final keeps = widget.outside == null && _review.keepsPaused;
     final sendable = chosen > 0 && _review.choosable;
     final waits = _review.busy
         ? 'Waiting for $host'
@@ -511,20 +503,15 @@ class _ArrivedRoutinesDialogState() extends State<_ArrivedRoutinesDialog> {
       width: 620,
       dismiss: unread || widget.outside == null ? 'Close' : null,
       actions: [
-        if (widget.outside == null && _review.keepsPaused)
-          SecondaryButton(
-            label: chosen == 0 ? 'Keep paused' : 'Keep $chosen paused',
-            onPressed: sendable ? () => unawaited(_review.manage()) : null,
-            disabledReason: waits,
-          )
-        else
-          PrimaryButton(
-            label: chosen == 0
-                ? 'Manage'
-                : 'Manage ${plural(chosen, 'routine')}',
-            onPressed: sendable ? () => unawaited(_review.manage()) : null,
-            disabledReason: waits,
-          ),
+        (keeps ? SecondaryButton.new : PrimaryButton.new)(
+          label: switch (chosen) {
+            0 => keeps ? 'Keep paused' : 'Manage',
+            _ when keeps => 'Keep $chosen paused',
+            _ => 'Manage ${plural(chosen, 'routine')}',
+          },
+          onPressed: sendable ? () => unawaited(_review.manage()) : null,
+          disabledReason: waits,
+        ),
       ],
       children: [
         if (_review.answer case final answer?)

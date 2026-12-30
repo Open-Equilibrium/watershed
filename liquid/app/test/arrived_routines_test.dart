@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_automations_test.dart' show daily, scheduleOf;
@@ -426,12 +427,12 @@ void main() {
 
   for (final (standing, notices) in [
     (
-      BridgeElsewhereStanding.silent,
+      ElsewhereStanding.silent,
       'only while the link to Studio is the same as during the move and '
           'news-bot has not moved on from here.',
     ),
     (
-      BridgeElsewhereStanding.unlinked,
+      ElsewhereStanding.unlinked,
       'Liquid does not notice news-bot there, also not after you link Studio '
           'again.',
     ),
@@ -471,17 +472,17 @@ void main() {
 
   for (final (standing, title, text) in [
     (
-      BridgeElsewhereStanding.unclear,
+      ElsewhereStanding.unclear,
       'Did news-bot arrive on Studio?',
       'Wait a little.',
     ),
     (
-      BridgeElsewhereStanding.forgotten,
+      ElsewhereStanding.forgotten,
       'Did news-bot arrive on Studio?',
       'Studio can no longer say.',
     ),
     (
-      BridgeElsewhereStanding.arrived,
+      ElsewhereStanding.arrived,
       'news-bot arrived on Studio',
       'They cannot start here any more',
     ),
@@ -787,101 +788,66 @@ void main() {
     expect(card.state.notice.value!.text, '$_unproven.');
   });
 
-  testWidgets('without Full Access a managed routine is only shown, paused and '
-      'deleted, each after asking', (tester) async {
-    final card = await show(
-      tester,
-      permissions: .auto,
-      arrived: [],
-      tasks: [_routine('r1', 'Morning news')],
-    );
-    expectOne(
-      find.text(
-        'Liquid can only show, pause and delete these. news-bot does not have '
-        'Full Access here.',
-      ),
-    );
-    expectNone(find.byType(Switch));
-    expectNone(find.byTooltip('Run now'));
-    expectNone(find.byTooltip('Delivery'));
-    await tester.tap(find.byKey(const Key('add-routine')), warnIfMissed: false);
-    await tester.pumpAndSettle();
-    expectNone(find.byType(ActionDialog));
-
-    await tap(tester, find.text('Pause…'));
-    expectOne(find.text('Pause “Morning news”?'));
-    expectOne(
-      find.text(
-        'It stops running on Mac Mini. Liquid cannot turn it on again, because '
-        'news-bot does not have Full Access there.',
-      ),
-    );
-    await tap(tester, find.text('Cancel'));
-    expect(card.session.calls, isNot(contains(startsWith('automation'))));
-    await tap(tester, find.text('Pause…'));
-    await tap(tester, find.widgetWithText(PrimaryButton, 'Pause'));
-    expect(
-      card.session.calls,
-      contains('automation r1 r1 was made enabled=false'),
-    );
-
-    await tap(tester, find.text('Delete…'));
-    expectOne(find.text('Delete “Morning news”?'));
-    expectOne(
-      find.text(
-        'This deletes the routine on Mac Mini. Liquid cannot bring it back.',
-      ),
-    );
-    await tap(tester, find.text('Cancel'));
-    expect(card.host.calls, isNot(contains('delete r1 r1 was made')));
-    await tap(tester, find.text('Delete…'));
-    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expect(card.host.calls, contains('delete r1 r1 was made'));
-
-    card.state.thread.automations.value = [
-      _routine('r1', 'Morning news', enabled: false),
-    ];
-    await tester.pumpAndSettle();
-    expectNone(find.text('Pause…'));
-    expectOne(find.text('Delete…'));
-    expect(
-      tester.getSemantics(find.text('Delete…')),
-      isSemantics(
-        label: 'Delete… Morning news',
-        isButton: true,
-        hasTapAction: true,
-      ),
-    );
-  });
-
-  for (final (action, button) in [
-    ('Pause…', PrimaryButton),
-    ('Delete…', DangerButton),
+  for (final (action, button, text, sent) in [
+    (
+      'Pause',
+      PrimaryButton,
+      'It stops running on Mac Mini. Liquid cannot turn it on again, because '
+          'news-bot does not have Full Access there.',
+      'automation r1 r1 was made enabled=false',
+    ),
+    (
+      'Delete',
+      DangerButton,
+      'This deletes the routine on Mac Mini. Liquid cannot bring it back.',
+      'delete r1 r1 was made',
+    ),
   ]) {
-    testWidgets('$action spares a routine that was replaced while it asked', (
-      tester,
-    ) async {
+    testWidgets('without Full Access $action asks first and spares a routine '
+        'that was replaced meanwhile', (tester) async {
       final card = await show(
         tester,
         permissions: .auto,
         arrived: [],
         tasks: [_routine('r1', 'Morning news')],
       );
-      await tap(tester, find.text(action));
+      List<String> calls() => [
+        for (final call in [...card.session.calls, ...card.host.calls])
+          if (call.contains(' r1 ')) call,
+      ];
+      Future<void> answer(Finder choice) async {
+        expect(
+          tester.getSemantics(find.text('$action…')),
+          isSemantics(
+            label: '$action… Morning news',
+            isButton: true,
+            hasTapAction: true,
+          ),
+        );
+        await tap(tester, find.text('$action…'));
+        expectOne(find.text('$action “Morning news”?'));
+        expectOne(find.text(text));
+        await tap(tester, choice);
+      }
+
+      await answer(find.text('Cancel'));
+      expect(calls(), isEmpty);
+      await answer(find.widgetWithText(button, action));
+      expect(calls(), [sent]);
+
+      await tap(tester, find.text('$action…'));
       card.state.thread.automations.value = [
-        _routine('r1', 'Morning news').copyMade('later'),
+        _routine('r1', 'Morning news', enabled: false).copyMade('later'),
       ];
       await tester.pumpAndSettle();
-      await tap(
-        tester,
-        find.widgetWithText(button, action.replaceAll('…', '')),
-      );
-      expect(card.host.calls, isNot(contains('delete r1 r1 was made')));
-      expect(card.session.calls, isNot(contains(startsWith('automation'))));
+      await tap(tester, find.widgetWithText(button, action));
+      expect(calls(), [sent]);
       expect(
         card.state.notice.value!.text,
         '“Morning news” changed. Check it again.',
       );
+      expectNone(find.text('Pause…'));
+      expectOne(find.text('Delete…'));
     });
   }
 }

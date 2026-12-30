@@ -6,7 +6,7 @@ use tokio::sync::OwnedMutexGuard;
 use super::{Shared, agents, carry, sets, transfer};
 use crate::Permissions;
 use crate::agents::{AgentCarry, CarriedChange, NewAgent};
-use crate::arrival::{self, Arrival};
+use crate::arrival::{self, Arrival, transfer as transfers};
 use crate::hosts::Access;
 use crate::store::Store;
 use crate::thread::Thread;
@@ -27,9 +27,7 @@ pub(super) async fn adopt(
         let db = shared.store.db();
         if carry.named {
             crate::agents::check_name(&carry.name)?;
-            if !carry.title.is_empty() {
-                crate::agents::check_title(&carry.title)?;
-            }
+            crate::agents::check_title(&carry.title)?;
         }
         crate::agents::check_icon(&carry.icon)?;
         arrival::begin(&db, thread.id())?
@@ -67,25 +65,23 @@ pub(super) async fn adopted(
 ) -> Result<bool, String> {
     let shared = &session.shared;
     let thread = &destination.thread;
-    let (client, access) = (&*session.client, session.caller.access());
-    let paired = session.since.ok_or(super::REFUSED_CALL)?;
+    let sender = session.sender()?;
     let thread_id = thread.id().to_owned();
     let asked = (job, &*thread_id, handoff);
     let unfinished = {
         let db = shared.store.db();
-        let receipt =
-            arrival::transfer::receipt(&db, thread.id(), handoff, client, paired, access)?;
+        let receipt = transfers::receipt(&db, thread.id(), handoff, &sender)?;
         if arrival::acknowledged(&db, thread.id(), handoff)? {
             return Ok(true);
         }
         if receipt == Some(arrival::AutomationTransferStatus::Failed) {
-            return arrival::transfer::refuse(&db, asked, client, paired, access).map(|()| false);
+            return transfers::refuse(&db, asked, &sender).map(|()| false);
         }
-        arrival::transfer::idle(&db, thread.id())?;
+        transfers::idle(&db, thread.id())?;
         if receipt.is_none() && arrival::may_be_forgotten(&db, thread.id())? {
             return Err(FORGOTTEN.to_owned());
         }
-        arrival::transfer::check_arrival(&db, thread.id(), handoff)?
+        transfers::check_arrival(&db, thread.id(), handoff)?
     };
     if let Some(id) = unfinished {
         let own = shared.clone();
@@ -95,8 +91,7 @@ pub(super) async fn adopted(
         })
         .await?;
     }
-    let db = shared.store.db();
-    arrival::transfer::refuse(&db, asked, client, paired, access).map(|()| false)
+    transfers::refuse(&shared.store.db(), asked, &sender).map(|()| false)
 }
 
 async fn place(
@@ -284,7 +279,7 @@ async fn discard(shared: &Arc<Shared>, thread: &Thread, id: &str) -> Result<(), 
     ];
     let kept: Vec<String> = kept.into_iter().flatten().collect();
     if kept.is_empty() {
-        arrival::transfer::release(&shared.store.db(), thread.id(), id)
+        transfers::release(&shared.store.db(), thread.id(), id)
     } else {
         Err(kept.join("; "))
     }

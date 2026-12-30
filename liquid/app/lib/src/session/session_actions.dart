@@ -1049,11 +1049,7 @@ extension ThreadActions on ThreadSession {
   Future<void> setAutomationEnabled(BridgeAutomation task, bool enabled) =>
       _changeAutomation(
         task,
-        () => _open.setAutomationEnabled(
-          task.id,
-          task.createdAt,
-          enabled: enabled,
-        ),
+        () => _open.setAutomationEnabled(task, enabled: enabled),
         'update automation',
       );
 
@@ -1062,13 +1058,13 @@ extension ThreadActions on ThreadSession {
     BridgeDelivery delivery,
   ) => _changeAutomation(
     task,
-    () => _open.setAutomationDelivery(task.id, task.createdAt, delivery),
+    () => _open.setAutomationDelivery(task, delivery),
     'change the delivery',
   );
 
   Future<void> runAutomation(BridgeAutomation task) => _changeAutomation(
     task,
-    () => _open.runAutomationNow(task.id, task.createdAt),
+    () => _open.runAutomationNow(task),
     'run automation',
   );
 

@@ -378,7 +378,8 @@ impl<S: Store> Workspace<S> {
 
 pub(crate) fn assign_told(assign: &Assign) -> String {
     if assign.host.is_empty() {
-        return "a person still chooses the agent, project and access".into();
+        return "Full Access, a person still chooses the agent, project and Workspace access"
+            .into();
     }
     let host = told_name::quoted(&assign.host_name);
     let thread = match &assign.to {

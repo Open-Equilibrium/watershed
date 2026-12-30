@@ -1,3 +1,4 @@
+use crate::database::failed;
 use serde_json::Value;
 
 use super::agents::{routine_mode, routine_text};
@@ -109,7 +110,7 @@ pub(super) async fn confirm(
     let list = shared.host.scheduled_tasks().await?;
     let arrived = read(shared, agent, &list, outside, true)?;
     let mut db = shared.store.db();
-    let tx = db.transaction().map_err(crate::database::failed)?;
+    let tx = db.transaction().map_err(failed)?;
     for choice in choices {
         chosen(&arrived, choice)?;
         let identity = (&*choice.id, &*choice.created_at);
@@ -118,7 +119,7 @@ pub(super) async fn confirm(
             routines::decided(&tx, identity)?;
         }
     }
-    tx.commit().map_err(crate::database::failed)
+    tx.commit().map_err(failed)
 }
 
 pub(super) async fn start(

@@ -10,7 +10,7 @@ SHARED = {"String", "Option", "Vec", "bool", "f64", "u8", "u16", "u32", "u64", "
 SHOWN = {"ShownLines", "ShownName", "ShownText"}
 PLAIN = {
     "names a thing for T3 or Git, which get it back unchanged": """
-        ArtifactPage.head BranchCommit.sha FileEntry.path IssueComment.id IssueEvent.id
+        ArrivedChoice.id ArtifactPage.head BranchCommit.sha FileEntry.path IssueComment.id IssueEvent.id
         IssueRef.host IssueRef.key IssueRef.project_id IssueRef.scope IssueRef.tracker
         IssueScope.host IssueScope.project_id IssueScope.scope IssueScope.tracker IssueThread.id
         IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
@@ -39,7 +39,7 @@ PLAIN = {
         ResolvedPullRequest.state StackLayer.state TimelineEvent.kind TimelineEvent.state
     """,
     "a time or a color, which the app parses": """
-        IssueComment.at IssueEvent.at LimitsAccount.accent_color
+        ArrivedChoice.created_at IssueComment.at IssueEvent.at LimitsAccount.accent_color
         PullRequestArtifact.html_updated PullRequestLabel.color PullRequestSummary.created
         PullRequestSummary.updated ThreadComment.at TimelineEvent.at UsageBucket.day
         UsageBucket.hour_start UsagePeriod.since_day UsagePeriod.since_time
@@ -50,7 +50,7 @@ PLAIN = {
         PullRequestEdit.title
     """,
     "what the app compares and never shows": """
-        LimitSource.endpoint LimitSource.models LimitSource.origin
+        ArrivedChoice.version LimitSource.endpoint LimitSource.models LimitSource.origin
         LimitsAccount.credential_fingerprint LimitsAccount.endpoint LimitsAccount.workspace_id
         UsageBucket.source_path
     """,

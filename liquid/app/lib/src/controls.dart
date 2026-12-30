@@ -300,6 +300,31 @@ class const OneLine(final String text, final TextStyle? style, {super.key})
       Text(text, maxLines: 1, overflow: .ellipsis, style: style);
 }
 
+class const ActionLink(
+  final String label, {
+  super.key,
+  required final VoidCallback onTap,
+  final FocusNode? focusNode,
+  final String? semanticsLabel,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    label: semanticsLabel,
+    child: InkWell(
+      onTap: onTap,
+      focusNode: focusNode,
+      borderRadius: .circular(WsMetrics.radius),
+      child: Text(
+        label,
+        semanticsLabel: semanticsLabel == null ? null : '',
+        style: smallStyle(context.ws.accent),
+      ),
+    ),
+  );
+}
+
 class const SmallIcon(final IconData? icon, final Color? color, {super.key})
     extends StatelessWidget {
   @override

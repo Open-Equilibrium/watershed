@@ -207,7 +207,8 @@ async fn interrupted_job(point: Interrupt) {
         allow(&pair.db, change);
     }
     if point == Interrupt::ChangedPairing {
-        let other = "UPDATE agent_transfer SET paired=paired+1 WHERE job='pending'";
+        let other =
+            "UPDATE agent_transfer SET sender=json_set(sender, '$.paired', 1) WHERE job='pending'";
         pair.db.execute_batch(other).unwrap();
     }
     let (_service, host) = match point {

@@ -1014,42 +1014,39 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<void> runScheduledTask(String id, String createdAt) async {
-    calls.add('run $id $createdAt');
+  Future<void> runScheduledTask(BridgeAutomation task) async {
+    calls.add('run ${task.id} ${task.createdAt}');
     await hook('runScheduledTask');
   }
 
   @override
   Future<void> setScheduledTaskEnabled(
-    String id,
-    String createdAt, {
+    BridgeAutomation task, {
     required bool enabled,
   }) async {
-    calls.add('${enabled ? 'resume' : 'pause'} $id $createdAt');
+    calls.add('${enabled ? 'resume' : 'pause'} ${task.id} ${task.createdAt}');
     await hook('setScheduledTaskEnabled');
   }
 
   @override
   Future<void> setScheduledTaskDelivery(
-    String id,
-    String createdAt,
+    BridgeAutomation task,
     BridgeDelivery delivery,
   ) async {
-    calls.add('deliver $id $createdAt ${delivery.name}');
+    calls.add('deliver ${task.id} ${task.createdAt} ${delivery.name}');
     await hook('setScheduledTaskDelivery');
   }
 
   @override
   Future<String?> editScheduledTask(
-    String id,
-    String createdAt,
+    BridgeAutomation task,
     BridgeTaskEdit edit,
   ) async {
-    calls.add('edit $id $createdAt');
+    calls.add('edit ${task.id} ${task.createdAt}');
     taskEdits.add(edit);
     await hook('editScheduledTask');
     return edit.schedule?.kind == .webhook
-        ? 'http://127.0.0.1:3773/api/hooks/$id/secret'
+        ? 'http://127.0.0.1:3773/api/hooks/${task.id}/secret'
         : null;
   }
 
@@ -1106,8 +1103,8 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
       requestList.firstWhere((request) => request.delivery.id == delivery);
 
   @override
-  Future<void> deleteScheduledTask(String id, String createdAt) async {
-    calls.add('delete $id $createdAt');
+  Future<void> deleteScheduledTask(BridgeAutomation task) async {
+    calls.add('delete ${task.id} ${task.createdAt}');
     await hook('deleteScheduledTask');
   }
 
@@ -1525,8 +1522,8 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   List<BridgeArrivedRoutine> outsideList = [];
   void Function()? onManaged;
 
-  String _chosen(List<BridgeArrivedChoice> routines) => [
-    for (final BridgeArrivedChoice(:id, :createdAt, :version) in routines)
+  String _chosen(List<ArrivedChoice> routines) => [
+    for (final ArrivedChoice(:id, :createdAt, :version) in routines)
       '$id|$createdAt|$version',
   ].join(', ');
 
@@ -1542,7 +1539,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<void> agentConfirmRoutines(
     String name,
-    List<BridgeArrivedChoice> routines, {
+    List<ArrivedChoice> routines, {
     bool outside = false,
   }) async {
     calls.add('${outside ? 'take over' : 'manage'} $name ${_chosen(routines)}');
@@ -1553,7 +1550,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Future<void> agentStartRoutines(
     String name,
-    List<BridgeArrivedChoice> routines,
+    List<ArrivedChoice> routines,
   ) async {
     calls.add('start $name ${_chosen(routines)}');
     onManaged?.call();
@@ -2204,27 +2201,27 @@ class FakeSession({@override var String id = 'thread-1'})
 
   @override
   Future<void> setAutomationEnabled(
-    String id,
-    String createdAt, {
+    BridgeAutomation task, {
     required bool enabled,
   }) async {
-    calls.add('automation $id $createdAt enabled=$enabled');
+    calls.add('automation ${task.id} ${task.createdAt} enabled=$enabled');
     await hook('setAutomationEnabled');
   }
 
   @override
   Future<void> setAutomationDelivery(
-    String id,
-    String createdAt,
+    BridgeAutomation task,
     BridgeDelivery delivery,
   ) async {
-    calls.add('automation $id $createdAt delivery=${delivery.name}');
+    calls.add(
+      'automation ${task.id} ${task.createdAt} delivery=${delivery.name}',
+    );
     await hook('setAutomationDelivery');
   }
 
   @override
-  Future<void> runAutomationNow(String id, String createdAt) async {
-    calls.add('run automation $id $createdAt');
+  Future<void> runAutomationNow(BridgeAutomation task) async {
+    calls.add('run automation ${task.id} ${task.createdAt}');
     await hook('runAutomationNow');
   }
 

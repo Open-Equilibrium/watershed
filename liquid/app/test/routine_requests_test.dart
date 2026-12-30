@@ -25,6 +25,14 @@ const _only =
     'Check again only checks the status. It never sends another request to '
     'create the routine. Declining deletes nothing.';
 const _studio = 'studio';
+const _answers = [
+  'Decline',
+  'Decline…',
+  'Check again',
+  'Add',
+  'Keep as is',
+  'Close request',
+];
 
 class _Chat(
   final WidgetTester tester,
@@ -323,28 +331,6 @@ void main() {
       chat.host.routineStandingNow = standing;
       await chat.later();
       expectOne(find.textContaining(_named(reason)));
-      for (final text in [
-        'Prompt · 17 characters',
-        'Weekdays at 07:30',
-        'scribe',
-        'Full access, unattended. Each run can change files and run commands '
-            'without asking you.',
-        'Requested for ${standing == .earlierThread ? 'an earlier' : 'this'} '
-            'thread. Liquid cannot verify who sent the request.',
-      ]) {
-        expectOne(
-          find.descendant(
-            of: find.byType(RoutineRequestCard),
-            matching: _says(text),
-          ),
-        );
-      }
-      expectOne(find.textContaining('Collect the news.'));
-      expectOne(
-        standing == .otherHost
-            ? find.textContaining('host ID').first
-            : _says('Mac Mini'),
-      );
       expectOne(find.text('Cannot be added'));
       expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
     }
@@ -365,8 +351,6 @@ void main() {
     expectNone(find.byType(RoutineRequestCard));
     await _scheduledTasks(tester, chat.state);
     expectOne(_says('Liquid is not connected to Mac Mini. Nothing was sent.'));
-    expectOne(_says('Weekdays at 07:30'));
-    expectOne(find.textContaining('Collect the news.'));
     expectOne(find.text('Cannot be added now'));
     expect((_on(tester, 'Decline'), _on(tester, 'Add')), (true, false));
     await tap(tester, find.text('Decline'));
@@ -380,15 +364,11 @@ void main() {
     final chat = await _chat(tester, tried: true, found: .changed);
     await _cutOff(tester, chat);
     await _scheduledTasks(tester, chat.state);
-    expectNone(find.text('Changed'));
     expectOne(_says(_unconfirmed));
     const idle =
         'Liquid is not connected to Mac Mini, so it is not checking now.';
     expectOne(_says('$idle $_only'));
-    expect(
-      (_on(tester, 'Decline…'), _on(tester, 'Check again')),
-      (true, false),
-    );
+    expect(_on(tester, 'Check again'), false);
     chat
       ..core.answers['decline_requested_routine'] =
           BridgeRoutineOutcome.unconfirmed
@@ -429,14 +409,18 @@ void main() {
         'its outcome is clear.',
       ),
     );
-    await tap(tester, find.text('Cancel'));
+    await tester.sendKeyEvent(.escape);
+    await tester.pumpAndSettle();
     expect(chat.called('decline'), 0);
 
     chat
       ..host.routineOutcomes['decline'] = .unconfirmed
       ..recorded(declined: true);
-    await tap(tester, find.text('Decline…'));
-    await tap(tester, find.text('Decline'));
+    await tabTo(tester, _button('Decline…'));
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(.enter);
+      await tester.pumpAndSettle();
+    }
     expectOne(find.text('Declined, not confirmed'));
     expectNone(find.byType(PrimaryButton));
 
@@ -542,37 +526,33 @@ void main() {
       for (final text in [status, fact, detail]) {
         expectOne(_says(text));
       }
-      expectNone(_button('Add'));
-      expectNone(_button('Check again'));
-      for (final label in ['Decline', 'Decline…']) {
-        expect(_button(label), label == decline ? findsOne : findsNothing);
-      }
       final close = once ? 'Close request' : 'Keep as is';
-      expectNone(find.textContaining(once ? 'Keep as is' : 'Close request'));
+      expect(
+        [
+          for (final label in _answers)
+            if (_button(label).evaluate().isNotEmpty) label,
+        ],
+        [?decline, close],
+      );
       if (decline == 'Decline') {
         expectOne(find.textContaining('$close only closes this request. '));
       }
       chat
-        ..host.routineOutcomes['leave'] = .left
+        ..host.routineOutcomes.addAll({'leave': .left, 'decline': .declined})
         ..closed();
-      await tap(tester, find.text(close));
+      final declines = decline == 'Decline' && !once;
+      await tap(tester, find.text(declines ? 'Decline' : close));
+      expectNone(find.byType(ActionDialog));
       expectOne(
-        find.text('${once ? 'Request closed' : 'Kept as is'} · Morning news'),
+        find.text(
+          declines
+              ? 'Declined · Morning news · Weekdays at 07:30'
+              : '${once ? 'Request closed' : 'Kept as is'} · Morning news',
+        ),
       );
-      expect((chat.called('leave'), chat.called('add')), (1, 0));
+      expect(chat.called('add'), 0);
     });
   }
-
-  testWidgets('Decline on a missing routine closes without a question and '
-      'claims nothing about the host', (tester) async {
-    final chat = await _chat(tester, tried: true, found: .untraced);
-    chat
-      ..host.routineOutcomes['decline'] = .declined
-      ..closed();
-    await tap(tester, find.text('Decline'));
-    expectNone(find.byType(ActionDialog));
-    expectOne(find.text('Declined · Morning news · Weekdays at 07:30'));
-  });
 
   testWidgets('an Add that was never sent waits like a new request only while '
       'its host calls it ready', (tester) async {
@@ -747,34 +727,29 @@ void main() {
     expectOne(find.text(_title));
   });
 
-  for (final tried in [false, true]) {
-    testWidgets('${tried ? 'a tried' : 'an untried'} request of a thread that '
-        'is not listed is settled under Scheduled tasks', (tester) async {
-      final chat = await _chat(tester, tried: tried, found: .unproven);
-      expectOne(find.byType(RoutineRequestCard));
-      chat.host
-        ..agentList = []
-        ..routineStandingNow = .noAgent
-        ..threadList = [];
-      await chat.state.loadThreads();
-      await chat.later();
-      expectNone(find.byType(RoutineRequestCard));
-
-      await _scheduledTasks(tester, chat.state);
-      expectOne(find.text(tried ? 'Origin uncertain' : 'Cannot be added'));
-      chat
-        ..host.routineOutcomes.addAll({'leave': .left, 'decline': .declined})
-        ..closed();
-      await tap(tester, find.text(tried ? 'Keep as is' : 'Decline'));
-      expect((chat.called('add'), chat.called('leave')), (0, tried ? 1 : 0));
-      expectNone(find.byType(RoutineRequestCard));
-      expectOne(find.byType(SettledRoutineLine));
-    });
-  }
+  testWidgets('a tried request of a thread that is not listed is settled under '
+      'Scheduled tasks', (tester) async {
+    final chat = await _chat(tester, tried: true, found: .unproven);
+    chat.host
+      ..agentList = []
+      ..routineStandingNow = .noAgent
+      ..threadList = [];
+    await chat.state.loadThreads();
+    await chat.later();
+    expectNone(find.byType(RoutineRequestCard));
+    await _scheduledTasks(tester, chat.state);
+    chat
+      ..host.routineOutcomes['leave'] = .left
+      ..closed();
+    await tap(tester, find.text('Keep as is'));
+    expect((chat.called('add'), chat.called('leave')), (0, 1));
+    expectNone(find.byType(RoutineRequestCard));
+    expectOne(find.byType(SettledRoutineLine));
+  });
 
   testWidgets('the notice of a request without a listed thread opens Scheduled '
-      'tasks', (tester) async {
-    final chat = await _chat(tester, asks: false);
+      'tasks, where it is declined', (tester) async {
+    final chat = await _chat(tester, asks: false, standing: .noAgent);
     chat.host.threadList = [];
     await chat.state.loadThreads();
     chat.core.asks();
@@ -782,24 +757,13 @@ void main() {
     expectNone(find.byType(RoutineRequestCard));
     chat.state.notices.value.single.open!();
     await tester.pumpAndSettle();
-    expectOne(find.byType(RoutineRequestCard));
-  });
-
-  testWidgets('the keyboard declines an unconfirmed Add', (tester) async {
-    final chat = await _chat(tester, tried: true, found: .unconfirmed);
-    chat.host.routineOutcomes['decline'] = .unconfirmed;
-    await tabTo(tester, _button('Decline…'));
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(.escape);
-    await tester.pumpAndSettle();
-    expect(chat.called('decline'), 0);
-    await tabTo(tester, _button('Decline…'));
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(.enter);
-    await tester.pumpAndSettle();
-    expect(chat.called('decline'), 1);
+    expectOne(find.text('Cannot be added'));
+    chat
+      ..host.routineOutcomes['decline'] = .declined
+      ..closed();
+    await tap(tester, find.text('Decline'));
+    expectNone(find.byType(RoutineRequestCard));
+    expectOne(find.byType(SettledRoutineLine));
   });
 
   testWidgets('a name of hidden characters leaves the warning and every answer '

@@ -80,3 +80,26 @@ class const CardLine(final String text, {super.key, final Widget? action})
     ],
   );
 }
+
+class const TaskLine(
+  final String text, {
+  super.key,
+  final List<Widget> actions = const [],
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const .symmetric(
+      horizontal: WsMetrics.space4,
+      vertical: WsMetrics.space2,
+    ),
+    decoration: roundedBox(context.ws.subtle),
+    child: Row(
+      spacing: WsMetrics.space3,
+      children: [
+        SmallIcon(LucideIcons.calendarClock, context.ws.textFaint),
+        Expanded(child: Text(text, style: compactStyle(context.ws.text))),
+        ...actions,
+      ],
+    ),
+  );
+}

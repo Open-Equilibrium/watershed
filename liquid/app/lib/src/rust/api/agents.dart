@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/meta_harness_core.dart';
 import 'details.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -11,7 +12,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'session.dart';
 
 // These functions are ignored because they are not marked as `pub`: `agent_start_in`, `bridge_permissions`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAddedRoutine {
   final String id;
@@ -111,7 +112,7 @@ class BridgeAgentChange {
   final String? after;
   final BridgeAutomation? routine;
   final bool undone;
-  final BridgeAgentChangeOutcome? outcome;
+  final AgentChangeOutcome? outcome;
   final bool held;
   final bool outsideLiquid;
   final String shownIn;
@@ -181,32 +182,6 @@ enum BridgeAgentChangeKind {
   routineChanged,
 }
 
-enum BridgeAgentChangeOutcome { dismissed, discarded }
-
-class BridgeArrivedChoice {
-  final String id;
-  final String createdAt;
-  final String version;
-
-  const BridgeArrivedChoice({
-    required this.id,
-    required this.createdAt,
-    required this.version,
-  });
-
-  @override
-  int get hashCode => id.hashCode ^ createdAt.hashCode ^ version.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeArrivedChoice &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          createdAt == other.createdAt &&
-          version == other.version;
-}
-
 class BridgeArrivedRoutine {
   final BridgeAutomation routine;
   final String prompt;
@@ -257,7 +232,7 @@ class BridgeArrivedRoutine {
 class BridgeElsewhere {
   final String host;
   final String job;
-  final BridgeElsewhereStanding standing;
+  final ElsewhereStanding standing;
 
   const BridgeElsewhere({
     required this.host,
@@ -277,8 +252,6 @@ class BridgeElsewhere {
           job == other.job &&
           standing == other.standing;
 }
-
-enum BridgeElsewhereStanding { silent, unlinked, unclear, forgotten, arrived }
 
 class BridgeMention {
   final String agent;

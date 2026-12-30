@@ -29,7 +29,7 @@ pub(super) fn retained_meta(home: &Path, lock: Option<&File>) -> Result<bool, St
         "",
         "meta-harness.sqlite",
         lock,
-        crate::store::compatible,
+        crate::store::has_this_form,
     )
 }
 
@@ -97,12 +97,7 @@ fn check_database(
             return Ok(false);
         }
     }
-    Err(format!(
-        "This version of Meta-Harness, with T3 {}, cannot open {}. Nothing was changed. Keep using \
-         the Meta-Harness you had before; if it is gone, install that version again.",
-        crate::t3_version(),
-        path.display()
-    ))
+    Err(crate::store::refused(&path, home))
 }
 
 fn is_unused(db: &Connection) -> rusqlite::Result<bool> {

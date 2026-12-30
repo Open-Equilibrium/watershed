@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../hidden_characters.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
 import '../session/routine_access.dart';
 import '../session/session_state.dart';
-import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/confirm_danger.dart';
 
@@ -85,19 +85,13 @@ class const RestrictedAutomationActions({
       String label,
       Future<bool> Function(BuildContext context) confirm,
       Future<void> Function() run,
-    ) => Semantics(
-      container: true,
-      button: true,
-      label: '$label ${task.title}',
-      child: InkWell(
-        onTap: () async {
-          if (!await confirm(context)) return;
-          await state.agents.onSameRoutine(thread, task, run);
-        },
-        child: ExcludeSemantics(
-          child: Text(label, style: smallStyle(context.ws.accent)),
-        ),
-      ),
+    ) => ActionLink(
+      label,
+      semanticsLabel: '$label ${task.title}',
+      onTap: () async {
+        if (!await confirm(context)) return;
+        await state.agents.onSameRoutine(thread, task, run);
+      },
     );
     return Row(
       mainAxisSize: .min,

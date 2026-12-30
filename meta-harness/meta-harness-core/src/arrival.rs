@@ -1,11 +1,12 @@
 pub(crate) mod transfer;
 
+use crate::store::Store;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use crate::agents::{self, AgentChangeKind, CarriedChange, CarriedFile, Mark, NewAgent, Snapshot};
+use crate::agents::{self, AgentChangeKind, CarriedChange, CarriedFile, NewAgent, Snapshot};
 use crate::database::{Database, failed};
 use crate::routines;
 
@@ -19,16 +20,15 @@ pub enum AutomationTransferStatus {
 }
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS agent_transfer (
+CREATE TABLE agent_transfer (
     job TEXT PRIMARY KEY, thread TEXT NOT NULL, handoff TEXT NOT NULL,
-    client TEXT NOT NULL, paired INTEGER NOT NULL, access TEXT NOT NULL,
-    fingerprint TEXT NOT NULL, payload TEXT, state TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS agent_transfer_pending ON agent_transfer(state) WHERE state='pending';
-CREATE INDEX IF NOT EXISTS agent_transfer_thread ON agent_transfer(thread, handoff);
-CREATE TABLE IF NOT EXISTS agent_arrival (
+    sender TEXT NOT NULL, fingerprint TEXT NOT NULL, payload TEXT, state TEXT NOT NULL);
+CREATE INDEX agent_transfer_pending ON agent_transfer(state) WHERE state='pending';
+CREATE INDEX agent_transfer_thread ON agent_transfer(thread, handoff);
+CREATE TABLE agent_arrival (
     agent TEXT PRIMARY KEY, thread TEXT NOT NULL UNIQUE, memory TEXT NOT NULL DEFAULT '[]',
     routines TEXT NOT NULL DEFAULT '[]');
-CREATE TABLE IF NOT EXISTS agent_arrived (thread TEXT PRIMARY KEY, handoff TEXT NOT NULL);
+CREATE TABLE agent_arrived (thread TEXT PRIMARY KEY, handoff TEXT NOT NULL);
 ";
 
 pub(crate) const MAX_ARRIVED: i64 = 1000;
@@ -63,7 +63,6 @@ pub(crate) fn finish(db: &mut Connection, arrival: Arrival) -> Result<(), String
     let mut seen = Snapshot {
         instructions: arrival.instructions,
         routines: arrival.routines,
-        fresh: false,
     };
     agents::insert(&tx, id, arrival.new, arrival.thread, &seen.instructions)?;
     if !arrival.title.is_empty() {
@@ -71,7 +70,7 @@ pub(crate) fn finish(db: &mut Connection, arrival: Arrival) -> Result<(), String
     }
     agents::set_icon(&tx, id, arrival.icon)?;
     agents::set_tools(&tx, id, arrival.set)?;
-    agents::set_mark(&tx, id, Mark::Carried, Some(arrival.handoff))?;
+    agents::note_carried(&tx, id, arrival.handoff)?;
     for routine in &mut seen.routines {
         routines::arrived(&tx, id, routine, routine["enabled"] == true)?;
         routine["enabled"] = Value::Bool(false);
@@ -171,7 +170,7 @@ pub(crate) fn set_copies(db: &Connection, agent: &str, ids: &[String]) -> Result
 }
 
 pub(crate) fn place_memory(
-    store: &crate::store::Store,
+    store: &Store,
     home: &Path,
     id: &str,
     files: &[CarriedFile],
@@ -188,21 +187,12 @@ pub(crate) fn place_memory(
     agents::instructions_in(&folder)
 }
 
-pub(crate) fn discard_memory(
-    store: &crate::store::Store,
-    home: &Path,
-    id: &str,
-) -> Result<(), String> {
+pub(crate) fn discard_memory(store: &Store, home: &Path, id: &str) -> Result<(), String> {
     let folder = agents::memory(home, id);
     untouched_memory(&store.db(), &folder, id)?;
-    #[cfg(any(test, feature = "test-harness"))]
-    let paused = crate::harness::removal::before(&folder);
-    let result = agents::remove_memory(&folder);
-    #[cfg(any(test, feature = "test-harness"))]
-    if let Some(done) = paused {
-        let _ = done.send(());
-    }
-    result
+    #[cfg(feature = "test-harness")]
+    crate::harness::mutation::pause(&folder.to_string_lossy());
+    agents::remove_memory(&folder)
 }
 
 fn set_memory(db: &Connection, id: &str, known: &[&String]) -> Result<(), String> {

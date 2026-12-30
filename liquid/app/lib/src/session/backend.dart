@@ -297,17 +297,15 @@ class HostBackend(AgentHost host) implements HostCapabilities {
   }) => _host.agentArrivedRoutines(name: name, outside: outside);
   Future<void> agentConfirmRoutines(
     String name,
-    List<BridgeArrivedChoice> routines, {
+    List<ArrivedChoice> routines, {
     bool outside = false,
   }) => _host.agentConfirmRoutines(
     name: name,
     routines: routines,
     outside: outside,
   );
-  Future<void> agentStartRoutines(
-    String name,
-    List<BridgeArrivedChoice> routines,
-  ) => _host.agentStartRoutines(name: name, routines: routines);
+  Future<void> agentStartRoutines(String name, List<ArrivedChoice> routines) =>
+      _host.agentStartRoutines(name: name, routines: routines);
   Future<BridgeAddedRoutine> agentRoutineAdd(
     String name,
     String id,
@@ -357,37 +355,38 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     }
   }
 
-  Future<void> runScheduledTask(String id, String createdAt) =>
-      _host.runScheduledTask(id: id, createdAt: createdAt);
+  Future<void> runScheduledTask(BridgeAutomation task) =>
+      _host.runScheduledTask(id: task.id, createdAt: task.createdAt);
 
   Future<void> setScheduledTaskEnabled(
-    String id,
-    String createdAt, {
+    BridgeAutomation task, {
     required bool enabled,
   }) => _host.setScheduledTaskEnabled(
-    id: id,
-    createdAt: createdAt,
+    id: task.id,
+    createdAt: task.createdAt,
     enabled: enabled,
   );
 
   Future<void> setScheduledTaskDelivery(
-    String id,
-    String createdAt,
+    BridgeAutomation task,
     BridgeDelivery delivery,
   ) => _host.setScheduledTaskDelivery(
-    id: id,
-    createdAt: createdAt,
+    id: task.id,
+    createdAt: task.createdAt,
     delivery: delivery,
   );
 
   Future<String?> editScheduledTask(
-    String id,
-    String createdAt,
+    BridgeAutomation task,
     BridgeTaskEdit edit,
-  ) => _host.editScheduledTask(id: id, createdAt: createdAt, edit: edit);
+  ) => _host.editScheduledTask(
+    id: task.id,
+    createdAt: task.createdAt,
+    edit: edit,
+  );
 
-  Future<void> deleteScheduledTask(String id, String createdAt) =>
-      _host.deleteScheduledTask(id: id, createdAt: createdAt);
+  Future<void> deleteScheduledTask(BridgeAutomation task) =>
+      _host.deleteScheduledTask(id: task.id, createdAt: task.createdAt);
 
   Future<BridgeAddedRoutine> addScheduledTask(BridgeNewTask task) =>
       _host.addScheduledTask(task: task);
@@ -965,25 +964,23 @@ class SessionBackend._(final Live<AgentSession> _live, final String id)
   }
 
   Future<void> setAutomationEnabled(
-    String id,
-    String createdAt, {
+    BridgeAutomation task, {
     required bool enabled,
   }) => _session.setAutomationEnabled(
-    id: id,
-    createdAt: createdAt,
+    id: task.id,
+    createdAt: task.createdAt,
     enabled: enabled,
   );
   Future<void> setAutomationDelivery(
-    String id,
-    String createdAt,
+    BridgeAutomation task,
     BridgeDelivery delivery,
   ) => _session.setAutomationDelivery(
-    id: id,
-    createdAt: createdAt,
+    id: task.id,
+    createdAt: task.createdAt,
     delivery: delivery,
   );
-  Future<void> runAutomationNow(String id, String createdAt) =>
-      _session.runAutomationNow(id: id, createdAt: createdAt);
+  Future<void> runAutomationNow(BridgeAutomation task) =>
+      _session.runAutomationNow(id: task.id, createdAt: task.createdAt);
   Future<void> visit() => _session.visit();
   Future<BridgeLineage> lineage() => _session.lineageSubscribe();
   Stream<BridgeLineage> lineageChanges() => _sessionStream(

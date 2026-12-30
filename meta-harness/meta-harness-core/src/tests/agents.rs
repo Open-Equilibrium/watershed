@@ -126,7 +126,6 @@ fn routine_changes_are_found_by_what_the_person_sees() {
     let snapshot = |routines| agents::Snapshot {
         instructions: "# a\n".to_owned(),
         routines,
-        fresh: false,
     };
     let seen = snapshot(vec![
         task("kept", "Kept", "m1"),
@@ -600,13 +599,6 @@ fn what_an_unresolved_move_carried_stays_uncertain_once_its_record_goes() {
 
     let id = agent();
     begin(&id);
-    let unreadable = Some("not a record");
-    agents::set_mark(&db, &id, agents::Mark::Sent, unreadable).unwrap();
-    agents::remove(&db, &id).unwrap();
-    stand(["untraced", "untraced", "here"]);
-
-    let id = agent();
-    begin(&id);
     agents::remove(&db, &id).unwrap();
     stand(["here"; 3]);
 }
@@ -805,7 +797,7 @@ async fn what_t3_continues_by_itself_belongs_to_the_run_it_continues() {
         run
     };
     let done = |turn: u64| run(&format!("r{turn}"), turn, "completed", &format!("m{turn}"));
-    let runs = json!([
+    let runs = [
         done(1),
         done(2),
         done(3),
@@ -817,8 +809,8 @@ async fn what_t3_continues_by_itself_belongs_to_the_run_it_continues() {
         done(9),
         done(10),
         run("r11", 11, "rolled_back", "m11"),
-        run("r12", 12, "queued", "m12")
-    ]);
+        run("r12", 12, "queued", "m12"),
+    ];
     let person =
         |turn: u64| json!({"id":format!("m{turn}"), "createdBy":"user", "creationSource":"web"});
     let mut messages: Vec<_> = [1, 2, 3, 6, 7, 10, 11, 12].map(person).into();
@@ -838,12 +830,14 @@ async fn what_t3_continues_by_itself_belongs_to_the_run_it_continues() {
             message["scheduledTaskId"] = json!("feeds");
         }
     }
-    let records = json!({"runs":runs, "messages":messages});
-    let (_fake, thread) = follow(projection(records), 1).await;
-    let routine: Vec<_> = (1..=10)
-        .filter(|turn| thread.started_by_routine(*turn))
-        .collect();
-    assert_eq!(routine, [2, 4, 5]);
-    let after = [1, 5, 10, 11].map(|turn| thread.ran_a_routine_after(turn));
-    assert_eq!(after, [true, true, true, false]);
+    let mut by_routine = Vec::new();
+    for last in 1..=12 {
+        let records = json!({"runs":runs[..last], "messages":messages});
+        let (_fake, thread) = follow(projection(records), 1).await;
+        let last = last as u64;
+        if thread.ran_a_routine_after(last - 1) {
+            by_routine.push(last);
+        }
+    }
+    assert_eq!(by_routine, [2, 4, 5, 11]);
 }

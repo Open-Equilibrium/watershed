@@ -387,7 +387,7 @@ class AgentsState(final SessionState _state) {
       _state.scheduledTasks.change(
         hosted.host,
         task,
-        () => hosted.host.deleteScheduledTask(task.id, task.createdAt),
+        () => hosted.host.deleteScheduledTask(task),
         'delete the routine',
       );
 

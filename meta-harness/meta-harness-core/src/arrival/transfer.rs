@@ -1,18 +1,25 @@
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 use super::AutomationTransferStatus as Status;
 use crate::agents::AgentCarry;
+use crate::config::json;
 use crate::database::{Database, failed};
 use crate::hosts::{self, Access, ClientKind};
+use crate::store::parse;
 
 pub(crate) const PENDING: &str = "The transfer is still pending.";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Sender {
+    pub client: String,
+    pub paired: i64,
+    pub access: Access,
+}
 
 pub(crate) struct Transfer {
     pub job: String,
     pub thread: String,
-    pub client: String,
-    pub paired: i64,
-    pub access: Access,
+    pub sender: Sender,
     pub carry: AgentCarry,
 }
 
@@ -25,54 +32,40 @@ fn check_handoff(handoff: &str) -> Result<(), String> {
 
 impl Transfer {
     pub fn authorized(&self, db: &Connection) -> Result<bool, String> {
+        let sender = &self.sender;
         Ok(hosts::clients(db)?.iter().any(|client| {
             client.kind == ClientKind::Host
-                && client.name == self.client
-                && Some(client.since_ms) == u64::try_from(self.paired).ok()
-                && client.access == self.access
-                && self.access != Access::ReadOnly
+                && client.name == sender.client
+                && Some(client.since_ms) == u64::try_from(sender.paired).ok()
+                && client.access == sender.access
+                && sender.access != Access::ReadOnly
         }))
     }
 
     pub fn accept(&self, db: &Connection) -> Result<Option<Status>, String> {
-        check_handoff(&self.carry.handoff)?;
-        if self.job.trim().is_empty() || self.job.trim() != self.job || !self.authorized(db)? {
+        let (job, thread, handoff) = (&*self.job, &*self.thread, &*self.carry.handoff);
+        check_handoff(handoff)?;
+        if job.trim().is_empty() || job.trim() != job || !self.authorized(db)? {
             return Err("Invalid transfer job or sender.".into());
         }
-        let payload = serde_json::to_string(&self.carry).map_err(|e| e.to_string())?;
+        let (sender, payload) = (json(&self.sender), json(&self.carry));
         let fingerprint = hosts::digest(&payload);
         let same = db.found(
-            "SELECT thread=?2 AND client=?3 AND paired=?4 AND access=?5 AND handoff=?7
-             AND (fingerprint=?6 OR state='refused') FROM agent_transfer WHERE job=?1",
-            params![
-                self.job,
-                self.thread,
-                self.client,
-                self.paired,
-                self.access.as_str(),
-                fingerprint,
-                self.carry.handoff
-            ],
+            "SELECT thread=?2 AND sender=?3 AND handoff=?4
+             AND (fingerprint=?5 OR state='refused') FROM agent_transfer WHERE job=?1",
+            [job, thread, &sender, handoff, &fingerprint],
             |r| r.get::<_, bool>(0),
         )?;
         match same {
             Some(false) => return Err("That transfer job belongs to another request.".into()),
-            Some(true) => return status(db, &self.thread, &self.job),
+            Some(true) => return status(db, thread, job),
             None => {}
         }
-        if super::acknowledged(db, &self.thread, &self.carry.handoff)? {
+        if super::acknowledged(db, thread, handoff)? {
             let known: bool = db.one(
                 "SELECT EXISTS(SELECT 1 FROM agent_transfer WHERE thread=?1 AND handoff=?2
-                 AND client=?3 AND paired=?4 AND access=?5 AND fingerprint=?6
-                 AND state='succeeded')",
-                params![
-                    self.thread,
-                    self.carry.handoff,
-                    self.client,
-                    self.paired,
-                    self.access.as_str(),
-                    fingerprint
-                ],
+                 AND sender=?3 AND fingerprint=?4 AND state='succeeded')",
+                [thread, handoff, &sender, &fingerprint],
                 |row| row.get(0),
             )?;
             if !known {
@@ -80,31 +73,14 @@ impl Transfer {
             }
             return Ok(Some(Status::Succeeded));
         }
-        idle(db, &self.thread)?;
-        receipt(
-            db,
-            &self.thread,
-            &self.carry.handoff,
-            &self.client,
-            self.paired,
-            self.access,
-        )?;
-        check_arrival(db, &self.thread, &self.carry.handoff)?;
-        let insert = "INSERT INTO agent_transfer
-            (job, thread, handoff, client, paired, access, fingerprint, payload, state)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'pending')";
+        idle(db, thread)?;
+        receipt(db, thread, handoff, &self.sender)?;
+        check_arrival(db, thread, handoff)?;
         db.run(
-            insert,
-            params![
-                self.job,
-                self.thread,
-                self.carry.handoff,
-                self.client,
-                self.paired,
-                self.access.as_str(),
-                fingerprint,
-                payload
-            ],
+            "INSERT INTO agent_transfer
+             (job, thread, handoff, sender, fingerprint, payload, state)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending')",
+            [job, thread, handoff, &sender, &fingerprint, &payload],
         )?;
         Ok(None)
     }
@@ -128,16 +104,13 @@ pub(crate) fn receipt(
     db: &Connection,
     thread: &str,
     handoff: &str,
-    client: &str,
-    paired: i64,
-    access: Access,
+    sender: &Sender,
 ) -> Result<Option<Status>, String> {
     check_handoff(handoff)?;
     let found = db.found(
-        "SELECT job, client = ?3 AND paired = ?4 AND access = ?5
-         FROM agent_transfer WHERE thread = ?1 AND handoff = ?2
+        "SELECT job, sender = ?3 FROM agent_transfer WHERE thread = ?1 AND handoff = ?2
          ORDER BY rowid DESC LIMIT 1",
-        params![thread, handoff, client, paired, access.as_str()],
+        [thread, handoff, &json(sender)],
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?)),
     )?;
     match found {
@@ -174,15 +147,12 @@ pub(crate) fn release(db: &Connection, thread: &str, agent: &str) -> Result<(), 
 pub(crate) fn refuse(
     db: &Connection,
     (job, thread, handoff): (&str, &str, &str),
-    client: &str,
-    paired: i64,
-    access: Access,
+    sender: &Sender,
 ) -> Result<(), String> {
     db.run(
-        "INSERT OR IGNORE INTO agent_transfer
-         (job, thread, handoff, client, paired, access, fingerprint, state)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, '', 'refused')",
-        params![job, thread, handoff, client, paired, access.as_str()],
+        "INSERT OR IGNORE INTO agent_transfer (job, thread, handoff, sender, fingerprint, state)
+         VALUES (?1, ?2, ?3, ?4, '', 'refused')",
+        [job, thread, handoff, &json(sender)],
     )
 }
 
@@ -195,24 +165,18 @@ pub(crate) fn pending(db: &Connection) -> Result<Vec<String>, String> {
 }
 
 pub(crate) fn load(db: &Connection, job: &str) -> Result<Option<Transfer>, String> {
-    type Request = (String, String, i64, String, String);
-    let sql = "SELECT thread, client, paired, access, payload FROM agent_transfer
+    let sql = "SELECT thread, sender, payload FROM agent_transfer
                WHERE job=?1 AND state='pending'";
-    let row: Option<Request> = db.found(sql, [job], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-    })?;
-    let Some((thread, client, paired, mode, payload)) = row else {
+    let row: Option<[String; 3]> =
+        db.found(sql, [job], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?]))?;
+    let Some([thread, sender, payload]) = row else {
         return Ok(None);
     };
-    let access = Access::parse(&mode).ok_or("Unknown transfer access.")?;
-    let carry = serde_json::from_str(&payload).map_err(|_| "Unreadable transfer request.")?;
     Ok(Some(Transfer {
         job: job.into(),
         thread,
-        client,
-        paired,
-        access,
-        carry,
+        sender: parse(&sender)?,
+        carry: parse(&payload)?,
     }))
 }
 

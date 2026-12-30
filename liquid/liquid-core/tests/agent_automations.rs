@@ -284,8 +284,8 @@ fn the_card_tells_every_value_of_a_step_whole() {
         (
             json!([{"Assign": open_step(&format!("{long} {{{}}}", o.title))}]),
             format!(
-                "assign to a new thread (a person still chooses the agent, project and access, \
-                 task “{long} {{Name}}”)."
+                "assign to a new thread (Full Access, a person still chooses the agent, project and \
+                 Workspace access, task “{long} {{Name}}”)."
             ),
         ),
     ] {

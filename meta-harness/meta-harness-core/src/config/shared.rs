@@ -6,7 +6,7 @@ use crate::database::failed;
 use crate::store::parse;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS stored_block (
+CREATE TABLE stored_block (
     number INTEGER PRIMARY KEY, hash BLOB NOT NULL UNIQUE, block TEXT NOT NULL);
 ";
 

@@ -9,7 +9,7 @@ use super::{Blocks, HostValues, McpServer, ValueKind, json};
 use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS server_tools (
+CREATE TABLE server_tools (
     server TEXT PRIMARY KEY, given TEXT NOT NULL, seen TEXT NOT NULL);
 ";
 

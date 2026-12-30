@@ -2,9 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::{Shared, adoption, agents, carry};
-use crate::agents::{
-    self as records, Agent, Elsewhere, ElsewhereStanding, GivenUpState, Mark, Sent,
-};
+use crate::agents::{self as records, Agent, Elsewhere, ElsewhereStanding, GivenUpState, Sent};
 use crate::arrival::transfer;
 use crate::{hosts, remote};
 
@@ -105,7 +103,7 @@ pub(super) fn not_elsewhere(shared: &Shared, agent: &Agent) -> Result<(), String
             return Err(agents::unheard(agent));
         }
         if heard == Some(Ok(false)) {
-            records::set_mark(&shared.store.db(), &agent.id, Mark::Sent, None)?;
+            records::forget_sent(&shared.store.db(), &agent.id)?;
         }
     }
     let Some(Elsewhere { host, standing, .. }) = standing(shared, agent)? else {

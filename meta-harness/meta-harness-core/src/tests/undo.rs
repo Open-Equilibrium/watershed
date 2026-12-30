@@ -176,9 +176,13 @@ async fn an_interrupted_first_start_is_resumed_only_by_the_same_pin() {
     std::fs::write(folder.join("server-owner.sqlite"), "").unwrap();
     let foreign = Connection::open(&meta).unwrap();
     start().await;
-    foreign.pragma_update(None, "user_version", 1).unwrap();
+    let form = |form: i64| foreign.pragma_update(None, "user_version", form);
+    let current: i64 = foreign
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    form(current - 1).unwrap();
     assert!(check_databases(&data).is_err());
-    foreign.pragma_update(None, "user_version", 2).unwrap();
+    form(current).unwrap();
     std::fs::write(&marker, "0.1.17").unwrap();
     let refused = check_databases(&data).unwrap_err();
     assert!(refused.contains("T3 0.1.17 did not finish"), "{refused}");
@@ -196,10 +200,7 @@ async fn a_trial_refuses_incompatible_meta_before_t3_opens_its_database() {
     let home = super::Dir::new();
     let path = home.join("meta-harness.sqlite");
     let store = Store::open(&path).unwrap();
-    store
-        .db()
-        .execute_batch("ALTER TABLE baseline DROP COLUMN deleted")
-        .unwrap();
+    store.db().pragma_update(None, "user_version", 2).unwrap();
     drop(store);
     let before = std::fs::read(&path).unwrap();
     let t3 = home.join("t3-command");

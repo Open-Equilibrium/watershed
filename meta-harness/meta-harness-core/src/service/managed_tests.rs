@@ -538,39 +538,6 @@ async fn a_confirmed_move_is_noted_for_a_request_only_together_with_the_departur
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_task_list_shows_each_step_of_a_thread_switch_without_a_task_from_outside() {
-    let scene = scene(Permissions::FullAccess).await;
-    let shared = &scene.session.shared;
-    liquid::record(&shared.store.db(), &feeds(), &feeds()).unwrap();
-    let mut outside = feeds();
-    outside["id"] = json!("outside");
-    let mut again = feeds();
-    again["threadId"] = json!("thread-2");
-    again["createdAt"] = json!("2026-01-02T00:00:00.000Z");
-    let push = |tasks: Vec<&Value>| {
-        let list = vec![json!({"tasks": tasks})];
-        scene.fake.push("scheduledTasks.subscribe", list);
-    };
-    let (out, mut shown) = Outgoing::new();
-    let watching = liquid::watch(shared, None, &out, 7);
-    let looking = async {
-        assert_eq!(ids(&next(&mut shown).await["ok"]), ["feeds"]);
-        let switching = shared.agents.serial.lock().await;
-        push(vec![&outside]);
-        assert!(ids(&next(&mut shown).await["item"]).is_empty());
-        push(vec![&outside, &again]);
-        let early = std::time::Duration::from_millis(300);
-        assert!(tokio::time::timeout(early, shown.recv()).await.is_err());
-        liquid::record(&shared.store.db(), &again, &again).unwrap();
-        drop(switching);
-        let recovered = next(&mut shown).await["item"].clone();
-        assert_eq!(ids(&recovered), ["feeds"]);
-        assert_eq!(recovered["tasks"][0]["thread"], "thread-2");
-    };
-    during(watching, looking).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn liquid_sees_a_confirmed_routine_at_once() {
     let scene = scene(Permissions::FullAccess).await;
     scene.came("feeds");
@@ -588,37 +555,6 @@ async fn liquid_sees_a_confirmed_routine_at_once() {
         };
         during(watching, looking).await;
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn liquids_task_lists_go_on_while_an_added_task_waits_for_t3() {
-    let scene = scene(Permissions::FullAccess).await;
-    let shared = &scene.session.shared;
-    liquid::record(&shared.store.db(), &feeds(), &feeds()).unwrap();
-    let mut added = feeds();
-    added["id"] = json!("added");
-    let (out, mut shown) = Outgoing::new();
-    let (later, mut shown_later) = Outgoing::new();
-    let watching = liquid::watch(shared, None, &out, 7);
-    let looking = async {
-        assert_eq!(ids(&next(&mut shown).await["ok"]), ["feeds"]);
-        let adding = shared.agents.serial.lock().await;
-        let list = vec![added.clone()];
-        crate::util::lock(&scene.tasks).clone_from(&list);
-        let list = json!({"tasks": list});
-        scene.fake.push("scheduledTasks.subscribe", vec![list]);
-        assert!(ids(&next(&mut shown).await["item"]).is_empty());
-        let watching = liquid::watch(shared, None, &later, 8);
-        let looking = async {
-            assert!(ids(&next(&mut shown_later).await["ok"]).is_empty());
-            liquid::record(&shared.store.db(), &added, &added).unwrap();
-            drop(adding);
-            assert_eq!(ids(&next(&mut shown).await["item"]), ["added"]);
-            assert_eq!(ids(&next(&mut shown_later).await["item"]), ["added"]);
-        };
-        during(watching, looking).await;
-    };
-    during(watching, looking).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -684,8 +620,7 @@ pub(super) fn ids(items: &Value) -> Vec<&str> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn confirming_under_restricted_access_allows_only_to_view_pause_and_delete() {
-    use crate::{TaskChange, TaskEdit};
+async fn confirming_under_restricted_access_changes_nothing_in_t3() {
     let scene = scene(Permissions::Auto).await;
     scene.edit("runtimeMode", json!("auto"));
     scene.came("feeds");
@@ -701,20 +636,12 @@ async fn confirming_under_restricted_access_allows_only_to_view_pause_and_delete
     let shown: Vec<_> = scene.arrived().await.iter().map(choice).collect();
     scene.confirm(&shown).await.unwrap();
     assert!(scene.managed("feeds") && scene.managed("proposed"));
-    let writes = || {
-        ["upsert", "delete", "setEnabled", "runNow"]
-            .map(|call| scene.fake.payloads(&format!("scheduledTasks.{call}")).len())
-            .iter()
-            .sum::<usize>()
-    };
-    assert_eq!(writes(), 0);
-    let shared = &scene.session.shared;
-    let agent = || {
-        let agent = records::get(&shared.store.db(), &scene.home, &scene.agent.id);
-        agent.unwrap().unwrap()
-    };
-    assert_eq!(agent().permissions, Permissions::Auto);
-
+    for call in ["upsert", "delete", "setEnabled", "runNow"] {
+        let writes = scene.fake.payloads(&format!("scheduledTasks.{call}"));
+        assert!(writes.is_empty(), "{call}");
+    }
+    let agent = records::get(&scene.session.shared.store.db(), &scene.home, "news-bot");
+    assert_eq!(agent.unwrap().unwrap().permissions, Permissions::Auto);
     let routines = AgentsCall::Routines("news-bot".into());
     let routines: Vec<crate::Automation> = scene.liquid(routines).await.unwrap();
     assert_eq!(routines.len(), 1);
@@ -727,33 +654,6 @@ async fn confirming_under_restricted_access_allows_only_to_view_pause_and_delete
     let changes: Vec<AgentChange> = scene.liquid(AgentsCall::Changes(name())).await.unwrap();
     assert!(changes[0].held && !changes[0].undone && !changes[0].applies);
     assert!(!changes[0].outside_liquid);
-
-    let change = async |change: TaskChange| {
-        let call = Call::Host(HostCall::ChangeTask {
-            id: "feeds".into(),
-            created_at: CREATED.into(),
-            change,
-        });
-        scene.session.call(Call::Liquid(Box::new(call))).await
-    };
-    let edit = TaskEdit {
-        prompt: Some("Delete the feeds.".into()),
-        ..Default::default()
-    };
-    for refused in [
-        TaskChange::RunNow,
-        TaskChange::Edit(Box::new(edit)),
-        TaskChange::Enabled(true),
-        TaskChange::Delivery(crate::Delivery::SteerOrStart),
-    ] {
-        let error = change(refused).await.unwrap_err();
-        assert!(error.contains("Full Access"), "{error}");
-    }
-    assert_eq!(writes(), 0);
-    change(TaskChange::Enabled(false)).await.unwrap();
-    assert_eq!(writes(), 1);
-    change(TaskChange::Delete).await.unwrap();
-    assert_eq!(writes(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

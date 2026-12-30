@@ -428,43 +428,6 @@ fn a_decline_is_told_as_final_only_once_nothing_can_land_any_more() {
 }
 
 #[test]
-fn a_request_left_as_it_is_is_closed_for_good() {
-    let desk = Desk::new("askdeleted");
-    let [deleted, landed] = desk.asked(["Deleted", "Landed"]);
-    let requests = [&deleted, &landed].map(|id| desk.kept(id));
-    desk.answer_lost(&deleted);
-    desk.delete(&deleted);
-    for told in [desk.add(&deleted), desk.check(&deleted)] {
-        assert_eq!(told, Ok(Outcome::Removed));
-    }
-    mutation::lose(&landed, mutation::Loss::Call);
-    assert_eq!(desk.add(&landed), Ok(Outcome::Unconfirmed));
-    desk.made_directly(&landed);
-    for told in [desk.add(&landed), desk.decline(&landed)] {
-        assert_eq!(told, Ok(Outcome::Unproven));
-    }
-    for id in [&deleted, &landed] {
-        assert_eq!(desk.leave(id), Ok(Outcome::Left));
-    }
-    assert_eq!(desk.on_host(), std::slice::from_ref(&landed));
-    desk.delete(&landed);
-    assert!(desk.open().is_empty());
-    let next = desk.ask("Deleted");
-    assert_ne!(next, deleted, "the agent can ask again");
-    assert!(prepare(&desk.host.host, &deleted).is_err());
-    for request in &requests {
-        desk.arrives_late(request);
-    }
-    assert!(
-        desk.on_host().is_empty(),
-        "a new request waits for a person"
-    );
-    assert_eq!(desk.add(&next), Ok(Outcome::Added));
-    assert_eq!(desk.on_host(), [next]);
-    desk.end();
-}
-
-#[test]
 fn every_answer_of_the_host_has_one_outcome_and_settles_only_what_is_clear() {
     use RoutineStanding as Known;
     let home = Home::new("askoutcomes");

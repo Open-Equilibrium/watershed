@@ -10,7 +10,7 @@ use crate::config::json;
 use crate::database::Database;
 
 pub(crate) const SCHEMA: &str = "
-CREATE TABLE IF NOT EXISTS thread_start (
+CREATE TABLE thread_start (
     thread TEXT PRIMARY KEY, folder TEXT NOT NULL, instructions TEXT NOT NULL);
 ";
 

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, command_server, skill, url_server};
 use super::fake_t3::{Fake, fail, ok as answer};
-use super::{put, until};
+use super::until;
 use crate::config::server_tools::given;
 use crate::config::tools::LIQUID_SKILLS;
 use crate::config::{BlockState, Blocks, Change, Follows, Homes, McpServer, Sets, ValueKind};
@@ -534,8 +534,6 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
     let fixture = Fixture::new();
     let store = &fixture.store;
     let homes = homes(&fixture);
-    let old = homes.claude.join("mcp.json");
-    put(&old, "{}");
     let docs = command_server("docs", "docs-mcp", &["TOKEN"]);
     let blocks = blocks(vec![docs, skill("review")]);
     let report = take(&fixture, &blocks, Some(&Sets::default()));
@@ -554,7 +552,7 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
         let reason = refusal(&marked, name);
         assert!(!reason.contains("s3cret"), "{reason}");
     }
-    assert!(tools.outcome().failure.is_some() && old.exists());
+    assert!(tools.outcome().failure.is_some());
 
     t3.refuse(false);
     tokio::select! {
@@ -563,7 +561,6 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
     }
     assert_eq!(tools.outcome().mark(report.clone(), true), report);
     assert_eq!(t3.held()["mcpServers"]["docs"]["enabled"], false);
-    assert!(!old.exists());
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -315,7 +315,7 @@ fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
     let dir = tempdir::Dir::new();
-    let (service, b, address) = receiving(dir.path()).await;
+    let (_service, b, address) = receiving(dir.path()).await;
     let alpha = paired_host(&b, &address, "alpha-host").await;
     let other = paired_host(&b, &address, "other-host").await;
     other.t3_pairing("Beta").await.unwrap();
@@ -337,31 +337,4 @@ async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
     b.revoke_client("other-host").await.unwrap();
 
     assert_eq!(link_sessions(&home_b, ["Decoy"]), [0]);
-    let alpha = paired_host(&b, &address, "laptop-host").await;
-    let beta = paired_host(&b, &address, "beta-host").await;
-    alpha.t3_pairing("Laptop").await.unwrap();
-    let pairing = beta.t3_pairing("Laptop").await.unwrap();
-    redeem_as(
-        &dir.path().join("laptop"),
-        "Laptop",
-        &pairing.url,
-        &pairing.code,
-    );
-    let home_b = dir.path().join("b");
-    assert_eq!(link_sessions(&home_b, ["Laptop"]), [1]);
-
-    service.stop().await;
-    let updated = rusqlite::Connection::open(home_b.join("meta-harness.sqlite"))
-        .unwrap()
-        .execute(
-            "UPDATE host_label SET migrated_from = 'Laptop'
-             WHERE client = 'beta-host' AND label = 'Laptop 2'",
-            [],
-        )
-        .unwrap();
-    assert_eq!(updated, 1);
-    let (_service, b) = start_service(&home_b).await;
-    b.revoke_client("beta-host").await.unwrap();
-
-    assert_eq!(link_sessions(&home_b, ["Laptop"]), [0]);
 }

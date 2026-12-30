@@ -12,7 +12,7 @@ use meta_harness_core::{
 };
 use serde_json::json;
 
-use crate::api::agents::{BridgeAgent, BridgeAgentChange, BridgeAgentChangeOutcome};
+use crate::api::agents::{BridgeAgent, BridgeAgentChange};
 use crate::api::browser::{BridgeServerBrowserTab, BridgeServerBrowserTabState};
 use crate::api::git::{BridgeRefs, BridgeRemoteBranches};
 use crate::api::github::BridgeGitHubStatus;
@@ -623,7 +623,7 @@ fn a_count_dart_cannot_hold_stays_absent() {
     });
     assert_eq!((change.turn, agent.next_run_ms), (None, None));
     assert!(change.outside_liquid && change.applies);
-    assert_eq!(change.outcome, Some(BridgeAgentChangeOutcome::Dismissed));
+    assert_eq!(change.outcome, Some(AgentChangeOutcome::Dismissed));
     assert_eq!((&*change.thread, &*change.shown_in), ("t", "next"));
     assert_eq!(change.created_ms, 1);
 }

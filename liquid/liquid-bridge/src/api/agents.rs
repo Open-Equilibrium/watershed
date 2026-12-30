@@ -1,4 +1,7 @@
-use meta_harness_core::{ArrivedChoice, NewAgent, NewRoutine, Permissions, from_visible, in_time};
+use meta_harness_core::{
+    AgentChangeOutcome, ArrivedChoice, ElsewhereStanding, NewAgent, NewRoutine, Permissions,
+    from_visible, in_time,
+};
 
 use crate::api::details::{BridgeAutomation, BridgeDelivery, BridgeSchedule};
 use crate::api::session::{AgentHost, BridgeModelChoice, BridgePermissions, run};
@@ -29,16 +32,7 @@ pub struct BridgeAgent {
 pub struct BridgeElsewhere {
     pub host: String,
     pub job: String,
-    pub standing: BridgeElsewhereStanding,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeElsewhereStanding {
-    Silent,
-    Unlinked,
-    Unclear,
-    Forgotten,
-    Arrived,
+    pub standing: ElsewhereStanding,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,12 +42,6 @@ pub enum BridgeAgentChangeKind {
     RoutineAdded,
     RoutineRemoved,
     RoutineChanged,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeAgentChangeOutcome {
-    Dismissed,
-    Discarded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +54,7 @@ pub struct BridgeAgentChange {
     pub after: Option<String>,
     pub routine: Option<BridgeAutomation>,
     pub undone: bool,
-    pub outcome: Option<BridgeAgentChangeOutcome>,
+    pub outcome: Option<AgentChangeOutcome>,
     pub held: bool,
     pub outside_liquid: bool,
     pub shown_in: String,
@@ -83,13 +71,6 @@ pub struct BridgeArrivedRoutine {
     pub came: bool,
     pub starts: bool,
     pub proposed: bool,
-    pub version: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeArrivedChoice {
-    pub id: String,
-    pub created_at: String,
     pub version: String,
 }
 
@@ -227,19 +208,17 @@ impl AgentHost {
     pub fn agent_confirm_routines(
         &self,
         name: String,
-        routines: Vec<BridgeArrivedChoice>,
+        routines: Vec<ArrivedChoice>,
         outside: bool,
     ) -> Result<(), String> {
-        let routines: Vec<ArrivedChoice> = routines.mirror();
         run(self.host.agent_confirm_routines(&name, &routines, outside))
     }
 
     pub fn agent_start_routines(
         &self,
         name: String,
-        routines: Vec<BridgeArrivedChoice>,
+        routines: Vec<ArrivedChoice>,
     ) -> Result<(), String> {
-        let routines: Vec<ArrivedChoice> = routines.mirror();
         run(self.host.agent_start_routines(&name, &routines))
     }
 
