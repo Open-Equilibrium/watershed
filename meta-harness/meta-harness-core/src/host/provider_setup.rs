@@ -211,8 +211,9 @@ impl Host {
 }
 
 pub(crate) async fn install(client: &Client, instance: &str) -> Result<(), String> {
-    let call = client.call("provider.install.start", json!({"instanceId": instance}));
-    call.await.map(|_| ())
+    client
+        .tell("provider.install.start", json!({"instanceId": instance}))
+        .await
 }
 
 pub(crate) async fn cancel_install(
@@ -221,12 +222,11 @@ pub(crate) async fn cancel_install(
     operation: &str,
 ) -> Result<(), String> {
     client
-        .call(
+        .tell(
             "provider.install.cancel",
             json!({"instanceId": instance, "operationId": operation}),
         )
         .await
-        .map(|_| ())
 }
 
 pub(crate) async fn start(
@@ -257,7 +257,7 @@ pub(crate) async fn start(
         wanted["methodId"] = json!(method);
     }
     signs.claim(instance, client);
-    t3.call("provider.auth.start", wanted).await.map(|_| ())
+    t3.tell("provider.auth.start", wanted).await
 }
 
 pub(crate) async fn accept(
@@ -269,13 +269,12 @@ pub(crate) async fn accept(
     client: &SetupClient,
 ) -> Result<(), String> {
     signs.check(instance, client)?;
-    t3.call(
+    t3.tell(
         "provider.auth.respond",
         json!({"instanceId": instance, "flowId": flow, "interactionId": step,
             "response": {"type": "browser", "action": "accept"}}),
     )
     .await
-    .map(|_| ())
 }
 
 pub(crate) async fn finish(
@@ -318,8 +317,8 @@ pub(crate) async fn finish(
             json!({"instanceId": instance, "flowId": flow, "callbackUrl": pasted}),
         )
     };
-    let sent = t3.call(call, payload).await;
-    sent.map(|_| ()).map_err(|error| unsaid(error, pasted))
+    let sent = t3.tell(call, payload).await;
+    sent.map_err(|error| unsaid(error, pasted))
 }
 
 pub(crate) fn pasted_back(pasted: &Secret) -> Result<&str, String> {
@@ -390,12 +389,11 @@ pub(crate) async fn cancel(
     client: &SetupClient,
 ) -> Result<(), String> {
     signs.check(instance, client)?;
-    t3.call(
+    t3.tell(
         "provider.auth.cancel",
         json!({"instanceId": instance, "flowId": flow}),
     )
     .await
-    .map(|_| ())
 }
 
 pub(crate) async fn sign_out(
@@ -409,9 +407,8 @@ pub(crate) async fn sign_out(
     if sign_in_of(&state).phase.active() {
         signs.check(instance, client)?;
     }
-    t3.call("provider.auth.logout", json!({"instanceId": instance}))
+    t3.tell("provider.auth.logout", json!({"instanceId": instance}))
         .await
-        .map(|_| ())
 }
 
 pub(crate) async fn replace(

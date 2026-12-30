@@ -519,9 +519,8 @@ pub(crate) async fn write_prices(
         return Ok(());
     }
     client
-        .call("server.updateSettings", json!({"patch": patch}))
+        .tell("server.updateSettings", json!({"patch": patch}))
         .await
-        .map(|_| ())
 }
 
 pub(crate) async fn use_reset_credit(

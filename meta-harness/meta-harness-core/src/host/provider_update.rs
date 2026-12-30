@@ -39,12 +39,11 @@ impl Host {
             .find(|provider| provider["instanceId"] == instance)
             .ok_or_else(|| format!("This host has no provider {instance}."))?;
         self.client
-            .call(
+            .tell(
                 "server.updateProvider",
                 json!({"provider": provider["driver"], "instanceId": instance}),
             )
             .await
-            .map(|_| ())
     }
 }
 

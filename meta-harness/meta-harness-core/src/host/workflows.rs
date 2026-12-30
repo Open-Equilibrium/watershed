@@ -215,7 +215,7 @@ pub(crate) async fn answer(
     if let Some(reason) = reason.map(str::trim).filter(|r| !r.is_empty()) {
         payload["reason"] = json!(reason);
     }
-    client.call("workflows.answer", payload).await.map(|_| ())
+    client.tell("workflows.answer", payload).await
 }
 
 pub(crate) async fn threads(
@@ -241,16 +241,14 @@ pub(crate) async fn threads(
 
 pub(crate) async fn resume(client: &Client, run_id: &str) -> Result<(), String> {
     client
-        .call("workflows.resume", json!({"runId": run_id}))
+        .tell("workflows.resume", json!({"runId": run_id}))
         .await
-        .map(|_| ())
 }
 
 pub(crate) async fn cancel(client: &Client, run_id: &str) -> Result<(), String> {
     client
-        .call("workflows.cancel", json!({"runId": run_id}))
+        .tell("workflows.cancel", json!({"runId": run_id}))
         .await
-        .map(|_| ())
 }
 
 pub(crate) async fn definitions(client: &Client) -> Result<WorkflowDefinitions, String> {

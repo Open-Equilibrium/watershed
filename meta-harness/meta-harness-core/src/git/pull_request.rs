@@ -142,8 +142,7 @@ impl Git {
     pub async fn forget_pull_request(&self, number: u64) -> Result<(), String> {
         let reference = self.pull_request_reference(number).await?;
         let payload = json!({"reference": reference});
-        let sent = self.client.call("pullRequests.invalidate", payload).await;
-        sent.map(drop)
+        self.client.tell("pullRequests.invalidate", payload).await
     }
 
     pub async fn run_pull_request_action(

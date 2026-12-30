@@ -89,12 +89,11 @@ impl Host {
 
     pub async fn refresh_provider(&self, instance: &str) -> Result<(), String> {
         self.client
-            .call(
+            .tell(
                 "server.refreshProviders",
                 json!({"instanceId": instance, "refreshModels": true}),
             )
             .await
-            .map(|_| ())
     }
 }
 

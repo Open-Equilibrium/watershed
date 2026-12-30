@@ -150,12 +150,11 @@ pub(crate) async fn remove(client: &Client, id: &str) -> Result<(), String> {
 async fn patch(client: &Client, id: String, entry: Value) -> Result<(), String> {
     let sources = Map::from_iter([(id, entry)]);
     client
-        .call(
+        .tell(
             "server.updateSettings",
             json!({"patch": {"usageLimitSources": sources}}),
         )
         .await
-        .map(drop)
 }
 
 fn checked(kind: LimitSourceKind, url: &str, key: &str) -> Result<String, String> {

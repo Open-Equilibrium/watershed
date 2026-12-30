@@ -207,11 +207,10 @@ impl Thread {
 
     async fn answer_request(&self, request: &RequestId, answer: Value) -> Result<(), String> {
         self.client
-            .call(
+            .tell(
                 "secrets.answerRequest",
                 json!({"threadId": self.id, "turnItemId": request.0, "answer": answer}),
             )
             .await
-            .map(drop)
     }
 }
