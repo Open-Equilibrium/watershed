@@ -652,7 +652,7 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     within: _live,
   );
   Future<List<BridgeProvider>> providers() => _host.providers();
-  Future<List<BridgeProviderStatus>> providerStatuses() =>
+  Future<List<ProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
   Future<void> refreshProvider(String instance) =>
       _host.refreshProvider(instance: instance);

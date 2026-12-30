@@ -6,7 +6,7 @@ import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/provider_setup.dart';
-import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
@@ -17,7 +17,7 @@ const addProviderText = SettingText(
   'Add an account or configure another provider on this agent host.',
 );
 
-String unusedHomeText(BridgeUnusedHome unused) =>
+String unusedHomeText(UnusedHome unused) =>
     'Only the sign-in and threads in ${unused.folder} are used. Liquid '
     'manages the rest for this account, so these do not apply here: '
     '${unused.holds.join(', ')}. Add the instructions, skills and MCP servers '
@@ -50,8 +50,8 @@ String freeInstanceId(String driver, String label, Set<String> taken) {
   return id;
 }
 
-List<BridgeProviderStatus> addableProviders(
-  Iterable<BridgeProviderStatus> statuses,
+List<ProviderStatus> addableProviders(
+  Iterable<ProviderStatus> statuses,
 ) => [
   for (final status in statuses)
     if (status.instance == status.driver && status.driver != _registry) status,
@@ -59,7 +59,7 @@ List<BridgeProviderStatus> addableProviders(
 
 class const AddProviderDialog({
   super.key,
-  required final List<BridgeProviderStatus> statuses,
+  required final List<ProviderStatus> statuses,
   required final String place,
   required final Future<void> Function(BridgeNewProvider provider) onAdd,
 }) extends StatefulWidget {
@@ -113,7 +113,7 @@ class _AddProviderDialogState() extends State<AddProviderDialog> {
     }
   }
 
-  void _choose(BridgeProviderStatus driver) => setState(() {
+  void _choose(ProviderStatus driver) => setState(() {
     _driver = driver;
     _home.clear();
     _shadowHome.clear();

@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../rust/api/events.dart';
 import '../rust/api/session.dart';
+import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../sign_in_page.dart';
 import '../theme/icons.dart';
@@ -15,7 +15,7 @@ import '../theme/tokens.g.dart';
 class const McpSignInNotice({
   super.key,
   required final SessionState state,
-  required final BridgeMcpSignIn asked,
+  required final McpSignIn asked,
   required final String text,
   required final bool warning,
 }) extends StatelessWidget {
@@ -107,7 +107,7 @@ class const McpSignInNotice({
 class const _McpSignInDialog({
   required final SessionState state,
   required final ThreadSession thread,
-  required final BridgeMcpSignIn asked,
+  required final McpSignIn asked,
 }) extends StatefulWidget {
   @override
   State<_McpSignInDialog> createState() => _McpSignInDialogState();

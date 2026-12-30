@@ -4,7 +4,7 @@ use crate::api::attachments::BridgeAttachment;
 use crate::api::diff_lines::BridgeDiffLines;
 use crate::api::thread::{BridgeSnapshot, BridgeTurn};
 use crate::api::timeline::{BridgeChatEvent, BridgeThreadActivity, BridgeToolUse};
-use meta_harness_core::{FileChange, ItemKind, MediaSize, TokenUsage};
+use meta_harness_core::{FileChange, ItemKind, McpSignIn, MediaSize, TokenUsage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeEventKind {
@@ -72,14 +72,7 @@ pub struct BridgeItem {
     pub sent: Option<String>,
     pub steer: Option<BridgeSteer>,
     pub warning: bool,
-    pub mcp_sign_in: Option<BridgeMcpSignIn>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeMcpSignIn {
-    pub server: String,
-    pub requested: bool,
-    pub at_ms: Option<i64>,
+    pub mcp_sign_in: Option<McpSignIn>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -13,9 +13,8 @@ use crate::api::diff_lines::{BridgeDiffLines, status_of};
 use crate::api::events::{
     BridgeApproval, BridgeApprovalOption, BridgeDiffKind, BridgeDiffSection, BridgeDiffSource,
     BridgeEvent, BridgeEventKind, BridgeFileChange, BridgeFilePatch, BridgeHtmlRender, BridgeItem,
-    BridgeMcpSignIn, BridgeOpening, BridgeQuestion, BridgeRenderHeight, BridgeRequest,
-    BridgeSecretField, BridgeSecretRequest, BridgeSteer, BridgeStepStatus, BridgeTaskStep,
-    BridgeTurnDiff,
+    BridgeOpening, BridgeQuestion, BridgeRenderHeight, BridgeRequest, BridgeSecretField,
+    BridgeSecretRequest, BridgeSteer, BridgeStepStatus, BridgeTaskStep, BridgeTurnDiff,
 };
 use crate::api::git::{
     BridgeArtifactHtml, BridgeGitStatus, BridgeGuide, BridgeGuideExcerpt, BridgeGuideFile,
@@ -143,11 +142,7 @@ fn item(
             ItemDetail::Notice {
                 sign_in: Some(sign_in),
                 ..
-            } => Some(BridgeMcpSignIn {
-                server: visible_name(&sign_in.server),
-                requested: sign_in.requested,
-                at_ms: sign_in.at_ms.map(int),
-            }),
+            } => Some(sign_in.clone()),
             _ => None,
         },
         steer: match detail {

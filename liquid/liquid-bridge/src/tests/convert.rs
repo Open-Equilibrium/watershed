@@ -800,7 +800,7 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
         ItemDetail::Notice {
             warning: true,
             sign_in: Some(McpSignIn {
-                server: "lin\u{202E}ear".to_owned(),
+                server: "lin\u{202E}ear".into(),
                 requested: true,
                 at_ms: Some(7),
             }),
@@ -809,7 +809,7 @@ fn a_started_item_crosses_with_the_request_warning_or_message_id_it_names() {
     assert_eq!(notice.kind, ItemKind::SystemNotice);
     assert!(notice.warning);
     let sign_in = notice.mcp_sign_in.expect("a sign-in");
-    assert_eq!(sign_in.server, "lin<U+202E>ear");
+    assert_eq!(sign_in.server.spelled(), "lin<U+202E>ear");
     assert!(sign_in.requested);
     assert_eq!(sign_in.at_ms, Some(7));
     let message = started(

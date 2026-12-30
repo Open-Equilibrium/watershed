@@ -19,7 +19,7 @@ class ItemView({
   final BridgeOpening opening = .none,
   final bool freshSession = false,
 }) {
-  BridgeMcpSignIn? mcpSignIn;
+  McpSignIn? mcpSignIn;
   var readAt = 0;
   final ValueNotifier<String> text = ValueNotifier('');
 

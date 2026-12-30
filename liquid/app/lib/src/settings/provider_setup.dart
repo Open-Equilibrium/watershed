@@ -7,7 +7,6 @@ import '../controls.dart';
 import '../copied.dart';
 import '../menu.dart';
 import '../rust/api/provider_setup.dart';
-import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../sign_in_page.dart';
@@ -18,7 +17,7 @@ import 'setting_menu.dart';
 class const ProviderSetupLines({
   super.key,
   required final HostBackend host,
-  required final BridgeProviderStatus status,
+  required final ProviderStatus status,
   required final SetupOffer offer,
   required final String place,
   required final Future<void> Function() onFinished,
@@ -311,7 +310,7 @@ class _ProviderSetupLinesState() extends State<ProviderSetupLines> {
     final signedIn =
         _offer.signedIn || (phase == .succeeded && _offer.missing != .signIn);
     final outside = !active && !signedIn && !_offer.canSignIn;
-    final methods = signIn?.methods ?? const <BridgeSignInMethod>[];
+    final methods = signIn?.methods ?? const <SignInMethod>[];
     final method = methods.where((known) => known.id == _method).firstOrNull;
     return [
       _SetupLine(

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/provider_update_pill.dart';
 import 'package:liquid/src/agent/update_all_dialog.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
-import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/host_notices.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -34,7 +33,8 @@ ProviderUpdate _update(
   message: message,
 );
 
-BridgeProviderStatus _status(ProviderUpdate update) => BridgeProviderStatus(
+ProviderStatus _status(ProviderUpdate update) => ProviderStatus(
+  removable: false,
   instance: update.instance,
   name: update.name,
   driver: 'codex',

@@ -290,7 +290,7 @@ pub(super) fn text_of(item: &Value) -> Cow<'_, str> {
         } else {
             "for the agent to use it"
         };
-        return Cow::Owned(format!("Sign in to {} {why}.", sign_in.server));
+        return Cow::Owned(format!("Sign in to {} {why}.", &*sign_in.server));
     }
     let text = ["text", "markdown", "output", "aggregatedOutput", "message"]
         .iter()
@@ -310,7 +310,7 @@ pub(super) fn mcp_sign_in(item: &Value) -> Option<McpSignIn> {
         return None;
     }
     Some(McpSignIn {
-        server: sign_in["server"].as_str()?.to_owned(),
+        server: sign_in["server"].as_str()?.into(),
         requested: sign_in["requested"] == true,
         at_ms: millis(&item["updatedAt"]),
     })

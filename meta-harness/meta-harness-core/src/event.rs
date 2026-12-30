@@ -1,3 +1,5 @@
+use crate::ShownName;
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TurnId(pub u64);
 
@@ -62,7 +64,7 @@ pub enum ItemDetail {
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct McpSignIn {
-    pub server: String,
+    pub server: ShownName,
     pub requested: bool,
     pub at_ms: Option<u64>,
 }

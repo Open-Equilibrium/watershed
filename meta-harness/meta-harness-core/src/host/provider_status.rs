@@ -7,8 +7,8 @@ use super::Host;
 use super::provider_instances::{custom_models, removable, takes_models};
 use super::provider_setup::safe_address;
 use super::provider_update::{ProviderUpdate, update_of};
-use crate::ShownName;
 use crate::config::UnusedHome;
+use crate::{ShownLines, ShownName};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -34,7 +34,7 @@ pub struct ProviderStatus {
     pub update: Option<ProviderUpdate>,
     pub problem: Option<ProviderProblem>,
     pub setup: Option<SetupOffer>,
-    pub custom_models: Option<Vec<String>>,
+    pub custom_models: Option<Vec<ShownName>>,
     pub removable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unused_home: Option<UnusedHome>,
@@ -62,8 +62,8 @@ pub struct SetupOffer {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ProviderProblem {
-    pub title: String,
-    pub message: String,
+    pub title: ShownName,
+    pub message: ShownLines,
     pub warning: bool,
 }
 
@@ -307,8 +307,9 @@ fn problem(provider: &Value) -> Option<ProviderProblem> {
                     format!("{name} {version} is known to be broken")
                 } else {
                     format!("{name} {version} is unsupported")
-                },
-                message: trimmed(&advisory["message"]).unwrap_or_else(|| words(provider, &name)),
+                }
+                .into(),
+                message: trimmed(&advisory["message"]).unwrap_or_else(|| words(provider, &name).into()),
                 warning: !broken,
             });
         }
@@ -321,8 +322,9 @@ fn problem(provider: &Value) -> Option<ProviderProblem> {
             format!("{name} is unauthenticated")
         } else {
             format!("{name} provider status")
-        },
-        message: words(provider, &name),
+        }
+        .into(),
+        message: words(provider, &name).into(),
         warning: status == "warning",
     })
 }
@@ -386,7 +388,7 @@ fn status_of(provider: &Value, instances: &Value) -> ProviderStatus {
         setup: None,
         custom_models: takes_models(&provider["driver"]).then(|| {
             custom_models(&instances[instance])
-                .map(str::to_owned)
+                .map(ShownName::from)
                 .collect()
         }),
         removable: removable(&instances[instance], instance),

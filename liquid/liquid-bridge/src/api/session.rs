@@ -7,11 +7,10 @@ use std::time::Duration;
 use meta_harness_core::remote::{Host, Project, Stream, Thread};
 use meta_harness_core::{
     Attachment, AttachmentKind, ContextWindow, Delivery, FileAsset, HostResources, Lineage,
-    LineageChanges, LocalServer, ModelFavorite, Outgoing, Placement, ProjectScript,
-    ProviderStatusKey, ProviderUpdate, Reach, Repository, Resumed, ReviewComment, SetupOffer,
-    Signals, StartThread, StreamPoint, ThreadChange, ThreadEvent, ThreadPullRequest,
-    ThreadReference, ThreadState, ThreadSummary, TurnStatus, UsageLimits, Workspace, default_home,
-    from_visible, visible, visible_lines, visible_name,
+    LineageChanges, LocalServer, ModelFavorite, Outgoing, Placement, ProjectScript, ProviderStatus,
+    Reach, Repository, Resumed, ReviewComment, Signals, StartThread, StreamPoint, ThreadChange,
+    ThreadEvent, ThreadPullRequest, ThreadReference, ThreadState, ThreadSummary, TurnStatus,
+    UsageLimits, Workspace, default_home, from_visible, visible, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -95,45 +94,11 @@ pub struct BridgeProvider {
     pub models: Vec<BridgeModel>,
 }
 
-#[flutter_rust_bridge::frb]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeProviderStatus {
-    pub instance: String,
-    pub name: String,
-    pub enabled: bool,
-    pub status: ProviderStatusKey,
-    pub headline: String,
-    pub detail: Option<String>,
-    pub version: Option<String>,
-    pub driver: String,
-    pub usage_access: Option<bool>,
-    pub update: Option<ProviderUpdate>,
-    pub problem: Option<BridgeProviderProblem>,
-    pub setup: Option<SetupOffer>,
-    pub custom_models: Option<Vec<String>>,
-    #[frb(default = false)]
-    pub removable: bool,
-    pub unused_home: Option<BridgeUnusedHome>,
-}
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeMcpSignInPage {
     pub provider_thread: String,
     pub url: Option<String>,
     pub signed_in_ms: Option<i64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeUnusedHome {
-    pub folder: String,
-    pub holds: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeProviderProblem {
-    pub title: String,
-    pub message: String,
-    pub warning: bool,
 }
 
 #[flutter_rust_bridge::frb]
@@ -463,36 +428,8 @@ impl AgentHost {
             .collect())
     }
 
-    pub fn provider_statuses(&self) -> Result<Vec<BridgeProviderStatus>, String> {
-        Ok(run(self.host.provider_statuses())?
-            .into_iter()
-            .map(|status| BridgeProviderStatus {
-                instance: status.instance,
-                name: status.name,
-                enabled: status.enabled,
-                status: status.status,
-                headline: status.headline,
-                detail: status.detail,
-                version: status.version,
-                driver: status.driver,
-                usage_access: status.usage_access,
-                update: status.update,
-                problem: status.problem.map(|problem| BridgeProviderProblem {
-                    title: visible_name(&problem.title),
-                    message: visible_lines(&problem.message),
-                    warning: problem.warning,
-                }),
-                setup: status.setup,
-                custom_models: status
-                    .custom_models
-                    .map(|models| models.iter().map(|model| visible_name(model)).collect()),
-                removable: status.removable,
-                unused_home: status.unused_home.map(|unused| BridgeUnusedHome {
-                    folder: visible_name(&unused.folder),
-                    holds: unused.holds,
-                }),
-            })
-            .collect())
+    pub fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
+        run(self.host.provider_statuses())
     }
 
     pub fn refresh_provider(&self, instance: String) -> Result<(), String> {

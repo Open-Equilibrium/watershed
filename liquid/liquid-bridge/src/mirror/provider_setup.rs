@@ -1,18 +1,13 @@
-use meta_harness_core::{
-    ProviderSetup, ProviderSignIn, Secret, SignInCode, SignInMethod, SignInStep,
-};
+use meta_harness_core::{ProviderSetup, ProviderSignIn, Secret, SignInCode, SignInStep};
 
 use super::visible::Visible;
 use super::{Mirror, mirrors};
 use crate::api::provider_setup::{
-    BridgeProviderSetup, BridgeProviderSignIn, BridgeSignInCode, BridgeSignInMethod,
-    BridgeSignInStep, BridgeSignInStepKind,
+    BridgeProviderSetup, BridgeProviderSignIn, BridgeSignInCode, BridgeSignInStep,
+    BridgeSignInStepKind,
 };
 
 mirrors! {
-    (method: SignInMethod) -> BridgeSignInMethod {
-        id, name: method.name.name(), description: method.description.lines(),
-    }
     (sign_in: ProviderSignIn) -> BridgeProviderSignIn {
         phase, flow, message: sign_in.message.lines(), methods, step,
     }

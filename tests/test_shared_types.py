@@ -18,16 +18,16 @@ PLAIN = {
         LimitSource.account LimitSource.id LimitSource.instance LimitsAccount.instance
         LineageRow.stop_subagent LineageRow.thread MediaSize.source ModelLabel.id ProjectScript.id
         ProjectScriptConfig.id PromptSuggestion.run ProviderInstall.operation ProviderLabel.driver
-        ProviderLabel.instance ProviderUpdate.driver ProviderUpdate.instance
-        PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
-        PullRequestKey.host PullRequestKey.repository PullRequestSummary.project Repository.branch
-        Repository.cwd Repository.name Repository.repository_path ResetCreditOption.credit_id
-        ResetCredits.next_credit_id SavedLimitSource.id SetupScript.terminal Signals.request
-        Signals.run Signals.side_chat_of StackLayer.head_sha SubagentRow.key
-        SubagentRow.place_environment SubagentRow.place_thread SubagentRow.stop SubagentRow.thread
-        TaskProject.id TaskProject.root TaskProject.switched_off ThreadComment.id TimelineEvent.id
-        TimelineEvent.oid UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id
-        WorkflowRunSummary.run_id
+        ProviderLabel.instance ProviderStatus.driver ProviderStatus.instance ProviderUpdate.driver
+        ProviderUpdate.instance PullRequestArtifact.commit PullRequestAt.project
+        PullRequestAt.repository PullRequestKey.host PullRequestKey.repository
+        PullRequestSummary.project Repository.branch Repository.cwd Repository.name
+        Repository.repository_path ResetCreditOption.credit_id ResetCredits.next_credit_id
+        SavedLimitSource.id SetupScript.terminal SignInMethod.id Signals.request Signals.run
+        Signals.side_chat_of StackLayer.head_sha SubagentRow.key SubagentRow.place_environment
+        SubagentRow.place_thread SubagentRow.stop SubagentRow.thread TaskProject.id TaskProject.root
+        TaskProject.switched_off ThreadComment.id TimelineEvent.id TimelineEvent.oid
+        UsageAccessRequest.instance UsageWindow.id WebhookDelivery.id WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """
         BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url IssueLinkedPullRequest.url
@@ -66,6 +66,9 @@ PLAIN = {
     "an action the person or the project's file wrote, which goes back unchanged": """
         ProjectScript.command ProjectScript.name ProjectScriptConfig.command
         ProjectScriptConfig.name ProjectScriptConfig.preview_url
+    """,
+    "shown as it is, as before the type was shared; spelling it out is a change of its own": """
+        ProviderStatus.detail ProviderStatus.headline ProviderStatus.name ProviderStatus.version UnusedHome.holds
     """,
 }
 

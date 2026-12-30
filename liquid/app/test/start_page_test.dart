@@ -741,7 +741,8 @@ void main() {
     ) async {
       await show(tester);
       project.providerStatusList = const [
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'claudeAgent',
           driver: 'claudeAgent',
           name: 'Claude',
@@ -750,7 +751,8 @@ void main() {
           headline: 'Authenticated as ada@example.com · Subscription',
           version: 'v2.1.0',
         ),
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'codex',
           driver: 'codex',
           name: 'Codex',
@@ -787,7 +789,8 @@ void main() {
         'save that fails is taken back', (tester) async {
       final state = (await show(tester)).state;
       project.providerStatusList = const [
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'claude_work',
           driver: 'claudeAgent',
           name: 'Claude Work',
@@ -796,7 +799,8 @@ void main() {
           headline: 'Authenticated',
           usageAccess: true,
         ),
-        BridgeProviderStatus(
+        ProviderStatus(
+          removable: false,
           instance: 'devin',
           driver: 'devin',
           name: 'Devin',

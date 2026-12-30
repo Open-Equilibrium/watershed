@@ -153,7 +153,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   List<BridgeThreadSummary> threadList = [];
   final openedRoots = <String>[];
   List<BridgeProvider> providerList = [providerOf()];
-  List<BridgeProviderStatus> providerStatusList = [];
+  List<ProviderStatus> providerStatusList = [];
   BridgeModelChoice? textGeneration;
   BridgeModelChoice? sourceControlWriter;
   BridgeModelChoice? fallback;
@@ -652,7 +652,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   @override
-  Future<List<BridgeProviderStatus>> providerStatuses() async {
+  Future<List<ProviderStatus>> providerStatuses() async {
     await hook('providerStatuses');
     return providerStatusList;
   }
@@ -695,7 +695,8 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
       for (final status in providerStatusList)
         status.instance != instance
             ? status
-            : BridgeProviderStatus(
+            : ProviderStatus(
+                removable: false,
                 instance: status.instance,
                 name: status.name,
                 enabled: status.enabled,
@@ -3502,7 +3503,7 @@ BridgeItem item(
   List<BridgeAttachment> files = const [],
   List<MediaSize> sizes = const [],
   bool freshSession = false,
-  BridgeMcpSignIn? mcpSignIn,
+  McpSignIn? mcpSignIn,
 }) => BridgeItem(
   id: id,
   kind: kind,

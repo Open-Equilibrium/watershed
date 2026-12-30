@@ -1,5 +1,6 @@
 use meta_harness_core::{
-    InstanceChange, NewInstance, PastedBack, ProviderInstall, SignInPhase, from_visible,
+    InstanceChange, NewInstance, PastedBack, ProviderInstall, SignInMethod, SignInPhase,
+    from_visible,
 };
 use tokio::sync::watch;
 
@@ -8,13 +9,6 @@ use crate::frb_generated::StreamSink;
 use crate::mirror::Mirror;
 use crate::state::locked;
 use crate::stream::{attach_results, follow_watch, reconnect};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSignInMethod {
-    pub id: String,
-    pub name: String,
-    pub description: Option<String>,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSignInStepKind {
@@ -47,7 +41,7 @@ pub struct BridgeProviderSignIn {
     pub phase: SignInPhase,
     pub flow: Option<String>,
     pub message: Option<String>,
-    pub methods: Vec<BridgeSignInMethod>,
+    pub methods: Vec<SignInMethod>,
     pub step: Option<BridgeSignInStep>,
 }
 

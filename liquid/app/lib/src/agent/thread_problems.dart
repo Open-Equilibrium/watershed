@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../listening.dart';
-import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -69,7 +68,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
     if (mounted) _rebuild();
   }
 
-  List<BridgeProviderStatus> get _statuses {
+  List<ProviderStatus> get _statuses {
     final address = _thread.viewAddress;
     final environment = _thread.environment;
     if (environment != null &&
@@ -79,7 +78,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
     return widget.state.providerStatuses.last(address) ?? const [];
   }
 
-  Future<void> _refresh(BridgeProviderStatus status) async {
+  Future<void> _refresh(ProviderStatus status) async {
     final host = _thread.viewHost;
     if (host == null || _refreshing) return;
     setState(() => _refreshing = true);
@@ -104,9 +103,9 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
         .firstOrNull;
     final notices = [
       if (_thread.tools.reachesLost) _lost(),
-      if (status case BridgeProviderStatus(setup: SetupOffer(:final missing?)))
+      if (status case ProviderStatus(setup: SetupOffer(:final missing?)))
         _setup(status, missing)
-      else if (status case BridgeProviderStatus(:final problem?))
+      else if (status case ProviderStatus(:final problem?))
         _provider(status, problem),
       if (_thread.activity.value.failure case final failure?) _failure(failure),
     ].nonNulls.toList();
@@ -147,7 +146,7 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
     ],
   );
 
-  Widget? _setup(BridgeProviderStatus status, SetupNeed missing) {
+  Widget? _setup(ProviderStatus status, SetupNeed missing) {
     final key = _key([status.instance, missing.name]);
     if (_dismissed.value.contains(key)) return null;
     final install = missing == .install;
@@ -178,8 +177,8 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Listening {
   }
 
   Widget? _provider(
-    BridgeProviderStatus status,
-    BridgeProviderProblem problem,
+    ProviderStatus status,
+    ProviderProblem problem,
   ) {
     final key = _key([status.instance, problem.title, problem.message]);
     if (_dismissed.value.contains(key)) return null;

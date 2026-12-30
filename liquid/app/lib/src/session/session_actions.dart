@@ -867,12 +867,12 @@ extension ThreadActions on ThreadSession {
   Future<bool> declineSecret(BridgeRequest request) =>
       _quietly(() => _asking(request).declineSecret(request.id));
 
-  bool mcpSignedIn(BridgeMcpSignIn asked) {
+  bool mcpSignedIn(McpSignIn asked) {
     final signedIn = _state.mcpSignedIn.value[(key, asked.server)];
     return signedIn != null && signedIn >= (asked.atMs ?? 0);
   }
 
-  Future<BridgeMcpSignInPage> startMcpSignIn(BridgeMcpSignIn asked) async {
+  Future<BridgeMcpSignInPage> startMcpSignIn(McpSignIn asked) async {
     final page = await _open.startMcpSignIn(asked.server);
     if (page.signedInMs case final at? when page.url == null) {
       _signedInTo(asked, at);
@@ -881,7 +881,7 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<void> finishMcpSignIn(
-    BridgeMcpSignIn asked,
+    McpSignIn asked,
     BridgeMcpSignInPage page,
     String address,
   ) async => _signedInTo(
@@ -889,7 +889,7 @@ extension ThreadActions on ThreadSession {
     await _open.finishMcpSignIn(asked.server, page.providerThread, address),
   );
 
-  void _signedInTo(BridgeMcpSignIn asked, int atMs) =>
+  void _signedInTo(McpSignIn asked, int atMs) =>
       _state.mcpSignedIn.value = {
         ..._state.mcpSignedIn.value,
         (key, asked.server): max(atMs, asked.atMs ?? 0),

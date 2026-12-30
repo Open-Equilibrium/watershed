@@ -45,7 +45,7 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
     assert_eq!(install.message.unwrap().spelled(), "No<U+202E> network");
     let sign_in = shown.sign_in.unwrap();
     assert!(sign_in.phase == SignInPhase::Waiting);
-    assert_eq!(sign_in.methods[0].name, "Single<U+202E> sign-on");
+    assert_eq!(sign_in.methods[0].name.spelled(), "Single<U+202E> sign-on");
     let step = sign_in.step.unwrap();
     assert!(step.kind == BridgeSignInStepKind::DeviceCode);
     assert_eq!(step.url.as_deref(), Some("https://auth.example/device"));
