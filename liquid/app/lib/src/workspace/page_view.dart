@@ -29,7 +29,7 @@ import 'explorer.dart';
 import 'lookup.dart';
 import 'page_delete.dart';
 import 'row_delete.dart';
-import 'row_menu.dart' show moveToRow;
+import 'row_menu.dart' show HoverRegion, moveToRow;
 import 'media_block.dart';
 import 'agent_review.dart';
 import 'arrange_bar.dart';
@@ -972,8 +972,10 @@ class _WorkspacePageState() extends State<WorkspacePage> {
             ),
           ),
           SliverPadding(
-            padding: const .fromLTRB(
-              _contentStart,
+            padding: .fromLTRB(
+              _views.count == 0 || _views.arranged || _views.arranging.value
+                  ? _contentStart
+                  : 0,
               0,
               WsMetrics.reviewMargin,
               WsMetrics.space8,
@@ -1004,27 +1006,33 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                         if (view == null) {
                           return const SizedBox(height: WsMetrics.lhProse);
                         }
-                        return _Floor(
+                        return HoverRegion(
                           key: ValueKey(view.id),
-                          floor: _views.floorOf(view.id) ?? 0,
-                          onHeight: (height) =>
-                              _views.measured(view.id, height),
-                          onAttach: (box) => _views.placed(view.id, box),
-                          onDetach: (box) => _views.unplaced(view.id, box),
-                          child: ValueListenableBuilder(
-                            valueListenable: _views.blockRange,
-                            builder: (context, _, child) => ColoredBox(
-                              color: _views.inRange(view.id)
-                                  ? ws.selected
-                                  : Colors.transparent,
-                              child: child,
-                            ),
-                            child: _block(
-                              view,
-                              index,
-                              wide: false,
-                              flow: true,
-                              keyed: false,
+                          onHover: (over, _) => _views.hover(view.id, over),
+                          child: Padding(
+                            padding: const .only(left: _contentStart),
+                            child: _Floor(
+                              floor: _views.floorOf(view.id) ?? 0,
+                              onHeight: (height) =>
+                                  _views.measured(view.id, height),
+                              onAttach: (box) => _views.placed(view.id, box),
+                              onDetach: (box) => _views.unplaced(view.id, box),
+                              child: ValueListenableBuilder(
+                                valueListenable: _views.blockRange,
+                                builder: (context, _, child) => ColoredBox(
+                                  color: _views.inRange(view.id)
+                                      ? ws.selected
+                                      : Colors.transparent,
+                                  child: child,
+                                ),
+                                child: _block(
+                                  view,
+                                  index,
+                                  wide: false,
+                                  flow: true,
+                                  keyed: false,
+                                ),
+                              ),
                             ),
                           ),
                         );
@@ -1086,7 +1094,6 @@ const pageTitleTop = _titleTop + WsMetrics.sizeButton;
 const double _titleBottom = 14;
 
 class const _Floor({
-  super.key,
   required final double floor,
   required final ValueChanged<double> onHeight,
   required final ValueChanged<RenderBox> onAttach,

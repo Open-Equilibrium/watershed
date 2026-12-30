@@ -1,10 +1,12 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
 import 'package:liquid/src/editing/line_look.dart';
 import 'package:liquid/src/editing/lines.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'line_kit.dart';
 
@@ -81,13 +83,59 @@ void main() {
     expect(heard, ['link']);
   });
 
-  testWidgets('in prose the caret is as tall as the letters', (tester) async {
-    final kit = LineKit('one');
-    final field = await show(tester, kit);
-    final Rect(:top, :height) = field.caretRect!;
-    expect(height, 10);
-    expect(top - tester.getTopLeft(find.byType(LineField)).dy, 5);
-  });
+  for (final scale in [1.0, 1.25, 1.5, 2.0]) {
+    testWidgets('in prose the caret is as tall as the letters everywhere on '
+        'its line at scale $scale', (tester) async {
+      tester.view.devicePixelRatio = scale;
+      addTearDown(tester.view.reset);
+      const borrowed = TextStyle(fontFamily: 'Ahem');
+      final kit = LineKit('one two three ');
+      final shot = GlobalKey();
+      await kit.show(
+        tester,
+        RepaintBoundary(
+          key: shot,
+          child: lineApp(
+            LineField(
+              controller: kit.text,
+              focusNode: kit.focus,
+              style: lineStyle.copyWith(leadingDistribution: .even),
+              height: .fill,
+              prose: true,
+              look: _only(const [
+                LinePiece(4),
+                LinePiece(3, borrowed),
+                LinePiece(1),
+                .chip(0, SizedBox.square(dimension: 13)),
+              ]),
+            ),
+          ),
+        ),
+      );
+      final page =
+          shot.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final seen = <int, (int, int)>{};
+      for (var at = 0; at <= kit.text.text.length; at++) {
+        kit.text.selection = .collapsed(offset: at);
+        await tester.pump();
+        final x = (lineField(tester).caretRect!.center.dx * scale).floor();
+        final lit = await tester.runAsync(() async {
+          final image = await page.toImage(pixelRatio: scale);
+          final bytes = (await image.toByteData())!;
+          final accent = WsPalette.light.accent.toARGB32();
+          return [
+            for (var y = 0; y < image.height; y++)
+              if (bytes.getUint32((y * image.width + x) * 4) ==
+                  (accent << 8 & 0xFFFFFFFF | accent >>> 24))
+                y,
+          ];
+        });
+        seen[at] = (lit!.first, lit.length);
+      }
+      expect(seen.values.toSet(), hasLength(1), reason: '$seen');
+      expect(seen[0]!.$2, (10 * scale).round());
+    });
+  }
 
   testWidgets('a drag that leaves can be taken over', (tester) async {
     final kit = LineKit('one two three');
