@@ -46,24 +46,18 @@ const _status = BridgeField(
   formula: '',
 );
 
-BridgeRow _invoice(String customer, double? amount) => BridgeRow(
-  id: customer.toLowerCase(),
-  cells: [
-    BridgeFieldCell(field: 'customer', value: textValue(.text, customer)),
-    if (amount != null)
-      BridgeFieldCell(
-        field: 'amount',
-        value: BridgeCell(
+BridgeRow _invoice(String customer, double? amount) =>
+    rowWith(customer.toLowerCase(), {
+      'customer': textValue(.text, customer),
+      if (amount != null)
+        'amount': BridgeCell(
           kind: .number,
           number: amount,
           checked: false,
           files: const [],
           links: const [],
         ),
-      ),
-  ],
-  computed: const [],
-);
+    });
 
 final _invoices = [
   _invoice('Aster', 10),

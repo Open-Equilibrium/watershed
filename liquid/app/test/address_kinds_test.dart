@@ -26,14 +26,10 @@ BridgeField _text(String id, String name) => BridgeField(
   formula: '',
 );
 
-BridgeRow _contact(String id, String name, String reach) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(field: 'name', value: textValue(.text, name)),
-    BridgeFieldCell(field: 'reach', value: textValue(.text, reach)),
-  ],
-  computed: const [],
-);
+BridgeRow _contact(String id, String name, String reach) => rowWith(id, {
+  'name': textValue(.text, name),
+  'reach': textValue(.text, reach),
+});
 
 void main() {
   final kit = CoreKit(statusBar: true);

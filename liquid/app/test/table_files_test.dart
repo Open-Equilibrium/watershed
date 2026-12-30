@@ -298,16 +298,7 @@ void main() {
       TablePart(
         [
           for (final id in ['t1', 't2'])
-            BridgeRow(
-              id: id,
-              cells: [
-                BridgeFieldCell(
-                  field: 'person',
-                  value: cell(.text, text: 'Twin'),
-                ),
-              ],
-              computed: const [],
-            ),
+            rowWith(id, {'person': cell(.text, text: 'Twin')}),
         ],
         name: 'Clients',
         hidden: 'clients',

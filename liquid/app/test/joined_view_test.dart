@@ -35,15 +35,6 @@ BridgeField field(
   formula: '',
 );
 
-BridgeRow row(String id, Map<String, BridgeCell> cells) => BridgeRow(
-  id: id,
-  cells: [
-    for (final MapEntry(key: field, value: cell) in cells.entries)
-      BridgeFieldCell(field: field, value: cell),
-  ],
-  computed: const [],
-);
-
 BridgeCell text(String text) => cell(.text, text: text);
 BridgeCell pick(String option) => cell(.select, text: option);
 
@@ -177,7 +168,7 @@ void main() {
       fields: [if (numbered) numbers, ...fields],
       [
         for (final MapEntry(key: id, value: cells) in rows.entries)
-          row(id, {
+          rowWith(id, {
             for (final MapEntry(key: field, value: cell) in cells.entries)
               if (fields.any((shown) => shown.id == field)) field: cell,
           }),

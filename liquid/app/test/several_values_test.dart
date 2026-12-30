@@ -27,18 +27,10 @@ const _labels = BridgeField(
   several: true,
 );
 
-BridgeRow _ticket(String id, String name, List<String> labels) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: 'name',
-      value: cell(.text, text: name),
-    ),
-    if (labels.isNotEmpty)
-      BridgeFieldCell(field: 'labels', value: optionsValue(labels)),
-  ],
-  computed: const [],
-);
+BridgeRow _ticket(String id, String name, List<String> labels) => rowWith(id, {
+  'name': cell(.text, text: name),
+  if (labels.isNotEmpty) 'labels': optionsValue(labels),
+});
 
 final _tickets = [
   _ticket('t1', 'Slow export', ['customer', 'export']),

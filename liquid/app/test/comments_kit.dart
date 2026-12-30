@@ -5,16 +5,8 @@ import 'package:liquid/src/session/session_state.dart';
 
 import 'core_kit.dart';
 
-BridgeRow _ticket(String id, String title) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: 'title',
-      value: cell(.text, text: title),
-    ),
-  ],
-  computed: const [],
-);
+BridgeRow _ticket(String id, String title) =>
+    rowWith(id, {'title': cell(.text, text: title)});
 
 class CommentKit() extends CoreKit {
   this : super(statusBar: true);

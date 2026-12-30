@@ -30,16 +30,7 @@ void main() {
       TablePart(
         [
           for (final (id, name) in [('ana', 'Ana'), ('bo', 'Bo')])
-            BridgeRow(
-              id: id,
-              cells: [
-                BridgeFieldCell(
-                  field: 'name',
-                  value: cell(.text, text: name),
-                ),
-              ],
-              computed: const [],
-            ),
+            rowWith(id, {'name': cell(.text, text: name)}),
         ],
         fields: [expenseFields.first],
         name: 'People',

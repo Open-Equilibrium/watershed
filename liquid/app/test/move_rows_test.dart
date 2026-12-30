@@ -26,15 +26,6 @@ BridgeField _field(
   link: link,
 );
 
-BridgeRow _row(String id, Map<String, BridgeCell> cells) => BridgeRow(
-  id: id,
-  cells: [
-    for (final MapEntry(:key, :value) in cells.entries)
-      BridgeFieldCell(field: key, value: value),
-  ],
-  computed: const [],
-);
-
 class _Desk() extends CoreKit {
   final host = FakeAgentHost()..environment = desk;
   late final session = SessionState(host);
@@ -45,7 +36,7 @@ class _Desk() extends CoreKit {
     await show(tester, [
       TablePart(
         [
-          _row('t1', {
+          rowWith('t1', {
             'title': cell(.text, text: 'CSV export breaks'),
             'status': cell(.select, text: 'open'),
             'points': cell(.number, number: 5),

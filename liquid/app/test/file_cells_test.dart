@@ -53,27 +53,18 @@ void main() {
     size: size,
   );
 
-  BridgeRow row(String id, String name, List<BridgeMedia> files) => BridgeRow(
-    id: id,
-    cells: [
-      BridgeFieldCell(
-        field: 'name',
-        value: cell(.text, text: name),
-      ),
-      if (files.isNotEmpty)
-        BridgeFieldCell(
-          field: 'files',
-          value: BridgeCell(
+  BridgeRow row(String id, String name, List<BridgeMedia> files) =>
+      rowWith(id, {
+        'name': cell(.text, text: name),
+        if (files.isNotEmpty)
+          'files': BridgeCell(
             links: const [],
             kind: .files,
             number: 0,
             checked: false,
             files: files,
           ),
-        ),
-    ],
-    computed: const [],
-  );
+      });
 
   Future<void> bookings(
     WidgetTester tester,

@@ -27,14 +27,10 @@ const _amount = BridgeField(
   formula: '',
 );
 
-BridgeRow _invoice(String customer) => BridgeRow(
-  id: customer.toLowerCase(),
-  cells: [
-    BridgeFieldCell(field: 'customer', value: textValue(.text, customer)),
-    BridgeFieldCell(field: 'amount', value: numberValue(10)),
-  ],
-  computed: const [],
-);
+BridgeRow _invoice(String customer) => rowWith(customer.toLowerCase(), {
+  'customer': textValue(.text, customer),
+  'amount': numberValue(10),
+});
 
 final _invoices = [_invoice('Aster'), _invoice('Birch'), _invoice('Cedar')];
 

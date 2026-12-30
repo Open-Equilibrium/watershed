@@ -38,21 +38,10 @@ final _fields = [
   ),
 ];
 
-BridgeRow _row(String id, {String? option, bool food = false}) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: 'name',
-      value: cell(.text, text: food ? 'Row $id, urgent' : 'Row $id'),
-    ),
-    if (option != null)
-      BridgeFieldCell(
-        field: 'category',
-        value: cell(.select, text: option),
-      ),
-  ],
-  computed: const [],
-);
+BridgeRow _row(String id, {String? option, bool food = false}) => rowWith(id, {
+  'name': cell(.text, text: food ? 'Row $id, urgent' : 'Row $id'),
+  if (option != null) 'category': cell(.select, text: option),
+});
 
 Future<CoreKit> _show(
   WidgetTester tester,

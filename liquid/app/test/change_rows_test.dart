@@ -30,16 +30,8 @@ BridgeField _field(
   several: several,
 );
 
-BridgeRow _row(String id, String field, String name) => BridgeRow(
-  id: id,
-  cells: [
-    BridgeFieldCell(
-      field: field,
-      value: cell(.text, text: name),
-    ),
-  ],
-  computed: const [],
-);
+BridgeRow _row(String id, String field, String name) =>
+    rowWith(id, {field: cell(.text, text: name)});
 
 Future<CoreKit> _trips(WidgetTester tester) async {
   final kit = CoreKit(statusBar: true);

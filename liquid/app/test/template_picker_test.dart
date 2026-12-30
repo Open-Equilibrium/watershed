@@ -31,16 +31,7 @@ TablePart _table(
   fields: [_field('$name name', 'Name'), ...more],
   [
     for (var at = 0; at < rows; at++)
-      BridgeRow(
-        id: '$name $at',
-        cells: [
-          BridgeFieldCell(
-            field: '$name name',
-            value: cell(.text, text: '$name $at'),
-          ),
-        ],
-        computed: const [],
-      ),
+      rowWith('$name $at', {'$name name': cell(.text, text: '$name $at')}),
   ],
 );
 
