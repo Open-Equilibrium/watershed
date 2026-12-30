@@ -56,33 +56,26 @@ extension _TableBlockTitle on _TableBlockState {
     );
   }
 
-  List<MenuEntry> _viewRows() => [
-    MenuRow(icon: LucideIcons.copy, label: 'Duplicate', onTap: _duplicate),
-    MenuRow(
-      icon: LucideIcons.clipboardCopy,
-      label: 'Copy',
-      onTap: () => unawaited(_copy()),
-    ),
-    MenuRow(
-      icon: LucideIcons.arrowLeftRight,
-      label: 'Tables…',
-      onTap: () => unawaited(_chooseTables()),
-    ),
-    if (_importInto != null)
-      MenuRow(
-        icon: LucideIcons.upload,
-        label: 'Import rows…',
-        onTap: _importRows,
-      ),
-    MenuRow(icon: LucideIcons.download, label: 'Export…', onTap: _export),
-    const MenuDivider(),
-    MenuRow(
-      icon: LucideIcons.trash,
-      label: 'Delete View…',
-      danger: true,
-      onTap: () => unawaited(_deleteView()),
-    ),
+  List<(IconData, String, VoidCallback)> get _viewActions => [
+    (LucideIcons.copy, 'Duplicate', _duplicate),
+    (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
+    (LucideIcons.arrowLeftRight, 'Tables…', () => unawaited(_chooseTables())),
+    if (_importInto != null) (LucideIcons.upload, 'Import rows…', _importRows),
+    (LucideIcons.download, 'Export…', _export),
   ];
+
+  (IconData, String, VoidCallback) get _deleteAction =>
+      (LucideIcons.trash, 'Delete View…', _deleteView);
+
+  List<MenuEntry> _viewRows() {
+    final (icon, label, remove) = _deleteAction;
+    return [
+      for (final (icon, label, onTap) in _viewActions)
+        MenuRow(icon: icon, label: label, onTap: onTap),
+      const MenuDivider(),
+      MenuRow(icon: icon, label: label, danger: true, onTap: remove),
+    ];
+  }
 
   BridgeTable? get _importInto =>
       _overTables ? null : _state.tables.value.byId(_block);
@@ -301,18 +294,9 @@ extension _TableBlockTitle on _TableBlockState {
               plain: [
                 if (BlockMenuScope.maybeOf(context) case final scope?)
                   (LucideIcons.layoutGrid, 'Arrange', scope.arrange),
-                (LucideIcons.copy, 'Duplicate', _duplicate),
-                (LucideIcons.clipboardCopy, 'Copy', () => unawaited(_copy())),
-                (
-                  LucideIcons.arrowLeftRight,
-                  'Tables…',
-                  () => unawaited(_chooseTables()),
-                ),
-                if (_importInto != null)
-                  (LucideIcons.upload, 'Import rows…', _importRows),
-                (LucideIcons.download, 'Export…', _export),
+                ..._viewActions,
               ],
-              items: [(LucideIcons.trash, 'Delete View…', _deleteView)],
+              items: [_deleteAction],
             ),
           ],
         ),
