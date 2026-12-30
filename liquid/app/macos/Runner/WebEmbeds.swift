@@ -96,6 +96,9 @@ final class WebEmbeds: NSObject, FlutterPlatformViewFactory {
   ) {
     guard let id else { return done("The page has no name.") }
     guard let rules else {
+      guard let url = Bundle.main.url(forResource: "web", withExtension: "json"),
+        let ownNetworkRules = try? String(contentsOf: url, encoding: .utf8)
+      else { return done("WebKit has no rules.") }
       return WKContentRuleListStore.default().compileContentRuleList(
         forIdentifier: "web", encodedContentRuleList: ownNetworkRules
       ) { [self] made, error in
@@ -411,25 +414,3 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
     panel.begin { completionHandler($0 == .OK ? panel.urls : nil) }
   }
 }
-
-private let ownNetworkRules: String = {
-  let numbers = [
-    "0", "10", "127", "169\\.254", "192\\.168", "172\\.1[6-9]", "172\\.2[0-9]", "172\\.3[01]",
-    "100\\.6[4-9]", "100\\.[7-9][0-9]", "100\\.1[01][0-9]", "100\\.12[0-7]",
-  ]
-  let hosts =
-    ["[^./:]+\\.?", "[^/:]*\\.local\\.?", "[^/:]*\\.localhost\\.?", "\\[[^/]*"]
-    + numbers.map { "\($0)\\.[0-9.]+" }
-  let addresses = ["^http:", "^ws:"] + hosts.map { "^[a-z]+://([^/]*@)?\($0)[:/]" }
-  let kinds = [
-    "image", "style-sheet", "script", "font", "media", "svg-document", "raw", "fetch", "websocket",
-    "ping", "other",
-  ]
-  let rules = addresses.map {
-    [
-      "trigger": ["url-filter": $0, "load-type": ["third-party"], "resource-type": kinds],
-      "action": ["type": "block"],
-    ]
-  }
-  return String(decoding: try! JSONSerialization.data(withJSONObject: rules), as: UTF8.self)
-}()
