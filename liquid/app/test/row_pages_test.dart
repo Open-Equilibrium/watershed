@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/section.dart' show BridgeMark;
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
@@ -351,6 +352,7 @@ void _elsewhere() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
+    expectTextWith('Checklist goes with it');
     expectTextWith('Its 2 rows go with it, 1 of them with a Page');
   });
 

@@ -15,12 +15,13 @@ class const _SourceRow({
   final String? note,
   final String? kind,
   final Widget? menu,
+  final RowAction? favorite,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final kind = this.kind;
-    Widget row = _RowShell(
+    Widget row(Widget? menu) => _RowShell(
       selected: selected,
       onOpen: onOpen,
       depth: depth,
@@ -65,8 +66,11 @@ class const _SourceRow({
         ?menu,
       ],
     );
+    Widget body = favorite == null
+        ? row(menu)
+        : RowMenu(actions: [favorite], builder: (_, menu, _) => row(menu));
     if (kind != null) {
-      row = Semantics(
+      body = Semantics(
         container: true,
         explicitChildNodes: true,
         label: [
@@ -75,21 +79,22 @@ class const _SourceRow({
           if (folder) expanded ? 'expanded' : 'collapsed',
           if (note != null) 'can’t refresh',
         ].join(', '),
-        child: row,
+        child: body,
       );
     }
     final drag = this.drag;
     final onDropped = this.onDropped;
-    if (drag == null || onDropped == null) return row;
+    if (drag == null || onDropped == null) return body;
     return _DropTarget(
       inside: false,
-      accepts: (dragged) => !dragged.page && dragged.id != drag.id,
+      accepts: (dragged) =>
+          !dragged.favorite && !dragged.page && dragged.id != drag.id,
       onDropped: onDropped,
       child: Draggable<_RowDrag>(
         data: drag,
         feedback: _DragFeedback(name: name),
-        childWhenDragging: Opacity(opacity: 0.4, child: row),
-        child: row,
+        childWhenDragging: Opacity(opacity: 0.4, child: body),
+        child: body,
       ),
     );
   }
@@ -144,6 +149,7 @@ class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
     final open = OpenPage.ofSource(widget.area, source.id, source.kind);
     final hosts = _hosts;
     return [
+      widget.state.favorites.action(open),
       RowAction('Refresh', () {
         widget.state.reread(source.id);
         unawaited(widget.state.repositoryLists.refresh(source.id));

@@ -5,12 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/agent/side_row.dart';
+import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/area_heading.dart';
+import 'package:liquid/src/workspace/favorites.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'row_pages_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -80,6 +85,147 @@ void main() {
     await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
     await tap(tester, find.text('Rename'));
   }
+
+  testWidgets('Favorites keep a flat copy above the Areas until removed', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    await tester.tap(inSidebar('Trip'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Add to Favorites'));
+    expect(inSidebar('Trip'), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(inSidebar('Trip').first).dy,
+      lessThan(tester.getTopLeft(find.byType(AreaHeading).first).dy),
+    );
+    await tester.tap(inSidebar('Trip').first, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Remove from Favorites'));
+    expectNone(inSidebar('Favorites'));
+    expectOne(inSidebar('Trip'));
+  });
+
+  testWidgets(
+    'a Page dropped into Favorites stays in its Area and moves by keyboard',
+    (tester) async {
+      await show(tester);
+      await typeTitle(tester, 'Trip');
+      await tap(tester, find.byKey(const Key('page menu')));
+      await tap(tester, find.text('Add to Favorites'));
+      await shortcut(tester, .keyN, shift: true);
+      await typeTitle(tester, 'Hotels');
+      await dragRow(tester, inSidebar('Hotels'), inSidebar('Trip').first);
+      expect(inSidebar('Hotels'), findsNWidgets(2));
+      expect(kit.pages.every((page) => page.parent == null), isTrue);
+      final first = inSidebar('Hotels').first;
+      await tabTo(
+        tester,
+        find.ancestor(of: first, matching: find.byType(InkButton)).first,
+      );
+      await shortcut(tester, .arrowUp, shift: true);
+      expect(
+        tester.getTopLeft(first).dy,
+        lessThan(tester.getTopLeft(inSidebar('Trip').first).dy),
+      );
+      await tap(tester, first);
+      expectOne(inside(find.byType(SoftStart), inSidebar('Hotels')));
+      await tap(tester, find.bySemanticsLabel('Fold Favorites'));
+      expectOne(inSidebar('Hotels'));
+    },
+    variant: TargetPlatformVariant.only(.macOS),
+  );
+
+  testWidgets('a deleted favorite returns on Undo with its current title', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    kit.workspace.open.value = OpenPage(kit.core.areas.single.id, pageId());
+    await tester.pumpAndSettle();
+    await shortcut(tester, .keyK);
+    final bar = find.byKey(const Key('command center'));
+    await typeInto(tester, inside(bar, find.byType(TextField)), '>fav');
+    await tap(tester, inside(bar, find.text('Add to Favorites')));
+    await tap(tester, inSidebar('Trip').first);
+    expectOne(
+      find.ancestor(
+        of: inSidebar('Trip').first,
+        matching: find.byType(SoftStart),
+      ),
+    );
+    await kit.workspace.rename(pageId(), 'Porto');
+    await tester.pumpAndSettle();
+    expect(inSidebar('Porto'), findsNWidgets(2));
+    final trip = pageId();
+    await shortcut(tester, .keyN, shift: true);
+    await typeTitle(tester, 'Notes');
+    await kit.workspace.deletePage(kit.core.areas.single.id, trip);
+    await tester.pumpAndSettle();
+    expectNone(inSidebar('Favorites'));
+    expectOne(inSidebar('Notes'));
+    await tap(tester, find.byKey(const Key('status undo')));
+    expect(kit.pages.map((p) => p.title), contains('Porto'));
+    expect(inSidebar('Porto'), findsNWidgets(2));
+  });
+
+  testWidgets(
+    'Favorites reopen a Table and a written row after reloading the list',
+    (tester) async {
+      final tickets = TicketKit();
+      await tickets.showTickets(tester);
+      await tester.tap(inSidebar('Tickets'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Add to Favorites'));
+      await tickets.workspace.openRow(tickets.tickets, tickets.id('t2'));
+      await tester.pumpAndSettle();
+      await place(tester, 0, (para: 0, offset: 0));
+      await typeIn(tester, 'Notes');
+      expect(tickets.placeOf('t2').written, isTrue);
+      await tap(tester, find.byKey(const Key('page menu')));
+      await tap(tester, find.text('Add to Favorites'));
+      await tickets.workspace.settled;
+      await tickets.workspace.favorites.load();
+      await tester.pumpAndSettle();
+      await tap(tester, inSidebar('Tickets').first);
+      expect(tickets.workspace.open.value?.table, tickets.tickets);
+      await tap(tester, inSidebar('Quotes are lost'));
+      expect(tickets.titleShown(tester), 'Quotes are lost');
+    },
+  );
+
+  testWidgets('Favorites outlast other settings and a failed read', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeTitle(tester, 'Trip');
+    final area = kit.core.areas.single.id;
+    final trip = OpenPage(area, pageId());
+    kit.workspace.favorites
+      ..put(.table('a'))
+      ..put(trip);
+    await kit.workspace.settled;
+    for (var at = 0; at < 10000; at++) {
+      kit.core.now((bridge) => bridge.remember(key: 'height/$at', value: '1'));
+    }
+    Future<Favorites> restarted() async {
+      final favorites = Favorites(kit.workspace);
+      addTearDown(favorites.dispose);
+      await favorites.load();
+      return favorites;
+    }
+
+    final ids = ['page/${trip.page}', 'table/a'];
+    expect((await restarted()).value.map((place) => place.id), ids);
+    kit.core.failures['favorites'] = 'locked';
+    final unread = await restarted();
+    expect(kit.workspace.problem.value, contains('locked'));
+    unread.put(.table('b'));
+    await kit.workspace.settled;
+    kit.core.failures.clear();
+    final read = await restarted();
+    expect(read.value.map((place) => place.id), containsAll(ids));
+  });
 
   testWidgets('a ⌘Z after Liquid renames keeps the new title', (tester) async {
     await show(tester);
@@ -155,6 +301,42 @@ void main() {
     await dragRow(tester, inSidebar('Budget'), inSidebar('Trip'));
     expect(kit.core.pagesOf(area).last.parent, trip);
   });
+
+  testWidgets(
+    'Move to distinguishes equal names and Move after keeps keyboard focus',
+    (tester) async {
+      final area = await twoPages(tester);
+      for (final parent in kit.core.pagesOf(area)) {
+        await kit.workspace.apply(
+          mutation(.createPage, area: area, parent: parent.id, text: 'Notes'),
+        );
+      }
+      await kit.workspace.apply(
+        mutation(.createPage, area: area, text: 'Vendors'),
+      );
+      await tester.pumpAndSettle();
+      await tabTo(
+        tester,
+        find
+            .ancestor(of: inSidebar('Budget'), matching: find.byType(InkButton))
+            .first,
+      );
+      await chord(tester, .shiftLeft, .f10);
+      await tap(tester, find.text('Move after…'));
+      await tap(
+        tester,
+        inside(find.byKey(const Key('move after')), find.text('Vendors')),
+      );
+      await key(tester, .enter);
+      expect(shownTitle(tester), 'Budget');
+      await tester.tap(inSidebar('Vendors'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Move to…'));
+      for (final name in ['Trip', 'Budget']) {
+        expectOne(find.bySemanticsLabel(RegExp('^Notes, .*$name')));
+      }
+    },
+  );
 
   testWidgets('a Page row still names, saves and deletes its Page after its '
       'Area was folded and unfolded', (tester) async {

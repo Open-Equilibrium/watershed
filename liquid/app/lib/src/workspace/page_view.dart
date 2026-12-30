@@ -49,6 +49,7 @@ import 'stored_name.dart';
 import 'table_block.dart';
 import 'section_block.dart';
 import 'section/section_spelling.dart';
+import '../agent/session_menus.dart' show menuEntries;
 import 'section/outline_view.dart';
 import 'section/page_outline.dart';
 import 'wheel_latch.dart';
@@ -1083,10 +1084,9 @@ class _WorkspacePageState() extends State<WorkspacePage> {
                             padding: const .only(left: _contentStart),
                             child: _Floor(
                               floor: view.kind == .embed
-                                  ? 0
-                                  : _views.floorOf(view.id) ?? 0,
-                              onHeight: (height) =>
-                                  _views.measured(view.id, height),
+                                  ? null
+                                  : _views.floorOf(view.id),
+                              onSize: (size) => _views.measured(view.id, size),
                               onAttach: (box) => _views.placed(view.id, box),
                               onDetach: (box) => _views.unplaced(view.id, box),
                               child: ValueListenableBuilder(
@@ -1325,6 +1325,10 @@ class const _Breadcrumb({
                         icon: LucideIcons.ellipsis,
                         onSelected: (run) => run(),
                         entries: (choose) => [
+                          if (state.favorites.accepts(open))
+                            ...menuEntries([
+                              state.favorites.action(open),
+                            ], (action) => choose(action.onSelected)),
                           if (outline.headings.isNotEmpty)
                             MenuRow.submenu(
                               label: 'Outline',

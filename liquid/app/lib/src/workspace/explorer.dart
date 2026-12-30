@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 
 import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
+import '../agent/tabs/tab_place.dart';
+import '../agent/tabs/tab_label.dart';
+import '../shortcuts/keymap.dart';
+import 'lookup.dart';
 import '../controls.dart';
 import '../double_tap.dart';
 import '../format.dart' show plural;
@@ -33,6 +37,7 @@ import 'workspace_general.dart';
 import 'workspace_state.dart';
 
 part 'source_row.dart';
+part 'favorite_rows.dart';
 
 const untitled = 'Untitled';
 
@@ -48,6 +53,7 @@ class const Explorer({
       listenable: state.areas,
       builder: (context) => SliverMainAxisGroup(
         slivers: [
+          _Favorites(state: state, underRow: underRow),
           for (final (index, area) in state.areas.value.indexed)
             _Area(
               key: ValueKey(area.id),
@@ -114,7 +120,7 @@ class const SidebarHeading(
                 alignment: .centerStart,
                 child: onToggle == null
                     ? label
-                    : TapButton(
+                    : InkButton(
                         key: Key('fold $text'),
                         label: '${folded! ? 'Unfold' : 'Fold'} $text',
                         onTap: onToggle,
@@ -157,10 +163,15 @@ class _TablesState() extends State<_Tables> {
   Widget build(BuildContext context) {
     final state = widget.state;
     return WhileShown(
-      listenable: .merge([state.tables, state.folded, state.open]),
+      listenable: .merge([
+        state.tables,
+        state.folded,
+        state.open,
+        state.favorites,
+      ]),
       builder: (context) {
         final folded = state.folded.value.contains(_section);
-        final open = state.open.value?.table ?? state.open.value?.rowOf;
+        final opened = state.open.value?.table ?? state.open.value?.rowOf;
         final tables = state.templates.offered(state.tables.value);
         return SliverMainAxisGroup(
           slivers: [
@@ -186,12 +197,26 @@ class _TablesState() extends State<_Tables> {
                 itemCount: tables.length,
                 itemBuilder: (context, index) {
                   final table = tables[index];
-                  return _TableRow(
+                  void open() => state.openTable(table.id);
+                  return RowMenu(
                     key: ValueKey(table.id),
-                    table: table,
-                    selected: table.id == open,
-                    reviews: state.reviews,
-                    onOpen: () => state.openTable(table.id),
+                    actions: [
+                      openInNewTab(context, open),
+                      state.favorites.action(.table(table.id)),
+                    ],
+                    builder: (_, menu, _) => _FlatRow(
+                      icon: table.icon,
+                      title: table.name,
+                      fallback: LucideIcons.table,
+                      selected: !state.favorites.selected && table.id == opened,
+                      onOpen: open,
+                      trailing: menu,
+                      detail: _ToReview(
+                        of: table.id,
+                        reviews: state.reviews,
+                        counts: (item) => item.tables.contains(table.id),
+                      ),
+                    ),
                   );
                 },
               ),
@@ -285,7 +310,7 @@ class const _Templates({required final WorkspaceState state})
           danger: true,
         ),
       ],
-      builder: (context, menu, _) => _TemplateRow(
+      builder: (context, menu, _) => _FlatRow(
         icon: template.icon,
         title: template.title,
         fallback: LucideIcons.filePlus,
@@ -302,7 +327,7 @@ class const _Templates({required final WorkspaceState state})
     return [
       for (final page in state.pages(area).value)
         if (page.id != template && branch.contains(page.id))
-          _TemplateRow(
+          _FlatRow(
             key: ValueKey(page.id),
             icon: page.icon,
             title: page.title,
@@ -315,7 +340,7 @@ class const _Templates({required final WorkspaceState state})
   }
 }
 
-class const _TemplateRow({
+class const _FlatRow({
   super.key,
   required final String icon,
   required final String title,
@@ -324,6 +349,7 @@ class const _TemplateRow({
   final IconData fallback = LucideIcons.file,
   final int depth = 0,
   final Widget? trailing,
+  final Widget? detail,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _RowShell(
@@ -343,6 +369,7 @@ class const _TemplateRow({
           _rowText(context, selected: selected),
         ),
       ),
+      ?detail,
       ?trailing,
     ],
   );
@@ -388,43 +415,6 @@ TextStyle _rowText(BuildContext context, {required bool selected}) {
     height: WsMetrics.lhSide / WsMetrics.fsSide,
     fontWeight: selected ? WsMetrics.fwSemibold : null,
   );
-}
-
-class const _TableRow({
-  super.key,
-  required final BridgeTable table,
-  required final bool selected,
-  required final ValueListenable<List<BridgePending>> reviews,
-  required final VoidCallback onOpen,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return _RowShell(
-      selected: selected,
-      onOpen: onOpen,
-      children: [
-        const SizedBox(width: 12 + WsMetrics.space2),
-        SizedBox(
-          width: 18,
-          child: Center(
-            child: PageIcon(table.icon, fallback: LucideIcons.table),
-          ),
-        ),
-        const SizedBox(width: WsMetrics.space3),
-        Expanded(
-          child: OneLine(
-            table.name.isEmpty ? untitled : table.name,
-            _rowText(context, selected: selected),
-          ),
-        ),
-        _ToReview(
-          of: table.id,
-          reviews: reviews,
-          counts: (item) => item.tables.contains(table.id),
-        ),
-      ],
-    );
-  }
 }
 
 class const _ToReview({
@@ -585,6 +575,7 @@ class _AreaState() extends State<_Area> {
       }
       return;
     }
+    final target = OpenPage.source(widget.area.id, source.id, inside: inside);
     final folder = inside.isEmpty ? source.kind == .folder : true;
     final name = inside.isEmpty ? source.name : inside.split('/').last;
     final expanded = _expanded.contains(key);
@@ -592,10 +583,13 @@ class _AreaState() extends State<_Area> {
     rows.add(
       () => _looks(
         key,
-        (source, depth, expanded, selected),
+        (source, depth, expanded, selected, widget.state.favorites.value),
         (_) => _dropped(
           _SourceRow(
             key: ValueKey(key),
+            favorite: inside.isEmpty
+                ? widget.state.favorites.action(target)
+                : null,
             name: name,
             icon: sourceIcon(name, folder: folder),
             depth: depth,
@@ -608,7 +602,7 @@ class _AreaState() extends State<_Area> {
               inside: inside,
             ),
             onToggle: () => unawaited(_unfold(source.id, inside)),
-            drag: inside.isEmpty ? _RowDrag(source.id, source.name) : null,
+            drag: inside.isEmpty ? _RowDrag(target) : null,
             onDropped: inside.isEmpty
                 ? (dragged) =>
                       _move(dragged, parent: source.parent, after: source.id)
@@ -689,7 +683,11 @@ class _AreaState() extends State<_Area> {
 
   void _revealOpen() {
     final open = widget.state.open.value;
-    if (open == null || open.area != widget.area.id) return;
+    if (widget.state.favorites.selected ||
+        open == null ||
+        open.area != widget.area.id) {
+      return;
+    }
     if (widget.state.folded.value.contains(widget.area.id)) {
       widget.state.toggleFold(widget.area.id);
     }
@@ -767,11 +765,14 @@ class _AreaState() extends State<_Area> {
               widget.state.pages(widget.area.id),
               widget.state.placedSources(widget.area.id),
               widget.state.open,
+              widget.state.favorites,
               widget.state.repositoryLists.stuckSources,
             ]),
             builder: (_) {
               final tree = widget.state.visiblePages(widget.area.id);
-              final opened = widget.state.open.value;
+              final opened = widget.state.favorites.selected
+                  ? null
+                  : widget.state.open.value;
               final open = opened?.page;
               final parents = {for (final page in tree) page.id: page.parent};
               final depths = <String, int>{};
@@ -814,6 +815,7 @@ class _AreaState() extends State<_Area> {
                     sources.any((source) => source.parent == page.id);
                 final expanded = _expanded.contains(page.id);
                 final selected = page.id == open;
+                final target = OpenPage(widget.area.id, page.id);
                 Widget row(BuildContext _) => _dropped(
                   _PageRow(
                     key: ValueKey(page.id),
@@ -823,6 +825,8 @@ class _AreaState() extends State<_Area> {
                     expanded: expanded,
                     selected: selected,
                     reviews: widget.state.reviews,
+                    target: target,
+                    favorite: widget.state.favorites.action(target),
                     onOpen: () => widget.state.open.value = OpenPage(
                       widget.area.id,
                       page.id,
@@ -839,7 +843,8 @@ class _AreaState() extends State<_Area> {
                     onRename: () =>
                         unawaited(renamePage(context, widget.state, page)),
                     accepts: (dragged) =>
-                        !dragged.page || !_within(dragged.id, page.id),
+                        !dragged.favorite &&
+                        (!dragged.page || !_within(dragged.id, page.id)),
                     onAfter: (dragged) =>
                         _move(dragged, parent: page.parent, after: page.id),
                     onDelete: () => unawaited(
@@ -858,6 +863,7 @@ class _AreaState() extends State<_Area> {
                     page,
                     depth,
                     nests,
+                    widget.state.favorites.has(target),
                     expanded,
                     selected,
                   ), row),
@@ -882,6 +888,8 @@ class _AreaState() extends State<_Area> {
 class const _PageRow({
   super.key,
   required final BridgePage page,
+  required final OpenPage target,
+  required final RowAction favorite,
   required final int depth,
   required final bool nests,
   required final bool expanded,
@@ -904,6 +912,7 @@ class const _PageRow({
     return RowMenu(
       actions: [
         openInNewTab(context, onOpen),
+        favorite,
         null,
         RowAction('Add a Page inside', onAddInside),
         RowAction('Add a Source inside…', onAddSourceInside),
@@ -918,7 +927,7 @@ class const _PageRow({
         accepts: accepts,
         onDropped: onDropped,
         child: Draggable<_RowDrag>(
-          data: _RowDrag(page.id, page.title, page: true),
+          data: _RowDrag(target),
           feedback: _DragFeedback(
             name: page.title.isEmpty ? untitled : page.title,
           ),
@@ -1032,11 +1041,10 @@ class _AddInsideState() extends State<_AddInside> {
   );
 }
 
-class const _RowDrag(
-  final String id,
-  final String name, {
-  final bool page = false,
-});
+class const _RowDrag(final OpenPage target, {final bool favorite = false}) {
+  bool get page => target.page.isNotEmpty;
+  String get id => target.source ?? target.page;
+}
 
 class const _DropTarget({
   required final bool inside,

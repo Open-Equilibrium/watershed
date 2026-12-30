@@ -4,6 +4,18 @@ import '../rust/api/replica.dart';
 
 const _most = 100;
 
+Map<String, Object?> keptJson(String? text) {
+  if (text == null) return const {};
+  try {
+    return switch (jsonDecode(text)) {
+      final Map<String, Object?> json => json,
+      _ => const {},
+    };
+  } on FormatException {
+    return const {};
+  }
+}
+
 class KeptTabs(final LiquidWorkspace _workspace) {
   static const _valueBytes = 4096;
 
@@ -17,7 +29,7 @@ class KeptTabs(final LiquidWorkspace _workspace) {
 
   Future<void> load() async {
     try {
-      final index = _json(await _workspace.remembered(key: 'tabs'));
+      final index = keptJson(await _workspace.remembered(key: 'tabs'));
       final count = index['count'];
       if (count is! int) return;
       final kept = await Future.wait([
@@ -27,25 +39,13 @@ class KeptTabs(final LiquidWorkspace _workspace) {
       for (final (at, value) in kept.indexed) {
         if (value != null) _saved['tab/$at'] = value;
       }
-      tabs = [for (final value in kept) _json(value)];
+      tabs = [for (final value in kept) keptJson(value)];
       selected = switch (index['selected']) {
         final int at when at >= 0 && at < tabs.length => at,
         _ => 0,
       };
     } on Object {
       tabs = const [];
-    }
-  }
-
-  static Map<String, Object?> _json(String? text) {
-    if (text == null) return const {};
-    try {
-      return switch (jsonDecode(text)) {
-        final Map<String, Object?> json => json,
-        _ => const {},
-      };
-    } on FormatException {
-      return const {};
     }
   }
 

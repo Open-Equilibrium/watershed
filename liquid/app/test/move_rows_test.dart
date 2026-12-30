@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/side_row.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/moving.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show query;
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
@@ -160,6 +163,37 @@ void main() {
       'Status': 'Open',
       'Points': '5.0',
     });
+  });
+
+  testWidgets('a favorite row stays one after a move, without its old Table', (
+    tester,
+  ) async {
+    final kit = _Desk();
+    await kit.showDesk(tester);
+    final row = kit.id('t1');
+    final place = kit.core
+        .now(
+          (bridge) => bridge.query(
+            query: query(.rowPage, block: kit.tickets, row: row),
+          ),
+        )
+        .rowPage!;
+    kit.change(mutation(.addSection, page: place.page, text: 'Notes'));
+    kit.workspace.rowPages.learn(place);
+    kit.workspace.favorites.put(
+      .rowPage(place.area, place.page, table: kit.tickets, row: row),
+    );
+    await kit.openMove(tester, 't1');
+    await tap(tester, _inDialog(find.text('Move')));
+    kit.change(mutation(.deleteTable, block: kit.tickets));
+    await tester.pumpAndSettle();
+    final favorite = inside(
+      find.byType(Sidebar),
+      find.text('CSV export breaks'),
+    );
+    await tap(tester, favorite);
+    expect(kit.workspace.open.value?.rowOf, kit.requests);
+    expectOne(find.ancestor(of: favorite, matching: find.byType(SoftStart)));
   });
 
   testWidgets('Undo that comes too late says what changed and moves back '

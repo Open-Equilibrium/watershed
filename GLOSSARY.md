@@ -53,7 +53,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 ## Pages and navigation
 
 - **Open tab** — one open Page, Source or thread in the bar above the content, listed per Workspace and device. **New tab** — open tab in which nothing is open yet.
-- **Rail** — column switching sidebar content. **Library** lists Areas, Tables and Templates. **Messages** lists agents and threads. **Explorer** — navigation treating Pages and Sources as peers. **Favorites** (planned) — a person's own list above the Areas.
+- **Rail** — column switching sidebar content. **Library** lists Areas, Tables and Templates. **Messages** lists agents and threads. **Explorer** — navigation treating Pages and Sources as peers. **Favorites** — a person's ordered list of Pages, rows with a Page, Tables and Sources above the Areas, kept on this device.
 - **Command Center** — ⌘K search, navigation, actions and Tide. **Slash commands** — Block insertion choices under `/` there or in an empty Paragraph.
 - **Reveal key** — ⌘, on Linux and Windows Ctrl, held to show contextual shortcuts.
 - **Liquid Serif** — [renamed Gentium Book subset](THIRD_PARTY_NOTICES.md#liquid-serif) for Page titles and section headings.

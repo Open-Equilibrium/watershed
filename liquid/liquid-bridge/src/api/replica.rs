@@ -191,6 +191,14 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.remember(&key, value.as_deref()))
     }
 
+    pub fn favorites(&self) -> Result<Vec<String>, String> {
+        self.ask(|workspace| workspace.favorites())
+    }
+
+    pub fn keep_favorite(&self, id: String, value: Option<String>) -> Result<(), String> {
+        self.ask(|workspace| workspace.keep_favorite(id, value))
+    }
+
     pub fn day_began(&self) -> Result<(), String> {
         let mut inner = self.state()?;
         inner.notify(&[Changed::Today]);

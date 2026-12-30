@@ -73,6 +73,7 @@ pub enum KeptKind {
     Typing,
     Routine,
     Refused,
+    Favorite,
 }
 
 impl KeptKind {
@@ -90,6 +91,7 @@ impl KeptKind {
             Self::Typing => "typing",
             Self::Routine => "routine",
             Self::Refused => "refused",
+            Self::Favorite => "favorite",
         }
     }
 
@@ -144,6 +146,11 @@ impl KeptKind {
                 kinds: &[Self::Refused],
                 most: MAX_KEPT_ROWS,
                 of: "declined routine requests",
+            },
+            Self::Favorite => Room {
+                kinds: &[Self::Favorite],
+                most: 1_000,
+                of: "Favorites",
             },
         }
     }

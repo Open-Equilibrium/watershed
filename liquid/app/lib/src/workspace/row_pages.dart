@@ -75,14 +75,23 @@ class RowPages(
     if (_known[place.page] == place) return false;
     _known[place.page] = place;
     _gone.remove(place.page);
-    _followed[place.table] ??=
-        follow(_workspace, BridgeResource(kind: .table, block: place.table))
+    _follow(place.table);
+    return true;
+  }
+
+  void watch(String table) {
+    _follow(table);
+    unawaited(_reread(table));
+  }
+
+  void _follow(String table) {
+    _followed[table] ??=
+        follow(_workspace, BridgeResource(kind: .table, block: table))
             .skip(1)
             .listen(
-              (_) => unawaited(_reread(place.table)),
+              (_) => unawaited(_reread(table)),
               onError: _state.readFailed,
             );
-    return true;
   }
 
   void _tablesChanged() {
@@ -96,12 +105,16 @@ class RowPages(
   }
 
   Future<void> _reread(String table) async {
-    final pages = [
+    final pages = {
+      for (final favorite in _state.favorites.value)
+        if (favorite.open case OpenPage(:final rowOf?, :final page)
+            when rowOf == table || _known[page] == null)
+          page,
       for (final known in _known.values)
         if (known.table == table) known.page,
       for (final entry in _gone.entries)
         if (entry.value == table) entry.key,
-    ];
+    };
     try {
       for (final page in pages) {
         final answer = await _workspace.query(
