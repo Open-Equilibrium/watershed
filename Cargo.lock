@@ -260,7 +260,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "hex",
- "hexane",
+ "hexane 1.0.0-alpha.6.1",
  "itertools 0.15.0",
  "leb128",
  "rand",
@@ -1206,9 +1206,18 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 [[package]]
 name = "hexane"
 version = "1.0.0-alpha.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3cbb0427b8b047790023c70cf9952a4e5da70c2322634d82d6be5896a8843529"
 dependencies = [
  "leb128",
  "thiserror",
+]
+
+[[package]]
+name = "hexane"
+version = "1.0.0-alpha.6.1"
+dependencies = [
+ "hexane 1.0.0-alpha.6",
 ]
 
 [[package]]
@@ -1809,6 +1818,7 @@ dependencies = [
  "base64",
  "encoding_rs",
  "getrandom 0.4.4",
+ "hexane 1.0.0-alpha.6.1",
  "jiff",
  "liquid-app-runtime",
  "liquid-channel",
