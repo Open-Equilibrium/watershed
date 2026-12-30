@@ -76,32 +76,24 @@ class _AppBlockState() extends State<AppBlock> {
     super.dispose();
   }
 
+  void _open({bool review = false}) {
+    final AppEntry(:page, :id, :name) = _entry;
+    widget.views.state.open.value = .app(page, id, name, review: review);
+  }
+
   List<MenuEntry> _rows() => [
     MenuRow(
       key: const Key('app connections'),
       icon: LucideIcons.link,
       label: 'Connections…',
-      onTap: () => unawaited(
-        showAppConnections(
-          context,
-          widget.views.state,
-          AppEntry(
-            id: widget.view.block,
-            page: widget.views.page,
-            name: widget.view.title,
-          ),
-        ),
-      ),
+      onTap: () =>
+          unawaited(showAppConnections(context, widget.views.state, _entry)),
     ),
     MenuRow(
       key: const Key('app open page'),
       icon: LucideIcons.fileText,
       label: 'Open as page',
-      onTap: () => widget.views.state.open.value = .app(
-        widget.views.page,
-        widget.view.block,
-        widget.view.title,
-      ),
+      onTap: _open,
     ),
     const MenuDivider(),
     MenuRow(
@@ -172,12 +164,7 @@ class _AppBlockState() extends State<AppBlock> {
               block: widget.view.block,
               draft: draft,
               next: next,
-              onReview: () => widget.views.state.open.value = .app(
-                widget.views.page,
-                widget.view.block,
-                widget.view.title,
-                review: true,
-              ),
+              onReview: () => _open(review: true),
               onChanged: () => unawaited(_load(fresh: true)),
             ),
           ),
