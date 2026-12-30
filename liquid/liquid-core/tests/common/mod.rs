@@ -570,6 +570,14 @@ pub fn asset(w: &mut Workspace, path: &str, bytes: &[u8]) -> AppAsset {
     w.keep_asset(facts, bytes).unwrap()
 }
 
+pub fn table_of(root: &std::path::Path, name: &str) -> liquid_core::SourceTable {
+    let file = liquid_core::read_source(root, name).unwrap();
+    let liquid_core::Shown::Table(table) = file.shown else {
+        panic!("a table")
+    };
+    table
+}
+
 pub struct Folder(pub PathBuf);
 
 impl Folder {

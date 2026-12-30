@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use common::*;
 use liquid_core::{
     ActionId, AreaId, BlockId, Cell, Document, FieldId, FieldKind, MemoryStore, Mutation::*,
-    PageId, RowId, SectionEdit, Shown, SourceId, Store, TextMark, TextStyle,
+    PageId, RowId, SectionEdit, SourceId, Store, TextMark, TextStyle,
 };
 
 const DEVICES: usize = 3;
@@ -91,9 +91,7 @@ impl Desk {
             write(&path, Copy::Sum(100));
             let added = w.add_source(&owner(), &area, None, path.to_str().unwrap());
             let source = id_of!(Source, added.unwrap().created.unwrap());
-            let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-                panic!("a table")
-            };
+            let csv = table_of(&w.source_root(&source).unwrap(), "");
             columns.push(format!("{{{source}.{}}}", csv.columns[1].id));
             source
         });

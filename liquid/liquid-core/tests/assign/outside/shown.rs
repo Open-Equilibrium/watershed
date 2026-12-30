@@ -1,5 +1,4 @@
 use super::*;
-use liquid_core::Shown;
 
 type Spot = (BlockId, RowId, FieldId);
 type Showing = fn(&mut Desk, &RowId) -> Spot;
@@ -219,9 +218,7 @@ fn prices(
     let added =
         d.w.add_source(&owner(), &d.area, None, path.to_str().unwrap());
     let source = id_of!(Source, added.unwrap().created.unwrap());
-    let Shown::Table(csv) = d.w.source_file(&source, "").unwrap().shown else {
-        panic!("a table")
-    };
+    let csv = table_of(&d.w.source_root(&source).unwrap(), "");
     (source, csv)
 }
 
