@@ -957,6 +957,9 @@ class const LiquidIconButton({
   required final VoidCallback? onPressed,
   final String? semanticsLabel,
   final String? caption,
+  final Color? color,
+  final ShapeBorder shape = const CircleBorder(),
+  final bool canRequestFocus = true,
   final bool on = false,
   final bool spinning = false,
   final String? disabledReason,
@@ -981,7 +984,7 @@ class const LiquidIconButton({
           ? ws.textDisabled
           : on
           ? ws.accent
-          : ws.textMuted,
+          : color ?? ws.textMuted,
     );
     final button = Semantics(
       button: true,
@@ -992,7 +995,8 @@ class const LiquidIconButton({
       child: _Pressable(
         onTap: onPressed,
         focusNode: focusNode,
-        shape: const CircleBorder(),
+        shape: shape,
+        canRequestFocus: canRequestFocus,
         fill: on && enabled ? ws.accentSubtle : null,
         child: SizedBox.square(
           dimension: size,

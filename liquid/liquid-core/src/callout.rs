@@ -1,3 +1,5 @@
+use std::collections::{HashMap, hash_map::Entry};
+
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId};
 use serde::{Deserialize, Serialize};
@@ -37,6 +39,19 @@ pub struct Callout {
 }
 
 impl Callout {
+    pub(crate) fn resolve<'a>(
+        &'a self,
+        ids: &mut HashMap<&'a CalloutId, CalloutId>,
+        keep: impl FnOnce() -> Option<CalloutId>,
+    ) -> Result<Self, Error> {
+        let id = match ids.entry(&self.id) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(new) => new.insert(keep().map_or_else(CalloutId::new, Ok)?),
+        };
+        let (kind, id) = (self.kind, id.clone());
+        Ok(Self { kind, id })
+    }
+
     pub(crate) fn stored(&self) -> String {
         format!("{}:{}", self.kind.name(), self.id)
     }

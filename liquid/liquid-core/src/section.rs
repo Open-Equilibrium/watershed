@@ -1,4 +1,3 @@
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use automerge::marks::{ExpandMark, Mark};
@@ -13,7 +12,7 @@ use crate::callout::{self, CALLOUT, Callout};
 use crate::marks;
 use crate::model::{self, STYLE, TEXT};
 use crate::template::Names;
-use crate::{CalloutId, Error, ParagraphId, TextStyle, section_value, value_link};
+use crate::{Error, ParagraphId, TextStyle, section_value, value_link};
 
 pub(crate) const ID: &str = "id";
 pub(crate) const INDENT: &str = "indent";
@@ -625,14 +624,7 @@ pub(crate) fn write_lines(
         }
         if let Some(made) = marker(doc, text, at) {
             let callout = match &line.callout {
-                Some(Callout { kind, id }) => {
-                    let id = match callouts.entry(id) {
-                        Entry::Occupied(known) => known.into_mut(),
-                        Entry::Vacant(new) => new.insert(CalloutId::new()?),
-                    };
-                    let (kind, id) = (*kind, id.clone());
-                    Some(Callout { kind, id }.stored())
-                }
+                Some(c) => Some(c.resolve(&mut callouts, || None)?.stored()),
                 None => home.map(str::to_owned),
             };
             callout::set(doc, &made, callout)?;

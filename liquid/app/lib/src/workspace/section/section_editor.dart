@@ -125,7 +125,11 @@ class SectionEditorState() extends State<SectionEditor> {
     onDone: _toggleDone,
     onFold: toggleFold,
     mention: _mentions?.chip,
-    onKind: (line, below) => unawaited(_kindMenu(line, below)),
+    onKind: (line, below) {
+      if (_kinds(line) case final choices?) {
+        unawaited(_showMenu(below, choices));
+      }
+    },
   );
   late TextEditingValue _last = model.field.value;
   var _inside = true;
@@ -653,24 +657,16 @@ class SectionEditorState() extends State<SectionEditor> {
     return null;
   }
 
-  Future<void> _kindMenu(int line, Offset below) async {
-    final kind = model.paras[line].callout?.kind;
-    if (kind == null) return;
-    final chosen = await showContextMenu<VoidCallback>(
-      context,
-      below,
-      (choose) => _kinds(line, kind, choose),
-    );
+  Future<void> _showMenu(Offset at, Choices choices) async {
+    final chosen = await showContextMenu<VoidCallback>(context, at, choices);
     chosen?.call();
   }
 
-  List<MenuEntry> _kinds(
-    int line,
-    BridgeCalloutKind kind,
-    ValueChanged<VoidCallback> choose,
-  ) {
+  Choices? _kinds(int line) {
     final para = model.paras[line];
-    return calloutMenu(
+    final kind = para.callout?.kind;
+    if (kind == null) return null;
+    return (choose) => calloutMenu(
       kind,
       (kind) => choose(() {
         final now = _placeOf(para);
@@ -679,14 +675,12 @@ class SectionEditorState() extends State<SectionEditor> {
     );
   }
 
-  Future<void> _menu(Offset at, Choices spelling) async {
-    final line = caret.para;
-    final kind = model.paras[line].callout?.kind;
+  Future<void> _menu(Offset at, Choices spelling) {
+    final kinds = _kinds(caret.para);
     final selected = !collapsed;
     final run = _link;
     const none = 'Select some text first';
-    final chosen = await showContextMenu<VoidCallback>(
-      context,
+    return _showMenu(
       at,
       (choose) => [
         ...spelling(choose),
@@ -751,14 +745,10 @@ class SectionEditorState() extends State<SectionEditor> {
           onTap: selected ? () => choose(clearMarks) : null,
           disabledReason: selected ? null : none,
         ),
-        if (kind != null)
-          MenuRow.submenu(
-            label: 'Callout',
-            submenu: _kinds(line, kind, choose),
-          ),
+        if (kinds != null)
+          MenuRow.submenu(label: 'Callout', submenu: kinds(choose)),
       ],
     );
-    chosen?.call();
   }
 
   void _menuAtCaret() {
@@ -815,7 +805,7 @@ class SectionEditorState() extends State<SectionEditor> {
         },
     ];
     final home = model.paras[at.para].callout;
-    final fresh = <String, String>{};
+    final fresh = <String, BridgeCallout>{};
     for (final (index, line) in lines.indexed) {
       if (index > 0) at = model.split(at);
       if (index > 0 ||
@@ -823,13 +813,11 @@ class SectionEditorState() extends State<SectionEditor> {
               (line.style != .paragraph || line.callout != null)) {
         model.restyle(at.para, line.style);
         if (line.indent > 0) model.indentTo(at.para, line.indent);
-        model.setCallout(at.para, at.para, switch (line.callout) {
-          null => home,
-          BridgeCallout(:final kind, :final id) => BridgeCallout(
-            kind: kind,
-            id: fresh[id] ??= randomHex(16),
-          ),
-        });
+        var callout = home;
+        if (line.callout case BridgeCallout(:final kind, :final id)) {
+          callout = fresh[id] ??= BridgeCallout(kind: kind, id: randomHex(16));
+        }
+        model.setCallout(at.para, at.para, callout);
       }
       for (final run in line.runs) {
         at = model.insert(at, run.text, {

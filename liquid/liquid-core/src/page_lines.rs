@@ -1,4 +1,3 @@
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -8,7 +7,7 @@ use crate::page_edit::{Newer, PassageError, inexact, inserted, named, refused, w
 use crate::page_sheet::{Kept, Sheet};
 use crate::section::{MAX_INDENT, SectionEdit};
 use crate::value_link::Values;
-use crate::{CalloutId, Error, TextMark, TextStyle};
+use crate::{Error, TextMark, TextStyle};
 
 #[derive(PartialEq)]
 struct Token {
@@ -35,12 +34,12 @@ pub(crate) struct Laid<'a> {
     outside: Vec<bool>,
     moved: HashSet<usize>,
     levels: Vec<u8>,
-    callouts: Vec<Option<Callout>>,
+    pub(crate) callouts: Vec<Option<Callout>>,
 }
 
 fn parted(lines: &[Placed], at: usize) -> bool {
-    let callout = |placed: &'_ Placed| Some(line(placed)?.callout.as_ref()?.id.clone());
-    at > 0 && callout(&lines[at - 1]) != callout(&lines[at])
+    let id = |i: usize| Some(&line(&lines[i])?.callout.as_ref()?.id);
+    at > 0 && id(at - 1) != id(at)
 }
 
 fn listed(style: TextStyle) -> bool {
@@ -104,8 +103,8 @@ impl<'a> Laid<'a> {
                 let target = marks.iter().find_map(crate::text_mention::target)?;
                 Some((target, text == crate::section::VALUE, marks))
             });
-        let mut custom = std::collections::HashMap::new();
-        let mut agents = std::collections::HashMap::new();
+        let mut custom = HashMap::new();
+        let mut agents = HashMap::new();
         let original = sheet.read.as_deref().unwrap_or_default();
         let read = markdown::text_with_mentions(original, |at, target, label| {
             let follows = links.next().is_some_and(|(id, mention, marks)| {
@@ -413,18 +412,22 @@ impl<'a> Laid<'a> {
     pub(crate) fn rewritten(&self, old: usize, new: usize) -> Result<Vec<SectionEdit>, Error> {
         let at = self.starts[self.filled[old]];
         let level = self.levels[new];
-        let level = (level != self.level_of(old)).then_some(SectionEdit::Indent { at, level });
-        if self.outside[old] {
-            return Ok(level.into_iter().collect());
-        }
         let mut edits = Vec::new();
-        let runs = |placed: &'_ Placed| line(placed).map(|line| line.runs.clone());
-        if runs(&self.read[old]) != runs(&self.after[new]) {
-            edits = self.typed(old, new)?;
+        if !self.outside[old] {
+            let before = line(&self.read[old]).map(|line| &line.runs);
+            if before != line(&self.after[new]).map(|line| &line.runs) {
+                edits = self.typed(old, new)?;
+            }
+            let style = self.reshaped(old, new).0;
+            edits.extend(style.map(|style| SectionEdit::Style { at, style }));
         }
-        let style = self.reshaped(old, new).0;
-        edits.extend(style.map(|style| SectionEdit::Style { at, style }));
-        edits.extend(level);
+        if level != self.level_of(old) {
+            edits.push(SectionEdit::Indent { at, level });
+        }
+        if self.callouts[new].as_ref() != self.callout_of(old) {
+            let callout = self.callouts[new].clone();
+            edits.push(SectionEdit::Callout { at, callout });
+        }
         Ok(edits)
     }
 
@@ -578,78 +581,59 @@ impl<'a> Laid<'a> {
     }
 
     fn settle_callouts(&mut self) -> Result<(), Error> {
-        let mut settled: Vec<Option<Callout>> = Vec::with_capacity(self.after.len());
-        let mut known: HashMap<&CalloutId, CalloutId> = HashMap::new();
-        let written: Vec<Option<&Callout>> = self
-            .after
-            .iter()
-            .map(|placed| line(placed)?.callout.as_ref())
-            .collect();
-        for (new, callout) in written.iter().enumerate() {
-            let Some(Callout { kind, id }) = callout else {
-                settled.push(None);
+        let mut known = HashMap::new();
+        let written = |new: usize| line(&self.after[new])?.callout.as_ref();
+        for new in 0..self.after.len() {
+            let Some(callout) = written(new) else {
+                self.callouts.push(None);
                 continue;
             };
-            let id = match known.entry(id) {
-                Entry::Occupied(id) => id.into_mut(),
-                Entry::Vacant(place) => {
-                    let above = settled.last().and_then(|above| Some(&above.as_ref()?.id));
-                    let own = (new..written.len())
-                        .take_while(|&new| written[new].is_some_and(|callout| callout.id == *id));
-                    let mut stood =
-                        own.filter_map(|new| Some(&self.callout_of(self.sources[new]?)?.id));
-                    let stood = stood.find(|stood| above != Some(*stood)).cloned();
-                    place.insert(stood.map_or_else(CalloutId::new, Ok)?)
-                }
-            };
-            let (kind, id) = (*kind, id.clone());
-            settled.push(Some(Callout { kind, id }));
+            let resolved = callout.resolve(&mut known, || {
+                let above = self.callouts.last().and_then(Option::as_ref);
+                (new..self.after.len())
+                    .take_while(|&i| written(i).is_some_and(|c| c.id == callout.id))
+                    .filter_map(|i| self.callout_of(self.sources[i]?))
+                    .find(|c| above.is_none_or(|a| a.id != c.id))
+                    .map(|c| c.id.clone())
+            })?;
+            self.callouts.push(Some(resolved));
         }
-        self.callouts = settled;
         Ok(())
     }
 
     fn callout_beside(&self, stood: Option<&Callout>, next: usize) -> Option<Callout> {
         let side = |new: usize| self.callouts.get(new)?.as_ref();
         let (above, below) = (next.checked_sub(1).and_then(side), side(next));
-        let sides = [above, below].into_iter().flatten();
-        let mut own =
-            sides.filter(|side| above == below || stood.is_some_and(|stood| stood.id == side.id));
-        own.next().cloned()
+        let mut sides = [above, below].into_iter().flatten();
+        let same = |side: &&Callout| above == below || stood.is_some_and(|c| c.id == side.id);
+        sides.find(same).cloned()
     }
 
-    pub(crate) fn callout_edits(&self, marked: &mut [bool]) -> Vec<SectionEdit> {
-        let read: HashSet<&CalloutId> = (0..self.filled.len())
+    pub(crate) fn blank_callouts(&self, marked: &mut [bool]) -> Vec<SectionEdit> {
+        if self.filled.len() == self.sheet.paragraphs.len() {
+            return Vec::new();
+        }
+        let read: HashSet<_> = (0..self.filled.len())
             .filter_map(|old| Some(&self.callout_of(old)?.id))
             .collect();
-        let mut edits = Vec::new();
-        for (index, paragraph) in self.sheet.paragraphs.iter().enumerate() {
-            let stood = paragraph.callout.as_ref();
-            let old = self.filled.partition_point(|&filled| filled < index);
-            let next = self.sources.iter();
-            let next = next
-                .enumerate()
-                .find_map(|(new, source)| Some((new, (*source).filter(|source| *source >= old)?)));
-            let callout = match next {
-                Some((new, source)) if source == old && self.filled[old] == index => {
-                    self.callouts[new].clone()
+        let mut next = 0;
+        let paragraphs = self.sheet.paragraphs.iter().enumerate();
+        paragraphs
+            .filter_map(|(i, para)| {
+                let old = self.filled.binary_search(&i).err()?;
+                let stood = para.callout.as_ref();
+                if stood.is_some_and(|c| !read.contains(&c.id)) {
+                    return None;
                 }
-                _ if self.filled.get(old) == Some(&index)
-                    || stood.is_some_and(|stood| !read.contains(&stood.id)) =>
-                {
-                    continue;
+                while next < self.items() && self.sources[next] < Some(old) {
+                    next += 1;
                 }
-                next => {
-                    self.callout_beside(stood, next.map_or(self.callouts.len(), |(new, _)| new))
-                }
-            };
-            if callout.as_ref() != stood {
-                marked[index] = callout.is_some();
-                let at = self.starts[index];
-                edits.push(SectionEdit::Callout { at, callout });
-            }
-        }
-        edits
+                let callout = self.callout_beside(stood, next);
+                marked[i] = callout.is_some();
+                let at = self.starts[i];
+                (callout.as_ref() != stood).then_some(SectionEdit::Callout { at, callout })
+            })
+            .collect()
     }
 
     fn begins(&self, new: usize, old: usize) -> bool {

@@ -551,7 +551,7 @@ impl<S: Store> Workspace<S> {
             .iter()
             .map(|p| p.callout.is_some())
             .collect();
-        let mut edits = laid.callout_edits(&mut marked);
+        let mut edits = laid.blank_callouts(&mut marked);
         let (mut open, mut end) = (laid.filled.len(), laid.items());
         loop {
             let start = sources[..end].iter().rposition(Option::is_some);
@@ -590,6 +590,7 @@ impl<S: Store> Workspace<S> {
                 break;
             };
             edits.extend(laid.rewritten(old, new)?);
+            marked[laid.filled[old]] = laid.callouts[new].is_some();
             (open, end) = (old, new);
         }
         self.edit_section(page, view, edits, written)

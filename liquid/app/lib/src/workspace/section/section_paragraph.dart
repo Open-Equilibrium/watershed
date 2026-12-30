@@ -34,14 +34,13 @@ const delimiters = {
 
 EdgeInsets paragraphPadding(
   BridgeTextStyle style,
-  int indent, {
-  required bool begins,
-  required bool ends,
-}) {
+  int indent,
+  CalloutEdges edges,
+) {
   final (_, _, top) = paragraphMetrics(style);
   return .only(
-    top: begins ? 0 : top,
-    bottom: ends ? 0 : WsMetrics.space1,
+    top: edges.begins ? 0 : top,
+    bottom: edges.ends ? 0 : WsMetrics.space1,
     left: 24.0 * indent,
   );
 }
@@ -132,57 +131,40 @@ class SectionLook(
     if (model.hidden[line]) return const LineLook(caret: false, frame: _gone);
     final para = model.paras[line];
     final frame = _frame(line, para.style);
-    final padding = _padding(line, para);
-    final callout = para.callout?.kind;
+    final edges = _edges(line);
+    final padding = paragraphPadding(para.style, para.indent, edges);
+    var outer = frame;
+    if (para.callout case BridgeCallout(:final kind)) {
+      final key = (kind, edges, padding, frame);
+      outer = _frames[key] ??= (text) => CalloutPart(
+        kind,
+        edges,
+        onKind: _chooseKind,
+        child: Padding(padding: padding, child: frame?.call(text) ?? text),
+      );
+    }
     return LineLook(
       pieces: _pieces(line, para),
       style: _base(para.style),
       direction: proseDirection(para.text),
-      padding: callout == null ? padding : .zero,
-      frame: callout == null ? frame : _callout(line, callout, padding, frame),
+      padding: para.callout == null ? padding : .zero,
+      frame: outer,
     );
   }
 
   LineBox? box(int line) {
     if (line >= model.paras.length || model.hidden[line]) return null;
     final para = model.paras[line];
-    final padding = _padding(line, para);
+    final edges = _edges(line);
+    final padding = paragraphPadding(para.style, para.indent, edges);
     return (
       style: _base(para.style),
-      padding: para.callout == null
-          ? padding
-          : padding +
-                calloutInsets(
-                  begins: model.begins[line],
-                  ends: model.ends[line],
-                ),
+      padding: para.callout == null ? padding : padding + edges.insets,
     );
   }
 
-  EdgeInsets _padding(int line, Para para) => paragraphPadding(
-    para.style,
-    para.indent,
-    begins: model.begins[line],
-    ends: model.ends[line],
-  );
-
-  Widget Function(Widget text) _callout(
-    int line,
-    BridgeCalloutKind kind,
-    EdgeInsets padding,
-    Widget Function(Widget text)? inner,
-  ) {
-    final begins = model.begins[line];
-    final ends = model.ends[line];
-    return _frames[(kind, begins, ends, padding, inner)] ??= (text) =>
-        CalloutPart(
-          kind: kind,
-          begins: begins,
-          ends: ends,
-          onKind: _chooseKind,
-          child: Padding(padding: padding, child: inner?.call(text) ?? text),
-        );
-  }
+  CalloutEdges _edges(int line) =>
+      (begins: model.begins[line], ends: model.ends[line]);
 
   void _chooseKind(BuildContext context) {
     final box = context.findRenderObject()! as RenderBox;

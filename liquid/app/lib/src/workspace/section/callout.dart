@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../controls.dart';
 import '../../editing/line_list.dart';
 import '../../menu.dart';
 import '../../rust/api/section.dart';
@@ -32,19 +33,25 @@ List<MenuEntry> calloutMenu(
 ];
 
 const _icon = 24.0;
+const _pad = WsMetrics.space4;
 
-EdgeInsets calloutInsets({required bool begins, required bool ends}) => .only(
-  top: begins ? WsMetrics.space1 + WsMetrics.space4 : 0,
-  bottom: ends ? WsMetrics.space3 + WsMetrics.space4 : 0,
-  left: WsMetrics.space4 + _icon + WsMetrics.space3,
-  right: WsMetrics.space4,
-);
+typedef CalloutEdges = ({bool begins, bool ends});
 
-class const CalloutPart({
+extension CalloutInsets on CalloutEdges {
+  EdgeInsets get margin => .only(
+    top: begins ? WsMetrics.space1 : 0,
+    bottom: ends ? WsMetrics.space3 : 0,
+  );
+  EdgeInsets get padding =>
+      .fromLTRB(_pad, begins ? _pad : 0, _pad, ends ? _pad : 0);
+  EdgeInsets get insets =>
+      margin + padding + const EdgeInsets.only(left: _icon + WsMetrics.space3);
+}
+
+class const CalloutPart(
+  final BridgeCalloutKind kind,
+  final CalloutEdges edges, {
   super.key,
-  required final BridgeCalloutKind kind,
-  required final bool begins,
-  required final bool ends,
   required final Widget child,
   final ValueChanged<BuildContext>? onKind,
 }) extends StatelessWidget {
@@ -53,16 +60,8 @@ class const CalloutPart({
     final ws = context.ws;
     const corner = Radius.circular(WsMetrics.radius);
     return Container(
-      margin: .only(
-        top: begins ? WsMetrics.space1 : 0,
-        bottom: ends ? WsMetrics.space3 : 0,
-      ),
-      padding: .only(
-        left: WsMetrics.space4,
-        right: WsMetrics.space4,
-        top: begins ? WsMetrics.space4 : 0,
-        bottom: ends ? WsMetrics.space4 : 0,
-      ),
+      margin: edges.margin,
+      padding: edges.padding,
       decoration: BoxDecoration(
         color: switch (kind) {
           .warning => ws.warningSubtle,
@@ -70,8 +69,8 @@ class const CalloutPart({
           _ => ws.raised,
         },
         borderRadius: .vertical(
-          top: begins ? corner : .zero,
-          bottom: ends ? corner : .zero,
+          top: edges.begins ? corner : .zero,
+          bottom: edges.ends ? corner : .zero,
         ),
       ),
       child: Row(
@@ -80,59 +79,45 @@ class const CalloutPart({
         children: [
           SizedBox(
             width: _icon,
-            height: begins ? _icon : 0,
-            child: begins ? _Kind(kind, onKind) : null,
+            height: edges.begins ? _icon : 0,
+            child: edges.begins ? Builder(builder: _kind) : null,
           ),
           Expanded(child: child),
         ],
       ),
     );
   }
-}
 
-class const _Kind(
-  final BridgeCalloutKind kind,
-  final ValueChanged<BuildContext>? onTap,
-) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
+  Widget _kind(BuildContext context) {
     final ws = context.ws;
-    final onTap = this.onTap;
     final (name, icon) = _named(kind);
-    final symbol = Icon(
-      icon,
-      size: WsMetrics.iconMd,
-      color: switch (kind) {
-        .note || .tip => ws.textMuted,
-        .important => ws.text,
-        .warning => ws.warning,
-        .caution => ws.danger,
-      },
-    );
-    return Tooltip(
-      message: name,
-      excludeFromSemantics: true,
-      child: Semantics(
-        container: true,
-        button: onTap != null,
-        label: onTap == null ? name : '$name, change kind',
-        child: onTap == null
-            ? symbol
-            : LineSolid(
-                child: Material(
-                  type: .transparency,
-                  child: InkWell(
-                    onTap: () => onTap(context),
-                    canRequestFocus: false,
-                    hoverColor: ws.hoverCard,
-                    customBorder: const RoundedRectangleBorder(
-                      borderRadius: .all(.circular(WsMetrics.space1)),
-                    ),
-                    child: symbol,
-                  ),
-                ),
-              ),
+    final color = switch (kind) {
+      .note || .tip => ws.textMuted,
+      .important => ws.text,
+      .warning => ws.warning,
+      .caution => ws.danger,
+    };
+    final change = onKind;
+    if (change == null) {
+      final glyph = Icon(icon, size: WsMetrics.iconMd, color: color);
+      return Tooltip(
+        message: name,
+        excludeFromSemantics: true,
+        child: Semantics(container: true, label: name, child: glyph),
+      );
+    }
+    final button = LiquidIconButton(
+      icon: icon,
+      color: color,
+      tooltip: name,
+      semanticsLabel: '$name, change kind',
+      size: _icon,
+      canRequestFocus: false,
+      onPressed: () => change(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: .all(.circular(WsMetrics.space1)),
       ),
     );
+    return Semantics(container: true, child: LineSolid(child: button));
   }
 }

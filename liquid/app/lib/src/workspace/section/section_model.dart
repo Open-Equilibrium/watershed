@@ -619,11 +619,10 @@ class SectionModel(
     final callout = paras[index].callout;
     if (callout == null) return;
     final (first, last) = _calloutAt(index);
-    setCallout(
-      first,
-      last,
-      kind == null ? null : BridgeCallout(kind: kind, id: callout.id),
-    );
+    final next = kind == null
+        ? null
+        : BridgeCallout(kind: kind, id: callout.id);
+    setCallout(first, last, next);
   }
 
   bool holdsCallout(Pos a, Pos b) {
@@ -635,14 +634,10 @@ class SectionModel(
 
   (int, int) _calloutAt(int index) {
     final id = paras[index].callout?.id;
-    var (first, last) = (index, index);
-    while (first > 0 && paras[first - 1].callout?.id == id) {
-      first--;
-    }
-    while (last + 1 < paras.length && paras[last + 1].callout?.id == id) {
-      last++;
-    }
-    return (first, last);
+    bool outside(Para p) => p.callout?.id != id;
+    final first = paras.lastIndexWhere(outside, index) + 1;
+    final after = paras.indexWhere(outside, index);
+    return (first, (after < 0 ? paras.length : after) - 1);
   }
 
   void setCallout(int from, int to, BridgeCallout? callout) => change(() {
