@@ -590,6 +590,7 @@ pub(crate) const NOTHING: Left = Left {
     purged: 0,
     views: 0,
     app_views: 0,
+    unnamed: false,
 };
 
 #[test]

@@ -1,7 +1,9 @@
 import '../format.dart' show plural;
 import '../rust/api/history.dart';
 
-String? undoNotice(BridgeLeft left) {
+const _mostNamed = 20;
+
+String? undoNotice(BridgeLeft left, {List<BridgeWent>? went}) {
   final BridgeLeft(
     :cells,
     :texts,
@@ -10,8 +12,11 @@ String? undoNotice(BridgeLeft left) {
     :views,
     :appViews,
     :purged,
+    :unnamed,
   ) = left;
+  final gone = went ?? const [];
   final told = [
+    if (went != null) 'Reverted.',
     if (cells == 1)
       '1 value was changed since and stays.'
     else if (cells > 1)
@@ -21,7 +26,9 @@ String? undoNotice(BridgeLeft left) {
       'A Block stays, because others added to it.'
     else if (blocks > 1)
       '$blocks Blocks stay, because others added to them.',
-    if (hidden > 0)
+    if (gone.isNotEmpty)
+      'Gone with it: ${[...gone.take(_mostNamed).map(_named), if (gone.length > _mostNamed) 'and ${gone.length - _mostNamed} more'].join('; ')}.'
+    else if (hidden > 0)
       '${plural(hidden, 'change')} by others ${hidden == 1 ? 'is' : 'are'} '
           'hidden with it.',
     if (views == 1)
@@ -36,6 +43,13 @@ String? undoNotice(BridgeLeft left) {
       '1 item was deleted for good and stays gone.'
     else if (purged > 1)
       '$purged items were deleted for good and stay gone.',
+    if (unnamed) 'More may be gone than Liquid can name.',
   ];
   return told.isEmpty ? null : told.join(' ');
 }
+
+String _named(BridgeWent went) => [
+  went.title,
+  if (went.words case final words?) ': $words',
+  if (went.byOthers) ' (by others)',
+].join();

@@ -14,7 +14,7 @@ RUST_TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"', re.S)
 DART_TEXT = re.compile(r"'((?:[^'\\\n]|\\.)*)'")
 WRAPPED = re.compile(r"\\\n\s*")
 SENTENCE = 25
-APP_PART_TO_COME = frozenset({"revert_all"})
+APP_PART_TO_COME: frozenset[str] = frozenset()
 
 
 def _line(text: str, position: int) -> int:

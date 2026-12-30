@@ -260,7 +260,7 @@ impl LiquidWorkspace {
                 Some(&files.progress),
             )?;
             let applied = match &imported {
-                Imported::Done { applied, .. } => Some(applied.clone()),
+                Imported::Done { applied, .. } => Some((**applied).clone()),
                 Imported::Changed(_) => None,
             };
             Ok((applied, imported.mirror()))

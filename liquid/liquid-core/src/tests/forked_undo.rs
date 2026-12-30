@@ -627,8 +627,7 @@ fn undo_of_two_renames_shows_the_name_another_device_gave_beside_them() {
         if all {
             let both = [2, 4].map(|step| fleet.steps[step].action.clone());
             let person = Actor::Person(PersonId::new("benni"));
-            let done = fleet.devices[0].workspace.revert_all(&person, &both);
-            assert!(done.unwrap().stayed.is_empty());
+            fleet.devices[0].workspace.revert(&person, &both).unwrap();
         } else {
             let wrong = fleet.undo(&HashSet::from([2, 4]));
             assert!(wrong.is_empty(), "{wrong}");

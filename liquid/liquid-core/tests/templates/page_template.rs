@@ -188,8 +188,8 @@ fn taking_back_the_start_of_an_agent_tells_what_a_person_did_on_it() {
         title: "Call first".into(),
     };
     apply(&mut c.w, rename).unwrap();
-    let told = c.w.work_reverted_with(&[started]).unwrap().unwrap();
-    assert_eq!(told.work.len(), 1, "{told:?}");
+    let went = c.w.revert(&owner(), &[started]).unwrap().went;
+    assert_eq!(went.len(), 1, "{went:?}");
 }
 
 #[test]

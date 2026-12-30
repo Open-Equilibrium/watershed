@@ -500,7 +500,7 @@ void main() {
   ) async {
     final kit = await revertDialog(tester, gated: true);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
         notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
@@ -509,7 +509,7 @@ void main() {
     kit.core.holds['revert']!.complete();
     await tester.pumpAndSettle();
     expect(kit.reverted, hasLength(1));
-    expect(notices, isEmpty);
+    expect(notices, ['Reverted.']);
     expect(
       inHistory(find.text('Reverted: Edited text on “Budget”')),
       findsWidgets,
@@ -520,7 +520,7 @@ void main() {
       'in the status bar', (tester) async {
     final kit = await revertDialog(tester, changedLater: true, gated: true);
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
         notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
@@ -674,7 +674,7 @@ void main() {
     expect(kit.purged.last, (null, table, null));
 
     final notices = <String>[];
-    kit.workspace.notify = (level, text, {undo, open, openLabel}) =>
+    kit.workspace.notify = (level, text, {undo, open, openLabel, until}) =>
         notices.add(text);
     kit.core.answers['purge'] = 'disk full';
     await askToPurge(tester, find.byKey(const Key('table actions')));

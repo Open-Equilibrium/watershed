@@ -3,18 +3,17 @@ use std::ops::Range;
 use liquid_core::{
     ActionId, Actor, BlockId, ChangeLine, Entry, EntryQuery, Left, ObjectChange, Origin, Pending,
     Permission, ProposedChanges, ReviewMarks, ReviewState, Role, RoleId, RowVersion, SkippedStep,
-    ThreadChanges, Version, VersionMarks, WorkDone, WorkTaken, WorkedOn,
+    ThreadChanges, Version, VersionMarks, Went,
 };
 use meta_harness_core::visible_name;
 
-use super::{Mirror, mirrors, same_kinds};
+use super::{Mirror, mirrors};
 use crate::api::files::BridgeTextSpan;
 use crate::api::history::{
     BridgeActor, BridgeActorHost, BridgeActorKind, BridgeChangeLine, BridgeEntry, BridgeEntryQuery,
     BridgeLeft, BridgeObjectChange, BridgeOrigin, BridgePending, BridgeProposedChanges,
     BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeRowVersion, BridgeSkippedStep,
-    BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWork, BridgeWorkTaken,
-    BridgeWorkedOn,
+    BridgeThreadChanges, BridgeVersion, BridgeVersionMarks, BridgeWent,
 };
 use crate::api::workspace::BridgeResource;
 use crate::given::given;
@@ -37,9 +36,8 @@ mirrors! {
     (step: SkippedStep) -> BridgeSkippedStep { step, what, reason }
     (version: Version) -> BridgeVersion { after, at, actor, save_point }
     (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
-    (work: WorkDone) -> BridgeWork { what: work.on.mirror(), name, values, shaped, uses, by }
-    (taken: WorkTaken) -> BridgeWorkTaken { work, mark }
-    (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by, work }
+    (went: Went) -> BridgeWent { title, words, by_others }
+    (line: ChangeLine) -> BridgeChangeLine { title, actions, places, lost, by }
     (thread: ThreadChanges) -> BridgeThreadChanges { actor, at, lines, elsewhere }
     (found: ReviewMarks) -> BridgeReviewMarks {
         marks: found
@@ -112,6 +110,7 @@ impl Mirror<BridgeLeft> for Left {
             views: count(self.views),
             app_views: count(self.app_views),
             purged: count(self.purged),
+            unnamed: self.unnamed,
         }
     }
 }
@@ -235,8 +234,4 @@ impl BridgeEntry {
             stopped: entry.stopped,
         }
     }
-}
-
-same_kinds! {
-    BridgeWorkedOn = WorkedOn { Field, Kind, Option, Row, Table, Block, View, Tab, App, Page, Area }
 }

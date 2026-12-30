@@ -244,11 +244,10 @@ fn a_thread_that_works_on_an_added_row_is_told_before_the_row_goes() {
     };
     t.row = row;
     let ids = [added.action];
-    assert_eq!(t.w.work_reverted_with(&ids).unwrap(), None);
     t.accepted("t1");
     assert!(t.worker().is_some());
-    let work = t.w.work_reverted_with(&ids).unwrap().unwrap().work;
-    assert_eq!(work[0].values, 2);
+    let went = t.w.revert(&owner(), &ids).unwrap().went;
+    assert_eq!(went.len(), 1, "{went:?}");
 }
 
 #[test]

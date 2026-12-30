@@ -104,7 +104,7 @@ impl<S: Store> Workspace<S> {
         });
         self.importing = None;
         Ok(Imported::Done {
-            applied: applied?,
+            applied: Box::new(applied?),
             tables,
         })
     }

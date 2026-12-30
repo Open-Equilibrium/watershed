@@ -3012,6 +3012,10 @@ impl Model {
             *self.counts.entry("refused beside").or_default() += 1;
             return;
         }
+        if let (Ok(Some(found)), Ok(Some(expected))) = (&mut beside.found, &beside.expected) {
+            assert!(found.unnamed || !expected.unnamed, "{found:?}");
+            found.unnamed = expected.unnamed;
+        }
         assert_eq!(beside.found, beside.expected);
         w.set_app_runtime(Self::runtime());
         let mut values = self.shown_values();

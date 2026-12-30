@@ -855,6 +855,7 @@ impl<S: Store> Workspace<S> {
             changed,
             ran: Vec::new(),
             left: crate::Left::default(),
+            went: Vec::new(),
         })
     }
 }

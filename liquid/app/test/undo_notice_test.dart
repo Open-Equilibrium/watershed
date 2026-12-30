@@ -15,6 +15,7 @@ BridgeLeft left({
   int views = 0,
   int appViews = 0,
   int purged = 0,
+  bool unnamed = false,
 }) => BridgeLeft(
   cells: cells,
   texts: texts,
@@ -23,6 +24,7 @@ BridgeLeft left({
   views: views,
   appViews: appViews,
   purged: purged,
+  unnamed: unnamed,
 );
 
 Future<String> tableOf(WidgetTester tester, CoreKit kit) async {
@@ -32,7 +34,7 @@ Future<String> tableOf(WidgetTester tester, CoreKit kit) async {
 
 List<String> noticesOf(CoreKit kit) {
   final told = <String>[];
-  kit.workspace.notify = (level, text, {undo, open, openLabel}) {
+  kit.workspace.notify = (level, text, {undo, open, openLabel, until}) {
     expect(level, NoticeLevel.info, reason: text);
     told.add(text);
   };
@@ -58,7 +60,7 @@ void main() {
         left(purged: 1),
         left(purged: 2),
         left(cells: 1, hidden: 1),
-      ].map(undoNotice),
+      ].map((left) => undoNotice(left)),
       [
         '1 value was changed since and stays.',
         '3 values were changed since and stay.',
@@ -76,6 +78,22 @@ void main() {
         '1 value was changed since and stays. '
             '1 change by others is hidden with it.',
       ],
+    );
+    final went = [
+      for (var at = 0; at < 22; at++)
+        BridgeWent(
+          title: '$at',
+          byOthers: at == 1,
+          words: at == 0 ? 'a' : null,
+        ),
+    ];
+    expect(undoNotice(left(), went: const []), 'Reverted.');
+    expect(
+      undoNotice(left(cells: 1, unnamed: true), went: went),
+      'Reverted. 1 value was changed since and stays. '
+      'Gone with it: 0: a; 1 (by others); '
+      '${[for (var at = 2; at < 20; at++) at].join('; ')}; and 2 more. '
+      'More may be gone than Liquid can name.',
     );
   });
 
@@ -101,7 +119,10 @@ void main() {
     expect(told, [hidden]);
     final lisbon = shared('Lisbon');
     await kit.workspace.revertChanges([lisbon.action]);
-    expect(told, [hidden, hidden]);
+    expect(told, [
+      hidden,
+      'Reverted. Gone with it: Created the Page “Packing” (by others).',
+    ]);
   });
 
   testWidgets('Revert and Restore tell that a View waits for its Table', (
@@ -120,7 +141,7 @@ void main() {
     );
     await kit.workspace.apply(mutation(.deleteTable, block: table));
     await kit.workspace.revertChanges([removed.action]);
-    expect(told, [waits]);
+    expect(told, ['Reverted. $waits']);
 
     await tap(tester, find.byTooltip('Page history'));
     await tester.pump(const Duration(milliseconds: 300));
@@ -132,6 +153,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(kit.core.called('restore'), hasLength(1));
-    expect(told, [waits, waits]);
+    expect(told, ['Reverted. $waits', waits]);
   });
 }
