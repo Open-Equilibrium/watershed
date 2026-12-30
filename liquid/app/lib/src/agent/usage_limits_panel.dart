@@ -8,6 +8,7 @@ import '../format.dart';
 import '../rust/api/usage.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
+import '../session/model_names.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -47,13 +48,8 @@ class UsageLimitsPanel(final SessionState state) extends ChangeNotifier {
   var _turn = 0;
   var _disposed = false;
 
-  String? get _driver {
-    final instance = thread.model.value?.instance;
-    return thread.providers.value
-        .where((provider) => provider.instance == instance)
-        .firstOrNull
-        ?.driver;
-  }
+  String? get _driver =>
+      providerOf(thread.providers.value, thread.model.value?.instance)?.driver;
 
   HostLimits? get _limits {
     final read = _read;
