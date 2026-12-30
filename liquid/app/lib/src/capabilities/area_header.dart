@@ -117,15 +117,14 @@ class const AreaHeader({
     children: [
       for (final (index, crumb) in shown.indexed) ...[
         if (index > 0) Text('›', style: TextStyle(color: ws.textMuted)),
-        if (index == shown.length - 1)
-          Flexible(
-            child: OneLine(
-              crumb,
-              TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
-            ),
-          )
-        else
-          Text(crumb, style: TextStyle(color: ws.textMuted)),
+        Flexible(
+          child: OneLine(
+            crumb,
+            index == shown.length - 1
+                ? TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium)
+                : TextStyle(color: ws.textMuted),
+          ),
+        ),
       ],
     ],
   );
