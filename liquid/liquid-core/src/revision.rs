@@ -970,6 +970,17 @@ impl<S: Store> Workspace<S> {
                 Mutation::FollowConversationTitle { page: on, .. } => {
                     format!("Followed a conversation's title on {}", page(on))
                 }
+                Mutation::AddTab { target, .. }
+                | Mutation::SetTab { target, .. }
+                | Mutation::MoveTab { target, .. }
+                | Mutation::RemoveTab { target, .. } => match target {
+                    crate::TabTarget::View { page: on, .. } => {
+                        format!("Changed a Block on {}", page(on))
+                    }
+                    crate::TabTarget::Table { block } => {
+                        format!("Changed the tabs of {}", table(block))
+                    }
+                },
                 Mutation::SetChart { page: on, .. }
                 | Mutation::SetConversation { page: on, .. }
                 | Mutation::SetEmbed { page: on, .. }
@@ -979,10 +990,6 @@ impl<S: Store> Workspace<S> {
                 | Mutation::RemoveLine { page: on, .. }
                 | Mutation::SetDrawingStyle { page: on, .. }
                 | Mutation::EditDrawing { page: on, .. }
-                | Mutation::AddTab { page: on, .. }
-                | Mutation::SetTab { page: on, .. }
-                | Mutation::MoveTab { page: on, .. }
-                | Mutation::RemoveTab { page: on, .. }
                 | Mutation::RenameView { page: on, .. }
                 | Mutation::JoinField { page: on, .. }
                 | Mutation::JoinValue { page: on, .. }

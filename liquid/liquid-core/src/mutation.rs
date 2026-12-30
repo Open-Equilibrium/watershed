@@ -233,6 +233,19 @@ pub(crate) enum At<'a> {
     Unscoped,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum TabTarget {
+    View { page: PageId, view: ViewId },
+    Table { block: BlockId },
+}
+
+impl From<(PageId, ViewId)> for TabTarget {
+    fn from((page, view): (PageId, ViewId)) -> Self {
+        Self::View { page, view }
+    }
+}
+
 macro_rules! mutations {
     (
         workspace { $($workspace:ident { $($of_workspace:tt)* })* }
@@ -259,7 +272,7 @@ macro_rules! mutations {
             $($comment { page: PageId, $($of_comment)* },)*
             $($block { page: PageId, block: BlockId, $($of_block)* },)*
             $($view { page: PageId, view: ViewId, $($of_view)* },)*
-            $($tab { page: PageId, view: ViewId, tab: TabId, $($of_tab)* },)*
+            $($tab { #[serde(flatten)] target: TabTarget, $($of_tab)* },)*
             $($app { page: PageId, $($of_app)* },)*
             $($table { block: BlockId, $($of_table)* },)*
             $($field { block: BlockId, field: FieldId, $($of_field)* },)*
@@ -278,7 +291,10 @@ macro_rules! mutations {
                     $(Self::$comment { page, .. } => At::Comment(page),)*
                     $(Self::$block { page, .. } => At::Page(page),)*
                     $(Self::$view { page, .. } => At::Page(page),)*
-                    $(Self::$tab { page, .. } => At::Page(page),)*
+                    $(Self::$tab { target, .. } => match target {
+                        TabTarget::View { page, .. } => At::Page(page),
+                        TabTarget::Table { block } => At::Table(block),
+                    },)*
                     $(Self::$app { page, .. } => At::App(page),)*
                     $(Self::$table { block, .. } => At::Table(block),)*
                     $(Self::$field { block, field, .. } => At::Field(block, field),)*
@@ -620,10 +636,6 @@ mutations! {
         SetTile {
             tile: Option<crate::Tile>,
         }
-        AddTab {
-            after: Option<TabId>,
-            setup: Box<TabSetup>,
-        }
         TurnIntoCode {
             at: usize,
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -696,13 +708,21 @@ mutations! {
         }
     }
     tab {
+        AddTab {
+            after: Option<TabId>,
+            setup: Box<TabSetup>,
+        }
         SetTab {
+            tab: TabId,
             change: Box<crate::TabChange>,
         }
         MoveTab {
+            tab: TabId,
             after: Option<TabId>,
         }
-        RemoveTab {}
+        RemoveTab {
+            tab: TabId,
+        }
     }
     app {
         CreateApp {

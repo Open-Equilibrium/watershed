@@ -660,7 +660,11 @@ impl<S: Store> Workspace<S> {
         }
         for page in pages {
             let shown = Document::Page(page.clone());
-            for view in self.visiting(shown, |w| w.views(&page, 0, usize::MAX))? {
+            let on_page = match self.visiting(shown, |w| w.views(&page, 0, usize::MAX)) {
+                Err(Error::NotFound) => continue,
+                other => other?,
+            };
+            for view in on_page {
                 if !view.tables().contains(&table) {
                     continue;
                 }
@@ -686,7 +690,14 @@ impl<S: Store> Workspace<S> {
                 boards.extend(self.boards_described(call, &page, &view)?);
             }
         }
+        let (_, opened) = self.table_view(call.permission, &table)?;
+        let tabs: Vec<_> = opened
+            .tabs
+            .iter()
+            .map(|tab| shape_json(&database, &tab.setup))
+            .collect();
         let mut described = json!({
+            "tabs": tabs,
             "id": table.to_string(),
             "name": database.name,
             "fields": fields,

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/agent/layout_settings.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/explorer.dart';
@@ -121,7 +122,7 @@ void main() {
     },
   );
 
-  testWidgets('on a Table\'s page, sorting and search change nothing saved', (
+  testWidgets('on a Table\'s page, sorting is saved and search is local', (
     tester,
   ) async {
     await kit.show(tester, [TablePart(rows)]);
@@ -138,7 +139,8 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(onTablePage(find.text('Groceries')));
     expectOne(onTablePage(find.text('1 of 3 rows')));
-    expect(kit.core.applied.length, written);
+    expect(kit.core.applied.length, written + 1);
+    expect(kit.core.applied.last.kind, BridgeMutationKind.setTab);
   });
 
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {

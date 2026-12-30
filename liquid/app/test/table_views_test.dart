@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/workspace/same_content.dart';
 import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'core_kit.dart';

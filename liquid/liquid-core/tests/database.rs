@@ -349,8 +349,7 @@ fn tab_sorts_and_filters_must_match_the_view_and_field() {
         (view.clone(), files.clone(), tab.clone()),
     ] {
         let sort = SetTab {
-            page: page.clone(),
-            view,
+            target: (page.clone(), view).into(),
             tab,
             change: tab_change(|it| {
                 it.sorts = Some(vec![Sort {
@@ -365,8 +364,7 @@ fn tab_sorts_and_filters_must_match_the_view_and_field() {
         apply(
             &mut w,
             SetTab {
-                page: page.clone(),
-                view: view.clone(),
+                target: (page.clone(), view.clone()).into(),
                 tab: tab.clone(),
                 change: tab_change(|it| {
                     it.filters = Some(vec![Filter {

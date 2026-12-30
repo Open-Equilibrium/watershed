@@ -326,7 +326,7 @@ pub use model::{
 pub use moving_date::{MeantDays, MovingDate};
 pub use mutation::{
     Actor, Applied, Cell, Changed, Created, Error, FieldKind, Left, Limit, Mutation, Origin, Place,
-    Regroup, Request, TextStyle, Unopened, ValueChange,
+    Regroup, Request, TabTarget, TextStyle, Unopened, ValueChange,
 };
 pub use new_row::values_that_stay;
 pub use numbering::IdOffer;

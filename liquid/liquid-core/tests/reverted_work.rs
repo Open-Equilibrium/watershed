@@ -135,14 +135,12 @@ type InTab = fn((PageId, ViewId, TabId), FieldId) -> Mutation;
 #[test]
 fn what_a_view_a_formula_a_link_or_an_app_used_is_named() {
     let group = |(page, view, tab), field| Mutation::SetTab {
-        page,
-        view,
+        target: (page, view).into(),
         tab,
         change: tab_change(|it| it.group = Some(Some(field))),
     };
     let filter = |(page, view, tab), field| Mutation::SetTab {
-        page,
-        view,
+        target: (page, view).into(),
         tab,
         change: tab_change(|it| {
             it.filters = Some(vec![crate::common::filter(
@@ -152,8 +150,7 @@ fn what_a_view_a_formula_a_link_or_an_app_used_is_named() {
         }),
     };
     let sort = |(page, view, tab), field| Mutation::SetTab {
-        page,
-        view,
+        target: (page, view).into(),
         tab,
         change: tab_change(|it| it.sorts = Some(vec![sorted_by(&field, true)])),
     };
@@ -308,8 +305,7 @@ fn a_sort_by_a_joined_column_that_goes_is_named() {
     let column = columns.iter().find(|column| column.field.name == "Region");
     let field = column.unwrap().field.id.clone();
     desk.person(Mutation::SetTab {
-        page,
-        view,
+        target: (page, view).into(),
         tab,
         change: tab_change(|it| it.sorts = Some(vec![sorted_by(&field, true)])),
     });

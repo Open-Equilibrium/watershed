@@ -518,8 +518,7 @@ fn a_waiting_view_change_leaves_what_a_person_changed_since() {
     let set = json!({"view": view.to_string(), "sort": ["Due"]});
     desk.liq("view set", set).unwrap();
     let rename = Mutation::SetTab {
-        page: page.clone(),
-        view: view.clone(),
+        target: (page.clone(), view.clone()).into(),
         tab: tab.clone(),
         change: tab_change(|it| it.name = Some("Mine".into())),
     };
@@ -528,14 +527,12 @@ fn a_waiting_view_change_leaves_what_a_person_changed_since() {
         matches: Match::IsNot(Cell::Select(done)),
     };
     let filter = Mutation::SetTab {
-        page: page.clone(),
-        view: view.clone(),
+        target: (page.clone(), view.clone()).into(),
         tab: tab.clone(),
         change: tab_change(|it| it.filters = Some(vec![open.clone()])),
     };
     let group = Mutation::SetTab {
-        page: page.clone(),
-        view,
+        target: (page.clone(), view).into(),
         tab,
         change: tab_change(|it| it.group = Some(Some(state.clone()))),
     };
@@ -571,8 +568,7 @@ fn a_waiting_view_change_gives_every_part_it_names() {
         let tab = desk.w.views(&page, 0, 9).unwrap()[0].tabs[0].id.clone();
         let set = |desk: &mut Desk, group: Option<&FieldId>, sorts: &[Sort]| {
             let set = Mutation::SetTab {
-                page: page.clone(),
-                view: view.clone(),
+                target: (page.clone(), view.clone()).into(),
                 tab: tab.clone(),
                 change: tab_change(|it| {
                     it.group = Some(group.cloned());

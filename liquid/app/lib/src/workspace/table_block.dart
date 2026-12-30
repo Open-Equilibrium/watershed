@@ -117,6 +117,7 @@ class const TableBlock({
   final bool fullPage = false,
   final String? row,
   final int? rowReveal,
+  final BridgeFilter? linkedFilter,
 }) extends PageBlock {
   @override
   State<TableBlock> createState() => _TableBlockState();
@@ -301,8 +302,6 @@ class _TableBlockState()
   final _searchFocus = FocusNode(debugLabel: 'Table search');
   Timer? _searchSettle;
 
-  List<BridgeSort> _pageSorts = const [];
-
   bool _read1 = false;
 
   bool _hovered = false;
@@ -325,6 +324,9 @@ class _TableBlockState()
 
   String? _tabId;
   late BridgeTab _shownTab;
+  late BridgeTab? _linkedTab = widget.linkedFilter == null
+      ? null
+      : copiedTab(tabOfLayout(.table), filters: [?widget.linkedFilter]);
 
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
@@ -415,14 +417,35 @@ class _TableBlockState()
       _report(error);
     }
     if (_broughtRow == row) _broughtRow = null;
-    if (at == null && _pending?.row == row) _pending = null;
+    if (!mounted || at != null || _pending?.row != row) return;
+    if (widget.row == row && _shownTab.filters.isNotEmpty) {
+      final next = _tabs
+          .skipWhile((tab) => tab.id != _shownTab.id)
+          .skip(1)
+          .where((tab) => tab.layout == .table)
+          .firstOrNull;
+      if (next != null) {
+        _choose(next.id);
+        return;
+      }
+      _state.inform('A filter hides this row.');
+    }
+    _pending = null;
   }
 
   void _lookUpRow() {
     final row =
         widget.row ??
-        (_shownTab.layout == .table ? _state.returnsTo(_page, _block) : null);
+        (_tab.layout == .table ? _state.returnsTo(_page, _block) : null);
     if (row == null) return;
+    if (widget.row != null) {
+      final tab = _tabs.where((tab) => tab.layout == .table).firstOrNull;
+      if (tab == null) {
+        afterBuild(() => _state.inform('This View has no Table tab.'));
+        return;
+      }
+      _tabId = tab.id;
+    }
     _pending = (row: row, stays: null);
     afterBuild(_findPendingRow);
   }
@@ -430,10 +453,10 @@ class _TableBlockState()
   @override
   void initState() {
     super.initState();
-    _shownTab = _tab;
     _cells.rangeKeys = _rangeKey;
     _rows.addListener(_changed);
     _lookUpRow();
+    _shownTab = _tab;
     widget.views.cellDrops[widget.view.id] = this;
     widget.views.blockRows[widget.view.id] = _viewRows;
     _sideways
@@ -451,7 +474,7 @@ class _TableBlockState()
         .listen((_) => unawaited(_read()));
     widget.views.caret.addListener(_takeCaret);
     afterBuild(_takeCaret);
-    unawaited(_recall());
+    if (_linkedTab == null) unawaited(_recall());
     _followed = follow(
       _state.workspace,
       _overTables
@@ -644,97 +667,70 @@ class _TableBlockState()
               child: Column(
                 crossAxisAlignment: .stretch,
                 children: [
-                  if (widget.fullPage && _picks.active)
+                  if (!widget.fullPage)
+                    _looks('title', _hovered, (_) => _titleLine(database))
+                  else if (database != null)
+                    _looks('model', 0, (_) => _modelLine(database)),
+                  if (_linkedTab == null) _looks('tabs', 0, (_) => _tabStrip()),
+                  if (_picks.active && data != null)
                     Padding(
-                      padding: const .only(bottom: WsMetrics.space3),
-                      child: _picksBar(data!),
+                      padding: const .only(
+                        top: WsMetrics.space1,
+                        bottom: WsMetrics.space2,
+                      ),
+                      child: _picksBar(data),
                     )
-                  else if (widget.fullPage)
-                    Padding(
-                      padding: const .only(bottom: WsMetrics.space3),
-                      child: Wrap(
-                        alignment: .spaceBetween,
-                        crossAxisAlignment: .center,
-                        spacing: WsMetrics.space3,
-                        runSpacing: WsMetrics.space2,
-                        children: [
-                          Wrap(
-                            crossAxisAlignment: .center,
-                            spacing: WsMetrics.space3,
-                            runSpacing: WsMetrics.space2,
-                            children: [
-                              _looks(
-                                'search',
-                                0,
-                                (_) => SizedBox(
-                                  width: 260,
-                                  child: _searchField(boxed: true),
-                                ),
-                              ),
-                              if (database != null && _tab.filters.isNotEmpty)
-                                ChipRow(
-                                  items: _tab.filters,
-                                  label: (filter) =>
-                                      filterLabel(
-                                        filter,
-                                        database.fields,
-                                        _cells.numbers,
-                                        shownDays(_cells.days),
-                                      ) ??
-                                      '1 filter',
-                                  removeTooltip: 'Remove filter',
-                                  onRemove: (_) => _state.openTable(_block),
-                                ),
-                            ],
-                          ),
-                          if (database != null)
-                            _looks('model', 0, (_) => _modelLine(database)),
-                        ],
-                      ),
+                  else if (_linkedTab != null && database != null)
+                    Wrap(
+                      crossAxisAlignment: .center,
+                      spacing: WsMetrics.space3,
+                      runSpacing: WsMetrics.space2,
+                      children: [
+                        SizedBox(width: 260, child: _searchField(boxed: true)),
+                        ChipRow(
+                          items: filters,
+                          label: (filter) =>
+                              filterLabel(
+                                filter,
+                                database.fields,
+                                numberFormat,
+                                shownDays(days),
+                              ) ??
+                              '1 filter',
+                          removeTooltip: 'Remove filter',
+                          onRemove: (_) => _setFilter(filters.length, 0, null),
+                        ),
+                      ],
                     )
-                  else ...[
-                    _looks('title', _hovered, (_) => _titleLine(database)),
-                    _looks('tabs', 0, (_) => _tabStrip()),
-                    if (_picks.active && data != null)
-                      Padding(
-                        padding: const .only(
-                          top: WsMetrics.space1,
-                          bottom: WsMetrics.space2,
-                        ),
-                        child: _picksBar(data),
-                      )
-                    else if (database != null && database.fields.isNotEmpty)
-                      _looks(
-                        'setup',
-                        0,
-                        (_) => _setupLine(
-                          database,
-                          sorts,
-                          filters,
-                          numberFormat,
-                          days,
-                        ),
+                  else if (database != null && database.fields.isNotEmpty)
+                    _looks(
+                      'setup',
+                      0,
+                      (_) => _setupLine(
+                        database,
+                        sorts,
+                        filters,
+                        numberFormat,
+                        days,
                       ),
-                    if (_rows.incomplete || (_joined?.incomplete ?? false))
-                      const ClosedTablesNote(),
-                    if (database == null && _read1)
-                      TablePlaceholder(
-                        !_tableDeleted
-                            ? 'Liquid could not read this Table.'
-                            : widget.view.tables.length > 1
-                            ? 'The Tables of this View were deleted.'
-                            : 'This Table was deleted.',
-                        action: _tableDeleted
-                            ? GhostButton(
-                                label: 'Delete View',
-                                onPressed: () => unawaited(_deleteView()),
-                              )
-                            : null,
-                      ),
-                  ],
-                  if (database != null &&
-                      !widget.fullPage &&
-                      _tab.layout == .board)
+                    ),
+                  if (_rows.incomplete || (_joined?.incomplete ?? false))
+                    const ClosedTablesNote(),
+                  if (database == null && _read1)
+                    TablePlaceholder(
+                      !_tableDeleted
+                          ? 'Liquid could not read this Table.'
+                          : widget.view.tables.length > 1
+                          ? 'The Tables of this View were deleted.'
+                          : 'This Table was deleted.',
+                      action: _tableDeleted && !widget.fullPage
+                          ? GhostButton(
+                              label: 'Delete View',
+                              onPressed: () => unawaited(_deleteView()),
+                            )
+                          : null,
+                    ),
+                  if (database != null && _tab.layout == .board)
                     BoardLayout(
                       data: data!,
                       tab: _tab,
@@ -754,9 +750,7 @@ class _TableBlockState()
                       height: _fixedHeight,
                       picks: _overTables ? null : _picks,
                     )
-                  else if (database != null &&
-                      !widget.fullPage &&
-                      _tab.layout == .calendar)
+                  else if (database != null && _tab.layout == .calendar)
                     CalendarLayout(
                       data: data!,
                       tab: _tab,

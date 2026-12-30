@@ -277,8 +277,7 @@ fn a_new_view_stays_with_an_agents_tab() {
     let table = table_in_area(&mut beside.workspace, &beside.area.clone(), "Costs");
     let (_, view) = block_of(beside.step(show_table(&page, &table)));
     beside.agent(Mutation::AddTab {
-        page,
-        view,
+        target: (page, view).into(),
         after: None,
         setup: Box::new(TabSetup::of(Layout::Table)),
     });

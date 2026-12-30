@@ -97,8 +97,7 @@ impl Desk {
         apply(&mut self.w, order).unwrap();
         let tab = self.w.view(&self.page, &self.view).unwrap().unwrap().tabs[0].clone();
         let group = Mutation::SetTab {
-            page: self.page.clone(),
-            view: self.view.clone(),
+            target: (self.page.clone(), self.view.clone()).into(),
             tab: tab.id,
             change: tab_change(|it| it.group = Some(Some(status.id))),
         };
@@ -149,8 +148,7 @@ fn a_view_over_several_tables_keeps_its_setup_over_their_copies() {
     let view = only_view(&mut desk.w, &desk.page);
     let field = desk.column("State").field.id;
     let empty = Mutation::SetTab {
-        page: desk.page.clone(),
-        view: view.id,
+        target: (desk.page.clone(), view.id).into(),
         tab: view.tabs[0].id.clone(),
         change: tab_change(|it| {
             it.empty_groups.set.push(EmptyGroups {
@@ -245,8 +243,7 @@ fn a_limited_and_hidden_group_by_table_follows_the_copy_of_the_table() {
         rows: 3,
     };
     let change = Mutation::SetTab {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
+        target: (desk.page.clone(), desk.view.clone()).into(),
         tab: tab.id,
         change: tab_change(|it| {
             it.limits.set.push(limit(before.clone()));

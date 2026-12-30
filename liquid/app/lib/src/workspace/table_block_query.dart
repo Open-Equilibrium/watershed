@@ -25,12 +25,6 @@ extension _TableBlockQuery on _TableBlockState {
   }
 
   void _setSorts(List<BridgeSort> Function(List<BridgeSort> now) change) {
-    if (widget.fullPage) {
-      _update(() => _pageSorts = change(_liveSorts));
-      _toTop();
-      unawaited(_rows.reread());
-      return;
-    }
     _edit((now) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))));
   }
 
@@ -101,8 +95,7 @@ extension _TableBlockQuery on _TableBlockState {
   String _sortField(BridgeSort sort) => sort.field;
   String _filterField(BridgeFilter filter) => filter.field;
 
-  List<BridgeSort> get _liveSorts =>
-      _live(widget.fullPage ? _pageSorts : _tab.sorts, _sortField);
+  List<BridgeSort> get _liveSorts => _live(_tab.sorts, _sortField);
   List<BridgeFilter> get _liveFilters => _live(_tab.filters, _filterField);
 
   List<T> _live<T>(List<T> items, String Function(T) fieldOf) => [
@@ -334,7 +327,7 @@ extension _TableBlockQuery on _TableBlockState {
             ),
             if (_tab.layout == .calendar)
               _monthControls(days)
-            else if (_searching)
+            else if (_searching || widget.fullPage)
               SizedBox(width: 200, child: _searchField(boxed: true))
             else
               LiquidIconButton(

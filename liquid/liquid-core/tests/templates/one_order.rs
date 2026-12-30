@@ -81,8 +81,7 @@ impl Sheet {
             ..TabSetup::of(Layout::Table)
         };
         let add = AddTab {
-            page: self.page.clone(),
-            view: self.view.clone(),
+            target: (self.page.clone(), self.view.clone()).into(),
             after: Some(after.clone()),
             setup: Box::new(setup),
         };

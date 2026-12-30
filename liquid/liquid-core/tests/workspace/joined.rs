@@ -761,8 +761,7 @@ fn a_filter_by_id_keeps_its_row_when_the_view_takes_or_leaves_a_table() {
         .id
         .clone();
     let filter = |desk: &mut Desk, field: &FieldId, text: &str| Mutation::SetTab {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
+        target: (desk.page.clone(), desk.view.clone()).into(),
         tab: tab(desk).id,
         change: tab_change(|it| it.filters = Some(by_id(field, Match::Is(typed(text))).filters)),
     };
@@ -908,8 +907,7 @@ fn an_id_is_told_apart_by_the_table_it_names_in_a_joined_view() {
         .clone();
     let shown = desk.w.view(&desk.page, &desk.view).unwrap().unwrap();
     let filter = Mutation::SetTab {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
+        target: (desk.page.clone(), desk.view.clone()).into(),
         tab: shown.tabs[0].id.clone(),
         change: tab_change(|it| it.filters = Some(vec![is(native, "APP-2")])),
     };

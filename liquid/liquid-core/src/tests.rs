@@ -703,6 +703,41 @@ fn a_repository_two_replicas_chose_at_once_is_refused_as_already_added() {
 }
 
 #[test]
+fn first_tabs_on_two_devices_share_the_original_and_keep_both_additions() {
+    let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut w);
+    let block = new_table(&mut w, &area, "Trips");
+    let doc = Document::Table(block.clone());
+    let target = crate::TabTarget::Table {
+        block: block.clone(),
+    };
+    let first = w.own_tabs(&block).unwrap()[0].id.clone();
+    let base = saved(&mut w, &doc);
+    let replicas = [Layout::Board, Layout::Calendar].map(|layout| {
+        replica_of(&mut w, &doc, &base);
+        created(
+            &mut w,
+            Mutation::AddTab {
+                target: target.clone(),
+                after: Some(first.clone()),
+                setup: Box::new(crate::TabSetup::of(layout)),
+            },
+        );
+        saved(&mut w, &doc)
+    });
+    let [a, b] = replicas;
+    for mut combined in [merged(&a, &b), merged(&b, &a)] {
+        replica_of(&mut w, &doc, &combined.save());
+        let tabs = w.own_tabs(&block).unwrap();
+        assert_eq!(tabs.len(), 3);
+        assert_eq!(tabs[0].id, first);
+        for layout in [Layout::Board, Layout::Calendar] {
+            assert!(tabs.iter().any(|tab| tab.setup.layout == layout));
+        }
+    }
+}
+
+#[test]
 fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
     let (mut workspace, _, page) = started::<MemoryStore>();
     let Created::Block { view, .. } = created(&mut workspace, table_block(&page, "Bills")) else {
@@ -711,8 +746,7 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
     created(
         &mut workspace,
         Mutation::AddTab {
-            page: page.clone(),
-            view: view.clone(),
+            target: (page.clone(), view.clone()).into(),
             after: None,
             setup: Box::new(crate::TabSetup::of(crate::Layout::Board)),
         },
@@ -731,8 +765,7 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
     for tab in tabs {
         replica_of(&mut workspace, &document, &base);
         let remove = Mutation::RemoveTab {
-            page: page.clone(),
-            view: view.clone(),
+            target: (page.clone(), view.clone()).into(),
             tab,
         };
         apply(&mut workspace, remove).unwrap();

@@ -77,12 +77,20 @@ impl<S: Store> Workspace<S> {
         &mut self,
         table: &crate::TableEntry,
     ) -> Result<Option<PageId>, Error> {
-        let doc = self.doc(&Document::Area(table.area.clone()))?;
-        let Some(entry) = model::live(doc, PLACES, table.id.as_str()) else {
-            return self.app_home(&table.area, &table.id);
+        self.parent_in(&table.id, &table.area)
+    }
+
+    pub(crate) fn parent_in(
+        &mut self,
+        table: &BlockId,
+        area: &AreaId,
+    ) -> Result<Option<PageId>, Error> {
+        let doc = self.doc(&Document::Area(area.clone()))?;
+        let Some(entry) = model::live(doc, PLACES, table.as_str()) else {
+            return self.app_home(area, table);
         };
         let parent = model::string(doc, &entry, PARENT);
-        self.live_home(&table.area, parent.as_deref())
+        self.live_home(area, parent.as_deref())
     }
 
     fn app_home(&mut self, area: &AreaId, table: &BlockId) -> Result<Option<PageId>, Error> {

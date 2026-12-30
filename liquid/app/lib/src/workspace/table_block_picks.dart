@@ -11,7 +11,7 @@ class const _PageClip(final Rect page) extends CustomClipper<Rect> {
 }
 
 extension _TableBlockPicks on _TableBlockState {
-  bool get _showsTable => widget.fullPage || _tab.layout == .table;
+  bool get _showsTable => _tab.layout == .table;
 
   bool get _mayPick => !_overTables && _showsTable;
 

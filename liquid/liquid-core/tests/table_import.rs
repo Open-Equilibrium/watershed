@@ -2,10 +2,10 @@ use crate::common;
 
 use common::*;
 use liquid_core::{
-    AreaId, BlockId, Cell, CellChange, CellInput, ChangeRows, ColumnTo, Error, FieldId, FieldKind,
-    ImportCheck, ImportChoices, ImportMisfit, ImportPlace, ImportProgress, Imported, ImportedFile,
-    Match, NumberStyle, Origin, PageId, PasteMisfit, Row, RowId, SameRows, SheetChoices, Step,
-    TableImport, Trigger,
+    AreaId, BlockId, Cell, CellChange, CellInput, ChangeRows, ColumnTo, Created, Error, FieldId,
+    FieldKind, ImportCheck, ImportChoices, ImportMisfit, ImportPlace, ImportProgress, Imported,
+    ImportedFile, Match, NumberStyle, Origin, PageId, PasteMisfit, Row, RowId, SameRows,
+    SheetChoices, Step, TableImport, Trigger,
 };
 
 const INVOICES: &str = "No.;Customer;Amount;Due;Paid\n\
@@ -168,16 +168,19 @@ fn a_check_says_what_a_file_holds_and_writes_nothing() {
 }
 
 #[test]
-fn a_file_becomes_a_page_with_its_table_and_one_undo_takes_all_back() {
+fn a_file_becomes_one_table_in_the_area_and_one_undo_takes_it_back() {
     let mut desk = desk(&[("Invoices.csv", INVOICES)]);
     let imported = desk.import();
-    let page = id_of!(Page, imported.applied.unwrap().created.unwrap());
-    let pages = desk.w.pages(&desk.area.clone()).unwrap();
-    assert_eq!(
-        (pages[0].id.clone(), pages[0].title.as_str()),
-        (page, "Invoices")
-    );
     let table = desk.table("Invoices");
+    assert_eq!(
+        imported.applied.unwrap().created,
+        Some(Created::Table(table.clone()))
+    );
+    assert!(desk.w.pages(&desk.area).unwrap().is_empty());
+    assert_eq!(
+        desk.w.library(&desk.area).unwrap(),
+        [(liquid_core::LibraryItem::Table(table.clone()), None)]
+    );
     assert_eq!(desk.texts(&table, "No."), ["INV-201", "INV-202", "INV-203"]);
     let amounts = [1240.0, 860.0, 1380.5].map(|it| Some(Cell::Number(it)));
     assert_eq!(desk.column_of(&table, "Amount"), amounts);

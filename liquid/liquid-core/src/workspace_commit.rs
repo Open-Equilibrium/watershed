@@ -277,7 +277,7 @@ impl<S: Store> Workspace<S> {
         let (released, arming, stamp) = ready.inspect_err(|_| self.rollback())?;
         let Stamp { id, began, at } = stamp;
         let leaving = self.leaving(&mutation);
-        let written = self.write(&mutation, by_person);
+        let written = self.write_for(&mutation, by_person, Some(&actor));
         let mut written =
             match written.and_then(|written| settle(self, &mut mutation).map(|()| written)) {
                 Ok(written) => written,

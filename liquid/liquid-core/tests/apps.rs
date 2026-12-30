@@ -1331,6 +1331,18 @@ fn an_apps_tables_follow_its_page_and_never_move_or_leave_alone() {
             .unwrap()
             .1
     };
+    let opened = |w: &mut Workspace| w.table_view(&Permission::Owner, &id).unwrap().1.tabs;
+    apply(
+        &mut w,
+        Mutation::AddTab {
+            target: liquid_core::TabTarget::Table { block: id.clone() },
+            after: None,
+            setup: Box::new(liquid_core::TabSetup::of(liquid_core::Layout::Board)),
+        },
+    )
+    .unwrap();
+    let tabs = opened(&mut w);
+    assert_eq!(tabs[0].setup.layout, liquid_core::Layout::Board);
     assert_eq!(under(&mut w), Some(home.clone()));
     for change in [
         Mutation::MoveTable {
@@ -1354,6 +1366,7 @@ fn an_apps_tables_follow_its_page_and_never_move_or_leave_alone() {
     .unwrap();
     apply(&mut w, Mutation::RemoveView { page: home, view }).unwrap();
     assert_eq!(under(&mut w), Some(other));
+    assert_eq!(opened(&mut w), tabs);
 }
 
 #[test]

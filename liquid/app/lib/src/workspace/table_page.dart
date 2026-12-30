@@ -20,7 +20,6 @@ import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
 import 'table_export_dialog.dart';
-import 'table_tabs.dart';
 import 'roles.dart' show ProtectedMark, protectTable;
 import 'table_view_parts.dart';
 import 'workspace_state.dart';
@@ -40,7 +39,9 @@ class const TablePage({
 typedef _Shown = ({String area, String page, String pageTitle, String title});
 
 class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
-  late final _views = PageViews(widget.state, '');
+  late var _views = PageViews(widget.state, '');
+  BridgeView? _opened;
+  StreamSubscription<BridgeChange>? _parent;
   var _titleHovered = false;
   @override
   WorkspaceState get nameOwner => widget.state;
@@ -79,6 +80,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
   void _tablesChanged() {
     if (!mounted) return;
     showName();
+    unawaited(_readShown());
     setState(() {});
   }
 
@@ -106,7 +108,20 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
         ));
       }
       if (!mounted || read != _reads) return;
+      final page = answer.follows.firstOrNull?.page ?? '';
+      if (_views.page != page) {
+        unawaited(_parent?.cancel());
+        _views.dispose();
+        _views = PageViews(widget.state, page);
+        _parent = page.isEmpty
+            ? null
+            : follow(widget.state.workspace, answer.follows.single).listen(
+                (_) => unawaited(_readShown()),
+                onError: widget.state.readFailed,
+              );
+      }
       setState(() {
+        _opened = answer.views.single;
         _shown = shown;
         _pageTemplate = database.database?.pageTemplate;
       });
@@ -152,6 +167,7 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
   void dispose() {
     widget.state.tables.removeListener(_tablesChanged);
     unawaited(_followed?.cancel());
+    unawaited(_parent?.cancel());
     _nameHint.dispose();
     _views.dispose();
     super.dispose();
@@ -358,24 +374,20 @@ class _TablePageState() extends State<TablePage> with NamedState<TablePage> {
                           ),
                           const SizedBox(height: WsMetrics.space4),
                         ],
-                        TableBlock(
-                          views: _views,
-                          fullPage: true,
-                          row: widget.row,
-                          rowReveal: widget.rowReveal,
-                          view: BridgeView(
-                            id: 'table ${widget.table}',
-                            block: widget.table,
-                            title: table.name,
-                            kind: .database,
-                            tabs: [
-                              copiedTab(
-                                tabOfLayout(.table),
-                                filters: [?widget.filter],
-                              ),
-                            ],
+                        if (_opened case final opened?)
+                          TableBlock(
+                            key: ValueKey((
+                              _views.page,
+                              opened.id,
+                              widget.filter,
+                            )),
+                            linkedFilter: widget.filter,
+                            views: _views,
+                            fullPage: true,
+                            row: widget.row,
+                            rowReveal: widget.rowReveal,
+                            view: opened,
                           ),
-                        ),
                       ],
                     ),
             ),

@@ -471,8 +471,7 @@ fn a_filter_by_id_is_kept_as_its_number_and_refused_when_it_is_no_id() {
     }
     let view = t.w.views(&t.page, 0, usize::MAX).unwrap().remove(0);
     let filtered = |matches: Match| Mutation::SetTab {
-        page: t.page.clone(),
-        view: view.id.clone(),
+        target: (t.page.clone(), view.id.clone()).into(),
         tab: view.tabs[0].id.clone(),
         change: tab_change(|it| {
             it.filters = Some(vec![Filter {

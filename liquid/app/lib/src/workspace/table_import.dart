@@ -83,18 +83,10 @@ Future<void> importTables(
   final notes = _notes(done, into);
   final told = notes.isEmpty ? title : '$title. ${notes.join(' ')}';
   final undo = state.undoFor(done.applied);
-  final page = done.applied?.page;
-  if ((target?.area, page) case (final area?, final page?) when added != null) {
-    added(OpenPage(area, page), told, undo: undo);
+  if (added != null && done.applied != null && done.tables.isNotEmpty) {
+    added(OpenPage.table(done.tables.first.table), told, undo: undo);
   } else {
-    final table = into == null ? done.tables.firstOrNull?.table : null;
-    state.inform(
-      told,
-      undo: undo,
-      open: table == null || target?.page != null
-          ? null
-          : () => state.openTable(table),
-    );
+    state.inform(told, undo: undo);
   }
   if (notes.isEmpty || !shownIn.mounted) return;
   final open = done.sheets.any(

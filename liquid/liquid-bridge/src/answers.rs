@@ -622,10 +622,22 @@ impl<'a> Asked<'a> {
                 }
             }
             Kind::TableViews => {
-                let shown = workspace.table_views(&self.block()?)?;
+                let table = self.block()?;
+                let (page, opened) = workspace.table_view(&Permission::Owner, &table)?;
+                answer.views.push(opened.mirror());
+                if let Some(page) = page {
+                    answer
+                        .follows
+                        .push(BridgeResource::of(&liquid_core::Changed::Views(page)));
+                }
+                let shown = workspace.table_views(&table)?;
                 answer.count = shown.len().mirror();
                 for (page, view) in self.within(shown) {
-                    if let Some(shown) = workspace.view(&page, &view)? {
+                    let found = match workspace.view(&page, &view) {
+                        Err(liquid_core::Error::NotFound) => continue,
+                        other => other?,
+                    };
+                    if let Some(shown) = found {
                         answer.shown.push(BridgeShown {
                             page: page.mirror(),
                             view: view.mirror(),

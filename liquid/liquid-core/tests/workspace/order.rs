@@ -86,8 +86,7 @@ impl Lists {
                 line: line("Rent"),
             },
             List::Tabs => Mutation::AddTab {
-                page,
-                view: self.view.clone(),
+                target: (page, self.view.clone()).into(),
                 after: after.map(|id| TabId::parse(id).unwrap()),
                 setup: Box::new(TabSetup::of(Layout::Table)),
             },

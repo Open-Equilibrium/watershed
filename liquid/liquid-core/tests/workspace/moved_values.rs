@@ -297,8 +297,7 @@ fn a_filter_by_an_id_a_row_brought_along_finds_it() {
         matches: Match::Is(brought("app-1")),
     };
     let set = Mutation::SetTab {
-        page: s.page.clone(),
-        view: view.id.clone(),
+        target: (s.page.clone(), view.id.clone()).into(),
         tab: kept(&mut s.w).id,
         change: tab_change(|it| it.filters = Some(vec![filter])),
     };

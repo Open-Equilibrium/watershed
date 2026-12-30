@@ -45,25 +45,47 @@ fn deleting_a_page_takes_its_tables_and_undo_restores_them() {
 
 #[test]
 fn the_place_neither_grants_access_nor_identifies_a_hidden_page() {
-    use liquid_core::{Allows, Grant, Origin, Request, Target, Template};
+    use liquid_core::{Grant, Origin, Request, Target, Template};
     use serde_json::json;
     let (mut w, _, home) = private_page("Home");
-    let (id, _) = table(&mut w, &home, "Costs");
+    let (id, view) = table(&mut w, &home, "Costs");
+    let read =
+        |w: &mut Workspace, actor| w.cli(actor, "table read", json!({"table": id})).unwrap().0;
+    let add = Mutation::AddTab {
+        target: (home.clone(), view.clone()).into(),
+        after: None,
+        setup: Box::new(liquid_core::TabSetup::of(liquid_core::Layout::Board)),
+    };
+    apply(&mut w, add).unwrap();
+    assert_eq!(read(&mut w, owner())["tabs"][0]["layout"], "board");
     let actor = scribe(&mut w, Template::CanEdit);
     let list = |w: &mut Workspace| w.cli(actor.clone(), "tables", json!({})).unwrap().0;
     assert_eq!(list(&mut w)[0]["under"], json!(home));
     let grant = Grant {
         target: Target::Table(id.clone()),
-        allows: Allows {
-            read: true,
-            ..Default::default()
-        },
+        allows: READ,
     };
-    let narrow = role(&mut w, vec![grant], vec![]);
+    let narrow = role(&mut w, vec![grant.clone()], vec![]);
     allow_role(&mut w, narrow);
     let shown = list(&mut w);
     assert_eq!(shown[0]["id"], json!(id));
     assert!(shown[0].get("under").is_none());
+    let limited = read(&mut w, actor.clone());
+    assert_eq!(limited["views"], json!([]));
+    assert_eq!(limited["tabs"][0]["layout"], "table");
+    assert!(!limited.to_string().contains(home.as_str()));
+    assert!(!limited.to_string().contains(view.as_str()));
+    apply(
+        &mut w,
+        Mutation::RemoveView {
+            page: home.clone(),
+            view: view.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(read(&mut w, owner())["tabs"][0]["layout"], "board");
+    assert_eq!(read(&mut w, actor.clone()), limited);
+    w.undo(&owner()).unwrap().unwrap();
     allow_role(&mut w, Template::CanEdit.id());
     let delete = Request {
         actor: actor.clone(),
@@ -81,6 +103,35 @@ fn the_place_neither_grants_access_nor_identifies_a_hidden_page() {
     assert!(matches!(w.apply(delete.clone()), Err(Error::Denied { .. })));
     assert!(w.proposals().unwrap().is_empty());
     assert!(w.database(&id).unwrap().is_some());
+    let edit = Grant {
+        target: Target::Page(home.clone()),
+        allows: EDIT,
+    };
+    let [mut w, cases] = devices(w);
+    for (mut w, held) in devices(cases)
+        .into_iter()
+        .zip([vec![], vec![liquid_core::Sensitive::Deletion]])
+    {
+        let approval = !held.is_empty();
+        let restricted = role(&mut w, vec![edit.clone(), grant.clone()], held);
+        allow_role(&mut w, restricted);
+        w.apply(Request {
+            mutation: Mutation::RemoveView {
+                page: home.clone(),
+                view: view.clone(),
+            },
+            ..delete.clone()
+        })
+        .unwrap();
+        let proposals = w.proposals().unwrap();
+        assert_eq!(proposals.len(), usize::from(approval));
+        if let Some(pending) = proposals.first() {
+            w.approve(&owner(), &liquid_core::Permission::Owner, &pending.id)
+                .unwrap();
+        }
+        assert!(w.view(&home, &view).unwrap().is_none());
+        assert_eq!(read(&mut w, owner())["tabs"][0]["layout"], "table");
+    }
     apply(&mut w, Mutation::UnprotectTable { table: id }).unwrap();
     w.apply(delete).unwrap();
     assert!(told_in_proposals(&mut w, &actor).contains("Costs"));
@@ -91,6 +142,67 @@ fn the_place_neither_grants_access_nor_identifies_a_hidden_page() {
         Err(Error::Refused(_))
     ));
     assert!(w.database(&later).unwrap().is_some());
+}
+
+#[test]
+fn a_table_opens_before_its_page_arrives() {
+    let (w, area, _) = private_page("Home");
+    let [mut a, mut b] = devices(w);
+    let home = page(&mut a, &area, "Other");
+    let (id, _) = table(&mut a, &home, "Costs");
+    for doc in [
+        Document::Workspace,
+        Document::Area(area),
+        Document::Table(id.clone()),
+    ] {
+        receive(&mut b, &mut a, &doc);
+    }
+    let read = b
+        .cli(owner(), "table read", serde_json::json!({"table": id}))
+        .unwrap()
+        .0;
+    assert_eq!(read["views"], serde_json::json!([]));
+    assert_eq!(read["tabs"][0]["layout"], "table");
+}
+
+#[test]
+fn a_duplicate_keeps_its_own_tabs_when_it_moves_away_from_its_view() {
+    use liquid_core::{Layout, Permission, TabSetup, TabTarget};
+    let (mut w, area, home) = private_page("Home");
+    let table = table_in_area(&mut w, &area, "Costs");
+    let opened = |w: &mut Workspace, id| w.table_view(&Permission::Owner, id).unwrap().1.tabs;
+    let add = Mutation::AddTab {
+        target: TabTarget::Table {
+            block: table.clone(),
+        },
+        after: None,
+        setup: Box::new(TabSetup::of(Layout::Board)),
+    };
+    let added = apply(&mut w, add).unwrap();
+    let entry = &entries(&mut w)[0];
+    assert!(entry.title.contains("Costs") && entry.revertable);
+    let shown = opened(&mut w, &table);
+    let copy = Mutation::DuplicateTable {
+        id: None,
+        page: home.clone(),
+        after: None,
+        table: table.clone(),
+        name: "Copy".into(),
+        tabs: Vec::new(),
+    };
+    let (copy, view) = block(&mut w, copy);
+    apply(&mut w, Mutation::RemoveView { page: home, view }).unwrap();
+    assert_eq!(opened(&mut w, &copy), shown);
+    w.undo(&owner()).unwrap().unwrap();
+    let away = Mutation::MoveTable {
+        block: copy.clone(),
+        parent: None,
+        place: Place::Last,
+    };
+    apply(&mut w, away).unwrap();
+    w.revert(&owner(), &[added.action]).unwrap();
+    assert_eq!(opened(&mut w, &table).len(), 1);
+    assert_eq!(opened(&mut w, &copy), shown);
 }
 
 #[test]

@@ -39,8 +39,7 @@ fn group_by_status(desk: &mut Desk) -> FieldId {
         .id
         .clone();
     let group = Mutation::SetTab {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
+        target: (desk.page.clone(), desk.view.clone()).into(),
         tab,
         change: tab_change(|it| it.group = Some(Some(status.clone()))),
     };
@@ -301,8 +300,7 @@ fn a_view_back_on_one_table_keeps_its_tabs_on_that_tables_fields() {
         .id
         .clone();
     let filter = Mutation::SetTab {
-        page: desk.page.clone(),
-        view: desk.view.clone(),
+        target: (desk.page.clone(), desk.view.clone()).into(),
         tab,
         change: tab_change(|it| {
             it.filters = Some(vec![Filter {
