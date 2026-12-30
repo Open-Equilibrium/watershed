@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../after_build.dart';
+import '../choice_rows.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../rust/api/database.dart';
