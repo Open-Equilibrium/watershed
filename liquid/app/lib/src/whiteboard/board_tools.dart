@@ -699,7 +699,7 @@ class const _Bar({super.key, required final List<Widget> children})
   @override
   Widget build(BuildContext context) => FloatingPanel(
     padding: const .all(WsMetrics.space1),
-    child: Row(mainAxisSize: .min, children: children),
+    child: Wrap(crossAxisAlignment: .center, children: children),
   );
 }
 

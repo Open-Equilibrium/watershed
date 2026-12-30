@@ -278,7 +278,7 @@ class _DrawingFrameState() extends State<DrawingFrame> implements CellDrop {
                     bottom: 12,
                     child: PageCounter(board: _board, size: _size),
                   ),
-                if (focused && widget.framed) ..._boardTools(_board, _size),
+                if (focused && widget.framed) _boardTools(_board, _size),
                 if (widget.bar)
                   Positioned(
                     key: ValueKey('$name bar'),
@@ -337,19 +337,37 @@ class _DrawingFrameState() extends State<DrawingFrame> implements CellDrop {
   }
 }
 
-List<Widget> _boardTools(BoardController board, Size Function() size) => [
-  Positioned(
-    left: 0,
-    right: 0,
-    bottom: 12,
-    child: Center(child: BoardToolBars(board: board)),
-  ),
-  Positioned(
-    right: 10,
-    bottom: 12,
-    child: ZoomBar(board: board, size: size),
-  ),
-];
+Widget _boardTools(BoardController board, Size Function() size) =>
+    Positioned.fill(
+      bottom: 12,
+      child: Align(
+        alignment: .bottomCenter,
+        child: SingleChildScrollView(
+          reverse: true,
+          hitTestBehavior: .deferToChild,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final tools = BoardToolBars(board: board);
+              final zoom = ZoomBar(board: board, size: size);
+              if (box.maxWidth < 768) {
+                return Wrap(
+                  alignment: .center,
+                  runSpacing: WsMetrics.space2,
+                  children: [tools, zoom],
+                );
+              }
+              return Stack(
+                alignment: .bottomCenter,
+                children: [
+                  Center(child: tools),
+                  Positioned(right: 10, bottom: 0, child: zoom),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
 
 void followPages(BoardController board, Size size) {
   final view = Rect.fromLTWH(
@@ -542,7 +560,7 @@ class _DrawingFullScreenState() extends State<DrawingFullScreen> {
                       onLeave: _done,
                     ),
                   ),
-                  ..._boardTools(_board, _size),
+                  _boardTools(_board, _size),
                 ],
               ),
             ),
