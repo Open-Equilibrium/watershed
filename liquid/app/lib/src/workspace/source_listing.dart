@@ -18,17 +18,35 @@ class const SourceListing({
     final ws = context.ws;
     final faint = compactStyle(ws.textFaint);
     final day = DateFormat.MMMd('en_US');
-    Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) =>
-        InkButton(
-          key: key,
-          onTap: onTap,
-          child: Container(
-            height: WsMetrics.rowTable,
-            padding: const .symmetric(horizontal: WsMetrics.space3),
-            decoration: ruledBox(ws),
-            child: Row(children: cells),
-          ),
-        );
+    Widget row(
+      List<Widget> name,
+      String kind,
+      String size,
+      String modified, {
+      TextStyle? style,
+      VoidCallback? onTap,
+      Key? key,
+    }) => InkButton(
+      key: key,
+      onTap: onTap,
+      child: Container(
+        height: WsMetrics.rowTable,
+        padding: const .symmetric(horizontal: WsMetrics.space3),
+        decoration: ruledBox(ws),
+        child: Row(
+          children: [
+            ...name,
+            SizedBox(width: 110, child: Text(kind, style: style)),
+            SizedBox(
+              width: 90,
+              child: Text(size, style: style, textAlign: .right),
+            ),
+            const SizedBox(width: WsMetrics.space4),
+            SizedBox(width: 80, child: Text(modified, style: style)),
+          ],
+        ),
+      ),
+    );
     return Container(
       key: const Key('source listing'),
       clipBehavior: .antiAlias,
@@ -36,16 +54,13 @@ class const SourceListing({
       child: Column(
         crossAxisAlignment: .stretch,
         children: [
-          row([
-            Expanded(child: Text('Name', style: faint)),
-            SizedBox(width: 110, child: Text('Kind', style: faint)),
-            SizedBox(
-              width: 90,
-              child: Text('Size', style: faint, textAlign: .right),
-            ),
-            const SizedBox(width: WsMetrics.space4),
-            SizedBox(width: 80, child: Text('Modified', style: faint)),
-          ]),
+          row(
+            [Expanded(child: Text('Name', style: faint))],
+            'Kind',
+            'Size',
+            'Modified',
+            style: faint,
+          ),
           Expanded(
             child: entries.isEmpty
                 ? Padding(
@@ -55,47 +70,28 @@ class const SourceListing({
                 : ListView.builder(
                     itemCount: entries.length,
                     itemBuilder: (context, at) {
-                      final entry = entries[at];
+                      final BridgeFileEntry(:name, :folder, :size, :modified) =
+                          entries[at];
                       return row(
-                        key: ValueKey('source entry ${entry.name}'),
-                        onTap: () => onOpen(
-                          inside.isEmpty ? entry.name : '$inside/${entry.name}',
-                        ),
                         [
                           Icon(
-                            sourceIcon(entry.name, folder: entry.folder),
+                            sourceIcon(name, folder: folder),
                             size: 14,
                             color: ws.textFaint,
                           ),
                           const SizedBox(width: WsMetrics.space2),
-                          Expanded(child: OneLine(entry.name, null)),
-                          SizedBox(
-                            width: 110,
-                            child: Text(
-                              entry.folder ? 'Folder' : kindOf(entry.name),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 90,
-                            child: Text(
-                              entry.folder ? '—' : fileSize(entry.size.toInt()),
-                              textAlign: .right,
-                            ),
-                          ),
-                          const SizedBox(width: WsMetrics.space4),
-                          SizedBox(
-                            width: 80,
-                            child: Text(
-                              entry.modified == null
-                                  ? ''
-                                  : day.format(
-                                      .fromMillisecondsSinceEpoch(
-                                        entry.modified!.toInt(),
-                                      ),
-                                    ),
-                            ),
-                          ),
+                          Expanded(child: OneLine(name, null)),
                         ],
+                        folder ? 'Folder' : kindOf(name),
+                        folder ? '—' : fileSize(size.toInt()),
+                        modified == null
+                            ? ''
+                            : day.format(
+                                .fromMillisecondsSinceEpoch(modified.toInt()),
+                              ),
+                        key: ValueKey('source entry $name'),
+                        onTap: () =>
+                            onOpen(inside.isEmpty ? name : '$inside/$name'),
                       );
                     },
                   ),
