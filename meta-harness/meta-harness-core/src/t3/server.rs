@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -18,14 +19,14 @@ pub fn t3_version() -> &'static str {
         .map_or("", str::trim)
 }
 
-pub(crate) fn serve_args() -> [&'static str; 5] {
-    [
-        "serve",
-        "--host",
-        "127.0.0.1",
-        "--no-browser",
-        "--tailscale-serve",
-    ]
+const PUBLISH: &str = "T3CODE_TAILSCALE_SERVE";
+
+pub(crate) fn serve_args(publish: Option<OsString>) -> Vec<&'static str> {
+    let mut args = vec!["serve", "--host", "127.0.0.1", "--no-browser"];
+    if publish.is_none() {
+        args.push("--tailscale-serve");
+    }
+    args
 }
 
 pub(crate) const QUIET_ENV: [(&str, &str); 2] = [
@@ -57,7 +58,7 @@ impl Server {
             let path = binary.path()?;
             let mut command = std::process::Command::new(path);
             command
-                .args(serve_args())
+                .args(serve_args(std::env::var_os(PUBLISH)))
                 .arg("--base-dir")
                 .arg(home)
                 .current_dir(home)

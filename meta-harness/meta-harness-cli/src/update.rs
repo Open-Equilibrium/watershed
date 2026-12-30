@@ -302,8 +302,7 @@ async fn follow(host: &remote::Host, to: UpdateTo, shown: Option<State>) -> Resu
         }
     };
     let state = timeout(LONGEST, settled).await.map_err(|_| {
-        "The change of version has not ended. The next start carries it on; `meta status` says \
-         whether Meta-Harness runs, and `service.log` in its data folder says why not."
+        format!("The version change is still pending. The next start resumes it. Run `meta status` to check the service. {}", remote::SERVICE_LOG)
     })??;
     told(&state, goes_back)
 }

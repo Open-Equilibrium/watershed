@@ -17,7 +17,9 @@ On Windows 11 x86_64 compare `Get-FileHash` for `meta-harness-<version>-win32-x6
 
 Installation adds `meta`, `liq`, [pinned T3](t3.lock) and a user login service without administrator rights. Default prefix is `~/.local/meta-harness` or `%LOCALAPPDATA%\Programs\Meta-Harness` on Windows. Use `--prefix` to override, `--no-service` to skip startup and `meta service install` to enable it later.
 
-Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versions/` keeps the previous version. Reinstall refuses a different or unknown pin because it skips the [database backup and trial](../SECURITY.md#configuration-and-installation). In that case keep the existing installation and use `meta update`. If the login service does not start, the version before stays. A new prefix or `meta uninstall` still leaves the same data in `META_HARNESS_HOME` (default `~/.meta-harness`), including `service.log`.
+Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versions/` keeps the previous version. Reinstall refuses a different or unknown pin because it skips the [database backup and trial](../SECURITY.md#configuration-and-installation). In that case keep the existing installation and use `meta update`. If the service manager rejects the restart, the previous version stays. A new prefix or `meta uninstall` leaves the data in `META_HARNESS_HOME` (default `~/.meta-harness`).
+
+On Linux the installer can finish before the service is ready. Check with `meta status`. Read the service log with `journalctl --user -u meta-harness.service` (requires persistent logging). Run `meta service install` to switch an older unit to the journal. This leaves its old `service.log` in the data folder. On macOS and Windows the service still writes there.
 
 ## Update
 
@@ -48,7 +50,7 @@ Leave out `--model` to see which models this host offers. Permissions start at `
 
 ## Remote access and host links
 
-Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
+Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. If the service's environment sets `T3CODE_TAILSCALE_SERVE`, T3 follows it. With `false` or an empty value T3 does not publish itself, so other hosts and webhooks from other computers cannot reach it, while `meta remote on` still listens for Liquid. An address left after a crash stays until you remove it (`tailscale serve status`). T3 does not start on a value it cannot read. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
 
 1. On the receiving host run `meta remote on [--port N]` (default 3774). A busy port fails without changes. At startup the service retries every 30 s. Check `meta remote status`. Use `meta remote off` to stop listening and disconnect clients.
 2. Run `meta invite --device` for Liquid or `meta invite --host [--access LEVEL]` for a host. Each prints addresses and a single-use code valid for five minutes. Host invitations default to `auto`.

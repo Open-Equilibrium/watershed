@@ -66,6 +66,34 @@ fn the_service_gets_absolute_folders_and_the_person_s_harness_logins() {
 }
 
 #[test]
+fn a_login_folder_that_t3_or_meta_harness_gave_an_agent_is_not_taken_for_the_person_s() {
+    let dir = Dir::new();
+    let shadow = dir.join(".t3/userdata/providers/codex/work/shadow");
+    put(dir.join(".t3/userdata/statev2.sqlite"), "");
+    let passed = |codex: &Path, claude: &Path| {
+        let variables = |name: &str| match name {
+            "CODEX_HOME" => Some(codex.to_string_lossy().into_owned()),
+            "CLAUDE_CONFIG_DIR" => Some(claude.to_string_lossy().into_owned()),
+            _ => None,
+        };
+        let plan = Plan::new(dir.join("meta"), dir.join("data"), variables).unwrap();
+        let names = plan.environment.iter().map(|(name, _)| *name);
+        names
+            .filter(|name| PASSED.contains(name))
+            .collect::<Vec<_>>()
+    };
+    let own = dir.join(".t3/claude-work");
+    assert_eq!(passed(&shadow, &own), ["CLAUDE_CONFIG_DIR"]);
+    put(dir.join("other/meta-harness.sqlite"), "");
+    let other = dir.join("other/harness/instances/claude-work");
+    assert_eq!(passed(&own, &other), ["CODEX_HOME"]);
+    assert_eq!(
+        passed(&own, &dir.join("data/harness/claude")),
+        ["CODEX_HOME"]
+    );
+}
+
+#[test]
 fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     let dir = Dir::new();
     for (manager, odd) in [
@@ -105,13 +133,52 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     assert!(systemd.recorded_home().is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn systemd_keeps_paths_literal_and_the_installation_recognizes_its_launcher() {
+    let path = r#"/Ö $bin ${HOME} $$ %h 'x' "y" \bin"#;
+    let quoted = r#"/Ö $bin ${HOME} $$ %%h 'x' \"y\" \\bin"#;
+    let plan = Plan::new(path.into(), path.into(), |_| Some(path.to_owned())).unwrap();
+    let unit = unit_of(&plan);
+    assert!(unit.contains(&format!(
+        r#"ExecStart=:/bin/sh -c 'exec "$0" "$@"' "{quoted}" launch"#
+    )));
+    for name in [
+        "PATH",
+        "META_HARNESS_HOME",
+        "CODEX_HOME",
+        "CLAUDE_CONFIG_DIR",
+    ] {
+        assert!(unit.contains(&format!(r#"Environment="{name}={quoted}""#)));
+    }
+    for stream in ["Output", "Error"] {
+        assert!(unit.contains(&format!("Standard{stream}=journal\n")));
+    }
+    assert_eq!(unit_home(&unit).as_deref(), Some(path));
+    assert_eq!(service_program(&unit).as_deref(), Some(path));
+    let old = r#"ExecStart="/opt/${HOME} $$ %%h/meta" launch"#;
+    assert_eq!(
+        service_program(old).as_deref(),
+        Some("/opt/${HOME} $$ %h/meta")
+    );
+}
+
 #[test]
 fn each_login_service_starts_the_installed_program_with_its_data_folder() {
     let dir = Dir::new();
     let plan = plan(&dir, "data");
     let program = dir.join("A & B/$bin/meta").display().to_string();
-    let unit = format!("\nExecStart=\"{}\" launch\n", program.replace('\\', "\\\\"));
-    assert!(unit_of(&plan).contains(&unit), "{}", unit_of(&plan));
+    for (path, prefix) in [("/opt/100% ready/meta", ""), ("/A & B/${BIN} $$/meta", ":")] {
+        let linux = Plan::new(path.into(), plan.home.clone(), |_| None).unwrap();
+        let unit = unit_of(&linux);
+        let escaped = path.replace('%', "%%");
+        assert!(
+            unit.contains(&format!(r#"ExecStart={prefix}"{escaped}" launch"#)),
+            "{unit}"
+        );
+        assert!(unit.contains("\nType=exec\n"));
+        assert_eq!(service_program(&unit).as_deref(), Some(path));
+    }
     let program = program.replace('&', "&amp;");
     let arguments = format!(
         "<key>ProgramArguments</key>\n  <array>\n    <string>{program}</string>\n    \
@@ -167,6 +234,35 @@ fn a_launch_agent_is_bootstrapped_only_once_launchd_has_released_the_old_job() {
     let (stuck, ran) = attempt(&fresh, &plan(&dir, "data"), |_| Ok(()));
     assert!(stuck.unwrap_err().contains("has not stopped"));
     assert!(ran.iter().all(|command| !command.contains("bootstrap")));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_data_folder_is_private_before_the_first_start_and_a_failed_start_undoes_enable() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Dir::new();
+    let manager = Manager::systemd(&dir.join("config"));
+    let plan = plan(&dir, "data");
+    let mut enabled = false;
+    let result = manager.install(&plan, |step| {
+        match step.args[1].as_str() {
+            "enable" => enabled = true,
+            "restart" => {
+                let mode = plan.home.metadata().unwrap().permissions().mode();
+                assert_eq!(mode & 0o777, 0o700);
+                assert!(enabled);
+                return Err("start failed".to_owned());
+            }
+            "disable" => {
+                assert!(manager.file.exists());
+                enabled = false;
+            }
+            _ => {}
+        }
+        Ok(())
+    });
+    assert!(result.unwrap_err().contains("start failed"));
+    assert!(!enabled && !manager.file.exists());
 }
 
 #[test]
@@ -246,6 +342,13 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
     assert_eq!(
         ran,
         [("systemctl", "--user stop meta-harness.service".to_owned())]
+    );
+    let error = Manager::systemd(&dir.join("config"))
+        .uninstall(launcher, |_| Err("Failed to connect to bus".to_owned()))
+        .unwrap_err();
+    assert!(
+        error.contains("systemctl --user") && error.contains("login session"),
+        "{error}"
     );
     for failure in [
         "Boot-out failed: 3: No such process",

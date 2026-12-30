@@ -487,13 +487,21 @@ fn only_t3s_own_lock_tells_that_an_unknown_t3_has_ended() {
 
 #[test]
 fn t3_stays_on_loopback_and_publishes_itself_through_tailscale_serve() {
-    let args = crate::t3::server::serve_args();
+    let args = crate::t3::server::serve_args(None);
     assert!(args.contains(&"--tailscale-serve"), "{args:?}");
     let host = args
         .iter()
         .position(|arg| *arg == "--host")
         .map(|at| args[at + 1]);
     assert_eq!(host, Some("127.0.0.1"), "{args:?}");
+}
+
+#[test]
+fn whatever_t3_s_own_variable_says_about_publishing_is_left_to_t3() {
+    for value in ["false", "true", "", "perhaps"] {
+        let args = crate::t3::server::serve_args(Some(value.into()));
+        assert_eq!(args, ["serve", "--host", "127.0.0.1", "--no-browser"]);
+    }
 }
 
 #[cfg(target_os = "linux")]
