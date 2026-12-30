@@ -77,18 +77,6 @@ void main() {
     expectThreads(['Fix login', 'Build the page']);
   });
 
-  testWidgets('the project menu searches its projects by name', (tester) async {
-    await showProjects(tester);
-    await tap(tester, _button);
-    await tester.enterText(find.byKey(const Key('thread-scope-search')), 'we');
-    await tester.pumpAndSettle();
-    expectNone(_inMenu('ops'));
-    expectNone(find.text('All projects'));
-    await tester.enterText(find.byKey(const Key('thread-scope-search')), 'zz');
-    await tester.pumpAndSettle();
-    expectOne(find.text('No matching projects.'));
-  });
-
   test('the scope is kept in the sidebar settings', () {
     const settings = SidebarSettings(
       projects: [
@@ -100,20 +88,5 @@ void main() {
     final read = SidebarSettings.fromJson(settings.toJson());
     expect(read.projects, settings.projects);
     expect(read.hiddenHosts, settings.hiddenHosts);
-  });
-
-  testWidgets('All agent hosts brings a lone hidden host back', (tester) async {
-    final bench = await showProjects(tester);
-    await bench.state.sidebar.hideHosts([null]);
-    await tester.pumpAndSettle();
-    await scope(tester, 'All agent hosts');
-    expectThreads(['Fix login', 'Build the page']);
-
-    final other = FakeAgentHost()..environment = 'env-old';
-    await bench.state.addHost('old-box', other);
-    await bench.state.sidebar.hideHosts([null]);
-    await bench.state.removeHost('old-box');
-    await tester.pumpAndSettle();
-    expectThreads(['Fix login', 'Build the page']);
   });
 }

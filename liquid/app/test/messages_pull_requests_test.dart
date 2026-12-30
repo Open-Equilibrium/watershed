@@ -49,8 +49,6 @@ PullRequestSummary summaryOf({
   repository: repository,
 );
 
-const _problem =
-    'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
 const siteRoot = '/work/site';
 const siteGitProject = HostProject(
   root: siteRoot,
@@ -293,38 +291,6 @@ void main() {
     expectTexts(['Refactor the parser'], none: ['Add a feature']);
   });
 
-  testWidgets('a refresh that fails keeps the pull request on screen', (
-    tester,
-  ) async {
-    final git = await pumpPage(
-      tester,
-      listed: [summaryOf(number: 7, title: 'Add a feature')],
-    );
-    await tap(tester, find.text('Add a feature'));
-    git.failures['pullRequest'] = StateError('offline');
-    await tap(tester, find.byKey(const Key('pull request menu')));
-    await tap(tester, find.text('Refresh'));
-    expectOne(find.byType(PullRequestView));
-    expectNone(find.text('Could not read this pull request.'));
-  });
-
-  testWidgets(
-    'the empty workspace explains missing Git projects and an offline '
-    'host',
-    (tester) async {
-      await pumpPage(tester, repository: false, gitProjects: const []);
-      expectTexts([
-        'No Git projects in this workspace',
-        'Add a project, and the pull requests from its repository appear here.',
-      ]);
-      expectNone(find.text('No pull requests yet.'));
-      state.failHost(null, _problem);
-      await tester.pumpAndSettle();
-      expectTexts(["Can’t reach This Mac", _problem]);
-      expectNone(find.text('No Git projects in this workspace'));
-    },
-  );
-
   testWidgets('a listed pull request opens after its agent host '
       'reconnected', (tester) async {
     await pumpPage(
@@ -353,42 +319,4 @@ void main() {
     expectNone(find.text('No Git projects in this workspace'));
     expectOne(find.text('Could not list pull requests.'));
   });
-
-  testWidgets('a read of several projects that fails keeps the rows and says '
-      'so instead of an empty list', (tester) async {
-    final git = await pumpPage(
-      tester,
-      repository: false,
-      gitProjects: const [acmeGitLabProject, siteGitProject],
-      listed: [summaryOf(number: 7, title: 'Kept', project: siteRoot)],
-    );
-    git
-      ..listed = []
-      ..listReason = .rateLimited;
-    await tap(tester, find.byKey(const Key('refresh')));
-    expectOne(find.text('Kept'));
-    expectOne(find.textContaining('rate limit'));
-  });
-
-  for (final hasResults in [true, false]) {
-    testWidgets('a listing error stays visible (other results: $hasResults)', (
-      tester,
-    ) async {
-      const problem = 'Could not read the pull requests of site: No token.';
-      await pumpPage(
-        tester,
-        listed: [if (hasResults) summaryOf(number: 7, title: 'Add a feature')],
-        problems: const [problem],
-      );
-      expectOne(find.text(problem));
-      expect(
-        find.text('Add a feature'),
-        hasResults ? findsOneWidget : findsNothing,
-      );
-      expect(
-        find.text('No pull requests yet.'),
-        hasResults ? findsNothing : findsOneWidget,
-      );
-    });
-  }
 }

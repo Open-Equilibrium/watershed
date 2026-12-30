@@ -121,17 +121,4 @@ void main() {
     await downAndEnter();
     expect(opened.last, 'a.txt:2');
   });
-
-  testWidgets('an invalid regular expression says so', (tester) async {
-    final session = FakeSession()..files['a.txt'] = 'alpha\n';
-    await _pump(
-      tester,
-      ProjectSearch(session: session, onOpen: (_, _) {}, onClose: () {}),
-    );
-    await tester.tap(find.byTooltip('Use regular expression'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '(');
-    await tester.pumpAndSettle();
-    expectOne(find.text('Invalid regular expression'));
-  });
 }

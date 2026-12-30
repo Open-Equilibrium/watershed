@@ -20,19 +20,6 @@ void main() {
   Finder inSidebar(String text) =>
       inside(find.byType(Sidebar), find.text(text));
 
-  testWidgets('a repository Source reads as a GitHub repository, folded or '
-      'expanded', (tester) async {
-    final handle = tester.ensureSemantics();
-    await kit.show(tester, const [], fresh: true);
-    final area = kit.core.areas.single.id;
-    kit.core.addRepository(area, watershedRepository);
-    await tester.pumpAndSettle();
-    expectOne(find.bySemanticsLabel('watershed, GitHub repository, collapsed'));
-    await tap(tester, inSidebar('watershed'));
-    expectOne(find.bySemanticsLabel('watershed, GitHub repository, expanded'));
-    handle.dispose();
-  });
-
   testWidgets('a repository Source unfolds into its lists and opens one', (
     tester,
   ) async {

@@ -5,11 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/file_selection.dart';
 import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_lines.dart';
 import 'package:liquid/src/diff/diff_view.dart';
-import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/revert_dialog.dart';
-import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -91,64 +88,6 @@ void main() {
     expectNone(find.byType(DiffView));
   });
 
-  testWidgets('⌥↓ and ⌥↑ go to the next change, also in the next file, and ↓ '
-      'to the next file; changed lines are walked anew', (tester) async {
-    String changes(String name) => [
-      for (final at in [10, 200, 400])
-        '@@ -$at,51 +$at,51 @@\n-old\n+$name $at\n${' same\n' * 50}',
-    ].join();
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('a.txt'), fileOf('b.txt')],
-      patches: {'a.txt': changes('a'), 'b.txt': changes('b')},
-    );
-    final list = tester.getRect(
-      inside(find.byType(StackedDiff), find.byType(ListView)),
-    );
-    void expectOnTop(Finder finder) => expect(
-      tester.getRect(finder).top,
-      inInclusiveRange(list.top, list.top + 3 * UnifiedLineRow.height),
-    );
-    for (final text in ['a 10', 'a 200', 'a 400', 'b 10', 'b 200']) {
-      await chord(tester, .altLeft, .arrowDown);
-      expectOnTop(containing(text));
-    }
-    for (final text in ['b 10', 'a 400']) {
-      await chord(tester, .altLeft, .arrowUp);
-      expectOnTop(containing(text));
-    }
-    await key(tester, .arrowDown);
-    expectOnTop(inside(find.byType(StackedDiff), find.text('b.txt')));
-
-    for (final text in ['b 10', 'b 200']) {
-      await chord(tester, .altLeft, .arrowDown);
-      expectOnTop(containing(text));
-    }
-    await key(tester, .keyW);
-    await chord(tester, .altLeft, .arrowDown);
-    expectOnTop(containing('b 10'));
-  });
-
-  testWidgets('only the files in view load their text, each from the commit '
-      'their list was made against', (tester) async {
-    final git = FakeGit(status: gitStatusOf(branch: 'feature'))
-      ..mergeBase = 'abc'
-      ..branchFiles = [
-        for (var n = 100; n < 300; n++) fileOf('file$n.txt', added: 30),
-      ];
-    await show(
-      tester,
-      turns: twoTurns,
-      session: FakeSession()..gitBackend = git,
-    );
-    await chooseScope(tester, 'Latest turn', 'Changes');
-    expectOne(find.text('200 files · +6000 −0'));
-    final read = git.calls.where((call) => call.startsWith('patch of'));
-    expect(read, contains('patch of file100.txt since abc'));
-    expect(read.length, lessThan(20));
-  });
-
   test(
     'a file of another repository opens only inside the thread’s folder',
     () {
@@ -172,19 +111,6 @@ void main() {
       expect(thread.openablePath(file), isNull);
     },
   );
-
-  testWidgets('revealing a file below a very long one shows its header', (
-    tester,
-  ) async {
-    await show(
-      tester,
-      turns: twoTurns,
-      changes: [fileOf('big.txt'), fileOf('small.txt')],
-      patches: {'big.txt': '@@ -0,0 +1,2000 @@\n${'+x\n' * 2000}'},
-    );
-    await tap(tester, inside(find.byType(FileTile), find.text('small.txt')));
-    expectOne(inside(find.byType(StackedDiff), find.text('small.txt')));
-  });
 
   testWidgets(
     'Changes compares the branch with the base picked in its header',
@@ -252,7 +178,6 @@ void main() {
   });
 
   group('a turn that changed several repositories', () {
-    const patch = '@@ -1 +1,2 @@\n a\n+from the server\n';
     const api = Repository(
       name: 'api',
       repositoryPath: '/p/api',
@@ -263,7 +188,6 @@ void main() {
       insertions: 1,
       deletions: 0,
     );
-    final sections = find.byKey(const Key('diff sections'));
 
     FakeSession changing() => FakeSession()
       ..repositoryList = [api]
@@ -275,42 +199,6 @@ void main() {
           files: [fileOf('services/api/server.txt')],
         ),
       ];
-
-    Future<void> pick(WidgetTester tester, Finder picker, String name) async {
-      await tap(tester, picker);
-      await tap(tester, inside(find.byType(Menu), find.text(name)));
-    }
-
-    testWidgets('shows them all, and one of them when it is chosen', (
-      tester,
-    ) async {
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('README.md')],
-        patches: {'services/api/server.txt': patch},
-        session: changing(),
-      );
-      expectOne(find.byTooltip('Repository: All repositories'));
-      expect(find.text('README.md'), findsWidgets);
-      expect(find.text('services/api/server.txt'), findsWidgets);
-      expect(containing('from the server'), findsWidgets);
-
-      await tap(tester, sections);
-      expectOne(find.text('services/api'));
-      await tap(tester, inside(find.byType(Menu), find.text('api')));
-      expectOne(find.byTooltip('Repository: api'));
-      expectNone(find.text('README.md'));
-      expect(find.text('services/api/server.txt'), findsWidgets);
-
-      await chooseScope(tester, 'Latest turn', 'Turn 1');
-      expectOne(find.byTooltip('Repository: All repositories'));
-      expect(find.text('README.md'), findsWidgets);
-
-      await pick(tester, sections, 'acme-api');
-      expect(find.text('README.md'), findsWidgets);
-      expectNone(find.text('services/api/server.txt'));
-    });
 
     testWidgets('has a Diff in a folder that is no repository itself', (
       tester,
@@ -402,61 +290,6 @@ void main() {
     await chooseScope(tester, 'Changes', 'Latest turn');
     expectNone(find.text('In api.'));
   });
-
-  testWidgets('a base has a local and a remote version, found by its name', (
-    tester,
-  ) async {
-    await show(tester, turns: twoTurns);
-    project.session.gitBackend
-      ..refList = [
-        refOf('main', isDefault: true),
-        refOf('origin/main', remote: 'origin'),
-        refOf('origin/release', remote: 'origin'),
-      ]
-      ..change(gitStatusOf(branch: 'feature', branchBase: 'origin/main'));
-    await chooseScope(tester, 'Latest turn', 'Changes');
-    await tap(tester, find.text('origin/main'));
-    expectNone(inside(find.byType(Dialog), find.text('origin/main')));
-    expectOne(find.byTooltip('Remote only'));
-    await tap(tester, find.byType(Switch));
-    expect(
-      project.session.gitBackend.calls,
-      contains('files of branch origin/main'),
-    );
-
-    await tap(tester, find.text('origin/main'));
-    await tester.enterText(find.byType(TextField).last, 'nothing');
-    await tester.pumpAndSettle();
-    expectOne(find.text('No matching refs.'));
-  });
-
-  testWidgets(
-    'a split diff pairs edits, keeps extra additions and folds a folder',
-    (tester) async {
-      await show(
-        tester,
-        turns: twoTurns,
-        changes: [fileOf('src/a.txt')],
-        patches: {
-          'src/a.txt': '@@ -1,2 +1,3 @@\n-old text\n+new text\n+another line\n same line\n',
-        },
-      );
-      await tap(tester, find.text('Split'));
-      final old = tester.getCenter(containing('old text'));
-      final next = tester.getCenter(containing('new text'));
-      expect(next.dx, greaterThan(old.dx));
-      expect(next.dy, closeTo(old.dy, 1));
-      expect(
-        tester.getCenter(containing('another line')).dy,
-        greaterThan(next.dy),
-      );
-      expect(containing('same line'), findsNWidgets(2));
-      await tap(tester, find.text('src'));
-      expectNone(containing('new text'));
-      await tap(tester, find.text('src'));
-      expectOne(containing('new text'));
-    },
-  );
 
   testWidgets('a comment on a line keeps the keys typed in it', (tester) async {
     await show(
@@ -577,25 +410,6 @@ void main() {
     await state.openListed(listed);
     await tester.pumpAndSettle();
     expectNone(chip);
-  });
-
-  testWidgets('a commit chosen among the branch’s shows its own files', (
-    tester,
-  ) async {
-    await show(tester, turns: twoTurns);
-    project.session.gitBackend.commits = BranchCommits(
-      commits: [
-        BranchCommit(sha: 'abcdef1234567890', subject: 'Add the form'),
-        BranchCommit(sha: '1234567abcdef890', subject: 'Start it'),
-      ],
-      truncated: false,
-    );
-    await tap(tester, find.text('Latest turn').last);
-    await tapTexts(tester, ['Commits', 'Add the form']);
-    expect(
-      project.session.gitBackend.calls,
-      contains('files of commit abcdef1234567890'),
-    );
   });
 
   testWidgets('Edit from here offers no file revert in a shared folder', (

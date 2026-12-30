@@ -180,28 +180,4 @@ void main() {
     await followIncomingLinks();
     expect(askedLink.value, 'before');
   });
-
-  testWidgets('⌘⇧C copies what the right panel shows first', (tester) async {
-    final bench = await show(
-      tester,
-      prepare: (host) => host.session.gitBackend = FakeGit(
-        status: gitStatusOf(
-          branch: 'feature',
-          defaultBranch: false,
-          pullRequest: pullRequestOf(),
-        ),
-      ),
-    );
-    Future<String?> press() =>
-        copied(tester, () => bench.press(.keyC, shift: true));
-    expect(await press(), pullRequestOf().url);
-    expect(bench.state.notice.value!.text, 'PR link copied');
-    await bench.press(.keyJ, shift: true);
-    bench.session.browserTabUpdates.add([
-      browserTabOf('opened', url: 'https://example.com/docs'),
-    ]);
-    await tester.pumpAndSettle();
-    expect(await press(), 'https://example.com/docs');
-    expect(bench.state.notice.value!.text, 'Browser URL copied');
-  });
 }

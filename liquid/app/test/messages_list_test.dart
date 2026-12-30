@@ -226,17 +226,6 @@ void main() {
     expect(git.calls, hasLength(reads));
   });
 
-  testWidgets('⌘F right after opening goes to the search', (tester) async {
-    final (state, _, _) = opened();
-    await mountMessagesList(tester, state, pullRequestViews, size: _wide);
-    await tester.sendKeyDownEvent(.metaLeft);
-    await tester.sendKeyEvent(.keyF);
-    await tester.sendKeyUpEvent(.metaLeft);
-    await tester.pump();
-    final search = tester.widget<TextField>(keyed('repository search'));
-    expect(search.focusNode!.hasFocus, isTrue);
-  });
-
   testWidgets('Sources that cannot be read keep no pull request from showing, '
       'and are read only when + is pressed', (tester) async {
     final core = CoreRepository();

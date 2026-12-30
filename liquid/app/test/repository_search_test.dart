@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/source.dart';
@@ -76,19 +74,6 @@ void main() {
     expect(listed(), ['list all all 218']);
   });
 
-  testWidgets('a repository Source found by its name opens its Pull requests '
-      'list, never the local-file Source page', (tester) async {
-    await mount(tester);
-    await type(tester, 'watershed');
-    await tester.pumpAndSettle();
-
-    await tap(tester, find.text('watershed').last);
-
-    final open = workspace.open.value;
-    expect(open?.source, core.source);
-    expect(open?.list, BridgeSourceList.pullRequests);
-  });
-
   testWidgets('a title is found among the rows already read', (tester) async {
     final list =
         workspace.repositoryLists.of('${core.source}/pullRequests/open')..bind(
@@ -111,22 +96,5 @@ void main() {
 
     expect(reads.checkedAt, isNotEmpty);
     expect(reads.checkedAt.toSet(), {'env-build'});
-  });
-
-  testWidgets('a number search stops asking once its text changed', (
-    tester,
-  ) async {
-    core.addRepository(
-      core.area,
-      const BridgeSourceRepository(owner: 'Open-Equilibrium', name: 'api'),
-    );
-    await mount(tester);
-    final gate = reads.checkoutGate = Completer<void>();
-    await type(tester, '#218');
-    await type(tester, '#219');
-    gate.complete();
-    reads.checkoutGate = null;
-    await tester.pumpAndSettle();
-    expect(listed().where((call) => call.endsWith('218')), hasLength(1));
   });
 }

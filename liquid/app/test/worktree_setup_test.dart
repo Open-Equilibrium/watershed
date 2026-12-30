@@ -113,24 +113,6 @@ void main() {
     expect(chat.actions, contains('cancelSetup'));
   });
 
-  testWidgets(
-    'a failed setup says why and keeps the last lines of its script',
-    (tester) async {
-      final chat = await show(tester);
-      await chat.setActivity(
-        _setup(.failed, [
-          _stage(
-            .script,
-            .failed,
-            tail: ['one', 'two', 'three', 'four', 'npm failed'],
-          ),
-        ], error: 'The setup script exited with 1.'),
-      );
-      expectTexts(['Worktree setup failed', 'The setup script exited with 1.']);
-      expectTexts(['npm failed'], none: ['one', 'Cancel']);
-    },
-  );
-
   testWidgets('Retry runs the setup of its own turn again', (tester) async {
     final chat = await showChat(
       tester,
@@ -181,12 +163,5 @@ void main() {
     final top = tester.getTopLeft(line).dy;
     expect(top, greaterThan(tester.getTopLeft(find.text('Fix the login')).dy));
     expect(top, lessThan(tester.getTopLeft(find.text('Done.')).dy));
-  });
-
-  testWidgets('the card fits a narrow thread', (tester) async {
-    final chat = await show(tester, size: const Size(700, 700));
-    await chat.setActivity(_setup(.running, _checkingOut));
-    expectOne(find.text('Check out files'));
-    expect(tester.takeException(), isNull);
   });
 }

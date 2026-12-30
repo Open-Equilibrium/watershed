@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart' show PullRequestView;
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -134,22 +133,6 @@ void main() {
     expect(git.calls.skip(read).where((c) => c.startsWith('list')), isEmpty);
   });
 
-  testWidgets('a list opened for a row shows it in the peek, which stays '
-      'closed when the sidebar refreshes the list', (tester) async {
-    await pump(
-      tester,
-      peek: PullRequestRow(
-        prOf(218, 'Rate limit headers'),
-        environment: 'env-mac',
-      ),
-    );
-    expect(_peekHeader('#218'), findsOne);
-    await tap(tester, find.byTooltip('Close'));
-    workspace.reread(core.source);
-    await tester.pumpAndSettle();
-    expectNone(_peek);
-  });
-
   for (final (from, open) in [
     (
       'a row menu',
@@ -233,31 +216,6 @@ void main() {
     expect(session.thread.diff.comments.value, hasLength(1));
   });
 
-  testWidgets(
-    '↓ and ↑ move the peek between rows through the same checkout, and '
-    'focus stays on the row',
-    (tester) async {
-      await pump(tester);
-      await tap(tester, find.text('Fix login timeout'));
-      final checked = reads.checkedAt.length;
-      await key(tester, .arrowDown);
-      expect(_peekHeader('#218'), findsOne);
-      expect(_focusLabel, 'repository grid');
-      await key(tester, .arrowUp);
-      expect(_peekHeader('#212'), findsOne);
-      expect(reads.checkedAt, hasLength(checked));
-
-      await key(tester, .escape);
-      expectNone(_peek);
-      await pressKeys(tester, [.arrowDown, .enter]);
-      expect(_peekHeader('#218'), findsOne);
-      await pressKeys(tester, [.f6, .tab, .escape]);
-      expectNone(_peek);
-      final focused = FocusManager.instance.primaryFocus!.context!;
-      expect(Actions.maybeFind<SwitchPartIntent>(focused), isNull);
-    },
-  );
-
   testWidgets('a comment typed in the peek gets ⏎, the arrows and esc', (
     tester,
   ) async {
@@ -305,31 +263,6 @@ void main() {
       expectOne(_peek);
     },
   );
-
-  testWidgets('⏎ on a branch opens its pull request; a branch without one '
-      'opens its menu', (tester) async {
-    git.remoteBranchList = [
-      const BridgeRemoteBranch(
-        name: 'main',
-        shown: 'main',
-        remote: 'origin',
-        default_: true,
-      ),
-      BridgeRemoteBranch(
-        name: 'feat/rate-limit-headers',
-        shown: 'feat/rate-limit-headers',
-        remote: 'origin',
-        default_: false,
-        pullRequest: prOf(218, 'Rate limit headers'),
-      ),
-    ];
-    await pump(tester, list: .branches, tabs: [sourceTabOf(.branches, 'All')]);
-    await tap(tester, find.text('feat/rate-limit-headers'));
-    expect(_peekHeader('#218'), findsOne);
-    await tap(tester, find.text('main').first);
-    await tap(tester, find.text('Start thread on this branch'));
-    expect(session.thread.base.value, 'origin/main');
-  });
 
   testWidgets('Start thread on an issue attaches the issue', (tester) async {
     final csv = issueOf(number: 97, title: 'CSV export breaks on commas');

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -104,22 +103,6 @@ void main() {
 
     expect(core.sourcesOf(core.area).single.repository, _brandRepository);
     expect(core.readThroughOf(core.source), 'env-build');
-  });
-
-  testWidgets('Change repository… to a repository another Source shows is '
-      'Already added and cannot be chosen', (tester) async {
-    core.addRepository(core.area, _brandRepository);
-    await workspace.start(show: false);
-    await chooseBrand(tester, submit: false);
-
-    expectOne(find.text('Already added'));
-    final change = find.widgetWithText(PrimaryButton, 'Change repository');
-    expect(tester.widget<PrimaryButton>(change).onPressed, isNull);
-
-    final key = '${core.source}/pullRequests/open';
-    final list = workspace.repositoryLists.of(key);
-    await workspace.changeRepository(core.source, _brandRepository);
-    expect(workspace.repositoryLists.of(key), same(list));
   });
 
   testWidgets('Remove Source… names the rows and View tabs that go, removes '

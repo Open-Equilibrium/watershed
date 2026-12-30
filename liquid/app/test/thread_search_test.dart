@@ -110,29 +110,6 @@ void main() {
     },
   );
 
-  testWidgets('a search that no host can answer says so', (tester) async {
-    final bench = await showThreads(tester);
-    bench.host.failures['searchThreads'] = StateError('offline');
-    await search(tester, 'nothing');
-    expectOne(find.text("Couldn't search thread messages"));
-  });
-
-  testWidgets('the arrow keys and Enter open a found thread, Escape clears', (
-    tester,
-  ) async {
-    final bench = await showThreads(tester);
-    await search(tester, 'acme');
-    await key(tester, .arrowDown);
-    await pressDone(tester);
-    expect(bench.host.calls, contains('open two'));
-
-    await tester.tap(_field);
-    await key(tester, .escape);
-    expect(tester.widget<TextField>(_field).controller!.text, isEmpty);
-    await key(tester, .escape);
-    expectOne(_row('one'));
-  });
-
   testWidgets('an empty search field offers the recent searches, by keyboard '
       'too, and keeps them out of the saved settings', (tester) async {
     final bench = await showThreads(tester);

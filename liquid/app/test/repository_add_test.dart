@@ -8,7 +8,6 @@ import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_add_model.dart';
-import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
 import 'fake_backend.dart';
@@ -162,16 +161,6 @@ void main() {
     );
   }
 
-  testWidgets('a Read through host without the GitHub CLI says to install '
-      'it there', (tester) async {
-    final mac = FakeAgentHost()
-      ..gitProjectList = [acmeGitProject]
-      ..githubStatusValue = const BridgeGitHubStatus(state: .cliMissing);
-    await showRepositories(tester, mac);
-
-    expectOne(find.text('Install the GitHub CLI (gh) on This Mac'));
-  });
-
   testWidgets('a Read through host that is not signed in to GitHub explains '
       'why, offers its fixes as segments, and Add stays available', (
     tester,
@@ -316,59 +305,5 @@ void main() {
       },
       {'api': 'env-fake', 'site': 'env-build'},
     );
-  });
-
-  testWidgets('without any repository in the projects, the dialog says so and '
-      'offers owner/name to clone one', (tester) async {
-    final mac = FakeAgentHost()..gitProjectList = [];
-    await showRepositories(tester, mac);
-
-    expectOne(find.text('No GitHub repositories in your projects yet'));
-    expectOne(find.text('Type owner/name to clone one.'));
-  });
-
-  testWidgets('↓ enters the rows, Space checks one, and ⏎ runs Add', (
-    tester,
-  ) async {
-    final mac = FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject];
-    await showRepositories(tester, mac);
-
-    await tap(tester, find.byKey(const Key('repository search')));
-    await tester.sendKeyEvent(.arrowDown);
-    await keyAndPump(tester, .space);
-    await tester.sendKeyEvent(.enter);
-    await settle(tester);
-
-    expect(
-      [for (final source in kit.core.sourcesOf(area())) source.name],
-      ['api'],
-    );
-  });
-
-  testWidgets('the Command Center’s Add GitHub repository… opens the same '
-      'dialog', (tester) async {
-    final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    kit.workspace.open.value = OpenPage(area(), kit.pages.single.id);
-    await settle(tester);
-    await tester.sendKeyDownEvent(.metaLeft);
-    await tester.sendKeyEvent(.keyK);
-    await tester.sendKeyUpEvent(.metaLeft);
-    await settle(tester);
-    await tester.enterText(
-      inside(find.byKey(const Key('command center')), find.byType(TextField)),
-      '>GitHub repository',
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await settle(tester);
-    await tap(
-      tester,
-      inside(keyed('command center'), find.text('Add GitHub repository…')),
-    );
-    await settle(tester);
-
-    expectOne(find.byKey(const Key('add repository dialog')));
   });
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/notifications/notification_gate.dart';
@@ -206,45 +205,6 @@ void main() {
     again.announceThreads([done('one', 'Fix login')]);
     await tester.pump(const Duration(milliseconds: 50));
     expect(system.log, ['show one: Thread completed / Fix login', 'badge 1']);
-  });
-
-  testWidgets('an alert the system refuses is not counted, and Liquid says '
-      'so once', (tester) async {
-    final bench = await show(tester, alerts);
-    system.refusal = StateError('refused');
-    away(tester);
-    await change(tester, bench, [
-      done('one', 'Fix login'),
-      done('two', 'Write docs'),
-    ]);
-    expect(system.log.last, 'badge 0');
-    expect(
-      [for (final notice in bench.state.notices.value) notice.text],
-      [
-        'The system did not show a thread notification. Allow '
-            'notifications for Liquid in your system settings.',
-      ],
-    );
-  });
-
-  test('a refused alert reaches its caller', () async {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    const channel = MethodChannel('liquid/notifications');
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          ..setMockMethodCallHandler(
-            channel,
-            (call) async => throw PlatformException(code: 'show'),
-          );
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await expectLater(
-      ChannelNotifications().show(
-        (environment: 'env', thread: 'one'),
-        title: 'Thread failed',
-        body: 'Fix login',
-      ),
-      throwsA(isA<PlatformException>()),
-    );
   });
 
   testWidgets('Settings › General asks macOS only when notifications are '

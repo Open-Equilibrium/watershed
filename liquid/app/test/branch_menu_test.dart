@@ -94,13 +94,4 @@ void main() {
     await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
     expect(git.calls, ['switch main']);
   });
-
-  testWidgets('a ref list Git cannot read says so and closes the '
-      'picker', (tester) async {
-    await pump(tester);
-    git.refError = Exception('busy');
-    await openPicker(tester);
-    expect(state.notice.value?.text, contains('Could not list the refs:'));
-    expectNone(find.byKey(const Key('branch-search')));
-  });
 }

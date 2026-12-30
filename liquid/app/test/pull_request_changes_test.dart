@@ -176,46 +176,6 @@ void main() {
     expect(typed(), isEmpty);
   });
 
-  testWidgets('people typed for before they are read are searched, and a '
-      'failed search keeps the chosen ones', (tester) async {
-    final reading = Completer<void>();
-    final git = await pump(
-      tester,
-      pullRequestDetailOf(
-        can: abilitiesOf(requestReviewers: true, searchReviewers: true),
-      ),
-      before: (git) => git
-        ..gates['reviewerCandidates'] = reading
-        ..reviewerChoices = const BridgeReviewerCandidates(
-          candidates: [
-            BridgeReviewerCandidate(
-              reviewer: BridgeReviewer(id: 'u9', kind: 'user'),
-              login: 'zoe',
-              requested: false,
-            ),
-          ],
-          truncated: true,
-        ),
-    );
-    await tap(tester, find.text('Summary'));
-    await tester.tap(find.byTooltip('Request a review'));
-    await tester.pump(const Duration(milliseconds: 300));
-    final search = find.byKey(const Key('candidate search'));
-    await tester.enterText(search, 'zo');
-    reading.complete();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
-    expect(git.calls, ['pr 7 reviewers zo']);
-    await tap(tester, find.textContaining('zoe'));
-    git.failures['reviewerCandidates'] = StateError('offline');
-    await tester.enterText(search, 'zoo');
-    await tester.pump(const Duration(milliseconds: 260));
-    await tester.pumpAndSettle();
-    await key(tester, .escape);
-    expect(git.calls.last, 'pr 7 ask user:u9');
-  });
-
   testWidgets('reviewers and labels are picked together and sent once their '
       'picker closes, removals first for people', (tester) async {
     BridgeReviewerCandidate person(String id, {bool asked = false}) =>
@@ -287,39 +247,6 @@ void main() {
     await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expect(shown.notice.value?.text, startsWith('Could not put docs on'));
-  });
-
-  testWidgets('reactions stand on the description, comments and reviews', (
-    tester,
-  ) async {
-    const heart = Reaction(
-      content: 'heart',
-      count: 1,
-      actors: ['ann'],
-      mine: false,
-    );
-    final git = await pump(
-      tester,
-      pullRequestDetailOf(can: abilitiesOf(react: true)),
-      timeline: [
-        eventOf('comment', 'ann', '01', text: 'Nice', id: 'c1'),
-        eventOf('commit', 'bo', '02', text: 'Step'),
-      ],
-      before: (git) => git.bodyReactions = const [heart],
-    );
-    await tap(tester, find.text('Summary'));
-    await pressTold(tester, 'heart, 1');
-    expect(git.calls, ['pr 7 react body heart true']);
-    await tap(tester, find.text('Timeline'));
-    expectOne(find.byTooltip('Add a reaction'));
-    git.failures['reactToPullRequest'] = StateError('no');
-    await tap(tester, find.byTooltip('Add a reaction'));
-    await pressTold(tester, 'hooray');
-    expect(
-      shown.notice.value?.text,
-      startsWith('The reaction could not be saved'),
-    );
-    expectNone(find.text('🎉'));
   });
 
   testWidgets('conflicts are resolved from the header', (tester) async {

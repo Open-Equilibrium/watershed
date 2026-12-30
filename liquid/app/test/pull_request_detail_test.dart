@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/armed_action.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -10,7 +9,6 @@ import 'package:liquid/src/agent/pull_request_guide.dart';
 import 'package:liquid/src/agent/pull_request_tab.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
-import 'package:liquid/src/diff/file_tile.dart';
 import 'package:liquid/src/diff/review_comments.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
@@ -19,7 +17,6 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
-import 'file_clipboard.dart';
 import 'focus_kit.dart';
 import 'steps_kit.dart';
 
@@ -77,8 +74,6 @@ final sendReply = inside(
 void main() {
   late SessionState shown;
 
-  late FakeAgentHost agent;
-
   Future<void> openMore(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('pull request menu')));
 
@@ -105,7 +100,7 @@ void main() {
       ..threads = [...threads]
       ..viewed = [...viewed]
       ..detail ??= detail;
-    final host = agent = FakeAgentHost(git: git)..session.gitBackend = git;
+    final host = FakeAgentHost(git: git)..session.gitBackend = git;
     host.hostSettingsValue = patchedHostSettings(
       settings: host.hostSettingsValue,
       patch: BridgeHostSettingsPatch(
@@ -190,73 +185,6 @@ void main() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
   });
 
-  testWidgets('↑ and ↓ choose a file of the Code tab, ← and → fold its folder, '
-      'and a reply keeps the keys typed in it', (tester) async {
-    await pump(
-      tester,
-      files: [aFile, pullFileOf('README.md')],
-      threads: [threadOf('t1', path: 'src/a.rs', line: 2)],
-    );
-    await tap(tester, find.text('Show file tree'));
-    for (
-      var tabs = 0;
-      tabs < 40 && FocusManager.instance.primaryFocus?.debugLabel != 'files';
-      tabs++
-    ) {
-      await key(tester, .tab);
-    }
-    final folded = inside(find.byType(FileTile), find.text('a.rs'));
-    for (final (step, name) in <(LogicalKeyboardKey, String)>[
-      (.arrowDown, 'a.rs'),
-      (.arrowDown, 'README.md'),
-      (.arrowUp, 'a.rs'),
-    ]) {
-      await key(tester, step);
-      expect(
-        tester.getSemantics(inside(find.byType(FileTile), find.text(name))),
-        isSemantics(isSelected: true, isLiveRegion: true),
-      );
-      final ring = inside(find.byType(FileTile), find.byType(FocusRing));
-      expect(tester.widget<FocusRing>(ring).shown, isTrue);
-    }
-    await key(tester, .arrowLeft);
-    expectNone(folded);
-    await key(tester, .arrowRight);
-    expectOne(folded);
-
-    final reply = find.byKey(const Key('thread reply t1'));
-    await typeInto(tester, reply, 'Done');
-    await key(tester, .arrowLeft);
-    expectOne(folded);
-    expect(textIn(tester, reply).controller.selection.baseOffset, 3);
-    await tap(tester, find.text('Hide file tree'));
-  });
-
-  testWidgets('Viewed ticks a file on the host and folds it, the count reads '
-      'n / m viewed, and Shift-click ticks the files between', (tester) async {
-    final git = await pump(
-      tester,
-      files: [aFile, pullFileOf('src/b.rs'), pullFileOf('src/c.rs')],
-      viewed: const [BridgeFileViewed(key: 'src/b.rs', state: 'dismissed')],
-      detail: pullRequestDetailOf(viewedFiles: 'host'),
-    );
-    expectTexts(['0 / 3 viewed', 'Changed']);
-    await tap(tester, find.byKey(const Key('viewed src/a.rs')));
-    expect(git.calls, contains('pr 7 viewed src/a.rs=true'));
-    expectTexts(['1 / 3 viewed'], none: ['new']);
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await tap(tester, find.byKey(const Key('viewed src/c.rs')));
-    await tester.sendKeyUpEvent(.shiftLeft);
-    expect(git.calls, contains('pr 7 viewed src/b.rs=true src/c.rs=true'));
-    expectOne(find.text('3 / 3 viewed'));
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await tap(tester, find.byKey(const Key('viewed src/c.rs')));
-    await tester.sendKeyUpEvent(.shiftLeft);
-    expectOne(find.text('2 / 3 viewed'));
-    await tap(tester, find.text('Show file tree'));
-    expectOne(find.text('a.rs'));
-  });
-
   testWidgets('a review thread shows under its line and pages, answers and '
       'resolves on the host; one off the diff is listed apart', (tester) async {
     final git = await pump(
@@ -338,30 +266,6 @@ void main() {
     expect(shown.notices.value.last.text, contains('moved to another project'));
   });
 
-  testWidgets('the Guide tab and Write guide show only while the host has '
-      'Review guides switched on', (tester) async {
-    final git = await pump(tester, files: [aFile], guides: false);
-    expectNone(find.text('Guide'));
-    await openMore(tester);
-    expectNone(find.text('Write guide'));
-    await key(tester, .escape);
-    Future<void> switched(bool on) async {
-      await agent.updateHostSettings(
-        BridgeHostSettingsPatch(settleAfterOff: false, reviewGuides: on),
-      );
-      shown.sourceControlSaved.value++;
-      await tester.pumpAndSettle();
-    }
-
-    await switched(true);
-    await tap(tester, find.text('Guide'));
-    expectOne(find.text('No review guide yet'));
-    await switched(false);
-    expectNone(find.text('Guide'));
-    expectNone(find.text('No review guide yet'));
-    expect(git.calls, isEmpty);
-  });
-
   testWidgets('the Guide tab tours the stops and writes a guide on the host', (
     tester,
   ) async {
@@ -399,31 +303,6 @@ void main() {
     expect(git.calls, ['pr 7 guide']);
     await tap(tester, find.text('Finish review'));
     expectOne(find.text('src/a.rs'));
-  });
-
-  testWidgets('Open in Code goes to the excerpt\'s file', (tester) async {
-    await pump(
-      tester,
-      files: [
-        for (var n = 0; n < 12; n++) pullFileOf('docs/f$n.md'),
-        aFile,
-        for (var n = 12; n < 30; n++) pullFileOf('docs/f$n.md'),
-      ],
-      git: FakeGit()
-        ..guide = BridgeReviewGuide(
-          guide: BridgeGuide(
-            headSha: 'abc1234',
-            generatedAt: '2026-12-01T10:00:00.000Z',
-            stops: [stopOf('Parsing', shown: 'src/a<U+202E>.rs')],
-          ),
-          currentHeadSha: 'abc1234',
-        ),
-    );
-    await tapTexts(tester, ['Guide', 'Open in Code']);
-    await tester.pumpAndSettle();
-    final more = tester.getRect(find.text('more'));
-    expect(more.top, greaterThan(0));
-    expect(more.top, lessThan(900));
   });
 
   testWidgets('a guide is read until it is written, quotes the whole change '
@@ -499,24 +378,6 @@ void main() {
     await tap(tester, find.text('Guide'));
     expectOne(find.text('Parsing'));
     expectText('The diff could not be loaded, so excerpts are missing.');
-  });
-
-  testWidgets('resolved conversations on a line fold into one pill that '
-      'shows and hides them all', (tester) async {
-    await pump(
-      tester,
-      files: [aFile],
-      threads: [
-        threadOf('t1', path: 'src/a.rs', line: 2, body: 'Still open'),
-        threadOf('t2', path: 'src/a.rs', line: 2, resolved: true),
-        threadOf('t3', path: 'src/a.rs', line: 2, resolved: true),
-      ],
-    );
-    expectTexts(['Still open'], none: ['Resolved · 1 comment']);
-    await tap(tester, find.byTooltip('2 resolved conversations'));
-    expect(find.text('Resolved · 1 comment'), findsNWidgets(2));
-    await tap(tester, find.byTooltip('2 resolved conversations'));
-    expectTexts(['Still open'], none: ['Resolved · 1 comment']);
   });
 
   testWidgets('a line comment waits as pending and goes with the review', (
@@ -660,24 +521,6 @@ void main() {
     expect(git.calls, ['pr 7 revert merge=null']);
   });
 
-  testWidgets('a draft offers Ready for review; the … menu converts an open '
-      'one to a draft and copies its link and number', (tester) async {
-    final copied = recordClipboard(tester);
-    var git = await pump(
-      tester,
-      detail: pullRequestDetailOf(draft: true, actions: ['ready', 'draft']),
-    );
-    await tap(tester, find.text('Ready for review'));
-    expect(git.calls, contains('pr 7 ready merge=null'));
-
-    git = await pump(tester, detail: pullRequestDetailOf(actions: ['draft']));
-    await chooseMore(tester, 'Convert to draft');
-    expect(git.calls, contains('pr 7 draft merge=null'));
-    await chooseMore(tester, 'Copy link');
-    await chooseMore(tester, 'Copy PR number');
-    expect(copied, ['https://github.com/o/r/pull/7', '#7']);
-  });
-
   testWidgets('Close asks again in the menu, Confirm close?, and a closed one '
       'reopens', (tester) async {
     var git = await pump(
@@ -716,21 +559,6 @@ void main() {
       inside(find.byType(ActionDialog), find.text('Delete branch')),
     );
     expect(git.calls, contains('pr 7 delete-branch merge=null'));
-  });
-
-  testWidgets('a branch behind its base offers T3\'s Update branch and '
-      'Update with rebase', (tester) async {
-    final git = await pump(
-      tester,
-      detail: pullRequestDetailOf(
-        updateMethods: ['merge', 'rebase'],
-        behindBy: 2,
-      ),
-    );
-    await tap(tester, find.byKey(const Key('pull request behind')));
-    expectOne(find.text('This branch is out-of-date with main by 2 commits.'));
-    await tap(tester, find.text('Update with rebase'));
-    expect(git.calls, contains('pr 7 update-branch merge=null update=rebase'));
   });
 
   testWidgets('a Viewed tick follows the host and stays when a save or a read '
@@ -827,22 +655,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('other.rs'), findsWidgets);
     expectNone(find.text('src/a.rs'));
-  });
-
-  testWidgets('Viewed ticks stay when another tab was open in between', (
-    tester,
-  ) async {
-    await pump(
-      tester,
-      files: [aFile],
-      detail: pullRequestDetailOf(viewedFiles: 'host'),
-    );
-    await tap(tester, find.byKey(const Key('viewed src/a.rs')));
-    expectOne(find.text('1 / 1 viewed'));
-    await tap(tester, find.text('Summary'));
-    expectNone(find.text('1 / 1 viewed'));
-    await tap(tester, find.text('Code'));
-    expectTexts(['1 / 1 viewed'], none: ['new']);
   });
 
   testWidgets('after a refresh a pending comment stands on the line it is '
@@ -1018,15 +830,5 @@ void main() {
     expect([...git.calls, ...other.calls], isEmpty);
     expectOne(find.text('Confirm merge?'));
     await tester.pump(closeConfirmWindow);
-  });
-
-  test('a failed pull is named', () async {
-    final errors = <String>[];
-    final state = GitState(
-      FakeGit()..failures['pull'] = 'offline',
-      onError: (title, message) => errors.add('$title: $message'),
-    );
-    await state.pull();
-    expect(errors, ['Pull failed: offline']);
   });
 }

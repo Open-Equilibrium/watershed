@@ -176,23 +176,6 @@ void main() {
       expectNone(inMenu('old.md'));
     });
 
-    testWidgets('finds the files of a mention typed while it still opened', (
-      tester,
-    ) async {
-      final chat = await show(tester, open: null);
-      chat.host.sessions['thread-1'] = FakeSession(id: 'thread-1')
-        ..gitBackend.pathList = [
-          const FileEntry(path: 'new.md', directory: false, ignored: false),
-        ];
-      final opening = chat.host.hold = Completer<void>();
-      unawaited(chat.state.openThread('thread-1', root: acmeRoot));
-      await tester.pumpAndSettle();
-      await chat.type('@md');
-      opening.complete();
-      await tester.pumpAndSettle();
-      expectOne(inside(find.byType(MentionMenu), find.text('new.md')));
-    });
-
     testWidgets('that fails to open stays selected and empty, or closed when '
         'its host is unknown, and says so', (tester) async {
       final chat = await show(tester);

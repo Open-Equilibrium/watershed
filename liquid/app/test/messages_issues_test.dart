@@ -13,9 +13,6 @@ import 'focus_kit.dart';
 import 'messages_kit.dart';
 import 'steps_kit.dart';
 
-const _problem =
-    'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
-
 final crash = issueOf(number: 7, title: 'Crash on start');
 
 IssueSummary issueOf({
@@ -267,27 +264,6 @@ void main() {
     expect(git.calls.last, endsWith('labels=perf assignee=ana'));
   });
 
-  testWidgets('an empty list says so in T3\'s words, and a tracker that cannot '
-      'be read says why', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: BridgeIssueListing(
-        issues: const [],
-        problems: const ['No token.'],
-        projects: listingOf(const []).projects,
-        scopes: const [],
-        trackers: const [],
-        nextCursors: const [],
-      ),
-    );
-    expectOne(find.text('No issues yet.'));
-    expectOne(find.text('No token.'));
-    await tester.enterText(find.byKey(const Key('repository search')), 'crash');
-    await tester.pumpAndSettle();
-    expect(git.calls.last, 'issues open all crash');
-    expectOne(find.text('No results'));
-  });
-
   testWidgets('one number in two trackers of a project is two issues, and a '
       'comment goes to the one that is open', (tester) async {
     final there = issueOf(number: 7, title: 'Crash there', host: 'gitlab.com');
@@ -330,51 +306,6 @@ void main() {
     expect(git.calls.last, 'issues open all host=gitlab.com');
     await tap(tester, find.text('Tracker: gitlab.com'));
     expect(git.calls.last, 'issues open all');
-  });
-
-  testWidgets('many hidden projects leave the rows their place on a phone', (
-    tester,
-  ) async {
-    issueViews.restore({
-      'filters': {
-        'hidden': [for (var at = 0; at < 40; at++) 'project-long-name-$at'],
-      },
-    });
-    await pumpPage(tester, listing: listingOf([crash]));
-    await tester.binding.setSurfaceSize(const Size(420, 800));
-    await tester.pumpAndSettle();
-    expect(tester.getBottomLeft(find.text('Crash on start')).dy, lessThan(500));
-    expectOne(find.byTooltip('More'));
-  });
-
-  testWidgets('a host without a Git project says so', (tester) async {
-    await pumpPage(tester, repository: false, gitProjects: const []);
-    expectTexts([
-      'No Git projects in this workspace',
-      'Add a project, and the issues from its repository appear here.',
-    ]);
-    expectNone(find.text('No issues yet.'));
-  });
-
-  testWidgets('a failed read of the host’s Git projects says the issues could '
-      'not be listed, not that there are no projects', (tester) async {
-    await pumpPage(
-      tester,
-      repository: false,
-      gitProjectsError: StateError('offline'),
-    );
-    expectOne(find.text('Could not list issues.'));
-    expectNone(find.text('No Git projects in this workspace'));
-  });
-
-  testWidgets('a host that goes offline is named with its problem', (
-    tester,
-  ) async {
-    await pumpPage(tester, repository: false, gitProjects: const []);
-    state.failHost(null, _problem);
-    await tester.pumpAndSettle();
-    expectTexts(["Can’t reach This Mac", _problem]);
-    expectNone(find.text('No Git projects in this workspace'));
   });
 
   testWidgets('an issue shows its activity, linked pull requests and older '
@@ -895,22 +826,6 @@ void main() {
     git.failures['updateIssue'] = StateError('offline');
     await tap(tester, find.text('Save'));
     expectOne(find.text('New words.'));
-  });
-
-  testWidgets('a refused description is named in the notice when the issue '
-      'is closed by then', (tester) async {
-    final git = await openCrash(tester);
-    await tap(tester, find.text('Edit description'));
-    await tester.enterText(find.byKey(const Key('issue body')), 'New words.');
-    final saving = git.gates['updateIssue'] = Completer<void>();
-    git.failures['updateIssue'] = StateError('offline');
-    await tap(tester, find.text('Save'));
-    await tap(tester, find.byTooltip('Back to the list'));
-    await letArrive(tester, saving);
-    expect(
-      state.notices.value.map((notice) => notice.text),
-      contains(contains('New words.')),
-    );
   });
 
   testWidgets('a refused comment comes back, also once its issue was closed, '

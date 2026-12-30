@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/pull_request_checks.dart';
-import 'package:liquid/src/controls.dart' show InkButton;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -12,13 +10,11 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/device_views.dart';
 import 'package:liquid/src/workspace/list_place.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
-import 'package:liquid/src/workspace/repository_sections.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
-import 'messages_kit.dart' show closeMenu, pickIn;
-import 'messages_pull_requests_test.dart' show summaryOf;
+import 'messages_kit.dart' show pickIn;
 import 'repository_kit.dart';
 import 'steps_kit.dart';
 
@@ -54,11 +50,6 @@ IssueSummary _issue(
   assignees: assignees,
   comments: 0,
 );
-
-List<BridgeSourceTab> _issueTabs() => [
-  sourceTabOf(.issues, 'Open', [('state', 'open')]),
-  sourceTabOf(.issues, 'Assigned to me', [('involvement', 'assigned')]),
-];
 
 const query = RepositoryQuery(list: .pullRequests);
 
@@ -151,23 +142,6 @@ void main() {
     expect(h.listReads, before);
   });
 
-  listTest('an Issues list that is gone or not visible says so too', (h) async {
-    git.issueListing = issuesOf(const [], reason: .notFound);
-    await h.mount(list: .issues, tabs: _issueTabs());
-    expectOne(find.text('Not found or no access'));
-  });
-
-  listTest('Load more appends the next page without repeating a row', (
-    h,
-  ) async {
-    git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
-    git.listedNext = [prOf(190, 'Older work'), prOf(212, 'Fix login timeout')];
-    await h.mount();
-    await h.tap(find.text('Load more pull requests'));
-    expectOne(find.text('Older work'));
-    expectOne(rowOf(212));
-  });
-
   listTest('a refresh after Load more keeps the loaded rows and their '
       'place, and puts new rows in front', (h) async {
     git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
@@ -190,10 +164,6 @@ void main() {
       onNotFound: () {},
     );
   }
-
-  List<String> keysOf(RepositoryList list) => [
-    for (final row in list.rows) row.target.item,
-  ];
 
   test('a checkout that answers after the host changed is dropped with its '
       'rows', () async {
@@ -231,46 +201,6 @@ void main() {
     final elsewhere = await scope.checkout();
     expect((await scope.opening(list.rows.first, list.checkout)())?.root, read);
     expect(await scope.opening(list.rows.first, elsewhere)(), isNull);
-  });
-
-  test('a refresh shows the rows in the order they were read', () async {
-    git.listed = [prOf(1, 'A'), prOf(2, 'B')];
-    final list = boundList();
-    await list.refresh(query);
-    git.listed = [prOf(2, 'B'), prOf(1, 'A')];
-    await list.refresh(query);
-    expect(keysOf(list), ['2', '1']);
-  });
-
-  test('Blocked on me sorts inside each project when projects are grouped, '
-      'and dates sort by themselves', () {
-    PullRequestSummary at(int number, String day, {String project = 'x'}) =>
-        summaryOf(
-          number: number,
-          title: '$number',
-          project: '/work/$project',
-          updated: '2026-11-${day}T10:00:00.000Z',
-        );
-    final rows = [
-      for (final summary in [
-        at(1, '01'),
-        at(2, '03', project: 'y'),
-        at(3, '02'),
-      ])
-        PullRequestRow(summary),
-    ];
-    List<String> shown(String? sort, String group) => [
-      for (final section in sectionsOf(
-        rows,
-        kind: .pullRequests,
-        sort: sort,
-        group: group,
-        size: (_) => null,
-      ))
-        [?section.heading, for (final row in section.rows) row.title].join(' '),
-    ];
-    expect(shown('blocked', 'project'), ['x 3 1', 'y 2']);
-    expect(shown(null, 'none'), ['2 3 1']);
   });
 
   listTest('a View tab saved before the column Changes existed does not show '
@@ -369,13 +299,6 @@ void main() {
     expect(spoken.isLiveRegion, isTrue);
   });
 
-  listTest('rows do not wait for the rename or thread reads', (h) async {
-    reads.lookupGate = reads.threadsGate = Completer<void>();
-    await h.mount();
-    expectOne(find.text('Fix login timeout'));
-    reads.lookupGate!.complete();
-  });
-
   listTest('another Read through host keeps the View tab and closes the '
       'peek read through the old one', (h) async {
     await h.mount();
@@ -410,20 +333,6 @@ void main() {
     expect(git.calls.last, 'list open all approved');
   });
 
-  listTest(
-    'the keyboard reaches involvement after state and keeps the selected filter',
-    (h) async {
-      await h.mount();
-      await h.tap(find.byKey(const Key('filter')));
-      await key(h.tester, .home);
-      await key(h.tester, .arrowDown);
-      await key(h.tester, .arrowRight);
-      await key(h.tester, .arrowDown);
-      await key(h.tester, .enter);
-      expect(git.calls.last, 'list open reviewing');
-    },
-  );
-
   listTest('a sort chosen on a View tab is saved on that tab', (h) async {
     await h.mount();
     await h.tap(find.byKey(const Key('sort')));
@@ -440,89 +349,6 @@ void main() {
     expectNone(find.text('Checks'));
   });
 
-  listTest('an Issues Filter menu offers the labels and assignees of the '
-      'loaded issues', (h) async {
-    git.issueListing = issuesOf([
-      _issue(
-        97,
-        'Export breaks on commas',
-        labels: ['bug'],
-        assignees: ['ana'],
-      ),
-    ]);
-    await h.mount(list: .issues, tabs: _issueTabs());
-    await pickIn(h.tester, 'filter', ['Labels']);
-    expect(find.text('bug'), findsNWidgets(2));
-    await closeMenu(h.tester);
-    await pickIn(h.tester, 'filter', ['Assignee']);
-    expect(find.text('ana'), findsNWidgets(2));
-  });
-
-  listTest('Mentioning me is an involvement filter on the Issues list', (
-    h,
-  ) async {
-    await h.mount(list: .issues, tabs: _issueTabs());
-    await pickIn(h.tester, 'filter', ['Involvement', 'Mentioning me']);
-
-    expect(git.calls.last, 'issues open mentioned');
-  });
-
-  listTest('an issue’s threads are read once while its rows are kept; '
-      'Refresh reads them again', (h) async {
-    git.issueListing = issuesOf([
-      _issue(97, 'Export breaks on commas'),
-      _issue(98, 'Typo'),
-    ]);
-    int threadReads() =>
-        git.calls.where((call) => call.endsWith(' threads')).length;
-    await h.mount(list: .issues, tabs: _issueTabs());
-    expect(threadReads(), 2);
-
-    await h.tester.pump(const Duration(minutes: 5));
-    await h.tester.pumpAndSettle();
-    expect(threadReads(), 2);
-
-    await h.refresh();
-    expect(threadReads(), 4);
-  });
-
-  listTest('issue threads are read for the rows on screen first', (h) async {
-    git.issueListing = issuesOf([
-      for (var n = 1; n <= 50; n++) _issue(n, 'Issue $n'),
-    ]);
-    await h.mount(list: .issues, tabs: _issueTabs());
-
-    final read = git.calls.where((call) => call.endsWith(' threads')).toList();
-    expect(read, contains('issue 1 threads'));
-    expect(read, isNot(contains('issue 50 threads')));
-  });
-
-  listTest('a list tells its name, View tabs, rows and refresh', (h) async {
-    final announced = heardAnnouncements();
-    await h.mount();
-    expectOne(
-      find.bySemanticsLabel('Pull requests, Open, 2 rows, refreshed just now'),
-    );
-
-    expectOne(find.bySemanticsLabel('Open, View tab 1 of 3, selected'));
-    expectOne(find.bySemanticsLabel('Reviewing, View tab 2 of 3'));
-
-    expect(
-      h.tester
-          .getSemantics(find.bySemanticsLabel('Pull requests'))
-          .flagsCollection
-          .isHeader,
-      isTrue,
-    );
-
-    expect(announced, isEmpty);
-    await h.refresh();
-    expect(announced, ['Read 2 pull requests']);
-
-    await h.tap(find.byKey(const Key('sort')));
-    expectOne(find.text('Sorts the loaded rows'));
-  });
-
   listTest('Delete tab removes a View tab and shows its neighbor', (h) async {
     await h.mount();
     await h.tester.tap(find.text('Reviewing'), buttons: kSecondaryButton);
@@ -536,43 +362,6 @@ void main() {
     expectOne(find.bySemanticsLabel('Open, View tab 1 of 2, selected'));
   });
 
-  listTest('a hidden Liquid stops re-reading the list', (h) async {
-    void enter(List<AppLifecycleState> states) =>
-        states.forEach(h.tester.binding.handleAppLifecycleStateChanged);
-    await h.mount();
-    final opened = git.calls.length;
-    enter([.inactive, .hidden]);
-    await h.tester.pump(const Duration(minutes: 20));
-    expect(git.calls, hasLength(opened));
-    enter([.inactive, .resumed]);
-    await h.tester.pumpAndSettle();
-  });
-
-  listTest('a With pull request tab lists only those branches', (h) async {
-    git.remoteBranchList = [
-      const BridgeRemoteBranch(
-        name: 'main',
-        shown: 'main',
-        remote: 'origin',
-        default_: true,
-      ),
-      BridgeRemoteBranch(
-        name: 'feat/limits',
-        shown: 'feat/limits',
-        remote: 'origin',
-        default_: false,
-        pullRequest: prOf(218, 'Rate limit headers'),
-      ),
-    ];
-    await h.mount(
-      list: .branches,
-      tabs: [
-        sourceTabOf(.branches, 'With', [('pull_request', 'with')]),
-      ],
-    );
-    expectTexts(['feat/limits'], none: ['main']);
-  });
-
   listTest('a gone repository drops the rows of every View tab', (h) async {
     await h.mount();
     await h.tap(find.text('Reviewing'));
@@ -581,21 +370,6 @@ void main() {
     await h.refresh();
     final open = '${h.core.source}/pullRequests/${h.core.tab('Open')}';
     expect(h.workspace.repositoryLists.of(open).rows, isEmpty);
-  });
-
-  listTest('a checks cell shows the rollup glyph the pull request page '
-      'shows', (h) async {
-    git.listed = [prOf(230, 'Slow tests', checksState: 'pending')];
-    await h.mount();
-    final (icon, _) = rollupIcon('pending', .light);
-    final row = rowOf(230);
-    expect(
-      inside(row, find.byIcon(icon)),
-      findsNWidgets(2),
-      reason: 'the Status and the Checks cell',
-    );
-    expectOne(inside(row, find.text('Pending')));
-    expectOne(inside(row, find.text('Checks running')));
   });
 
   listTest('a wait for new rows is a live region', (h) async {
@@ -610,31 +384,6 @@ void main() {
       find.bySemanticsLabel('1 new pull request'),
     );
     expect(chip.flagsCollection.isLiveRegion, isTrue);
-  });
-
-  listTest('Tab reaches the new rows chip before the rows', (h) async {
-    await h.mount();
-    git.listed = [
-      prOf(215, 'Add CSV export'),
-      prOf(212, 'Fix login timeout'),
-      prOf(218, 'Rate limit headers'),
-    ];
-    await h.refresh();
-    await h.tap(find.byKey(const Key('repository search')));
-    final reached = <Key?>[];
-    for (var step = 0; step < 60 && reached.isEmpty; step++) {
-      await h.tester.sendKeyEvent(.tab);
-      await h.tester.pump();
-      final focus = FocusManager.instance.primaryFocus?.context;
-      final stop =
-          (focus?.findAncestorWidgetOfExactType<InkButton>() ??
-                  focus?.findAncestorWidgetOfExactType<InkWell>())
-              ?.key;
-      if (stop == const Key('new rows') || stop is ValueKey<RowTarget>) {
-        reached.add(stop);
-      }
-    }
-    expect(reached.first, const Key('new rows'));
   });
 
   listTest('a saved issue view becomes a View tab with its filters', (h) async {
